@@ -312,7 +312,7 @@ STYLES["beard-stubble"] = {"beard": "wear-beard-stubble-fur-shell", "stubble": T
 # the face's hair: grown where the person's own brows and lashes are (their meshes in the file), in place of them
 STYLES["brows"] = {"face_part": "brows", "part": None, "fall": 0.0, "lift": 0.0003, "twist": 0.05, "jitter": 0.08,
                    "face": False, "blen": [(0.0, 0.0065), (0.02, 0.0075), (0.045, 0.0065), (0.07, 0.005)], "taper": True,
-                   "u_span": 0.14, "layers": [(720, 0.0009, 0.0002, L_IN), (260, 0.0007, 0.0004, L_MID)]}  # fmt: skip
+                   "u_span": 0.14, "layers": [(430, 0.0008, 0.0002, L_IN), (150, 0.0006, 0.0004, L_MID)]}  # fmt: skip
 STYLES["lashes"] = {"face_part": "lashes", "part": None, "fall": 0.0, "lift": 0.0, "twist": 0.2, "jitter": 0.1, "free": True,
                     "face": False, "taper": True, "u_span": 0.18, "layers": [(360, 0.0018, 0.0004, L_IN)]}  # fmt: skip
 

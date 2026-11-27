@@ -360,8 +360,12 @@ void RE_Direct_Groom( const in IncidentLight directLight, const in vec3 geometry
 	vec3 T1 = normalize( lifeHairT + geometryNormal * ( 0.10 + 0.06 * lifeHairJit ) );
 	vec3 T2 = normalize( lifeHairT - geometryNormal * ( 0.16 + 0.10 * lifeHairJit ) );
 	float lit = smoothstep( -0.15, 0.3, nl );
-	vec3 sR = mix( vec3( 0.09 ), base * 0.6, 0.55 ) * lifeHairSpec( T1, H, 60.0 );
-	vec3 sTRT = base * 0.9 * lifeHairSpec( T2, H, 18.0 ) * ( 0.5 + lifeHairJit );
+	// (plan 133: the shine broken strand by strand, stronger on the outer ones — whole cards lit at once read as
+	// grey blocks)
+	float brk = ( 0.45 + 1.0 * fract( lifeHairJit * 7.31 ) ) * mix( 0.45, 1.0, lifeGroomDepth );
+	// (the white shine narrow and faint: lit from above, a broad one laid a grey sheen over dark hair)
+	vec3 sR = mix( vec3( 0.045 ), base * 0.6, 0.55 ) * lifeHairSpec( T1, H, 90.0 ) * brk;
+	vec3 sTRT = base * 0.9 * lifeHairSpec( T2, H, 18.0 ) * ( 0.5 + lifeHairJit ) * brk;
 	reflectedLight.directSpecular += ( sR + sTRT ) * directLight.color * lit * self;
 	float back = pow( saturate( dot( - directLight.direction, geometryViewDir ) ), 5.0 );
 	reflectedLight.directDiffuse += base * 0.7 * back * ( 1.0 - 0.6 * lifeGroomDepth ) * directLight.color;
@@ -387,10 +391,14 @@ function groomPiece(shine: number): Piece {
     patch(sh: Shader) {
       // (its shadows looked up 1.5 cm out along its normal: the cards a few millimetres over each other shadowed
       // each other in stripes across every strand — acne. The head's and a hat's shadow still fall on it)
-      sh.vertexShader = sh.vertexShader.replace(
-        "#include <shadowmap_vertex>",
-        ShaderChunk.shadowmap_vertex.replace(/(\w+LightShadows\[ i \]\.shadowNormalBias)/g, "( $1 + 0.015 )"),
-      );
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          "#include <shadowmap_vertex>",
+          ShaderChunk.shadowmap_vertex.replace(/(\w+LightShadows\[ i \]\.shadowNormalBias)/g, "( $1 + 0.015 )"),
+        )
+        // (plan 133: where on the head, at rest — the clumps' light and dark move with it)
+        .replace("#include <common>", "#include <common>\nvarying vec3 vGroomP;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGroomP = position;");
       // (plan 132 F5b: drawn by the hair pass, tested against the frame's own depth — its target has none of it)
       Object.assign(sh.uniforms, HAIR_UNIFORMS);
       sh.fragmentShader = sh.fragmentShader
@@ -399,6 +407,14 @@ function groomPiece(shine: number): Piece {
           `#include <common>
 float lifeGroomDepth = 1.0;
 float lifeGroomId = 0.5;
+varying vec3 vGroomP;
+float lifeGH( vec3 i ) { return fract( sin( dot( i, vec3( 127.1, 311.7, 74.7 ) ) ) * 43758.5453 ); }
+float lifeGN( vec3 p ) {
+	vec3 i = floor( p ), f = fract( p );
+	f = f * f * ( 3.0 - 2.0 * f );
+	return mix( mix( mix( lifeGH( i ), lifeGH( i + vec3( 1, 0, 0 ) ), f.x ), mix( lifeGH( i + vec3( 0, 1, 0 ) ), lifeGH( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
+		mix( mix( lifeGH( i + vec3( 0, 0, 1 ) ), lifeGH( i + vec3( 1, 0, 1 ) ), f.x ), mix( lifeGH( i + vec3( 0, 1, 1 ) ), lifeGH( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
+}
 uniform sampler2D lifeHairDepth;
 uniform vec2 lifeHairFull;
 uniform vec2 lifeHairAt;
@@ -418,8 +434,13 @@ if ( lifeHairOn > 0.5 && gl_FragCoord.z > texture2D( lifeHairDepth, ( gl_FragCoo
 	lifeGroomDepth = s.b;
 	lifeGroomId = s.r;
 	float root = smoothstep( 0.0, 0.3, s.g );
-	diffuseColor.rgb *= mix( 0.78, 1.0, s.b ) * mix( 0.72, 1.0, root ) * ( 0.9 + 0.2 * s.r ) * mix( 1.0, 1.15, smoothstep( 0.55, 1.0, s.g ) );
+	// (plan 133: deeper inside the tuft darker, each strand its own shade, and clumps a couple of centimetres
+	// across lighter and darker — one even brown read as a painted sheet)
+	float clump = lifeGN( vGroomP * 45.0 ) * 0.65 + lifeGN( vGroomP * 130.0 ) * 0.35;
+	diffuseColor.rgb *= mix( 0.6, 1.0, s.b ) * mix( 0.62, 1.0, root ) * ( 0.8 + 0.4 * s.r ) * ( 0.74 + 0.4 * clump ) * mix( 1.0, 1.15, smoothstep( 0.55, 1.0, s.g ) );
 	diffuseColor.a *= s.a;
+	// (a card seen edge on fades out: turned to the eye it drew as a hard black line on the silhouette)
+	diffuseColor.a *= smoothstep( 0.04, 0.22, abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ) );
 }
 #endif`,
         )
