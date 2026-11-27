@@ -140,6 +140,21 @@ const _re = new Vector3();
 const _rh = new Vector3();
 const _rt = new Vector3();
 const _rs = new Vector3();
+/** (plan 131) a call on the new body: how far below the mouth (m, in the head's down) the phone's line points */
+const CALL_TIP = 0.07;
+// (a call's hand: heldReach)
+const _cA = new Vector3();
+const _cB = new Vector3();
+const _cC = new Vector3();
+const _cD = new Vector3();
+const _cN = new Vector3();
+const _cW = new Vector3();
+const _cO = new Vector3();
+const _cG = new Vector3();
+const _cM1 = new Matrix4();
+const _cM2 = new Matrix4();
+const _cQ = new Quaternion();
+const _cQi = new Quaternion();
 const _rv = new Vector3();
 const _rw = new Vector3();
 const _rx = new Vector3();
@@ -1031,6 +1046,7 @@ export class PersonModel {
       // (the right arm's way: reachTo mirrors it for the left)
       const pole3 = r.pole ? ([r.pole[0], r.pole[1], r.pole[2]] as [number, number, number]) : undefined;
       if (r.at === "ear" && h.kind === "phone") {
+        const bs = L.base.kind === "bs";
         const ear = head.localToWorld(_re.copy(this.bones[`ear${S}`].position));
         const out = _rh.copy(ear).sub(head.getWorldPosition(_rt)).normalize();
         const at = _rt.copy(ear).addScaledVector(out, 0.022);
@@ -1040,21 +1056,60 @@ export class PersonModel {
         const down = _rn.copy(mouth).sub(ear);
         down.addScaledVector(out, -down.dot(out));
         const along = _rk.copy(ear).sub(mouth);
+        // (on the new body its far end tipped CALL_TIP lower in the head's down: its hand upright beside the
+        // head, the forearm up from below — along the line itself the hand lay flat and pointed back)
+        if (bs) along.add(_rv.set(0, CALL_TIP, 0).applyQuaternion(head.getWorldQuaternion(_qa)));
         along.addScaledVector(out, -along.dot(out));
-        for (let pass = 0; pass < 3; pass++) {
-          for (let i = 0; i < 2; i++) {
-            this.holdAt(S, speaker, at, r.w, pole3);
-            // (its screen to the head — the palm's way — its length along the head's side)
-            if (frame) {
-              this.aimHand(S, frame.n, _ra.copy(out).negate(), 1.2);
-              this.aimHand(S, frame.along, along, 1.2);
+        if (frame && bs) {
+          // (plan 131: the hand's turn known first — its length along that line, its palm to the head — so where the
+          // wrist must be for the speaker at the ear is known too; then the arm reaches it and the hand turns:
+          // worked by turns from where it was, the longer upper arm's elbow climbed and the hand lay flat)
+          const A = _cA.copy(along).normalize();
+          const N = _cN.copy(out).negate();
+          N.addScaledVector(A, -N.dot(A)).normalize();
+          const la = _cB.copy(frame.along).normalize();
+          const ln = _cC.copy(frame.n);
+          ln.addScaledVector(la, -ln.dot(la)).normalize();
+          _cM1.makeBasis(la, ln, _cD.crossVectors(la, ln)).transpose();
+          _cM2.makeBasis(A, N, _cD.crossVectors(A, N)).multiply(_cM1);
+          _cQ.setFromRotationMatrix(_cM2);
+          const wr = this.bones[`wrist${S}`];
+          for (let pass = 0; pass < 3; pass++) {
+            this.root.updateMatrixWorld(true);
+            const wp = wr.getWorldPosition(_cW);
+            const off = _cO
+              .copy(speaker)
+              .applyMatrix4(wr.matrixWorld)
+              .sub(wp)
+              .applyQuaternion(_cQi.copy(wr.getWorldQuaternion(_qa)).invert())
+              .applyQuaternion(_cQ);
+            const goal = _cG.copy(at).sub(off).sub(wp).multiplyScalar(Math.min(1, r.w)).add(wp);
+            for (let i = 0; i < 3; i++) {
+              this.reachTo(S, goal, 1, pole3);
+              this.aimHand(S, frame.n, N, 3.2);
+              this.aimHand(S, frame.along, A, 3.2);
             }
+            // (a corner into the head: out by as far, and again)
+            const depth = this.phoneInHead(S, h.pos, h.quat);
+            if (depth <= 0.002) break;
+            at.addScaledVector(out, depth + 0.003);
           }
-          this.holdAt(S, speaker, at, r.w, pole3);
-          // (a corner into the head: out by as far, and again)
-          const depth = this.phoneInHead(S, h.pos, h.quat);
-          if (depth <= 0.002) break;
-          at.addScaledVector(out, depth + 0.003);
+        } else {
+          for (let pass = 0; pass < 3; pass++) {
+            for (let i = 0; i < 2; i++) {
+              this.holdAt(S, speaker, at, r.w, pole3);
+              // (its screen to the head — the palm's way — its length along the head's side)
+              if (frame) {
+                this.aimHand(S, frame.n, _ra.copy(out).negate(), 1.2);
+                this.aimHand(S, frame.along, along, 1.2);
+              }
+            }
+            this.holdAt(S, speaker, at, r.w, pole3);
+            // (a corner into the head: out by as far, and again)
+            const depth = this.phoneInHead(S, h.pos, h.quat);
+            if (depth <= 0.002) break;
+            at.addScaledVector(out, depth + 0.003);
+          }
         }
         void down;
       } else if (r.at === "mouth" && (h.kind === "mug" || h.kind === "cup" || h.kind === "soda")) {

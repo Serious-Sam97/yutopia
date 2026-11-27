@@ -647,7 +647,7 @@ MakeHuman's 24.5, forearm 22.6 against 25.7. To bring the phone to the ear, the 
 and up (29 cm in front of the head, against today's 19), and the phone lies along the cheek instead of toward
 the mouth. A pole far enough back to fix it (`CALL_POLE`) also moves today's signed-off call, so it stays as it
 was. The woman's call looks like today's. The arm's reaches were all tuned on MakeHuman's arm: retuning them for
-the new arm is its own step (with making the new body the default).
+the new arm is its own step — done below ("The call on the new arm").
 
 ## The default — 2026-11-27
 
@@ -656,3 +656,21 @@ now gives `-bs` everywhere, prod included. Today's body stays one switch away in
 `localStorage["yutopia:body"] = "old"` — and its files (person-*-painted.glb, wear-man/, wear-woman/) stay in
 the tree. `playwright.bs.config.ts` went with the old switch: the e2e draw the new body as they are. Still open:
 the man's phone call (the new arm's reaches, above).
+
+## The call on the new arm — 2026-11-27
+
+The new arm is a real one's: upper arm 31 cm, forearm 22.6, the hand to its middle knuckle 8.8 (MakeHuman's
+24.5 / 25.6 / 11.1). Today's call — the speaker held at the ear by turns of reach and wrist aim, the phone's line
+from the ear to the mouth — let the new man's hand lie flat pointing back, the wrist at his ear's height and the
+elbow 8 cm over the shoulder, the forearm across in front of his chin. No elbow pole helped: for a wrist that
+near the shoulder the elbow can't go lower.
+
+Now (chars/model.ts heldReach), on the new body only (`L.base.kind === "bs"`):
+- the phone's line is tipped `CALL_TIP` (7 cm) under the mouth, so the hand stands up beside the head;
+- the hand's turn is known first (its length along that line, its palm to the head), so is the wrist's place
+  for the speaker at the ear: the arm reaches it, then the hand turns (three times, then out of the head as
+  before).
+
+The elbow sits in front of the chest and the forearm comes up from below, as today's does. The woman's stays as
+it was; MakeHuman's bodies keep today's loop untouched. Still: design/screens/life/p131/hands/call-after.png
+(today left, new right; the man above, the woman below).
