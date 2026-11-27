@@ -35,6 +35,15 @@ export const AVATAR_OPTIONS = {
     "highpony",
     "cornrows",
     "swept",
+    // (plan 132: groomed on the new body)
+    "waist",
+    "sidepart",
+    "quiff",
+    "messybun",
+    "manbun",
+    "halfup",
+    "crown",
+    "twists",
   ],
   // facial hair (in the hair's colour): a shadow of stubble, a moustache, a goatee, a full beard
   beard: ["none", "stubble", "mustache", "goatee", "full", "chinstrap", "muttonchops", "boxed"],

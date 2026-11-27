@@ -169,7 +169,7 @@ export function bodyIndex(
 export type WearRole = "top" | "bottom" | "outer" | "shoes" | "hat" | "hair" | "eyewear" | "extra";
 export function roleOf(name: string): WearRole {
   const n = name.replace(/^wear-/, "");
-  if (/^(hair|beard)-/.test(n)) return "hair";
+  if (/^(hair|beard)-/.test(n) || /^(brows|lashes)(-groom)?$/.test(n)) return "hair";
   const slot = n.split("-")[0];
   return slot === "bottom" ||
     slot === "outer" ||
@@ -182,7 +182,8 @@ export function roleOf(name: string): WearRole {
 }
 
 /** Hair or a beard (their material is the hair's: cut out by its alpha, both sides). */
-export const isHair = (name: string): boolean => name === "hair" || /^wear-(hair|beard)-/.test(name);
+export const isHair = (name: string): boolean =>
+  name === "hair" || /^wear-(hair|beard)-/.test(name) || /^wear-(brows|lashes)-groom$/.test(name);
 
 /** A garment's pattern: its two colours in bands off its rest place (metres; it has no UVs) — stripes
  *  across, or a plaid's two ways round. Its own part of its material (the room's light after it). */
@@ -619,6 +620,8 @@ export function wornNames(a: AvatarLayers, specs: Record<string, WearSpec>, file
   if (a.beard && a.beard !== "none" && has(`beard-${a.beard}`)) out.push(`beard-${a.beard}`);
   // (the glasses and the one more thing: props.py's, laid on the body — no skin hidden under them)
   if (a.eyewear && a.eyewear !== "none" && has(`eyewear-${a.eyewear}`)) out.push(`eyewear-${a.eyewear}`);
+  // (plan 132: the face's own hair groomed, worn by everyone in place of the file's)
+  for (const f of ["brows", "lashes"]) if (files.includes(f)) out.push(f);
   if (a.extra && a.extra !== "none" && has(`extra-${a.extra}`)) out.push(`extra-${a.extra}`);
   return out;
 }

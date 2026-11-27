@@ -23,6 +23,7 @@ import {
   Vector3,
   type WebGLRenderer,
 } from "three";
+import { hairLit } from "../look/hair-pass";
 import { HIDDEN_LAYER } from "./below-cull";
 import type { Pick3 } from "./build";
 import { mergeStatic, shadowProxy } from "./merge-static";
@@ -517,7 +518,7 @@ export class LiftCar {
     this.root.add(glow);
     // (the game leaves them out: every light costs every surface in the scene;
     // the backlit ceiling and the room's light map carry it there)
-    this.light = new PointLight("#fff1dc", lights ? 2.3 : 0, 4.2, 1.6);
+    this.light = hairLit(new PointLight("#fff1dc", lights ? 2.3 : 0, 4.2, 1.6));
     this.light.visible = lights;
     this.light.position.set(1, CAR_H - 0.25, (front + back) / 2);
     this.light.castShadow = lights;
@@ -525,7 +526,7 @@ export class LiftCar {
     this.light.shadow.bias = -0.002;
     this.root.add(this.light);
     // its light out onto the landing, as wide as the doors are open
-    this.spill = new SpotLight("#ffeacc", 0, 6, 0.7, 0.6, 1.4);
+    this.spill = hairLit(new SpotLight("#ffeacc", 0, 6, 0.7, 0.6, 1.4));
     this.spill.visible = lights;
     this.spill.position.set(1, CAR_H - 0.3, 1.3);
     this.spill.target.position.set(1, 0, -2.2);

@@ -37,11 +37,20 @@ if [ -f "$BS_BUNDLE" ]; then
     $B -P $P -- --who "$who" --look gtav --bare --def --tex 512 --out "$TMP" --blend "$TMP/mh-gtav-$who-def.blend" | grep saved
     $B -P $P -- --who "$who" --look gtav-old --bare --tex 512 --out "$TMP" --blend "$TMP/mh-gtav-$who-old.blend" | grep saved
     # (no `| head` on this pipe: it kills the build)
-    $B -P tools/art/life/build_bs.py -- "$TMP/mh-gtav-$who-wear.blend" "$BS_BUNDLE" "$who" "$OUT" | grep wrote
+    BS_DEBUG="$TMP" $B -P tools/art/life/build_bs.py -- "$TMP/mh-gtav-$who-wear.blend" "$BS_BUNDLE" "$who" "$OUT" | grep wrote
+    # (plan 132: every hair and beard groomed on the new head, over the files the build moved across)
+    blender -b "$TMP/bs-$who.blend" -P tools/art/life/groom.py -- "$OUT/wear-$who-bs" all | grep -E "wrote|triangles"
     python3 -I tools/art/life/pack_glb.py "$OUT/person-$who-bs.glb" "$OUT/person-$who-bs.glb"
     for g in "$OUT/wear-$who-bs"/*.glb; do python3 -I tools/art/life/pack_glb.py "$g" "$g" > /dev/null; done
   done
 fi
+# the strand sheets every groomed hair samples (plan 132): baked in Cycles, KTX2 (UASTC: thin strands) once each
+for k in straight curly; do
+  SHEET_SAMPLES=256 $B -P tools/art/life/bake_strands.py -- "$TMP/strands-$k.png" "$k" | grep wrote
+  mkdir -p "$OUT/hair"
+  "${BASISU:-$HOME/Developer/projects/yondra/yutopia-art-src/tools/basis_universal/bin/basisu}" -ktx2 -mipmap -quiet -linear \
+    -uastc -uastc_level 2 -uastc_rdo_l 0.75 "$TMP/strands-$k.png" -output_file "$OUT/hair/strands-$k.ktx2" > /dev/null
+done
 # the credits (plan 75): the works by others in what was built → public/credits.json, each file stamped
 # with its own (after the packing: pack_glb rewrites the files)
 python3 tools/credits.py

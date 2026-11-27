@@ -660,6 +660,20 @@ for step, (share, it) in enumerate(((0.4, 6), (0.5, 6), (0.6, 4), (0.7, 4), (0.8
 C3 = cur
 FIELD = C3 - C0  # each cage vertex's move
 
+# (plan 132 phase 0) a beard's place: the new face's lip sits ~1 cm further under its nose than MakeHuman's, and a
+# beard made round MakeHuman's — moved with its face — kept its moustache up under the nose and the lower lip under
+# the beard. Beards alone are let down round the mouth by BEARD_DROP, fading out by the cheeks and under the chin
+BEARD_DROP = float(os.environ.get("BEARD_DROP", {"man": "0.012", "woman": "0.007"}[WHO]))
+
+
+def mouth_drop(X):
+    # (stretched down from the nose's base — a moustache still starts there — to the lip, and let down whole
+    # under it; less by the cheeks, the jaw and the neck. By eye on each: the man 1.2 cm, the woman 0.7)
+    zn, zl = bs_lm["nose"][2] - 0.012, bs_lm["lips"][2]
+    along = np.clip((zn - X[:, 2]) / max(zn - zl, 1e-3), 0, 1)
+    r = np.linalg.norm((X - bs_lm["lips"]) * np.array([1.0, 0.6, 0.7]), axis=1)
+    return -BEARD_DROP * (along * np.clip((0.08 - r) / 0.035, 0, 1))[:, None] * np.array([0.0, 0.0, 1.0])
+
 # ---- 4. carried across
 set_coords(cage, C3)
 cage_bm = bmesh.new()
@@ -1809,6 +1823,8 @@ for o in WORN:
     for v in o.data.vertices:
         armv[v.index] = sum(g.weight for g in v.groups if g.group in gi_arm)
     moved = G + np.stack([field_at(x) if a > 0.5 else field_trunk(x) for x, a in zip(G, armv, strict=True)])
+    if "beard" in o.name:
+        moved = moved + mouth_drop(moved)
     moved = clear_skin(moved, armv)
     d = moved - G
     if o.data.shape_keys:
@@ -1899,6 +1915,9 @@ life["bodies"] = {
     for bname, offs in BODY_JOINTS.items()
 }
 life.pop("iris", None)  # (MakeHuman's iris place in its eye texture: not this eye's)
+# (plan 132: the hairs only the groom makes — groom.py writes their files after this build)
+NEW_HAIR = ("waist", "sidepart", "quiff", "messybun", "manbun", "halfup", "crown", "twists")
+life["wear_files"] = sorted(set(life.get("wear_files", [])) | {f"hair-{h}" for h in NEW_HAIR} | {"brows", "lashes"})
 rig["life"] = json.dumps(life)
 # (the textures to the people's GPU budget: the skin's colour at 2048 for the face, its relief at half that —
 # as the material library's normals — the mouth's at 256, brows, lashes and eyes at 512)

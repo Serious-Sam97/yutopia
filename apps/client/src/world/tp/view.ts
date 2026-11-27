@@ -1,5 +1,6 @@
 import type { Structure } from "@yutopia/shared/structure";
 import { panOf, setEarYaw } from "../ear";
+import { hairLit } from "../look/hair-pass";
 import { setBoardRenderer } from "../skate/board3d";
 // (first: the fog chunks swapped before anything below makes a material — fog3d.ts; lights-off.ts, below, adds the
 // lights that are off skipped to its hook, there before any material is compiled: that's at the first render)
@@ -1158,7 +1159,7 @@ export class ThirdPersonView {
       this.light.redraw();
       for (const l of this.below.values()) l.redraw();
     });
-    this.scene.add(this.hemi);
+    this.scene.add(hairLit(this.hemi));
     this.lifts3 = new Lifts3(this.renderer);
     this.scene.add(this.lifts3.root, this.stairs3.root);
     // (plan 130: the home lots staked out on the land)
@@ -1186,16 +1187,16 @@ export class ThirdPersonView {
     s.shadow.camera.layers.enable(CASTER_LAYER);
     s.shadow.bias = -0.0004;
     s.shadow.normalBias = 0.02;
-    this.scene.add(s, s.target);
+    this.scene.add(hairLit(s), s.target);
     for (let i = 0; i < LAMPS; i++) {
       const l = new PointLight(0xffd9a0, 0, 4, 1.4);
       this.pool.push(l);
-      this.scene.add(l);
+      this.scene.add(hairLit(l));
     }
     for (let i = 0; i < GROUND_POOL; i++) {
       const l = new PointLight(0xffd29a, 0, 4, 1.4);
       this.groundPool.push(l);
-      this.scene.add(l);
+      this.scene.add(hairLit(l));
     }
     // the flashlights: a spot each and its beam (a cone of light in the air,
     // brighter in the snow and fog), fading out along its length
@@ -1323,7 +1324,7 @@ void main() {
       // target there too its direction was NaN, and a NaN blacked out High's frame)
       spot.position.set(0, -500, 0);
       spot.target.position.set(0, -501, 0);
-      this.scene.add(spot, spot.target);
+      this.scene.add(hairLit(spot), spot.target);
       const beamMat = (color: number, tight: number) =>
         new ShaderMaterial({
           uniforms: {

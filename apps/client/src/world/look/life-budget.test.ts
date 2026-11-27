@@ -141,7 +141,18 @@ const BEARD_FILE = { ...GARMENT, mb: 0.8, tris: 16000 };
  *  ages, firmness, builds, and on hair and beards the face's axes — measured 2026-11-26: the full beard 1.6 MB,
  *  the afro 2.6 MB (1.0 before), a tee 136 KB */
 const BS_SCALE = 2.2;
+/** (plan 132) groomed on the new body: strand cards in layers with no texture (the sheets are shared files), each
+ *  carrying the shapes of the head under it — measured 2026-11-27: the afro 6.2 MB / 51k triangles (its ringlets),
+ *  curly 5.7 MB / 49k, long 4.0 MB / 37k, a full beard 2.7 MB / 12.5k, the brows ~0.4 MB. Raised for them (the
+ *  user's word: budgets raise freely, measured); a person loads one hair, one beard. Their size is the shapes on
+ *  every card vertex — quantizing the geometry is the way down (not done: no packer for skinned morphs here). */
+const GROOM_HAIR = { ...GARMENT, mb: 6.5, tris: 53000 };
+const GROOM_BEARD = { ...GARMENT, mb: 3.0, tris: 14000 };
+const GROOM_FACE = { ...GARMENT, mb: 1.0, tris: 6000 };
 const fileBudget = (f: string, bs = false) => {
+  if (bs && f.startsWith("hair-")) return GROOM_HAIR;
+  if (bs && f.startsWith("beard-")) return GROOM_BEARD;
+  if (bs && (f === "brows.glb" || f === "lashes.glb")) return GROOM_FACE;
   const b = f.startsWith("hair-") ? HAIR_FILE : f.startsWith("beard-") ? BEARD_FILE : GARMENT;
   // (and a beard's triangles: the woman's full beard is 16.1k on the new body — the cage's chin is wider)
   return bs && (f.startsWith("hair-") || f.startsWith("beard-"))

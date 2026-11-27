@@ -34,6 +34,7 @@ import {
   Vector3,
   type WebGLRenderer,
 } from "three";
+import { registerHair } from "../look/hair-pass";
 import type { Knuckle, LifeBase, LifeBody, LifeGender, LifePart } from "../look/life-people";
 import type { Piece, Shader } from "../look/yulit";
 import { buildPerson } from "./build";
@@ -311,6 +312,8 @@ export class LifeLook {
   private depth = new Map<number, SkinnedMesh>();
   /** (plan 74 phase 1) hair's and lashes' soft edge: a second, blended draw of each */
   private edges = new Map<number, SkinnedMesh>();
+  /** (plan 132 F5b) its groomed hair off the hair pass's list */
+  private unhair: (() => void)[] = [];
   /** (plan 73 4.5) drawn as the far person: one coarse mesh (when it's loaded) */
   private farOn = false;
   private farAt = -1;
@@ -590,6 +593,11 @@ export class LifeLook {
       this.mine.push(m);
       this.edges.set(i, this.M.softEdgeMesh(sm, m));
     }
+    // (plan 132 F5b: groomed hair near the camera drawn multisampled — look/hair-pass.ts)
+    if (/-groom$/.test(part.name)) {
+      const head = b.skeleton.bones.find((x) => x.name === "head");
+      if (head) this.unhair.push(registerHair(sm, this.edges.get(i) ?? null, head));
+    }
     for (const k of ["slim", "broad", "coat"] as const) {
       const at = sm.morphTargetDictionary[k];
       if (at !== undefined && sm.morphTargetInfluences) sm.morphTargetInfluences[at] = this.body.morph[k];
@@ -778,6 +786,8 @@ export class LifeLook {
     for (const g of this.bakedGeos) g.dispose();
     this.bakedGeos.length = 0;
     for (const sm of [...this.meshes, ...this.depth.values(), ...this.edges.values()]) sm.removeFromParent();
+    for (const u of this.unhair) u();
+    this.unhair.length = 0;
     this.edges.clear();
     this.meshes.length = 0;
     this.depth.clear();

@@ -29,9 +29,12 @@ import {
   Matrix3,
   MeshPhysicalMaterial,
   type MeshStandardMaterial,
+  NoColorSpace,
   type Object3D,
+  ShaderChunk,
   SkinnedMesh,
   SRGBColorSpace,
+  type Texture,
   Uint16BufferAttribute,
   Vector3,
   type WebGLRenderer,
@@ -39,7 +42,8 @@ import {
 import { asset } from "@/lib/asset";
 import { capCut } from "../chars/capcut";
 import { JOINTS, type JointName, PARENT } from "../chars/rig";
-import { loadLifeGLTF } from "./life-assets";
+import { HAIR_UNIFORMS } from "./hair-pass";
+import { lifeKTX2, loadLifeGLTF } from "./life-assets";
 import { libMaterial, libStats } from "./life-matlib";
 import { LIBRARY, type MatId } from "./life-matlib-list";
 import {
@@ -307,6 +311,176 @@ function hairPiece(cols: number, bend: number): Piece {
 /** Cards: the atlas four columns across. */
 export const HAIR_PIECE = hairPiece(4, 1.4);
 
+// ── groomed hair (plan 132): cards on the strand sheet, and the scalp's painted hairline ────────────────
+
+/** The strand sheet's tiles across (tools/art/life/bake_strands.py COLS). */
+const SHEET_COLS = 16;
+
+/** (plan 132) The strand sheets every groomed card samples — public/life/hair/strands-<kind>.ktx2 (straight, curly),
+ *  data not colour — each loaded once. */
+const sheets = new Map<string, Promise<Texture | null>>();
+const sheetsIn = new Map<string, Texture>();
+export function hairSheet(renderer: WebGLRenderer, kind: string): Promise<Texture | null> {
+  let p = sheets.get(kind);
+  if (!p) {
+    p = lifeKTX2(renderer)
+      .then((l) => l.loadAsync(asset(`/life/hair/strands-${kind}.ktx2`)))
+      .then((t) => {
+        t.colorSpace = NoColorSpace;
+        t.anisotropy = 4;
+        sheetsIn.set(kind, t);
+        return t as Texture;
+      })
+      .catch(() => {
+        sheets.delete(kind);
+        return null;
+      });
+    sheets.set(kind, p);
+  }
+  return p;
+}
+
+/** Groomed hair's light (plan 132): along the strands, three ways as real hair takes it — the shine off its
+ *  surface (white, shifted toward the root), the second highlight through it and back (its own colour, shifted
+ *  toward the tip, broken strand by strand) and the light through it from behind (its colour, where the tuft is
+ *  thin) — each dimmed inside the tuft (the sheet's depth: the strands behind are in the others' shadow). */
+const GROOM_GLSL = `
+vec3 lifeHairT = vec3( 0.0, 1.0, 0.0 );
+float lifeHairJit = 0.5;
+float lifeHairSpec( vec3 T, vec3 H, float e ) {
+	float th = dot( T, H );
+	return pow( sqrt( max( 0.0, 1.0 - th * th ) ), e );
+}
+void RE_Direct_Groom( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+	float nl = dot( geometryNormal, directLight.direction );
+	float self = mix( 0.62, 1.0, lifeGroomDepth );
+	vec3 base = material.diffuseContribution;
+	reflectedLight.directDiffuse += saturate( ( nl + 0.5 ) / 1.5 ) * self * directLight.color * BRDF_Lambert( base );
+	vec3 H = normalize( directLight.direction + geometryViewDir );
+	vec3 T1 = normalize( lifeHairT + geometryNormal * ( 0.10 + 0.06 * lifeHairJit ) );
+	vec3 T2 = normalize( lifeHairT - geometryNormal * ( 0.16 + 0.10 * lifeHairJit ) );
+	float lit = smoothstep( -0.15, 0.3, nl );
+	vec3 sR = mix( vec3( 0.09 ), base * 0.6, 0.55 ) * lifeHairSpec( T1, H, 60.0 );
+	vec3 sTRT = base * 0.9 * lifeHairSpec( T2, H, 18.0 ) * ( 0.5 + lifeHairJit );
+	reflectedLight.directSpecular += ( sR + sTRT ) * directLight.color * lit * self;
+	float back = pow( saturate( dot( - directLight.direction, geometryViewDir ) ), 5.0 );
+	reflectedLight.directDiffuse += base * 0.7 * back * ( 1.0 - 0.6 * lifeGroomDepth ) * directLight.color;
+}
+void RE_Direct_GroomLamp( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
+	float nl = dot( geometryNormal, directLight.direction );
+	reflectedLight.directDiffuse += saturate( ( nl + 0.5 ) / 1.5 ) * mix( 0.5, 1.0, lifeGroomDepth ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
+}
+#undef RE_Direct
+#define RE_Direct RE_Direct_Groom
+#define RE_Direct_Lamp RE_Direct_GroomLamp
+`;
+
+/** Groomed cards (plan 132): the sheet is data — R the strand's id, G root→tip, B depth in its tuft, A
+ *  coverage — coloured here: their colour, darker at the root and inside the tuft, each strand its own shade;
+ *  lit along the strand (its direction the sheet's v), a card's normal bent across it as round as a lock. */
+export const GROOM_PIECE: Piece = groomPiece(1);
+/** (the face's hair — brows, lashes — its shine dimmed: tiny and dark, white glints read as grey flecks) */
+export const GROOM_FACE_PIECE: Piece = groomPiece(0.25);
+function groomPiece(shine: number): Piece {
+  return {
+    key: `life-groom-${shine}`,
+    patch(sh: Shader) {
+      // (its shadows looked up 1.5 cm out along its normal: the cards a few millimetres over each other shadowed
+      // each other in stripes across every strand — acne. The head's and a hat's shadow still fall on it)
+      sh.vertexShader = sh.vertexShader.replace(
+        "#include <shadowmap_vertex>",
+        ShaderChunk.shadowmap_vertex.replace(/(\w+LightShadows\[ i \]\.shadowNormalBias)/g, "( $1 + 0.015 )"),
+      );
+      // (plan 132 F5b: drawn by the hair pass, tested against the frame's own depth — its target has none of it)
+      Object.assign(sh.uniforms, HAIR_UNIFORMS);
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+float lifeGroomDepth = 1.0;
+float lifeGroomId = 0.5;
+uniform sampler2D lifeHairDepth;
+uniform vec2 lifeHairFull;
+uniform vec2 lifeHairAt;
+uniform float lifeHairOn;`,
+        )
+        .replace(
+          "#include <clipping_planes_fragment>",
+          `#include <clipping_planes_fragment>
+if ( lifeHairOn > 0.5 && gl_FragCoord.z > texture2D( lifeHairDepth, ( gl_FragCoord.xy + lifeHairAt ) / lifeHairFull ).x + 2e-6 ) discard;`,
+        )
+        .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${GROOM_GLSL}`)
+        .replace(
+          "#include <map_fragment>",
+          `#ifdef USE_MAP
+{
+	vec4 s = texture2D( map, vMapUv );
+	lifeGroomDepth = s.b;
+	lifeGroomId = s.r;
+	float root = smoothstep( 0.0, 0.3, s.g );
+	diffuseColor.rgb *= mix( 0.78, 1.0, s.b ) * mix( 0.72, 1.0, root ) * ( 0.9 + 0.2 * s.r ) * mix( 1.0, 1.15, smoothstep( 0.55, 1.0, s.g ) );
+	diffuseColor.a *= s.a;
+}
+#endif`,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
+#ifdef USE_MAP
+{
+	vec3 q0 = dFdx( - vViewPosition ), q1 = dFdy( - vViewPosition );
+	vec2 st0 = dFdx( vMapUv ), st1 = dFdy( vMapUv );
+	vec3 q1p = cross( q1, normal ), q0p = cross( normal, q0 );
+	vec3 B = q1p * st0.y + q0p * st1.y;
+	if ( dot( B, B ) > 1e-12 ) lifeHairT = normalize( B - normal * dot( B, normal ) );
+	lifeHairJit = lifeGroomId;
+	// (both faces of a card lit as its outer one: turned to the eye, a card's back read as a dark patch)
+	normal *= faceDirection;
+	vec3 side = normalize( cross( lifeHairT, normal ) );
+	normal = normalize( normal + side * ( fract( vMapUv.x * ${SHEET_COLS.toFixed(1)} ) - 0.5 ) * 0.2 );
+}
+#endif`,
+        )
+        .replace(
+          "reflectedLight.directSpecular += ( sR + sTRT ) * directLight.color * lit * self;",
+          `reflectedLight.directSpecular += ( sR + sTRT ) * directLight.color * lit * self * ${shine.toFixed(2)};`,
+        );
+    },
+  };
+}
+
+/** The scalp under groomed hair (plan 132, F4a): the head's skin in their hair's colour where it grows — its
+ *  density the vertex colour's red, soft at the hairline — broken into fine strands combed down the head (its
+ *  UVs: round the head, up it). Blended over the skin, behind the cards. */
+export const SCALP_PIECE: Piece = {
+  key: "life-scalp",
+  patch(sh: Shader) {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vScalpUv;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvScalpUv = uv;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec2 vScalpUv;\nfloat lifeSc( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }",
+      )
+      .replace(
+        "#include <color_fragment>",
+        `{
+	float d = vColor.r;
+	float col = floor( vScalpUv.x * 1600.0 );
+	float row = floor( vScalpUv.y * 60.0 + lifeSc( vec2( col, 3.0 ) ) * 7.0 );
+	float s = lifeSc( vec2( col, row ) );
+	// (the hairline's strands thin out as it fades: fewer of them, not fainter)
+	float strand = step( 1.0 - d * 1.25, s );
+	diffuseColor.rgb *= 0.62 + 0.25 * lifeSc( vec2( col, 9.0 ) );
+	// (thinning to the hairline softly as well as by fewer strands: all-or-nothing strands at a temple read as
+	// stubble dots)
+	diffuseColor.a *= mix( ( 0.35 + 0.5 * strand ) * smoothstep( 0.0, 0.7, d ), 0.92, smoothstep( 0.7, 1.0, d ) ) * smoothstep( 0.02, 0.25, d );
+}`,
+      );
+  },
+};
+
 // ── a beard on the skin (plan 74 phase 5) ─────────────────────────────────────────────────────────
 
 /** The beards painted on the skin, in the order the body file carries their densities (`_bearda` full,
@@ -397,6 +571,7 @@ const IRISES: [number, string][] = [
   [0.07, "#62707a"], // grey
   [0.05, "#7a5a2a"], // amber
 ];
+
 // (plan 131: the faces' code lives in @yutopia/shared — the editor's page reads it without three)
 export { FACE_AXES, faceCode, faceGenes, faceOf, PREMADE_FACES } from "@yutopia/shared";
 
@@ -484,6 +659,20 @@ function finish(name: string, mat: MeshStandardMaterial, hasColour: boolean, iri
     });
     mat.dispose();
     givePiece(out, SKIN_PIECE);
+  } else if (/^wear-(hair|beard|brows|lashes)(-.+)?-groom$/.test(name)) {
+    // (plan 132) groomed cards on the strand sheet — data, not a colour (no sRGB decoding)
+    // (no plain specular: the sky's reflection off it, the physical model's, laid a grey sheen over the top —
+    // its shine is its own, along the strands)
+    out = new MeshPhysicalMaterial({ map: mat.map, roughness: 0.7, metalness: 0, specularIntensity: 0 });
+    if (out.map) out.map.colorSpace = NoColorSpace;
+    mat.dispose();
+    (out as MeshPhysicalMaterial).envMapIntensity = /^wear-(brows|lashes)-/.test(name) ? 0.08 : 0.3;
+    givePiece(out, /^wear-(brows|lashes)-/.test(name) ? GROOM_FACE_PIECE : GROOM_PIECE);
+  } else if (/^wear-hair-.+-scalp$/.test(name)) {
+    out = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, specularIntensity: 0.2 });
+    mat.dispose();
+    (out as MeshPhysicalMaterial).envMapIntensity = 0.2;
+    givePiece(out, SCALP_PIECE);
   } else if (isHair(name)) {
     out = new MeshPhysicalMaterial({
       map: mat.map,
@@ -504,7 +693,8 @@ function finish(name: string, mat: MeshStandardMaterial, hasColour: boolean, iri
       // (a card style's cap: under the cards, plain and rough — lit along its strands too, it shone through
       // them as a smooth band)
       hair.roughness = 0.85;
-    } else if (!/-shell$/.test(name) && (!/beard/.test(name) || /-cards$/.test(name))) givePiece(out, HAIR_PIECE);
+    } else if (!/-shell$/.test(name) && (!/beard/.test(name) || /-(cards|groom)$/.test(name)))
+      givePiece(out, HAIR_PIECE);
     // (plan 74: lit along the strands; not a beard's — it's painted over the skin, and phase 5's)
   } else if (name === "eyes") {
     // wet: a clear coat over a softer eye (the whole eye a mirror read glassy), the light's glint on it
@@ -530,7 +720,13 @@ function finish(name: string, mat: MeshStandardMaterial, hasColour: boolean, iri
   } else if (!/lashes|brows/.test(name)) mat.roughness = Math.max(mat.roughness, 0.75);
   // hair and the eyes' corneas: cut out by their alpha, softly (alpha to coverage on the antialiased
   // frame: no sorting, no flicker on strands); the lashes too. Brows: truly see-through, drawn last.
-  if (/-shell$/.test(name)) {
+  if (/^wear-hair-.+-scalp$/.test(name)) {
+    // (plan 132: the scalp's hairline, blended over the skin, under the cards)
+    out.transparent = true;
+    out.alphaTest = 0;
+    out.depthWrite = false;
+    out.side = FrontSide;
+  } else if (/-shell$/.test(name)) {
     // (a fur shell: no texture, its strands cut out in the shader; solid, outward only)
     out.map = null;
     out.transparent = false;
@@ -545,14 +741,14 @@ function finish(name: string, mat: MeshStandardMaterial, hasColour: boolean, iri
           ? shellPiece(140, 0.25)
           : shellPiece(110, 0.6),
     );
-  } else if (/beard/.test(name) && !/-cards$/.test(name)) {
+  } else if (/beard/.test(name) && !/-(cards|groom)$/.test(name)) {
     // a beard: one layer of painted hair over the skin, blended (plan 73's; plan 74's are cards, below) — cut out, its soft edge went hard and
     // jagged without multisampling (the composer's frame)
     out.transparent = true;
     out.alphaTest = 0;
     out.depthWrite = false;
     out.side = DoubleSide;
-  } else if (/hair|lashes|beard/.test(name)) {
+  } else if (/hair|lashes|beard|brows-groom/.test(name)) {
     // (plan 74 phase 1) the core, cut at half: its soft fringe is a second, blended draw (softEdgeMesh).
     // Alpha to coverage needed a multisampled frame, and High's and Medium's aren't (+4.6 ms in the lobby
     // multisampled): there it fell back to a hard one-bit cut — the stair-stepped hairlines
@@ -581,11 +777,80 @@ function finish(name: string, mat: MeshStandardMaterial, hasColour: boolean, iri
   return out;
 }
 
+// ── groomed hair under a hat (plan 132) ──────────────────────────────────────────────────────────────
+
+const pressed = new WeakMap<BufferGeometry, Map<string, BufferGeometry>>();
+/** Hair under a hat: each vertex over its brim pulled toward the head's middle until it's inside the hat — the
+ *  hat's inner surface, round the middle in 16 × 10 directions, the nearest of its vertices each way, 4 mm in.
+ *  Under the brim it's left as it is (hair out under a cap); a band over the brim blends the two. Cached a hair
+ *  and a hat. */
+export function hatPressed(g: BufferGeometry, hat: LifePart[]): BufferGeometry {
+  const key = hat.map((h) => h.name).join(",");
+  let m = pressed.get(g);
+  if (!m) {
+    m = new Map();
+    pressed.set(g, m);
+  }
+  const had = m.get(key);
+  if (had) return had;
+  const hv: Vector3[] = [];
+  for (const h of hat) {
+    const pa = h.geometry.getAttribute("position");
+    for (let i = 0; i < pa.count; i++) hv.push(new Vector3(pa.getX(i), pa.getY(i), pa.getZ(i)));
+  }
+  if (!hv.length) return g;
+  let brim = Number.POSITIVE_INFINITY;
+  const c = new Vector3();
+  for (const v of hv) {
+    brim = Math.min(brim, v.y);
+    c.add(v);
+  }
+  c.divideScalar(hv.length);
+  c.y = brim + 0.03;
+  const NA = 16;
+  const NE = 10;
+  const cell = (d: Vector3) => {
+    const az = Math.atan2(d.x, d.z);
+    const el = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    const ia = Math.min(NA - 1, Math.floor(((az + Math.PI) / (2 * Math.PI)) * NA));
+    const ie = Math.min(NE - 1, Math.max(0, Math.floor(((el + Math.PI / 2) / Math.PI) * NE)));
+    return ia * NE + ie;
+  };
+  const rin = new Float32Array(NA * NE).fill(Number.POSITIVE_INFINITY);
+  const d = new Vector3();
+  for (const v of hv) {
+    if (v.y < brim + 0.004) continue;
+    d.subVectors(v, c);
+    const k = cell(d);
+    rin[k] = Math.min(rin[k], d.length());
+  }
+  const out = g.clone();
+  const pa = out.getAttribute("position") as BufferAttribute;
+  const p = new Vector3();
+  for (let i = 0; i < pa.count; i++) {
+    p.set(pa.getX(i), pa.getY(i), pa.getZ(i));
+    const up = (p.y - (brim - 0.015)) / 0.025;
+    if (up <= 0) continue;
+    d.subVectors(p, c);
+    const r = d.length();
+    const lim = rin[cell(d)] - 0.004;
+    if (!Number.isFinite(lim) || r <= lim) continue;
+    const k = Math.min(1, up);
+    p.copy(c).addScaledVector(d, (r + (lim - r) * k) / r);
+    pa.setXYZ(i, p.x, p.y, p.z);
+  }
+  pa.needsUpdate = true;
+  out.computeBoundingSphere();
+  m.set(key, out);
+  return out;
+}
+
 // ── the hair's soft edge (plan 74 phase 1) ────────────────────────────────────────────────────────
 
 /** Parts drawn twice: the core cut at half its alpha (opaque, writing depth), then the soft edge. */
 export const hasSoftEdge = (name: string): boolean =>
-  name === "lashes" || (isHair(name) && !/-shell$/.test(name) && (!/beard/.test(name) || /-cards$/.test(name)));
+  name === "lashes" ||
+  (isHair(name) && !/-(shell|scalp)$/.test(name) && (!/beard/.test(name) || /-(cards|groom)$/.test(name)));
 
 /** The soft edge's material: the core's, blended, writing no depth. Where it falls on the core it lays
  *  the same colour over itself (no change); past it, the fringe fades into what's behind. The core's
@@ -659,11 +924,21 @@ export async function loadLifeBase(url: string, renderer: WebGLRenderer, gender:
   for (const e of ["eyeL", "eyeR"] as const) at[e] ??= at.head.clone();
   // (a file from before the knuckles: each at its hand bone — weighted nothing, it bends nothing)
   for (const k of KNUCKLES) at[k] ??= at[knuckleParent(k)].clone();
+  // (plan 132) groomed hair's strand sheet — shared, loaded once — before its materials are made
+  const sheetsNeeded = new Set<string>();
+  scene.traverse((o: Object3D) => {
+    if ((o as SkinnedMesh).isSkinnedMesh && /-groom$/.test(o.name.replace(/[._]\d+$/, "")))
+      sheetsNeeded.add(String((o.userData as { sheet?: string }).sheet ?? "straight"));
+  });
+  for (const k of sheetsNeeded) await hairSheet(renderer, k);
   const parts: LifePart[] = [];
   let top = 0;
   scene.traverse((o: Object3D) => {
     const m = o as SkinnedMesh;
     if (!m.isSkinnedMesh) return;
+    if (/-groom$/.test(m.name.replace(/[._]\d+$/, "")))
+      (m.material as MeshStandardMaterial).map =
+        sheetsIn.get(String((m.userData as { sheet?: string }).sheet ?? "straight")) ?? null;
     // (standing as drawn, their own place baked in; the shapes are offsets: turned, never moved)
     const g = m.geometry.clone();
     g.applyMatrix4(m.matrixWorld);
@@ -1107,6 +1382,8 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
   if (has("top") || has("bottom") || has("outer")) dropped.add("clothes");
   if (has("shoes")) dropped.add("shoes");
   if (has("hair") && names.some((n) => n.startsWith("hair-"))) dropped.add("hair");
+  // (plan 132: groomed brows and lashes in place of the file's)
+  for (const f of ["brows", "lashes"]) if (names.includes(f)) dropped.add(f);
   // (a garment drawn as another's mesh — the wardrobe's high-tops as the sneakers — by its `alias`)
   const wornParts = worn?.parts ?? [];
   const all = [...base.parts.filter((p) => !dropped.has(p.name)), ...wornParts];
@@ -1115,8 +1392,11 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
   const over = (r: string) =>
     names.filter((n) => (r === "bottom" ? ["top", "outer"] : r === "top" ? ["outer"] : []).includes(roleOf(n)));
   const outfits: BufferGeometry[] = [];
+  // (plan 132: groomed hair under a hat pressed in to fit inside it)
+  const hat = wornParts.filter((p) => p.name.startsWith("wear-hat-"));
   const parts = all.map((p) => {
     const was = p.geometry;
+    if (hat.length && /^wear-hair-.+-(groom|scalp)$/.test(p.name)) p = { ...p, geometry: hatPressed(p.geometry, hat) };
     if (p.name === "body") p = { ...p, geometry: bodyFor(base, p, names) };
     else if (p.name.startsWith("wear-") && over(roleOf(p.name)).length)
       p = { ...p, geometry: layered(base, p, over(roleOf(p.name))) };
@@ -1150,6 +1430,13 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
     } else if (!a) {
       // (none: as the file is — the made garments a plain cloth's grey)
       if (p.name.startsWith("wear-") && !isHair(p.name)) tint(new Color(0.55, 0.55, 0.55));
+    } else if (/^wear-lashes-groom$/.test(p.name)) {
+      // (plan 132: lashes near black, whatever the hair)
+      tint(new Color(0.025, 0.02, 0.018));
+    } else if (/^wear-(hair|beard|brows)(-.+)?-(groom|scalp)$/.test(p.name)) {
+      // (plan 132: groomed hair is coloured in its shader from data — their colour itself; a beard's and the brows a
+      // shade darker, coarser hair)
+      tint(new Color(a.hairColor).multiplyScalar(/^wear-(beard|brows)-/.test(p.name) ? 0.8 : 1));
     } else if (/-shell$/.test(p.name)) {
       // (a fur shell has no texture to tint: their hair's colour itself — a beard's a little lighter:
       // its layers shade each other, and it read near black under brown hair)

@@ -18,6 +18,7 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { litCap } from "../art/daylight";
+import { HairPass } from "../look/hair-pass";
 import { lifeShoulder } from "../look/life-tone";
 import { isLife } from "../look/look-mode";
 import { InkPass } from "./ink3d";
@@ -126,6 +127,8 @@ export class Post3 {
   private over: RenderPass | null = null; // first person's hands, over the room (its depth cleared)
 
   private ink: InkPass;
+  /** (plan 132 F5b) near hair drawn multisampled, over the frame — the life look's */
+  readonly hair: HairPass | null = null;
   /** the life look's ground-truth AO on High (loaded on its own: the classic look never pays for it) */
   private ao: { setSize(w: number, h: number): void; dispose(): void; enabled: boolean } | null = null;
   private readonly life = isLife();
@@ -155,6 +158,12 @@ export class Post3 {
     this.composer.addPass(this.ink);
     // (the life look draws no ink: docs/plan/73, F4)
     this.ink.enabled = !this.life;
+    if (this.life) {
+      this.hair = new HairPass(scene, camera);
+      // (the scene's depth grabbed right after its pass: the AO, put between later, swaps the targets)
+      this.composer.insertPass(this.hair.grab, 1);
+      this.composer.addPass(this.hair);
+    }
     this.bloom = new UnrealBloomPass(new Vector2(256, 256), 0, 0.62, 0.72);
     // (a stray NaN pixel — a degenerate normal somewhere — blurred out by the
     // bloom blacked out the whole frame after dark: the bloom never takes one in)
@@ -228,7 +237,7 @@ export class Post3 {
       render(r, w, rb, ...rest);
     };
     // (right after the scene's pass: before the bloom and the finish)
-    this.composer.insertPass(ao, 1);
+    this.composer.insertPass(ao, this.hair ? 2 : 1);
     this.ao = ao;
   }
   private disposed = false;
@@ -284,5 +293,6 @@ export class Post3 {
     this.composer.dispose();
     this.bloom.dispose();
     this.ink.dispose();
+    this.hair?.dispose();
   }
 }

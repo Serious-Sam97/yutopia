@@ -19,6 +19,7 @@ import {
   TubeGeometry,
   Vector3,
 } from "three";
+import { hairLit } from "../look/hair-pass";
 import { lifeDress } from "./life-dress";
 import { mergeStatic } from "./merge-static";
 
@@ -276,7 +277,7 @@ export class Stairwell {
     const lens = box(0.28, 0.12, 0.02, m.bulb, 2, half + 2.35, 6.905);
     this.root.add(lamp, lens);
     // (the game leaves the light out: every light costs every surface; the lens glows)
-    this.light = new PointLight("#fff0d8", lights ? 4 : 0, 7, 1.5);
+    this.light = hairLit(new PointLight("#fff0d8", lights ? 4 : 0, 7, 1.5));
     this.light.visible = lights;
     this.light.position.set(2, half + 2.1, 6.5);
     this.light.castShadow = lights;

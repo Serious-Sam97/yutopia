@@ -113,7 +113,10 @@ function Bench({ q }: { q: URLSearchParams }) {
       if (stop) return;
       const W = el.clientWidth;
       const Hh = el.clientHeight;
-      const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+      // (plan 132 F5: `aa=0` draws as the game's frame does — no multisampling; `a2c=1` cuts hair by multisampled
+      // coverage instead of the soft-edge pass — hair-only MSAA's look)
+      const qs = new URLSearchParams(window.location.search);
+      const renderer = new T.WebGLRenderer({ antialias: qs.get("aa") !== "0", preserveDrawingBuffer: true });
       renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
       renderer.setSize(W, Hh);
       renderer.setClearColor("#e9e2d2");
@@ -671,6 +674,20 @@ function Bench({ q }: { q: URLSearchParams }) {
           ) => {
             const b = after.bone(bone as never);
             if (!b) return null;
+            if (qs.get("a2c") === "1")
+              after.root.traverse((o) => {
+                const m = o as import("three").Mesh;
+                if (!m.isMesh || !/hair|beard/.test(m.name)) return;
+                if (m.name.endsWith("-edge")) m.visible = false;
+                else if (!/scalp|shell/.test(m.name)) {
+                  const mt = m.material as import("three").Material;
+                  if (!mt.alphaToCoverage) {
+                    mt.alphaToCoverage = true;
+                    mt.alphaTest = 0.02;
+                    mt.needsUpdate = true;
+                  }
+                }
+              });
             after.root.updateMatrixWorld(true);
             const at = b.getWorldPosition(new T.Vector3());
             const c = new T.PerspectiveCamera(fov, renderer.domElement.width / renderer.domElement.height, 0.01, 50);
