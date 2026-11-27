@@ -15,6 +15,34 @@ Status: **planned 2026-11-27; forks decided 2026-11-27** (asked one by one):
 - **F5a** — phase 0 long straight hair done fully beside photos, then a sample of five, then the rest;
 - **F6a** — plan 132 committed as the base (not pushed).
 
+### Redirect 2026-11-27: the design first
+
+Phase 0 began with strands (`tools/art/life/strands.py`, `world/look/strands.ts`, now paused and uncommitted), and
+the user stopped it:
+
+> o que está ruim nos cabelos e barba não é que falta tu ver o fio de cabelo … mas o proprio design na cabeça do char
+
+So the order is now:
+1. **Clay blockouts.** Each style's mass is drawn on our heads as one smooth surface and set beside photos
+   (`tools/art/life/blockout.py`: keys by azimuth for thickness, end, fall, shoulder rest, curl lumps and a knot;
+   beards drawn on the skin inside an outline between the cheek line and the neck line, with the lips left bare).
+   The first five are short, long, curly, bun and a full beard, sent 11-27.
+2. **The user signs off on the shapes.**
+3. **Only then fill them with hair.** The cards or strands follow the approved surface (it is saved as `STYLE.npz`).
+   Whether strands are needed at all is decided after that.
+
+### Done 2026-11-27 (committed)
+- The five signed off, then every style: clay designs for all 32 hairstyles and 7 beards (`blockout.py` DESIGNS /
+  BEARDS: `cut`, `cap`, `falls`, tails, strips, side partings), hair grown inside each (`groom.py` CLAY: flows down,
+  up from the hairline, out (spikes, mohawk), round the block (afro)).
+- Beards: hairs down the face inside the outline, their own base by it (the old painted beard off), the moustache
+  to the upper lip's red, roots by skin area, off the hair joint.
+- Quality pass: the scalp layer by the design, thinning over its last 1.5 cm; cards stop short of the edges; short
+  cards from the strand sheet's middle and pointed; narrow roots; no hair over shaved skin; looser clumps and a
+  wave for hanging hair; the front over the chest denser; tails as round clumps; groomed brows over the painted.
+- Stubble fixed (it was a black mask). Budgets: GROOM_HAIR 58k triangles, GROOM_BEARD 4.2 MB / 22k.
+- Left out of the commit: the strand experiment (`strands.py`, `world/look/strands.ts`), paused.
+
 ## Why it still looks cheap (plan 132's sheets: `design/screens/life/p132/all-1`, `all-2`)
 
 1. **The shapes are grown by rules, not authored.** Each guide leaves its root by a comb direction, falls by one

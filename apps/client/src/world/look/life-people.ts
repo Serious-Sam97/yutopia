@@ -491,14 +491,16 @@ const BEARDS = ["full", "boxed", "stubble", "mustache", "goatee", "chinstrap", "
 /** A beard painted on the skin: its density (the body's own, per vertex: soft at every edge) in strokes
  *  of hair combed down (a noise long down the face and fine across, in the rest place), darker and
  *  rougher where it grows; stubble a fainter, finer shadow. `then` the skin's own piece. */
-export function beardPiece(style: string, color: Color, then: Piece | null): Piece {
+export function beardPiece(style: string, color: Color, then: Piece | null, grown = false): Piece {
   const i = BEARDS.indexOf(style);
   const w = [0, 0, 0, 0, 0, 0, 0, 0, 0];
   if (i >= 0) w[i] = 1;
   const u = {
     lifeBeardW: { value: w },
     lifeBeardC: { value: color },
-    lifeBeardK: { value: style === "stubble" ? 0.75 : 1.0 },
+    // (plan 133: a beard grown in its design brings its own base, by its own outline: none painted under it — the
+    // old one reached higher up the cheeks, a pale band over the beard)
+    lifeBeardK: { value: style === "stubble" ? 0.75 : grown ? 0.0 : 1.0 },
   };
   return {
     key: `life-beard${then ? `+${then.key}` : ""}`,
@@ -666,9 +668,10 @@ function finish(name: string, mat: MeshStandardMaterial, hasColour: boolean, iri
     out = new MeshPhysicalMaterial({ map: mat.map, roughness: 0.7, metalness: 0, specularIntensity: 0 });
     if (out.map) out.map.colorSpace = NoColorSpace;
     mat.dispose();
-    (out as MeshPhysicalMaterial).envMapIntensity = /^wear-(brows|lashes)-/.test(name) ? 0.08 : 0.3;
-    givePiece(out, /^wear-(brows|lashes)-/.test(name) ? GROOM_FACE_PIECE : GROOM_PIECE);
-  } else if (/^wear-hair-.+-scalp$/.test(name)) {
+    // (plan 133: a beard too — coarse, matte face hair: full shine read as grey patches over it)
+    (out as MeshPhysicalMaterial).envMapIntensity = /^wear-(brows|lashes|beard)-/.test(name) ? 0.08 : 0.3;
+    givePiece(out, /^wear-(brows|lashes|beard)-/.test(name) ? GROOM_FACE_PIECE : GROOM_PIECE);
+  } else if (/^wear-(hair|beard)-.+-scalp$/.test(name)) {
     out = new MeshPhysicalMaterial({ vertexColors: true, roughness: 0.85, metalness: 0, specularIntensity: 0.2 });
     mat.dispose();
     (out as MeshPhysicalMaterial).envMapIntensity = 0.2;
@@ -720,7 +723,7 @@ function finish(name: string, mat: MeshStandardMaterial, hasColour: boolean, iri
   } else if (!/lashes|brows/.test(name)) mat.roughness = Math.max(mat.roughness, 0.75);
   // hair and the eyes' corneas: cut out by their alpha, softly (alpha to coverage on the antialiased
   // frame: no sorting, no flicker on strands); the lashes too. Brows: truly see-through, drawn last.
-  if (/^wear-hair-.+-scalp$/.test(name)) {
+  if (/^wear-(hair|beard)-.+-scalp$/.test(name)) {
     // (plan 132: the scalp's hairline, blended over the skin, under the cards)
     out.transparent = true;
     out.alphaTest = 0;
@@ -1382,8 +1385,9 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
   if (has("top") || has("bottom") || has("outer")) dropped.add("clothes");
   if (has("shoes")) dropped.add("shoes");
   if (has("hair") && names.some((n) => n.startsWith("hair-"))) dropped.add("hair");
-  // (plan 132: groomed brows and lashes in place of the file's)
-  for (const f of ["brows", "lashes"]) if (names.includes(f)) dropped.add(f);
+  // (plan 132: groomed lashes in place of the file's; plan 133: groomed brows over the file's painted ones — its
+  // soft band the brow's body under the hairs, which alone read as scales)
+  if (names.includes("lashes")) dropped.add("lashes");
   // (a garment drawn as another's mesh — the wardrobe's high-tops as the sneakers — by its `alias`)
   const wornParts = worn?.parts ?? [];
   const all = [...base.parts.filter((p) => !dropped.has(p.name)), ...wornParts];
@@ -1425,7 +1429,13 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
       if (beard && a)
         givePiece(
           material,
-          beardPiece(beard, new Color(a.hairColor).multiplyScalar(0.7), (material.userData.lifePiece as Piece) ?? null),
+          beardPiece(
+            beard,
+            new Color(a.hairColor).multiplyScalar(0.7),
+            (material.userData.lifePiece as Piece) ?? null,
+            // (plan 133: the new body's beards are grown in their designs with their own base)
+            base.kind === "bs",
+          ),
         );
     } else if (!a) {
       // (none: as the file is — the made garments a plain cloth's grey)
@@ -1436,7 +1446,12 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
     } else if (/^wear-(hair|beard|brows)(-.+)?-(groom|scalp)$/.test(p.name)) {
       // (plan 132: groomed hair is coloured in its shader from data — their colour itself; a beard's and the brows a
       // shade darker, coarser hair)
-      tint(new Color(a.hairColor).multiplyScalar(/^wear-(beard|brows)-/.test(p.name) ? 0.8 : 1));
+      // (plan 133: a grown beard darker still — it shades itself, light doesn't get in)
+      tint(
+        new Color(a.hairColor).multiplyScalar(
+          /^wear-beard-.+-scalp$/.test(p.name) ? 0.5 : /^wear-beard-/.test(p.name) ? 0.65 : /^wear-brows-/.test(p.name) ? 0.8 : 1,
+        ),
+      );
     } else if (/-shell$/.test(p.name)) {
       // (a fur shell has no texture to tint: their hair's colour itself — a beard's a little lighter:
       // its layers shade each other, and it read near black under brown hair)

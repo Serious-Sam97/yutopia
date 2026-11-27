@@ -146,8 +146,10 @@ const BS_SCALE = 2.2;
  *  curly 5.7 MB / 49k, long 4.0 MB / 37k, a full beard 2.7 MB / 12.5k, the brows ~0.4 MB. Raised for them (the
  *  user's word: budgets raise freely, measured); a person loads one hair, one beard. Their size is the shapes on
  *  every card vertex — quantizing the geometry is the way down (not done: no packer for skinned morphs here). */
-const GROOM_HAIR = { ...GARMENT, mb: 6.5, tris: 53000 };
-const GROOM_BEARD = { ...GARMENT, mb: 3.0, tris: 14000 };
+// (plan 133: every style grown in its design — the afro on the man's head the most, 56.9k)
+const GROOM_HAIR = { ...GARMENT, mb: 6.5, tris: 58000 };
+// (plan 133: the full beard grown in its design is denser — ~2.9k hairs, no skin through it)
+const GROOM_BEARD = { ...GARMENT, mb: 4.2, tris: 22000 };
 const GROOM_FACE = { ...GARMENT, mb: 1.0, tris: 6000 };
 const fileBudget = (f: string, bs = false) => {
   if (bs && f.startsWith("hair-")) return GROOM_HAIR;

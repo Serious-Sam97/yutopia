@@ -665,6 +665,8 @@ function Bench({ q }: { q: URLSearchParams }) {
             };
             return { key: h.key, root: h.root, gap };
           },
+          // (plan 133: the bench's person, for probes of its meshes)
+          root: after.root,
           closeUp: (
             bone: string,
             from: [number, number, number],
