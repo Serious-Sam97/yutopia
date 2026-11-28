@@ -114,7 +114,6 @@ const D = {
   editLook: ["Change my look", "Mudar meu visual"],
   controllers: ["Controllers", "Controles"],
   gender: ["Gender", "Gênero"],
-  gender_neutral: ["Neutral", "Neutro"],
   gender_feminine: ["Feminine", "Feminino"],
   gender_masculine: ["Masculine", "Masculino"],
   body: ["Body", "Corpo"],

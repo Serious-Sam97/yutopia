@@ -46,7 +46,7 @@ const CAST: AvatarLayers[] = [
     bottom: "jeans",
     bottomColor: "#2f3f6a",
     shoesColor: "#2fb3a0",
-    gender: "neutral",
+    gender: "masculine",
   },
   {
     ...DEFAULT_AVATAR,

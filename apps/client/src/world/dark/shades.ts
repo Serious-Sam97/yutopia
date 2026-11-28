@@ -90,7 +90,7 @@ export function officeLook(seed: number): AvatarLayers {
     accessory: "none",
     accessoryColor: "#2a2420",
     style: "ligne",
-    gender: pick(["masculine", "feminine", "neutral"]),
+    gender: pick(["masculine", "feminine"]),
     eyewear: pick(["none", "none", "glasses", "round"]),
     eyewearColor: "#2a2420",
     extra: pick(["none", "none", "watch"]),

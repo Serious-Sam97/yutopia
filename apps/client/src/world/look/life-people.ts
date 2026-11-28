@@ -11,8 +11,8 @@
 //                                weights, the skin in their colour, the hair and brows in theirs, the
 //                                outfit's top, bottom and shoes in theirs (the geometry shared by all;
 //                                only the materials their own)
-//   lifeGender(avatar, seed)     who they are drawn as: masculine the man, feminine the woman, neutral
-//                                one of the two by a seed from their name (decided 2026-11-08)
+//   lifeGender(avatar, seed)     who they are drawn as: masculine the man, feminine the woman
+//                                (neutral, retired 2026-11-27, is the man)
 //   lifeArms(part)               a part cut to the arms (first person's hands)
 //   lifeWornNow(base, avatar, r) what an avatar wears (phase 5.4: their wardrobe's slots), its garments'
 //                                files loaded (a file each, only those worn; null till they're in) —
@@ -24,6 +24,7 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
+  Float32BufferAttribute,
   FrontSide,
   type Material,
   Matrix3,
@@ -53,9 +54,12 @@ import {
   FOLD_BY_FABRIC,
   foldPiece,
   isHair,
+  liftOf,
+  offsetPiece,
   patternOf,
   patternPiece,
   roleOf,
+  tuckedPositions,
   WEAVE_BY_FABRIC,
   WEAVE_DEPTH_BY_FABRIC,
   type WearLm,
@@ -121,6 +125,12 @@ export interface LifePart {
   material: Material;
   /** its morph targets' names → index (blink, talk, smile, slim, broad — those it has) */
   morphs: Record<string, number>;
+  /** (plan 134) a sewn garment's: the body's places it hides from every eye (x, y, z in m) */
+  hides?: Float32Array;
+  /** (plan 134) and the body's places it draws further in: x, y, z, depth (m) */
+  tucks?: Float32Array;
+  /** (plan 134) and the skin round its armpits it covers: x, y, z, side (1 L, 2 R) */
+  lifts?: Float32Array;
 }
 
 export interface LifeBase {
@@ -985,12 +995,39 @@ export async function loadLifeBase(url: string, renderer: WebGLRenderer, gender:
     const material = finish(name, m.material as MeshStandardMaterial, !!g.getAttribute("color"), extras.iris ?? null);
     if (name === "body" && extras.base === "blender-studio") material.userData.lifeAge = true;
     if (name === "teeth" || name === "tongue") givePiece(material, mouthPiece(g.boundingBox?.max.z ?? 0));
+    // (plan 134: a sewn garment's skin it hides, mm — sew.py hidden_skin — in its place as its geometry is)
+    const places = (b64: unknown, stride: number): Float32Array | undefined => {
+      if (typeof b64 !== "string") return undefined;
+      const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const q = new Int16Array(raw.buffer, 0, Math.floor(raw.byteLength / 2));
+      const out = new Float32Array(q.length);
+      const v = new Vector3();
+      for (let i = 0; i + stride - 1 < q.length; i += stride) {
+        v.set(q[i] / 1000, q[i + 1] / 1000, q[i + 2] / 1000).applyMatrix4(m.matrixWorld);
+        out[i] = v.x;
+        out[i + 1] = v.y;
+        out[i + 2] = v.z;
+        if (stride > 3) out[i + 3] = q[i + 3] / (stride === 5 ? 1 : 1e5);
+      }
+      return out;
+    };
+    const ud = m.userData as { hides?: string; tucks?: string; lifts?: string };
+    const hides = places(ud.hides, 3);
+    const tucks = places(ud.tucks, 4);
+    const lifts4 = places(ud.lifts, 5);
+    // (lifts come as x, y, z, side, 0 — the side as is; kept as x, y, z, side)
+    const lifts = lifts4
+      ? Float32Array.from({ length: (lifts4.length / 5) * 4 }, (_, k) => lifts4[Math.floor(k / 4) * 5 + (k % 4)])
+      : undefined;
     parts.push({
       name,
       geometry: g,
       material,
       // (the shapes' names are the file's: GLTFLoader keeps them on its mesh, not the geometry)
       morphs: { ...(m.morphTargetDictionary ?? {}) },
+      ...(hides ? { hides } : {}),
+      ...(tucks ? { tucks } : {}),
+      ...(lifts ? { lifts } : {}),
     });
   });
   socksUnder(parts);
@@ -1212,20 +1249,39 @@ function doneWithOutfit(base: LifeBase, g: BufferGeometry) {
 
 /** The body's geometry for an outfit: its own attributes, its index without the skin under it (and,
  *  wearing none of the made garments, under the file's own outfit). Cached on the base. */
-function bodyFor(base: LifeBase, body: LifePart, names: string[]): BufferGeometry {
+function bodyFor(
+  base: LifeBase,
+  body: LifePart,
+  names: string[],
+  hides: Float32Array[] = [],
+  tucks: Float32Array[] = [],
+  lifts: Float32Array[] = [],
+): BufferGeometry {
   const own = !names.some((n) => ["top", "bottom", "outer"].includes(roleOf(n)));
   const key = `${own ? "own|" : ""}${[...names].sort().join(",")}`;
   const had = base.outfits.get(key);
   if (had) return had;
   const g = body.geometry;
   const specs = names.map((n) => base.wear[n]).filter((x): x is WearSpec => !!x);
-  const index = bodyIndex(g, specs, base.wearLm, own);
+  const index = bodyIndex(g, specs, base.wearLm, own, undefined, undefined, hides);
   if (!index) return g;
   const out = new BufferGeometry();
   for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a);
+  // (plan 134: the skin under a sewn garment drawn a few mm in, so in a pose it stays under the cloth)
+  const tucked = tuckedPositions(g, tucks);
+  if (tucked) out.setAttribute("position", new Float32BufferAttribute(tucked, 3));
+  // (plan 135: the armpits' skin not drawn — a layer of the garment's own cloth lies in its place: underLayer)
+  const lift = liftOf(g, lifts);
+  let drawn = index;
+  if (lift) {
+    drawn = [];
+    for (let k = 0; k < index.length; k += 3)
+      if (!(lift[index[k]] && lift[index[k + 1]] && lift[index[k + 2]]))
+        drawn.push(index[k], index[k + 1], index[k + 2]);
+  }
   out.morphAttributes = g.morphAttributes;
   out.morphTargetsRelative = g.morphTargetsRelative;
-  out.setIndex(index);
+  out.setIndex(drawn);
   out.boundingBox = g.boundingBox;
   out.boundingSphere = g.boundingSphere;
   base.outfits.set(key, out);
@@ -1234,14 +1290,53 @@ function bodyFor(base: LifeBase, body: LifePart, names: string[]): BufferGeometr
 
 /** A garment's geometry under `covering` (garment names): its own attributes, its index without what
  *  they cover — cached on the base, per garment and what's over it. */
-function layered(base: LifeBase, part: LifePart, covering: string[]): BufferGeometry {
+function layered(base: LifeBase, part: LifePart, covering: string[], _coverHides: Float32Array[] = []): BufferGeometry {
   const key = `${part.name}<${[...covering].sort().join(",")}`;
   const had = base.outfits.get(key);
   if (had) return had;
   const g = part.geometry;
-  const specs = covering.map((n) => base.wear[n]).filter((x): x is WearSpec => !!x);
-  const index = bodyIndex(g, specs, base.wearLm, false, 0.3, 0.7);
+  // (plan 134: a garment under a sewn one hidden by its cut as before — only the skin is kept under sewn cloth)
+  const specs = covering
+    .map((n) => base.wear[n])
+    .filter((x): x is WearSpec => !!x)
+    // (plan 134: a sewn coat hides what's under it by its cut — its V as sewn, in the person file: neck, scoop, vee —
+    // not hiding at all, the tee came through it)
+    .map((x) => (x.sewn ? { ...x, sewn: false } : x));
+  let index = bodyIndex(g, specs, base.wearLm, false, 0.3, 0.7);
   if (!index) return g;
+  // (plan 134: but in a sewn coat's V, as cut, all of it shows: by the old rule's cut a man's tee showed holes there;
+  // and only that — a coat to the knees with sleeves to the wrists hides the rest, and the old rule's leftovers by the
+  // armpits came through its back)
+  const vee = specs.find((x) => x.cutVee)?.cutVee;
+  const off = g.getAttribute("_off");
+  const full = g.getIndex();
+  if (vee && full && base.at.neck) {
+    const [depth, half, drop] = vee;
+    const nk = base.at.neck;
+    const pos = g.getAttribute("position");
+    const inV = new Uint8Array(pos.count);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i) - (off ? off.getX(i) : 0);
+      const y = pos.getY(i) - (off ? off.getY(i) : 0);
+      const z = pos.getZ(i) - (off ? off.getZ(i) : 0);
+      const dx = Math.abs(x - nk.x);
+      const line = nk.y - drop - depth * Math.max(0, 1 - dx / half);
+      if (z > nk.z - 0.02 && dx < half + 0.1 && y > line - 0.1 && y < nk.y + 0.08) inV[i] = 1;
+      // (and its neckline all round: cut at the coat's collar it showed in shards above it)
+      else if (y > nk.y - drop - 0.035 && y < nk.y + 0.08) inV[i] = 1;
+    }
+    const kept = new Set<string>();
+    for (let k = 0; k < index.length; k += 3) kept.add(`${index[k]},${index[k + 1]},${index[k + 2]}`);
+    const top = /(^|-)top-/.test(part.name);
+    const next: number[] = [];
+    for (let k = 0; k < full.count; k += 3) {
+      const a = full.getX(k);
+      const b = full.getX(k + 1);
+      const c = full.getX(k + 2);
+      if ((!top && kept.has(`${a},${b},${c}`)) || inV[a] || inV[b] || inV[c]) next.push(a, b, c);
+    }
+    index = next;
+  }
   const out = new BufferGeometry();
   for (const [k, a] of Object.entries(g.attributes)) out.setAttribute(k, a);
   out.morphAttributes = g.morphAttributes;
@@ -1255,11 +1350,9 @@ function layered(base: LifeBase, part: LifePart, covering: string[]): BufferGeom
 
 // ── who an avatar is drawn as ───────────────────────────────────────────────────────────────────
 
-/** Masculine: the man; feminine: the woman; neutral: one of the two, by a seed from their name. */
-export function lifeGender(a: Pick<AvatarLayers, "gender">, seed = 0): LifeGender {
-  if (a.gender === "masculine") return "man";
-  if (a.gender === "feminine") return "woman";
-  return (seed >>> 0) % 2 === 0 ? "man" : "woman";
+/** Masculine: the man; feminine: the woman (the neutral figure retired 2026-11-27: anything else is the man). */
+export function lifeGender(a: Pick<AvatarLayers, "gender">, _seed = 0): LifeGender {
+  return a.gender === "feminine" ? "woman" : "man";
 }
 
 export const lifeBuild = (a: Pick<AvatarLayers, "body">): LifeBuild =>
@@ -1417,14 +1510,41 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
   const over = (r: string) =>
     names.filter((n) => (r === "bottom" ? ["top", "outer"] : r === "top" ? ["outer"] : []).includes(roleOf(n)));
   const outfits: BufferGeometry[] = [];
+  // (plan 134: a top under a sewn coat — all but its neck hidden by it — leaves the skin to the coat: its own armpit
+  // layer, drawn on the skin, came out through the coat's back in a run)
+  const buried = (w: LifePart) =>
+    roleOf(w.name.replace(/^wear-/, "")) === "top" &&
+    over("top").some((n) => base.wear[n]?.sewn && base.wear[n]?.cutVee);
+  const onSkin = wornParts.filter((w) => !buried(w));
   // (plan 132: groomed hair under a hat pressed in to fit inside it)
   const hat = wornParts.filter((p) => p.name.startsWith("wear-hat-"));
   const parts = all.map((p) => {
     const was = p.geometry;
     if (hat.length && /^wear-hair-.+-(groom|scalp)$/.test(p.name)) p = { ...p, geometry: hatPressed(p.geometry, hat) };
-    if (p.name === "body") p = { ...p, geometry: bodyFor(base, p, names) };
+    if (p.name === "body")
+      p = {
+        ...p,
+        geometry: bodyFor(
+          base,
+          p,
+          names,
+          onSkin.flatMap((w) => (w.hides ? [w.hides] : [])),
+          onSkin.flatMap((w) => (w.tucks ? [w.tucks] : [])),
+          onSkin.flatMap((w) => (w.lifts ? [w.lifts] : [])),
+        ),
+      };
     else if (p.name.startsWith("wear-") && over(roleOf(p.name)).length)
-      p = { ...p, geometry: layered(base, p, over(roleOf(p.name))) };
+      p = {
+        ...p,
+        geometry: layered(
+          base,
+          p,
+          over(roleOf(p.name)),
+          wornParts
+            .filter((w) => over(roleOf(p.name)).includes(w.name.replace(/^wear-/, "")) && w.hides)
+            .map((w) => w.hides as Float32Array),
+        ),
+      };
     if (p.geometry !== was) {
       wearOutfit(p.geometry);
       outfits.push(p.geometry);
@@ -1470,7 +1590,13 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
       // (plan 133: a grown beard darker still — it shades itself, light doesn't get in)
       tint(
         new Color(a.hairColor).multiplyScalar(
-          /^wear-beard-.+-scalp$/.test(p.name) ? 0.5 : /^wear-beard-/.test(p.name) ? 0.65 : /^wear-brows-/.test(p.name) ? 0.8 : 1,
+          /^wear-beard-.+-scalp$/.test(p.name)
+            ? 0.5
+            : /^wear-beard-/.test(p.name)
+              ? 0.65
+              : /^wear-brows-/.test(p.name)
+                ? 0.8
+                : 1,
         ),
       );
     } else if (/-shell$/.test(p.name)) {
@@ -1519,6 +1645,9 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
           scale: WEAVE_BY_FABRIC[fabric] ?? 1,
         });
         (material as MeshStandardMaterial).normalScale.multiplyScalar(WEAVE_DEPTH_BY_FABRIC[fabric] ?? 1);
+        // (plan 134: its inside drawn too — up a sleeve, under an arm, through a neckline: one-sided, the cloth's
+        // inside wasn't there and the eye went straight through the hidden skin)
+        if (r === "top" || r === "bottom" || r === "outer") material.side = DoubleSide;
         material.name = p.name;
         mine.push(material);
       } else {
@@ -1556,13 +1685,44 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
         givePiece(material, piece);
         if (pattern) (material as MeshStandardMaterial).color.copy(new Color(hex).multiplyScalar(0.85));
       }
-    } else if (p.name === "clothes") {
+    }
+    // (plan 134: a sewn garment drawn off the skin — each point the skin's under it, skinned, and its own distance
+    // out, turned with it: life-wear.ts offsetPiece)
+    if (p.name.startsWith("wear-") && p.geometry.getAttribute("_off")) {
+      if (!mine.includes(material)) {
+        material = own(material);
+        mine.push(material);
+      }
+      givePiece(material, offsetPiece((material.userData.lifePiece as Piece | undefined) ?? null));
+    }
+    if (a && p.name === "clothes") {
       material = own(p.material);
       givePiece(material, outfitPiece(new Color(a.topColor), new Color(a.bottomColor)));
       mine.push(material);
     }
     return { ...p, material };
   });
+  // (plan 134/135: under a sewn top, round its armpits, a layer of its own cloth on the skin — skinned as the skin,
+  // its correctives too, a few millimetres off it: under the top at rest, unseen; with an arm raised, where the top
+  // opens across the armpit, its cloth there, clinging, as a stretched shirt does — never skin)
+  const bodyPart = parts.find((p) => p.name === "body");
+  for (const w of onSkin) {
+    if (!w.lifts || !bodyPart) continue;
+    const garmentPart = parts.find((p) => p.name === w.name);
+    // (from the whole body, not the outfit's: the skin a top always hides isn't in the outfit's, and there the
+    // layer had a hole)
+    const whole = base.parts.find((p) => p.name === "body")?.geometry ?? bodyPart.geometry;
+    const under = garmentPart ? underLayer(whole, w.lifts, w.tucks ?? null) : null;
+    if (under && garmentPart) {
+      // (drawn behind whatever is at its place: where the top lies close over it, the top — at the same depth, the two
+      // fought in stripes across the chest)
+      const m = garmentPart.material.clone();
+      m.userData = { ...garmentPart.material.userData };
+      if (m.userData.lifePiece) givePiece(m, m.userData.lifePiece as Piece);
+      mine.push(m);
+      parts.push({ name: `${w.name}-under`, geometry: under, material: m, morphs: bodyPart.morphs });
+    }
+  }
   const hipY = (at.thighL.y + at.thighR.y) / 2;
   return {
     base,
@@ -1666,4 +1826,48 @@ export function lifeArms(p: LifePart, upper = false): BufferGeometry | null {
   if (cut) cut = capCut(cut, g);
   cuts.set(g, cut);
   return cut;
+}
+
+/** (plan 134/135) The skin `lifts` marks round a top's armpits as a layer of cloth: the body's own triangles there,
+ *  its skinning and shapes, a few millimetres out along its normals, its UVs in metres for the cloth's weave. */
+function underLayer(g: BufferGeometry, lifts: Float32Array, tucks: Float32Array | null): BufferGeometry | null {
+  const flag = liftOf(g, [lifts]);
+  const index = g.getIndex();
+  if (!flag || !index) return null;
+  const tri: number[] = [];
+  for (let k = 0; k < index.count; k += 3) {
+    const a = index.getX(k);
+    const b = index.getX(k + 1);
+    const c = index.getX(k + 2);
+    if (flag[a] && flag[b] && flag[c]) tri.push(a, b, c);
+  }
+  if (!tri.length) return null;
+  // (at the skin's own depth under the top — drawn in by its tucks — so the top, standing off it, is always in
+  // front, and nothing fights)
+  const tucked = tucks ? tuckedPositions(g, [tucks]) : null;
+  const pos = tucked ? new Float32BufferAttribute(tucked, 3) : g.getAttribute("position");
+  const nor = g.getAttribute("normal");
+  const p2 = new Float32Array(pos.count * 3);
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const nx = nor ? nor.getX(i) : 0;
+    const ny = nor ? nor.getY(i) : 0;
+    const nz = nor ? nor.getZ(i) : 0;
+    p2[i * 3] = pos.getX(i) + nx * 0.0015;
+    p2[i * 3 + 1] = pos.getY(i) + ny * 0.0015;
+    p2[i * 3 + 2] = pos.getZ(i) + nz * 0.0015;
+    // (round the body by its angle, in metres, as the garments' own UVs: a flat projection hatched the weave)
+    uv[i * 2] = Math.atan2(pos.getX(i), pos.getZ(i)) * 0.14;
+    uv[i * 2 + 1] = pos.getY(i);
+  }
+  const out = new BufferGeometry();
+  for (const [k, a] of Object.entries(g.attributes)) if (k !== "position" && k !== "uv") out.setAttribute(k, a);
+  out.setAttribute("position", new Float32BufferAttribute(p2, 3));
+  out.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+  out.morphAttributes = g.morphAttributes;
+  out.morphTargetsRelative = g.morphTargetsRelative;
+  out.setIndex(tri);
+  out.boundingBox = g.boundingBox;
+  out.boundingSphere = g.boundingSphere;
+  return out;
 }

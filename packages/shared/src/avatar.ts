@@ -5,8 +5,8 @@ export const AVATAR_OPTIONS = {
   // how the person is drawn: Ligne claire (one even line, flat colour) — the
   // only style since City-pop was retired (docs/plan/22-people-3d.md, P0)
   style: ["ligne"],
-  // shapes the body and face only (shoulders, waist, jaw, lashes); neutral = the original figure
-  gender: ["neutral", "feminine", "masculine"],
+  // the man or the woman (the neutral figure retired 2026-11-27: those saved as it are the man)
+  gender: ["feminine", "masculine"],
   body: ["regular", "broad", "slim"],
   hair: [
     "short",
@@ -229,7 +229,7 @@ export const DEFAULT_AVATAR: AvatarLayers = {
   accessory: "none",
   accessoryColor: "#e8a33d",
   style: "ligne",
-  gender: "neutral",
+  gender: "masculine",
   eyewear: "none",
   eyewearColor: "#2a2420",
   extra: "none",

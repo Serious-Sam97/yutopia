@@ -16,7 +16,8 @@ const opt = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : undef
 const only = opt("--only")?.split(",");
 const HOME = process.env.HOME ?? "";
 const SRC = opt("--src") ?? join(HOME, "Developer/projects/yondra/yutopia-art-src/textures/ambientcg");
-const BASISU = opt("--basisu") ?? join(HOME, "Developer/projects/yondra/yutopia-art-src/tools/basis_universal/bin/basisu");
+const BASISU =
+  opt("--basisu") ?? join(HOME, "Developer/projects/yondra/yutopia-art-src/tools/basis_universal/bin/basisu");
 const OUT = new URL("../../../apps/client/public/life/mat/", import.meta.url).pathname;
 const PNG = join(tmpdir(), "yutopia-photo-mat");
 
@@ -26,7 +27,19 @@ function read(dir: string, id: string, map: string, n: number): Uint8Array | nul
   if (!f) return null;
   const buf = execFileSync(
     "ffmpeg",
-    ["-v", "error", "-i", join(dir, f), "-vf", `scale=${n}:${n}:flags=lanczos`, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+    [
+      "-v",
+      "error",
+      "-i",
+      join(dir, f),
+      "-vf",
+      `scale=${n}:${n}:flags=lanczos`,
+      "-f",
+      "rawvideo",
+      "-pix_fmt",
+      "rgb24",
+      "-",
+    ],
     { maxBuffer: n * n * 3 + 1024 },
   );
   return new Uint8Array(buf.buffer, buf.byteOffset, n * n * 3);
@@ -105,7 +118,26 @@ for (const id of MAT_IDS) {
       orm[i * 3 + 1] = rough ? rough[i * 3] : 200;
       orm[i * 3 + 2] = metal ? metal[i * 3] : 0;
     }
-    const normal = read(dir, def.photo, "NormalGL", nn) ?? new Uint8Array(nn * nn * 3).fill(128).map((v, i) => (i % 3 === 2 ? 255 : v));
+    const normal =
+      read(dir, def.photo, "NormalGL", nn) ??
+      new Uint8Array(nn * nn * 3).fill(128).map((v, i) => (i % 3 === 2 ? 255 : v));
+    if (def.tint && def.family === "fabric") {
+      // (plan 134: cloth is matte — the photographs' roughness kept as texture over a floor: at their own, denim
+      // shone like satin)
+      for (let i = 0; i < n * n; i++) orm[i * 3 + 1] = Math.max(orm[i * 3 + 1], 222);
+    }
+    if (def.tint) {
+      // (plan 134: a cloth the wearer colours — its photograph made near white, its weave's light and dark kept: a
+      // grey photo multiplied an off-white pick down to grey)
+      let sum = 0;
+      for (let i = 0; i < n * n; i++) sum += (color[i * 3] + color[i * 3 + 1] + color[i * 3 + 2]) / 3;
+      const k = (0.93 * 255) / Math.max(1, sum / (n * n));
+      for (let i = 0; i < n * n; i++) {
+        const l = ((color[i * 3] + color[i * 3 + 1] + color[i * 3 + 2]) / 3) * k;
+        const v = Math.min(255, Math.round(l));
+        color[i * 3] = color[i * 3 + 1] = color[i * 3 + 2] = v;
+      }
+    }
     encode(id, "albedo", half, n, color);
     encode(id, "orm", half, n, orm);
     encode(id, "normal", half, nn, normal);

@@ -50,9 +50,11 @@ test("a sip: the rim at the lips, for every drink and every one", () => {
         }
         const n = near as Vector3;
         const at = `${body}, beard ${beard}, a ${kind}`;
-        assert.ok(n.distanceTo(lips) < 0.03, `${at}: its rim ${n.distanceTo(lips).toFixed(3)} m off the lips`);
+        // (3.5 cm off, 2 cm aside: the default the man since the neutral figure's retirement, 2026-11-27 — this figure,
+        // the one before the life look's, broad, sips 3.1 cm off and 1.8 cm aside; the neutral's were 3 and 1.5)
+        assert.ok(n.distanceTo(lips) < 0.035, `${at}: its rim ${n.distanceTo(lips).toFixed(3)} m off the lips`);
         assert.ok(n.z > lips.z, `${at}: its rim ${(lips.z - n.z).toFixed(3)} m into the face`);
-        assert.ok(Math.abs(n.x - lips.x) < 0.015, `${at}: its rim ${(n.x - lips.x).toFixed(3)} m aside of the mouth`);
+        assert.ok(Math.abs(n.x - lips.x) < 0.02, `${at}: its rim ${(n.x - lips.x).toFixed(3)} m aside of the mouth`);
         hand.remove(prop.root);
         prop.dispose();
       }

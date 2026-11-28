@@ -3335,6 +3335,23 @@ void main() {
     else if (this.body.limpNow || sw?.active || ph?.carsBusy()) ph?.step(dt); // (and a car on Jolt: docs/plan/92)
     sw?.post();
     this.body.limpNow = false;
+    // (plan 135: everyone's clothes live on Jolt — within the view distance, the life look only; each their own
+    // small system, stepped within a budget a frame)
+    if (this.charF?.life && !this.body.clothAsked) {
+      this.body.clothAsked = true;
+      void Promise.all([import("@yutopia/shared/physics"), import("@/world/look/cloth-hub")]).then(async ([P, m]) => {
+        const J = await P.loadJolt();
+        if (!this.gone) this.body.cloth = new m.ClothHub(J);
+      });
+    }
+    const ch = this.body.cloth;
+    if (ch) {
+      const near: { id: string; model: Person3D["model"]; d: number }[] = [];
+      for (const [id, p] of this.people3)
+        if (seen.has(id) && p.ready && p.root.visible && Number.isFinite(p.swayD))
+          near.push({ id, model: p.model, d: p.swayD });
+      ch.update(near, Math.min(dt, 1 / 15), gfxNow().view, meId ?? undefined);
+    }
     for (const [id, p] of this.people3)
       if (!seen.has(id)) {
         p.dispose();
@@ -4294,6 +4311,7 @@ void main() {
     this.homeLots.dispose();
     this.mood.bubbles?.dispose();
     this.body.sway?.dispose();
+    this.body.cloth?.dispose();
     this.body.sway = null;
     this.body.physics?.stop();
     this.body.physics = null;

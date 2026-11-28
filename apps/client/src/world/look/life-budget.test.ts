@@ -151,7 +151,16 @@ const GROOM_HAIR = { ...GARMENT, mb: 6.5, tris: 58000 };
 // (plan 133: the full beard grown in its design is denser — ~2.9k hairs, no skin through it)
 const GROOM_BEARD = { ...GARMENT, mb: 4.2, tris: 22000 };
 const GROOM_FACE = { ...GARMENT, mb: 1.0, tris: 6000 };
+/** (plan 134) a garment sewn and simulated (tools/art/life/sew.py): its drape and folds are its geometry, not a
+ *  shell's, and its edges are bands of their own (hems, the rib) — measured 2026-11-27: the T-shirt 18.1k triangles,
+ *  0.6 MB on the new body */
+// (plan 134: sewn and simulated — a coat's long skirt and sleeves the most: 22.5k triangles; the tee 0.92 MB with its
+// distance off the skin (_off) and the body's correctives carried over)
+// (the hoodie 1.11 MB with its hood and cords laid on; the coat 1.21 MB with its front, lapels, collar, buttons)
+const SEWN = { ...GARMENT, mb: 1.3, tris: 24000 };
+const SEWN_FILES = new Set(["top-tee.glb", "bottom-jeans.glb", "top-hoodie.glb", "outer-coat.glb", "top-dress.glb"]);
 const fileBudget = (f: string, bs = false) => {
+  if (bs && SEWN_FILES.has(f)) return SEWN;
   if (bs && f.startsWith("hair-")) return GROOM_HAIR;
   if (bs && f.startsWith("beard-")) return GROOM_BEARD;
   if (bs && (f === "brows.glb" || f === "lashes.glb")) return GROOM_FACE;
@@ -258,7 +267,8 @@ const MAT_DIR = join(DIR, "mat");
  *  skins and roofs took it to 6.2 — each loads only where a building wears it; measured 2026-11-20.) */
 // (8.5 MB on 2026-11-26, the user's standing call on budgets: plan 130's quality pass — 15 CC0 photo materials for
 // the house build's floors, walls and roofs; 7.8 MB measured; each material is fetched only when it's drawn)
-const LIB_BUDGET = { mb: 8.5, gpuMb: 72 }; // (gpu 72: the same pass, ~69 MB if every material were drawn at once)
+// (9.5 MB on 2026-11-27, plan 134: denim, wool, knit photographed; the wool at 1024 px for a coat's weave)
+const LIB_BUDGET = { mb: 9.5, gpuMb: 80 }; // (gpu 72: the same pass, ~69 MB if every material were drawn at once)
 
 test(
   "material library: every material's three maps, full and half, within budget",

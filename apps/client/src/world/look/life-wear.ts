@@ -21,6 +21,15 @@ import type { Piece, Shader } from "./yulit";
 export interface WearSpec {
   helper?: "tights" | "skirt" | "head";
   sleeve?: number | null;
+  /** (plan 134) sewn and simulated: it stands off the body, so nothing under it is hidden — up its sleeves,
+   *  under its hem and through its neckline the body is there */
+  sewn?: boolean;
+  /** (plan 134) a sewn bottom's waist as cut (m up the body, sew.py) — its waistband, fly and pockets there */
+  cutTop?: number;
+  /** (plan 134) a sewn top's hem as cut (m up the body) — its rib band and a hoodie's pouch there */
+  cutHem?: number;
+  /** (plan 134) a sewn coat's V as cut: depth, half width, the neckline's drop (m off the neck's joint) */
+  cutVee?: [number, number, number];
   legs?: number;
   hem?: [string, number];
   top?: [string, number];
@@ -79,7 +88,7 @@ export function covers(
   mt = M_T,
   my = M_Y,
 ): boolean {
-  if ((spec.cc0 || spec.alias) && !spec.below) return false;
+  if (((spec.cc0 || spec.alias) && !spec.below) || spec.sewn) return false;
   if (spec.skirt && covers(spec.skirt, kind, t, y, front, rad, dx, lm, mt, my)) return true;
   const arm = kind === ARM_L || kind === ARM_R;
   const leg = kind === LEG_L || kind === LEG_R;
@@ -118,6 +127,113 @@ export function covers(
   return false;
 }
 
+/** (plan 134) A sewn garment skinned off the skin: its `_off` (sew.py) is how far each point stands off the skin
+ *  under it at rest. The skin's point is skinned and the distance kept, turned by the skinning: skinned as it
+ *  stands, a blend of two bones through a big turn (an arm raised) shortens whatever stands off the skin — a
+ *  centimetre of ease at the armpit to a few millimetres — and the cloth sank into the body. */
+export function offsetPiece(then: Piece | null): Piece {
+  return {
+    key: `life-off${then ? `+${then.key}` : ""}`,
+    patch(sh: Shader, r) {
+      then?.patch(sh, r);
+      if (!sh.vertexShader.includes("#include <skinning_vertex>"))
+        console.warn("life-off: no skinning_vertex to replace");
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 _off;").replace(
+        "#include <skinning_vertex>",
+        `#ifdef USE_SKINNING
+	mat4 lifeSk = bindMatrixInverse * ( boneMatX * skinWeight.x + boneMatY * skinWeight.y + boneMatZ * skinWeight.z + boneMatW * skinWeight.w ) * bindMatrix;
+	float lifeOL = length( _off );
+	vec3 lifeOT = mat3( lifeSk ) * _off;
+	transformed = ( lifeSk * vec4( transformed - _off, 1.0 ) ).xyz + ( lifeOL > 1e-5 ? normalize( lifeOT ) * lifeOL : vec3( 0.0 ) );
+#endif`,
+      );
+    },
+  };
+}
+
+/** Marks in `out` the points of `g` standing where one of `hides` is (within 1.5 mm: the files' quantising). */
+export function hiddenAt(g: BufferGeometry, hides: Float32Array[], out: Uint8Array): void {
+  pointsAt(g, hides, 3, (i) => {
+    out[i] = 1;
+  });
+}
+
+/** (plan 134) The body's places under sewn garments drawn further in (sew.py tucked_skin): `tucks` as x, y, z,
+ *  depth (m) — a new position attribute (each point in along its normal by the deepest), or null if none. */
+export function tuckedPositions(g: BufferGeometry, tucks: Float32Array[]): Float32Array | null {
+  if (!tucks.length) return null;
+  const pos = g.getAttribute("position");
+  const nor = g.getAttribute("normal");
+  if (!nor) return null;
+  const by = new Float32Array(pos.count);
+  pointsAt(g, tucks, 4, (i, list, j) => {
+    by[i] = Math.max(by[i], list[j + 3]);
+  });
+  const out = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    out[i * 3] = pos.getX(i) - nor.getX(i) * by[i];
+    out[i * 3 + 1] = pos.getY(i) - nor.getY(i) * by[i];
+    out[i * 3 + 2] = pos.getZ(i) - nor.getZ(i) * by[i];
+  }
+  return out;
+}
+
+/** (plan 134) The body's `_lift` from sewn garments' `lifts` (x, y, z, side 1 L / 2 R): the skin under the cloth
+ *  round an armpit, not drawn while that arm is raised (chars/life.ts) — null if none. */
+export function liftOf(g: BufferGeometry, lifts: Float32Array[]): Float32Array | null {
+  if (!lifts.length) return null;
+  const out = new Float32Array(g.getAttribute("position").count);
+  pointsAt(g, lifts, 4, (i, list, j) => {
+    out[i] = list[j + 3];
+  });
+  return out;
+}
+
+/** Each point of `g` standing where one of `lists`' (stride `stride`, x y z first) is, within 1.5 mm. */
+function pointsAt(
+  g: BufferGeometry,
+  lists: Float32Array[],
+  stride: number,
+  hit: (i: number, list: ArrayLike<number>, j: number) => void,
+): void {
+  const cell = 0.004;
+  const grid = new Map<string, number[]>();
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  for (const h of lists)
+    for (let i = 0; i + stride - 1 < h.length; i += stride) {
+      const k = key(Math.floor(h[i] / cell), Math.floor(h[i + 1] / cell), Math.floor(h[i + 2] / cell));
+      const row = Array.from(h.subarray(i, i + stride));
+      const list = grid.get(k);
+      if (list) list.push(...row);
+      else grid.set(k, row);
+    }
+  const pos = g.getAttribute("position");
+  const tol = 0.0015 ** 2;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const cx = Math.floor(x / cell);
+    const cy = Math.floor(y / cell);
+    const cz = Math.floor(z / cell);
+    search: for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++)
+        for (let c = -1; c <= 1; c++) {
+          const list = grid.get(key(cx + a, cy + b, cz + c));
+          if (!list) continue;
+          for (let j = 0; j < list.length; j += stride) {
+            const dx = list[j] - x;
+            const dy = list[j + 1] - y;
+            const dz = list[j + 2] - z;
+            if (dx * dx + dy * dy + dz * dz < tol) {
+              hit(i, list, j);
+              break search;
+            }
+          }
+        }
+  }
+}
+
 /** The body's triangles that still show under `specs` (and under the person's own outfit, `own`) — null
  *  if the body doesn't say what its vertices are (a file from before phase 5). */
 export function bodyIndex(
@@ -129,12 +245,15 @@ export function bodyIndex(
    *  at the default a gap opened at a tee's hem over the jeans */
   mt = M_T,
   my = M_Y,
+  /** (plan 134) the points a sewn garment hides from every eye, as places (sew.py hidden_skin) */
+  hides: Float32Array[] = [],
 ): number[] | null {
   const w = g.getAttribute("_wear");
   const n = g.getAttribute("_neck");
   const index = g.getIndex();
   if (!w || !n || !index) return null;
   const hidden = new Uint8Array(w.count);
+  if (hides.length) hiddenAt(g, hides, hidden);
   for (let i = 0; i < w.count; i++) {
     const raw = w.getX(i);
     const under = raw > 7.5;
@@ -251,6 +370,11 @@ export const FOLD_BY_FABRIC: Record<string, number> = {
   herringbone: 0.6,
   boucle: 0.45,
   tweed: 0.45,
+  // (plan 134: sewn denim — its folds the simulation's, a little of the painted ones for its details to ride)
+  denim: 0.15,
+  wool: 0.15,
+  // (a sewn knit's: hardly any painted folds — its details, a hoodie's ribs and pouch, ride on it)
+  jersey: 0.04,
 };
 
 /** How strong a garment's weave is in its normal against the library's cloth (plan 74): a coat's
@@ -261,6 +385,8 @@ export const WEAVE_DEPTH_BY_FABRIC: Record<string, number> = {
   herringbone: 0.45,
   boucle: 0.4,
   tweed: 0.6,
+  // (a coat's wool: its weave deep — at the photograph's own depth it read thin)
+  wool: 1.8,
 };
 
 /** How much finer a garment's weave is than the library's cloth (plan 74 phase 3): at the library's scale
@@ -288,6 +414,11 @@ export interface GarmentDetail {
   /** 1 jeans' scooped, 2 slanted */
   frontPockets?: 0 | 1 | 2;
   backPockets?: boolean;
+  /** (plan 134) denim's wash: faded thigh fronts and seat, whiskers, honeycombs behind the knees, slubs; copper
+   *  rivets at the front pockets and the waistband's button */
+  wash?: boolean;
+  /** (plan 134) a hoodie's kangaroo pouch: across the front over the hem's band, its sides open on the slant */
+  pouch?: boolean;
   /** the topstitching's thread (jeans'), linear rgb */
   thread?: [number, number, number];
   cuffs?: boolean;
@@ -305,7 +436,7 @@ export const DETAILS: Record<string, GarmentDetail> = {
   "top-sweater": SWEATER,
   "top-turtleneck": SWEATER,
   "top-sweatshirt": SWEATER,
-  "top-hoodie": SWEATER,
+  "top-hoodie": { ...SWEATER, pouch: true },
   "top-fleece": { rib: true },
   "top-cardigan": { placket: 3, buttons: 5, rib: true, cuffs: true },
   "top-blazer": { placket: 3, buttons: 2 },
@@ -318,7 +449,7 @@ export const DETAILS: Record<string, GarmentDetail> = {
   "outer-parka": { placket: 3 },
   "outer-puffer": { placket: 3 },
   "outer-vest": { placket: 3 },
-  "bottom-jeans": { waistband: 2, fly: true, frontPockets: 1, backPockets: true, thread: GOLD },
+  "bottom-jeans": { waistband: 2, fly: true, frontPockets: 1, backPockets: true, thread: GOLD, wash: true },
   "bottom-trousers": TROUSERS,
   "bottom-chinos": TROUSERS,
   "bottom-suit": TROUSERS,
@@ -337,7 +468,12 @@ export const DETAILS: Record<string, GarmentDetail> = {
  *  hem, the neck joint; and a sleeve's end along the arm (0…2). */
 export function detailLevels(spec: WearSpec | undefined, lm: WearLm): [number, number, number, number] {
   const at = (l?: [string, number]) => (l && lm[l[0]] ? (lm[l[0]][1] + l[1]) * 0.1 : -9);
-  return [at(spec?.top), at(spec?.hem), lm.neck ? lm.neck[1] * 0.1 : -9, spec?.sleeve ?? -9];
+  return [
+    spec?.cutTop ?? at(spec?.top),
+    spec?.cutHem ?? at(spec?.hem),
+    lm.neck ? lm.neck[1] * 0.1 : -9,
+    spec?.sleeve ?? -9,
+  ];
 }
 
 /** A garment's folds (plan 74 phase 3) and its details (plan 74, the clothes' second pass): the cloth
@@ -368,6 +504,8 @@ export function foldPiece(
     lifeLv: { value: levels },
     lifeThread: { value: d.thread ? [...d.thread, 1] : [0, 0, 0, 0] },
     lifeCuff: { value: d.cuffs ? 1 : 0 },
+    lifeWash: { value: d.wash ? 1 : 0 },
+    lifePouch: { value: d.pouch ? 1 : 0 },
   };
   return {
     key: `life-fold${then ? `+${then.key}` : ""}`,
@@ -395,6 +533,13 @@ uniform vec4 lifeDetB;
 uniform vec4 lifeLv;
 uniform vec4 lifeThread;
 uniform float lifeCuff;
+uniform float lifeWash;
+uniform float lifePouch;
+// (a thread line's width: never under the pixel's, or a line a millimetre wide broke into dots; plan 134)
+float lifeThW = 0.0011;
+float lifeMetal = 0.0;
+// (a smoothstep either way round: GLSL's is undefined with its edges reversed)
+float lifeSs( float a, float b, float x ) { return a < b ? smoothstep( a, b, x ) : 1.0 - smoothstep( b, a, x ); }
 float lifeN( vec2 p ) {
 	vec2 i = floor( p ), f = fract( p );
 	f = f * f * ( 3.0 - 2.0 * f );
@@ -453,7 +598,7 @@ vec3 lifeDetail( vec2 q, vec2 w ) {
 		// the side seams (and a topstitch beside them)
 		float ss = aa - 0.22;
 		h -= 0.0007 * lifeLn( ss, 0.0022 );
-		thr += lifeThread.w * lifeLn( ss - 0.004, 0.0007 );
+		thr += lifeThread.w * lifeLn( ss - 0.004, lifeThW );
 		float pl = lifeDetA.x;
 		if ( pl > 0.5 ) {
 			bool open = pl > 2.5;
@@ -468,7 +613,7 @@ vec3 lifeDetail( vec2 q, vec2 w ) {
 					// an open front: its edge over the other side, a shadow under it
 					h -= 0.0016 * lifeLn( a - 0.006, 0.0024 );
 					ink += 0.3 * lifeLn( a - 0.003, 0.003 ) * step( a, 0.006 );
-					thr += lifeThread.w * lifeLn( a - 0.016, 0.0007 );
+					thr += lifeThread.w * lifeLn( a - 0.016, lifeThW );
 				}
 			}
 			float n = lifeDetA.y;
@@ -500,7 +645,24 @@ vec3 lifeDetail( vec2 q, vec2 w ) {
 			}
 		}
 		// a ribbed hem
+		if ( lifePouch > 0.5 ) {
+			// (plan 134) the pouch: a panel across the front from over the hem's band, its top straight, its sides
+			// open on the slant for the hands — its edges a groove and a double row of stitching, the panel raised
+			float y0 = vHem + 0.06, y1 = vHem + 0.21;
+			float sx = mix( 0.165, 0.095, clamp( ( v - y0 - 0.04 ) / ( y1 - y0 - 0.04 ), 0.0, 1.0 ) );
+			if ( aa < 0.17 && v > y0 - 0.004 && v < y1 + 0.004 ) {
+				float e = min( abs( v - y1 ) + step( 0.095, aa ) * 1.0, abs( aa - sx ) );
+				e = min( e, abs( v - y0 ) + step( 0.165, aa ) );
+				float inside = step( aa, sx ) * step( y0, v ) * step( v, y1 );
+				h += 0.0009 * inside;
+				h -= 0.0010 * lifeLn( e, 0.0018 );
+				ink += 0.16 * lifeLn( e, 0.0022 ) + 0.05 * lifeLn( abs( aa - sx ), 0.004 ) * step( y0 + 0.04, v );
+				// (a row of stitching just in from its edges, tone on tone)
+				ink += 0.09 * lifeLn( e - 0.006, lifeThW ) * inside;
+			}
+		}
 		if ( lifeDetA.w > 0.5 && v < vHem + 0.055 ) {
+			ink += 0.06;
 			h += 0.0005 * sin( a * 900.0 ) * lifeRibFade;
 			h -= 0.0007 * lifeLn( v - vHem - 0.055, 0.002 );
 		}
@@ -509,7 +671,7 @@ vec3 lifeDetail( vec2 q, vec2 w ) {
 		if ( wb > 0.5 && v > vTop - 0.042 ) {
 			h += 0.0007;
 			h -= 0.0009 * lifeLn( v - vTop + 0.042, 0.0016 );
-			thr += lifeThread.w * ( lifeLn( v - vTop + 0.036, 0.0007 ) + lifeLn( v - vTop + 0.008, 0.0007 ) );
+			thr += lifeThread.w * ( lifeLn( v - vTop + 0.036, lifeThW ) + lifeLn( v - vTop + 0.008, lifeThW ) );
 		}
 		if ( wb > 1.5 && v > vTop - 0.05 ) {
 			float lp = min( min( abs( aa - 0.06 ), abs( aa - 0.19 ) ), min( abs( aa - 0.31 ), abs( aa - 0.44 ) ) );
@@ -521,7 +683,7 @@ vec3 lifeDetail( vec2 q, vec2 w ) {
 			float d2 = v <= cy && a > 0.0 ? abs( length( vec2( a, v - cy ) ) - 0.024 ) : 1.0;
 			float fd = min( d1, d2 );
 			h -= 0.0008 * lifeLn( fd, 0.0016 );
-			thr += lifeThread.w * lifeLn( fd - 0.004, 0.0007 );
+			thr += lifeThread.w * lifeLn( fd - 0.004, lifeThW );
 			// the front's middle seam, down to the crotch
 			if ( v < vTop - 0.04 ) h -= 0.0006 * lifeLn( a, 0.002 ) * step( v, cy + 0.024 );
 		}
@@ -537,8 +699,17 @@ vec3 lifeDetail( vec2 q, vec2 w ) {
 			if ( aa < 0.14 ) {
 				h -= 0.0009 * lifeLn( e, 0.0018 );
 				ink += 0.12 * lifeLn( e, 0.002 );
-				thr += lifeThread.w * lifeLn( e - 0.004, 0.0007 );
+				thr += lifeThread.w * lifeLn( e - 0.004, lifeThW );
 			}
+		}
+		if ( lifeWash > 0.5 ) {
+			// (plan 134) copper rivets at the front pockets' outer corners, the waistband's button
+			float rv = length( vec2( aa - 0.205, v - ( vTop - 0.05 ) ) );
+			float bt = length( vec2( a, v - ( vTop - 0.021 ) ) );
+			float mr = 1.0 - smoothstep( 0.0026, 0.0034, rv );
+			float mb = 1.0 - smoothstep( 0.0075, 0.0088, bt );
+			h += 0.0012 * mr + 0.0016 * mb * ( 1.0 - 0.4 * smoothstep( 0.002, 0.006, bt ) );
+			lifeMetal = max( lifeMetal, max( mr, mb ) );
 		}
 		if ( lifeDetB.w > 0.5 ) {
 			// back pockets: either side of the back's middle, their bottoms pointed
@@ -548,18 +719,19 @@ vec3 lifeDetail( vec2 q, vec2 w ) {
 				float e = min( abs( px - 0.06 ), min( abs( v - y0 ), abs( v - y1 ) ) );
 				h -= 0.0008 * lifeLn( e, 0.0016 );
 				h += 0.0004 * step( px, 0.06 ) * step( y0, v ) * step( v, y1 );
-				thr += lifeThread.w * ( lifeLn( e - 0.004, 0.0007 ) + lifeLn( e - 0.008, 0.0007 ) * step( 0.5, lifeThread.w ) );
+				thr += lifeThread.w * ( lifeLn( e - 0.004, lifeThW ) + lifeLn( e - 0.008, lifeThW ) * step( 0.5, lifeThread.w ) );
 			}
 		}
 	} else if ( kind > 2.5 && kind < 4.5 ) {
 		// a leg's seams: outside and inside
 		float s = abs( sin( q.x / 0.07 ) ) * 0.07;
 		h -= 0.0007 * lifeLn( s, 0.0022 );
-		thr += lifeThread.w * lifeLn( s - 0.004, 0.0007 );
+		thr += lifeThread.w * lifeLn( s - 0.004, lifeThW );
 	} else if ( kind > 0.5 && kind < 2.5 ) {
 		// a sleeve's seam, under the arm; a cuff at its end (ribbed on a sweater)
 		h -= 0.0006 * lifeLn( abs( sin( q.x / 0.09 ) ) * 0.09, 0.0022 );
 		if ( lifeCuff > 0.5 && sleeve > 1.5 && t > sleeve - 0.14 ) {
+			ink += 0.06 * lifeDetA.w;
 			h -= 0.0008 * lifeLn( ( t - sleeve + 0.14 ) * 0.25, 0.0018 );
 			if ( lifeDetA.w > 0.5 ) h += 0.0005 * sin( q.x * 900.0 ) * lifeRibFade;
 		}
@@ -571,11 +743,37 @@ vec3 lifeDetail( vec2 q, vec2 w ) {
           "#include <color_fragment>",
           `#include <color_fragment>
 lifeRibFade = 1.0 - smoothstep( 0.0025, 0.006, fwidth( vLifeFoldUv.x ) );
+lifeThW = max( 0.0011, 0.8 * max( fwidth( vLifeFoldUv.x ), fwidth( vLifeFoldUv.y ) ) );
 vec3 lifeD = lifeDetail( vLifeFoldUv, vLifeWear );
+lifeD.z *= 0.0011 / lifeThW;
 float lifeH = lifeFoldH( vLifeFoldUv, vLifeWear );
 diffuseColor.rgb *= 1.0 - 0.15 * smoothstep( 0.0, 0.006, - lifeH );
 diffuseColor.rgb *= clamp( 1.0 - lifeD.y, 0.4, 1.2 );
 diffuseColor.rgb = mix( diffuseColor.rgb, lifeThread.rgb, lifeD.z * 0.85 );
+if ( lifeWash > 0.5 ) {
+	// (plan 134) denim's wash: lighter where it's worn — the thighs' fronts, the seat — whiskers fanning off the
+	// crotch, honeycombs behind the knees, and the cotton's slubs along the warp
+	float kind = lifeKind( vLifeWear );
+	vec2 q = vLifeFoldUv;
+	float t = vLifeWear.y;
+	float lite = 0.0;
+	if ( kind > 2.5 && kind < 4.5 ) {
+		float front = lifeSs( 0.025, 0.08, q.x ) * lifeSs( 0.2, 0.135, q.x );
+		float back = lifeSs( -0.025, -0.08, q.x ) * lifeSs( -0.2, -0.135, q.x );
+		lite += 0.36 * front * lifeSs( 0.1, 0.45, t ) * lifeSs( 1.05, 0.7, t ) * ( 0.7 + 0.6 * lifeN( q * vec2( 9.0, 4.0 ) ) );
+		lite += 0.12 * front * lifeSs( 1.1, 1.3, t ) * lifeSs( 1.8, 1.45, t );
+		float wl = abs( fract( q.x * 22.0 + t * 6.0 ) - 0.5 );
+		lite += 0.3 * front * lifeSs( 0.4, 0.06, t ) * lifeSs( 0.1, 0.0, wl ) * lifeSs( 0.3, 0.7, lifeN( q * vec2( 34.0, 7.0 ) ) );
+		float hc = abs( fract( t * 24.0 + 0.5 * lifeN( q * vec2( 20.0, 3.0 ) ) ) - 0.5 );
+		lite += 0.24 * back * exp( - pow( ( t - 1.0 ) / 0.09, 2.0 ) ) * lifeSs( 0.12, 0.0, hc ) * lifeSs( 0.35, 0.75, lifeN( q * vec2( 26.0, 9.0 ) ) );
+	} else if ( kind < 0.5 ) {
+		float aa = abs( q.x );
+		lite += 0.16 * lifeSs( 0.25, 0.35, aa ) * lifeSs( lifeLv.x - 0.08, lifeLv.x - 0.22, q.y ) * ( 0.7 + 0.6 * lifeN( q * vec2( 8.0, 6.0 ) ) );
+	}
+	lite += 0.1 * ( lifeN( q * vec2( 300.0, 16.0 ) ) - 0.5 ) * lifeRibFade;
+	diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * 1.7 + vec3( 0.025 ), clamp( lite, - 0.1, 0.6 ) );
+	diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.42, 0.25, 0.12 ), lifeMetal );
+}
 lifeH += lifeD.x;`,
         )
         .replace(

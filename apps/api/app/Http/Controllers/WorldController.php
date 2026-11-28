@@ -32,8 +32,8 @@ class WorldController extends Controller
             // drawing style: Ligne claire only now — City-pop (from a browser
             // still open on the old editor) is taken and saved as Ligne claire
             'style' => ['sometimes', 'string', 'in:citypop,ligne'],
-            // body and face shape only; neutral keeps the original figure
-            'gender' => ['sometimes', 'string', 'in:neutral,feminine,masculine'],
+            // the man or the woman (neutral retired 2026-11-27)
+            'gender' => ['sometimes', 'string', 'in:feminine,masculine'],
             // glasses, one more thing (scarf, earrings…) and shoes have slots of their own
             'eyewear' => ['sometimes', ...$slug], 'eyewearColor' => ['sometimes', ...$hex],
             'extra' => ['sometimes', ...$slug], 'extraColor' => ['sometimes', ...$hex],

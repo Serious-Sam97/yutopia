@@ -105,7 +105,7 @@ test("body and gender change the figure, not its height", () => {
   assert.ok(broad.max.x - broad.min.x > slim.max.x - slim.min.x, "broad is wider");
   assert.ok(Math.abs(broad.max.y - slim.max.y) < 0.03, "same height");
   assert.equal(paramsFor({ body: "regular", gender: "feminine" }).face.lashes, true);
-  assert.equal(paramsFor({ body: "regular", gender: "neutral" }).face.lashes, false);
+  assert.equal(paramsFor({ body: "regular", gender: "masculine" }).face.lashes, false);
 });
 
 test("levels of detail get coarser", () => {

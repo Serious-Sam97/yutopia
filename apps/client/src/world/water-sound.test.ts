@@ -117,13 +117,11 @@ test("water sound: under and up — my breath out under, a gasp after a while un
   assert.equal(hers.filter((s) => s === "breathless-woman").length, 3);
 });
 
-test("water sound: whose voice — the avatar's gender; a neutral one's by who they are, the same each time", () => {
+test("water sound: whose voice — the avatar's gender; anything else (the old neutral) the man's, as they're drawn", () => {
   assert.equal(voiceOf("masculine", "a"), "man");
   assert.equal(voiceOf("feminine", "a"), "woman");
-  assert.equal(voiceOf("neutral", "abc"), voiceOf("neutral", "abc"));
-  const ids = Array.from({ length: 40 }, (_, i) => `p${i}`);
-  const women = ids.filter((id) => voiceOf("neutral", id) === "woman").length;
-  assert.ok(women > 10 && women < 30, `${women} of 40`);
+  assert.equal(voiceOf("neutral", "abc"), "man");
+  assert.equal(voiceOf(undefined, "abc"), "man");
 });
 
 test("water sound: swimming, a stroke a pull — breast's slow, crawl's going fast; still, none; climbing out", () => {

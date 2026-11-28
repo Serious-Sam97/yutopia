@@ -137,13 +137,10 @@ export function splashOf(fall: number, under: boolean): { slot: Shot; gain: numb
   return { slot, gain: clamp01(0.55 + fall / 14) };
 }
 
-/** Whose voice gasps coming up: the avatar's gender; a neutral one's by who they are (one each, kept). */
-export function voiceOf(gender: string | undefined, id: string): "man" | "woman" {
-  if (gender === "masculine") return "man";
-  if (gender === "feminine") return "woman";
-  let h = 0;
-  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
-  return h & 1 ? "woman" : "man";
+/** Whose voice gasps coming up: the avatar's gender — the woman's, else the man's (as they're drawn: the neutral
+ *  figure, retired 2026-11-27, is the man). */
+export function voiceOf(gender: string | undefined, _id: string): "man" | "woman" {
+  return gender === "feminine" ? "woman" : "man";
 }
 
 /** Someone in or by the water this frame (my own `me`). */

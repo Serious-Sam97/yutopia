@@ -1816,6 +1816,27 @@ def clear_skin(G, armv):
     return out
 
 
+def drape_front(G, armv):
+    """A top's front falling straight from the chest, as cloth does: below its most forward point each vertex no
+    further back than the cloth above it comes in (12 cm a metre) — fitted into the crease under the chest it
+    wrapped round it, and every man's T-shirt read as breasts. Off the arms, the torso's front only."""
+    out = G.copy()
+    ctr_y = float(np.median(P[:, 1]))
+    front = np.where((armv < 0.5) & (G[:, 1] < ctr_y - 0.02) & (np.abs(G[:, 0]) < 0.17))[0]
+    if len(front) < 10:
+        return out
+    F = G[front]
+    for k, i in enumerate(front):
+        x, y, z = F[k]
+        above = (np.abs(F[:, 0] - x) < 0.015) & (F[:, 2] > z) & (F[:, 2] < z + 0.25)
+        if not above.any():
+            continue
+        allowed = float((F[above, 1] + 0.12 * (F[above, 2] - z)).min())
+        if y > allowed:
+            out[i, 1] = allowed
+    return out
+
+
 for o in WORN:
     G = coords(o)
     gi_arm = {g.index for g in o.vertex_groups if g.name in {JOINT_NAMES[j] for j in ARM_J}}
@@ -1826,6 +1847,8 @@ for o in WORN:
     if "beard" in o.name:
         moved = moved + mouth_drop(moved)
     moved = clear_skin(moved, armv)
+    if o.name.startswith(("wear-top", "wear-outer")):
+        moved = drape_front(moved, armv)
     d = moved - G
     if o.data.shape_keys:
         for kb in o.data.shape_keys.key_blocks:

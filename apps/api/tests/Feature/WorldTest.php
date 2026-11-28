@@ -21,7 +21,7 @@ it('saves and validates avatars', function () {
     $this->actingAs($ana)->putJson('/api/avatar', ['skin' => 'red'] + $layers)->assertUnprocessable();
     $this->actingAs($ana)->putJson('/api/avatar', $layers)->assertOk()->assertJsonPath('avatar.hair', 'curly');
     $this->actingAs($ana)->getJson('/api/avatar')->assertJsonPath('avatar.accessory', 'headphones')
-        ->assertJsonPath('avatar.style', 'ligne')->assertJsonPath('avatar.gender', 'neutral');
+        ->assertJsonPath('avatar.style', 'ligne')->assertJsonPath('avatar.gender', 'masculine');
     $this->actingAs($ana)->putJson('/api/avatar', ['gender' => 'other'] + $layers)->assertUnprocessable();
     $this->actingAs($ana)->putJson('/api/avatar', ['gender' => 'feminine'] + $layers)->assertOk()->assertJsonPath('avatar.gender', 'feminine');
     $this->actingAs($ana)->putJson('/api/avatar', ['style' => 'pixel'] + $layers)->assertUnprocessable();

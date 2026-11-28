@@ -24,7 +24,7 @@ const LOOK = {
   bottom: "jeans",
   bottomColor: "#2f3f6a",
   shoesColor: "#2fb3a0",
-  gender: "neutral" as const,
+  gender: "masculine" as const,
 };
 /** the sway's (docs/plan/61): what swings on Jolt, worn */
 const SWAY_LOOK = { extra: "satchel", extraColor: "#7a4a2a", hair: "ponytail" };
@@ -84,6 +84,8 @@ function Bench({ q }: { q: URLSearchParams }) {
   const live_ = live && !!clip.live ? true : !clip.raw;
   // (61: the sway on — made with the page)
   const swayOn = q.get("sway") === "1";
+  // (plan 135 phase 0: the tee's cloth live on Jolt — &cloth=1)
+  const clothOn = q.get("cloth") === "1";
 
   const host = useRef<HTMLDivElement>(null);
   const lane = useRef<HTMLCanvasElement>(null);
@@ -196,6 +198,78 @@ function Bench({ q }: { q: URLSearchParams }) {
           sway = new S.Sway(w, after);
         })();
       let lastT = -1;
+      let cloth: import("@/world/look/cloth-live").LiveCloth | null = null;
+      // (the test: the clip played from its start to `to` at `rate`, the cloth stepping all the way — as in the game,
+      // not jumped to a frame)
+      let clothDrive: { to: number; rate: number; done: boolean } | null = null;
+      let clothStarting = false;
+      const startCloth = () => {
+        if (!clothOn || cloth || clothStarting) return;
+        let src: import("three").SkinnedMesh | null = null;
+        after.root.traverse((o) => {
+          // (the outermost: a coat over a top)
+          if (
+            (o as import("three").SkinnedMesh).isSkinnedMesh &&
+            /wear-(top|outer)-[a-z]+$/.test(o.name) &&
+            !(src && /wear-outer-/.test((src as { name: string }).name))
+          )
+            src = o as import("three").SkinnedMesh;
+        });
+        if (!src) return;
+        clothStarting = true;
+        const who = String(look.gender) === "feminine" ? "woman" : "man";
+        void (async () => {
+          const [P, L] = await Promise.all([import("@yutopia/shared/physics"), import("@/world/look/cloth-live")]);
+          const J = await P.loadJolt();
+          // (the test's knobs from the address: &cswing= &cfloor= &citer= &cedge= &cback=)
+          for (const k of [
+            "swing",
+            "floor",
+            "iter",
+            "edge",
+            "back",
+            "sleeve",
+            "sfloor",
+            "limb",
+            "proxy",
+            "filed",
+            "flip",
+            "pad",
+            "caps",
+            "shear",
+            "bend",
+            "dihedral",
+            "damp",
+            "mass",
+            "dsm",
+            "nsm",
+            "dlo",
+            "dhi",
+            "disp",
+            "dnorm",
+            "shared",
+            "smode",
+          ] as const) {
+            const v = q.get(`c${k}`);
+            if (v !== null) {
+              L.LiveCloth.tune[k] = Number(v);
+              L.LiveCloth.set.add(k);
+            }
+          }
+          let bodyMesh: import("three").SkinnedMesh | null = null;
+          after.root.traverse((o) => {
+            if ((o as import("three").SkinnedMesh).isSkinnedMesh && /-body$/.test(o.name))
+              bodyMesh = o as import("three").SkinnedMesh;
+          });
+          cloth = await L.LiveCloth.make(
+            J,
+            src as unknown as import("three").SkinnedMesh,
+            `/life/wear-${who}-bs/${(src as unknown as { name: string }).name.replace(/^.*wear-/, "")}.cloth.json`,
+            bodyMesh,
+            L.LiveCloth.tune.shared >= 0 ? { jolt: L.LiveCloth.system(J, 256), at: L.LiveCloth.tune.shared } : null,
+          );
+        })();
+      };
       const before = new C.PersonModel(f, { ...look, topColor: "#8a8f9c" }, 0);
       scene.add(after.root, before.root);
       // the onion: ghosts of the moments before, fading
@@ -611,6 +685,14 @@ function Bench({ q }: { q: URLSearchParams }) {
           }
           lastT = s.t;
           after.step(sdt, false, sway?.skip);
+          if (ready) startCloth();
+          if (cloth && sdt > 0) cloth.step(sdt);
+          if (cloth && clothDrive && !clothDrive.done && sdt <= 0) {
+            const d = Math.min(dt, 1 / 30);
+            cloth.step(d);
+            s.t = Math.min(clothDrive.to, s.t + d * clothDrive.rate);
+            if (s.t >= clothDrive.to) clothDrive.done = true;
+          }
           before.step(sdt);
           ghosts.forEach((g, k) => {
             g.root.visible = k < s.onion;
@@ -711,6 +793,18 @@ function Bench({ q }: { q: URLSearchParams }) {
           seek: (to: number) => {
             st.current.t = to;
           },
+          // (plan 135: the live cloth — up, settled on the pose as it is for `sec`, its last step's cost)
+          clothReady: () => !!cloth,
+          clothSettle: (sec: number, hard = true) => cloth?.settle(sec, hard),
+          clothDrive: (to: number, rate = 1) => {
+            st.current.t = 0;
+            clothDrive = { to, rate, done: false };
+          },
+          clothDone: () => !!clothDrive?.done,
+          clothRaise: (sec: number) => cloth?.raise(sec),
+          clothMs: () => cloth?.ms ?? -1,
+          clothParts: () => cloth?.parts ?? [],
+          clothProbe: () => cloth?.probe(),
         };
         raf = requestAnimationFrame(frame);
       };
@@ -734,7 +828,7 @@ function Bench({ q }: { q: URLSearchParams }) {
       stop = true;
       cleanup();
     };
-  }, [clips, look, swayOn, q]);
+  }, [clips, look, swayOn, clothOn, q]);
 
   const report_ = useRef(report.pops);
   report_.current = report.pops;

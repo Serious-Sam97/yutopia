@@ -36,7 +36,9 @@ HAT = {"helper": "head", "fabric": "boucle"}
 PANTS = {"helper": "tights", "fabric": "twill", "legs": 1.96, "top": ("waist", -0.25), "thick": 0.06, "drape": 0.1}
 GARMENTS = {
     # tops (batch 1, 5.2)
-    "top-tee": TEE,
+    # (plan 134: sewn and simulated by sew.py — its cut here still hides the skin under it, its cloth jersey)
+    # (plan 134: sewn, it stands off the body — nothing under it hidden: up its sleeves, under its hem, the body)
+    "top-tee": {**TEE, "fabric": "jersey", "sewn": True},
     "top-longtee": {**TEE, "sleeve": 1.9},
     "top-henley": {**TEE, "sleeve": 1.9, "scoop": 0.7, "vee": 0.5},
     "top-crop": {**TEE, "hem": ("waist", 0.35), "thick": 0.08, "drape": 0.2},
@@ -48,7 +50,7 @@ GARMENTS = {
     "top-sweater": {**SWEAT, "fabric": "boucle", "hem": ("hip", -0.15), "neck": 0.3, "scoop": 0.2, "thick": 0.14},
     "top-turtleneck": {**SWEAT, "fabric": "boucle", "neck": 0.05, "scoop": 0.0, "thick": 0.12, "collar": ("stand", 0.7)},
     "top-sweatshirt": SWEAT,
-    "top-hoodie": {**SWEAT, "thick": 0.16, "collar": ("hood", 1.6)},
+    "top-hoodie": {**SWEAT, "thick": 0.16, "collar": ("hood", 1.6), "fabric": "jersey", "sewn": True},
     "top-fleece": {**SWEAT, "fabric": "boucle", "thick": 0.18, "neck": 0.15, "collar": ("stand", 0.45)},
     "top-cardigan": {**LONG, "fabric": "boucle", "hem": ("hip", -0.4), "neck": 0.3, "scoop": 1.6, "vee": 0.75, "hole": 1.5, "thick": 0.13},
     "top-blazer": {**LONG, "fabric": "herringbone", "hem": ("hip", -0.55), "neck": 0.3, "scoop": 1.9, "vee": 0.8, "hole": 1.6, "thick": 0.18,
@@ -56,12 +58,13 @@ GARMENTS = {
     "top-jacket": {**LONG, "fabric": "twill", "hem": ("hip", -0.05), "neck": 0.2, "scoop": 0.45, "thick": 0.22, "collar": ("stand", 0.4)},
     "top-puffer": {**LONG, "hem": ("hip", -0.1), "neck": 0.1, "scoop": 0.1, "thick": 0.3, "ribs": (0.9, 0.12), "collar": ("stand", 0.5)},
     # a dress: a top, and a skirt from the hips (`skirt`: a second piece off the skirt's cone)
-    "top-dress": {**TOP, "fit_hem": True, "sleeve": 0.22, "hem": ("hip", 0.25), "neck": 0.5, "scoop": 0.4, "thick": 0.08,
+    "top-dress": {**TOP, "fabric": "jersey", "sewn": True, "fit_hem": True, "sleeve": 0.22, "hem": ("hip", 0.25), "neck": 0.5, "scoop": 0.4, "thick": 0.08,
                   "skirt": {"helper": "skirt", "top": ("hip", 0.5), "hem": ("knee", 0.35), "thick": 0.12, "aline": 0.14}},
     # bottoms
     # bottoms (batch 2, 5.2): `loose` wider down the leg; `cuff` gathered at the ankle; `pockets` on the
     # thighs' outsides (dm proud); `bib` an overall's front, back and straps
-    "bottom-jeans": {**PANTS, "loose": 0.12},
+    # (plan 134: sewn — sew.py writes its waist as cut, cutTop, into the person file)
+    "bottom-jeans": {**PANTS, "loose": 0.12, "fabric": "denim", "sewn": True},
     "bottom-trousers": {**PANTS, "thick": 0.07, "loose": 0.16},
     "bottom-chinos": {**PANTS, "thick": 0.07, "loose": 0.1},
     "bottom-suit": {**PANTS, "fabric": "herringbone", "thick": 0.07, "loose": 0.13},
@@ -80,7 +83,7 @@ GARMENTS = {
     # outer layers (batch 3, 5.2): over a top — thicker than any top
     "outer-parka": {**OUTER, "neck": 0.05, "scoop": 0.15, "thick": 0.28, "collar": ("hood", 1.5),
                     "skirt": {"helper": "skirt", "over": 0.45, "top": ("hip", 0.5), "hem": ("knee", 1.4), "thick": 0.3, "aline": 0.2}},
-    "outer-coat": {**OUTER, "fabric": "tweed", "neck": 0.3, "scoop": 1.3, "vee": 0.8, "hole": 1.4, "thick": 0.26, "collar": ("fold", 0.5),
+    "outer-coat": {**OUTER, "fabric": "wool", "sewn": True, "neck": 0.3, "scoop": 1.3, "vee": 0.8, "hole": 1.4, "thick": 0.26, "collar": ("fold", 0.5),
                    "skirt": {"helper": "skirt", "over": 0.45, "top": ("hip", 0.5), "hem": ("knee", 0.3), "thick": 0.3, "aline": 0.12}},
     "outer-raincoat": {**OUTER, "fabric": "linen", "neck": 0.2, "scoop": 0.9, "vee": 0.6, "hole": 1.3, "thick": 0.25, "collar": ("fold", 0.45),
                        "skirt": {"helper": "skirt", "over": 0.45, "top": ("hip", 0.5), "hem": ("knee", 0.6), "thick": 0.28, "aline": 0.16}},
@@ -215,7 +218,7 @@ def neckline(spec, J, front, rad, dx):
 def covers(spec, Z, J, m_t=M_T, m_y=M_Y):
     """Which vertices a garment covers (m_t, m_y in from its edges: the skin it hides; 0: its cut)."""
     kind, t, y, front, rad, dx = Z
-    if ("cc0" in spec or "alias" in spec) and "below" not in spec:
+    if (("cc0" in spec or "alias" in spec) and "below" not in spec) or spec.get("sewn"):
         return np.zeros(len(kind), dtype=bool)
     if "skirt" in spec:
         # (a dress's, a coat's skirt: what it covers too)

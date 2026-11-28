@@ -364,6 +364,12 @@ export const LIBRARY = {
   "floor-parquet": photo("floor", "WoodFloor051", 2, 0.9, 0.3),
   "floor-parquet-dark": photo("floor", "WoodFloor064", 2, 0.9, 0.3),
   terrazzo: photo("tile", "Terrazzo013", 1, 0.8, 0.35),
+  // (plan 134: the sewn garments' cloth — CC0 photographs, near white, coloured by the wearer's pick)
+  jersey: { ...photo("fabric", "Fabric082A", 0.14, 0.95), tint: true, sheen: 0.5 },
+  denim: { ...photo("fabric", "Fabric077", 0.12, 1), tint: true, sheen: 0.12 },
+  // (matte: a dark coat in it shone like plastic with more sheen)
+  wool: { ...photo("fabric", "Fabric031", 0.16, 1), px: 1024, tint: true, sheen: 0.18 },
+  knit: { ...photo("fabric", "Fabric085", 0.22, 0.95), tint: true, sheen: 0.6 },
   "terrazzo-white": photo("tile", "Tiles040", 1.5, 0.8, 0.35),
   "marble-tile": photo("tile", "Tiles074", 2.1, 0.7, 0.45),
   "marble-tile-veined": photo("tile", "Tiles078", 2, 0.7, 0.45),

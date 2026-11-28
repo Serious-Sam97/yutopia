@@ -32,6 +32,9 @@ export class Body {
   sway: import("@/world/sway/hub").SwayHub | null = null;
 
   swayAsked = false;
+  /** (plan 135) everyone's clothes live on Jolt, within the view distance */
+  cloth: import("@/world/look/cloth-hub").ClothHub | null = null;
+  clothAsked = false;
 
   /** (plan 58 5d) I'm down on the ragdoll: the walker holds me still till I'm up */
   limpMe(): boolean {

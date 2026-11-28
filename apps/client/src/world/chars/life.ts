@@ -171,6 +171,11 @@ interface OwnU {
   lifeIris: { value: Color };
   /** (plan 131) their age, 0…1: how much of the old skin's detail (the skin texture's alpha) shows */
   lifeOld: { value: number };
+  /** (plan 134) how far each shoulder is raised (its corrective's weight, L then R): the skin a sewn garment
+   *  marks round that armpit (`_lift`) isn't drawn past half — the cloth stretched across it shows, never skin */
+  lifeUp: { value: [number, number] };
+  /** (plan 134) the colour that skin is drawn in then: the inside of the garment's cloth */
+  lifeLiftColor: { value: Color };
 }
 function ownPiece(u: OwnU, then: Piece | null, age = false): Piece {
   return {
@@ -194,20 +199,28 @@ diffuseColor.a = opacity;
       sh.uniforms.lifeTint = u.lifeTint;
       sh.uniforms.lifeWater = u.lifeWater;
       sh.uniforms.lifeIris = u.lifeIris;
+      sh.uniforms.lifeUp = u.lifeUp;
+      sh.uniforms.lifeLiftColor = u.lifeLiftColor;
       sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying float vLifeY;")
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying float vLifeY;\nattribute float _lift;\nuniform vec2 lifeUp;\nvarying float vLifeLift;",
+        )
         .replace(
           "#include <project_vertex>",
-          "#include <project_vertex>\nvLifeY = (modelMatrix * vec4(transformed, 1.0)).y;",
+          "#include <project_vertex>\nvLifeY = (modelMatrix * vec4(transformed, 1.0)).y;\nvLifeLift = _lift < 0.5 ? 0.0 : ( _lift < 1.5 ? lifeUp.x : lifeUp.y );",
         );
       sh.fragmentShader = sh.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nvarying float vLifeY;\nuniform vec3 lifeTint;\nuniform float lifeWater;",
+          "#include <common>\nvarying float vLifeY;\nuniform vec3 lifeTint;\nuniform float lifeWater;\nvarying float vLifeLift;\nuniform vec3 lifeLiftColor;",
         )
         .replace(
           "#include <color_fragment>",
           `#include <color_fragment>
+// (plan 134: with that arm raised, the skin under the cloth round its armpit drawn as the cloth's inside — where the
+// cloth stretched across opens, cloth shows, never skin; taken away instead, the eye went through the body)
+if (vLifeLift > 0.4) diffuseColor.rgb = lifeLiftColor;
 diffuseColor.rgb *= lifeTint;
 if (vLifeY < lifeWater) diffuseColor.rgb *= 0.66;
 else if (vLifeY < lifeWater + 0.02) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8), 0.35);`,
@@ -343,8 +356,17 @@ export class LifeLook {
       lifeWater: { value: -1e6 },
       lifeIris: { value: M.irisOf(seed) },
       lifeOld: { value: 0 },
+      lifeUp: { value: [0, 0] },
+      lifeLiftColor: { value: new Color(0.3, 0.3, 0.3) },
     };
     this.u.lifeOld.value = this.genes.old ?? 0;
+    // (the cloth the raised arm's skin is drawn as: the outer garment's if it marks the armpits, else the top's — a
+    // little darker, the inside of it)
+    {
+      const outerLifts = worn?.parts.some((p) => p.name.startsWith("wear-outer-") && p.lifts);
+      const hex = outerLifts ? (avatar.outerColor ?? avatar.topColor) : avatar.topColor;
+      this.u.lifeLiftColor.value.set(hex ?? "#808080").multiplyScalar(0.62);
+    }
     this.M = M;
     this.gender = base.gender;
     this.eyeTurn = [M.EYE_YAW, M.EYE_PITCH];
@@ -573,7 +595,9 @@ export class LifeLook {
     const geometry = this.bakedOf(i);
     const sm = new SkinnedMesh(geometry, own);
     sm.name = `life-${part.name}`;
-    sm.castShadow = !/^(eyes|lashes|brows|teeth|tongue)$/.test(part.name);
+    // (plan 134: a sewn garment is one sheet of cloth — in the shadow map it shadowed itself in stripes a
+    // centimetre apart; the body under it, drawn a few millimetres in, casts the person's shadow)
+    sm.castShadow = !/^(eyes|lashes|brows|teeth|tongue)$/.test(part.name) && !part.hides;
     sm.receiveShadow = true;
     // (culled by a sphere round the whole figure, generous enough for any pose — as today's)
     sm.frustumCulled = this.part !== "arms";
@@ -608,8 +632,9 @@ export class LifeLook {
     }
     // (plan 131 F5a: a body with correctives — shoulder, elbow, hip, knee — turns each on by its joint's bend,
     // measured just before it's drawn, once every pose and reach has moved the bones)
-    if (part.name === "body" && sm.morphTargetDictionary.cShoulderL !== undefined) {
-      const drive = correctiveDriver(sm);
+    // (plan 134: a sewn garment's own, simulated with the arm raised — driven the same way)
+    if (sm.morphTargetDictionary.cShoulderL !== undefined) {
+      const drive = correctiveDriver(sm, part.name === "body" ? this.u.lifeUp : undefined);
       if (drive) sm.onBeforeRender = drive;
     }
   }
@@ -825,7 +850,7 @@ const smooth01 = (lo: number, hi: number, x: number) => {
 /** Each corrective's weight from its joint's bend, set before the body is drawn (null: the bones it needs are
  *  missing). Shoulder: the upper arm's turn off its rest line in the chest's frame; elbow and knee: the bend
  *  between their two segments past rest; hip: the thigh's turn off its rest line in the hips' frame. */
-function correctiveDriver(sm: SkinnedMesh): (() => void) | null {
+function correctiveDriver(sm: SkinnedMesh, up?: { value: [number, number] }): (() => void) | null {
   const sk = sm.skeleton;
   const at = (n: string) => sk.bones.findIndex((b) => b.name === n);
   const need = [
@@ -892,6 +917,7 @@ function correctiveDriver(sm: SkinnedMesh): (() => void) | null {
     for (const S of ["L", "R"] as const) {
       const sh = dirIn("chest", `shoulder${S}`, `elbow${S}`, _a).angleTo(S === "L" ? D.shL : D.shR);
       set(`cShoulder${S}`, smooth01(50 * deg, 150 * deg, sh));
+      if (up) up.value[S === "L" ? 0 : 1] = smooth01(50 * deg, 150 * deg, sh);
       set(
         `cElbow${S}`,
         smooth01(40 * deg, 130 * deg, bend(`shoulder${S}`, `elbow${S}`, `wrist${S}`) - (S === "L" ? D.elL : D.elR)),
