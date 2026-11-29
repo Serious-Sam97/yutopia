@@ -132,10 +132,11 @@ buttons faint, its hem uneven in front; a raised arm still opens the tee's armpi
 
 ### 5 — Layers
 A top's hem over the bottoms' waistband (or tucked), a coat over a hoodie (simulated in that order), a hood over
-the hair; what's under hidden as today.
+the hair; what's under hidden as today. **Done 2026-11-29** (below, "Phase 5 — layers").
 
 ### 6 — Checks
 Budgets, frame costs (1/5/20 people), every garment on both bodies and builds beside photographs, the people e2e.
+**Done 2026-11-29** (below, "Phase 6 — checks").
 
 ### The coat, its fixes (2026-11-28, "Corrige")
 - **The hem's flaps by the hands / with arms up:** the arms let down from the A pose dragged the coat's sides out in a
@@ -658,5 +659,74 @@ straps (laid on the body) go under it — props.py's `coat` shape isn't carried.
   apart (the lock's `skidW`/`aboutBusy` read at each step), at most half the walk; the grace after the stop 0.8 s
   (two feet brought alongside, at 0.42 and 0.65 s). Not hitches (none over 50 ms in the runs), not the laces.
 - **The dev client's restarts**: the Docker VM's OOM killer (4 kills in 8 minutes under the e2e run, the VM's log),
-  next dev's leak beside another project's 4.5 GB database. `yutopia-client` capped at 6 GB in docker/compose.yaml:
-  it's killed in its own cgroup now, the other containers not stalled. e2e still runs on a production build.
+  next dev's leak beside another project's 4.5 GB database. A 6 GB cap on `yutopia-client` (ac9baf3c) was taken out
+  the same day: next-server holds 3.1 GB after compiling `/` alone, and the cap killed it on the next page's compile —
+  a cap only helps under the VM's free memory (~7 GB beside that database), and ordinary use needs more. More memory
+  for the Docker VM, or the other project's containers stopped, is the fix. e2e runs on a production build.
+
+## Phase 5 — layers (2026-11-29, "Faz o que falta")
+
+Surveyed on /dev/anim (e2e/zz-review134.mts `LAYERS`, `HOOD`: whole, close, sitting, arms up; the man and the woman):
+hoodie over jeans, shirt over trousers, shirt and tie over a suit, tee over a skirt, sweater over wide trousers, and
+every coat over a top — parka/hoodie, coat/sweater, denim/hoodie, puffer/turtleneck, raincoat/hoodie, sportcoat/shirt,
+vest/flannel; the hood with long hair, a ponytail, an afro, braids, locs, waist-long hair.
+
+- **Over the waistband** — every top already stands over the bottom's (`over_bottoms`): right as it was, sitting and
+  with the arms up too.
+- **Tucked** — the shirt with a tie is sewn tucked (sew.py `hem_thigh`): its hem 3 cm under the trousers' waistband
+  top (a bottom's top is 3 cm over the thighs' joints), its last 8 cm drawn in to 4 mm off the skin (`hem_gather`
+  0.08/0.004), its placket stopped 4.5 cm over the hem, no shirt tails, its hem not swinging on Jolt. The bottom is
+  drawn whole over it: the band is the line, the shirt bloused a little over it. Tucked at run time first (the shirt's
+  `_off` shortened under the band, cut below it, then pushed under the bottom's nearest cloth): saw teeth along the band
+  every way — sewn tucked is clean.
+- **A coat over a top** (`layered()`): what of the top would come out through the coat is found by the coat's own
+  cloth — each point of the top by the coat's nearest surface within 3 cm (its triangles round its nearest point: the
+  coat's points are 1.5–2 cm apart), of its own kind (a sleeve by a sleeve, the trunk by the trunk) and over the same
+  skin (their skin points within 3.5 cm): out past it, and over it (not beside an edge), it isn't drawn. Before, the
+  coat was binned round the trunk's axis and the sleeves were skipped: a hoodie's sleeves came through a parka's and a
+  denim jacket's in patches. A coat with sleeves keeps the old cut too (without it, bits of a hoodie's sleeves and hood
+  came through); a sleeveless one (the vest) doesn't — its landmarks cut the flannel in a ragged ring round the
+  armholes, the skin showing — and hides the top under it away from its edges.
+- **A hoodie's hood under a coat** isn't drawn (points over 2.5 cm off the skin round the back of the neck): it came
+  out behind the neck through a denim jacket's collar in a spike.
+- **The hood over the hair**: long, curly and waist-long hair fall into and over it; a ponytail and a bun sit above it.
+  The hood's needles — slivers 4–6 cm long and 1–2 mm wide where its tube's ends meet the neckline, standing out behind
+  the neck — are dropped when it's sewn (`drop_slivers`, the hoodie and the parka: 20–214 faces).
+- **The sweatshirt** was missed in phase 2 (not sewn, not on the "left in the old cut" list): sewn now — the hoodie's
+  fleece and cut, crew rib neck, rib cuffs, a deep rib band at the hem, live on Jolt.
+- **Left**: the vest over a long-sleeved top — clean standing and walking, but sitting and with the arms up strips of
+  the top come through its lower back and sides (posed, the top moves out from under it; a rest-pose test can't see it;
+  a wider search punched holes below the hem, a polygon offset did nothing). Under a puffer the turtleneck's cuff shows
+  ragged past the puffer's cuff, close up.
+
+## Plan 135 — the skirts live (2026-11-29)
+
+"every garment" (plan 135's fork): the long skirt is live on Jolt now (sew.py `write_cloth` for a bottom — held at its
+waistband, free below the seat; finished in the A pose, its proxy recorded there too), and the hub keeps a cloth for a
+person's top or coat and one for their skirt (cloth-hub.ts `liveWorn`, keyed by whose and which). ~2–3.5 ms a frame
+for one on the bench. The knee-length skirt and the pleated one stay skinned: live, a running knee came through their
+front (skinned, they rise with it). `&cpart=bottom` on /dev/anim tests a skirt's cloth.
+
+## Phase 6 — checks (2026-11-29)
+
+- **Budgets** (prod build): /page 524.9/526 KB, yutopia-chars 37.7/72; every garment file within its budget
+  (life-budget.test.ts: the sweatshirt in the sewn files), 89 look tests pass.
+- **Frame costs** (/dev/life/crowd, this Mac's Metal, render with the GPU waited for):
+
+  | people | draws | triangles | render |
+  |---|---|---|---|
+  | 1 | 14 | 88k | 3.9–4.2 ms |
+  | 5 | 182 | 1.27M | 9.9 ms |
+  | 20, all near | 756 | 4.6M | 17.2 ms |
+  | 20, the game's mix (16 near, 4 far) | 582 | 3.6M | 14.0 ms |
+
+  Plan 131 measured 40 all near at 14.4 ms: a person costs ~2.4× now. Of 20 people's 3.07M triangles: hair 857k (plans
+  132–133), shoes 395k, coats 298k, bottoms 294k, body 258k, tops 240k, hats 167k. A made garment's own plain parts
+  (a shoe's sole, stitching, trims, rubber, foxing; a hat's) are drawn as one per kind of surface now (life-people.ts
+  `mergeMade`, their colours on their points): draws 859 → 756 (all near), 669 → 582 (the mix); this Mac is GPU-bound
+  there, so the frame is the same — it's for the CPU-bound machines (plan 90).
+- **Every garment beside photographs**: each was, as it was made and signed off (phases 1–4); the sweatshirt and the
+  tucked shirt today.
+- **The people e2e** (prod build :3109): avatar ×2, life-shots, steps-others, people-3d, sway — 5 passed, 1 skipped;
+  actions 3/3 and steps 6/6 from the leftovers. sway.spec's lab world left the dev world changed: restored from the
+  backup.

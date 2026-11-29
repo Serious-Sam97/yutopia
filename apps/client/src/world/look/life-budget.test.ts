@@ -163,6 +163,8 @@ const SEWN_FILES = new Set([
   "top-tee.glb",
   "bottom-jeans.glb",
   "top-hoodie.glb",
+  // (plan 134 phase 5: the sweatshirt, missed in phase 2, sewn 2026-11-29)
+  "top-sweatshirt.glb",
   "outer-coat.glb",
   "top-dress.glb",
   "top-longtee.glb",

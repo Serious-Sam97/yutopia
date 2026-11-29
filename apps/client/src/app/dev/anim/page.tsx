@@ -207,6 +207,12 @@ function Bench({ q }: { q: URLSearchParams }) {
         if (!clothOn || cloth || clothStarting) return;
         let src: import("three").SkinnedMesh | null = null;
         after.root.traverse((o) => {
+          // (&cpart=bottom: the skirt's — plan 135, every garment that hangs)
+          if (q.get("cpart") === "bottom") {
+            if ((o as import("three").SkinnedMesh).isSkinnedMesh && /wear-bottom-[a-z]+$/.test(o.name))
+              src = o as import("three").SkinnedMesh;
+            return;
+          }
           // (the outermost: a coat over a top)
           if (
             (o as import("three").SkinnedMesh).isSkinnedMesh &&

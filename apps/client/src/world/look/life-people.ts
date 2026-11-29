@@ -36,10 +36,12 @@ import {
   SkinnedMesh,
   SRGBColorSpace,
   type Texture,
+  Triangle,
   Uint16BufferAttribute,
   Vector3,
   type WebGLRenderer,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { asset } from "@/lib/asset";
 import { capCut } from "../chars/capcut";
 import { JOINTS, type JointName, PARENT } from "../chars/rig";
@@ -1161,7 +1163,7 @@ function garment(base: LifeBase, name: string, renderer: WebGLRenderer): Promise
   let p = garments.get(key);
   if (!p) {
     p = loadLifeBase(asset(`/life/wear-${dir}/${name}.glb`), renderer, gender).then(
-      (b) => b.parts,
+      (b) => mergeMade(b.parts),
       (e) => {
         console.warn(`life wear: ${key} didn't load`, e);
         return null;
@@ -1171,6 +1173,92 @@ function garment(base: LifeBase, name: string, renderer: WebGLRenderer): Promise
     p.then((parts) => garmentsIn.set(key, parts));
   }
   return p;
+}
+
+/** (plan 134 phase 6) A made garment's own plain parts — a shoe's sole, stitching, trims, rubber and foxing, a hat's
+ *  stitching and metal — drawn as one per kind of surface (its roughness and metalness), each part's colour on its
+ *  points: a crowd of 20 drew 110 shoe parts and ~300 such in all, half the people's draws. Its laces (their own
+ *  joints), a fur cuff (left off under long trousers), a lens and a bag (in their colours) stay their own; parts that
+ *  don't share their attributes and shapes too. */
+function mergeMade(parts: LifePart[]): LifePart[] {
+  const MADE = /^wear-(shoes|hat|eyewear|extra)-[a-z]+-(?!bag$|lens$|laces$|fur$)[a-z]+$/;
+  const groups = new Map<string, LifePart[]>();
+  const out: LifePart[] = [];
+  for (const p of parts) {
+    const m = p.material as MeshStandardMaterial;
+    const g = p.geometry;
+    if (
+      !MADE.test(p.name) ||
+      !m.isMeshStandardMaterial ||
+      (m as MeshPhysicalMaterial).isMeshPhysicalMaterial ||
+      m.map ||
+      m.transparent ||
+      m.vertexColors ||
+      g.getAttribute("color") ||
+      p.hides ||
+      p.tucks ||
+      p.lifts ||
+      p.joints
+    ) {
+      out.push(p);
+      continue;
+    }
+    const key = [
+      p.name.split("-").slice(0, 3).join("-"),
+      m.metalness.toFixed(1),
+      m.roughness.toFixed(1),
+      m.side,
+      !!g.getIndex(),
+      Object.keys(g.attributes).sort().join(","),
+      JSON.stringify(p.morphs),
+      Object.entries(g.morphAttributes)
+        .map(([k, v]) => `${k}:${v.length}`)
+        .join(","),
+    ].join("|");
+    const had = groups.get(key);
+    if (had) had.push(p);
+    else groups.set(key, [p]);
+  }
+  let n = 0;
+  for (const list of groups.values()) {
+    // (its material made the merged one's — its own: cloned, the look's shader patch didn't come with it)
+    const mat = list[0].material;
+    if (list.length < 2 || parts.some((p) => p.material === mat && !list.includes(p))) {
+      out.push(...list);
+      continue;
+    }
+    const geos = list.map((p) => {
+      const g = p.geometry.clone();
+      const c = (p.material as MeshStandardMaterial).color;
+      const rgb = new Float32Array(g.getAttribute("position").count * 3);
+      for (let i = 0; i < rgb.length; i += 3) {
+        rgb[i] = c.r;
+        rgb[i + 1] = c.g;
+        rgb[i + 2] = c.b;
+      }
+      g.setAttribute("color", new Float32BufferAttribute(rgb, 3));
+      return g;
+    });
+    const merged = mergeGeometries(geos);
+    for (const g of geos) g.dispose();
+    if (!merged) {
+      out.push(...list);
+      continue;
+    }
+    merged.morphTargetsRelative = list[0].geometry.morphTargetsRelative;
+    const material = mat as MeshStandardMaterial;
+    material.vertexColors = true;
+    material.color.set(0xffffff);
+    material.needsUpdate = true;
+    for (const p of list) p.geometry.dispose();
+    out.push({
+      name: `${list[0].name.split("-").slice(0, 3).join("-")}-made${"abcdefghij"[n++ % 10]}`,
+      geometry: merged,
+      material,
+      morphs: list[0].morphs,
+    });
+  }
+  return out;
 }
 
 /** (plan 73 phase 11) What the garment cache and the material library hold — every garment file loaded once a gender and kept
@@ -1323,6 +1411,23 @@ function bodyFor(
   return out;
 }
 
+/** a garment's points that the arms move (more than half their skinning) */
+function armOf(geo: BufferGeometry): (i: number) => boolean {
+  const si = geo.getAttribute("skinIndex");
+  const sw = geo.getAttribute("skinWeight");
+  const arm = new Set(
+    ALL_BONES.map((b, i) => (/^(shoulder|elbow|wrist|forearm|fingers|thumb|index)/.test(b) ? i : -1)).filter(
+      (i) => i >= 0,
+    ),
+  );
+  return (i: number) => {
+    if (!si || !sw) return false;
+    let w = 0;
+    for (let c = 0; c < 4; c++) if (arm.has(si.getComponent(i, c))) w += sw.getComponent(i, c);
+    return w > 0.5;
+  };
+}
+
 /** A garment's geometry under `covering` (garment names): its own attributes, its index without what
  *  they cover — cached on the base, per garment and what's over it. */
 function layered(
@@ -1352,7 +1457,21 @@ function layered(
   const outers = coverParts.filter((w) => /^wear-outer-[a-z]+$/.test(w.name));
   const shortOver = /(^|-)top-/.test(part.name) && outers.length > 0;
   if (!index && !shortOver) return g;
-  if (!index) {
+  // (plan 134 phase 5: under a sewn coat without sleeves, not by the coat's old cut at all — its landmarks aren't the
+  // sewn vest's armholes: its flannel was cut in a ragged ring round them, the skin showing. What comes out through the
+  // coat is found below, by the coat's own cloth. A coat with sleeves keeps the old cut too: without it, bits of a
+  // hoodie's sleeves and hood came through a parka's and a denim jacket's)
+  const sleeveless =
+    outers.length > 0 &&
+    covering.filter((n) => n.startsWith("outer-")).every((n) => base.wear[n]?.sewn) &&
+    outers.every((w) => {
+      const arm = armOf(w.geometry);
+      const c = w.geometry.getAttribute("position").count;
+      let k = 0;
+      for (let i = 0; i < c; i++) if (arm(i)) k++;
+      return k < c * 0.03;
+    });
+  if (!index || (shortOver && sleeveless && !specs.some((x) => x.cutVee))) {
     const all = g.getIndex();
     index = all
       ? Array.from(all.array as ArrayLike<number>)
@@ -1395,78 +1514,179 @@ function layered(
     index = next;
   }
   // (a top under a coat or a vest without a V: what of it would come out through that one's cloth not drawn — a shirt's
-  // flared hem came through a denim jacket's band in patches; below the coat's hem it shows, as it would)
+  // flared hem came through a denim jacket's band in patches; below the coat's hem, past its cuff, in a vest's armhole it
+  // shows, as it would. Each point of the top by the coat's nearest point within 3 cm: out past that point's surface, and
+  // over it (not beside it — an armhole's rim, a hem's edge), it comes through. Plan 134 phase 5: the coat binned round
+  // the trunk's axis cut a vest's flannel in a ragged ring round its armholes, and missed a parka's sleeves)
   if (shortOver && !vee) {
-    const BINS = 36;
-    const DY = 0.02;
-    // (the coat's surface round the trunk: its nearest-in each way round, every 2 cm up — what's under it and out past it
-    // would come through)
-    const shell = new Map<number, number>();
-    let cx = 0;
-    let cz = 0;
-    let n = 0;
+    const CELL = 0.03;
+    const grid = new Map<string, number[]>();
+    const cw: {
+      pos: BufferAttribute;
+      off: BufferAttribute | null;
+      nrm: BufferAttribute | null;
+      /** each point's triangles (their first index in `tri`) */
+      ring: number[][];
+      tri: ArrayLike<number>;
+      arm: (i: number) => boolean;
+      /** its points within three rings of its edges (a hem, an armhole) */
+      edge: Uint8Array;
+    }[] = [];
     for (const w of outers) {
-      const wp = w.geometry.getAttribute("position");
-      for (let i = 0; i < wp.count; i++) {
-        cx += wp.getX(i);
-        cz += wp.getZ(i);
-        n++;
-      }
-    }
-    cx /= n;
-    cz /= n;
-    const bin = (x: number, z: number) =>
-      Math.floor(((Math.atan2(z - cz, x - cx) / (2 * Math.PI) + 1) % 1) * BINS) % BINS;
-    const armOf = (geo: BufferGeometry) => {
-      const si = geo.getAttribute("skinIndex");
-      const sw = geo.getAttribute("skinWeight");
-      const arm = new Set(
-        ALL_BONES.map((b, i) => (/^(shoulder|elbow|wrist|forearm|fingers|thumb|index)/.test(b) ? i : -1)).filter(
-          (i) => i >= 0,
-        ),
-      );
-      return (i: number) => {
-        if (!si || !sw) return false;
-        let w = 0;
-        for (let c = 0; c < 4; c++) if (arm.has(si.getComponent(i, c))) w += sw.getComponent(i, c);
-        return w > 0.5;
-      };
-    };
-    for (const w of outers) {
-      const wp = w.geometry.getAttribute("position");
+      const wp = w.geometry.getAttribute("position") as BufferAttribute;
+      const wi = cw.length;
+      const wix = w.geometry.getIndex();
+      const tri = wix ? (wix.array as ArrayLike<number>) : Array.from({ length: wp.count }, (_, i) => i);
+      const ring: number[][] = Array.from({ length: wp.count }, () => []);
+      for (let k = 0; k < tri.length; k += 3) for (let c = 0; c < 3; c++) ring[tri[k + c]].push(k);
       const wArm = armOf(w.geometry);
+      // (its edges: the sides used by one triangle; then three rings in from them)
+      const edge = new Uint8Array(wp.count);
+      if (sleeveless) {
+        const used = new Map<number, number>();
+        const key = (a: number, b: number) => (a < b ? a * 1048576 + b : b * 1048576 + a);
+        for (let k = 0; k < tri.length; k += 3)
+          for (let c = 0; c < 3; c++) {
+            const e = key(tri[k + c], tri[k + ((c + 1) % 3)]);
+            used.set(e, (used.get(e) ?? 0) + 1);
+          }
+        for (const [e, n] of used)
+          if (n === 1) {
+            edge[Math.floor(e / 1048576)] = 1;
+            edge[e % 1048576] = 1;
+          }
+        for (let r = 0; r < 3; r++) {
+          const was = edge.slice();
+          for (let v = 0; v < wp.count; v++)
+            if (was[v]) for (const k of ring[v]) for (let c = 0; c < 3; c++) edge[tri[k + c]] = 1;
+        }
+      }
+      cw.push({
+        pos: wp,
+        off: (w.geometry.getAttribute("_off") as BufferAttribute | undefined) ?? null,
+        nrm: (w.geometry.getAttribute("normal") as BufferAttribute | undefined) ?? null,
+        ring,
+        tri,
+        arm: wArm,
+        edge,
+      });
       for (let i = 0; i < wp.count; i++) {
-        // (the trunk's cloth only: a sleeve's cuff is lower than the hem by the hands)
-        if (wArm(i)) continue;
-        const x = wp.getX(i);
-        const y = wp.getY(i);
-        const z = wp.getZ(i);
-        const k = bin(x, z);
-        const cell = k * 1000 + Math.floor(y / DY);
-        const r = Math.hypot(x - cx, z - cz);
-        const had = shell.get(cell);
-        if (had === undefined || r < had) shell.set(cell, r);
+        const key = `${Math.floor(wp.getX(i) / CELL)},${Math.floor(wp.getY(i) / CELL)},${Math.floor(wp.getZ(i) / CELL)}`;
+        const c = grid.get(key);
+        if (c) c.push(wi, i);
+        else grid.set(key, [wi, i]);
       }
     }
     const pos = g.getAttribute("position");
-    // (its sleeves kept: what the arms move — they hang below a vest's hem by the hands)
     const onArm = armOf(g);
+    const n = new Vector3();
+    const through = new Uint8Array(pos.count);
+    const T = new Triangle();
+    const p = new Vector3();
+    const q = new Vector3();
+    const bq = new Vector3();
+    const fn = new Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const gx = Math.floor(x / CELL);
+      const gy = Math.floor(y / CELL);
+      const gz = Math.floor(z / CELL);
+      let bd = CELL * CELL;
+      let bw = -1;
+      let bi = -1;
+      // (only the coat's cloth of its own kind, over the same skin: a sleeve hanging against a vest's side is beside its
+      // cloth, not under it, and a vest's armhole's rim isn't over the shoulder)
+      const arm = onArm(i);
+      const kx = off ? x - off.getX(i) : x;
+      const ky = off ? y - off.getY(i) : y;
+      const kz = off ? z - off.getZ(i) : z;
+      for (let a = -1; a <= 1; a++)
+        for (let b = -1; b <= 1; b++)
+          for (let c = -1; c <= 1; c++) {
+            const cell = grid.get(`${gx + a},${gy + b},${gz + c}`);
+            if (!cell) continue;
+            for (let k = 0; k < cell.length; k += 2) {
+              const Wk = cw[cell[k]];
+              const P = Wk.pos;
+              const j = cell[k + 1];
+              const d = (P.getX(j) - x) ** 2 + (P.getY(j) - y) ** 2 + (P.getZ(j) - z) ** 2;
+              if (d >= bd || Wk.arm(j) !== arm) continue;
+              if (Wk.off) {
+                const sk =
+                  (P.getX(j) - Wk.off.getX(j) - kx) ** 2 +
+                  (P.getY(j) - Wk.off.getY(j) - ky) ** 2 +
+                  (P.getZ(j) - Wk.off.getZ(j) - kz) ** 2;
+                if (sk > 0.035 * 0.035) continue;
+              }
+              bd = d;
+              bw = cell[k];
+              bi = j;
+            }
+          }
+      if (bw < 0) continue;
+      const W = cw[bw];
+      // (its outward: from the skin to it — the coat's offset — else its normal)
+      if (W.off && Math.hypot(W.off.getX(bi), W.off.getY(bi), W.off.getZ(bi)) > 1e-4)
+        n.set(W.off.getX(bi), W.off.getY(bi), W.off.getZ(bi)).normalize();
+      else if (W.nrm) n.set(W.nrm.getX(bi), W.nrm.getY(bi), W.nrm.getZ(bi)).normalize();
+      else continue;
+      // (the coat's surface nearest it: on the triangles round its nearest point — a coat's points are 1.5–2 cm apart,
+      // and by its nearest point alone a hoodie's sleeve showed through a parka's between them)
+      p.set(x, y, z);
+      let qd = 1e9;
+      for (const k of W.ring[bi]) {
+        T.setFromAttributeAndIndices(W.pos, W.tri[k], W.tri[k + 1], W.tri[k + 2]);
+        T.closestPointToPoint(p, q);
+        const d = q.distanceToSquared(p);
+        if (d < qd) {
+          qd = d;
+          bq.copy(q);
+          T.getNormal(fn);
+        }
+      }
+      if (qd > 1e8) continue;
+      if (fn.dot(n) < 0) fn.negate();
+      const dx = x - bq.x;
+      const dy = y - bq.y;
+      const dz = z - bq.z;
+      const side = dx * fn.x + dy * fn.y + dz * fn.z;
+      const across = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - side * side));
+      // (over the coat — out past its surface, its nearest point the foot under it, not an edge beside it)
+      if (side > -0.004 && across < 0.008) through[i] = 1;
+      // (a vest's: and under it, away from its edges — sitting and with the arms up, its flannel came through its lower
+      // back where at rest it lies under; by its edges the top shows, as from below it would)
+      else if (sleeveless && side > -0.05 && across < 0.008 && !W.edge[bi]) through[i] = 1;
+    }
     const next: number[] = [];
     for (let k = 0; k < index.length; k += 3) {
-      const ids = [index[k], index[k + 1], index[k + 2]];
-      if (onArm(ids[0])) {
-        next.push(...ids);
-        continue;
-      }
-      const x = (pos.getX(ids[0]) + pos.getX(ids[1]) + pos.getX(ids[2])) / 3;
-      const y = (pos.getY(ids[0]) + pos.getY(ids[1]) + pos.getY(ids[2])) / 3;
-      const z = (pos.getZ(ids[0]) + pos.getZ(ids[1]) + pos.getZ(ids[2])) / 3;
-      const j = bin(x, z);
-      // (below the coat's hem it shows, as a long tee under a vest does; out past the coat's surface there: it came through it — the coat shows)
-      const sr = shell.get(j * 1000 + Math.floor(y / DY));
-      if (sr !== undefined && Math.hypot(x - cx, z - cz) > sr - 0.002) continue;
-      next.push(...ids);
+      const t = through[index[k]] + through[index[k + 1]] + through[index[k + 2]];
+      if (t < 2) next.push(index[k], index[k + 1], index[k + 2]);
     }
+    index = next;
+  }
+  // (plan 134 phase 5: a hoodie's hood under a coat not drawn — sewn on the body, not over the coat, it came out behind
+  // the neck through a denim jacket's collar in a spike, and showed in a raincoat's: the coat's collar is what shows.
+  // Its points: standing off the cloth they lie on — more than 2.5 cm off the skin — round the back of the neck)
+  if (outers.length && /(^|-)top-hoodie$/.test(part.name) && off && base.at.neck) {
+    const nk = base.at.neck;
+    const pos = g.getAttribute("position");
+    const hood = (i: number) => {
+      const sx = pos.getX(i) - off.getX(i);
+      const sy = pos.getY(i) - off.getY(i);
+      const sz = pos.getZ(i) - off.getZ(i);
+      return (
+        Math.hypot(off.getX(i), off.getY(i), off.getZ(i)) > 0.025 &&
+        sy > nk.y - 0.2 &&
+        sy < nk.y + 0.04 &&
+        Math.hypot(sx - nk.x, sz - nk.z) > 0.05
+      );
+    };
+    const next: number[] = [];
+    for (let k = 0; k < index.length; k += 3)
+      if (!(hood(index[k]) && hood(index[k + 1]) && hood(index[k + 2])))
+        next.push(index[k], index[k + 1], index[k + 2]);
     index = next;
   }
   const out = new BufferGeometry();

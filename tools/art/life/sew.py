@@ -81,7 +81,10 @@ SEWN = {
                   "collar_span": 170, "edge_local": True, "over_bottoms": 0.03,
                   "cloth": {"mass": 0.28, "tension": 30, "compression": 30, "shear": 20, "bending": 0.6}},
     # (the shirt buttoned to the collar, with a tie)
-    "top-shirttie": {"tie": True, "tie_knot": 0.05, "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "lift_upper_only": True, "arm_clear": False, "ease": (0.02, 0.027, 0.005), "sleeve_pct": 65, "forearm_ease": 0.8, "lower_friction": 3, "hem": -0.1, "hem_settle": True, "straight": True, "tail": 0.05, "tail_power": 4, "neck": 0.022,
+    # (plan 134 phase 5: tucked in, as a shirt with a tie is — its hem 3 cm under the trousers' waistband top (a bottom's
+    # top is 3 cm over the thighs' joints), its last 8 cm drawn in to 4 mm off the skin, under the trousers' cloth: the
+    # band, drawn over it, is the line. Its hem doesn't swing on Jolt — it would pull out of the band)
+    "top-shirttie": {"tie": True, "tie_knot": 0.05, "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "lift_upper_only": True, "arm_clear": False, "ease": (0.02, 0.027, 0.005), "sleeve_pct": 65, "forearm_ease": 0.8, "lower_friction": 3, "hem": -0.1, "hem_thigh": 0.0, "hem_gather": (0.08, 0.004), "swing_hem": 0.0, "hem_settle": True, "straight": True, "neck": 0.022,
                   "scoop": 0.03, "sleeve": 1.95, "cuff": 0.016, "cuff_fold": 0.055, "cuff_thick": 0.0035, "fabric": "linen",
                   "neck_band": "facing", "rib": 0.012, "hem_fold": 0.008, "placket": 0.5, "placket_to_hem": True,
                   "placket_half": 0.015, "buttons": 7, "fold_collar": True, "collar_stand": 0.026, "collar_fall": 0.038, "collar_tip_from": 125,
@@ -116,6 +119,13 @@ SEWN = {
                     "sleeve": 1.97, "fabric": "jersey", "rib": 0.02, "hem_fold": 0.05, "cuff": 0.007,
                     "phys": {"edge": 0, "shear": 1e-6, "bend": 2e-3, "dihedral": 1, "damp": 0.8, "iter": 14, "swing": 0.5, "mass": 2.5},
                     "cloth": {"mass": 0.45, "tension": 30, "compression": 30, "shear": 20, "bending": 0.9}},
+    # (a crew-neck sweatshirt: the hoodie's fleece and cut — looser than the sweater, its deep rib band at the hem, rib
+    # cuffs, a rib round the neck — without the hood, pouch or cords; missed in phase 2, sewn 2026-11-29)
+    "top-sweatshirt": {"live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear_below": 0.16,
+                       "over_bottoms": 0.032, "ease": (0.03, 0.04, 0.03), "sleeve_pct": 70, "forearm_ease": 0.9, "lower_friction": 3, "hem": -0.075, "neck": 0.03, "scoop": 0.03,
+                       "sleeve": 1.97, "fabric": "jersey", "rib": 0.016, "hem_fold": 0.055, "cuff": 0.007,
+                       "phys": {"edge": 0, "shear": 1e-6, "bend": 2e-3, "dihedral": 1, "damp": 0.8, "iter": 14, "swing": 0.5, "mass": 2.5},
+                       "cloth": {"mass": 0.4, "tension": 30, "compression": 30, "shear": 20, "bending": 0.8}},
     # (a cardigan: the sweater's knit, a V neck to mid-chest, buttoned from its bottom down a band to the hem — five
     # buttons; a little longer (looser too, its shoulders crumpled over the V))
     "top-cardigan": {"vee": (0.155, 0.11), "vee_curve": 1.6, "vee_blend": 0.02, "vee_smooth": 10, "neck_band": "facing", "facing_fold": 0.022, "facing_side": 0.01, "edge_local": True, "placket": 0.4, "placket_to_hem": True, "placket_at_vee": True, "placket_half": 0.016, "buttons": 5, "vee_late": True, "calm_top": 0.1, "calm_hem": 0.15, "lift_no_top": True, "torso_ease": 4, "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear_below": 0.16,
@@ -312,7 +322,9 @@ SEWN = {
                        "flare": 0.2, "pleats": (18, 0.012), "hem": 0.0, "hem_knee": 0.03, "skirt_hips": 1.0, "skirt_hip_share": 0.25,
                        "fabric": "tweed", "band": 0.035, "hem_fold": 0.02, "thick": 0.003, "faces": 7000, "uv_faces": True,
                        "cloth": {"mass": 0.38, "tension": 30, "compression": 30, "shear": 20, "bending": 1.2}},
-    "bottom-longskirt": {"kind": "bottom", "skirt": True, "waist": 0.035, "back_rise": 0.025, "ease": (0.006, 0.016, 0.022, 0.022, 0.022),
+    # (live on Jolt, the long skirt only: the knee-length ones, live, let a running knee through their front — skinned,
+    # they rise with it; 2026-11-29)
+    "bottom-longskirt": {"kind": "bottom", "skirt": True, "live": True, "waist": 0.035, "back_rise": 0.025, "ease": (0.006, 0.016, 0.022, 0.022, 0.022),
                          "flare": 0.16, "hem": 0.11, "skirt_hips": 1.0, "skirt_hip_share": 0.25, "skirt_shin": 0.85,
                          "fabric": "linen", "band": 0.035, "hem_fold": 0.02, "thick": 0.003, "faces": 7000, "uv_faces": True,
                          "cloth": {"mass": 0.3, "tension": 25, "compression": 25, "shear": 15, "bending": 0.5}},
@@ -2954,7 +2966,10 @@ def placket(spec, Xr, F, W, sleeve):
     if spec.get("placket_to_hem"):
         # (a shirt's: down the whole front, to the hem — its foot the cloth's lowest in front)
         fr = Xr[(np.abs(Xr[:, 0]) < 0.01) & (Xr[:, 1] < neck_j[1])]
-        spec = {**spec, "placket": z_top - (fr[:, 2].min() + 0.004 if len(fr) else hips_j[2] + spec["hem"])}
+        # (tucked: stopped 4.5 cm over it — laid proud on the cloth drawn in under the trousers, its foot and its last
+        # button stood out over their fly)
+        foot = 0.045 if "hem_thigh" in spec else 0.004
+        spec = {**spec, "placket": z_top - (fr[:, 2].min() + foot if len(fr) else hips_j[2] + spec["hem"])}
     z_bot = z_top - spec["placket"]
     half = spec.get("placket_half", 0.014)
     V_, F_ = [], []
@@ -3595,11 +3610,15 @@ def write_cloth(name, spec, Xr, W, sleeve, o=None):
                 # (a long sleeve's cuff held to the wrist, as a rib cuff is: let swing, it opened like a bell)
                 a2 = joint(f"wrist{S}")
                 hang[i] *= smooth(0.03, 0.11, np.linalg.norm(x - a2))
+        elif spec.get("kind") == "bottom":
+            # (a skirt: held at its waistband, free below the seat — plan 135 for every garment, 2026-11-29)
+            top_ = spec.get("_pin_z", hips_j[2])
+            hang[i] = spec.get("swing_hem", 0.05) * smooth(top_ - 0.04, top_ - 0.22, x[2])
         else:
             hang[i] = spec.get("swing_hem", 0.04) * smooth(sz - 0.06, hips_j[2] + spec.get("hem", 0.0), x[2])
         # (slack round the armpits: a raised arm pulls the cloth across them — held to its skinned place there, it
         # stretched open; free to swing several centimetres it lies on the body's capsules)
-        for S_ in "LR":
+        for S_ in ("LR" if spec.get("kind") != "bottom" else ""):
             pit = sh[S_] + np.array([-0.03 if S_ == "L" else 0.03, 0.0, -0.09])
             hang[i] = max(hang[i], spec.get("swing_pit", 0.07) * smooth(0.16, 0.06, np.linalg.norm(x - pit)))
     if spec.get("armhole") is not None and not os.environ.get("SEW_PIT_SWING"):
@@ -3804,6 +3823,9 @@ def build(name, spec):
         lowered = not bottom and not os.environ.get("SEW_NO_LOWER")
         early = not os.environ.get("SEW_FINISH_REST") and not lowered
         if early:
+            # (the main cloth before its bands, for the live cloth's proxy — a skirt's, finished here: plan 135)
+            global CLOTH_MAIN
+            CLOTH_MAIN = (n0, F)
             X, F = finish(spec, X, F)
         kdA = KDTree(len(PA))
         for i, p_ in enumerate(PA):
@@ -3890,7 +3912,6 @@ def build(name, spec):
                 SLEEVE = np.r_[SLEEVE, SLEEVE[src]]
                 WA = np.r_[WA, WA[src]]
             band = np.arange(len(Xr)) >= n0
-            global CLOTH_MAIN
             CLOTH_MAIN = (n0, F_pre)
         Xr = out_of_body(Xr, F, gap=0.0025, rounds=2, still=band)
         if spec.get("despike", True) and not os.environ.get("SEW_NO_DESPIKE"):
@@ -4452,8 +4473,35 @@ def to_person(name, spec):
         subprocess.run(["python3", "-I", tool, person, name, *kv], check=True)
 
 
+def drop_slivers(o, longest=0.03, ratio=15.0):
+    """(plan 134 phase 5) A hood's needles gone: where its tube's ends meet the neckline, faces 4-6 cm long and a
+    millimetre or two wide stood out of the cloth behind the neck as sticks. Faces only — the points stay, so every
+    point's attributes (its live cloth's place) keep their order."""
+    import bmesh
+
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bad = []
+    for f in bm.faces:
+        e = max(ed.calc_length() for ed in f.edges)
+        if e > longest and f.calc_area() * (2.0 if len(f.verts) == 3 else 1.0) / e < e / ratio:
+            bad.append(f)
+    if bad:
+        bmesh.ops.delete(bm, geom=bad, context="FACES_ONLY")
+        bm.to_mesh(o.data)
+        o.data.update()
+    bm.free()
+    print(f"  slivers dropped: {len(bad)}")
+
+
 for g in WANT:
+    if "hem_thigh" in SEWN[g]:
+        # (tucked: its hem off the thighs' joints, as a bottom's waistband is — as `hem` off the hips for the rest)
+        SEWN[g]["hem"] = float(joint("thighL")[2] + SEWN[g]["hem_thigh"] - hips_j[2])
+        print(f"  {g}: hem {SEWN[g]['hem']:.3f} off the hips (tucked)")
     ob = build(g, SEWN[g])
+    if SEWN[g].get("hood"):
+        drop_slivers(ob)
     export(g, ob)
     to_person(g, SEWN[g])
     if STILLS:

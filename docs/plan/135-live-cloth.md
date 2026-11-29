@@ -111,3 +111,8 @@ distance (the settings' one distance), not with reduced motion. Each person's ou
   later draw used another person's and flung their cloth across the street).
 - In a crowd at the Strike Park yard (5 with live cloth, 19 people): the cloth ~2 ms a frame, frames as without it
   (16.7 ms p90); Jolt's heap 33 MB.
+
+## The skirts (2026-11-29, plan 134's last pass)
+The long skirt live too: sew.py writes a bottom's cloth (held at its waistband, free below the seat), the hub keeps a
+person's skirt beside their top or coat (`liveWorn`). The knee-length and pleated skirts stay skinned — live, a running
+knee came through their front. Notes in docs/plan/134-the-clothes-properly.md, "Plan 135 — the skirts live".

@@ -23,6 +23,7 @@ export interface ClothNear {
 }
 
 interface One {
+  /** whose (their id) */
   id: string;
   /** its place in the system */
   slot: number;
@@ -66,37 +67,45 @@ export class ClothHub {
   /** Once a frame, after everyone's posed: who has live cloth (within `reach`), their steps within the budget. */
   update(near: ClothNear[], dt: number, reach: number, me?: string, budget = CLOTH_BUDGET): void {
     const by = near.filter((n) => n.d < reach).sort((a, b) => a.d - b.d);
-    const keep = new Map<string, { model: PersonModel; src: SkinnedMesh | null }>();
-    for (const n of by) keep.set(n.id, { model: n.model, src: outermost(n.model) });
+    // (each person's live garments — their outermost top or coat, and a skirt — keyed by whose and which)
+    const keep = new Map<string, { id: string; model: PersonModel; src: SkinnedMesh }>();
+    const order: string[] = [];
+    for (const n of by)
+      for (const src of liveWorn(n.model)) {
+        const key = `${n.id}|${src.name}`;
+        keep.set(key, { id: n.id, model: n.model, src });
+        order.push(key);
+      }
     // (gone, or wearing something else now: let go)
-    for (const [id, o] of this.ones) {
-      const k = keep.get(id);
+    for (const [key, o] of this.ones) {
+      const k = keep.get(key);
       if (!k || k.src !== o.src) {
         o.cloth?.dispose();
         this.free.push(o.slot);
-        this.ones.delete(id);
+        this.ones.delete(key);
       }
     }
     // (one new a frame — its file fetched once, its Jolt body built — the nearest first)
     if (!this.making)
-      for (const n of by) {
-        const src = keep.get(n.id)?.src;
-        if (!src || this.ones.has(n.id) || this.none.has(src)) continue;
-        this.make(n.id, n.model, src);
+      for (const key of order) {
+        const k = keep.get(key);
+        if (!k || this.ones.has(key) || this.none.has(k.src)) continue;
+        this.make(key, k.id, k.model, k.src);
         break;
       }
     // (the steps: mine every frame; everyone else's in turn, from where the last frame's budget ran out, as many as
     // the budget takes at what one has been costing — the rest asleep in the system this frame)
-    const live = by.map((n) => this.ones.get(n.id)).filter((o): o is One & { cloth: LiveCloth } => !!o?.cloth);
+    const live = order.map((key) => this.ones.get(key)).filter((o): o is One & { cloth: LiveCloth } => !!o?.cloth);
     for (const o of live) o.owed = Math.min(o.owed + dt, 0.25);
     const t0 = performance.now();
     const go: (One & { cloth: LiveCloth })[] = [];
-    const mine = live.find((o) => o.id === me);
-    if (mine?.src.visible) go.push(mine);
-    const rest = live.filter((o) => o !== mine && o.src.visible);
+    const mineAll = live.filter((o) => o.id === me && o.src.visible);
+    go.push(...mineAll);
+    const rest = live.filter((o) => o.id !== me && o.src.visible);
     // (what's left of the budget after mine, as credit: a step of someone else's when it's saved up for one — on
     // average within the budget, the others in turn)
-    const left = budget - (mine?.src.visible ? Math.min(budget, mine.cloth.ms + this.stepMine) : 0);
+    const mineMs = mineAll.reduce((a, o) => a + o.cloth.ms, 0) + (mineAll.length ? this.stepMine : 0);
+    const left = budget - Math.min(budget, mineMs);
     this.credit = rest.length ? Math.min(this.credit + Math.max(0.15, left) / this.each, 4) : 0;
     const take = Math.min(rest.length, Math.floor(this.credit));
     this.credit -= take;
@@ -109,7 +118,7 @@ export class ClothHub {
     // (one step for the time there's been, at most a 30th — mine with all its iterations, anyone else's a third)
     const h = Number((globalThis as { __clothH?: number }).__clothH ?? 0) || Math.min(Math.max(dt, 1 / 120), 1 / 30);
     for (const o of go) {
-      o.cloth.iterations(o === mine ? 99 : Math.max(4, o.iter / 3));
+      o.cloth.iterations(o.id === me ? 99 : Math.max(4, o.iter / 3));
       o.cloth.prepare(h);
     }
     const ts = performance.now();
@@ -120,17 +129,16 @@ export class ClothHub {
       o.owed = 0;
     }
     const k = go.length;
-    const others = k - (mine && on.has(mine) ? 1 : 0);
+    const others = k - mineAll.length;
     const spent = performance.now() - t0;
     if (others > 0) {
-      const minePart = mine && on.has(mine) ? mine.cloth.ms + this.stepMine : 0;
-      this.each = this.each * 0.8 + (Math.max(0.3, spent - minePart) / others) * 0.2;
-    } else if (mine && on.has(mine)) this.stepMine = this.stepMine * 0.8 + Math.max(0.2, this.stepMs) * 0.2;
+      this.each = this.each * 0.8 + (Math.max(0.3, spent - (mineAll.length ? mineMs : 0)) / others) * 0.2;
+    } else if (mineAll.length) this.stepMine = this.stepMine * 0.8 + Math.max(0.2, this.stepMs) * 0.2;
     this.ms = performance.now() - t0;
     this.stepped = k;
   }
 
-  private make(id: string, model: PersonModel, src: SkinnedMesh): void {
+  private make(key: string, id: string, model: PersonModel, src: SkinnedMesh): void {
     const M = lifeMod();
     const body = bodyOf(model);
     if (!M || !body) return;
@@ -144,8 +152,8 @@ export class ClothHub {
           return;
         }
         // (still theirs, still worn: else nothing)
-        if (outermost(model) !== src) return;
-        const had = this.ones.get(id);
+        if (!liveWorn(model).includes(src)) return;
+        const had = this.ones.get(key);
         if (had) {
           had.cloth?.dispose();
           this.free.push(had.slot);
@@ -157,7 +165,7 @@ export class ClothHub {
           cloth.dispose();
           return;
         }
-        this.ones.set(id, { id, slot, iter: cloth.iter, src, cloth, owed: 0 });
+        this.ones.set(key, { id, slot, iter: cloth.iter, src, cloth, owed: 0 });
       })
       .catch(() => this.none.add(src))
       .finally(() => {
@@ -182,16 +190,22 @@ export class ClothHub {
   }
 }
 
-/** a person's outermost top or coat (a coat over a top), shown — far off, their coarse far figure is drawn and
- *  the garments hidden: none */
-function outermost(model: PersonModel): SkinnedMesh | null {
+/** a person's live garments, shown: their outermost top or coat (a coat over a top), and a skirt (plan 135, every
+ *  garment that hangs — 2026-11-29) — far off, their coarse far figure is drawn and the garments hidden: none */
+function liveWorn(model: PersonModel): SkinnedMesh[] {
   let src: SkinnedMesh | null = null;
+  let skirt: SkinnedMesh | null = null;
   model.root.traverseVisible((o) => {
     const m = o as SkinnedMesh;
-    if (!m.isSkinnedMesh || !/wear-(top|outer)-[a-z]+$/.test(m.name)) return;
-    if (!src || (/wear-outer-/.test(m.name) && !/wear-outer-/.test(src.name))) src = m;
+    if (!m.isSkinnedMesh) return;
+    if (/wear-bottom-(skirt|pleated|longskirt)$/.test(m.name)) skirt = m;
+    if (!/wear-(top|outer)-[a-z]+$/.test(m.name)) return;
+    if (!src || (/wear-outer-/.test(m.name) && !/wear-outer-/.test((src as SkinnedMesh).name))) src = m;
   });
-  return src;
+  const out: SkinnedMesh[] = [];
+  if (src) out.push(src);
+  if (skirt) out.push(skirt);
+  return out;
 }
 
 function bodyOf(model: PersonModel): SkinnedMesh | null {
