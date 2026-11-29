@@ -117,7 +117,8 @@ for (const f of shipped) {
     // a person: our joints, all of them, and four weights a vertex at most (no JOINTS_1)
     if (kindOf(f) === "person") {
       const names = new Set((json.skins?.[0]?.joints ?? []).map((j) => json.nodes[j].name));
-      for (const j of JOINTS) assert.ok(names.has(j), `${f}: no joint ${j}`);
+      // (plan 134 phase 4: the lace knots only a made shoe's file places — elsewhere the game puts them at the ankles)
+      for (const j of JOINTS) assert.ok(names.has(j) || OWN_JOINTS.has(j), `${f}: no joint ${j}`);
       // (plan 77 phase 6: and the knuckles — the near person's; the far one's hands are one lump)
       if (!f.includes("-far")) for (const k of KNUCKLES) assert.ok(names.has(k), `${f}: no knuckle ${k}`);
       for (const m of json.meshes)
@@ -202,8 +203,20 @@ const SEWN_FILES = new Set([
 // (a puffer's channels are geometry: its thinned cloth keeps points along every one — 1.45 MB, 25.9k triangles
 // measured 2026-11-29)
 const QUILTED = { ...SEWN, mb: 1.6, tris: 28000 };
+/** (plan 134 phase 4) a made shoe (tools/art/life/shoes.py): a pair, modelled — the upper, its panels, the sole and its
+ *  tread, laces, eyelets, a quad a stitch — and the body's four shapes carried: the snow boots the most, 1.03 MB and
+ *  27k triangles measured 2026-11-29 */
+/** (plan 134 phase 4) a made hat (tools/art/life/hats.py): its crown fitted to the head, its cuff, panels, brim, a quad a
+ *  stitch, and every shape of the body's that moves the head carried (the face's genes: fHeadLong raises its top 2.3
+ *  cm) — the cap the most, 15.7k triangles, the bucket 1.15 MB, measured 2026-11-29 */
+const HAT = { ...GARMENT, mb: 1.3, tris: 17000 };
+/** (plan 134 phase 4) joints a file needn't have: a made shoe's lace knots (lifeBase puts them at the ankles) */
+const OWN_JOINTS = new Set<string>(["laceL", "laceR"]);
+const SHOE = { ...GARMENT, mb: 1.15, tris: 30000 };
 const fileBudget = (f: string, bs = false) => {
   if (bs && (f === "top-puffer.glb" || f === "outer-puffer.glb" || f === "outer-vest.glb")) return QUILTED;
+  if (bs && f.startsWith("shoes-")) return SHOE;
+  if (bs && f.startsWith("hat-")) return HAT;
   if (bs && SEWN_FILES.has(f)) return SEWN;
   if (bs && f.startsWith("hair-")) return GROOM_HAIR;
   if (bs && f.startsWith("beard-")) return GROOM_BEARD;
@@ -245,7 +258,7 @@ for (const who of ["man", "woman", "man-bs", "woman-bs"]) {
         assert.ok(tris <= cap, `${who}/${f}: ${tris} triangles > ${cap}`);
         for (const e of json.extensionsRequired ?? []) assert.ok(SUPPORTED.has(e), `${who}/${f}: needs ${e}`);
         const names = new Set((json.skins?.[0]?.joints ?? []).map((j) => json.nodes[j].name));
-        for (const j of JOINTS) assert.ok(names.has(j), `${who}/${f}: no joint ${j}`);
+        for (const j of JOINTS) assert.ok(names.has(j) || OWN_JOINTS.has(j), `${who}/${f}: no joint ${j}`);
       }
     },
   );

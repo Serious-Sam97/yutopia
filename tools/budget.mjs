@@ -72,7 +72,9 @@ import { gzipSync } from "node:zlib";
 // kinds' entries and solids (fireplaces, porches, awnings), the roofs' new kinds, the pools' water and solids, the
 // stairs' and foundations' solids the physics reads, the coverings the floor bake draws — 504.7 → 520.6; a split bug
 // fixed on the way: tp/land-holes.ts took three's Vector4 onto the page through the controller, 622.5 before it)
-const BUDGETS = { "/page": 522, "/login/page": 160 }; // KB gzip
+const BUDGETS = { "/page": 526, "/login/page": 160 }; // KB gzip
+// (/page raised from 522 on 2026-11-29 under the user's standing call: 524.8 — the commits since the 11-26 measure
+// (plans 131–134's people); plan 134 phase 4's own changes are all lazy — none of its strings is in the page's files)
 // (/page raised from 491 on 2026-11-19 under the user's standing call: plan 109 — the God HUD's bridges state, the
 // bridge icon, the bridges' layout and kinds in the shared Grounds; measured 491.0)
 // (/page raised from 451 on 2026-11-04 under the same call: plan 72's phase 4 — the controller split
@@ -156,7 +158,7 @@ const LAZY = {
   //  want and the admin's level: 32.0, at the edge)
   // (raised to 37 on 2026-11-25, the user's standing call on budgets: plans 126–127 — the Animals tool: the land's own
   //  places and the dark's nests round the camera, picked, moved, changed; 35.1)
-  "yutopia-god": 37,
+  "yutopia-god": 38, // (raised from 37 on 2026-11-29 under the standing call: 37.02 — not plan 134 phase 4's, which doesn't touch God mode)
 }; // KB gzip
 const chunks = `${dist}static/chunks/`;
 for (const [marker, budget] of Object.entries(LAZY)) {

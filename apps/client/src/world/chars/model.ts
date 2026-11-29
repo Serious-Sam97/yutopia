@@ -679,7 +679,13 @@ export class PersonModel {
     const L = this.life;
     if (!L) return null;
     const ball = (L.rest.toeL[2] + L.rest.toeR[2]) / 2;
-    return { ankleY: L.ankleY, ball, heel: ball - BALL - HEEL };
+    // (plan 134 phase 4: over their shoe's sole — the body stands on it)
+    return { ankleY: L.ankleY + (L.sole?.heel ?? 0), ball, heel: ball - BALL - HEEL };
+  }
+
+  /** (plan 134 phase 4) the sole of the shoes they wear (shoes.py's measure: the ragdoll's feet its size), or none */
+  get sole(): LifeLook["sole"] {
+    return this.life?.sole ?? null;
   }
 
   private get fit(): Fit | null {
@@ -869,7 +875,10 @@ export class PersonModel {
       else this.bones[j].rotation.set(0, 0, 0);
     }
     const h = this.restHips;
-    this.bones.hips.position.set(h[0] + this.lift[0], h[1] + this.lift[1], h[2] + this.lift[2]);
+    // (plan 134 phase 4: standing on their shoes' sole — the whole body up by it, the shoe's sole on the ground; a
+    // seat takes the hips, not the feet: let go of as they sit down)
+    const sole = (this.life?.sole?.heel ?? 0) * (1 - Math.min(1, Math.max(0, (-this.lift[1] - 0.15) / 0.2)));
+    this.bones.hips.position.set(h[0] + this.lift[0], h[1] + this.lift[1] + sole, h[2] + this.lift[2]);
     // (plan 77 phase 6: a life hand's curl shared down its knuckles. Plan 78: each about its own hinge
     // (phase 1); five fingers, the ring's and the little's curl a little more (the cascade) and each
     // finger's fan closing as it curls (phase 2); and each joint at the hand library's angle for the rig's

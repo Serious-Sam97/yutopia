@@ -55,6 +55,8 @@ export class LifePerson {
   hipY = 0.9;
   private body: LifeBody;
   private skeleton: Skeleton;
+  /** (plan 134 phase 4) their shoes' sole under the heel (m): the body stands on it */
+  private sole = 0;
 
   constructor(
     readonly base: LifeBase,
@@ -63,6 +65,9 @@ export class LifePerson {
   ) {
     this.body = lifeBody(base, avatar, worn);
     const b = this.body;
+    // (plan 134 phase 4: standing on their shoes' sole)
+    const shoe = worn?.names.find((n) => n.startsWith("shoes-"));
+    this.sole = (shoe && base.wear[shoe]?.sole?.heel) || 0;
     for (const j of ALL_BONES) {
       const bone = new Bone();
       bone.name = j;
@@ -121,7 +126,8 @@ export class LifePerson {
     this.bones.shoulderL.quaternion.multiply(IN_L);
     this.bones.shoulderR.quaternion.multiply(IN_R);
     const h = this.restHips;
-    this.bones.hips.position.set(h.x + lift[0], h.y + lift[1], h.z + lift[2]);
+    const sole = this.sole * (1 - Math.min(1, Math.max(0, (-lift[1] - 0.15) / 0.2)));
+    this.bones.hips.position.set(h.x + lift[0], h.y + lift[1] + sole, h.z + lift[2]);
   }
 
   /** The face's shapes, as PersonModel.setFace (blink, talk 0…1) and a smile. */

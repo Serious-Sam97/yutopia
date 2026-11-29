@@ -303,6 +303,8 @@ export class LifeLook {
   readonly springs: SpringSpec[] = [];
   readonly collide: { joint: JointName; at: [number, number, number]; r: number }[] = [];
   readonly hangs: HangSpec[] = [];
+  /** (plan 134 phase 4) the sole they stand on (shoes.py's measure), or none (barefoot, the file's own shoes) */
+  readonly sole: { heel: number; ball: number; spring: number; len: number; s0: number; s1: number; width: number } | null;
   private nearTris = 0;
   readonly meshes: SkinnedMesh[] = [];
   /** (plan 116) first person's arms: each part's two cuts, by its index — the forearms', the whole arms' */
@@ -372,6 +374,13 @@ export class LifeLook {
     this.eyeTurn = [M.EYE_YAW, M.EYE_PITCH];
     const b = M.lifeBody(base, avatar, worn);
     this.body = b;
+    // (plan 134 phase 4: their shoes' sole — the body stands on it, raised by its heel; their feet's collider its size)
+    const shoe = worn?.names.find((n) => n.startsWith("shoes-"));
+    this.sole = (shoe && base.wear[shoe]?.sole) || null;
+    // (and their laces' loose ends, at each knot, swung on Jolt near — docs/plan/61's dangles: down off the knot, a
+    // little forward, as they lie over the shoe)
+    if (worn?.parts.some((p) => p.joints?.laceL))
+      for (const j of ["laceL", "laceR"] as const) this.hangs.push({ joint: j, kind: "lace", c: [0, -0.03, 0.006], r: 0.004 });
     // the arms straight down, as the rig's hang: each upper arm turned down about its shoulder, then each
     // forearm about its elbow (measured, each arm: the file's don't hang at one angle — a fixed 9° left
     // them 7° in, and a phone held to the ear stopped 5 cm short of it. 4.6)

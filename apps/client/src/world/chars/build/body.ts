@@ -142,6 +142,9 @@ export class Body {
     k.joint("pack", 0, 0.2 * this.T, 0);
     k.joint("earL", 0, 0.5 * hh, 0);
     k.joint("earR", 0, 0.5 * hh, 0);
+    // (plan 134 phase 4: a made shoe's lace ends hang at its knot — the life look's; here at the ankle, nothing on them)
+    k.joint("laceL", 0, 0, 0);
+    k.joint("laceR", 0, 0, 0);
     k.joint("spine", 0, this.spineY);
     k.joint("chest", 0, this.chestY - this.spineY);
     // (the neck's root set back by `neckBack`, or with `neckFwd` in the middle of the trunk's top — of a

@@ -23,6 +23,10 @@ for node in doc.get("nodes", []):
     spec = life.setdefault("wear", {}).setdefault(garment, {})
     for kv in pairs:
         k, v = kv.split("=", 1)
+        if k == "_file":
+            # (a file of its own: in the wear files the game loads)
+            life["wear_files"] = sorted(set(life.get("wear_files", [])) | {garment})
+            continue
         try:
             spec[k] = json.loads(v)
         except json.JSONDecodeError:

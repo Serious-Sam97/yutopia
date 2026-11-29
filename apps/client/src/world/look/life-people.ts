@@ -62,6 +62,7 @@ import {
   SEWN_CLOTH,
   tuckedPositions,
   WEAVE_BY_FABRIC,
+  SHOE_WEAVE,
   WEAVE_DEPTH_BY_FABRIC,
   type WearLm,
   type WearPattern,
@@ -132,6 +133,8 @@ export interface LifePart {
   tucks?: Float32Array;
   /** (plan 134) and the skin round its armpits it covers: x, y, z, side (1 L, 2 R) */
   lifts?: Float32Array;
+  /** (plan 134 phase 4) joints its file places itself (a made shoe's lace knots), where they stand */
+  joints?: Partial<Record<BoneName, Vector3>>;
 }
 
 export interface LifeBase {
@@ -842,8 +845,9 @@ export function hatPressed(g: BufferGeometry, hat: LifePart[]): BufferGeometry {
   }
   c.divideScalar(hv.length);
   c.y = brim + 0.03;
-  const NA = 16;
-  const NE = 10;
+  // (plan 134 phase 4: finer, and further in — a made hat's crown is snug, and the hair's tips came through its top)
+  const NA = 32;
+  const NE = 16;
   const cell = (d: Vector3) => {
     const az = Math.atan2(d.x, d.z);
     const el = Math.atan2(d.y, Math.hypot(d.x, d.z));
@@ -859,6 +863,28 @@ export function hatPressed(g: BufferGeometry, hat: LifePart[]): BufferGeometry {
     const k = cell(d);
     rin[k] = Math.min(rin[k], d.length());
   }
+  // (a cell the hat's points miss — round its crown's pole, between its rings — takes its neighbours': left out, the
+  // hair there wasn't pressed and came through the crown's top)
+  for (let pass = 0; pass < 4; pass++) {
+    const was = rin.slice();
+    for (let ia = 0; ia < NA; ia++)
+      for (let ie = 0; ie < NE; ie++) {
+        const k = ia * NE + ie;
+        if (Number.isFinite(was[k])) continue;
+        let best = Number.POSITIVE_INFINITY;
+        for (const [da, de] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]) {
+          const je = ie + de;
+          if (je < 0 || je >= NE) continue;
+          best = Math.min(best, was[((ia + da + NA) % NA) * NE + je]);
+        }
+        rin[k] = best;
+      }
+  }
   const out = g.clone();
   const pa = out.getAttribute("position") as BufferAttribute;
   const p = new Vector3();
@@ -868,7 +894,7 @@ export function hatPressed(g: BufferGeometry, hat: LifePart[]): BufferGeometry {
     if (up <= 0) continue;
     d.subVectors(p, c);
     const r = d.length();
-    const lim = rin[cell(d)] - 0.004;
+    const lim = rin[cell(d)] - 0.005;
     if (!Number.isFinite(lim) || r <= lim) continue;
     const k = Math.min(1, up);
     p.copy(c).addScaledVector(d, (r + (lim - r) * k) / r);
@@ -955,6 +981,12 @@ export async function loadLifeBase(url: string, renderer: WebGLRenderer, gender:
   const at = {} as Record<BoneName, Vector3>;
   for (const b of (found as SkinnedMesh).skeleton.bones)
     if ((ALL_BONES as readonly string[]).includes(b.name)) at[b.name as BoneName] = b.getWorldPosition(new Vector3());
+  // (plan 134 phase 4: the lace knots — a made shoe's file places its own; elsewhere at the ankles, nothing on them)
+  const ownJoints: Partial<Record<BoneName, Vector3>> = {};
+  for (const j of ["laceL", "laceR"] as const) {
+    if (at[j]) ownJoints[j] = at[j].clone();
+    else at[j] = (at[j === "laceL" ? "ankleL" : "ankleR"] ?? new Vector3()).clone();
+  }
   for (const j of JOINTS) if (!at[j]) throw new Error(`${url}: no joint ${j}`);
   for (const e of ["eyeL", "eyeR"] as const) at[e] ??= at.head.clone();
   // (a file from before the knuckles: each at its hand bone — weighted nothing, it bends nothing)
@@ -1029,6 +1061,8 @@ export async function loadLifeBase(url: string, renderer: WebGLRenderer, gender:
       ...(hides ? { hides } : {}),
       ...(tucks ? { tucks } : {}),
       ...(lifts ? { lifts } : {}),
+      // (a made shoe's lace knots on its laces)
+      ...(Object.keys(ownJoints).length && /^wear-shoes-.+-laces$/.test(name) ? { joints: ownJoints } : {}),
     });
   });
   socksUnder(parts);
@@ -1454,8 +1488,10 @@ export function coatOf(base: { wear: Record<string, WearSpec> }, names: readonly
   let t = 0;
   for (const n of names)
     if (roleOf(n) === "top" || roleOf(n) === "outer") t = Math.max(t, Number(base.wear[n]?.thick ?? 0));
-  // (none to a sweater's 0.14; a coat's collar and shoulders stand out past its thickness: more there)
-  return Math.min(1.6, Math.max(0, ((t - 0.14) / 0.25) * 1.6));
+  // (plan 134 phase 4: from a tee's 0.09 — the made extras' `coat` shape is 4.5 cm a unit: a hoodie's 0.45 lifts a
+  // strap 2 cm over it, a parka's 1.22 5.5 cm — it hangs off the body 6–8 cm at the belly, and at 3.7 it hid a
+  // satchel's strap —, a puffer's 1.3 at most)
+  return Math.min(1.3, Math.max(0, ((t - 0.09) / 0.25) * 1.6));
 }
 
 const LENS = "#1a1d22"; // (a glasses' dark lenses — props.py's `-lens` parts)
@@ -1530,6 +1566,12 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
     at[b] = (base.at[b] ?? at[parentOf(b) as BoneName]).clone();
     if (o) at[b].add(new Vector3(...o));
   }
+  // (plan 134 phase 4: joints a worn file places — a shoe's lace knots — moved with their parent as the build moves it)
+  for (const w of worn?.parts ?? [])
+    for (const [j, p] of Object.entries(w.joints ?? {}) as [BoneName, Vector3][]) {
+      const par = parentOf(j) as BoneName;
+      at[j] = p.clone().add(at[par]).sub(base.at[par]);
+    }
   const rest = {} as Record<BoneName, Vector3>;
   for (const b of ALL_BONES) {
     const p = parentOf(b);
@@ -1544,12 +1586,15 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
   const dropped = new Set<string>();
   if (has("top") || has("bottom") || has("outer")) dropped.add("clothes");
   if (has("shoes")) dropped.add("shoes");
+  // (plan 134 phase 4: a boot's fur cuff under long trousers — their hem over the boot hides it; drawn, it came
+  // through them)
+  const longLegs = names.some((n) => n.startsWith("bottom-") && !/^bottom-(shorts|skirt|pleated)$/.test(n));
   if (has("hair") && names.some((n) => n.startsWith("hair-"))) dropped.add("hair");
   // (plan 132: groomed lashes in place of the file's; plan 133: groomed brows over the file's painted ones — its
   // soft band the brow's body under the hairs, which alone read as scales)
   if (names.includes("lashes")) dropped.add("lashes");
   // (a garment drawn as another's mesh — the wardrobe's high-tops as the sneakers — by its `alias`)
-  const wornParts = worn?.parts ?? [];
+  const wornParts = (worn?.parts ?? []).filter((w) => !(longLegs && /^wear-shoes-.+-fur$/.test(w.name)));
   const all = [...base.parts.filter((p) => !dropped.has(p.name)), ...wornParts];
   // (a layer under another hidden where that one covers it, as the skin is: a bottom under a top or a
   // coat, a top under a coat — 5.4: a skirt came through a coat at the hips)
@@ -1563,7 +1608,9 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
     over("top").some((n) => base.wear[n]?.sewn && base.wear[n]?.cutVee);
   const onSkin = wornParts.filter((w) => !buried(w));
   // (plan 132: groomed hair under a hat pressed in to fit inside it)
-  const hat = wornParts.filter((p) => p.name.startsWith("wear-hat-"));
+  // (plan 134 phase 4: a made hat's crown alone — its brim, flaps and cups would pull the hair out to them)
+  // (and only a hat with a crown: earmuffs, headphones, a visor's or a headband's band leave the hair as it is)
+  const hat = wornParts.filter((p) => /^wear-hat-(?!earmuffs$|headphones$|headband$|visor$|hairclip$)[a-z]+$/.test(p.name));
   const parts = all.map((p) => {
     const was = p.geometry;
     if (hat.length && /^wear-hair-.+-(groom|scalp)$/.test(p.name)) p = { ...p, geometry: hatPressed(p.geometry, hat) };
@@ -1659,7 +1706,10 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
       if (most > HAIR_GAIN) k.multiplyScalar(HAIR_GAIN / most);
       tint(k);
     } else if (p.name === "shoes") tint(new Color(a.shoesColor));
-    else if (p.name.startsWith("wear-")) {
+    else if (/^wear-(shoes|hat|eyewear|extra)-[a-z]+-(?!bag$|lens$)[a-z]+$/.test(p.name)) {
+      // (plan 134 phase 4: a made shoe's or hat's own parts — its sole, laces, stitching, eyelets, trims, a hat's fur,
+      // its metal, its cushions — as the file made them; only its upper is in their colour)
+    } else if (p.name.startsWith("wear-")) {
       // (a made garment: the avatar's colour for what it is; a top's pattern in it and the bottom's)
       const r = roleOf(p.name);
       const hex = {
@@ -1682,22 +1732,30 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
         tint(new Color(LENS));
         (material as MeshStandardMaterial).roughness = 0.12;
         (material as MeshStandardMaterial).metalness = 0.2;
-      } else if (r === "eyewear" || r === "extra") {
+      } else if (r === "eyewear" || (r === "extra" && !(fabric && worn?.renderer && fabric in LIBRARY))) {
         // (a frame, a bag, a watch: their colour, a little smoother than cloth)
         tint(new Color(hex).multiplyScalar(0.9));
         (material as MeshStandardMaterial).roughness = r === "eyewear" ? 0.35 : 0.6;
       } else if (fabric && worn?.renderer && fabric in LIBRARY) {
         // (in the library's cloth — its weave by the garment's UVs in metres — in their colour)
+        // (plan 134 phase 4: a shoe's upper — its leather's grain or its canvas's weave at a shoe's scale, shallow: at a
+        // coat's the leather's pebbles were a golf ball's)
+        const shoe = r === "shoes";
         material = libMaterial(fabric, worn.renderer, {
           color: new Color(hex).multiplyScalar(0.85),
-          scale: (sewnCloth ? SEWN_CLOTH[fabric]?.weave : undefined) ?? WEAVE_BY_FABRIC[fabric] ?? 1,
+          scale: shoe
+            ? (SHOE_WEAVE[fabric] ?? 5)
+            : ((sewnCloth ? SEWN_CLOTH[fabric]?.weave : undefined) ?? WEAVE_BY_FABRIC[fabric] ?? 1),
         });
         (material as MeshStandardMaterial).normalScale.multiplyScalar(
-          (sewnCloth ? SEWN_CLOTH[fabric]?.depth : undefined) ?? WEAVE_DEPTH_BY_FABRIC[fabric] ?? 1,
+          shoe
+            ? 0.4
+            : ((sewnCloth ? SEWN_CLOTH[fabric]?.depth : undefined) ?? WEAVE_DEPTH_BY_FABRIC[fabric] ?? 1),
         );
         // (plan 134: its inside drawn too — up a sleeve, under an arm, through a neckline: one-sided, the cloth's
         // inside wasn't there and the eye went straight through the hidden skin)
-        if (r === "top" || r === "bottom" || r === "outer") material.side = DoubleSide;
+        // (plan 134 phase 4: a made hat's too — its crown's inside seen under a brim)
+        if (r === "top" || r === "bottom" || r === "outer" || r === "hat") material.side = DoubleSide;
         material.name = p.name;
         mine.push(material);
       } else {
@@ -1716,7 +1774,7 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
         patterned && pat ? patternPiece(pat.kind, new Color(1, 1, 1), new Color(pat.color2).multiplyScalar(1.1)) : null;
       // (plan 74 phase 3: the cloth's folds, by its fabric — before its pattern)
       const fold =
-        fabric && fabric in FOLD_BY_FABRIC && !second
+        r !== "shoes" && fabric && fabric in FOLD_BY_FABRIC && !second
           ? ((sewnCloth ? SEWN_CLOTH[fabric]?.fold : undefined) ?? FOLD_BY_FABRIC[fabric])
           : 0;
       if (pattern || fold > 0) {

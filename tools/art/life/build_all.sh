@@ -40,6 +40,10 @@ if [ -f "$BS_BUNDLE" ]; then
     BS_DEBUG="$TMP" $B -P tools/art/life/build_bs.py -- "$TMP/mh-gtav-$who-wear.blend" "$BS_BUNDLE" "$who" "$OUT" | grep wrote
     # (plan 132: every hair and beard groomed on the new head, over the files the build moved across)
     blender -b "$TMP/bs-$who.blend" -P tools/art/life/groom.py -- "$OUT/wear-$who-bs" all | grep -E "wrote|triangles"
+    # (plan 134 phase 4: every shoe modelled on the new body — over the CC0 pack's files the build moved across)
+    blender -b "$TMP/bs-$who.blend" -P tools/art/life/shoes.py -- "$OUT/wear-$who-bs" all --game | grep -E "wrote"
+    blender -b "$TMP/bs-$who.blend" -P tools/art/life/hats.py -- "$OUT/wear-$who-bs" all --game | grep -E "wrote"
+    blender -b "$TMP/bs-$who.blend" -P tools/art/life/extras.py -- "$OUT/wear-$who-bs" all --game | grep -E "wrote"
     python3 -I tools/art/life/pack_glb.py "$OUT/person-$who-bs.glb" "$OUT/person-$who-bs.glb"
     for g in "$OUT/wear-$who-bs"/*.glb; do python3 -I tools/art/life/pack_glb.py "$g" "$g" > /dev/null; done
   done

@@ -18,11 +18,12 @@ interface Spec {
   past?: number;
   r: number;
   mass: number;
-  hinge?: "knee" | "elbow";
+  hinge?: "knee" | "elbow" | "ankle";
   cone?: number;
   twist?: number;
 }
-// (12 parts, ~70 kg: the trunk's three, the head, the arms' and legs' two each)
+// (14 parts, ~72 kg: the trunk's three, the head, the arms' two each, the legs' three — plan 134 phase 4: the feet,
+// each as long and wide as its shoe's sole, a hinge at the ankle)
 const SPECS: Spec[] = [
   { bone: "hips", parent: -1, to: "spine", past: 0.12, r: 0.12, mass: 14 },
   { bone: "spine", parent: 0, to: "chest", r: 0.11, mass: 9, cone: 0.35, twist: 0.3 },
@@ -37,7 +38,10 @@ const SPECS: Spec[] = [
   { bone: "kneeL", parent: 8, to: "ankleL", past: 0.05, r: 0.06, mass: 4, hinge: "knee" },
   { bone: "thighR", parent: 0, to: "kneeR", r: 0.075, mass: 8, cone: 1.1, twist: 0.4 },
   { bone: "kneeR", parent: 10, to: "ankleR", past: 0.05, r: 0.06, mass: 4, hinge: "knee" },
+  { bone: "ankleL", parent: 9, to: "toeL", past: 0.05, r: 0.036, mass: 1.1, hinge: "ankle" },
+  { bone: "ankleR", parent: 11, to: "toeR", past: 0.05, r: 0.036, mass: 1.1, hinge: "ankle" },
 ];
+const FOOT = new Set<JointName>(["ankleL", "ankleR"]);
 
 const q = new Quaternion();
 const qp = new Quaternion();
@@ -80,7 +84,12 @@ export class RagdollRig {
       b.getWorldPosition(p);
       b.getWorldQuaternion(q);
       e.copy(c.position);
-      if (s.past) e.addScaledVector(e.clone().normalize(), s.past);
+      // (a foot: past its toe joint to the shoe's tip, as round as the sole is wide — its sole's measure, or a bare
+      // foot's)
+      const sole = FOOT.has(s.bone) ? M.sole : null;
+      const r = sole ? Math.min(0.05, Math.max(0.03, sole.width * 0.3)) : s.r;
+      const past = sole ? Math.max(0.02, sole.s1 - e.length() - r * 0.6) : s.past;
+      if (past) e.addScaledVector(e.clone().normalize(), past);
       const dir = e.clone().normalize().applyQuaternion(q);
       const axis = new Vector3(1, 0, 0).applyQuaternion(q);
       // (where it hangs from its parent at rest: the parent's turn, the bone's own way)
@@ -92,13 +101,19 @@ export class RagdollRig {
       // (a hinge's limits from how bent it is now: a knee 0…2.5 rad, an elbow −2.5…0)
       const bent = pose[s.bone]?.[0] ?? 0;
       const hinge: [number, number] | undefined =
-        s.hinge === "knee" ? [-bent, 2.5 - bent] : s.hinge === "elbow" ? [-2.5 - bent, -bent] : undefined;
+        s.hinge === "knee"
+          ? [-bent, 2.5 - bent]
+          : s.hinge === "elbow"
+            ? [-2.5 - bent, -bent]
+            : s.hinge === "ankle"
+              ? [-0.5 - bent, 0.7 - bent]
+              : undefined;
       parts.push({
         parent: s.parent,
         at: [p.x - o.x, p.y - o.y, p.z - o.z],
         q: [q.x, q.y, q.z, q.w],
         end: tup(e),
-        r: s.r,
+        r,
         mass: s.mass,
         dir: tup(dir),
         axis: tup(axis),
@@ -163,9 +178,8 @@ export class RagdollRig {
         this.lift = [p.x - r[0], p.y - r[1], p.z - r[2]];
       }
     });
-    // (limp: the wrists and the feet let go)
+    // (limp: the wrists let go — the feet are the ragdoll's own)
     for (const j of ["wristL", "wristR"] as const) out[j] = [0.3, 0, 0];
-    for (const j of ["ankleL", "ankleR"] as const) out[j] = [0.45, 0, 0];
     out.head = [0, 0, 0];
     this.pose = out;
   }

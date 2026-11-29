@@ -20,6 +20,9 @@ import type { Piece, Shader } from "./yulit";
  *  wrist or ankle; by height off a landmark (MakeHuman decimetres). */
 export interface WearSpec {
   helper?: "tights" | "skirt" | "head";
+  /** (plan 134 phase 4) a made shoe's sole (shoes.py): its thickness under the heel and the ball, the toe's
+   *  spring, its length, its ends along the foot off the ankle, its width (m) — the body stands on it */
+  sole?: { heel: number; ball: number; spring: number; len: number; s0: number; s1: number; width: number };
   sleeve?: number | null;
   /** (plan 134) sewn and simulated: it stands off the body, so nothing under it is hidden — up its sleeves,
    *  under its hem and through its neckline the body is there */
@@ -417,6 +420,9 @@ export const SEWN_CLOTH: Record<string, { fold?: number; weave?: number; depth?:
 
 /** How much finer a garment's weave is than the library's cloth (plan 74 phase 3): at the library's scale
  *  a tee's knit read as a chunky sweater's. */
+/** (plan 134 phase 4) a made shoe's upper: its cloth's or leather's repeats over the library's (UVs in metres) — a
+ *  shoe's grain is fine */
+export const SHOE_WEAVE: Record<string, number> = { leather: 6, twill: 4, linen: 7 };
 export const WEAVE_BY_FABRIC: Record<string, number> = {
   linen: 3,
   twill: 2,

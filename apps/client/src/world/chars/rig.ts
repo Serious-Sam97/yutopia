@@ -4,7 +4,8 @@
 // one hinge, the index on its own, and the thumb; four springs — long hair or a
 // ponytail, a skirt, a scarf's ends, a backpack — weighted only on whoever
 // wears them, swung by `model.ts`'s springs, never by a pose; and each ear's
-// earring, swung on Jolt near — docs/plan/61, as are the bags on `pack`). At rest no joint is turned — a pose is Euler angles per joint (x, y,
+// earring, swung on Jolt near — docs/plan/61, as are the bags on `pack`; plan 134 phase 4: each shoe's laces' loose
+// ends, at its knot, swung on Jolt near too). At rest no joint is turned — a pose is Euler angles per joint (x, y,
 // z, radians); L is the person's own left (+x; they face +z).
 
 export const JOINTS = [
@@ -39,6 +40,8 @@ export const JOINTS = [
   "pack",
   "earL",
   "earR",
+  "laceL",
+  "laceR",
 ] as const;
 export type JointName = (typeof JOINTS)[number];
 
@@ -74,6 +77,8 @@ export const PARENT: Record<JointName, JointName | null> = {
   pack: "chest",
   earL: "head",
   earR: "head",
+  laceL: "ankleL",
+  laceR: "ankleR",
 };
 
 /** The springs (plan 58 phase 2d): joints a pose never turns — `model.ts` swings them. */

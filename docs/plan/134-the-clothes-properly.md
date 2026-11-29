@@ -547,3 +547,93 @@ perguntar", after the joggers):
 Checked each in every pose on both bodies (standing, running, kneeling, squatting, sitting; the waist under a crop
 top; the ankles); 0.57–0.79 MB a body. Left: the long skirt kneeling opens a little at the raised knee; the shoes are
 still the painted ones (phase 4).
+
+### 4 — Shoes, hats and the extras (started 2026-11-29; phase 3 committed 75c74c62)
+
+Asked: "para os pés (tênis, sapato etc.) não quero pintado, quero um objeto real, com Jolt para continuar toda nossa
+lógica de física". Today the shoes are six MakeHuman meshes, low, their laces, stripes and soles only painted on, and
+five more kinds aliased to them.
+
+Forks decided 2026-11-29 (all recommended):
+- **F1 how**: modelled in Blender in code (tools/art/life/shoes.py) — a sole with thickness and tread, the upper, the
+  tongue, laces and eyelets, heel, welt and seams as geometry; no downloads.
+- **F2 Jolt**: each shoe carries its sole — heel height, toe and heel points, width — and the foot stands on it
+  (locomotion's ground rays: ANKLE/HEEL/BALL per shoe, not constants; a heeled shoe lifts the body for real); a rigid
+  collider on each foot (the ragdoll, kicks, things); the laces' loose ends swinging on Jolt as plan 61's worn things.
+- **F3 which**: all 11, each its own: sneakers, runners, high-tops, slip-ons, loafers, flats, sandals (straps, the
+  foot showing), lace-up boots, boots, chelsea, snow boots.
+- **F4 pace**: 2–3 shoes mocked (renders) for the look; signed off, the rest of the shoes, then the hats and the
+  extras straight through, fixed as needed, shown by group.
+
+#### The shoes — built 2026-11-29 (uncommitted)
+- **First mocks** (sneakers, loafers, lace-up boots) were called "absurdamente simples" — redone with GTA V's shoes as
+  the bar (their construction, not their models): slimmer and lower, the toe box drawn in from the ball to a round
+  point by the big toe (`last`: the foot's own sections, closed then smoothed so the instep never sinks under the skin;
+  the toes never over the box); panels sewn over the upper as geometry — a toe cap, the eyestay, the heel counter, a
+  boot's padded collar band, a runner's mudguard and stripes, elastic gores — each its own surface cut on a field's
+  line, lifted by the leather's thickness, its edge turned down and stitched (`overlay`, `iso_lines`, `stitch_row`:
+  one or two rows a panel); the sole a real one — its outline the upper's footprint round in plan, a cupsole's
+  groove and foxing stripe, a bumper over the toe, a boot's chevron lugs out to its edge and ribs up its wall, the
+  welt's ledge stitched, a runner's darker outsole; flat laces with aglets, a real bow, its ends hanging down the
+  shoe's side; a pull tab, a boot's pull loops, a moc's whip-stitched apron, a flat's bow, a sandal's heel strap and
+  buckle; leather, suede, canvas, mesh, nylon, elastic and fur surfaces. Signed off ("Aprovado go"), then all 11.
+- **The game** (`shoes.py --game`, into wear-WHO-bs/shoes-KIND.glb, the person file updated by glb_life.py: sewn, its
+  fabric, its sole, a file of its own, no alias): each part a mesh of its own (the upper; -sole, -laces, -stitch,
+  -metal, -aglet, -trim, -rubber, -foxing, -outsole, -elastic, -fur), brought to a pair's budget (~20–27k triangles,
+  0.3–1.03 MB; a stitch a quad), UVs in metres, the body's four shapes carried from the foot, the skin it hides (under
+  its opening's cut). In the game only the upper takes their colour, in the library's leather or canvas at a shoe's
+  grain (`SHOE_WEAVE`; suede a fine matte cloth's); the rest as made. A boot's fur cuff isn't drawn under long
+  trousers (it came through them).
+- **Jolt**: the body stands on the sole — PersonModel (and the benches' LifePerson) raise the hips by its heel, let go
+  of on a seat (the gait's angles never change, so the whole body rises and the sole meets the ground; ANKLE/HEEL/BALL
+  stay the rig's constants — the lift is the per-shoe part of F2); the ragdoll has feet now (`rag.ts`: 14 parts, each
+  foot a capsule as long and wide as its sole, hinged at the ankle); the laces' loose ends hang on joints of their own,
+  `laceL`/`laceR` (rig.ts; placed by the shoe's file at its knot, `LifePart.joints`), swung as plan 61's dangles
+  (`RECIPES.lace`). Step sounds: flats join the hard soles.
+- Checked on both bodies standing, sprinting, kneeling (sneakers, lace-ups, loafers, sandals, snow boots), the jog's
+  laces; look, chars and ragdoll tests pass; the budget test has the shoes' own (SHOE 1.15 MB, 30k triangles).
+
+#### The hats — built 2026-11-29 (uncommitted)
+`tools/art/life/hats.py` (as shoes.py; `--game` into wear-WHO-bs/hat-KIND.glb, the person file told): each crown
+fitted to the head's own shape (rays out from its middle) and the hair's room over it, its opening on a line through
+the brow, over the ears and round the nape — the beanie's folded cuff and a knit's give, the pom-pom, the cap's six
+seamed panels, button, stitched eyelets, its peak in stitched rows and its strap's arch with a slide, the visor's
+band and peak, the bucket's stitched sloping brim, the flat cap pulled over its peak, the beret's puff and leather
+band, the trapper's ear flaps and turned-up front lined with fur, the bandana's knot and tails, the headband, the
+earmuffs' fur cups, the headphones' padded band, sliders, cups and cushions, a claw clip. In the game: library knit,
+twill, tweed, wool, linen, jersey, bouclé in their colour, the rest as made, both sides drawn; the hair pressed only by
+a crowned hat's crown (its press's empty cells now take their neighbours' — left out, the hair came through the top;
+a band or cups pressed the hair bald). Every body shape that moves the head is carried (the face's `fHeadLong` raised
+the head through the crown). 0.07–1.15 MB, ≤ 15.7k triangles (the test's HAT budget).
+
+#### The extras and the glasses — built 2026-11-29 (uncommitted)
+`tools/art/life/extras.py` (as hats.py; `--game` into wear-WHO-bs/NAME.glb): the seven glasses (rims shaped as each
+frame, wrapped round the face, a bridge — an aviator's double —, hinges, temples along the head's side hooked behind
+the ears, nose pads on a metal frame, dark lenses as shallow domes; goggles' one lens, padded frame and strap round the
+head) and the fourteen extras — a watch (case, bezel, dial, hands and hour marks, crown, its strap round the wrist and
+its buckle), bracelets (beads, a bangle, a cord), hoops at the lobes, a necklace of links with a pendant, a knit scarf
+wound twice round the neck, its ends fringed, a tie (knot, blade, a stitched seam), a lanyard (clip, badge), a backpack
+(piped body, a zipped front pocket, the main zip, a handle, padded stitched straps over the shoulders and under the
+arms, their slides), a satchel (flap, two buckled straps), a crossbody and a fanny pack (zips, a belt round the waist,
+its buckle), a tote (two handles to the shoulder), knit mittens with a thumb and a cuff, a walkman (window, keys, its
+wire up to foam headphones). A bag's body is on `pack` (the spring swings it); what lies on the body takes the skin's
+nearest points' weights; every body shape is carried. In the game an extra with a cloth (knit, twill, leather, linen)
+is drawn in the library's; metal, zips, stitching, dials and lenses as made. Traps: a section by a limb takes the
+thigh beside it (`bones=`); a path smoothed after it's laid sinks into the chest (`drape`). Left: over a coat, the
+straps (laid on the body) go under it — props.py's `coat` shape isn't carried.
+- **Over clothes and coats** (11-29, "do the not done"): the extras worn over the clothes carry a `coat` shape, 4.5 cm
+  out a unit (each point out from the skin's nearest; a bag's body whole) — the game's `coatOf` now from a tee's
+  thickness (0.09 dm) and at most 1.3: over a hoodie 2 cm, over a parka 5.5 (it hangs 6–8 cm off the belly), a puffer
+  5.9. Straps are taut (across a hollow on the chord, not into it) and lie 1.2 cm off the skin (over a tee). Checked:
+  a backpack over a hoodie and over a puffer, a satchel over a parka, a crossbody over a tee, a tote over a coat, a
+  lanyard over a shirt. Trap: the body mesh's normals face in here and there — out is taken from the skin to the
+  point, or away from the trunk's middle.
+- **Mittens** smoother, a rounded tip, a thumb, a ribbed cuff with a rolled top; the hands' skin in them hidden.
+- **Budgets** (prod build): yutopia-chars 37.7/72; /page 524.8 — over 522 by the commits since 11-26 (none of phase
+  4's strings is on the page): raised to 526; yutopia-god 37.02 → 38.
+- **e2e, the specs near phase 4** (on a production build: the dev client restarted 21 times mid-run): avatar ×2,
+  people-3d, steps-others, sway pass; steps passes 2 of 3 (its misses vary: a step after stopping, 0.6 of the feet's
+  own — a flaky threshold; the steps come from the gait's foot lock, which the sole doesn't touch); actions ×3 fail
+  the same on the code without phase 4 (the cup never held, the high five, the desk focus — not this plan's). sway.spec
+  was stale since the life look became everyone's (11-10): it now expects no bag or hair on Jolt, the lace knots
+  allowed.

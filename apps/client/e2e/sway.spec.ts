@@ -60,12 +60,12 @@ test("a bag and a ponytail swing on Jolt, on her screen and on someone's near", 
       });
     // both see her bag and hair swung on Jolt (the hub up, her pack and hair joints left to it) — in the
     // life look (playwright.life.config.ts: her own page) on springs instead, the bag's and the hair's
-    // joints, none left to Jolt (plan 73 5.5, 5.7)
+    // joints, none left to Jolt (plan 73 5.5, 5.7) — the life look is everyone's since 2026-11-10 (look-mode.ts: no
+    // switch kept) — but her made shoes' lace knots, if they're laced (plan 134 phase 4)
     for (const p of [page, bia]) {
-      const life = await p.evaluate(() => localStorage.getItem("yutopia:look") === "life");
       await expect
-        .poll(async () => (await swung(p, ana)).skip, { timeout: 60_000 })
-        .toEqual(life ? [] : ["hair", "pack"]);
+        .poll(async () => (await swung(p, ana)).skip.filter((j: string) => !/^lace[LR]$/.test(j)), { timeout: 60_000 })
+        .toEqual([]);
     }
     // she runs: on each screen, her bag's and hair's turns change as she goes, and none is NaN
     const watch = (p: Page) =>

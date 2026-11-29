@@ -28,7 +28,7 @@ export const LIVE = 8;
 /** A shoe's family (shared avatar.ts's shoes): what it sounds like. */
 export function shoeOf(shoes: string | undefined): Shoe {
   if (shoes === "sandals") return "sandals";
-  return shoes && /boots|chelsea|loafers/.test(shoes) ? "hard" : "soft";
+  return shoes && /boots|chelsea|loafers|flats/.test(shoes) ? "hard" : "soft";
 }
 
 const LOUD: Record<StepGait, number> = { crouch: 0.22, walk: 0.7, jog: 0.85, sprint: 1 };
