@@ -43,9 +43,63 @@ SEWN = {
     "top-tee": {"live": True, "sleeve_geo": True, "ease": (0.016, 0.022, 0.011), "hem": -0.045, "neck": 0.04, "scoop": 0.035, "sleeve": 0.45,
                 "fabric": "jersey", "rib": 0.016, "hem_fold": 0.018,
                 "cloth": {"mass": 0.3, "tension": 30, "compression": 30, "shear": 20, "bending": 0.3}},
+    # (plan 134 phase 2: the tee with long sleeves, a rib cuff gathered at the wrist as the hoodie's)
+    "top-longtee": {"live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "lift_upper_only": True, "drape_from": 0.26, "arm_clear_below": 0.16, "ease": (0.016, 0.022, 0.016), "hem": -0.045, "neck": 0.04,
+                    "scoop": 0.035, "sleeve": 1.95, "cuff": 0.012, "fabric": "jersey", "rib": 0.016, "hem_fold": 0.018,
+                    "cloth": {"mass": 0.3, "tension": 30, "compression": 30, "shear": 20, "bending": 0.3}},
+    # (a crop top: the tee cut short over the midriff, its hem a little loose)
+    "top-crop": {"live": True, "sleeve_geo": True, "swing_pit": 0.0, "swing_hem": 0.015, "tuck": 0.014, "drape_from": 0.26, "arm_clear_below": 0.16,
+                 "ease": (0.016, 0.026, 0.011), "hem": 0.13, "neck": 0.04, "scoop": 0.04, "sleeve": 0.45, "fabric": "jersey",
+                 "rib": 0.016, "hem_fold": 0.016, "over_bottoms": 0.0,
+                 "cloth": {"mass": 0.3, "tension": 30, "compression": 30, "shear": 20, "bending": 0.3}},
+    # (a tank top: no sleeves, the armholes cut in past the shoulders and deep under the arms, a deep scoop; no
+    # armpit layer — sleeveless, the armpit is there to be seen)
+    "top-tank": {"live": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear": False, "no_lifts": True, "lower_no_arms": True,
+                 "edge_relax": (4, 12),
+                 "armhole_fold": 0.008,
+                 "ease": (0.018, 0.024, 0.011), "hem": -0.03, "neck": 0.05, "scoop": 0.13, "sleeve": 0.02, "armhole": 0.03,
+                 "armhole_reach": 0.115, "armhole_arm": 0.75, "fabric": "jersey", "rib": 0.01, "hem_fold": 0.016, "edge_local": True,
+                 "cloth": {"mass": 0.25, "tension": 30, "compression": 30, "shear": 20, "bending": 0.25}},
+    # (a polo: the tee's short sleeves (hemmed), a higher round neck with a folded collar round it, a two-button placket)
+    "top-polo": {"live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "drape_from": 0.26, "arm_clear_below": 0.16,
+                 "ease": (0.018, 0.024, 0.014), "hem": -0.06, "neck": 0.025, "scoop": 0.025, "sleeve": 0.5, "fabric": "jersey",
+                 "neck_band": "facing", "rib": 0.012, "hem_fold": 0.02, "placket": 0.1, "buttons": 2, "fold_collar": True,
+                 "collar_stand": 0.028, "collar_fall": 0.045, "collar_span": 162, "edge_local": True,
+                 "cloth": {"mass": 0.32, "tension": 30, "compression": 30, "shear": 20, "bending": 0.35}},
+    # (a henley: the long-sleeve tee with a buttoned placket from the neck, three buttons)
+    "top-henley": {"live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "lift_upper_only": True, "drape_from": 0.26,
+                   "arm_clear_below": 0.16, "ease": (0.016, 0.022, 0.016), "hem": -0.045, "neck": 0.04, "scoop": 0.045,
+                   "sleeve": 1.95, "cuff": 0.012, "placket": 0.12, "buttons": 3, "fabric": "jersey", "rib": 0.016, "hem_fold": 0.018,
+                   "cloth": {"mass": 0.3, "tension": 30, "compression": 30, "shear": 20, "bending": 0.3}},
+    # (a shirt: woven cotton, crisper and looser than jersey; a collar on a stand, buttoned down the whole front, a
+    # cuff band at each wrist, its tail longer front and back, curved up at the sides — worn out over the trousers)
+    "top-shirt": {"live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "lift_upper_only": True, "arm_clear": False, "ease": (0.02, 0.027, 0.005), "sleeve_pct": 65, "forearm_ease": 0.8, "lower_friction": 3, "hem": -0.1, "hem_settle": True, "straight": True, "tail": 0.05, "tail_power": 4, "neck": 0.022,
+                  "scoop": 0.03, "sleeve": 1.95, "cuff": 0.016, "cuff_fold": 0.055, "cuff_thick": 0.0035, "fabric": "linen",
+                  "neck_band": "facing", "rib": 0.012, "hem_fold": 0.008, "placket": 0.5, "placket_to_hem": True,
+                  "placket_half": 0.015, "buttons": 7, "fold_collar": True, "collar_stand": 0.026, "collar_fall": 0.038, "collar_tip_from": 125,
+                  "collar_drop": 1.3, "collar_flare": 0.03,
+                  "collar_span": 170, "edge_local": True, "over_bottoms": 0.03,
+                  "cloth": {"mass": 0.28, "tension": 30, "compression": 30, "shear": 20, "bending": 0.6}},
+    # (the shirt buttoned to the collar, with a tie)
+    "top-shirttie": {"tie": True, "tie_knot": 0.05, "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "lift_upper_only": True, "arm_clear": False, "ease": (0.02, 0.027, 0.005), "sleeve_pct": 65, "forearm_ease": 0.8, "lower_friction": 3, "hem": -0.1, "hem_settle": True, "straight": True, "tail": 0.05, "tail_power": 4, "neck": 0.022,
+                  "scoop": 0.03, "sleeve": 1.95, "cuff": 0.016, "cuff_fold": 0.055, "cuff_thick": 0.0035, "fabric": "linen",
+                  "neck_band": "facing", "rib": 0.012, "hem_fold": 0.008, "placket": 0.5, "placket_to_hem": True,
+                  "placket_half": 0.015, "buttons": 7, "fold_collar": True, "collar_stand": 0.026, "collar_fall": 0.038, "collar_tip_from": 125,
+                  "collar_drop": 1.3, "collar_flare": 0.03,
+                  "collar_span": 162, "edge_local": True, "over_bottoms": 0.03,
+                  "cloth": {"mass": 0.28, "tension": 30, "compression": 30, "shear": 20, "bending": 0.6}},
+    # (a flannel: the shirt in brushed cotton twill, heavier and softer, a little looser; two chest pockets with
+    # buttoned flaps)
+    "top-flannel": {"chest_pockets": True, "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "lift_upper_only": True, "arm_clear": False, "ease": (0.022, 0.03, 0.006), "sleeve_pct": 65, "forearm_ease": 0.8, "lower_friction": 3, "hem": -0.1, "hem_settle": True, "straight": True, "tail": 0.05, "tail_power": 4, "neck": 0.022,
+                  "scoop": 0.03, "sleeve": 1.95, "cuff": 0.016, "cuff_fold": 0.055, "cuff_thick": 0.0035, "fabric": "twill",
+                  "neck_band": "facing", "rib": 0.012, "hem_fold": 0.008, "placket": 0.5, "placket_to_hem": True,
+                  "placket_half": 0.015, "buttons": 7, "fold_collar": True, "collar_stand": 0.026, "collar_fall": 0.038, "collar_tip_from": 125,
+                  "collar_drop": 1.3, "collar_flare": 0.03,
+                  "collar_span": 170, "edge_local": True, "over_bottoms": 0.033,
+                  "cloth": {"mass": 0.36, "tension": 30, "compression": 30, "shear": 20, "bending": 1.0}},
     # (long sleeves past 1: 2 the wrist; `flare` the skirt's widening a metre below the hips; `hood` a hood lying on
     # the back; `vee` a V neck: its depth, its half width; `band` at the neck: a facing laid flat, not a rib)
-    "top-hoodie": {"live": True, "ease": (0.03, 0.04, 0.03), "hem": -0.075, "neck": 0.03, "scoop": 0.03, "sleeve": 1.97,
+    "top-hoodie": {"live": True, "over_bottoms": 0.032, "arm_clear_below": 0.16, "ease": (0.03, 0.04, 0.03), "hem": -0.075, "neck": 0.03, "scoop": 0.03, "sleeve": 1.97,
                    "fabric": "jersey", "rib": 0.016, "hem_fold": 0.055, "neck_band": "facing", "hood": True, "faces": 8000,
                    "cuff": 0.007, "cords": True, "hood_reach": 140,
                    # (fleece: heavy and stiff — moved as the tee's jersey it fluttered like a thin shirt; its folds
@@ -53,6 +107,35 @@ SEWN = {
                    # bending went unstable and crumpled)
                    "phys": {"edge": 0, "shear": 1e-6, "bend": 2e-3, "dihedral": 1, "damp": 0.8, "iter": 14, "swing": 0.5, "mass": 2.5}, "sleeve_geo": True, "hem_level": 0.35,
                    "cloth": {"mass": 0.4, "tension": 30, "compression": 30, "shear": 20, "bending": 0.8}},
+    # (a crew-neck sweater: a fine knit, loose (in the library's boucle the photograph's grain turned at the sleeve's
+    # seam over the shoulder in patches); its hem band not levelled (levelled, over the woman's seat the band parted
+    # from the cloth and its inside hung below it in shards); a rib round the neck, at the wrists gathered, a rib band at the hem
+    # pulled level — the hoodie's knit and weight, without its hood, pouch or cords)
+    "top-sweater": {"live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear_below": 0.16,
+                    "over_bottoms": 0.032, "ease": (0.026, 0.034, 0.012), "sleeve_pct": 70, "forearm_ease": 0.9, "lower_friction": 3, "hem": -0.06, "neck": 0.035, "scoop": 0.035,
+                    "sleeve": 1.97, "fabric": "jersey", "rib": 0.02, "hem_fold": 0.05, "cuff": 0.007,
+                    "phys": {"edge": 0, "shear": 1e-6, "bend": 2e-3, "dihedral": 1, "damp": 0.8, "iter": 14, "swing": 0.5, "mass": 2.5},
+                    "cloth": {"mass": 0.45, "tension": 30, "compression": 30, "shear": 20, "bending": 0.9}},
+    # (a cardigan: the sweater's knit, a V neck to mid-chest, buttoned from its bottom down a band to the hem — five
+    # buttons; a little longer (looser too, its shoulders crumpled over the V))
+    "top-cardigan": {"vee": (0.155, 0.11), "vee_curve": 1.6, "vee_blend": 0.02, "vee_smooth": 10, "neck_band": "facing", "facing_fold": 0.022, "facing_side": 0.01, "edge_local": True, "placket": 0.4, "placket_to_hem": True, "placket_at_vee": True, "placket_half": 0.016, "buttons": 5, "vee_late": True, "calm_top": 0.1, "calm_hem": 0.15, "lift_no_top": True, "torso_ease": 4, "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear_below": 0.16,
+                    "over_bottoms": 0.039, "ease": (0.026, 0.034, 0.012), "sleeve_pct": 70, "forearm_ease": 0.9, "lower_friction": 3, "hem": -0.06, "neck": 0.05, "scoop": 0.035,
+                    "sleeve": 1.97, "fabric": "jersey", "rib": 0.02, "hem_fold": 0.05, "cuff": 0.01, "cuff_fold": 0.045, "cuff_thick": 0.004,
+                    "phys": {"edge": 0, "shear": 1e-6, "bend": 2e-3, "dihedral": 1, "damp": 0.8, "iter": 14, "swing": 0.5, "mass": 2.5},
+                    "cloth": {"mass": 0.45, "tension": 30, "compression": 30, "shear": 20, "bending": 0.9}},
+    # (a fleece: a half-zip pullover in thick polar fleece, looser and heavier than the sweater; a stand collar, a
+    # doubled band 4.5 cm high round the neck, and a zip from its top down the front)
+    "top-fleece": {"turtle": True, "turtle_h": 0.045, "turtle_front": 0.1, "turtle_fall_to": 0.0, "turtle_in": 0.008, "turtle_gap": 0.01, "zip": 0.2, "neck_band": "facing", "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear_below": 0.16,
+                    "over_bottoms": 0.037, "ease": (0.03, 0.04, 0.016), "sleeve_pct": 70, "forearm_ease": 0.9, "lower_friction": 3, "hem": -0.06, "neck": 0.012, "scoop": 0.01,
+                    "sleeve": 1.97, "fabric": "jersey", "rib": 0.02, "hem_fold": 0.05, "cuff": 0.007,
+                    "phys": {"edge": 0, "shear": 1e-6, "bend": 2e-3, "dihedral": 1, "damp": 0.8, "iter": 14, "swing": 0.5, "mass": 2.5},
+                    "cloth": {"mass": 0.5, "tension": 30, "compression": 30, "shear": 20, "bending": 1.1}},
+    # (a turtleneck: the sweater with its neck rolled — up close round the neck and turned down over itself)
+    "top-turtleneck": {"turtle": True, "turtle_h": 0.06, "neck_band": "facing", "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear_below": 0.16,
+                    "over_bottoms": 0.032, "ease": (0.026, 0.034, 0.012), "sleeve_pct": 70, "forearm_ease": 0.9, "lower_friction": 3, "hem": -0.06, "neck": 0.028, "scoop": 0.012,
+                    "sleeve": 1.97, "fabric": "jersey", "rib": 0.02, "hem_fold": 0.05, "cuff": 0.007,
+                    "phys": {"edge": 0, "shear": 1e-6, "bend": 2e-3, "dihedral": 1, "damp": 0.8, "iter": 14, "swing": 0.5, "mass": 2.5},
+                    "cloth": {"mass": 0.45, "tension": 30, "compression": 30, "shear": 20, "bending": 0.9}},
     # (wool: heavy, stiff, damped; its long skirt free to swing)
     # (no gathered cuff: a coat's sleeve ends open — drawn gathered to the wrist, its band rode off the live
     # sleeve's rim and flapped on the hand; its layer for the armpits only, not the chest under it, which showed in
@@ -68,6 +151,104 @@ SEWN = {
                    "sleeve": 1.9, "flare": 0.18, "fabric": "wool", "rib": 0.016, "hem_fold": 0.03, "neck_band": "facing",
                    "faces": 9000, "over_bottoms": 0.03, "over_top": 0.012,
                    "cloth": {"mass": 0.6, "tension": 30, "compression": 30, "shear": 20, "bending": 2.0}},
+    # (a puffer: the jacket's make in a quilted nylon shell — channels 9 cm apart round the body and 8 along the
+    # sleeves, puffed 1.4 cm; looser over everything, its sleeves fuller, to the hip)
+    "top-puffer": {"turtle": True, "turtle_h": 0.05, "turtle_front": 0.1, "turtle_fall_to": 0.0, "turtle_in": 0.01, "turtle_gap": 0.012, "zip": 0.7,
+                   "neck_band": "facing", "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear_below": 0.16,
+                   "calm_top": 0.06, "lift_no_top": True, "torso_ease": 4, "uv_faces": True,
+                   "straight_back": True, "straight_to": 0.26, "straight_fade": 0.12, "quilt": (0.09, 0.02, 0.08, 0.3), "quilt_pit": (0.1, 0.2),
+                   "over_bottoms": 0.04, "over_bottoms_post": 0.045, "ease": (0.04, 0.05, 0.03), "sleeve_pct": 75, "forearm_ease": 0.9, "lower_friction": 3, "hem": -0.04,
+                   "neck": 0.012, "scoop": 0.01, "sleeve": 1.97, "fabric": "linen", "rib": 0.02, "hem_fold": 0.03,
+                   "cuff": 0.012, "cuff_fold": 0.03, "cuff_thick": 0.005, "cuff_axis": True, "faces": 9000,
+                   "phys": {"edge": 0, "shear": 1e-6, "bend": 1e-3, "dihedral": 1, "damp": 0.85, "iter": 14, "swing": 0.4, "mass": 2.5},
+                   "cloth": {"mass": 0.4, "tension": 30, "compression": 30, "shear": 20, "bending": 1.6}},
+    # (a long puffer over a top: the puffer's make, looser and longer, to the top of the thigh, its channels fatter)
+    "outer-puffer": {"turtle": True, "turtle_h": 0.05, "turtle_front": 0.1, "turtle_fall_to": 0.0, "turtle_in": 0.01, "turtle_gap": 0.012, "zip": 0.7,
+                   "neck_band": "facing", "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear_below": 0.16,
+                   "calm_top": 0.06, "lift_no_top": True, "torso_ease": 4, "uv_faces": True,
+                   "straight_back": True, "straight_to": 0.26, "straight_fade": 0.12, "quilt": (0.1, 0.024, 0.09, 0.3), "quilt_pit": (0.1, 0.2),
+                   "over_bottoms": 0.04, "over_bottoms_post": 0.048, "over_top": 0.02, "lift_torso": False, "ease": (0.05, 0.06, 0.04), "sleeve_pct": 75, "forearm_ease": 0.9, "lower_friction": 3, "hem": -0.16,
+                   "neck": 0.012, "scoop": 0.01, "sleeve": 1.97, "fabric": "linen", "rib": 0.02, "hem_fold": 0.03,
+                   "cuff": 0.012, "cuff_fold": 0.03, "cuff_thick": 0.005, "cuff_axis": True, "faces": 9000,
+                   "phys": {"edge": 0, "shear": 1e-6, "bend": 1e-3, "dihedral": 1, "damp": 0.85, "iter": 14, "swing": 0.4, "mass": 2.5},
+                   "cloth": {"mass": 0.4, "tension": 30, "compression": 30, "shear": 20, "bending": 1.6}},
+    # (a jacket: a twill zip jacket — a stand collar, a zip from its top to the hem, a waistband at the hip and
+    # straight cuff bands; the shirts' slim sleeves, a little boxy; stiffer than a shirt)
+    "top-jacket": {"turtle": True, "turtle_h": 0.045, "turtle_front": 0.1, "turtle_fall_to": 0.0, "turtle_in": 0.008, "turtle_gap": 0.01, "zip": 0.7,
+                   "neck_band": "facing", "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear_below": 0.16,
+                   "calm_top": 0.1, "calm_hem": 0.15, "lift_no_top": True, "torso_ease": 4, "uv_faces": True, "straight_back": True, "straight_to": 0.26, "straight_fade": 0.12,
+                   "over_bottoms": 0.037, "over_bottoms_post": 0.042, "ease": (0.032, 0.04, 0.022), "sleeve_pct": 65, "forearm_ease": 0.85, "lower_friction": 3, "hem": -0.02,
+                   "neck": 0.012, "scoop": 0.01, "sleeve": 1.97, "fabric": "twill", "rib": 0.02, "hem_fold": 0.045,
+                   "cuff": 0.01, "cuff_fold": 0.045, "cuff_thick": 0.004, "cuff_axis": True,
+                   "phys": {"edge": 0, "shear": 1e-6, "bend": 1e-3, "dihedral": 1, "damp": 0.85, "iter": 14, "swing": 0.5, "mass": 3},
+                   "cloth": {"mass": 0.5, "tension": 30, "compression": 30, "shear": 20, "bending": 1.4}},
+    # (a blazer: the coat's make cut short — to below the seat, its shoulders padded, its waist taken in, its sleeves
+    # slim to the wrist and open; a V to the chest's foot, two buttons at the waist; herringbone, stiff and heavy)
+    "top-blazer": {"live": True, "sleeve_geo": True, "swing_hem": 0.04, "swing_pit": 0.0, "tuck": 0.014, "lift_torso": False,
+                   "phys": {"edge": 0, "shear": 1e-6, "bend": 1e-3, "dihedral": 1, "damp": 0.85, "iter": 16, "swing": 0.6, "mass": 3.5},
+                   "edge_thick": 0.006, "pad": 0.016, "front": True, "front_buttons": 2, "front_buttons_to": 0.1, "hem_level": 0.5,
+                   "vee_late": True, "vee_blend": 0.02, "edge_local": True, "facing_fold": 0.012, "calm_top": 0.1, "calm_hem": 0.15,
+                   "lift_no_top": True, "torso_ease": 4, "lapel_rows": 32, "lapel_h": (0.001, 0.008, 0.007, 0.001), "lapel_smooth": 12, "lapel_w": (0.016, 0.08), "collar_ends": (112, 0.9), "lapel_across": (0.25, 0.5, 0.75), "lapel_top": 0.86, "uv_faces": True, "tuck_rings": 1, "front_rows": 64, "front_h": 0.5, "straight_back": True, "straight_to": 0.26, "straight_fade": 0.12,
+                   "ease": (0.04, 0.032, 0.02), "sleeve_pct": 65, "forearm_ease": 0.8, "lower_friction": 3, "hem": -0.15,
+                   "neck": 0.02, "scoop": 0.0, "vee": (0.24, 0.09), "sleeve": 1.95, "fabric": "herringbone", "rib": 0.016,
+                   "hem_fold": 0.03, "neck_band": "facing", "faces": 8000, "over_bottoms": 0.03, "over_bottoms_post": 0.042,
+                   "cloth": {"mass": 0.55, "tension": 30, "compression": 30, "shear": 20, "bending": 2.0}},
+    # (a sportcoat over a top: the blazer's make in tweed, a little looser for what's under it and a little longer)
+    "outer-sportcoat": {"live": True, "sleeve_geo": True, "swing_hem": 0.04, "swing_pit": 0.0, "tuck": 0.014, "lift_torso": False,
+                   "phys": {"edge": 0, "shear": 1e-6, "bend": 1e-3, "dihedral": 1, "damp": 0.85, "iter": 16, "swing": 0.6, "mass": 3.5},
+                   "edge_thick": 0.006, "pad": 0.016, "front": True, "front_buttons": 2, "front_buttons_to": 0.1, "hem_level": 0.5,
+                   "vee_late": True, "vee_blend": 0.02, "edge_local": True, "facing_fold": 0.012, "calm_top": 0.1, "calm_hem": 0.15,
+                   "lift_no_top": True, "torso_ease": 4, "lapel_rows": 32, "lapel_h": (0.001, 0.008, 0.007, 0.001), "lapel_smooth": 12, "lapel_w": (0.016, 0.08), "collar_ends": (112, 0.9), "lapel_across": (0.25, 0.5, 0.75), "lapel_top": 0.86, "uv_faces": True, "tuck_rings": 1, "front_rows": 64, "front_h": 0.5, "straight_back": True, "straight_to": 0.26, "straight_fade": 0.12,
+                   "ease": (0.04, 0.034, 0.022), "sleeve_pct": 65, "forearm_ease": 0.8, "hem": -0.17,
+                   "neck": 0.02, "scoop": 0.0, "vee": (0.24, 0.09), "sleeve": 1.95, "fabric": "tweed", "rib": 0.016,
+                   "hem_fold": 0.03, "neck_band": "facing", "faces": 8000, "over_bottoms": 0.03, "over_bottoms_post": 0.052, "over_top": 0.01, "cut_pad": (0.0, 0.0, 0.03), "cut_side": 0.07,
+                   "cloth": {"mass": 0.55, "tension": 30, "compression": 30, "shear": 20, "bending": 2.0}},
+    # (a vest over a top: a quilted gilet — the puffer's channels, stand collar and full zip, sleeveless as the tank
+    # (its armholes cut, folded, weighted the trunk's), to the hip; worn over a long-sleeved top)
+    "outer-vest": {"turtle": True, "turtle_h": 0.045, "turtle_front": 0.1, "turtle_fall_to": 0.0, "turtle_in": 0.01, "turtle_gap": 0.012, "zip": 0.65,
+                   "neck_band": "facing", "live": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear": False, "no_lifts": True, "lower_no_arms": True,
+                   "lift_torso": False, "edge_relax": (4, 12), "armhole_fold": 0.01, "armhole": 0.01, "armhole_reach": 0.12, "armhole_arm": 0.75,
+                   "uv_faces": True, "straight_back": True, "straight_to": 0.26, "straight_fade": 0.12,
+                   "quilt": (0.1, 0.02, 0.1, 0.3), "quilt_pit": (0.08, 0.16), "quilt_armhole": (0.05, 0.11),
+                   "over_bottoms": 0.04, "over_bottoms_post": 0.048, "over_top": 0.022, "ease": (0.028, 0.04, 0.025), "hem": -0.06,
+                   "neck": 0.012, "scoop": 0.01, "sleeve": 0.02, "fabric": "linen", "rib": 0.02, "hem_fold": 0.03, "edge_local": True, "faces": 7000,
+                   "phys": {"edge": 0, "shear": 1e-6, "bend": 1e-3, "dihedral": 1, "damp": 0.85, "iter": 14, "swing": 0.4, "mass": 2.5},
+                   "cloth": {"mass": 0.4, "tension": 30, "compression": 30, "shear": 20, "bending": 1.6}},
+    # (a denim jacket over a top: the flannel's make — a pointed collar, a buttoned placket, two chest pockets — in
+    # denim, cut boxy to the waist with a hem band, straight cuff bands along the forearm; stiff and heavy)
+    "outer-denim": {"chest_pockets": True, "live": True, "sleeve_geo": True, "swing_pit": 0.0, "tuck": 0.014, "lift_upper_only": True, "lift_torso": False,
+                    "arm_clear_below": 0.16, "ease": (0.032, 0.04, 0.02), "sleeve_pct": 70, "forearm_ease": 0.85, "lower_friction": 3, "hem": -0.16, "hem_level": 0.5,
+                    "calm_top": 0.06, "calm_hem": 0.15, "lift_no_top": True, "torso_ease": 4, "uv_faces": True, "straight_back": True, "straight_to": 0.26, "straight_fade": 0.12,
+                    "neck": 0.022, "scoop": 0.03, "sleeve": 1.95, "cuff": 0.014, "cuff_fold": 0.045, "cuff_thick": 0.004, "cuff_axis": True,
+                    "fabric": "denim", "neck_band": "facing", "rib": 0.012, "hem_fold": 0.04, "placket": 0.5, "placket_to_hem": True,
+                    "placket_half": 0.016, "buttons": 6, "fold_collar": True, "collar_stand": 0.028, "collar_fall": 0.045, "collar_tip_from": 125,
+                    "collar_drop": 1.3, "collar_flare": 0.03, "collar_span": 170, "edge_local": True,
+                    "over_bottoms": 0.037, "over_bottoms_post": 0.045, "over_top": 0.015,
+                    "phys": {"edge": 0, "shear": 1e-6, "bend": 1e-3, "dihedral": 1, "damp": 0.85, "iter": 14, "swing": 0.4, "mass": 3},
+                    "cloth": {"mass": 0.5, "tension": 30, "compression": 30, "shear": 20, "bending": 1.8}},
+    # (a raincoat: a trench — the blazer's lapels and collar on the coat's long make, to the knee, its skirt flaring
+    # and free to swing, five buttons down to the hips; a light gabardine, its sleeves open at the wrist)
+    "outer-raincoat": {"live": True, "sleeve_geo": True, "swing_hem": 0.08, "swing_pit": 0.0, "tuck": 0.014, "lift_torso": False, "arm_clear_below": 0.16,
+                       "phys": {"edge": 0, "shear": 1e-6, "bend": 1e-3, "dihedral": 1, "damp": 0.85, "iter": 16, "swing": 0.8, "mass": 3},
+                       "edge_thick": 0.006, "pad": 0.012, "front": True, "front_buttons": 5, "front_buttons_to": 0.0, "hem_level": 0.5,
+                       "vee_late": True, "vee_blend": 0.02, "edge_local": True, "facing_fold": 0.012, "calm_top": 0.06, "calm_hem": 0.2,
+                       "lift_no_top": True, "torso_ease": 4, "lapel_rows": 32, "lapel_h": (0.001, 0.008, 0.007, 0.001), "lapel_smooth": 12,
+                       "lapel_w": (0.016, 0.085), "collar_ends": (112, 0.9), "lapel_across": (0.25, 0.5, 0.75), "lapel_top": 0.86, "uv_faces": True,
+                       "tuck_rings": 1, "front_rows": 64, "front_h": 0.5,
+                       "ease": (0.03, 0.045, 0.026), "hem": -0.42, "flare": 0.2,
+                       "neck": 0.02, "scoop": 0.0, "vee": (0.22, 0.09), "sleeve": 1.92, "fabric": "twill", "rib": 0.016, "hem_fold": 0.03,
+                       "neck_band": "facing", "faces": 7000, "over_bottoms": 0.035, "over_bottoms_post": 0.048, "over_top": 0.012,
+                       "cloth": {"mass": 0.45, "tension": 30, "compression": 30, "shear": 20, "bending": 1.6}},
+    # (a parka: a long hooded zip coat over a top — to mid-thigh, its skirt flaring and free to swing, the hoodie's
+    # hood, the jacket's zip from the neck to the hem and its cuff bands along the forearm; heavy cotton twill)
+    "outer-parka": {"live": True, "sleeve_geo": True, "swing_hem": 0.07, "swing_pit": 0.0, "tuck": 0.014, "lift_torso": False, "arm_clear_below": 0.16,
+                    "phys": {"edge": 0, "shear": 1e-6, "bend": 1e-3, "dihedral": 1, "damp": 0.85, "iter": 16, "swing": 0.7, "mass": 3.5},
+                    "hood": True, "hood_reach": 140, "hood_neck": 1.0, "zip": 0.95, "calm_top": 0.06, "calm_hem": 0.2, "lift_no_top": True, "torso_ease": 4, "uv_faces": True,
+                    "ease": (0.035, 0.05, 0.03), "sleeve_pct": 75, "forearm_ease": 0.9, "lower_friction": 3, "hem": -0.3, "hem_level": 0.5, "flare": 0.15,
+                    "neck": 0.03, "scoop": 0.03, "sleeve": 1.95, "fabric": "twill", "rib": 0.016, "hem_fold": 0.03, "neck_band": "facing",
+                    "cuff": 0.012, "cuff_fold": 0.04, "cuff_thick": 0.005, "cuff_axis": True, "faces": 7000,
+                    "over_bottoms": 0.035, "over_bottoms_post": 0.048, "over_top": 0.02,
+                    "cloth": {"mass": 0.55, "tension": 30, "compression": 30, "shear": 20, "bending": 1.8}},
     # (live as the coat: its skirt free to swing, its armpits not — there the cloth only fought the body's capsules)
     "top-dress": {"live": True, "sleeve_geo": True, "swing_hem": 0.06, "swing_pit": 0.0, "edge_local": True, "arm_clear": False, "lower_no_forearm": True, "skirt_hips": 1.0, "skirt_hip_share": 0.25, "ease": (0.014, 0.012, 0.016), "hem": -0.4, "neck": 0.045, "scoop": 0.06, "sleeve": 0.3, "flare": 0.3,
                   "fabric": "jersey", "rib": 0.012, "hem_fold": 0.015, "neck_band": "facing", "faces": 8000,
@@ -244,6 +425,299 @@ def inside_frac(X, PA, label):
     print(f"DIAG3 {label}: inside {np.mean(h < 0):.2f}, upper {np.mean(h[up] < 0):.2f} (n up {up.sum()})")
 
 
+def neck_cut(spec, U, nk):
+    """The neckline's height at each point (round, lower in front, and a V's), and which points are near enough the
+    neck for it to cut."""
+    th = np.arctan2(U[:, 0] - nk[0], -(U[:, 1] - nk[1]))
+    neckline = nk[2] - spec["neck"] - spec["scoop"] * np.maximum(0, np.cos(th)) ** 2
+    # (`neck_back`: lower behind — up on the neck's back, a late V's back neckline was tied to the neck while the cloth
+    # under it went with the shoulders, and raised arms opened it under its band)
+    neckline = neckline - spec.get("neck_back", 0.0) * np.maximum(0, -np.cos(th)) ** 2
+    near_neck = np.hypot(U[:, 0] - nk[0], U[:, 1] - nk[1]) < 0.16
+    if "vee" in spec:
+        depth, half = spec["vee"]
+        front = U[:, 1] < nk[1]
+        # (`vee_curve`: its sides curved in to meet the neckline behind without a corner — at a corner a cardigan's
+        # band stood up off the shoulders in tabs)
+        v = depth * np.maximum(0, 1 - np.abs(U[:, 0] - nk[0]) / half) ** spec.get("vee_curve", 1.0) * front
+        # (the lower of the round neckline and the V, blended over a centimetre: taken sharp, where they crossed at the
+        # shoulder the edge had a corner, and a cardigan's band stood up off it in a tab)
+        a_, b_ = neckline, nk[2] - spec["neck"] - v
+        k_ = spec.get("vee_blend", 0.0)
+        neckline = np.minimum(a_, b_) if k_ <= 0 else -k_ * np.logaddexp(-a_ / k_, -b_ / k_)
+        near_neck |= front & (np.abs(U[:, 0] - nk[0]) < half) & (U[:, 2] > nk[2] - spec["neck"] - depth - 0.01)
+    return neckline, near_neck
+
+
+def quilt_fine(spec, X, F, D):
+    """`quilt` (period, depth, sleeve period, seam pinch) on the fallen cloth in the A pose: a puffer's channels — the
+    cloth puffed out between seams, round the torso in rows up its height, round each sleeve in rings along the arm;
+    at a seam drawn in a little (stitched through to the lining), between two the full depth out, its profile round."""
+    q = spec["quilt"]
+    period, depth = q[0], q[1]
+    sper = q[2] if len(q) > 2 else period
+    pinch = q[3] if len(q) > 3 else 0.0
+    VN = np.zeros_like(X)
+    for f in F:
+        f = list(f)
+        for k in range(1, len(f) - 1):
+            a, b_, c = f[0], f[k], f[k + 1]
+            VN[[a, b_, c]] += np.cross(X[b_] - X[a], X[c] - X[a])
+    nb = [set() for _ in range(len(X))]
+    for f in F:
+        for k in range(len(f)):
+            nb[f[k]].update((f[(k + 1) % len(f)], f[k - 1]))
+    nb = [list(n_) for n_ in nb]
+    for _ in range(4):
+        VN = 0.5 * VN + 0.5 * np.array([VN[n_].mean(0) if n_ else VN[j] for j, n_ in enumerate(nb)])
+    VN /= np.maximum(np.linalg.norm(VN, axis=1, keepdims=True), 1e-9)
+    u = (X[:, 2] - X[:, 2].min()) / period
+    out = np.column_stack([X[:, 0] - hips_j[0], X[:, 1] - hips_j[1], np.zeros(len(X))])
+    sleeve_m = np.zeros(len(X), bool)
+    for S_ in "LR":
+        a0 = np.array(D[f"shoulder{S_}"] @ np.r_[sh[S_], 1])[:3]
+        a1 = np.array(D[f"shoulder{S_}"] @ np.r_[el[S_], 1])[:3]
+        ax = (a1 - a0) / np.linalg.norm(a1 - a0)
+        t = (X - a0) @ ax
+        rel = (X - a0) - np.outer(t, ax)
+        m = (t > 0.015) & (np.linalg.norm(rel, axis=1) < 0.095) & (np.sign(X[:, 0]) == (1 if S_ == "L" else -1))
+        # (the sleeve's first channel from the armhole's seam)
+        u[m] = (t[m] - 0.015) / sper
+        out[m] = rel[m]
+        sleeve_m |= m
+    fr = u - np.floor(u)
+    sn = np.sin(np.pi * fr)
+    b = sn ** 0.7 - pinch * (1 - sn) ** 6
+    n = np.where(((VN * out).sum(1) < 0)[:, None], -VN, VN)
+    # (the torso only, and a third as deep: only to keep points there — the sleeves are dense enough, and what's left
+    # of this after the arms are let down, quilted again over, doubled the channels and wobbled them)
+    Dq = n * (depth * spec.get("quilt_pre", 0.35) * b * ~sleeve_m)[:, None]
+    for _ in range(1):
+        Dq = 0.5 * Dq + 0.5 * np.array([Dq[n_].mean(0) if n_ else Dq[j] for j, n_ in enumerate(nb)])
+    print(f"  quilted: channels {period * 100:.0f} cm round the body, {sper * 100:.0f} cm along the sleeves, {depth * 1000:.0f} mm deep")
+    return X + Dq
+
+
+def quilt(spec, X, F, band):
+    """`quilt` (period, depth, sleeve period): a puffer's channels — the cloth puffed out off the skin between seams,
+    round the torso in rows `period` apart up its height, round each sleeve in rings along the arm; at a seam the cloth
+    where it fell, between two the full `depth` out, its profile rounded. The bands as their edges'."""
+    period, depth = spec["quilt"][0], spec["quilt"][1]
+    sper = spec["quilt"][2] if len(spec["quilt"]) > 2 else period
+    sl = np.asarray(SLEEVE[: len(X)], dtype=bool) if SLEEVE is not None else np.zeros(len(X), bool)
+    D = np.zeros_like(X)
+    hem = X[~band][:, 2].min()
+    # (out along the cloth's own normal, smoothed — off the skin nearest, under a loose torso it turned every way and the
+    # channels came out in lumps)
+    VN = np.zeros_like(X)
+    for f in F:
+        f = list(f)
+        for k in range(1, len(f) - 1):
+            a, b_, c = f[0], f[k], f[k + 1]
+            fn = np.cross(X[b_] - X[a], X[c] - X[a])
+            VN[[a, b_, c]] += fn
+    nb = [set() for _ in range(len(X))]
+    for f in F:
+        for k in range(len(f)):
+            nb[f[k]].update((f[(k + 1) % len(f)], f[k - 1]))
+    for _ in range(6):
+        VN = 0.5 * VN + 0.5 * np.array([VN[list(n_)].mean(0) if n_ else VN[j] for j, n_ in enumerate(nb)])
+    VN /= np.maximum(np.linalg.norm(VN, axis=1, keepdims=True), 1e-9)
+    for i in np.where(~band)[0]:
+        x = X[i]
+        if sl[i]:
+            S_ = "L" if x[0] > 0 else "R"
+            a0, a2 = sh[S_], joint(f"wrist{S_}")
+            ax = (a2 - a0) / np.linalg.norm(a2 - a0)
+            u = float((x - a0) @ ax) / sper
+        else:
+            u = float(x[2] - hem) / period
+        fr = u - math.floor(u)
+        # (round: a down channel's cross-section, flat-ish at its middle, pinched at its seams)
+        # (and the seam itself drawn in a little: stitched through, the shell is pulled to the lining there)
+        b = math.sin(math.pi * fr) ** 0.7 - spec["quilt"][3] * (1 - math.sin(math.pi * fr)) ** 6 if len(spec["quilt"]) > 3 else math.sin(math.pi * fr) ** 0.7
+        n = VN[i]
+        # (outward: away from the body's own line there — the arm's for a sleeve, the trunk's for the rest; by the
+        # skin nearest, under a loose torso that was the arm, and channels turned inward came out as lumps)
+        if sl[i]:
+            c_ = a0 + ax * float((x - a0) @ ax)
+            out_ = x - c_
+        else:
+            out_ = np.array([x[0] - hips_j[0], x[1] - hips_j[1], 0.0])
+        if n @ out_ < 0:
+            n = -n
+        D[i] = n * depth * b
+    # (flat round the armpits: puffed there, a raised arm folded the channels over each other in dark shards)
+    fade = np.ones(len(X))
+    for S_ in "LR":
+        pit = sh[S_] + np.array([-0.03 if S_ == "L" else 0.03, 0.0, -0.09])
+        fade = np.minimum(fade, smooth(spec.get("quilt_pit", (0.07, 0.16))[0], spec.get("quilt_pit", (0.07, 0.16))[1], np.linalg.norm(X - pit, axis=1)))
+    # (by the sides only: round the pit's whole reach it flattened the chest's and the shoulders' top channels too)
+    fade = 1 - (1 - fade) * smooth(0.08, 0.14, np.abs(X[:, 0] - hips_j[0]))
+    if spec.get("armhole") is not None:
+        # (a sleeveless one's flat round its armholes: puffed up to the edge, a raised arm folded the channels over the
+        # armhole's band and tore it across the armpit)
+        ah_ = []
+        for a0_, a1_, lp in LOOP_OF:
+            r_ = np.linalg.norm(X[lp] - X[lp].mean(0), axis=1).mean()
+            if 0.05 < r_ < 0.13 and abs(X[lp][:, 0].mean() - hips_j[0]) > 0.08:
+                ah_.append(X[a0_:a1_])
+        if ah_:
+            from mathutils.kdtree import KDTree as _KD
+
+            A_ = np.vstack(ah_)
+            kd_ = _KD(len(A_))
+            for k_, a_ in enumerate(A_):
+                kd_.insert(Vector(tuple(map(float, a_))), k_)
+            kd_.balance()
+            dist_ = np.array([kd_.find(Vector(tuple(map(float, x))))[2] for x in X])
+            r0_, r1_ = spec.get("quilt_armhole", (0.03, 0.08))
+            fade = fade * smooth(r0_, r1_, dist_)
+    D *= fade[:, None]
+    # (eased a little across neighbours: the cloth's points aren't on the channels' lines, and one alone stood proud)
+    for _ in range(2):
+        D = np.where(band[:, None], D, 0.5 * D + 0.5 * np.array([D[list(n_)].mean(0) if n_ else D[j] for j, n_ in enumerate(nb)]))
+    D = band_as_edge(D)
+    print(f"  quilted: channels {period * 100:.0f} cm, {depth * 1000:.0f} mm deep")
+    return X + D
+
+
+def calm_top(spec, X, F, hold=None):
+    """`calm_top`: the cloth over the shoulders and the top of the chest smoothed before its edges are finished — the
+    fall leaves a V-necked knit's shoulders in small creases (no neck to hang from at the front) and its V's edge
+    crimped; Taubin's steps (in, then out again) take out what's a few centimetres across and keep the shape. From
+    `calm_top` below the shoulders' joints, eased in over 4 cm; an edge smoothed along itself only (with its inside
+    neighbours it drew in)."""
+    from collections import defaultdict as _dd
+
+    ec = _dd(int)
+    nb = [set() for _ in range(len(X))]
+    for f in F:
+        for k in range(len(f)):
+            a, b = f[k], f[(k + 1) % len(f)]
+            ec[(min(a, b), max(a, b))] += 1
+            nb[a].add(b)
+            nb[b].add(a)
+    edge = np.zeros(len(X), bool)
+    enb = [set() for _ in range(len(X))]
+    for (a, b), c in ec.items():
+        if c == 1:
+            edge[a] = edge[b] = True
+            enb[a].add(b)
+            enb[b].add(a)
+    use = [list(enb[i]) if edge[i] and len(enb[i]) == 2 else list(nb[i]) for i in range(len(X))]
+    z0 = min(joint("shoulderL")[2], joint("shoulderR")[2]) - spec["calm_top"]
+    w = np.clip((X[:, 2] - z0) / 0.04, 0.0, 1.0)
+    top = w > 0
+    if spec.get("calm_hem"):
+        # (`calm_hem`: and round the hem, up to `calm_hem` above the hips' joint — falling over the seat, a knit's
+        # hem stood out at the sides in a lip)
+        zb = hips_j[2] + spec["calm_hem"]
+        w = np.maximum(w, np.clip((zb - X[:, 2]) / 0.04, 0.0, 1.0) * ~np.asarray(SLEEVE[: len(X)], dtype=bool))
+    if hold is not None:
+        # (`hold`: what's held — the bands, built off the cloth's edges — and eased in from it over three rings)
+        ring = np.where(hold, 0, 99)
+        front = list(np.where(hold)[0])
+        for r_ in range(1, 4):
+            nxt = []
+            for i in front:
+                for j in nb[i]:
+                    if ring[j] > r_:
+                        ring[j] = r_
+                        nxt.append(j)
+            front = nxt
+        w = w * np.clip(ring / 3.0, 0.0, 1.0)
+    idx = np.where((w > 0) & np.array([len(u) >= 2 for u in use]))[0]
+    X = X.copy()
+    before = None
+    for it in range(2 * int(spec.get("calm_steps", 12))):
+        avg = np.array([X[use[i]].mean(0) for i in idx])
+        if before is None:
+            before = np.linalg.norm(avg - X[idx], axis=1)
+        k = 0.55 if it % 2 == 0 else -0.58
+        X[idx] += (k * w[idx])[:, None] * (avg - X[idx])
+    after = np.linalg.norm(np.array([X[use[i]].mean(0) for i in idx]) - X[idx], axis=1)
+    print(f"  the top calmed (from z {z0:.3f}): {len(idx)} points, their creases {np.percentile(before, 99) * 1000:.1f} → {np.percentile(after, 99) * 1000:.1f} mm (p99)")
+    return X, w > 0, top
+
+
+def late_vee(spec, Xr, F, nk_):
+    """`vee_late`: the V cut on the fallen cloth — its points above the V's line that join the neck's opening dropped,
+    and their faces; the cut's new edge laid up onto the line; any scrap left alone dropped too."""
+    from collections import defaultdict as _dd
+
+    nl_, nn_ = neck_cut(spec, Xr, nk_)
+    nl0_, _ = neck_cut({k: v for k, v in spec.items() if k != "vee"}, Xr, nk_)
+    # (all the front above the line, not only where the V is deeper than the round neckline: stopped there, the cut
+    # met the fallen edge in a step, and the facing stood off its corner in a tab)
+    cand_ = nn_ & (Xr[:, 2] > nl_) & ((nl_ < nl0_ - 0.004) | (Xr[:, 1] < nk_[1]))
+    # (only what joins the neck's opening: points above the line alone inside the cloth, cut, left slits of
+    # skin beside the V)
+    ec_ = _dd(int)
+    nb_ = [set() for _ in range(len(Xr))]
+    for f in F:
+        for k_ in range(len(f)):
+            a_, b_ = f[k_], f[(k_ + 1) % len(f)]
+            ec_[(min(a_, b_), max(a_, b_))] += 1
+            nb_[a_].add(b_)
+            nb_[b_].add(a_)
+    edge_ = np.zeros(len(Xr), bool)
+    for (a_, b_), c_ in ec_.items():
+        if c_ == 1:
+            edge_[a_] = edge_[b_] = True
+    seed_ = [i for i in np.where(cand_)[0] if edge_[i] or any(edge_[j] for j in nb_[i])]
+    cut_ = np.zeros(len(Xr), bool)
+    cut_[seed_] = True
+    todo_ = list(seed_)
+    while todo_:
+        i = todo_.pop()
+        for j in nb_[i]:
+            if cand_[j] and not cut_[j]:
+                cut_[j] = True
+                todo_.append(j)
+    Fk_ = [f for f in F if not any(cut_[i] for i in f)]
+    # (and any scrap of cloth the cut left on its own: the largest piece kept)
+    par_ = list(range(len(Xr)))
+
+    def _root(i):
+        while par_[i] != i:
+            par_[i] = par_[par_[i]]
+            i = par_[i]
+        return i
+
+    for f in Fk_:
+        r0_ = _root(f[0])
+        for i in f[1:]:
+            ri_ = _root(i)
+            if ri_ != r0_:
+                par_[ri_] = r0_
+    roots_ = np.array([_root(f[0]) for f in Fk_])
+    big_ = np.bincount(roots_).argmax()
+    Fk_ = [f for f, r_ in zip(Fk_, roots_, strict=True) if r_ == big_]
+    used_ = np.zeros(len(Xr), bool)
+    for f in Fk_:
+        used_[list(f)] = True
+    # (the cut's new edge laid up onto the V's line: left on the triangles' corners it was notched, and the
+    # band smoothed over it left the notches' skin showing)
+    ec2_ = _dd(int)
+    for f in Fk_:
+        for k_ in range(len(f)):
+            a_, b_ = f[k_], f[(k_ + 1) % len(f)]
+            ec2_[(min(a_, b_), max(a_, b_))] += 1
+    new_edge_ = np.zeros(len(Xr), bool)
+    for (a_, b_), c_ in ec2_.items():
+        if c_ == 1:
+            new_edge_[a_] = new_edge_[b_] = True
+    new_edge_ &= ~edge_ & nn_
+    Xr = Xr.copy()
+    Xr[new_edge_, 2] = np.maximum(Xr[new_edge_, 2], nl_[new_edge_])
+    remap_ = -np.ones(len(Xr), dtype=int)
+    remap_[used_] = np.arange(int(used_.sum()))
+    F = [tuple(int(remap_[i]) for i in f) for f in Fk_]
+    print(f"  the V cut: {int((~used_).sum())} points off ({int(cand_.sum())} above the line, {int(cut_.sum())} cut)")
+    return Xr[used_], F
+
+
 def loose_shell(spec, PA, D):
     """The garment's cloth before it falls: the torso's outline at each height with its hollows bridged (a convex
     hull), out by the ease; the sleeves round the arms; one surface (a voxel union), cut to the garment."""
@@ -285,6 +759,34 @@ def loose_shell(spec, PA, D):
         cs.append(c)
         rs.append(r + e)
     cs, rs = np.array(cs), np.array(rs)
+    if spec.get("straight") or spec.get("straight_back"):
+        # (a shirt hangs from the chest and the shoulder blades over the waist's hollow to the hips — cut round it at
+        # each height, a woman's pinched in at the waist like a blouse and ballooned over her hips. At each angle round
+        # the body, from the hem up to the chest, its outline the upper hull of the radius against the height)
+        top_s = hips_j[2] + spec.get("straight_to", 0.42)
+        k_ = np.where(zs <= top_s)[0]
+        if len(k_) > 2:
+            for a_ in range(NA):
+                zz, rr_ = zs[k_], rs[k_, a_]
+                hull_ = []
+                for q in range(len(zz)):
+                    while len(hull_) >= 2:
+                        (z1, r1), (z2, r2) = (zz[hull_[-2]], rr_[hull_[-2]]), (zz[hull_[-1]], rr_[hull_[-1]])
+                        if (z2 - z1) * (rr_[q] - r1) - (r2 - r1) * (zz[q] - z1) >= 0:
+                            hull_.pop()
+                        else:
+                            break
+                    hull_.append(q)
+                hz_ = np.maximum(rr_, np.interp(zz, zz[hull_], rr_[hull_]))
+                if spec.get("straight_back"):
+                    # (from the shoulder blades only: an open front hung off the bust, the V had no chest to lie on
+                    # and slid off a shoulder)
+                    w_ = min(max((-math.cos(2 * math.pi * a_ / NA) + 0.2) / 0.6, 0.0), 1.0)
+                    # (and let go of up the back, not stopped: stopped, its top was a step across a woman's shoulder
+                    # blades, and the cloth falling over it crumpled at her shoulders)
+                    w_ = w_ * np.clip((top_s - zz) / spec.get("straight_fade", 0.15), 0.0, 1.0)
+                    hz_ = rr_ + w_ * (hz_ - rr_)
+                rs[k_, a_] = hz_
     raw = rs.copy()
     # (smoothed up and down and round each ring, a few millimetres in at most — cloth that starts inside the body
     # stays there, so it's pushed out of the skin after; kept to the slices, it was ridged ring by ring)
@@ -321,7 +823,8 @@ def loose_shell(spec, PA, D):
         srings = []
         for tt in np.linspace(-0.06, min(spec["sleeve"], 1.0) * L + 0.04, 14):
             sel = np.abs(t - tt) < 0.02
-            r = (np.percentile(rad[sel], 80) if sel.sum() > 5 else 0.05) + ease_a
+            # (`sleeve_pct`: a slim sleeve round less of the arm's bulk — at its 80th the shirts' read fat)
+            r = (np.percentile(rad[sel], spec.get("sleeve_pct", 80)) if sel.sum() > 5 else 0.05) + ease_a
             c = a0 + ax * tt
             srings.append([c + (e1 * math.cos(q) + e2 * math.sin(q)) * r for q in np.linspace(0, 2 * math.pi, 32, endpoint=False)])
         parts.append(tube_mesh(np.array(srings)))
@@ -339,11 +842,14 @@ def loose_shell(spec, PA, D):
             frings = []
             for tt in np.linspace(-0.05, (spec["sleeve"] - 1.0) * L2 + 0.04, 14):
                 sel = (np.abs(t2 - tt) < 0.02) & (rad2 < 0.08)
-                r = (np.percentile(rad2[sel], 80) if sel.sum() > 5 else 0.04) + ease_a * 1.15
+                fe = ease_a * spec.get("forearm_ease", 1.15)
+                r = (np.percentile(rad2[sel], spec.get("sleeve_pct", 80)) if sel.sum() > 5 else 0.04) + fe
                 if "cuff" in spec:
                     # (a rib cuff gathers it in at the wrist, the sleeve bloused over it)
                     end = (spec["sleeve"] - 1.0) * L2
-                    r = r - (ease_a * 1.15 - spec["cuff"]) * smooth(end - 0.09, end - 0.03, tt)
+                    # (never out: a shirt's cuff is set off the wrist more than its sleeve's ease, and the tube widened
+                    # to it, the forearm ballooned)
+                    r = r - max(0.0, fe - spec["cuff"]) * smooth(end - 0.09, end - 0.03, tt)
                 c = a1 + ax2 * tt
                 frings.append([c + (f1 * math.cos(q) + f2 * math.sin(q)) * r for q in np.linspace(0, 2 * math.pi, 32, endpoint=False)])
             parts.append(tube_mesh(np.array(frings)))
@@ -388,17 +894,13 @@ def loose_shell(spec, PA, D):
     ob.evaluated_get(dg).to_mesh_clear()
     bpy.data.objects.remove(ob)
     # (cut: the hem, the neckline — lower in front —, each sleeve's end)
-    keep = U[:, 2] > hips_j[2] + spec["hem"]
+    # (a shirt's tail: the hem longer front and back, curved up to the side seams)
+    hem_z = hem_target(spec, U[:, 0], U[:, 1])
+    keep = U[:, 2] > hem_z
     nk = np.array(D["neck"] @ np.r_[neck_j, 1])[:3]
-    th = np.arctan2(U[:, 0] - nk[0], -(U[:, 1] - nk[1]))
-    neckline = nk[2] - spec["neck"] - spec["scoop"] * np.maximum(0, np.cos(th)) ** 2
-    near_neck = np.hypot(U[:, 0] - nk[0], U[:, 1] - nk[1]) < 0.16
-    if "vee" in spec:
-        depth, half = spec["vee"]
-        front = U[:, 1] < nk[1]
-        v = depth * np.maximum(0, 1 - np.abs(U[:, 0] - nk[0]) / half) * front
-        neckline = np.minimum(neckline, nk[2] - spec["neck"] - v)
-        near_neck |= front & (np.abs(U[:, 0] - nk[0]) < half) & (U[:, 2] > nk[2] - spec["neck"] - depth - 0.01)
+    # (`vee_late`: the V cut once the cloth has fallen and been let down — cut first, the open front had no neck to
+    # hang from, slid down as it fell and crumpled over the shoulders)
+    neckline, near_neck = neck_cut({k: v for k, v in spec.items() if k != "vee"} if spec.get("vee_late") else spec, U, nk)
     if "_hood_path" in spec:
         inhood = np.zeros(len(U), dtype=bool)
         for c, r in spec["_hood_path"]:
@@ -413,7 +915,11 @@ def loose_shell(spec, PA, D):
         off = np.linalg.norm((U - a0) - np.outer(t, ax), axis=1)
         # (the sleeve's own cloth only — out to 12 cm from the arm it cut into the torso's side under the armpit,
         # a hole there)
-        if spec["sleeve"] <= 1.0:
+        if spec.get("armhole") is not None:
+            # (sleeveless: the armhole cut in past the shoulder's joint, a strap left over the shoulder, and down
+            # under the arm)
+            keep &= ~((t > -spec["armhole"]) & (off < spec.get("armhole_reach", 0.11)))
+        elif spec["sleeve"] <= 1.0:
             keep &= ~((t > spec["sleeve"] * np.linalg.norm(a1 - a0)) & (off < 0.085))
         else:
             a2 = np.array(D[f"elbow{S}"] @ np.r_[joint(f"wrist{S}"), 1])[:3]
@@ -433,6 +939,31 @@ def loose_shell(spec, PA, D):
     if os.environ.get("SEW_NOCUT"):
         keep[:] = True
     inside_frac(U, PA, "after the push")
+    # (no islands cut out: the neckline's radius ran over the woman's shoulder where its bump stood over the
+    # neckline's height, and a tank's strap had a slot on top — a cut piece apart from the big ones put back)
+    nb = [[] for _ in range(len(U))]
+    for f in UF:
+        for k in range(len(f)):
+            a, b = f[k], f[(k + 1) % len(f)]
+            if not keep[a] and not keep[b]:
+                nb[a].append(b)
+                nb[b].append(a)
+    seen_ = np.zeros(len(U), dtype=bool)
+    for s0 in np.where(~keep)[0]:
+        if seen_[s0]:
+            continue
+        comp, stack = [s0], [s0]
+        seen_[s0] = True
+        while stack:
+            x = stack.pop()
+            for y in nb[x]:
+                if not seen_[y]:
+                    seen_[y] = True
+                    comp.append(y)
+                    stack.append(y)
+        if len(comp) < 80:
+            keep[comp] = True
+            print(f"  an island of {len(comp)} points the cuts left, put back")
     faces = [f for f in UF if keep[list(f)].all()]
     # (the largest piece only)
     bm = bmesh.new()
@@ -634,6 +1165,10 @@ def simulate(spec, cloth_mesh, PA, frames=36, self_coll=False, to=None, lower=20
     if not hands:
         # (the hands left out: let down to the sides they hang at a top's hem, and pushed it out in flaps)
         hw = BW[:, [j for j, n in enumerate(JN) if n.startswith(("wrist", "fingers", "index", "thumb", "ring", "little"))]].sum(1)
+        if spec.get("lower_no_arms"):
+            # (sleeveless: no arm in the let-down's collider — no sleeve to carry, and coming down they crushed the
+            # cloth under the armholes)
+            hw = hw + np.maximum(armw["L"], armw["R"])
         if spec.get("lower_no_forearm"):
             # (and a short sleeve's forearm: let down along a skirt's side it pinched the cloth into a fold and drew the
             # hem up there)
@@ -762,6 +1297,8 @@ def boundary_loops(F):
 
 
 LOOP_OF = []
+# (each band's points round one ring: by its first point's index)
+LOOP_N = {}
 
 
 def finish(spec, X, F):
@@ -771,6 +1308,7 @@ def finish(spec, X, F):
     round the neck a rib band standing up off it."""
     X = X.copy()
     LOOP_OF.clear()
+    LOOP_N.clear()
     nb = [set() for _ in range(len(X))]
     for f in F:
         for i in range(len(f)):
@@ -782,15 +1320,35 @@ def finish(spec, X, F):
     near = np.zeros(len(X), dtype=bool)
     for lp in loops:
         near[lp] = True
-    for _ in range(2):
+    rings_, rounds_ = spec.get("edge_relax", (2, 4))
+    for _ in range(rings_):
         for i in np.where(near)[0]:
             near[list(nb[i])] = True
-    for _ in range(4):
+    for _ in range(rounds_):
         avg = np.array([X[list(n)].mean(0) if n else X[i] for i, n in enumerate(nb)])
         X[near] = 0.4 * X[near] + 0.6 * avg[near]
+    if rounds_ > 4:
+        # (relaxed hard, kept off the skin: a narrow strap between two edges crumpled on the shoulder)
+        # (the trunk's skin only: the arm hangs in a tank's armhole at rest, and its edge put off the arm's skin
+        # came out in a sawtooth all round)
+        tr_ = BVHTree.FromPolygons([tuple(map(float, p)) for p in P0], [tuple(map(int, t)) for t in TRI[(np.maximum(armw["L"], armw["R"]) < 0.5)[TRI].all(1)]])
+        for i in np.where(near)[0]:
+            loc, nn, _, _ = tr_.find_nearest(Vector(tuple(map(float, X[i]))))
+            if loc is None:
+                continue
+            h = (X[i] - np.array(loc)) @ np.array(nn)
+            if h < 0.003:
+                X[i] = np.array(loc) + np.array(nn) * 0.003
     Vl, Fl = [tuple(p) for p in X], list(F)
     cloth_c = X.mean(0)
     nk_z = max(np.mean(X[lp][:, 2]) for lp in loops) if loops else 0
+    neck_lp = None
+    if loops and spec.get("kind") != "bottom":
+        # (a top's neckline: the edge round the neck's axis — not the highest: a tank's armholes stand over its deep
+        # scoop, and the neck's rib went round an armhole)
+        cand = [i for i, lp in enumerate(loops) if np.mean(X[lp][:, 2]) > hips_j[2] + 0.2]
+        if cand:
+            neck_lp = min(cand, key=lambda i: np.linalg.norm(X[loops[i]][:, :2].mean(0) - neck_j[:2]))
     # (the cloth's thickness at its edges: a coat's wool several millimetres — at a tee's it read as paper)
     T = spec.get("edge_thick", 0.0022)
     ctree = BVHTree.FromPolygons([tuple(map(float, p)) for p in X], [tuple(map(int, f)) for f in F])
@@ -801,25 +1359,35 @@ def finish(spec, X, F):
         if h_[0] is None:
             return None
         nn_ = np.array(h_[1])
-        sk_ = PTREE.find_nearest(Vector(tuple(map(float, q))))
+        sk_ = (PTRUNK if spec.get("armhole") is not None else PTREE).find_nearest(Vector(tuple(map(float, q))))
         if sk_[0] is not None and nn_ @ (np.array(q) - np.array(sk_[0])) < 0:
             nn_ = -nn_
         return nn_
 
-    for lp in loops:
+    for li, lp in enumerate(loops):
         L0 = X[lp].copy()
-        neck = abs(np.mean(L0[:, 2]) - nk_z) < 1e-6
+        neck = (li == neck_lp) if neck_lp is not None else abs(np.mean(L0[:, 2]) - nk_z) < 1e-6
         band = neck and spec.get("kind") == "bottom"
         facing = neck and spec.get("neck_band") == "facing"
         neck = neck and not band and not facing
         c0 = L0.mean(0)
         r0 = np.linalg.norm(L0 - c0, axis=1).mean()
-        cuff = not neck and not band and not facing and r0 < 0.075 and "cuff" in spec
+        # (a cuff also by the wrist it's round: a man's sleeve end flattened at his hip measured wider than a cuff, and was
+        # finished as a hem — a flat band standing off the hand)
+        near_wrist = min(np.linalg.norm(c0 - joint(f"wrist{S_}")) for S_ in "LR") < 0.1
+        cuff = not neck and not band and not facing and (r0 < 0.075 or near_wrist) and "cuff" in spec
         if not neck and not band and not facing and r0 > 0.12 and "hem_level" in spec:
             # (a rib hem is level: a knit band pulls the hem straight round, its waves gone)
             L0[:, 2] = c0[2] + (L0[:, 2] - c0[2]) * spec["hem_level"]
-        for _ in range(30):
+        # (a V neck's edge smoothed little, its point held: smoothed as a round one, a cardigan's V came out a scoop)
+        # (a V neck's edge smoothed little, its point held: smoothed as a round one, a cardigan's V came out a scoop)
+        vee_lp = (neck or facing) and "vee" in spec and spec.get("kind") != "bottom" and not os.environ.get("SEW_VEE_ROUND")
+        k_low = int(np.argmin(L0[:, 2])) if vee_lp else -1
+        p_low = L0[k_low].copy() if vee_lp else None
+        for _ in range(spec.get("vee_smooth", 6) if vee_lp else 30):
             L0 = (np.roll(L0, 1, 0) + 2 * L0 + np.roll(L0, -1, 0)) / 4
+            if vee_lp:
+                L0[k_low] = p_low
         # (smoothing a closed edge shrinks it: grown back to its own size round its own middle — shrunk, the band
         # sat inside the cloth's edge and the edge showed round it in scallops)
         c1 = L0.mean(0)
@@ -841,7 +1409,9 @@ def finish(spec, X, F):
         out = (C - ctr) - np.outer((C - ctr) @ pn, pn)
         out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
         pl = np.tile(pn, (len(C), 1))
-        if spec.get("edge_local") and (neck or facing):
+        # (a sleeveless top's armhole: not flat either, round the shoulder and down under the arm)
+        armhole_lp = spec.get("armhole") is not None and not (neck or band or facing) and 0.05 < r0 < 0.13
+        if spec.get("edge_local") and (neck or facing or armhole_lp):
             # (a neckline's only: a short sleeve's underside lies on the side, and the side's normal taken for its
             # own set its band off it in a loop)
             # (each point's own frame — the cloth's normal there, and into the cloth across the edge — not the edge's
@@ -857,13 +1427,16 @@ def finish(spec, X, F):
                 if q_ @ pn < 0:
                     q_ = -q_
                 out[k_], pl[k_] = sn, q_
-            for _ in range(6):
+            # (an armhole's more: under the hanging arm its cloth turns sharp, and its band's fold went in blocks)
+            for _ in range(int(os.environ.get("SEW_PIT_FRAME", 24)) if armhole_lp else 6):
                 out = (np.roll(out, 1, 0) + 2 * out + np.roll(out, -1, 0)) / 4
                 pl = (np.roll(pl, 1, 0) + 2 * pl + np.roll(pl, -1, 0)) / 4
             out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
             pl -= out * np.sum(pl * out, axis=1, keepdims=True)
             pl /= np.maximum(np.linalg.norm(pl, axis=1, keepdims=True), 1e-9)
-        if not os.environ.get("SEW_NO_TRIM") and (not (neck or band or facing) or spec.get("edge_local")):
+        # (not a rib's neckline: trimmed under its band, a scooped one was left in holes along it)
+        # (nor a sleeveless armhole: a narrow strap trimmed from both its edges tore in a hole on the shoulder)
+        if not os.environ.get("SEW_NO_TRIM") and not armhole_lp and (not (neck or band or facing) or (spec.get("edge_local") and facing)):
             # (hems and cuffs only: a V's edge isn't flat, its plane's normal points out of the chest, and pushed
             # along it the cloth by the lapels crumpled)
             # (the cloth's own edge kept inside its band: smoothed and levelled, the band ran straight while the cut
@@ -906,21 +1479,98 @@ def finish(spec, X, F):
                      C - out * T + up * h, C - out * T, C - out * T + pl * 0.008]
         else:
             # (a waistband: a hem as deep as the band, the cloth's thickness doubled)
-            h = spec["band"] if band else spec["hem_fold"]
+            h = spec["band"] if band else (spec.get("armhole_fold", spec["hem_fold"]) if armhole_lp else spec["hem_fold"])
+            if facing and "facing_fold" in spec:
+                # (a neckline's facing its own depth: a knit's 5 cm hem band laid flat round a V stood up off the
+                # shoulders' curve in tabs)
+                h = spec["facing_fold"]
+                if "facing_side" in spec:
+                    # (`facing_side`: shallower over the shoulders — deep enough behind to hold the cloth under it
+                    # with the arms raised, and as deep where it crosses the shoulder's curve, it stood up there in
+                    # tabs)
+                    th_ = np.arctan2(C[:, 0] - neck_j[0], -(C[:, 1] - neck_j[1]))
+                    h = (spec["facing_fold"] + (spec["facing_side"] - spec["facing_fold"]) * np.sin(th_) ** 4)[:, None]
             Tk = spec.get("thick", T) if band else T
+            if cuff and "cuff_fold" in spec:
+                # (a shirt's cuff: a band sewn on, deeper than a hem and doubled)
+                h = spec["cuff_fold"]
+                Tk = spec.get("cuff_thick", T)
             Ce = C
+            ax_cuff = None
             if cuff:
                 # (a rib cuff gathers to the wrist: its edge drawn in round the arm, a funnel from the sleeve —
                 # as wide as the sleeve, it stood off the wrist as a box)
                 loc_ = PTREE.find_nearest(Vector(tuple(map(float, ctr))))
                 wr = (loc_[3] if loc_[0] is not None else 0.03) + spec["cuff"]
+                if "cuff_fold" in spec:
+                    # (round the forearm's own line, its widest: from the middle of a man's sleeve end flattened at his
+                    # hip, the skin nearest was close, and the sleeve drawn in to it went into his arm)
+                    S_ = "L" if ctr[0] > 0 else "R"
+                    e0, e1 = joint(f"elbow{S_}"), joint(f"wrist{S_}")
+                    ax_e = (e1 - e0) / np.linalg.norm(e1 - e0)
+                    ctr = e0 + ax_e * float((ctr - e0) @ ax_e)
+                    if spec.get("cuff_axis"):
+                        ax_cuff = ax_e
+                    u_ = np.cross(ax_e, [0, 0, 1.0]) if abs(ax_e[2]) < 0.9 else np.cross(ax_e, [1.0, 0, 0])
+                    u_ /= np.linalg.norm(u_)
+                    v_ = np.cross(ax_e, u_)
+                    rs_ = []
+                    for q in np.linspace(0, 2 * math.pi, 12, endpoint=False):
+                        dv_ = u_ * math.cos(q) + v_ * math.sin(q)
+                        h_ = PTREE.ray_cast(Vector(tuple(map(float, ctr))), Vector(tuple(map(float, dv_))), 0.2)
+                        if h_[0] is not None:
+                            rs_.append(h_[3])
+                    if rs_:
+                        wr = max(rs_) + spec["cuff"]
                 rr = np.linalg.norm(C - ctr, axis=1).mean()
                 if rr > wr:
                     Ce = ctr + (C - ctr) * (wr / rr)
             rings = [C + out * lift + pl * h, Ce + out * lift, Ce + out * (lift * 0.5) - pl * 0.0012, Ce - out * Tk,
                      C - out * Tk + pl * h]
+            if cuff and "cuff_fold" in spec and (Ce is not C or ax_cuff is not None):
+                # (a shirt's cuff is a straight band the wrist's size, the sleeve gathered into it: built as a rib's
+                # funnel from the sleeve's width, the sleeve's own cloth ran through its 5 cm and showed in slits)
+                ax_ = pl[0]
+                if ax_cuff is not None:
+                    # (along the forearm, not the edge's own plane: a man's sleeve end lies flattened on his hip, its
+                    # plane tilted, and the band built along it stood off his wrist in a plate)
+                    # (into the sleeve: up the forearm toward the elbow)
+                    ax_ = -ax_cuff
+                    rel_ = C - ctr
+                    out = rel_ - np.outer(rel_ @ ax_, ax_)
+                    out /= np.maximum(np.linalg.norm(out, axis=1, keepdims=True), 1e-9)
+                    # (round the wrist's own shape, the cuff's ease off it: a circle as wide as its widest stood off a
+                    # woman's slim wrist in a bell)
+                    rk_ = np.full(len(C), wr)
+                    for k_ in range(len(C)):
+                        h_ = PTREE.ray_cast(Vector(tuple(map(float, ctr))), Vector(tuple(map(float, out[k_]))), 0.2)
+                        if h_[0] is not None:
+                            rk_[k_] = h_[3] + spec["cuff"]
+                    for _ in range(4):
+                        rk_ = (np.roll(rk_, 1) + 2 * rk_ + np.roll(rk_, -1)) / 4
+                    Ce = ctr + out * rk_[:, None]
+                rings = [Ce + out * lift + ax_ * h, Ce + out * lift, Ce + out * (lift * 0.5) - ax_ * 0.0012,
+                         Ce - out * Tk, Ce - out * Tk + ax_ * h]
+                tgt = (float(rk_.max()) if ax_cuff is not None else wr) - Tk - 0.002
+                rel = X - ctr
+                d_ = rel @ ax_
+                rad = rel - np.outer(d_, ax_)
+                r_ = np.linalg.norm(rad, axis=1)
+                # (the sleeve's own cloth only, round its own axis: by the wrist hanging at the hip, the shirt's side
+                # within reach was drawn in onto the skin with it, and the jeans stood through)
+                own = np.asarray(SLEEVE[: len(X)], dtype=bool) if SLEEVE is not None and len(SLEEVE) >= len(X) else np.ones(len(X), dtype=bool)
+                lo_ = -0.06 if ax_cuff is not None else -0.01
+                sel = np.where((d_ > lo_) & (d_ < h + 0.03) & (r_ < rr + 0.03) & ((r_ > tgt) | (d_ < 0.002)) & own)[0]
+                for i in sel:
+                    w_ = 1.0 if d_[i] <= h else float(smooth(h + 0.03, h, d_[i]))
+                    # (squared to the band along the forearm: the tilted edge's low side, past the band's fold, drawn
+                    # up inside it)
+                    da_ = max(d_[i], 0.002) if ax_cuff is not None else d_[i]
+                    X[i] = ctr + ax_ * da_ + rad[i] / r_[i] * (r_[i] + (min(tgt, r_[i]) - r_[i]) * w_)
+                    Vl[i] = tuple(X[i])
         idx_prev = None
         LOOP_OF.append((len(Vl), len(Vl) + n * len(rings), list(lp)))
+        LOOP_N[len(Vl)] = n
         for r in rings:
             base = len(Vl)
             Vl += [tuple(p) for p in r]
@@ -1008,7 +1658,9 @@ def arm_clear(X, XA, F, torso, spec):
             segs.append((a0, a1, r + clear))
     arm_z = min(sh["L"][2], sh["R"][2])
     # (the sides only, where the arms came down: across the back its drape from the A pose made a crease over the hips)
-    w = smooth(arm_z - 0.14, arm_z - 0.26, X[:, 2]) * torso * smooth(0.09, 0.15, np.abs(X[:, 0]))
+    # (from under the chest: its edge mixing two shapes across a man's pecs left crumpled marks there)
+    top_ = spec.get("drape_from", 0.14)
+    w = smooth(arm_z - top_, arm_z - top_ - 0.12, X[:, 2]) * torso * smooth(0.09, 0.15, np.abs(X[:, 0]))
     if spec.get("drape_hem_fade"):
         # (a skirt's hem keeps its settled fall: its drape from the A pose, unsettled there, curled the hem in under
         # itself in a bubble — the waist and hips take it, where the arms coming down left a ledge and saddlebags)
@@ -1078,15 +1730,18 @@ def arm_clear(X, XA, F, torso, spec):
     return X
 
 
-def over_bottoms(X, allow):
+def over_bottoms(X, allow, skip=None):
     """Cloth below the waist pushed out to the trousers' allowance off the rest body (its normal's way) — the
-    trunk's and legs' skin, never the hands'."""
+    trunk's and legs' skin, never the hands'; never a sleeve's (`skip`: a long sleeve's cuff by the hips went out
+    with the side)."""
     if allow <= 0:
         return X
     tree = trunk_tree()
     waist = hips_j[2] + 0.1
     X = X.copy()
     for i, x in enumerate(X):
+        if skip is not None and i < len(skip) and skip[i]:
+            continue
         a = allow * smooth(waist + 0.05, waist - 0.04, x[2])
         if a < 1e-4:
             continue
@@ -1099,24 +1754,29 @@ def over_bottoms(X, allow):
     return X
 
 
-def out_of_body(X, F, gap=0.0035, rounds=6, still=None):
+def out_of_body(X, F, gap=0.0035, rounds=6, still=None, whole=False):
     """Every cloth point inside the rest body (by the parity of its ray's crossings) moved out to the skin nearest it,
     `gap` off; the cloth relaxed a little between rounds so what moved doesn't crease."""
     tree = BVHTree.FromPolygons([tuple(map(float, p)) for p in P], [tuple(map(int, t)) for t in TRI])
     trunk_tri = [tuple(map(int, t)) for t in TRI if (np.maximum(armw["L"], armw["R"])[list(t)] < 0.5).all()]
     trunk = BVHTree.FromPolygons([tuple(map(float, p)) for p in P], trunk_tri)
-    d = Vector((0.31, 0.17, 0.935)).normalized()
+    # (three rays, the most of them: one alone, straight up through the torso, the arm and the head's insides,
+    # miscounted — a man's hip bone stood through his shirt)
+    dirs = [Vector((0.31, 0.17, 0.935)).normalized(), Vector((-0.2, -0.95, 0.1)).normalized(), Vector((0.9, -0.3, -0.2)).normalized()]
 
     def inside(x):
-        o = Vector(tuple(map(float, x)))
-        n = 0
-        for _ in range(40):
-            hit = tree.ray_cast(o, d, 3.0)
-            if hit[0] is None:
-                break
-            n += 1
-            o = hit[0] + d * 1e-5
-        return n % 2 == 1
+        votes = 0
+        for d in dirs:
+            o = Vector(tuple(map(float, x)))
+            n = 0
+            for _ in range(40):
+                hit = tree.ray_cast(o, d, 3.0)
+                if hit[0] is None:
+                    break
+                n += 1
+                o = hit[0] + d * 1e-5
+            votes += n % 2
+        return votes >= 2
 
     nb = [set() for _ in range(len(X))]
     for f in F:
@@ -1128,7 +1788,12 @@ def out_of_body(X, F, gap=0.0035, rounds=6, still=None):
         moved = 0
         for i, x in enumerate(X):
             # (the torso's cloth onto the torso's own skin, not the arm lying against it)
-            t_ = tree if SLEEVE is None or i >= len(SLEEVE) or SLEEVE[i] else trunk
+            # (`whole`: against the whole body — at the shoulder's point the torso's skin ends, and the torso's cloth
+            # there taken onto its end stood in dots)
+            # (a mask: those points only — the whole cloth against the whole body pushed a man's hem off the hands
+            # hanging at his sides, and it stood out there in a lip)
+            wh_ = whole is True or (whole is not False and whole is not None and i < len(whole) and whole[i])
+            t_ = tree if wh_ or SLEEVE is None or i >= len(SLEEVE) or SLEEVE[i] else trunk
             loc, nn, _, _ = t_.find_nearest(Vector(tuple(map(float, x))))
             if loc is None:
                 continue
@@ -1182,6 +1847,165 @@ def weights_rest(X):
     return W
 
 
+def pit_ease(V, Xr, F, rounds):
+    """(sleeveless) per-point values eased along the cloth round both armholes, below the shoulders"""
+    nb = [set() for _ in range(len(V))]
+    for f in F:
+        f = [int(i) for i in f if 0 <= int(i) < len(V)]
+        for k_ in range(len(f)):
+            nb[f[k_]].update((f[(k_ + 1) % len(f)], f[k_ - 1]))
+    near = np.zeros(len(V), dtype=bool)
+    for S_ in "LR":
+        near |= (np.linalg.norm(Xr - sh[S_], axis=1) < 0.2) & (Xr[:, 2] < sh[S_][2] + 0.01)
+    idx = [i for i in np.where(near)[0] if nb[i]]
+    nbl = {i: list(nb[i]) for i in idx}
+    for _ in range(rounds):
+        Vn = V.copy()
+        for i in idx:
+            Vn[i] = 0.5 * V[i] + 0.5 * V[nbl[i]].mean(0)
+        V = Vn
+    return V
+
+
+def hem_target(spec, x, y):
+    """the hem's height wanted (`hem` off the hips, `tail` up toward the sides), at each (x, y)"""
+    th_ = np.arctan2(x - hips_j[0], -(y - hips_j[1]))
+    return hips_j[2] + spec["hem"] + spec.get("tail", 0) * np.abs(np.sin(th_)) ** spec.get("tail_power", 4)
+
+
+def hem_settle(spec, Xr, F, sleeve):
+    """(`hem_settle`) The torso's cloth let down to its hem's height at rest: the A pose's raised arms drew it up by its
+    sleeves (a woman's back 14 cm, a man's all round 7) and it stayed up with them down — cut longer to make up for
+    it, a longer cloth rose otherwise and caught on the thighs. Its hem measured round the hips against where it's
+    wanted, each point below the chest moved down by that, all of it at the hem and none at the chest."""
+    loops = boundary_loops(F)
+    hem = None
+    for lp in loops:
+        L = Xr[lp]
+        r0 = np.linalg.norm(L - L.mean(0), axis=1).mean()
+        if r0 > 0.12 and (hem is None or L[:, 2].mean() < Xr[hem][:, 2].mean()):
+            hem = lp
+    if hem is None:
+        return Xr
+    L = Xr[hem]
+    err = L[:, 2] - hem_target(spec, L[:, 0], L[:, 1])
+    nb_ = 24
+    k = np.floor((np.arctan2(L[:, 0] - hips_j[0], -(L[:, 1] - hips_j[1])) / (2 * math.pi) % 1.0) * nb_).astype(int) % nb_
+    bins = np.full(nb_, np.nan)
+    for b in range(nb_):
+        if (k == b).any():
+            bins[b] = float(np.mean(err[k == b]))
+    ok = ~np.isnan(bins)
+    idx = np.arange(nb_)
+    bins = np.interp(idx, np.r_[idx[ok] - nb_, idx[ok], idx[ok] + nb_], np.tile(bins[ok], 3))
+    for _ in range(2):
+        bins = (np.roll(bins, 1) + 2 * bins + np.roll(bins, -1)) / 4
+    bins = np.maximum(bins, 0.0)
+    th_ = (np.arctan2(Xr[:, 0] - hips_j[0], -(Xr[:, 1] - hips_j[1])) / (2 * math.pi) % 1.0) * nb_
+    k0 = np.floor(th_).astype(int) % nb_
+    t = th_ - np.floor(th_)
+    drop = bins[k0] * (1 - t) + bins[(k0 + 1) % nb_] * t
+    chest = hips_j[2] + 0.3
+    w = smooth(chest, L[:, 2].min(), Xr[:, 2]) * ~np.asarray(sleeve[: len(Xr)], dtype=bool)
+    Xr = Xr.copy()
+    Xr[:, 2] -= drop * w
+    print(f"  the hem let down: {np.round(bins * 100, 1).min()}–{np.round(bins * 100, 1).max()} cm round it")
+    return Xr
+
+
+def armhole_lift(V, Xr):
+    """(sleeveless) The armhole's lower edge lifted as one with a raised arm: its walls, front and back, are more the
+    arm's than its bottom, and rising they closed on it and drew it down in a spike. Eased hard along the edge below
+    the shoulder (the strap's top held), and a few centimetres into the cloth from it."""
+    if os.environ.get("SEW_PIT_NOLIFT"):
+        return V
+    V = V.copy()
+    reach = float(os.environ.get("SEW_PIT_LIFT_IN", 0.05))
+    for _, _, lp in LOOP_OF:
+        lp = np.asarray(lp, dtype=int)
+        if lp.max() >= len(V):
+            continue
+        Lx = Xr[lp]
+        S_ = "L" if Lx[:, 0].mean() > 0 else "R"
+        if abs(Lx[:, 0].mean()) < 0.08 or np.linalg.norm(Lx.mean(0) - sh[S_]) > 0.2:
+            continue
+        # (how free each point of the edge is: none on the strap's top, whole round the bottom)
+        free = smooth(sh[S_][2] - 0.01, sh[S_][2] - 0.08, Lx[:, 2])
+        E = V[lp].copy()
+        for _ in range(int(os.environ.get("SEW_PIT_LIFT", 400))):
+            Es = (np.roll(E, 1, 0) + 2 * E + np.roll(E, -1, 0)) / 4
+            E = E + free[:, None] * (Es - E)
+        # (into the cloth: each point near the edge toward its nearest edge point's)
+        kd = KDTree(len(lp))
+        for k_, x in enumerate(Lx):
+            kd.insert(Vector(tuple(map(float, x))), k_)
+        kd.balance()
+        side = np.where(np.sign(Xr[:, 0]) == (1 if S_ == "L" else -1))[0]
+        for i in side:
+            _, k_, d_ = kd.find(Vector(tuple(map(float, Xr[i]))))
+            a = float(smooth(reach, 0.0, d_)) * free[k_]
+            if a > 0:
+                V[i] = (1 - a) * V[i] + a * E[k_]
+    return V
+
+
+def band_as_edge(V):
+    """each band's points' values as the edge point it's folded from"""
+    cm, bs = globals().get("CLOTH_MAIN"), globals().get("BAND_SRC")
+    if cm is None or bs is None or os.environ.get("SEW_BAND_OWN"):
+        return V
+    V = V.copy()
+    n0 = cm[0]
+    m = min(len(bs), len(V) - n0)
+    V[n0 : n0 + m] = V[np.asarray(bs[:m], dtype=int)]
+    if not os.environ.get("SEW_BAND_STEPS"):
+        # (and blended round each of its rings: a band's points are twice as close as its edge's, and each the
+        # nearest's alone, they went in rigid pairs — posed where the edge's points part, a blazer's hem band over a
+        # raised thigh came out a dark staircase)
+        for a0_, a1_, _lp in LOOP_OF:
+            n_ = LOOP_N.get(a0_)
+            if not n_ or a1_ > len(V):
+                continue
+            for r0_ in range(a0_, a1_, n_):
+                seg_ = V[r0_ : r0_ + n_]
+                for _ in range(3):
+                    seg_ = (np.roll(seg_, 1, 0) + 2 * seg_ + np.roll(seg_, -1, 0)) / 4
+                V[r0_ : r0_ + n_] = seg_
+    return V
+
+
+def pit_share(Xr, spec, S_):
+    """(sleeveless) how much of the arm's a point keeps: all on the strap, `armhole_arm` below the shoulder"""
+    shz = float(sh[S_][2])
+    side = np.sign(Xr[:, 0]) == (1 if S_ == "L" else -1)
+    k0 = float(os.environ.get("SEW_PIT_ARM", spec.get("armhole_arm", 0.0)))
+    return np.where(side, k0 + (1 - k0) * smooth(shz - 0.08, shz - 0.01, Xr[:, 2]), 1.0)
+
+
+def sleeveless(W, Xr, spec, F=None):
+    """(sleeveless: no sleeve to carry, and the torso's cloth under the arm went up with it — the skin there is the
+    arm's in part (no collarbone in the rig: the shoulder joint is the upper arm), and a raised arm drew the armhole's
+    band up the side in strips. Below the shoulder the arm's share given to the chest; the strap over the shoulder
+    keeps it, the skin it lies on moves so)"""
+    if spec.get("armhole") is None or os.environ.get("SEW_ARM_KEEP"):
+        return W
+    W = W.copy()
+    for S_ in "LR":
+        k = pit_share(Xr, spec, S_)
+        a = W[:, ARM[S_]]
+        W[:, JN.index("chest")] += a.sum(1) * (1 - k)
+        W[:, ARM[S_]] = a * k[:, None]
+    # (and eased along the cloth round the armhole: at the armpit's crease the skin's arm weight jumps, and the
+    # cloth's edge under the arm, tied to either side of it, came apart in a notch with the arm raised)
+    if F is not None and not os.environ.get("SEW_PIT_NOEASE"):
+        W = pit_ease(W, Xr, F, int(os.environ.get("SEW_PIT_EASE", 30)))
+    W = armhole_lift(W, Xr)
+    # (each band's points as the edge it's folded from: at the armpit's crease the skin under the band's rings was
+    # weighted apart, and a raised arm turned the band's fold out flat in a white block)
+    W = band_as_edge(W)
+    return W
+
+
 def seam_blend(W, F, sleeve, rings=4, iters=80):
     """The weights across the armhole's seam eased from the sleeve's to the torso's, as the skin's are round the
     shoulder: a band `rings` edges either side of it made harmonic (the band's edge held). Cut sharp at the seam,
@@ -1213,7 +2037,7 @@ def seam_blend(W, F, sleeve, rings=4, iters=80):
     return W
 
 
-def hidden_skin(X, F, cone=None, reach=None, n=64):
+def hidden_skin(X, F, cone=None, reach=None, n=64, spec=None):
     """The body's points the garment hides from every eye: none of `n` rays out of the skin (within `cone`° of its
     normal) gets past the cloth within `reach`. What shows up a sleeve, under a hem, through a neckline is kept —
     and under the cloth, where nothing can see it, the skin can't come through the cloth in a pose."""
@@ -1280,6 +2104,40 @@ def hidden_skin(X, F, cone=None, reach=None, n=64):
     for t in TRI:
         for k in range(3):
             nb[t[k]].update((t[(k + 1) % 3], t[k - 1]))
+    if flesh is not None and spec is not None and spec.get("sleeve", 0) > 1 and spec.get("kind") != "bottom":
+        # (a long sleeve's arm: all of it inside, but its last few centimetres by the cuff — no eye sees an arm through
+        # its sleeve; the inner elbow, its rays out between the arm and the side at rest, was kept and came through
+        # the sleeve with the elbow bent by the head)
+        sl = spec["sleeve"]
+        for S in "LR":
+            a0, a1, a2 = sh[S], el[S], joint(f"wrist{S}")
+            L1, L2 = np.linalg.norm(a1 - a0), np.linalg.norm(a2 - a1)
+            t1 = (P - a0) @ ((a1 - a0) / L1)
+            t2 = (P - a1) @ ((a2 - a1) / L2)
+            along = np.where(t1 < L1, t1, L1 + t2)
+            end = L1 + (sl - 1) * L2
+            hid |= (armw[S] >= 0.5) & (along > 0.04) & (along < end - 0.07) & ~bare
+    if spec is not None and spec.get("armhole") is not None and not os.environ.get("SEW_PIT_HIDE"):
+        # (a sleeveless armhole: its cloth stays on the torso with an arm raised, and the skin under it at rest slides
+        # up into the opening — hidden, the opening showed holes cut through to the cloth's inside. The skin within a
+        # raise's reach of the armhole's edge drawn)
+        ec = {}
+        for f in F:
+            for k in range(len(f)):
+                e = tuple(sorted((int(f[k]), int(f[(k + 1) % len(f)]))))
+                ec[e] = ec.get(e, 0) + 1
+        edge = np.array(sorted({i for e, c in ec.items() if c == 1 for i in e}))
+        Xe = np.asarray(X)[edge]
+        near_sh = np.minimum(np.linalg.norm(Xe - sh["L"], axis=1), np.linalg.norm(Xe - sh["R"], axis=1)) < 0.22
+        Xe = Xe[near_sh & (np.abs(Xe[:, 0]) > 0.08)]
+        if len(Xe):
+            kd = KDTree(len(Xe))
+            for i, x in enumerate(Xe):
+                kd.insert(Vector(tuple(map(float, x))), i)
+            kd.balance()
+            keep_ = np.array([kd.find(Vector(tuple(map(float, p_))))[2] < 0.08 for p_ in P])
+            print(f"  the skin by the armholes drawn: {int((hid & keep_).sum())} points")
+            hid &= ~keep_
     if flesh is not None:
         # (a point the rays happened to get out of, ringed by hidden ones, hidden too — eroded round, each such speck
         # opened a hole in what's hidden two rings wide, and the elbow came through the sleeve there)
@@ -1313,6 +2171,10 @@ def lifted_skin(X, F, spec):
         # (the layer is cloth, not paint: up to the sleeve's end, a centimetre short — a long sleeve's only to the
         # forearm's middle: down to the wrist, it showed past the cuff as a dark flap on the hand)
         short = 0.01 if sl <= 1 else 0.14
+        if sl > 1 and spec.get("lift_upper_only"):
+            # (a long sleeve's layer on the upper arm only: on down past the elbow, bent by the head it and the skin
+            # came through the sleeve — the forearm under it is hidden as any covered skin)
+            end, short = L1, 0.02
         arm_ok = (armw[S] < 0.5) | (along < end - short)
         near = np.where((np.linalg.norm(P0 - pit, axis=1) < (0.38 if sl <= 1 else 0.5)) & (np.sign(P0[:, 0]) == (1 if S == "L" else -1)) & arm_ok)[0]
         dpit = np.linalg.norm(P0 - pit, axis=1)
@@ -1322,6 +2184,14 @@ def lifted_skin(X, F, spec):
             # (the armpit's hollow and the arm inside the sleeve always — at rest the hollow isn't under the
             # cloth along its normal, and with the arm up it showed in the cloth's slit)
             if neckw[i] > 0.3:
+                continue
+            # (`lift_no_top`: nor the top of the shoulder — the cloth lies close over it, and the layer under came
+            # through a cardigan's shoulders in light specks; raised, the arm leaves the shoulder's top under cloth)
+            if spec.get("lift_no_top") and N[i][2] > 0.4 and P0[i][2] > sh[S][2] - 0.02:
+                continue
+            # (never the chest's front: no armhole shows it, and under a fitted top the layer on a man's pecs came
+            # through it in blotches)
+            if armw[S][i] < 0.5 and N[i][1] < -0.5 and dpit[i] > 0.11:
                 continue
             # (the hollow's reach below the shoulder only: 17 cm from it reached the neck's foot on the woman, and in a
             # scooped neckline the layer there showed in dress-coloured teeth)
@@ -1345,7 +2215,10 @@ def tucked_skin(X, F, depth=0.007, rings=4):
     N = np.array([v.normal[:] for v in me.vertices])
     under = np.zeros(len(P), dtype=bool)
     for i, (x, nn) in enumerate(zip(P, N)):
-        if cloth.ray_cast(Vector(tuple(map(float, x + nn * 0.001))), Vector(tuple(map(float, nn))), 0.06)[0] is not None:
+        # (from a few millimetres inside the skin: where the cloth lies on it — a blazer over a man's pecs, its flat
+        # faces between points at the skin itself — a ray from outside it missed the cloth, that skin wasn't tucked,
+        # and kneeling it came through)
+        if cloth.ray_cast(Vector(tuple(map(float, x - nn * 0.004))), Vector(tuple(map(float, nn))), 0.065)[0] is not None:
             under[i] = True
     nb = [set() for _ in range(len(P))]
     for t in TRI:
@@ -1387,10 +2260,12 @@ def clear_skin(X, gap=0.002):
     return out
 
 
-def uv_round(X, spec=None):
+def uv_round(X, spec=None, parts=False):
     """UVs in metres as the game's garments: the torso u round it from the front (+ the wearer's left; the sides
-    ±0.22, the back ±0.44), v its height; a sleeve u round the arm from under it, v along it."""
+    ±0.22, the back ±0.44), v its height; a sleeve u round the arm from under it, v along it. `parts`: also each
+    point's mapping as the torso's and as each sleeve's, and which sleeve it's in (for UVs by face)."""
     UV = np.zeros((len(X), 2))
+    sl_uv, sl_m = {}, {}
     c = np.array([0.0, (P[:, 1].max() + P[:, 1].min()) / 2])
     for i, x in enumerate(X):
         a = math.atan2(x[0] - c[0], -(x[1] - c[1]))
@@ -1407,6 +2282,7 @@ def uv_round(X, spec=None):
         e2 = np.cross(ax, e1)
         ang = np.arctan2(rel @ e2, rel @ e1)
         UV[m] = np.column_stack([ang * 0.05, -t])[m]
+        sl_uv[S], sl_m[S] = np.column_stack([ang * 0.05, -t]), m
     if spec and spec.get("kind") == "bottom":
         # (a leg: u round it from its inside seam, v its height)
         for S, sx in (("L", 1), ("R", -1)):
@@ -1415,7 +2291,44 @@ def uv_round(X, spec=None):
             a = np.arctan2(-(X[:, 1] - c[1]), (X[:, 0] - c[0]) * -sx)
             # (0.22/π a radian: the shader's leg seams, every 0.22, fall on its inside and its outside)
             UV[m] = np.column_stack([a * (0.22 / math.pi), X[:, 2]])[m]
+    if parts:
+        c = np.array([0.0, (P[:, 1].max() + P[:, 1].min()) / 2])
+        torso = np.column_stack([np.arctan2(X[:, 0] - c[0], -(X[:, 1] - c[1])) / math.pi * 0.44, X[:, 2]])
+        return UV, torso, sl_uv, sl_m
     return UV
+
+
+def uv_faces(X, polys, spec):
+    """(plan 134) UVs by face corner: each face one mapping — a sleeve's if most of its points are that sleeve's, else
+    the torso's — and its u kept in one turn where the mapping wraps (behind, under the arm). By point, a face across
+    the sleeve's edge took the torso's u at one corner and the sleeve's at the next, and a strong weave
+    (herringbone) stretched over it in a zigzag band of patches; across the wrap, the whole cloth's width in a line."""
+    UV, torso, sl_uv, sl_m = uv_round(X, spec, parts=True)
+    out = []
+    for vs in polys:
+        vs = list(vs)
+        if spec.get("kind") == "bottom" or not sl_m:
+            uvs = UV[vs].copy()
+            span = 0.44
+        else:
+            best, cnt = None, 0
+            for S_, m_ in sl_m.items():
+                k_ = int(m_[vs].sum())
+                if k_ > cnt:
+                    best, cnt = S_, k_
+            if best is not None and cnt * 2 >= len(vs):
+                uvs, span = sl_uv[best][vs].copy(), math.pi * 0.05
+            else:
+                uvs, span = torso[vs].copy(), 0.44
+        # (one turn: a corner more than half a turn from the face's first moved by a whole turn)
+        u0 = uvs[0, 0]
+        for k_ in range(1, len(uvs)):
+            if uvs[k_, 0] - u0 > span:
+                uvs[k_, 0] -= 2 * span
+            elif u0 - uvs[k_, 0] > span:
+                uvs[k_, 0] += 2 * span
+        out.append(uvs)
+    return out
 
 
 def arm_up_pose(S):
@@ -1637,8 +2550,10 @@ def coat_front(spec, Xr, F, W, sleeve):
             n = -n
         return np.array(hit[0]) + n * off, n
 
-    def strip(rows):
-        """quads between consecutive rows (lists of points of the same length)"""
+    def strip(rows, cap_rows=False, cap_cols=False):
+        """quads between consecutive rows (lists of points of the same length); `cap_rows` closes the first and last
+        row across, `cap_cols` the first and last column down the rows (open, a piece's end showed its dark inside
+        in a torn bit)"""
         base = len(V_)
         m = len(rows[0])
         for r in rows:
@@ -1647,13 +2562,28 @@ def coat_front(spec, Xr, F, W, sleeve):
             for k in range(m - 1):
                 a = base + i * m + k
                 F_.append((a, a + 1, a + m + 1, a + m))
+        def fan(ring):
+            # (triangles: the rest of the make takes faces of three or four)
+            for k in range(1, len(ring) - 1):
+                F_.append((ring[0], ring[k], ring[k + 1]))
+
+        if cap_rows and m >= 3:
+            fan([base + k for k in range(m)])
+            fan([base + (len(rows) - 1) * m + k for k in range(m - 1, -1, -1)])
+        if cap_cols and len(rows) >= 3:
+            fan([base + i * m for i in range(len(rows) - 1, -1, -1)])
+            fan([base + i * m + m - 1 for i in range(len(rows))])
 
     # (the front edge: a strip 3.5 cm wide right of the middle, its edge a step down to the cloth)
-    zs = np.linspace(z_foot + 0.01, z_hem, 28)
+    # (a lapelled front's from under the lapels' ends: from above the V's point it stood in the opening as a box)
+    # (`front_rows`, `front_h`: a blazer's in more rows and half as proud, its ends closed — a coat's plank 7 mm off
+    # in 28 rows, bent over a raised thigh, came out as a staircase and its open end showed dark)
+    zs = np.linspace(z_foot + (-0.015 if spec.get("lapel_smooth") else 0.01), z_hem, int(spec.get("front_rows", 28)))
+    fh_ = spec.get("front_h", 1.0)
     rows = []
     for z in zs:
         r = []
-        for x, off in ((0.008, 0.0005), (0.008, 0.0065), (-0.006, 0.0072), (-0.045, 0.006)):
+        for x, off in ((0.008, 0.0005), (0.008, 0.0065 * fh_), (-0.006, 0.0072 * fh_), (-0.045, 0.006 * fh_)):
             q = on(x, z, off)
             if q is None:
                 break
@@ -1661,10 +2591,14 @@ def coat_front(spec, Xr, F, W, sleeve):
         if len(r) == 4:
             rows.append(r)
     if len(rows) > 2:
-        strip(rows)
+        strip(rows, cap_rows=bool(spec.get("front_rows")))
     # (four buttons down it: low cylinders)
-    for k in range(4):
-        z = z_foot - 0.05 - k * (z_foot - 0.05 - (hips_j[2] + 0.02)) / 3
+    # (`front_buttons` down it from the V's foot to `front_buttons_to` above the hips' joint: a coat's four to the
+    # hips, a blazer's two at the waist)
+    nb_ = int(spec.get("front_buttons", 4))
+    z_lo = hips_j[2] + spec.get("front_buttons_to", 0.02)
+    for k in range(nb_):
+        z = z_foot - 0.05 - k * (z_foot - 0.05 - z_lo) / max(nb_ - 1, 1)
         q = on(-0.016, z, 0.0072)
         if q is None:
             continue
@@ -1695,17 +2629,23 @@ def coat_front(spec, Xr, F, W, sleeve):
             # (resampled evenly up the edge)
             pts = np.array(pts)
             seg = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
-            ts = np.linspace(0, seg[-1], 16)
+            ts = np.linspace(0, seg[-1], int(spec.get("lapel_rows", 16)))
             E = np.stack([np.interp(ts, seg, pts[:, k]) for k in range(3)], 1)
             # (its edge a clean line: the neckline as fallen is wavy, and the lapel along it scalloped)
             for _ in range(20):
                 E[1:-1] = (E[:-2] + 2 * E[1:-1] + E[2:]) / 4
             rows = []
+            lh_ = spec.get("lapel_h", (0.001, 0.011, 0.008, 0.002))
             for k, e in enumerate(E):
                 t = k / (len(E) - 1)
+                if t > spec.get("lapel_top", 1.0):
+                    # (`lapel_top`: ended short of the collar — up where the shoulder turns, its last rows twisted
+                    # over each other in a crumple)
+                    break
                 # (widest a little under the collar, narrowing into it: full width at the top it reached over the
                 # shoulders' tops and stood there in black spikes)
-                w = (0.012 + 0.058 * min(t / 0.8, 1.0) ** 1.3) * (1 - 0.35 * float(smooth(0.8, 1.0, t)))
+                lw0_, lw1_ = spec.get("lapel_w", (0.012, 0.07))
+                w = (lw0_ + (lw1_ - lw0_) * min(t / 0.8, 1.0) ** 1.3) * (1 - 0.35 * float(smooth(0.8, 1.0, t)))
                 loc, n, _, _ = tree.find_nearest(Vector(tuple(map(float, e))))
                 n = np.array(n)
                 if n[1] > 0:
@@ -1719,21 +2659,57 @@ def coat_front(spec, Xr, F, W, sleeve):
                 if fn[1] > 0:
                     fn = -fn
                 fp = np.array(far[0])
-                if np.linalg.norm(fp - (e + out * w)) > 0.015:
+                if np.linalg.norm(fp - (e + out * w)) > 0.015 and not spec.get("lapel_smooth"):
+                    # (a smoothed lapel keeps the cloth's nearest — over a woman's bust the point out from the V's edge
+                    # is off the cloth, and skipped there, her lapel stopped short in steps; one that jumps is taken
+                    # out with the rows off the line)
                     continue
                 # (rolled: standing off the coat along its fold, its outer edge a step down — flat, it didn't read)
                 # (its fold over the V's own edge by 7 mm: the cut edge zigzags, and beside the lapel it showed in steps)
                 ei = e - out * 0.007
-                rows.append([ei + n * 0.001, ei + n * 0.011, fp + fn * 0.008, fp + fn * 0.002 + out * 0.003])
+                row_ = [ei + n * lh_[0], ei + n * lh_[1]]
+                for fr_ in spec.get("lapel_across", ()):
+                    # (`lapel_across`: points across it laid on the cloth too — straight from its fold to its edge, 8 cm
+                    # over the chest's curve, the cloth came up through its middle in dark slits)
+                    mid_ = tree.find_nearest(Vector(tuple(map(float, e + out * w * fr_))))
+                    mn_ = np.array(mid_[1])
+                    if mn_[1] > 0:
+                        mn_ = -mn_
+                    row_.append(np.array(mid_[0]) + mn_ * (lh_[1] + (lh_[2] - lh_[1]) * fr_))
+                rows.append(row_ + [fp + fn * lh_[2], fp + fn * lh_[3] + out * 0.003])
+            if spec.get("lapel_smooth") and len(rows) > 4:
+                # (`lapel_smooth`: its rows smoothed along the lapel, each of its four lines — laid on the cloth as
+                # fallen, its outer edge followed every ripple and read as a torn strip)
+                R_ = np.array(rows)
+                # (a row whose edge jumps off the line of the rows round it — its far point found on another part of
+                # the cloth, by the shoulder's turn — taken out and filled in from them: smoothed in, it pulled the
+                # lapel's top out in a point)
+                D_ = R_[:, -2] - R_[:, 1]
+                med_ = np.array([np.median(D_[max(0, k - 3) : k + 4], axis=0) for k in range(len(D_))])
+                ok_ = np.linalg.norm(D_ - med_, axis=1) < 0.01
+                if ok_.sum() >= 3 and not ok_.all():
+                    kk_ = np.arange(len(R_))
+                    for a_ in range(R_.shape[1]):
+                        for c_ in range(3):
+                            R_[~ok_, a_, c_] = np.interp(kk_[~ok_], kk_[ok_], R_[ok_, a_, c_])
+                    print(f"  lapel {sx}: {int((~ok_).sum())} rows off the line filled in")
+                for _ in range(int(spec["lapel_smooth"])):
+                    R_[1:-1] = (R_[:-2] + 2 * R_[1:-1] + R_[2:]) / 4
+                    # (its ends carried on from the rows before them: held, the top's last row, laid where the
+                    # shoulder turns, stood in a torn bit)
+                    R_[-1] = R_[-2] + (R_[-2] - R_[-3])
+                    R_[0] = R_[1] + (R_[1] - R_[2])
+                rows = [list(r) for r in R_]
             print(f"  lapel {sx}: {len(rows)} rows")
             if len(rows) > 2 and not os.environ.get("SEW_NO_LAPEL"):
-                strip(rows)
+                strip(rows, cap_rows=bool(spec.get("lapel_smooth")))
     # (the collar: round the back of the neck, from one lapel's top to the other's, up 2 cm and turned down over)
     rows = []
     # (round the neck at its own opening: rays from outside grazed the shoulders' tops and caught there, and the
     # collar's points stood out over the shoulders in spikes)
     r_nk = float(np.median(np.linalg.norm(Xr[neck_loop][:, :2] - nk[:2], axis=1))) if neck_loop is not None else 0.075
-    for f in np.linspace(-math.radians(150), math.radians(150), 31):
+    span_ = spec.get("collar_ends", (150, 0.6))
+    for f in np.linspace(-math.radians(span_[0]), math.radians(span_[0]), 31):
         d = np.array([math.sin(f), math.cos(f), 0.0])
         z = nk[2] - spec["neck"] + 0.005 - 0.02 * (1 - math.cos(f / 2) ** 2)
         hit = tree.find_nearest(Vector(tuple(map(float, nk + d * r_nk + np.array([0, 0, z - nk[2]])))))
@@ -1743,7 +2719,7 @@ def coat_front(spec, Xr, F, W, sleeve):
         p0[2] = min(p0[2], z + 0.01)
         # (lower toward its ends, laid into the lapels' tops: standing full height there it rose in points by the
         # throat)
-        hgt = 1.0 - 0.6 * smooth(math.radians(105), math.radians(150), abs(f))
+        hgt = 1.0 - span_[1] * smooth(math.radians(105), math.radians(span_[0]), abs(f))
         # (its turned-down fall laid on the coat's own surface: out level from the neck, over the shoulders' slope it
         # stood off them in a fin)
         def onto(q, off):
@@ -1757,8 +2733,15 @@ def coat_front(spec, Xr, F, W, sleeve):
         rows.append([p0 + d * 0.002 + np.array([0, 0, 0.022 * hgt]), p0 + d * 0.012 + np.array([0, 0, 0.026 * hgt]),
                      onto(p0 + d * 0.024, 0.007), onto(p0 + d * 0.034 - np.array([0, 0, 0.012]), 0.003)])
     if len(rows) > 2:
+        if spec.get("lapel_smooth") and len(rows) > 4:
+            # (smoothed round the neck as the lapels along them: its ends, laid on the fallen cloth by the lapels' tops,
+            # stood in torn tabs)
+            R_ = np.array(rows)
+            for _ in range(6):
+                R_[1:-1] = (R_[:-2] + 2 * R_[1:-1] + R_[2:]) / 4
+            rows = [list(r) for r in R_]
         cols = list(zip(*rows, strict=True))
-        strip([list(c) for c in cols])
+        strip([list(c) for c in cols], cap_cols=bool(spec.get("lapel_smooth")))
     if not V_:
         return Xr, F, W, sleeve
     n0 = len(Xr)
@@ -1771,6 +2754,410 @@ def coat_front(spec, Xr, F, W, sleeve):
     return Xr, F, W, sleeve
 
 
+def fold_collar(spec, Xr, F, W, sleeve):
+    """(plan 134 phase 2) A polo's or a shirt's collar: all round the neck but the placket's gap in front, standing
+    `collar_stand` up off the neckline and turned down over it `collar_fall` — laid on the cloth after it has fallen."""
+    tree = BVHTree.FromPolygons([tuple(map(float, p)) for p in Xr], [tuple(map(int, f)) for f in F])
+    nk = neck_j
+    neck_loop = None
+    for a0_, a1_, lp in LOOP_OF:
+        L = Xr[lp]
+        if np.linalg.norm(L[:, :2] - nk[:2], axis=1).mean() < 0.16 and (neck_loop is None or L[:, 2].mean() > Xr[neck_loop][:, 2].mean()):
+            neck_loop = lp
+    if neck_loop is None:
+        return Xr, F, W, sleeve
+    L = Xr[neck_loop]
+    stand = spec.get("collar_stand", 0.028)
+    fall = spec.get("collar_fall", 0.045)
+    span = math.radians(spec.get("collar_span", 168))
+    ctree = tree
+    rows = []
+    for f in np.linspace(-span, span, 73):
+        # (the neckline's own point that way: the collar sewn on along it)
+        ang = np.arctan2(L[:, 0] - nk[0], L[:, 1] - nk[1])
+        k = int(np.argmin(np.abs(np.angle(np.exp(1j * (ang - f))))))
+        p0 = L[k].copy()
+        n0 = p0 - np.array([nk[0], nk[1], p0[2]])
+        n0 /= max(np.linalg.norm(n0), 1e-9)
+        up = np.array([0, 0, 1.0])
+        # (in front, its points: the fall a little longer and spread)
+        # (round the back and sides close to the neck; toward the front its fall spreads out over the chest into
+        # the collar's points, longer)
+        # (a shirt's: its sides narrow nearer the front, its points longer and down, not out over the chest)
+        tip = float(smooth(math.radians(spec.get("collar_tip_from", 105)), span, abs(f))) ** 1.3
+        drop = fall * (1 + spec.get("collar_drop", 0.8) * tip)
+        flare = 0.008 + spec.get("collar_flare", 0.065) * tip
+        # (its stand lower toward the front, as a collar's band is: the fall shows there, the points open in a V)
+        st = stand * (1 - 0.4 * tip)
+
+        def clear(q, gap=0.003):
+            """kept `gap` off the shirt under it"""
+            h_ = ctree.find_nearest(Vector(tuple(map(float, q))))
+            if h_[0] is None:
+                return q
+            loc = np.array(h_[0])
+            nn_ = np.array(h_[1])
+            if nn_ @ n0 < 0 and nn_[2] < 0.5:
+                nn_ = -nn_
+            d = (q - loc) @ nn_
+            return q + nn_ * (gap - d) if d < gap else q
+
+        # (its stand rising close round the neck, the fold's round top, its fall down outside the stand to over the
+        # neckline's seam, flaring a little, its edge curled under)
+        prof = [p0 - n0 * 0.001, p0 + up * st * 0.5 - n0 * 0.002, p0 + up * st - n0 * 0.001,
+                p0 + up * (st + 0.0035) + n0 * 0.0035, p0 + up * (st + 0.001) + n0 * 0.0085]
+        for t in (0.3, 0.6, 0.85, 1.0):
+            prof.append(clear(p0 + up * (st - drop * t) + n0 * (0.0105 + flare * t), 0.003 + 0.002 * t))
+        prof.append(clear(prof[-1] - n0 * 0.0025 - up * 0.0012, 0.0015))
+        rows.append(prof)
+    # (smoothed along the collar: the neckline's points it's sewn to are uneven)
+    R = np.array(rows)
+    for _ in range(4):
+        R[1:-1] = (R[:-2] + 2 * R[1:-1] + R[2:]) / 4
+    rows = list(R)
+    V_, F_ = [], []
+    m = len(rows[0])
+    for r in rows:
+        V_.extend(tuple(map(float, p)) for p in r)
+    for i in range(len(rows) - 1):
+        for k in range(m - 1):
+            a = i * m + k
+            F_.append((a, a + 1, a + m + 1, a + m))
+    n0_ = len(Xr)
+    Xr = np.r_[Xr, np.array(V_)]
+    F = list(F) + [tuple(i + n0_ for i in f) for f in F_]
+    src = nearest_of(Xr[n0_:], Xr[:n0_])
+    W = np.r_[W, W[src]]
+    sleeve = np.r_[sleeve, np.zeros(len(Xr) - n0_, dtype=bool)] if sleeve is not None else None
+    print(f"  collar: {len(Xr) - n0_} points")
+    return Xr, F, W, sleeve
+
+
+def placket(spec, Xr, F, W, sleeve):
+    """(plan 134 phase 2) A henley's placket: a strip down the front from the neck's rib, a few millimetres proud,
+    its sides a step down to the cloth, and its buttons — laid on the cloth after it has fallen, as the coat's front."""
+    tree = BVHTree.FromPolygons([tuple(map(float, p)) for p in Xr], [tuple(map(int, f)) for f in F])
+    nk = neck_j
+    z_top = nk[2] - spec["neck"] - spec["scoop"] - 0.006
+    if spec.get("placket_at_vee"):
+        # (a cardigan's: from the bottom of its V, where its front band meets — the cloth's own highest in front there)
+        fr_ = Xr[(np.abs(Xr[:, 0]) < 0.008) & (Xr[:, 1] < neck_j[1] - 0.02)]
+        if len(fr_):
+            z_top = fr_[:, 2].max() - 0.004
+    if spec.get("placket_to_hem"):
+        # (a shirt's: down the whole front, to the hem — its foot the cloth's lowest in front)
+        fr = Xr[(np.abs(Xr[:, 0]) < 0.01) & (Xr[:, 1] < neck_j[1])]
+        spec = {**spec, "placket": z_top - (fr[:, 2].min() + 0.004 if len(fr) else hips_j[2] + spec["hem"])}
+    z_bot = z_top - spec["placket"]
+    half = spec.get("placket_half", 0.014)
+    V_, F_ = [], []
+
+    def on(x, z, off):
+        hit = tree.ray_cast(Vector((x, -0.6, z)), Vector((0.0, 1.0, 0.0)), 1.5)
+        if hit[0] is None:
+            return None
+        n = np.array(hit[1])
+        if n[1] > 0:
+            n = -n
+        return np.array(hit[0]) + n * off, n
+
+    rows = []
+    for z in np.linspace(z_top, z_bot, max(16, int(spec["placket"] / 0.012))):
+        r = []
+        for x, off in ((-half, 0.0005), (-half, 0.0035), (-half + 0.003, 0.004), (half - 0.003, 0.004), (half, 0.0035), (half, 0.0005)):
+            q = on(x, z, off)
+            if q is None:
+                break
+            r.append(q[0])
+        if len(r) == 6:
+            rows.append(r)
+    if len(rows) > 2:
+        base = len(V_)
+        m = len(rows[0])
+        for r in rows:
+            V_.extend(tuple(map(float, p)) for p in r)
+        for i in range(len(rows) - 1):
+            for k in range(m - 1):
+                a = base + i * m + k
+                F_.append((a, a + 1, a + m + 1, a + m))
+        # (its foot closed: a stitched square end)
+        last = base + (len(rows) - 1) * m
+        F_.append(tuple(last + k for k in range(m))[::-1])
+    for k in range(spec.get("buttons", 3)):
+        z = z_top - 0.022 - k * (spec["placket"] - 0.035) / max(1, spec.get("buttons", 3) - 1)
+        q = on(0.0, z, 0.004)
+        if q is None:
+            continue
+        c, n = q
+        t1 = np.cross(n, [0, 0, 1.0])
+        t1 /= max(np.linalg.norm(t1), 1e-9)
+        t2 = np.cross(n, t1)
+        ring0 = [c + (t1 * math.cos(a) + t2 * math.sin(a)) * 0.0055 for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
+        ring1 = [p + n * 0.0028 for p in ring0]
+        Vb, Fb = tube_mesh(np.array([ring0, ring1]), cap=True)
+        o = len(V_)
+        V_.extend(Vb)
+        F_.extend(tuple(i + o for i in f) for f in Fb)
+    if not V_:
+        return Xr, F, W, sleeve
+    n0 = len(Xr)
+    Xr = np.r_[Xr, np.array(V_)]
+    F = list(F) + [tuple(i + n0 for i in f) for f in F_]
+    src = nearest_of(Xr[n0:], Xr[:n0])
+    W = np.r_[W, W[src]]
+    sleeve = np.r_[sleeve, np.zeros(len(Xr) - n0, dtype=bool)] if sleeve is not None else None
+    print(f"  placket and buttons: {len(Xr) - n0} points")
+    return Xr, F, W, sleeve
+
+
+def chest_pockets(spec, Xr, F, W, sleeve):
+    """(plan 134 phase 2) A work shirt's two chest pockets: a patch each side of the placket, its bottom corners cut,
+    a couple of millimetres proud with its edges stepped down to the cloth; over each a flap, pointed below, and a
+    button on its point — laid on the cloth after it has fallen, as the placket."""
+    tree = BVHTree.FromPolygons([tuple(map(float, p)) for p in Xr], [tuple(map(int, f)) for f in F])
+    w, h = spec.get("pocket_size", (0.105, 0.125))
+    top = neck_j[2] - spec.get("pocket_drop", 0.16)
+    V_, F_ = [], []
+
+    def on(x, z, off):
+        hit = tree.ray_cast(Vector((x, -0.6, z)), Vector((0.0, 1.0, 0.0)), 1.5)
+        if hit[0] is None:
+            return None
+        n = np.array(hit[1])
+        if n[1] > 0:
+            n = -n
+        return np.array(hit[0]) + n * off, n
+
+    def grid(rows):
+        """rows (top to bottom) of points left to right, each row the same count: quads between them"""
+        if len(rows) < 2:
+            return
+        base = len(V_)
+        m = len(rows[0])
+        for r in rows:
+            V_.extend(tuple(map(float, p)) for p in r)
+        for i in range(len(rows) - 1):
+            for k in range(m - 1):
+                a = base + i * m + k
+                F_.append((a, a + 1, a + m + 1, a + m))
+
+    def row(z, xl, xr, inner, edge, n=9):
+        """one row across: stepped down to `edge` at its ends, `inner` across the rest"""
+        xs = [xl, xl, xl + 0.003] + list(np.linspace(xl + 0.006, xr - 0.006, n)) + [xr - 0.003, xr, xr]
+        offs = [edge, inner * 0.8, inner] + [inner] * n + [inner, inner * 0.8, edge]
+        out = []
+        for x, o in zip(xs, offs, strict=True):
+            q = on(x, z, o)
+            if q is None:
+                return None
+            out.append(q[0])
+        return out
+
+    cut = spec.get("pocket_cut", 0.014)
+    for side in (-1, 1):
+        cx = side * spec.get("pocket_x", 0.095)
+        xl0, xr0 = cx - w / 2, cx + w / 2
+        # (the pocket: its mouth under the flap, its bottom's corners cut)
+        rows = []
+        for z in np.linspace(top, top - h, 14):
+            c = max(0.0, cut - (z - (top - h)))
+            r = row(z, xl0 + c, xr0 - c, 0.0022, 0.0005)
+            if r is not None:
+                rows.append(r)
+        # (its bottom edge stepped down too)
+        if rows:
+            last = rows[-1]
+            q = [on(float(p[0]), float(p[2]) - 0.0015, 0.0005) for p in last]
+            if all(x is not None for x in q):
+                rows.append([x[0] for x in q])
+        grid(rows)
+        # (the flap: from a little over the pocket's mouth down to its point)
+        rows = []
+        for t in np.linspace(0, 1, 8):
+            zs_ = [top + 0.008 - t * (0.03 + 0.014 * (1 - abs(u) ** 1.5)) for u in np.linspace(-1, 1, 15)]
+            xs_ = np.linspace(xl0 - 0.002, xr0 + 0.002, 15)
+            r = []
+            for k_, (x, z) in enumerate(zip(xs_, zs_, strict=True)):
+                edge = k_ in (0, 14) or t in (0.0, 1.0)
+                q = on(float(x), float(z), 0.0025 if edge else 0.0048)
+                if q is None:
+                    break
+                r.append(q[0])
+            if len(r) == 15:
+                rows.append(r)
+        grid(rows)
+        # (its button, on the point)
+        q = on(cx, top + 0.008 - 0.044 + 0.008, 0.005)
+        if q is not None:
+            c, n = q
+            t1 = np.cross(n, [0, 0, 1.0])
+            t1 /= max(np.linalg.norm(t1), 1e-9)
+            t2 = np.cross(n, t1)
+            ring0 = [c + (t1 * math.cos(a) + t2 * math.sin(a)) * 0.005 for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
+            ring1 = [p + n * 0.0025 for p in ring0]
+            Vb, Fb = tube_mesh(np.array([ring0, ring1]), cap=True)
+            o = len(V_)
+            V_.extend(Vb)
+            F_.extend(tuple(i + o for i in f) for f in Fb)
+    if not V_:
+        return Xr, F, W, sleeve
+    n0 = len(Xr)
+    Xr = np.r_[Xr, np.array(V_)]
+    F = list(F) + [tuple(i + n0 for i in f) for f in F_]
+    src = nearest_of(Xr[n0:], Xr[:n0])
+    W = np.r_[W, W[src]]
+    sleeve = np.r_[sleeve, np.zeros(len(Xr) - n0, dtype=bool)] if sleeve is not None else None
+    print(f"  chest pockets: {len(Xr) - n0} points")
+    return Xr, F, W, sleeve
+
+
+def turtle_collar(spec, Xr, F, W, sleeve):
+    """(plan 134 phase 2) A turtleneck's rolled neck: all round, standing up from the neckline and drawn in close to the
+    neck (its skin a few millimetres in, along the neck's own line), `turtle_h` high, turned over at the top and fallen
+    back down outside itself to about half — laid on the cloth after it has fallen, as the collars."""
+    nk = neck_j
+    hd = joint("head")
+    neck_loop = None
+    for a0_, a1_, lp in LOOP_OF:
+        L = Xr[lp]
+        if np.linalg.norm(L[:, :2] - nk[:2], axis=1).mean() < 0.16 and (neck_loop is None or L[:, 2].mean() > Xr[neck_loop][:, 2].mean()):
+            neck_loop = lp
+    if neck_loop is None:
+        return Xr, F, W, sleeve
+    L = Xr[neck_loop]
+    H = spec.get("turtle_h", 0.07)
+    gap = spec.get("turtle_gap", 0.006)
+    T = spec.get("turtle_thick", 0.01)
+
+    def axis(z):
+        t = (z - nk[2]) / max(1e-6, hd[2] - nk[2])
+        return nk[:2] + (hd[:2] - nk[:2]) * t
+
+    def skin_r(z, d):
+        a_ = axis(z)
+        o = Vector((float(a_[0]), float(a_[1]), float(z)))
+        hit = PTREE.ray_cast(o, Vector((float(d[0]), float(d[1]), 0.0)), 0.3)
+        return (hit[3] if hit[0] is not None else 0.06)
+
+    rows = []
+    NA = 72
+    ang_L = np.arctan2(L[:, 0] - nk[0], -(L[:, 1] - nk[1]))
+    for k_ in range(NA):
+        a = 2 * math.pi * k_ / NA - math.pi
+        d = np.array([math.sin(a), -math.cos(a)])
+        i = int(np.argmin(np.abs(np.angle(np.exp(1j * (ang_L - a))))))
+        p0 = L[i]
+        r0 = float(np.linalg.norm(p0[:2] - axis(p0[2])))
+        # (lower in front, under the jaw: as high there as behind, its rim ran into the chin)
+        Ha = H * (1 - spec.get("turtle_front", 0.25) * max(0.0, math.cos(a)) ** 2)
+        prof = []
+        # (the inner stand: from the neckline in to the neck and up it)
+        for h in np.linspace(0.0, Ha, 9):
+            z = p0[2] + h
+            r = r0 + (skin_r(z, d) + gap - r0) * float(smooth(0.0, spec.get("turtle_in", 0.016), h))
+            prof.append(np.r_[axis(z) + d * r, z])
+        # (the fold over the top, round)
+        rt = float(np.linalg.norm(prof[-1][:2] - axis(prof[-1][2])))
+        zt = prof[-1][2]
+        for q in (0.35, 0.7, 1.0):
+            ang_ = math.pi * q
+            prof.append(np.r_[axis(zt) + d * (rt + T * 0.5 * (1 - math.cos(ang_))), zt + T * 0.45 * math.sin(ang_)])
+        # (the turned-down outside, a little looser as it falls, to about half its height; its lip tucked)
+        for h in np.linspace(Ha - 0.008, Ha * spec.get("turtle_fall_to", 0.42), 6):
+            z = p0[2] + h
+            # (outside the stand at its own distance: off the skin at its own height, down at the neck's foot it rode
+            # out over the shoulders' slope in a cowl)
+            r_in = r0 + (skin_r(z, d) + gap - r0) * float(smooth(0.0, spec.get("turtle_in", 0.016), h))
+            r = r_in + T + 0.004 * (Ha - h) / Ha
+            prof.append(np.r_[axis(z) + d * r, z])
+        last = prof[-1]
+        prof.append(np.r_[axis(last[2]) + d * (np.linalg.norm(last[:2] - axis(last[2])) - T * 0.45), last[2] + 0.002])
+        rows.append(prof)
+    R = np.array(rows)
+    # (smoothed round the neck: the neckline's points and the neck's are uneven)
+    for _ in range(3):
+        R = (np.roll(R, 1, 0) + 2 * R + np.roll(R, -1, 0)) / 4
+    m = R.shape[1]
+    V_ = [tuple(map(float, p)) for r in R for p in r]
+    F_ = []
+    for i in range(NA):
+        j = (i + 1) % NA
+        for k_ in range(m - 1):
+            F_.append((i * m + k_, i * m + k_ + 1, j * m + k_ + 1, j * m + k_))
+    n0 = len(Xr)
+    Xr = np.r_[Xr, np.array(V_)]
+    F = list(F) + [tuple(x + n0 for x in f) for f in F_]
+    src = nearest_of(Xr[n0:], Xr[:n0])
+    W = np.r_[W, W[src]]
+    sleeve = np.r_[sleeve, np.zeros(len(Xr) - n0, dtype=bool)] if sleeve is not None else None
+    print(f"  rolled neck: {len(Xr) - n0} points")
+    return Xr, F, W, sleeve
+
+
+def zip_line(spec, Xr, F, W, sleeve):
+    """(plan 134 phase 2) A half zip: down the front from the collar's top `zip` long — its teeth a narrow raised
+    track, a ridge every few millimetres, and its pull at the top — laid on the cloth (and its collar) as the placket."""
+    tree = BVHTree.FromPolygons([tuple(map(float, p)) for p in Xr], [tuple(map(int, f)) for f in F])
+
+    def on(x, z, off):
+        hit = tree.ray_cast(Vector((x, -0.6, z)), Vector((0.0, 1.0, 0.0)), 1.5)
+        if hit[0] is None or hit[0][1] > neck_j[1] - 0.02:
+            return None
+        n = np.array(hit[1])
+        if n[1] > 0:
+            n = -n
+        return np.array(hit[0]) + n * off, n
+
+    fr = Xr[(np.abs(Xr[:, 0]) < 0.006) & (Xr[:, 1] < neck_j[1] - 0.02)]
+    if not len(fr):
+        return Xr, F, W, sleeve
+    z_top = fr[:, 2].max() - 0.004
+    z_bot = z_top - spec["zip"]
+    V_, F_ = [], []
+    rows = []
+    for k_, z in enumerate(np.linspace(z_top, z_bot, max(20, int(spec["zip"] / 0.003)))):
+        # (its teeth: a ridge every other row)
+        tooth = 0.0028 if k_ % 2 == 0 else 0.0018
+        r = []
+        for x, off in ((-0.009, 0.0008), (-0.009, 0.002), (-0.0035, tooth + 0.0012), (0.0035, tooth + 0.0012), (0.009, 0.002), (0.009, 0.0008)):
+            q = on(x, float(z), off)
+            if q is None:
+                break
+            r.append(q[0])
+        if len(r) == 6:
+            rows.append(r)
+    if len(rows) > 2:
+        m = len(rows[0])
+        for r in rows:
+            V_.extend(tuple(map(float, p)) for p in r)
+        for i in range(len(rows) - 1):
+            for k_ in range(m - 1):
+                a = i * m + k_
+                F_.append((a, a + m, a + m + 1, a + 1))
+    # (its pull: a small tab hanging from the top)
+    q = on(0.0, float(z_top - 0.012), 0.004)
+    if q is not None:
+        c, n = q
+        ring = []
+        for z0, w0 in ((0.008, 0.007), (-0.018, 0.009)):
+            ring.append([c + np.array([dx * w0, 0, z0]) + n * dz for dx, dz in ((-1, 0), (1, 0), (1, 0.003), (-1, 0.003))])
+        Vb, Fb = tube_mesh(np.array(ring), cap=True)
+        Fb = list(Fb) + [tuple(reversed(f)) for f in Fb]
+        o = len(V_)
+        V_.extend(Vb)
+        F_.extend(tuple(i + o for i in f) for f in Fb)
+    if not V_:
+        return Xr, F, W, sleeve
+    n0 = len(Xr)
+    Xr = np.r_[Xr, np.array(V_)]
+    F = list(F) + [tuple(i + n0 for i in f) for f in F_]
+    src = nearest_of(Xr[n0:], Xr[:n0])
+    W = np.r_[W, W[src]]
+    sleeve = np.r_[sleeve, np.zeros(len(Xr) - n0, dtype=bool)] if sleeve is not None else None
+    print(f"  zip: {len(Xr) - n0} points")
+    return Xr, F, W, sleeve
+
+
 def hood(spec, Xr, F, W, sleeve):
     """(plan 134) A hood down, laid on the cloth after it has fallen (fallen with it, a hood flattened to nothing on
     the back): a soft horseshoe round the back of the neck — a deep pouch on the upper back at the middle, thinning
@@ -1780,10 +3167,25 @@ def hood(spec, Xr, F, W, sleeve):
     f0 = math.radians(spec.get("hood_reach", 150))
     rings = []
     nq = 28
+    neckL_ = None
+    if spec.get("hood_neck"):
+        best_ = None
+        for a0_, a1_, lp in LOOP_OF:
+            L_ = Xr[lp]
+            if np.linalg.norm(L_[:, :2] - nk[:2], axis=1).mean() < 0.16 and (best_ is None or L_[:, 2].mean() > best_[:, 2].mean()):
+                best_ = L_
+        if best_ is not None:
+            neckL_ = best_.copy()
+            for _ in range(10):
+                neckL_ = (np.roll(neckL_, 1, 0) + 2 * neckL_ + np.roll(neckL_, -1, 0)) / 4
     for f in np.linspace(-f0, f0, 47):
         w = math.cos(f / 2) ** 2
         d = np.array([math.sin(f), math.cos(f), 0.0])
-        zc = nk[2] - 0.03 - 0.06 * w
+        # (`hood_z`: how far under the neck's joint it's found, at its ends and more at the back — found as low over
+        # a coat's square shoulders, the level ray ran under the shoulder's cloth to its point, and the hood's sides
+        # stood out over a woman's shoulders as wings)
+        hz0_, hz1_ = spec.get("hood_z", (0.03, 0.06))
+        zc = nk[2] - hz0_ - hz1_ * w
         hit = tree.ray_cast(Vector(tuple(map(float, nk + d * 0.4 + np.array([0, 0, zc - nk[2]])))), Vector(tuple(map(float, -d))), 0.6)
         if hit[0] is None:
             continue
@@ -1793,7 +3195,21 @@ def hood(spec, Xr, F, W, sleeve):
         w3 = w ** 3
         a_ = (0.01 + 0.028 * w) * (1 - 0.3 * math.exp(-((f / 0.1) ** 2)))
         b_lo, b_hi = 0.022 + 0.14 * w3, 0.01 + 0.045 * w ** 4
+        if spec.get("hood_neck"):
+            # (its ends thinned into the neckline: by the neck, blunt, they read as two stubs at the collarbones)
+            tp_ = 0.3 + 0.7 * float(smooth(f0, f0 - math.radians(40), abs(f)))
+            a_, b_lo, b_hi = a_ * tp_, b_lo * tp_, b_hi * tp_
         c = np.array(hit[0]) + d * (a_ * 0.75)
+        if neckL_ is not None:
+            # (`hood_neck`: its sides sewn on by the neckline, on the shoulder's top beside the neck — found by a level
+            # ray in, over a coat's sloping shoulder the ray ran under the shoulder's cloth to its point, and the hood's
+            # sides stood out over a woman's shoulders as wings; the back's deep bag as before, blended between)
+            rel_ = neckL_[:, :2] - nk[:2]
+            k_ = int(np.argmax((rel_ / np.maximum(np.linalg.norm(rel_, axis=1, keepdims=True), 1e-9)) @ d[:2]))
+            # (lying down on the shoulder: its top a little over the cloth, its lower half sunk into it)
+            c_n = neckL_[k_] + d * (a_ * 0.9 + 0.006) - np.array([0, 0, 1.0]) * (b_hi * 0.5)
+            t_ = float(smooth(math.radians(30), math.radians(65), abs(f))) * spec["hood_neck"]
+            c = (1 - t_) * c + t_ * c_n
         ring = []
         for q in np.linspace(0, 2 * math.pi, nq, endpoint=False):
             sq, cq = math.sin(q), math.cos(q)
@@ -1922,6 +3338,20 @@ def write_cloth(name, spec, Xr, W, sleeve, o=None):
         for S_ in "LR":
             pit = sh[S_] + np.array([-0.03 if S_ == "L" else 0.03, 0.0, -0.09])
             hang[i] = max(hang[i], spec.get("swing_pit", 0.07) * smooth(0.16, 0.06, np.linalg.norm(x - pit)))
+    if spec.get("armhole") is not None and not os.environ.get("SEW_PIT_SWING"):
+        # (sleeveless: held round the armhole — its deep bottom reaches where the side starts to swing, and with an arm
+        # raised the cloth there was drawn down in a spike, specks of it turned over below)
+        ec = {}
+        for t_ in T:
+            for k_ in range(3):
+                e = tuple(sorted((int(t_[k_]), int(t_[(k_ + 1) % 3]))))
+                ec[e] = ec.get(e, 0) + 1
+        edge = np.array(sorted({i for e, c in ec.items() if c == 1 for i in e}))
+        E_ = Xp[edge]
+        E_ = E_[(np.minimum(np.linalg.norm(E_ - sh["L"], axis=1), np.linalg.norm(E_ - sh["R"], axis=1)) < 0.2) & (np.abs(E_[:, 0]) > 0.08)]
+        if len(E_):
+            dmin = np.array([np.linalg.norm(E_ - x, axis=1).min() for x in Xp])
+            hang = hang * smooth(0.06, 0.2, dmin)
     joints, rows = [], []
     for i in range(len(Xp)):
         top = np.argsort(-Wp[i])[:4]
@@ -2044,10 +3474,17 @@ def flat_front(cz):
 
 P0 = P.copy()
 PTREE = BVHTree.FromPolygons([tuple(map(float, p)) for p in P0], [tuple(map(int, t)) for t in TRI])
+# (the trunk's skin alone: a sleeveless top's cloth by the hanging arm is the torso's, never the arm's)
+PTRUNK = BVHTree.FromPolygons([tuple(map(float, p)) for p in P0], [tuple(map(int, t)) for t in TRI[(np.maximum(armw["L"], armw["R"]) < 0.5)[TRI].all(1)]])
 
 
 def build(name, spec):
     global SLEEVE, P
+    if os.environ.get("SEW_SPEC"):
+        # (a trial: spec values over the garment's, as JSON)
+        import json
+
+        spec = {**spec, **{k: tuple(v) if isinstance(v, list) else v for k, v in json.loads(os.environ["SEW_SPEC"]).items()}}
     print(f"  {name}: posing")
     PA, D = a_pose(float(os.environ.get("SEW_ANGLE", spec.get("apose", 45.0))))
     global D_LAST
@@ -2079,6 +3516,16 @@ def build(name, spec):
         X, F = np.array([v.co[:] for v in m.vertices]), [tuple(p.vertices) for p in m.polygons]
     else:
         X, F = simulate(spec, m, PA, int(os.environ.get("SEW_FRAMES", "36")))
+    if spec.get("vee_late") and "vee" in spec:
+        # (the V cut once the cloth has fallen — cut first, the open front had no neck to hang from, slid down as it
+        # fell and crumpled over the shoulders; on the fine cloth, before it's thinned: on the thinned its triangles
+        # notched the edge)
+        X, F = late_vee(spec, X, F, np.array(D["neck"] @ np.r_[neck_j, 1])[:3])
+    if spec.get("quilt") and spec.get("quilt_pre", 0.35) > 0:
+        # (first on the fine fallen cloth, before it's thinned — only so the thinning keeps points along every
+        # channel: thinned flat, a loose torso's points were 3–4 cm apart, three to a channel, and its channels came out
+        # in lumps. The arms let down wash this shape out; the channels are made again once it's finished)
+        X = quilt_fine(spec, X, F, D)
     X, F = thin(X, F, spec.get("faces", 7000))
     if os.environ.get("SEW_APOSE"):
         X, F = finish(spec, X, F)
@@ -2109,7 +3556,9 @@ def build(name, spec):
                 t = (X - a0) @ ax
                 off = np.linalg.norm((X - a0) - np.outer(t, ax), axis=1)
                 sleeve |= (t > 0.015) & (off < 0.095) & (np.sign(X[:, 0]) == (1 if S == "L" else -1))
-        if bottom:
+        # (sleeveless: none of it the arm's — the underarm's band taken for a sleeve by the skin nearest was tied to
+        # the arm, and a raised arm pulled it off the armhole in shards)
+        if bottom or spec.get("armhole") is not None:
             sleeve[:] = False
         SLEEVE = sleeve
         global XA_LAST
@@ -2125,21 +3574,39 @@ def build(name, spec):
             # (on the bare body: over the trousers' allowance, a tight tube over a cone, the tee crept up off the
             # hips as it settled — the allowance put back after, the cloth there pushed out over it)
             Xs, Fs = simulate({**spec, "over_bottoms": 0.0}, mm, PA, frames=int(os.environ.get("SEW_LOWER_FRAMES", "50")),
-                              to=P, lower=20, friction=float(os.environ.get("SEW_LOWER_FRICTION", "8")), hands=False)
+                              to=P, lower=20, friction=float(os.environ.get("SEW_LOWER_FRICTION", spec.get("lower_friction", 8))), hands=False)
             if len(Xs) == len(X):
                 Xs = arm_clear(Xs, X, F, ~np.asarray(SLEEVE[: len(Xs)], dtype=bool), spec)
-                Xr = over_bottoms(Xs, spec.get("over_bottoms", 0.02))
+                if spec.get("hem_settle") and not os.environ.get("SEW_NO_SETTLE"):
+                    # (let down before the trousers' allowance: after it, the waist's cloth came down into the hips
+                    # under the cloth put out over them, a fold the jeans stood through)
+                    Xs = hem_settle(spec, Xs, F, SLEEVE)
+                    Xs = out_of_body(Xs, F, rounds=4)
+                # (`over_bottoms_post`: pushed out over the trousers by more than it fell on — fallen on more, a
+                # blazer's long hem hung in a shelf behind and off the man's chest)
+                Xr = over_bottoms(Xs, spec.get("over_bottoms_post", spec.get("over_bottoms", 0.02)), skip=np.asarray(SLEEVE, dtype=bool) if spec.get("hem_settle") else None)
                 if os.environ.get("SEW_DUMP"):
-                    np.savez(os.environ["SEW_DUMP"] + "-lower.npz", XA=X, Xs=Xs, Xo=Xr, P=P, PA=PA, SL=SLEEVE, BW=BW, JN=np.array(JN), TRI=TRI)
+                    np.savez(os.environ["SEW_DUMP"] + "-lower.npz", XA=X, Xs=Xs, Xo=Xr, P=P, PA=PA, SL=SLEEVE, BW=BW, JN=np.array(JN), TRI=TRI,
+                             F=np.array([list(f) + [-1] * (4 - len(f)) for f in F]))
         # (brought back from the A pose, the cloth under the arms folded into the body — it showed nothing there, the
         # skin hidden under it, a hole through the armpit; settled again with the arms down, it was crushed out of
         # the gap. Every point inside the body moved out onto the skin nearest it, the cloth relaxed, again)
         band = np.arange(len(Xr)) >= n0
         Xr = out_of_body(Xr, F, still=band if early else None)
         inside_frac(Xr, P, "out of the body at rest")
+        if spec.get("calm_top") and not early:
+            # (smoothed and put out of the body again a few times over: where it lies on the bone at the shoulder's
+            # point, pushed out once after, the bone's bumps came back through it as dots)
+            for _ in range(int(spec.get("calm_rounds", 3))):
+                # (relaxed after only where it was calmed: the whole cloth relaxed three times over drew a man's hem
+                # in, and over the trousers' allowance it stood out at the sides in a lip)
+                Xr, calm_, top_ = calm_top(spec, Xr, F)
+                Xr = out_of_body(Xr, F, gap=0.0025, rounds=2, still=~calm_, whole=top_)
         if not early:
             n0 = len(Xr)
             F_pre = F
+            if os.environ.get("SEW_DUMP"):
+                np.savez(os.environ["SEW_DUMP"] + "-prefinish.npz", X=Xr, F=np.array([list(f) + [-1] * (4 - len(f)) for f in F]), SL=np.asarray(sleeve, dtype=bool), band=np.zeros(len(Xr), bool), P=P, TRI=TRI)
             Xr, F = finish(spec, Xr, F)
             # (the hems' new points as the cloth they're folded from, sleeve or torso; then out of the body once
             # more — crushed between the arm and the side, a hem went in)
@@ -2160,10 +3627,44 @@ def build(name, spec):
             global CLOTH_MAIN
             CLOTH_MAIN = (n0, F_pre)
         Xr = out_of_body(Xr, F, gap=0.0025, rounds=2, still=band)
+        if spec.get("despike", True) and not os.environ.get("SEW_NO_DESPIKE"):
+            # (a lone point a centimetre off its neighbours — pushed alone out of the body or caught on a bone — read
+            # as a pit in the cloth on a woman's shoulder: the cloth's own points, not its bands', laid back among
+            # theirs)
+            nb_ = [set() for _ in range(len(Xr))]
+            for f in F:
+                for k_ in range(len(f)):
+                    nb_[f[k_]].update((f[(k_ + 1) % len(f)], f[k_ - 1]))
+            mine = ~np.asarray(band, dtype=bool)
+            fixed = 0
+            for _ in range(3):
+                avg = np.array([Xr[list(n)].mean(0) if n else Xr[i] for i, n in enumerate(nb_)])
+                off_ = np.linalg.norm(Xr - avg, axis=1)
+                # (alone: far more off than its neighbours are — a fold's points are all off together)
+                around = np.array([off_[list(n)].mean() if n else 0.0 for n in nb_])
+                bad_ = mine & (off_ > 0.004) & (off_ > 2.5 * around) & np.array([len(n) >= 3 for n in nb_])
+                if not bad_.any():
+                    break
+                fixed += int(bad_.sum())
+                Xr[bad_] = avg[bad_]
+            if fixed:
+                print(f"  lone points laid back: {fixed}")
+        if spec.get("calm_top") and not early:
+            # (and again once finished: its edges' trims and the last push out of the body raised the shoulders' points
+            # in dots again — the bands held)
+            for _ in range(2):
+                Xr, _, top_ = calm_top(spec, Xr, F, hold=np.asarray(band, dtype=bool))
+                Xr = out_of_body(Xr, F, gap=0.0025, rounds=1, still=band, whole=top_)
+        if spec.get("quilt") and not early:
+            Xr = quilt(spec, Xr, F, np.asarray(band, dtype=bool))
+        if os.environ.get("SEW_DUMP"):
+            np.savez(os.environ["SEW_DUMP"] + "-final.npz", X=Xr, F=np.array([list(f) + [-1] * (4 - len(f)) for f in F]), band=band, P=P, TRI=TRI,
+                     SL=np.asarray(SLEEVE[: len(Xr)], dtype=bool) if SLEEVE is not None else np.zeros(len(Xr), dtype=bool))
         # (plan 134: weighted as the skin under it in the A pose — the rest's nearest skin, the torso's alone, left the
         # cloth at the shoulders moving less than the skin, and the skin came through it in a pose)
         W = WA if os.environ.get("SEW_WEIGHTS") != "rest" else weights_rest(Xr)
         W = seam_blend(W, F, SLEEVE, int(os.environ.get("SEW_RINGS", spec.get("seam_rings", 2))))
+        W = sleeveless(W, Xr, spec, F)
         if os.environ.get("SEW_DIAG"):
             aw = np.maximum(W[:, ARM["L"]].sum(1), W[:, ARM["R"]].sum(1))
             jumps = []
@@ -2190,8 +3691,20 @@ def build(name, spec):
             Xr, F, W, SLEEVE = hood(spec, Xr, F, W, SLEEVE)
         if spec.get("front"):
             Xr, F, W, SLEEVE = coat_front(spec, Xr, F, W, SLEEVE)
+        if spec.get("placket"):
+            Xr, F, W, SLEEVE = placket(spec, Xr, F, W, SLEEVE)
+        if spec.get("turtle"):
+            Xr, F, W, SLEEVE = turtle_collar(spec, Xr, F, W, SLEEVE)
+        if spec.get("zip"):
+            Xr, F, W, SLEEVE = zip_line(spec, Xr, F, W, SLEEVE)
+        if spec.get("chest_pockets"):
+            Xr, F, W, SLEEVE = chest_pockets(spec, Xr, F, W, SLEEVE)
+        if spec.get("fold_collar"):
+            Xr, F, W, SLEEVE = fold_collar(spec, Xr, F, W, SLEEVE)
         if spec.get("cords"):
             Xr, F, W, SLEEVE = cords(spec, Xr, F, W, SLEEVE)
+        if os.environ.get("SEW_DUMP"):
+            np.savez(os.environ["SEW_DUMP"] + "-pieces.npz", X=Xr, F=np.array([list(f) + [-1] * (4 - len(f)) for f in F]))
     kd = KDTree(len(P))
     for i, p in enumerate(P):
         kd.insert(Vector(p), i)
@@ -2206,10 +3719,16 @@ def build(name, spec):
     for mat in old.materials:
         nm.materials.append(mat)
     uv = nm.uv_layers.new(name="UVMap")
-    UV = uv_round(Xr, spec)
-    for poly in nm.polygons:
-        for li in poly.loop_indices:
-            uv.data[li].uv = tuple(map(float, UV[nm.loops[li].vertex_index]))
+    if spec.get("uv_faces"):
+        FUV = uv_faces(Xr, [list(p.vertices) for p in nm.polygons], spec)
+        for poly, uvs in zip(nm.polygons, FUV, strict=True):
+            for k_, li in enumerate(poly.loop_indices):
+                uv.data[li].uv = tuple(map(float, uvs[k_]))
+    else:
+        UV = uv_round(Xr, spec)
+        for poly in nm.polygons:
+            for li in poly.loop_indices:
+                uv.data[li].uv = tuple(map(float, UV[nm.loops[li].vertex_index]))
     for an, src in (("_wear", WEAR), ("_neck", NECK)):
         if src is not None:
             a = nm.attributes.new(an, "FLOAT_VECTOR", "POINT")
@@ -2251,6 +3770,18 @@ def build(name, spec):
             arm_pt = bool(SLEEVE[i]) if SLEEVE is not None and i < len(SLEEVE) else True
             tr, tl = trees[arm_pt]
             loc, _, fi, _ = tr.find_nearest(Vector(tuple(map(float, x))))
+            # (below the chest only: from the shoulders a level ray ran on to the neck, and tied there those points
+            # stayed with it as the arm went up, in spikes)
+            if spec.get("straight") and not arm_pt and x[2] < hips_j[2] + spec.get("straight_to", 0.42) - 0.1:
+                # (a straight top's: the skin straight in toward the body's middle — over the waist's bridged hollow
+                # the nearest was the hip's bulge or the ribs by the armpit, and tied to the thigh and the shoulder at
+                # once, under a raised arm the waist's cloth folded over itself)
+                dv = np.array([hips_j[0] - x[0], hips_j[1] - x[1], 0.0])
+                if np.linalg.norm(dv) > 1e-6:
+                    dv /= np.linalg.norm(dv)
+                    hit = tr.ray_cast(Vector(tuple(map(float, x))), Vector(tuple(map(float, dv))), 0.15)
+                    if hit[0] is not None:
+                        loc, fi = hit[0], hit[2]
             if loc is None:
                 tr, tl = trees[True]
                 loc, _, fi, _ = tr.find_nearest(Vector(tuple(map(float, x))))
@@ -2293,6 +3824,29 @@ def build(name, spec):
             tgt[:, JN.index("thighR")] = (1 - hp) * (1 - side)
             W = W * (1 - sk[:, None]) + sk[:, None] * tgt
             W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
+        W = sleeveless(W, Xr, spec, F)
+        if spec.get("torso_ease") and not os.environ.get("SEW_TORSO_NOEASE"):
+            # (a loose top's torso cloth eased all over: its points tied to skin a few centimetres in, where the
+            # skin's weights turn quickly — the waist's side the thigh's and the shoulder's at once on the woman — a
+            # raised arm and a leg let hang folded it over itself between them)
+            torso_ = ~np.asarray(SLEEVE[: len(W)], dtype=bool)
+            nb_ = [set() for _ in range(len(W))]
+            for f in F:
+                f = [int(i) for i in f if 0 <= int(i) < len(W)]
+                for k_ in range(len(f)):
+                    nb_[f[k_]].update((f[(k_ + 1) % len(f)], f[k_ - 1]))
+            idx_ = [i for i in np.where(torso_)[0] if nb_[i]]
+            nbl_ = {i: [j for j in nb_[i] if torso_[j]] or list(nb_[i]) for i in idx_}
+            for _ in range(int(spec["torso_ease"])):
+                Wn = W.copy()
+                for i in idx_:
+                    Wn[i] = 0.5 * W[i] + 0.5 * W[nbl_[i]].mean(0)
+                W = Wn
+            W = band_as_edge(W)
+        if spec.get("pit_ease") and spec.get("armhole") is None and not os.environ.get("SEW_PIT_NOEASE"):
+            # (a sleeved top's weights eased round the armpits too: under a raised arm, points tied to either side of
+            # the crease turned over in light flecks)
+            W = band_as_edge(pit_ease(W, Xr, F, int(spec["pit_ease"])))
         if spec.get("kind") != "bottom" and os.environ.get("SEW_BINARY_ARM"):
             # (each point the arm's or the trunk's, never between: a point blended between two bones turned far apart
             # is drawn in toward the joint — at a raised arm, into the body, and the band across the armpit fell in
@@ -2338,6 +3892,12 @@ def build(name, spec):
             lat = smooth(0.02, 0.14, np.abs(Xr[:, 0]))
             rise = spec.get("raise_hem", 0.04) * lat * smooth(sh[S][2] + 0.02, sh[S][2] - 0.25, Xr[:, 2])
             dn = dn + np.outer(rise * (~slv) * side, [0.0, 0.0, 1.0])
+        if kn.startswith("cShoulder") and spec.get("armhole") is not None and not os.environ.get("SEW_PIT_KEYS"):
+            # (sleeveless: the skin's armpit corrective is for skin that follows the arm — on the torso's cloth, taken
+            # from either side of the crease, it tore the armhole's edge in a notch. Kept as the arm's share is,
+            # eased along the cloth, each band as its edge)
+            dn = dn * pit_share(Xr, spec, kn[-1])[:, None]
+            dn = band_as_edge(pit_ease(dn, Xr, F, int(os.environ.get("SEW_PIT_EASE", 30))))
         if np.linalg.norm(dn, axis=1).max() < 0.004:
             continue
         kb = o.shape_key_add(name=kn)
@@ -2363,16 +3923,18 @@ def build(name, spec):
     if not os.environ.get("SEW_APOSE"):
         # (the skin it hides, as the glTF's places in mm — x, z, -y — for the game to drop those of the body's
         # points standing there)
-        H = P0[hidden_skin(Xr, F) | (np.linalg.norm(P - P0, axis=1) > 0.002)]
+        H = P0[hidden_skin(Xr, F, spec=spec) | (np.linalg.norm(P - P0, axis=1) > 0.002)]
         q = np.round(np.column_stack([H[:, 0], H[:, 2], -H[:, 1]]) * 1000).astype("<i2")
         o["hides"] = base64.b64encode(q.tobytes()).decode()
         # (and how far in the skin under it is drawn: x, z, -y in mm, then the depth in hundredths of a mm)
-        amt = tucked_skin(Xr, F, depth=spec.get("tuck", 0.007))
+        # (`tuck_rings`: eased in over fewer rings where a lapel covers the opening's edge — over four, a man's chest
+        # under a blazer's lapel was barely in, and kneeling it came through in spots)
+        amt = tucked_skin(Xr, F, depth=spec.get("tuck", 0.007), rings=int(spec.get("tuck_rings", 4)))
         k = np.where(amt > 0)[0]
         T = P0[k]
         q = np.column_stack([np.round(np.column_stack([T[:, 0], T[:, 2], -T[:, 1]]) * 1000), np.round(amt[k] * 1e5)])
         o["tucks"] = base64.b64encode(q.astype("<i2").tobytes()).decode()
-        if spec.get("kind") != "bottom" and not os.environ.get("SEW_NO_LIFTS"):
+        if spec.get("kind") != "bottom" and not os.environ.get("SEW_NO_LIFTS") and not spec.get("no_lifts"):
             # (the skin under it round each armpit — the side, the armpit, the inside of the upper arm — not drawn
             # in the game while that arm is raised: stretched across there, the cloth cut inside the body and the
             # skin showed through it; with it gone the cloth shows. x, z, -y in mm, the side 1 L / 2 R)
@@ -2383,7 +3945,126 @@ def build(name, spec):
     if spec.get("live") and globals().get("CLOTH_MAIN") is not None:
         write_cloth(name, spec, Xr, W, SLEEVE, o)
     print(f"  {name}: {len(Xr)} vertices, {sum(len(f) - 2 for f in F)} triangles")
+    if spec.get("tie"):
+        tie_piece(spec, name, Xr, F, W)
     return o
+
+
+# (a garment's pieces of their own, exported beside it: a shirt's tie, in the top's second colour)
+EXTRA = {}
+
+
+def tie_piece(spec, name, Xr, F, W):
+    """(plan 134 phase 2) A tie: its knot under the collar's points, its blade down over the placket and its buttons
+    to the belt, wider down to its point — a flat closed tube laid on the shirt as it hangs, each point weighted as the
+    shirt under it; on the wardrobe's own tie object (`wear-NAME-tie`), drawn in the top's second colour."""
+    tree = BVHTree.FromPolygons([tuple(map(float, p)) for p in Xr], [tuple(map(int, f)) for f in F])
+    # (its knot set in the collar's gap: from the band's top in front down a hand's breadth)
+    # (from the shirt's own front at the neck — the placket's top under the collar's points: by the cut's numbers the
+    # knot stood up over the collar in front of the throat)
+    fr = Xr[(np.abs(Xr[:, 0]) < 0.012) & (Xr[:, 1] < neck_j[1] - 0.02) & (Xr[:, 2] < neck_j[2])]
+    z_top = (fr[:, 2].max() if len(fr) else neck_j[2] - spec["neck"] - spec["scoop"]) - 0.006
+    if os.environ.get("SEW_TIE_DIAG") and len(fr):
+        top3 = fr[np.argsort(-fr[:, 2])[:4]]
+        print("TIE z_top %.3f neck_j %s cut %.3f top pts %s" % (z_top, np.round(neck_j, 3), neck_j[2] - spec["neck"] - spec["scoop"], np.round(top3, 3).tolist()))
+    knot = spec.get("tie_knot", 0.045)
+    z_tip = hips_j[2] + spec.get("tie_end", 0.05)
+    zs = np.r_[np.linspace(z_top, z_top - knot, 6), np.linspace(z_top - knot - 0.006, z_tip, 34)[:]]
+    rows_c, rows_n = [], []
+    for z in zs:
+        hit = tree.ray_cast(Vector((0.0, -0.6, float(z))), Vector((0.0, 1.0, 0.0)), 1.5)
+        # (the shirt's front only: through the collar's gap a ray went on to the band behind the neck, and the knot's
+        # top was drawn in there)
+        if hit[0] is None or hit[0][1] > neck_j[1] - 0.03:
+            rows_c.append(None)
+            rows_n.append(None)
+            continue
+        n = np.array(hit[1])
+        if n[1] > 0:
+            n = -n
+        rows_c.append(np.array(hit[0]))
+        rows_n.append(n)
+    ok_ = [k_ for k_, c_ in enumerate(rows_c) if c_ is not None]
+    if not ok_:
+        return
+    for k_ in range(len(rows_c)):
+        if rows_c[k_] is None:
+            j_ = min(ok_, key=lambda q: abs(q - k_))
+            rows_c[k_] = np.array([rows_c[j_][0], rows_c[j_][1] + 0.004 * (j_ - k_), zs[k_]])
+            rows_n[k_] = rows_n[j_]
+    if len(rows_c) < 8:
+        return
+    C = np.array(rows_c)
+    N = np.array(rows_n)
+    # (it hangs: no deeper than the front-most of the shirt a little above it — over the buttons, not into the
+    # hollows between them; its line smoothed)
+    for k_ in range(1, len(C)):
+        C[k_, 1] = min(C[k_, 1], C[k_ - 1, 1] + 0.012 * (C[k_ - 1, 2] - C[k_, 2]) / 0.02)
+    for _ in range(3):
+        C[1:-1] = (C[:-2] + 2 * C[1:-1] + C[2:]) / 4
+        N[1:-1] = (N[:-2] + 2 * N[1:-1] + N[2:]) / 4
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
+    rings = []
+    L = len(C)
+    nk = sum(1 for z in zs[: len(C)] if z >= z_top - knot)
+    for k_ in range(L):
+        z = C[k_, 2]
+        if k_ < nk:
+            t = k_ / max(1, nk - 1)
+            # (the knot: a wedge, wide and thick at the top under the collar's points, narrower down to the blade)
+            w, th, off = 0.046 - 0.018 * t, 0.018 - 0.008 * t, 0.008
+        else:
+            t = (z_top - knot - z) / max(1e-6, z_top - knot - z_tip)
+            # (narrow out of the knot, widening down to its point)
+            w = 0.026 + 0.054 * min(1.0, t / 0.85) ** 0.8
+            # (its point: the last few centimetres drawn in)
+            w *= float(np.clip((z - z_tip) / 0.045, 0.06, 1.0))
+            th, off = 0.004, 0.0085
+            if k_ == nk:
+                # (pinched where it leaves the knot: the knot reads as its own wedge over the blade)
+                w, th, off = 0.02, 0.003, 0.006
+        n = N[k_]
+        xv = np.array([1.0, 0, 0]) - n * n[0]
+        xv /= np.linalg.norm(xv)
+        c = C[k_] + n * (off + th / 2)
+        ring = []
+        for a in np.linspace(0, 2 * math.pi, 16, endpoint=False):
+            cx_, cy_ = math.cos(a), math.sin(a)
+            # (flat, its edges rounded: a rounded box, not an ellipse)
+            fx = math.copysign(abs(cx_) ** 0.35, cx_)
+            fy = math.copysign(abs(cy_) ** 0.35, cy_)
+            ring.append(c + xv * fx * w / 2 + n * fy * th / 2)
+        rings.append(ring)
+    V_, F_ = tube_mesh(np.array(rings), cap=True)
+    # (its ends closed both ways round: drawn one-sided, a cap wound the other way showed a hole in the knot's top)
+    nside = (len(rings) - 1) * len(rings[0])
+    F_ = list(F_) + [tuple(reversed(f)) for f in F_[nside:]]
+    V_ = np.array(V_)
+    src = nearest_of(V_, Xr)
+    Wt = W[src]
+    o = bpy.data.objects.get(f"wear-{name}-tie")
+    if o is None:
+        return
+    old = o.data
+    nm = bpy.data.meshes.new(f"wear-{name}-tie")
+    nm.from_pydata([tuple(map(float, p)) for p in V_], [], [tuple(map(int, f)) for f in F_])
+    nm.update()
+    for p_ in nm.polygons:
+        p_.use_smooth = True
+    for mat in old.materials:
+        nm.materials.append(mat)
+    if o.data.shape_keys:
+        o.shape_key_clear()
+    o.data = nm
+    o.vertex_groups.clear()
+    for n_ in JN:
+        o.vertex_groups.new(name=n_)
+    for vi in range(len(V_)):
+        for j in np.argsort(-Wt[vi])[:4]:
+            if Wt[vi, j] > 1e-4:
+                o.vertex_groups[JN[j]].add([vi], float(Wt[vi, j]), "REPLACE")
+    EXTRA.setdefault(name, []).append(o)
+    print(f"  tie: {len(V_)} points")
 
 
 def export(name, o):
@@ -2391,6 +4072,8 @@ def export(name, o):
     bpy.context.scene.collection.children.link(coll)
     coll.objects.link(rig)
     coll.objects.link(o)
+    for x in EXTRA.get(name, []):
+        coll.objects.link(x)
     bpy.context.view_layer.active_layer_collection = bpy.context.view_layer.layer_collection.children[coll.name]
     os.makedirs(OUT, exist_ok=True)
     path = os.path.join(OUT, f"{name}.glb")
@@ -2465,7 +4148,11 @@ def to_person(name, spec):
         # (a little wider than sewn: what's under shows a margin past the V's edge, its cut under the lapels)
         kv += [f"neck={spec['neck'] * 10:.2f}", f"scoop={spec['vee'][0] * 13:.2f}", f"vee={spec['vee'][1] * 14:.2f}"]
         # (and the V in metres off the neck's joint — depth, half width, the neckline's drop — for what shows in it)
-        kv.append(f"cutVee=[{spec['vee'][0]:.3f},{spec['vee'][1]:.3f},{spec['neck']:.3f}]")
+        # (`cut_pad`: wider and lower than its spec — a lapelled coat's opening, cut late and its collar short of the
+        # front, is more than its V, and a shirt under it cut to the V showed the skin in patches by the shoulders)
+        cp_ = spec.get("cut_pad", (0.0, 0.0, 0.0))
+        side_ = f",{spec['cut_side']:.3f}" if "cut_side" in spec else ""
+        kv.append(f"cutVee=[{spec['vee'][0] + cp_[0]:.3f},{spec['vee'][1] + cp_[1]:.3f},{spec['neck'] + cp_[2]:.3f}{side_}]")
     if spec.get("kind") == "bottom":
         kv.append(f"cutTop={spec['_pin_z'] + 0.03:.4f}")
     else:

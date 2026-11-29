@@ -59,6 +59,7 @@ import {
   patternOf,
   patternPiece,
   roleOf,
+  SEWN_CLOTH,
   tuckedPositions,
   WEAVE_BY_FABRIC,
   WEAVE_DEPTH_BY_FABRIC,
@@ -1296,7 +1297,11 @@ function layered(base: LifeBase, part: LifePart, covering: string[], _coverHides
   if (had) return had;
   const g = part.geometry;
   // (plan 134: a garment under a sewn one hidden by its cut as before — only the skin is kept under sewn cloth)
+  const bottom = /(^|-)bottom-/.test(part.name);
   const specs = covering
+    // (plan 134: a bottom under a sewn top drawn whole — the top stands off it, over the trousers' allowance; cut by
+    // the top's old cut, a crop top's hem the old one, the jeans' waistband had holes showing their inside)
+    .filter((n) => !(bottom && n.startsWith("top-") && base.wear[n]?.sewn))
     .map((n) => base.wear[n])
     .filter((x): x is WearSpec => !!x)
     // (plan 134: a sewn coat hides what's under it by its cut — its V as sewn, in the person file: neck, scoop, vee —
@@ -1312,6 +1317,9 @@ function layered(base: LifeBase, part: LifePart, covering: string[], _coverHides
   const full = g.getIndex();
   if (vee && full && base.at.neck) {
     const [depth, half, drop] = vee;
+    // (how far past the V's sides: 10 cm by default — over a woman's bust under a sportcoat's lapels that reached the
+    // shoulder's seam, and the shirt there came through the coat in patches)
+    const side = vee[3] ?? 0.1;
     const nk = base.at.neck;
     const pos = g.getAttribute("position");
     const inV = new Uint8Array(pos.count);
@@ -1321,7 +1329,7 @@ function layered(base: LifeBase, part: LifePart, covering: string[], _coverHides
       const z = pos.getZ(i) - (off ? off.getZ(i) : 0);
       const dx = Math.abs(x - nk.x);
       const line = nk.y - drop - depth * Math.max(0, 1 - dx / half);
-      if (z > nk.z - 0.02 && dx < half + 0.1 && y > line - 0.1 && y < nk.y + 0.08) inV[i] = 1;
+      if (z > nk.z - 0.02 && dx < half + side && y > line - 0.1 && y < nk.y + 0.08) inV[i] = 1;
       // (and its neckline all round: cut at the coat's collar it showed in shards above it)
       else if (y > nk.y - drop - 0.035 && y < nk.y + 0.08) inV[i] = 1;
     }
@@ -1346,6 +1354,44 @@ function layered(base: LifeBase, part: LifePart, covering: string[], _coverHides
   out.boundingSphere = g.boundingSphere;
   base.outfits.set(key, out);
   return out;
+}
+
+/** (plan 134) a sewn garment's hidden skin as the body takes it: a bottom's only under its own waistband — the top
+ *  of its cloth round the body, by the way round (its front dips) — the man's jeans hid the belly over their waistband
+ *  (no top ever showed it), and under a crop top it had holes */
+function hidesOf(_base: LifeBase, w: LifePart): Float32Array {
+  const h = w.hides as Float32Array;
+  if (!/^wear-bottom-/.test(w.name)) return h;
+  const pos = w.geometry.getAttribute("position");
+  const off = w.geometry.getAttribute("_off");
+  const BINS = 32;
+  const top = new Float32Array(BINS).fill(-1e9);
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < pos.count; i++) {
+    cx += pos.getX(i);
+    cz += pos.getZ(i);
+  }
+  cx /= pos.count;
+  cz /= pos.count;
+  const bin = (x: number, z: number) =>
+    Math.floor(((Math.atan2(z - cz, x - cx) / (2 * Math.PI) + 1) % 1) * BINS) % BINS;
+  for (let i = 0; i < pos.count; i++) {
+    // (at its anchor on the skin: what it covers there)
+    const x = pos.getX(i) - (off ? off.getX(i) : 0);
+    const y = pos.getY(i) - (off ? off.getY(i) : 0);
+    const z = pos.getZ(i) - (off ? off.getZ(i) : 0);
+    const k = bin(x, z);
+    if (y > top[k]) top[k] = y;
+  }
+  const keep: number[] = [];
+  for (let i = 0; i < h.length; i += 3) {
+    const k = bin(h[i], h[i + 2]);
+    const t = Math.min(top[k], top[(k + 1) % BINS], top[(k + BINS - 1) % BINS]);
+    // (4 cm under: the waistband's top as cut stands over its edge seen)
+    if (h[i + 1] < t - 0.04) keep.push(h[i], h[i + 1], h[i + 2]);
+  }
+  return Float32Array.from(keep);
 }
 
 // ── who an avatar is drawn as ───────────────────────────────────────────────────────────────────
@@ -1528,7 +1574,7 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
           base,
           p,
           names,
-          onSkin.flatMap((w) => (w.hides ? [w.hides] : [])),
+          onSkin.flatMap((w) => (w.hides ? [hidesOf(base, w)] : [])),
           onSkin.flatMap((w) => (w.tucks ? [w.tucks] : [])),
           onSkin.flatMap((w) => (w.lifts ? [w.lifts] : [])),
         ),
@@ -1629,6 +1675,8 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
       // (a piece of its own on a garment — a shirt's tie — in that garment's second colour)
       const second = p.name.endsWith("-tie") ? (a.topColor2 ?? "#2a2420") : null;
       const fabric = base.wear[p.name.replace(/^wear-/, "")]?.fabric as MatId | undefined;
+      // (plan 134: a sewn garment's own — its folds the simulation's, its weave a woven shirt's, fine and shallow)
+      const sewnCloth = !!base.wear[p.name.replace(/^wear-/, "")]?.sewn && !!fabric && fabric in SEWN_CLOTH;
       if (p.name.endsWith("-lens")) {
         // (a glasses' lenses: dark glass, glossy)
         tint(new Color(LENS));
@@ -1642,9 +1690,11 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
         // (in the library's cloth — its weave by the garment's UVs in metres — in their colour)
         material = libMaterial(fabric, worn.renderer, {
           color: new Color(hex).multiplyScalar(0.85),
-          scale: WEAVE_BY_FABRIC[fabric] ?? 1,
+          scale: (sewnCloth ? SEWN_CLOTH[fabric]?.weave : undefined) ?? WEAVE_BY_FABRIC[fabric] ?? 1,
         });
-        (material as MeshStandardMaterial).normalScale.multiplyScalar(WEAVE_DEPTH_BY_FABRIC[fabric] ?? 1);
+        (material as MeshStandardMaterial).normalScale.multiplyScalar(
+          (sewnCloth ? SEWN_CLOTH[fabric]?.depth : undefined) ?? WEAVE_DEPTH_BY_FABRIC[fabric] ?? 1,
+        );
         // (plan 134: its inside drawn too — up a sleeve, under an arm, through a neckline: one-sided, the cloth's
         // inside wasn't there and the eye went straight through the hidden skin)
         if (r === "top" || r === "bottom" || r === "outer") material.side = DoubleSide;
@@ -1665,7 +1715,10 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
       const pattern =
         patterned && pat ? patternPiece(pat.kind, new Color(1, 1, 1), new Color(pat.color2).multiplyScalar(1.1)) : null;
       // (plan 74 phase 3: the cloth's folds, by its fabric — before its pattern)
-      const fold = fabric && fabric in FOLD_BY_FABRIC && !second ? FOLD_BY_FABRIC[fabric] : 0;
+      const fold =
+        fabric && fabric in FOLD_BY_FABRIC && !second
+          ? ((sewnCloth ? SEWN_CLOTH[fabric]?.fold : undefined) ?? FOLD_BY_FABRIC[fabric])
+          : 0;
       if (pattern || fold > 0) {
         if (!mine.includes(material)) {
           material = own(material);
@@ -1678,7 +1731,11 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
                 fold,
                 pattern,
                 r === "top" || r === "outer",
-                DETAILS[gname],
+                // (a sewn shirt's placket, buttons and cuffs are its own, sewn: painted too, the cuffs' stitching
+                // fell on its hips, and the painted chest pocket on a man's hip)
+                sewnCloth && fabric && SEWN_CLOTH[fabric]?.sewnDetails && DETAILS[gname]
+                  ? { ...DETAILS[gname], placket: 0, buttons: 0, cuffs: false, rib: false, chestPocket: false }
+                  : DETAILS[gname],
                 detailLevels(base.wear[gname], base.wearLm),
               )
             : (pattern as Piece);

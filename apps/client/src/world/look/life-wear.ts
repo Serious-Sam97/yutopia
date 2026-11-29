@@ -29,7 +29,9 @@ export interface WearSpec {
   /** (plan 134) a sewn top's hem as cut (m up the body) — its rib band and a hoodie's pouch there */
   cutHem?: number;
   /** (plan 134) a sewn coat's V as cut: depth, half width, the neckline's drop (m off the neck's joint) */
-  cutVee?: [number, number, number];
+  /** (plan 134) a sewn coat's V as cut: depth, half width, the neckline's drop (m), and how far past its sides what's
+   *  under it shows (m, 0.1 if not given) */
+  cutVee?: [number, number, number] | [number, number, number, number];
   legs?: number;
   hem?: [string, number];
   top?: [string, number];
@@ -138,6 +140,15 @@ export function offsetPiece(then: Piece | null): Piece {
       then?.patch(sh, r);
       if (!sh.vertexShader.includes("#include <skinning_vertex>"))
         console.warn("life-off: no skinning_vertex to replace");
+      // (a back face whose cloth faces the eye — a raised arm folds a few of a garment's triangles over in the
+      // armpit, and their backs, turned to the eye, lit up in light flecks — lit by the cloth's own normal, so it
+      // shades as the cloth round it. A back face meant to be seen, a collar's fall, the inside through a neckline,
+      // its cloth's normal turned away: lit as three lights it)
+      if (!(globalThis as { __lifeBackLit?: boolean }).__lifeBackLit)
+        sh.fragmentShader = sh.fragmentShader.replace(
+          "#include <normal_fragment_maps>",
+          "#include <normal_fragment_maps>\n#if defined( DOUBLE_SIDED ) && ! defined( FLAT_SHADED )\n\tif ( ! gl_FrontFacing && dot( normalize( vNormal ), normalize( vViewPosition ) ) > 0.0 ) normal = - normal;\n#endif",
+        );
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 _off;").replace(
         "#include <skinning_vertex>",
         `#ifdef USE_SKINNING
@@ -389,6 +400,21 @@ export const WEAVE_DEPTH_BY_FABRIC: Record<string, number> = {
   wool: 1.8,
 };
 
+/** (plan 134) A sewn garment's cloth by its fabric, where it differs from the painted garments': its folds the
+ *  simulation's (`fold` the painted ones' strength, a little for its details), its weave (`weave` how much finer,
+ *  `depth` how strong) — a shirt's linen at the painted shirt's read as a coarse grid. */
+export const SEWN_CLOTH: Record<string, { fold?: number; weave?: number; depth?: number; sewnDetails?: boolean }> = {
+  // (`sewnDetails`: its placket, buttons, cuffs and pocket are sewn — not painted too)
+  linen: { fold: 0.06, weave: 6, depth: 0.35, sewnDetails: true },
+  // (a flannel's brushed twill: soft, its diagonal faint)
+  twill: { fold: 0.06, weave: 4, depth: 0.3, sewnDetails: true },
+  // (a blazer's herringbone: its folds the simulation's — at the painted coat's strength they stood on its sides in
+  // dark streaks — its zigzag finer and quieter)
+  herringbone: { fold: 0.06, weave: 3, depth: 0.35, sewnDetails: true },
+  // (a sportcoat's tweed: its folds the simulation's, its weave finer and quieter, as the blazer's herringbone)
+  tweed: { fold: 0.06, weave: 3, depth: 0.4, sewnDetails: true },
+};
+
 /** How much finer a garment's weave is than the library's cloth (plan 74 phase 3): at the library's scale
  *  a tee's knit read as a chunky sweater's. */
 export const WEAVE_BY_FABRIC: Record<string, number> = {
@@ -438,17 +464,28 @@ export const DETAILS: Record<string, GarmentDetail> = {
   "top-sweatshirt": SWEATER,
   "top-hoodie": { ...SWEATER, pouch: true },
   "top-fleece": { rib: true },
-  "top-cardigan": { placket: 3, buttons: 5, rib: true, cuffs: true },
-  "top-blazer": { placket: 3, buttons: 2 },
-  "top-jacket": { placket: 3 },
-  "top-puffer": { placket: 3 },
+  // (plan 134: sewn — its band and buttons its own; painted, only its ribs)
+  "top-cardigan": { rib: true, cuffs: true },
+  // (plan 134: sewn — its front, lapels, collar and buttons its own)
+  "top-blazer": {},
+  // (plan 134: sewn — its collar, zip and bands its own)
+  "top-jacket": {},
+  // (plan 134: sewn — its channels, collar, zip and bands its own)
+  "top-puffer": {},
   "outer-coat": { placket: 3, buttons: 4 },
-  "outer-raincoat": { placket: 3, buttons: 4 },
-  "outer-sportcoat": { placket: 3, buttons: 2 },
-  "outer-denim": { placket: 3, buttons: 5, chestPocket: true, thread: GOLD },
-  "outer-parka": { placket: 3 },
-  "outer-puffer": { placket: 3 },
-  "outer-vest": { placket: 3 },
+  // (plan 134: sewn — its front, lapels, collar and buttons its own)
+  "outer-raincoat": {},
+  // (plan 134: sewn — its front, lapels, collar and buttons its own)
+  "outer-sportcoat": {},
+  // (plan 134: sewn — its collar, placket, buttons, pockets and cuffs its own; no painted thread: its seams' lines,
+  // painted by the old garment's UVs, ran across the sewn one's shoulders in bright stripes)
+  "outer-denim": {},
+  // (plan 134: sewn — its hood, zip and bands its own)
+  "outer-parka": {},
+  // (plan 134: sewn — its channels, collar, zip and bands its own)
+  "outer-puffer": {},
+  // (plan 134: sewn — its channels, collar, zip and armholes its own)
+  "outer-vest": {},
   "bottom-jeans": { waistband: 2, fly: true, frontPockets: 1, backPockets: true, thread: GOLD, wash: true },
   "bottom-trousers": TROUSERS,
   "bottom-chinos": TROUSERS,

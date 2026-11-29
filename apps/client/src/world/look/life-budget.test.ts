@@ -158,8 +158,39 @@ const GROOM_FACE = { ...GARMENT, mb: 1.0, tris: 6000 };
 // distance off the skin (_off) and the body's correctives carried over)
 // (the hoodie 1.11 MB with its hood and cords laid on; the coat 1.21 MB with its front, lapels, collar, buttons)
 const SEWN = { ...GARMENT, mb: 1.3, tris: 24000 };
-const SEWN_FILES = new Set(["top-tee.glb", "bottom-jeans.glb", "top-hoodie.glb", "outer-coat.glb", "top-dress.glb"]);
+const SEWN_FILES = new Set([
+  "top-tee.glb",
+  "bottom-jeans.glb",
+  "top-hoodie.glb",
+  "outer-coat.glb",
+  "top-dress.glb",
+  "top-longtee.glb",
+  "top-henley.glb",
+  "top-crop.glb",
+  "top-polo.glb",
+  "top-tank.glb",
+  "top-shirt.glb",
+  "top-flannel.glb",
+  "top-shirttie.glb",
+  "top-sweater.glb",
+  "top-turtleneck.glb",
+  "top-fleece.glb",
+  "top-cardigan.glb",
+  "top-blazer.glb",
+  "top-jacket.glb",
+  "top-puffer.glb",
+  "outer-parka.glb",
+  "outer-raincoat.glb",
+  "outer-puffer.glb",
+  "outer-denim.glb",
+  "outer-sportcoat.glb",
+  "outer-vest.glb",
+]);
+// (a puffer's channels are geometry: its thinned cloth keeps points along every one — 1.45 MB, 25.9k triangles
+// measured 2026-11-29)
+const QUILTED = { ...SEWN, mb: 1.6, tris: 28000 };
 const fileBudget = (f: string, bs = false) => {
+  if (bs && (f === "top-puffer.glb" || f === "outer-puffer.glb" || f === "outer-vest.glb")) return QUILTED;
   if (bs && SEWN_FILES.has(f)) return SEWN;
   if (bs && f.startsWith("hair-")) return GROOM_HAIR;
   if (bs && f.startsWith("beard-")) return GROOM_BEARD;

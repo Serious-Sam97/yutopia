@@ -193,3 +193,306 @@ its end), specks ringed by hidden points hidden before the erosion, the hand by 
   fight with a knee came out in shards on the hem). Seated the skirt lies on the thighs, the knees under the hem;
   kneeling it drapes over the raised thigh. Cost ~3.3 ms a frame for the dress (bench).
 - Left: small notches at the hem by the knees seated or kneeling.
+
+### 2 — Every top and coat (started 2026-11-28, one at a time)
+Left in the old cut: longtee, henley, crop, polo, tank, shirt, flannel, shirttie, sweater, turtleneck, fleece,
+cardigan, blazer, jacket, puffer (tops); parka, raincoat, puffer, denim, sportcoat, vest (outer).
+
+**The long-sleeve tee** (first): the tee's make, sleeves to the wrist with a rib cuff (1.2 cm off the wrist), the arm's
+ease 1.6 cm, live. What it took, for every long sleeve from here (sew.py):
+- the arm's skin inside a long sleeve hidden whole but its last 7 cm by the cuff (`hidden_skin(spec=)`: the inner
+  elbow, its rays out between the arm and the side at rest, was kept and came through the sleeve, the elbow bent by
+  the head); the armpit layer on the upper arm only (`lift_upper_only`);
+- the armpit layer never on the chest's front (front-facing, 11 cm off the armpit): on a man's pecs it came through
+  a fitted top in blotches;
+- the push off the arms from 16 cm under the armpit (`arm_clear_below`; from it, it crossed the pecs and left the
+  cloth inside them), the A-pose drape from 26 cm (`drape_from`); the skin under it drawn in 14 mm (`tuck`).
+
+**The henley**: the long-sleeve tee's make and a placket laid on (sew.py `placket`): a strip 2.8 cm wide and 12 cm
+long from the neck's rib, 4 mm proud with a step down at its sides, its foot closed, three buttons.
+
+**The crop top**: the tee cut 13 cm over the hips' joint, its hem a little loose, barely swinging live (1.5 cm). What
+it showed of what's under it: the man's jeans hid the belly over their waistband (no top had shown it) — a bottom's
+hidden skin now only 4 cm under its own waistband round the body (life-people.ts `hidesOf`); a bottom under a sewn top
+no longer cut by the top's old cut.
+
+**The polo**: the tee's short sleeves, a higher round neck, a two-button placket and a folded collar laid on (sew.py
+`fold_collar`, for the shirts too). Its first collar was "bem feia" (a flat cape on the shoulders, then a mandarin
+band): now a 2.8 cm stand close round the neck, the fold's round top, the fall down outside the stand over the
+neckline's seam, its edge curled under; toward the front the stand lower and the fall longer and spread, the points
+opening in a V round the placket.
+
+**The tank top**: no sleeves — the armhole cut down under the arm (sew.py `armhole`), a deep scoop, no armpit layer
+(sleeveless, the armpit is meant to be seen: `no_lifts`), no push or A-pose drape off the arms (it puffed the woman's
+back hem in a bubble). A top's neckline is now found as the edge round the neck's axis, not the highest (a tank's
+armholes stand over its scoop, and the neck's rib went round an armhole); a rib's neckline is not trimmed (holes).
+"Ajuste mais, melhore as bordas tb" — the tank's edges, and its armholes with the arms raised:
+- **the woman's strap had a slot on top**: the neckline's cut (16 cm round the neck) ran over her shoulder's bump and
+  cut an island out of the strap; the shell's cuts now put back any piece cut apart from the big ones (< 80 points);
+- **the man's armhole edge in a sawtooth** at rest: the relaxed edge was kept off the hanging arm's skin as well as
+  the side's — now the trunk's skin only (and the band's "out" taken from the trunk's skin: `PTRUNK`);
+- **arms raised, the armhole's band came off in strips**: the underarm's cloth was tied to the arm (taken for a
+  sleeve by the skin nearest, and the rig has no collarbone — the shoulder joint is the upper arm). Sleeveless now:
+  no point a sleeve; below the shoulder the cloth keeps 75% of the skin's arm share (`armhole_arm`; 0 opened the
+  skin through the back, 1 the strips), eased along the cloth round the armhole, each band's points as the edge
+  they're folded from; the skin's shoulder correctives on it the same way (`sleeveless`, `pit_ease`, `band_as_edge`);
+- **the skin by the armhole drawn** (8 cm of its edge): it slides up into the opening with a raised arm, and hidden,
+  the opening showed holes through to the cloth's inside;
+- **live cloth held round the armhole** (6–20 cm off its edge): its deep bottom reached where the side starts to swing, and a raised
+  arm drew it down in a spike, specks turned over below.
+"Fix the pinch first" — the man's armhole, arms overhead, closed to a V with a spike down at its bottom (the cloth's own:
+round at rest). Its walls, front and back, are more the arm's than its bottom, and rising they closed on it. Now the
+armhole's lower edge is lifted as one (`armhole_lift`: weights eased hard along the edge below the shoulder, the strap's
+top held, and 5 cm into the cloth from it) — it stays a round U raised. And the skin by the armhole is drawn from all of
+its edge (22 cm from the shoulder joint, not 16: the deep bottom's skin was left hidden, a slit through to the
+background as it rose). Checked close at both armpits (`PIT=1` in zz-review134), with and without live cloth, both bodies.
+
+**The shirt** (tank approved: "Approved, next"): woven cotton (the library's linen, `SEWN_CLOTH` in life-wear.ts: as
+sewn, its weave 6× finer and a third as deep, hardly any painted folds — at the painted shirt's it read as a coarse
+grid), looser than the tees; a collar on a stand (`fold_collar` with `collar_tip_from` 125°, `collar_drop` 1.3,
+`collar_flare` 0.03: its sides narrow, its points long and down — the polo's spread over the chest as a cape), a
+placket the whole front to the hem with seven buttons (`placket_to_hem`), a cuff band at each wrist (`cuff_fold`: a
+straight band the wrist's size, the sleeve gathered into it — a rib's funnel from the sleeve's width showed the sleeve
+through it in slits), its tail longer front and back (`tail`), worn out over the jeans (`over_bottoms` 3 cm). The
+painted placket, buttons, cuffs and chest pocket off it (the cuffs' stitching fell on the hips, the pocket on a man's
+hip). What it took:
+- **its hem where it's cut** (`hem_settle`): the A pose's raised arms draw a top up by its sleeves — a woman's back
+  14 cm, a man's all round 7 — and it stayed up with them down (lower friction, a lower A pose: no better; cut
+  longer, the longer cloth rose otherwise and caught on the thighs; fitted per body over two builds: didn't
+  converge). Now, after the arms come down, its hem is measured round the hips against where it's wanted and the
+  torso's cloth let down by that, all of it at the hem, none at the chest — before the trousers' allowance (after
+  it, the waist's cloth came down under the cloth put out over the hips, a fold);
+- **the sleeves never put out over the trousers** (`over_bottoms` skip): a man's hands hang at the hips, and his
+  cuffs went out with the side;
+- **the cuff's gathering the sleeve's own cloth only**: drawn in round the wrist hanging at the hip, the shirt's side
+  within reach came in onto the skin, and the jeans stood through it in a block (found by casting from the body's
+  middle out through each posed jeans point: 127 through the shirt, now 4 at rest and none posed);
+- `out_of_body`'s inside test by three rays, the most of them (one alone, up through the torso, miscounted).
+
+"Corrige" — the woman's back: pinched in at the waist like a blouse and ballooned over her hips, the hem kicking
+out. The shell was cut round the body at each height, its hollows followed; a shirt hangs from the chest and the
+shoulder blades over the waist to the hips. Now (`straight`) at each angle round the body, from the hem up to the
+chest (hips + 42 cm), the shell's outline is the upper hull of its radius against the height — the waist's hollow
+bridged. Over the trousers 3 cm (2 cm: the jeans' back pockets came through where it now lies on the seat; the
+3.5 cm before had been against the cuff's bug). Cast through every posed jeans point from the hem to the waist,
+none through the shirt, on either body.
+
+**The flannel** (shirt approved: "Go"): the shirt in brushed cotton twill (`SEWN_CLOTH.twill`: its diagonal faint,
+hardly any painted folds), heavier and softer (mass 0.36, bending 1.0), a little looser; two chest pockets
+(`chest_pockets`): a patch each side of the placket, its bottom corners cut, 2 mm proud and stepped down to the cloth,
+a flap over each pointed below with a button on the point. Worn in the wardrobe's plaid. Over the jeans 3.3 cm (at
+3 cm, a millimetre of the back's waistband came through). And for every garment sewn from now (`despike`): a lone
+point standing a centimetre off its neighbours, far more than they are off theirs, laid back among them — it read
+as a pit in the cloth on the woman's shoulder, faintly on the shirt too (a fold's points, all off together, kept).
+
+"Melhore a qualidade, acho que ta mt gordinho no braço" — the shirt's and the flannel's sleeves: cut round the arm's
+80th percentile and an ease, the forearm 15% looser still, and the tube widened toward the cuff (a shirt's cuff is set
+off the wrist more than its ease: now never out); let down with the arms at friction 8 the sleeve stayed up the arm
+and piled at the elbow (3 cm off it). Now `sleeve_pct` 65, sleeve ease 5–6 mm, `forearm_ease` 0.8, `lower_friction` 3
+— and at 3 the A pose no longer lifts the hem (let down 0–0.7 cm, was 4–10). Weights eased round the armpits
+(`pit_ease`). Left: with the arms overhead, a few light flecks at the woman's side under the arm (with the old sleeves,
+dark slits there instead). A trial's spec values from `SEW_SPEC` (JSON).
+
+"Corrige" — the light flecks under a raised arm. They are triangles folded over where the side's cloth lay pinched
+between the hanging arm and the body (with the old sleeves, dark slits there): their backs turned to the eye, three
+turned the normal to the eye too, and lit them bright. Weights eased round the armpit and over the torso, the
+correctives eased, the arms' push back on: no better, some worse (spikes; the easing blended sleeve and torso
+weights across the armpit). Now (life-wear.ts `offsetPiece`, every sewn garment) a back face whose cloth's own smooth
+normal already faces the eye is lit by that normal — it shades as the cloth round it; a back face meant to be seen (a
+collar's fall, the inside through a neckline) has its cloth's normal turned away and is lit as before (lit as its
+outer side, the collar and placket went dark). And a straight top's points tied to the skin straight in only below
+the chest: from the shoulders that level ray ran on to the neck, and the points it tied there stayed as the arm went
+up, in spikes.
+
+"Fix the hoodie" — the jeans through its ribbed hem: cast through every jeans point, 208 at rest along the man's sides
+and 3 at the woman's back, by millimetres (its rib hugs the hips; 2 cm over the trousers). Now `over_bottoms` 3.2 cm:
+23 at rest on the man and 2 posed, each under a millimetre, none to see; the woman's none. Rebuilt under today's code
+the man's chest came through it in two patches (the arms' push crossing the pecs, as the longtee's once): now
+`arm_clear_below` 0.16 as the longtee's. Seen against the approved one in every pose: as it was, and cleaner (the
+woman's hood no longer stands off her shoulder in a flap; her shoulder's pit gone, `despike`). The jeans test as a
+tool: e2e/zz-jeans.mts.
+
+**The shirt with a tie** (hoodie fixed: "Shirt with a tie"): the shirt buttoned to the collar, its collar's points a
+little apart (`collar_span` 162) and a tie (`tie_piece`) on the wardrobe's own `wear-top-shirttie-tie` object, exported
+beside the shirt and drawn in the top's second colour: a closed flat tube laid on the shirt as it hangs — its knot a
+wedge 4.6 cm wide and 1.8 cm thick at the top, set under the collar's points from the shirt's own front at the neck
+(by the cut's numbers it stood up over the collar in front of the throat), pinched where it leaves the blade; the
+blade 2.6 cm out of the knot widening to 8 cm, over the placket and its buttons (no deeper than the front-most of
+the shirt above it), to a point at the belt; each point weighted as the shirt under it. Its rows' rays the shirt's
+front only (through the collar's gap one went on to the band behind the neck); its ends capped both ways round
+(drawn one-sided, a cap wound the other way showed a hole).
+
+**The sweater** (tie approved: "Go"): a crew neck, loose, the hoodie's knit and weight without its hood, pouch or
+cords — a rib round the neck, rib cuffs gathered at the wrists, a rib band at the hem; its sleeves cut slimmer than the
+hoodie's (`sleeve_pct` 70, `forearm_ease` 0.9, `lower_friction` 3: the shirts' "gordinho"). In the wardrobe's boucle the
+library photograph's grain turned at the sleeve's seam over the shoulder, in patches like stains (its normal shallower
+did nothing: they're in its colour) — sewn in the hoodie's fine knit instead, its rib bands painted as the hoodie's
+(`SEWN_CLOTH.sewnDetails` now says which fabrics have their placket and cuffs sewn, not painted). Its hem band not
+levelled: levelled (`hem_level`), over the woman's seat the band parted from the cloth and its inside hung below it in
+light shards.
+
+**The turtleneck** (sweater approved: "Go"): the sweater, its neckline higher (a facing), and a rolled neck
+(`turtle_collar`): all round, standing up from the neckline and drawn in to the neck — its skin 6 mm in, found by
+casting out from the neck's own line (the neck's joint to the head's) — 6 cm high, a quarter lower in front (as high
+there as behind, its rim ran into the chin and the jaw showed through it in holes), turned over round at the top and
+fallen back down outside itself to about half, its lip tucked; weighted, as everything laid on, by the skin under it.
+Checked in every pose (the head bowed kneeling, the arms up) and against the jeans: none through.
+
+**The fleece** (turtleneck approved: "Go"): a half-zip pullover in thick fleece (the hoodie's knit, heavier, looser),
+its neckline cut high and close (a mock neck sewn to a low wide one stood out from the woman's in a brim); a stand
+collar — the rolled neck's band, 4.5 cm, its outside fallen all the way down outside its inside at its own distance
+(`turtle_fall_to` 0, `turtle_in` 0.008: off the skin at its own height it rode out over the shoulders' slope in a
+cowl; fallen to a quarter, a ledge halfway up); a zip (`zip_line`) from the collar's top 20 cm down the front — its
+tape 1.8 cm, its teeth a raised track ridged every other row, its pull a tab at the top. Over the jeans 3.7 cm (11
+of the man's jeans' points through at 3.2). None through, every pose clean.
+
+**The cardigan** (fleece approved: "Go"): the sweater's knit, a V to mid-chest (17 cm deep, 11 cm half-wide, its
+sides curved in to meet the neckline behind — `vee_curve`, `vee_blend`: met sharp, the facing stood up off the corner
+in a tab), a facing 1.2 cm deep round it (`facing_fold`: the knit's 5 cm hem band laid round a V stood up off the
+shoulders' curve in tabs), a button band from the V's point down to the hem with five buttons, rib cuffs as straight
+bands (`cuff_fold` — the cuff drawn in round the forearm's own line, not the skin nearest the sleeve end's middle: a
+man's sleeve flattened at his hip came out a plate standing off his wrist). Its V cut **after the cloth has fallen and
+been let down** (`vee_late`: cut in the shell first, the open front had no neck to hang from, slid as it fell and
+crumpled over the shoulders in shards; cut on the fine fallen cloth, before it's thinned — on the thinned the
+triangles notched the edge — only what joins the neck's opening, the new edge laid up onto the line). As long as the
+sweater: longer (−9 cm) it hung off the woman's seat in a balloon, and cut straight behind (`straight_back`, kept in
+sew.py) its top crumpled her shoulders. Over the jeans 3.9 cm (6 of the man's at rest at a tie, the sweater 28; none
+posed).
+
+*Second pass* ("Arrume" — the creases left at the shoulders and the V):
+- the fallen cloth over the shoulders and the top of the chest smoothed before its edges are finished (`calm_top`:
+  Taubin's steps — in, then out again — so the shape stays and only creases a few centimetres across go; an edge
+  smoothed along itself only), put out of the body again three times over, and once more after the finish with the
+  bands held; round the hem too (`calm_hem`: a dimple by the button band on the woman's belly). Pushed out against the
+  whole body there only: the whole cloth so pushed was pushed off the man's hanging hands, and his hem stood out at the
+  sides in a lip;
+- the light specks on the shoulders were the armpits' layer of cloth (plan 135 `underLayer`) on the shoulders' top
+  coming through where the cardigan lies close: not there (`lift_no_top`);
+- the V's corner on the shoulder rounder (`vee_blend` 2 cm): at a sharp one the trim that keeps the cloth's edge
+  inside the facing pushed its points across each other in a Z, a dot at the neckline;
+- arms raised, the woman's back opened under the neck's facing in patches of skin (cut late, the back neckline sat up
+  on the neck, tied to it, the cloth under it to the shoulders): the neckline 1.5 cm lower all round (V 15.5 cm), the
+  facing 2.2 cm behind and in front, 1 cm where it crosses the shoulders (`facing_side`: as deep there, it stood up in
+  tabs).
+- ("Siga as frestas") arms overhead, a thin slit or two still opened under the woman's back facing — not the facing
+  short (the cloth's edge 4 mm inside it at rest) but the cloth under it skinned to the shoulders while the facing
+  went with the neck: the torso's weights eased four rounds over their neighbours (`torso_ease` 4). Closed on both;
+  sitting, kneeling, the armpits as before.
+Left: at the man's rest 11 jeans points at a tie (0–1 mm, one 4 mm at the hem), none posed. **Approved** ("Go").
+
+**The blazer** (cardigan approved: "Go"): the coat's make cut short — `coat_front` (its front strip, lapels, collar,
+buttons) with two buttons at the waist (`front_buttons`, `front_buttons_to`), padded shoulders, the shirts' slim
+sleeves open at the wrist, to below the seat (−15 cm), herringbone; the cardigan's V cut late, its smoothing at the
+top and the hem, its torso weights eased. What it took:
+- the lapels made properly (`lapel_*`): 32 rows, thin (the cloth's two layers, 8 mm at the fold, a 6 mm step at the
+  edge for its shadow), 8 cm at the top, points across it laid on the cloth (straight from fold to edge, the chest's
+  curve came up through it in dark slits), rows whose edge jumps off its neighbours' line refilled from them, then
+  smoothed along it; ended short of the collar (`lapel_top`: at the shoulder's turn its last rows twisted in a
+  crumple) — its top a straight edge, the notch; over a woman's bust its edge taken from the cloth's nearest (skipped,
+  her lapel stopped in steps);
+- the collar shorter and lower at its ends (`collar_ends`), smoothed round the neck, and both pieces' ends capped
+  (open, their dark insides showed as torn bits);
+- the front strip from under the lapels' ends (from above the V's point it stood in the opening as a box);
+- **UVs by face** (`uv_faces`): each face one mapping, the sleeve's or the torso's, its u kept in one turn — by point,
+  the faces across the sleeve's edge mixed the two, and the herringbone stretched over them in a zigzag band of
+  patches on the shoulders (the vertices split at that seam on export; the live cloth's data rides per point);
+- herringbone sewn (`SEWN_CLOTH`): its painted folds off (they stood on the waist's sides in dark streaks), the weave
+  finer; the painted placket and buttons off;
+- over the jeans: fallen on 3 cm, pushed out after by 4.2 (`over_bottoms_post`: fallen on more, the hem hung in a
+  shelf behind and the drape went off his chest); 16 of the man's jeans points left posed, 17 at rest, all at the
+  front hem's edge inside its fold (not seen); the woman's 1 and 0;
+- the man's chest under the lapel came through in spots: the skin under it tucked in at once (`tuck_rings` 1 — the
+  lapel covers the opening's edge, no step to see).
+Then ("Ataque" — the two left):
+- the man's pec kneeling: the cloth lies on his pecs, its flat faces between points at the skin itself, and the tuck's
+  ray from 1 mm outside the skin missed it — that skin wasn't tucked in at all. The ray now starts 4 mm inside the
+  skin (`tucked_skin`, every garment sewn from now): every point under the cloth there tucked, the dash gone;
+- the woman's back: cut straight behind from the hem to 26 cm over the hips' joint, let go of over 12 cm
+  (`straight_back`, `straight_to`, `straight_fade`) — straight down over her seat, its waist's crease gone, the
+  front and lapels as they were (cut straight higher, the jacket went baggy);
+- the drape after those: none of the jeans' points through, on either, posed or at rest.
+- ("Corrige") kneeling, where the raised thigh lifts the front of the hem, its edge came out a dark staircase: each
+  band's point took the weights, offset and correctives of its edge's nearest point alone, and a band's points are
+  twice as close as its edge's — they went in rigid pairs, and where the edge's points part, in steps. Now blended
+  round each of the band's rings (`band_as_edge`, every band of every garment sewn from now; `SEW_BAND_STEPS` the
+  old). The hem lifts in a smooth fold, its inside in shadow. Also the front strip in 64 rows, half as proud, its
+  ends closed (`front_rows`, `front_h`). **Approved** ("Go").
+
+**The jacket** (blazer approved: "Go"): a twill zip jacket — the fleece's stand collar (4.5 cm, fallen to its foot)
+and its zip run the whole front to the hem (70 cm), a hem band at the hip, straight cuff bands; the shirts' slim
+sleeves a little boxy; the cardigan's and blazer's smoothing, eased torso weights, UVs by face and straight back;
+over the jeans 3.7 cm fallen, 4.2 after. What it took — the man's cuff: his sleeve end lies flattened on his hip and
+its edge's plane tilts ~60° off the forearm, so the band built along that plane stood off his wrist as a plate. Now
+(`cuff_axis`) a cuff band is built along the forearm, each of its points round the wrist's own shape (cast out from
+the forearm's line, the cuff's ease off it — a circle as wide as the widest stood off the woman's slim wrist in a
+bell), and the tilted edge's low side drawn up inside the band. Checked: none of the jeans through on either, posed
+or at rest; arms overhead, the armpits, kneeling, sitting, the collar and cuffs clean; 1.2 MB a body. **Approved** ("Go").
+
+**The puffer** (jacket approved: "Go"): the jacket's make (stand collar, full zip, cuff bands built along the forearm,
+straight back) in a smooth shell, looser, its sleeves fuller — and quilted (`quilt`: channels 9 cm apart round the
+body, 8 cm along the sleeves, 2 cm proud, the seams drawn in 6 mm as stitched through to the lining). The channels
+are laid on the finished cloth along its own smoothed normal, outward from the body's line there (the trunk's, a
+sleeve's arm's): along the skin nearest, under the loose torso that was the arm, and the channels came out in lumps.
+On a thinned flat torso its points were 3–4 cm apart, three to a channel, and the channels lumpy: the fallen fine
+cloth is quilted a third as deep first (`quilt_fine`, the torso only) just so the thinning keeps points along every
+channel — the arms let down wash that shape out, and the real channels go on at the end (quilted fully there first,
+what was left doubled and wobbled them). Flat by the armpits' sides (`quilt_pit`: puffed there, a raised arm folded
+the channels over each other in dark shards). Its geometry its own budget: 1.45 MB, 25.9k triangles a body (the test's
+`QUILTED`: 1.6 MB, 28k). Checked: none of the jeans through, posed or at rest; kneeling, sitting, the cuffs, the collar.
+Left: arms overhead, a few dark creases in the armpit's fold, as the jacket's. **Approved** ("Go").
+
+**The parka** (puffer approved: "Go"; the outer garments begin): a long hooded zip coat over a top — to mid-thigh,
+its skirt flaring a little and free to swing (live), the hoodie's hood, the jacket's zip from the neck to the hem and
+its cuff bands along the forearm, cotton twill; over the top 2 cm (at 1.2 the tee's white came through by the arms in
+flecks), over the jeans 3.5 cm fallen and 4.8 after (61 of the man's points through at the hip by his hanging hand at
+3 cm). The hood: found by a level ray in from outside at the shoulders' height, over the coat's sloping shoulder cloth
+the ray ran under it to the shoulder's point, and the hood's sides stood out over the woman's shoulders as wings —
+now (`hood_neck`) its sides are sewn on by the neckline (the cloth's neck edge, smoothed), lying on the shoulder beside
+the neck, the back's deep bag found as before and blended between, its ends thinned into the neckline (blunt, two
+stubs at the collarbones). Checked: none of the jeans through, posed or at rest; arms overhead, kneeling, the cuffs;
+1.27 MB a body (7000 faces). Left: sitting, the skirt rides over the lap in a ring, as the coat's. **Approved** ("Aprovado, próximo").
+
+**The raincoat** (parka approved): a trench — the blazer's lapels, collar and front (`coat_front`, every `lapel_*`) on
+the coat's long make, to the knee, its skirt flaring and free to swing, five buttons to the hips, twill, its sleeves
+open at the wrist as the coat's. Fallen first with the shirts' low friction (`lower_friction` 3) and slim sleeves, the
+sleeves stood off the arms as wide stiff tubes and the woman's shoulders crumpled under the V: a long coat wants the
+coat's own fall (friction 8, full sleeves, its ease). Checked: none of the jeans through, posed or at rest (4.7k points
+tested); arms overhead, kneeling, the lapels and V; 1.1 MB a body. Left: sitting, the skirt rides over the lap as the
+coat's; the woman's open sleeve end is wide at the wrist. **Approved** ("Aprovado, próximo").
+
+**The long puffer** (raincoat approved): the puffer's make over a top — looser (ease 5–6 cm), to the top of the
+thigh, its channels fatter (10 cm apart round the body, 9 along the sleeves, 2.4 cm proud), 2 cm off the top under
+it, 4.8 cm over the jeans. Its budget the puffer's (`QUILTED`): 1.48 MB a body. Checked: none of the jeans through,
+posed or at rest; kneeling, sitting, arms overhead. Left: the hem rolls out round the hips in a bubble, the puffer's
+look; arms overhead, dark creases in the armpit's fold, as the puffer's. **Approved** ("Go").
+
+**The denim jacket** (long puffer approved): the flannel's make — a pointed collar, a buttoned placket (6), two chest
+pockets — in denim over a top, boxy, a hem band levelled, straight cuff bands along the forearm, a straight back; 1.5
+cm off the top, 4.5 over the trousers. Cut to the waist as a real one, the tee under it hung out below its hem all
+round on the woman (her seat lifts it): to the top of the hip (−16 cm). The painted topstitching thread off: its
+seams, laid on by the old garment's UVs, ran across the sewn one's shoulders in bright stripes. Checked: none of the
+jeans through, posed or at rest; arms overhead, kneeling, sitting, the collar; 1.16 MB a body. **Approved** ("Go").
+
+**The sportcoat** (denim jacket approved): the blazer's make in tweed over a shirt or tee, a little looser and longer
+(−17 cm). Fallen as the blazer (the shirts' low friction), over a top 1.5 cm, the woman's front tore open in shards:
+a coat over a top takes the coat's fall (friction 8, as the raincoat), and no more than 1 cm off the top (at 1.5 the
+lapels again tore over her bust). The shirt under it: hidden as covered except in the coat's V as cut (life-people's
+`cutVee`), its neckline band lowered 3 cm (`cut_pad`: the opening, cut late, its collar short of the front, is more
+than the V, and the skin showed in patches by the shoulders) and its sides only 7 cm past the V (`cut_side`, the
+fourth value of `cutVee` — at the default 10 cm, over the woman's bust under the lapels it reached the shoulder's
+seam and the shirt came through the coat there). Tweed sewn (`SEWN_CLOTH`). Over the jeans 3 cm fallen, 5.2 after:
+2 of the man's points through (posed and at rest, the front hem's edge inside its fold), none of the woman's. Checked:
+arms overhead, kneeling, sitting, the V and lapels; 1.2 MB a body. Left: behind, a long shirt's hem below the man's. **Approved** ("Aprovado, próximo").
+
+**The vest** (sportcoat approved; the last of the outer garments): a quilted gilet over a long-sleeved top — the
+puffer's channels (10 cm, 2 cm proud), stand collar and full zip, sleeveless as the tank (its armholes cut, folded,
+weighted to the trunk), to the hip. What it took: cut as loose as the puffer and its armholes 4 cm into the shoulder,
+the cloth under each armhole fell into a loose flap across it — two open loops a side — and hung open to the waist
+under a raised arm: a 1 cm cut and a little less ease give one clean armhole. The channels flat within 5–11 cm of an
+armhole's edge (`quilt_armhole`: puffed to the edge, a raised arm folded them over its band). No `calm_top` (smoothed,
+the armhole's edge tore). Over the top 2.2 cm (at 1.2 the tee came through the woman's back with her arms raised).
+Its budget the puffer's (`QUILTED`). Checked: none of the jeans through, posed or at rest; kneeling, sitting, arms
+overhead (the armhole opens down the side as the approved tank's, the top under it showing); 1.26–1.41 MB a body.
+Left: the long tee's hem below the vest's at the back.
+
+**Phase 2 (every top and coat) done** with the vest.
