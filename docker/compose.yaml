@@ -151,7 +151,9 @@ services:
         command -v bsdtar >/dev/null || apk add --no-cache libarchive-tools >/dev/null;
         command -v git >/dev/null || apk add --no-cache git >/dev/null; git config --global --add safe.directory /app;
         node tools/emu-assets.mjs || echo "[emu] couldn't fetch the emulator cores; the consoles stay dark until: node tools/emu-assets.mjs";
-        pnpm --filter @yutopia/client exec next dev -p 3100 -H 0.0.0.0; }
+        pnpm --filter @yutopia/client exec next dev --turbopack -p 3100 -H 0.0.0.0; }
+    # (plan 136 F5a: on Turbopack, as the package's own `dev` script and the production build are — webpack's dev
+    # server grew a recompile at a time and the Docker VM's OOM killer took it under load)
     environment:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       # own build folder, so it never fights a `next dev` running on the host

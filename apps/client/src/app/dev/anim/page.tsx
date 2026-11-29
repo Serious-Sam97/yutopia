@@ -795,6 +795,52 @@ function Bench({ q }: { q: URLSearchParams }) {
             renderer.render(scene, cam);
             return url;
           },
+          // (plan 136: an item's picture — only the parts matching `re` drawn, on `bg`, framed to them as posed (one side
+          // of them: `side` +1 the left, -1 the right, 0 all), seen from `dir`; e2e/zz-items.mts makes the inventory's)
+          itemShot: (re: string, dir: [number, number, number], bg: number, side = 0, fov = 24) => {
+            const want = new RegExp(re);
+            const hidden: import("three").Object3D[] = [];
+            scene.traverse((o) => {
+              const m = o as import("three").Mesh;
+              if (
+                (m.isMesh || (o as { isLine?: boolean }).isLine || (o as { isPoints?: boolean }).isPoints) &&
+                o.visible &&
+                !want.test(o.name)
+              ) {
+                o.visible = false;
+                hidden.push(o);
+              }
+            });
+            after.root.updateMatrixWorld(true);
+            const box = new T.Box3();
+            const v = new T.Vector3();
+            const mid = after.root.getWorldPosition(new T.Vector3());
+            scene.traverse((o) => {
+              const m = o as import("three").SkinnedMesh;
+              if (!m.isMesh || !m.visible || !want.test(m.name)) return;
+              const n = m.geometry.getAttribute("position").count;
+              for (let i = 0; i < n; i++) {
+                m.getVertexPosition(i, v);
+                m.localToWorld(v);
+                if (side && Math.sign(v.x - mid.x) !== side) continue;
+                box.expandByPoint(v);
+              }
+            });
+            const was = scene.background;
+            scene.background = new T.Color(bg);
+            const c = new T.PerspectiveCamera(fov, renderer.domElement.width / renderer.domElement.height, 0.01, 50);
+            const at = box.getCenter(new T.Vector3());
+            const r = box.getSize(new T.Vector3()).length() / 2;
+            const d = new T.Vector3(...dir).normalize();
+            c.position.copy(at).addScaledVector(d, (r / Math.sin(((fov / 2) * Math.PI) / 180)) * 1.08);
+            c.lookAt(at);
+            renderer.render(scene, c);
+            const url = renderer.domElement.toDataURL("image/png");
+            scene.background = was;
+            for (const o of hidden) o.visible = true;
+            renderer.render(scene, cam);
+            return url;
+          },
           // (a still at a moment: e2e/anim-strip.mts)
           seek: (to: number) => {
             st.current.t = to;

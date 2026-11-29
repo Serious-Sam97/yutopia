@@ -19,7 +19,7 @@
 import { type AvatarLayers, DEFAULT_AVATAR } from "@yutopia/shared";
 import {
   type Bone,
-  type BufferAttribute,
+  BufferAttribute,
   BufferGeometry,
   Color,
   Float32BufferAttribute,
@@ -304,7 +304,15 @@ export class LifeLook {
   readonly collide: { joint: JointName; at: [number, number, number]; r: number }[] = [];
   readonly hangs: HangSpec[] = [];
   /** (plan 134 phase 4) the sole they stand on (shoes.py's measure), or none (barefoot, the file's own shoes) */
-  readonly sole: { heel: number; ball: number; spring: number; len: number; s0: number; s1: number; width: number } | null;
+  readonly sole: {
+    heel: number;
+    ball: number;
+    spring: number;
+    len: number;
+    s0: number;
+    s1: number;
+    width: number;
+  } | null;
   private nearTris = 0;
   readonly meshes: SkinnedMesh[] = [];
   /** (plan 116) first person's arms: each part's two cuts, by its index — the forearms', the whole arms' */
@@ -329,6 +337,10 @@ export class LifeLook {
   private edges = new Map<number, SkinnedMesh>();
   /** (plan 132 F5b) its groomed hair off the hair pass's list */
   private unhair: (() => void)[] = [];
+  /** (plan 136 F3a) past a few metres its groomed hair drawn with half its cards: each groom's mesh's full geometry
+   *  and its light one (the same points, a thinned card list shared by everyone wearing that hair) */
+  private lightOn = false;
+  private lights = new Map<number, { full: BufferGeometry; light: BufferGeometry }>();
   /** (plan 73 4.5) drawn as the far person: one coarse mesh (when it's loaded) */
   private farOn = false;
   private farAt = -1;
@@ -380,7 +392,8 @@ export class LifeLook {
     // (and their laces' loose ends, at each knot, swung on Jolt near — docs/plan/61's dangles: down off the knot, a
     // little forward, as they lie over the shoe)
     if (worn?.parts.some((p) => p.joints?.laceL))
-      for (const j of ["laceL", "laceR"] as const) this.hangs.push({ joint: j, kind: "lace", c: [0, -0.03, 0.006], r: 0.004 });
+      for (const j of ["laceL", "laceR"] as const)
+        this.hangs.push({ joint: j, kind: "lace", c: [0, -0.03, 0.006], r: 0.004 });
     // the arms straight down, as the rig's hang: each upper arm turned down about its shoulder, then each
     // forearm about its elbow (measured, each arm: the file's don't hang at one angle — a fixed 9° left
     // them 7° in, and a phone held to the ear stopped 5 cm short of it. 4.6)
@@ -648,6 +661,34 @@ export class LifeLook {
     }
   }
 
+  /** (plan 136 F3a) Past a few metres (the middle level), its groomed hair with half its cards — at that size it reads
+   *  the same, and 20 people's hair was 857k of their 3.1M triangles. Cheap to call every frame. */
+  setLight(on: boolean): void {
+    if (on === this.lightOn) return;
+    this.lightOn = on;
+    for (const [i, sm] of this.meshes.entries()) {
+      if (!sm || !/-groom$/.test(this.parts[i].part.name)) continue;
+      let l = this.lights.get(i);
+      if (!l) {
+        const idx = lightIndex(sm.geometry);
+        if (!idx) continue;
+        const light = new BufferGeometry();
+        for (const [k, a] of Object.entries(sm.geometry.attributes)) light.setAttribute(k, a);
+        light.morphAttributes = sm.geometry.morphAttributes;
+        light.morphTargetsRelative = sm.geometry.morphTargetsRelative;
+        light.setIndex(idx);
+        light.boundingSphere = sm.geometry.boundingSphere;
+        light.boundingBox = sm.geometry.boundingBox;
+        light.userData = sm.geometry.userData;
+        l = { full: sm.geometry, light };
+        this.lights.set(i, l);
+      }
+      sm.geometry = on ? l.light : l.full;
+      const e = this.edges.get(i);
+      if (e) e.geometry = sm.geometry;
+    }
+  }
+
   /** Near (every part) or far (the one coarse mesh, once its file's in). Cheap to call every frame. */
   setFar(on: boolean): void {
     if (on && this.farAt < 0 && this.part === "all" && this.bound) {
@@ -819,6 +860,8 @@ export class LifeLook {
   dispose(): void {
     for (const g of this.bakedGeos) g.dispose();
     this.bakedGeos.length = 0;
+    for (const { light } of this.lights.values()) light.dispose();
+    this.lights.clear();
     for (const sm of [...this.meshes, ...this.depth.values(), ...this.edges.values()]) sm.removeFromParent();
     for (const u of this.unhair) u();
     this.unhair.length = 0;
@@ -830,6 +873,38 @@ export class LifeLook {
     this.cut?.dispose();
     this.body.dispose();
   }
+}
+
+/** (plan 136 F3a) A groom's cards, every other one: its pieces (the triangles joined by their points — a card each)
+ *  kept by a hash of their first point, about half; made once a hair file, shared. */
+const LIGHT = new WeakMap<object, BufferAttribute>();
+function lightIndex(g: BufferGeometry): BufferAttribute | null {
+  const idx = g.getIndex();
+  if (!idx) return null;
+  const had = LIGHT.get(idx.array);
+  if (had) return had;
+  const n = g.getAttribute("position").count;
+  const up = new Int32Array(n);
+  for (let i = 0; i < n; i++) up[i] = i;
+  const root = (i: number): number => {
+    let r = i;
+    while (up[r] !== r) r = up[r] = up[up[r]];
+    return r;
+  };
+  const a = idx.array as ArrayLike<number>;
+  for (let k = 0; k < a.length; k += 3) {
+    const r = root(a[k]);
+    up[root(a[k + 1])] = r;
+    up[root(a[k + 2])] = r;
+  }
+  const kept: number[] = [];
+  for (let k = 0; k < a.length; k += 3) {
+    const r = root(a[k]);
+    if ((Math.imul(r, 2654435761) >>> 0) % 100 < 50) kept.push(a[k], a[k + 1], a[k + 2]);
+  }
+  const out = new BufferAttribute(n > 65535 ? new Uint32Array(kept) : new Uint16Array(kept), 1);
+  LIGHT.set(idx.array, out);
+  return out;
 }
 
 /** (plan 116) A part's cut with nothing in it: its attributes, no triangles — a forearm-less part drawn as nothing. */

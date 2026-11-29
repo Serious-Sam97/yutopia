@@ -314,16 +314,15 @@ SEWN = {
                         "cloth": {"mass": 0.22, "tension": 20, "compression": 20, "shear": 12, "bending": 0.2}},
     # (skirts: from the waist, round the hips and on down round both legs, flaring below the seat; weighted as the
     # dress's skirt — each side its thigh, a share the hips' behind — so a raised knee lifts its side)
-    "bottom-skirt": {"kind": "bottom", "skirt": True, "waist": 0.035, "back_rise": 0.025, "ease": (0.006, 0.014, 0.02, 0.02, 0.02),
+    "bottom-skirt": {"kind": "bottom", "skirt": True, "live": True, "knee_hold": 0.9, "waist": 0.035, "back_rise": 0.025, "ease": (0.006, 0.014, 0.02, 0.02, 0.02),
                      "flare": 0.14, "hem": 0.0, "hem_knee": 0.05, "skirt_hips": 1.0, "skirt_hip_share": 0.25,
                      "fabric": "tweed", "band": 0.035, "hem_fold": 0.025, "thick": 0.003, "faces": 6000, "uv_faces": True,
                      "cloth": {"mass": 0.4, "tension": 30, "compression": 30, "shear": 20, "bending": 1.4}},
-    "bottom-pleated": {"kind": "bottom", "skirt": True, "waist": 0.035, "back_rise": 0.025, "ease": (0.006, 0.016, 0.02, 0.02, 0.02),
+    "bottom-pleated": {"kind": "bottom", "skirt": True, "live": True, "knee_hold": 0.9, "waist": 0.035, "back_rise": 0.025, "ease": (0.006, 0.016, 0.02, 0.02, 0.02),
                        "flare": 0.2, "pleats": (18, 0.012), "hem": 0.0, "hem_knee": 0.03, "skirt_hips": 1.0, "skirt_hip_share": 0.25,
                        "fabric": "tweed", "band": 0.035, "hem_fold": 0.02, "thick": 0.003, "faces": 7000, "uv_faces": True,
                        "cloth": {"mass": 0.38, "tension": 30, "compression": 30, "shear": 20, "bending": 1.2}},
-    # (live on Jolt, the long skirt only: the knee-length ones, live, let a running knee through their front — skinned,
-    # they rise with it; 2026-11-29)
+    # (live on Jolt; the knee-length ones with their fronts held near the knees — plan 136)
     "bottom-longskirt": {"kind": "bottom", "skirt": True, "live": True, "waist": 0.035, "back_rise": 0.025, "ease": (0.006, 0.016, 0.022, 0.022, 0.022),
                          "flare": 0.16, "hem": 0.11, "skirt_hips": 1.0, "skirt_hip_share": 0.25, "skirt_shin": 0.85,
                          "fabric": "linen", "band": 0.035, "hem_fold": 0.02, "thick": 0.003, "faces": 7000, "uv_faces": True,
@@ -3478,6 +3477,7 @@ def hood(spec, Xr, F, W, sleeve):
             # (its ends thinned into the neckline: by the neck, blunt, they read as two stubs at the collarbones)
             tp_ = 0.3 + 0.7 * float(smooth(f0, f0 - math.radians(40), abs(f)))
             a_, b_lo, b_hi = a_ * tp_, b_lo * tp_, b_hi * tp_
+
         c = np.array(hit[0]) + d * (a_ * 0.75)
         if neckL_ is not None:
             # (`hood_neck`: its sides sewn on by the neckline, on the shoulder's top beside the neck — found by a level
@@ -3614,6 +3614,12 @@ def write_cloth(name, spec, Xr, W, sleeve, o=None):
             # (a skirt: held at its waistband, free below the seat — plan 135 for every garment, 2026-11-29)
             top_ = spec.get("_pin_z", hips_j[2])
             hang[i] = spec.get("swing_hem", 0.05) * smooth(top_ - 0.04, top_ - 0.22, x[2])
+            # (plan 136: a knee-length skirt's front held near the knees — swung free there, a running knee came
+            # through it; held, it rises with the knee as skinned)
+            if spec.get("knee_hold"):
+                kz_ = joint("kneeL")[2]
+                front_ = smooth(hips_j[1] + 0.02, hips_j[1] - 0.06, x[1])
+                hang[i] *= 1.0 - spec["knee_hold"] * front_ * smooth(kz_ + 0.22, kz_ + 0.06, x[2])
         else:
             hang[i] = spec.get("swing_hem", 0.04) * smooth(sz - 0.06, hips_j[2] + spec.get("hem", 0.0), x[2])
         # (slack round the armpits: a raised arm pulls the cloth across them — held to its skinned place there, it
@@ -4473,16 +4479,20 @@ def to_person(name, spec):
         subprocess.run(["python3", "-I", tool, person, name, *kv], check=True)
 
 
-def drop_slivers(o, longest=0.03, ratio=15.0):
+def drop_slivers(o, longest=0.03, ratio=15.0, near=0.22):
     """(plan 134 phase 5) A hood's needles gone: where its tube's ends meet the neckline, faces 4-6 cm long and a
     millimetre or two wide stood out of the cloth behind the neck as sticks. Faces only — the points stay, so every
-    point's attributes (its live cloth's place) keep their order."""
+    point's attributes (its live cloth's place) keep their order. Only round the neck (`near` of its joint): all over,
+    it cut 30 holes in a hoodie's sides and hem (plan 136)."""
     import bmesh
 
     bm = bmesh.new()
     bm.from_mesh(o.data)
     bad = []
+    nk_ = Vector(tuple(map(float, neck_j)))
     for f in bm.faces:
+        if (f.calc_center_median() - nk_).length > near:
+            continue
         e = max(ed.calc_length() for ed in f.edges)
         if e > longest and f.calc_area() * (2.0 if len(f.verts) == 3 else 1.0) / e < e / ratio:
             bad.append(f)

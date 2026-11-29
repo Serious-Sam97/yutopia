@@ -475,7 +475,12 @@ export class LiveCloth {
     if (ds.length < 8) return;
     ds.sort((x, y) => x - y);
     // (a limb's capsule its skin's outside — thinner, a sleeve's hem sank into the arm and read as a hole)
-    const r = ds[Math.floor(ds.length * (/^(shoulder|elbow|thigh|knee)/.test(from) ? LiveCloth.tune.limb : 0.33))];
+    // (plan 136: a skirt's thighs and knees fuller — its leg's whole outside and a little more: a running knee came
+    // through a knee-length skirt's front)
+    const skirt = /wear-bottom-/.test(this.src.name) && /^(thigh|knee)/.test(from);
+    const r = skirt
+      ? ds[Math.floor(ds.length * 0.95)] + 0.008
+      : ds[Math.floor(ds.length * (/^(shoulder|elbow|thigh|knee)/.test(from) ? LiveCloth.tune.limb : 0.33))];
     void b;
     this.addCapsule(J, a, A, B, r + this.under);
   }

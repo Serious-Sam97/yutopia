@@ -715,6 +715,8 @@ export class PersonModel {
     const key = `${g}|${lookKey(this.avatar)}|${this.part}`;
     // (far off — the coarsest level — the far person: one coarse mesh, plan 73 4.5)
     this.life?.setFar(this.lod === 2);
+    // (plan 136 F3a: at the middle level its hair lighter)
+    this.life?.setLight(this.lod === 1);
     if (key === this.lifeKey) return !!this.life;
     const base = lifeBaseNow(g, host);
     if (!base) return !!this.life;
@@ -736,6 +738,7 @@ export class PersonModel {
     look.setTint(this.lifeTint);
     look.setWater(this.lifeWater);
     look.setFar(this.lod === 2);
+    look.setLight(this.lod === 1);
     this.setFace(this.face[0], this.face[1]);
     this.setEyes(this.eyes[0], this.eyes[1]);
     return true;

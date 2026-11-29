@@ -1513,12 +1513,13 @@ function layered(
     }
     index = next;
   }
-  // (a top under a coat or a vest without a V: what of it would come out through that one's cloth not drawn — a shirt's
+  // (a top under a coat — a V's too, plan 136: a shirt came through a sportcoat's side — what of it would come out
+  // through that one's cloth not drawn — a shirt's
   // flared hem came through a denim jacket's band in patches; below the coat's hem, past its cuff, in a vest's armhole it
   // shows, as it would. Each point of the top by the coat's nearest point within 3 cm: out past that point's surface, and
   // over it (not beside it — an armhole's rim, a hem's edge), it comes through. Plan 134 phase 5: the coat binned round
   // the trunk's axis cut a vest's flannel in a ragged ring round its armholes, and missed a parka's sleeves)
-  if (shortOver && !vee) {
+  if (shortOver) {
     const CELL = 0.03;
     const grid = new Map<string, number[]>();
     const cw: {
@@ -1599,6 +1600,8 @@ function layered(
       // (only the coat's cloth of its own kind, over the same skin: a sleeve hanging against a vest's side is beside its
       // cloth, not under it, and a vest's armhole's rim isn't over the shoulder)
       const arm = onArm(i);
+      // (not a V's neckline: cut there, the skin showed beside a shirt's collar under a sportcoat)
+      if (vee && base.at.neck && y > base.at.neck.y - 0.12) continue;
       const kx = off ? x - off.getX(i) : x;
       const ky = off ? y - off.getY(i) : y;
       const kz = off ? z - off.getZ(i) : z;
@@ -1655,9 +1658,6 @@ function layered(
       const across = Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - side * side));
       // (over the coat — out past its surface, its nearest point the foot under it, not an edge beside it)
       if (side > -0.004 && across < 0.008) through[i] = 1;
-      // (a vest's: and under it, away from its edges — sitting and with the arms up, its flannel came through its lower
-      // back where at rest it lies under; by its edges the top shows, as from below it would)
-      else if (sleeveless && side > -0.05 && across < 0.008 && !W.edge[bi]) through[i] = 1;
     }
     const next: number[] = [];
     for (let k = 0; k < index.length; k += 3) {

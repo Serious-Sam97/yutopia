@@ -181,6 +181,37 @@ def frame(objs, res, turn=(0, 0, 0), pad=1.12):
     scn.world = w0
 
 
+def ball(r, at=(0, 0, 0), scale=(1, 1, 1), m=None, rot=(0, 0, 0)):
+    """(plan 136) a sphere, squashed by `scale`"""
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=r, location=at, rotation=rot, segments=32, ring_count=16)
+    o = bpy.context.object
+    o.scale = scale
+    bpy.ops.object.transform_apply(scale=True)
+    bpy.ops.object.shade_smooth()
+    return put(o, m) if m else o
+
+
+def sheet(w, h, at, m, bumps=0.004, seed=1, rot=(0, 0, 0)):
+    """(plan 136) a hide laid out: a rounded slab, its edge wavy, a little lumpy"""
+    import random
+
+    rnd = random.Random(seed)
+    o = box(w, h, 0.006, at, m=m, bevel=0.003)
+    sub = o.modifiers.new("s", "SUBSURF")
+    sub.levels = 3
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.modifier_apply(modifier="s")
+    for v in o.data.vertices:
+        x, y, _ = v.co
+        k = 1 + 0.12 * math.sin(math.atan2(y, x) * 5 + seed) + 0.05 * math.sin(math.atan2(y, x) * 11)
+        v.co.x *= k
+        v.co.y *= k
+        v.co.z += rnd.uniform(-bumps, bumps) + 0.012 * math.cos(x * 9) * math.cos(y * 7)
+    o.rotation_euler = rot
+    bpy.ops.object.shade_smooth()
+    return o
+
+
 def render(name):
     s = bpy.context.scene
     f = s.render.image_settings
@@ -541,11 +572,140 @@ def item(name):
             put(bpy.context.object, steel)
         objs = list(bpy.data.objects)
         turn = (math.radians(-50), 0, math.radians(15))
+    elif name == "umbrella":
+        # (plan 136) an umbrella open: eight panels in red, its ribs' tips, the shaft and the crook
+        cloth = mat("canopy", (0.32, 0.02, 0.02), 0.7)
+        black = mat("shaft", (0.04, 0.04, 0.045), 0.35, 0.6)
+        wood = mat("crook", (0.35, 0.2, 0.1), 0.5)
+        bpy.ops.mesh.primitive_cone_add(radius1=0.42, radius2=0.02, depth=0.16, location=(0, 0, 0.3), vertices=8)
+        c = bpy.context.object
+        put(c, cloth)
+        cyl(0.008, 0.62, (0, 0, 0.05), m=black)
+        for i in range(8):
+            a = i * math.pi / 4
+            ball(0.008, (0.42 * math.cos(a), 0.42 * math.sin(a), 0.22), m=black)
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.035, minor_radius=0.011, location=(0.035, 0, -0.26), rotation=(math.pi / 2, 0, 0))
+        put(bpy.context.object, wood)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-18), 0, math.radians(20))
+    elif name == "bread":
+        crust = mat("crust", (0.55, 0.3, 0.1), 0.65)
+        cut = mat("cut", (0.85, 0.7, 0.45), 0.8)
+        ball(0.12, (0, 0, 0), (1.0, 0.55, 0.45), m=crust)
+        for i in range(3):
+            box(0.012, 0.075, 0.006, (-0.05 + i * 0.05, 0, 0.053), m=cut, bevel=0.002).rotation_euler = (0, 0, math.radians(30))
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-35), 0, math.radians(15))
+    elif name == "seed":
+        husk = mat("seed", (0.62, 0.5, 0.3), 0.7)
+        stripe = mat("stripe", (0.2, 0.17, 0.12), 0.7)
+        for i, (x, y, a) in enumerate(((0, 0, 0), (0.025, 0.012, 40), (-0.022, 0.015, -30), (0.008, -0.025, 80), (-0.015, -0.018, 120))):
+            ball(0.012, (x, y, 0), (1.0, 0.55, 0.35), m=husk if i % 2 else stripe, rot=(0, 0, math.radians(a)))
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-40), 0, 0)
+    elif name == "nut":
+        shell = mat("shell", (0.45, 0.28, 0.13), 0.6)
+        cap = mat("cap", (0.7, 0.55, 0.35), 0.8)
+        for x, a in ((-0.022, -20), (0.022, 25)):
+            ball(0.02, (x, 0, 0), (0.9, 0.9, 1.05), m=shell, rot=(0, math.radians(a), 0))
+            ball(0.014, (x, 0, 0.018), (1.0, 1.0, 0.45), m=cap)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-20), 0, 0)
+    elif name == "apple":
+        skin = mat("apple", (0.6, 0.06, 0.05), 0.35)
+        stem = mat("stem", (0.25, 0.15, 0.07), 0.7)
+        leaf = mat("leaf", (0.15, 0.38, 0.1), 0.5)
+        ball(0.04, (0, 0, 0), (1.0, 1.0, 0.88), m=skin)
+        cyl(0.0025, 0.022, (0.002, 0, 0.042), rot=(0, math.radians(12), 0), m=stem)
+        ball(0.012, (0.012, 0, 0.048), (1.0, 0.45, 0.08), m=leaf, rot=(0, math.radians(-25), 0))
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-20), 0, 0)
+    elif name == "carrot":
+        orange = mat("carrot", (0.85, 0.35, 0.04), 0.55)
+        green = mat("tops", (0.15, 0.42, 0.1), 0.6)
+        cone(0.018, 0.003, 0.16, (0, 0, 0), m=orange)
+        for a in (-25, 0, 25):
+            cone(0.004, 0.001, 0.07, (math.sin(math.radians(a)) * 0.02, 0, 0.11), rot=(0, math.radians(a), 0), m=green)
+        objs = list(bpy.data.objects)
+        turn = (0, math.radians(70), math.radians(-20))
+    elif name in ("meat", "meat_cooked"):
+        cooked = name == "meat_cooked"
+        flesh = mat("flesh", (0.35, 0.14, 0.06) if cooked else (0.62, 0.1, 0.1), 0.55 if cooked else 0.35)
+        fat = mat("fat", (0.75, 0.6, 0.4) if cooked else (0.92, 0.85, 0.8), 0.6)
+        bone = mat("bone", (0.9, 0.86, 0.78), 0.6)
+        # (the fat a rim round it, the flesh standing over it)
+        ball(0.07, (0, 0, -0.004), (1.25, 0.9, 0.22), m=fat)
+        ball(0.064, (0.004, 0, 0.004), (1.18, 0.8, 0.3), m=flesh)
+        cyl(0.012, 0.09, (0.1, 0, 0), rot=(0, math.radians(90), 0), m=bone)
+        ball(0.016, (0.145, 0, 0), m=bone)
+        if cooked:
+            char = mat("grill", (0.08, 0.04, 0.02), 0.7)
+            for i in range(4):
+                box(0.006, 0.12, 0.002, (-0.05 + i * 0.033, 0, 0.024), m=char).rotation_euler = (0, 0, math.radians(35))
+        objs = list(bpy.data.objects)
+        turn = (math.radians(50), 0, math.radians(10))
+    elif name == "fish_raw":
+        scale = mat("scales", (0.55, 0.6, 0.65), 0.25, 0.4)
+        back = mat("back", (0.2, 0.28, 0.32), 0.3, 0.3)
+        eye = mat("eye", (0.02, 0.02, 0.02), 0.1)
+        ball(0.06, (0, 0, 0), (2.2, 0.45, 0.9), m=scale)
+        ball(0.058, (0, 0, 0.012), (2.1, 0.42, 0.75), m=back)
+        bpy.ops.mesh.primitive_cone_add(radius1=0.045, radius2=0.0, depth=0.06, location=(-0.155, 0, 0), rotation=(0, math.radians(90), 0), vertices=3)
+        o = bpy.context.object
+        o.scale = (1, 0.15, 1)
+        put(o, back)
+        ball(0.007, (0.105, -0.022, 0.012), m=eye)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-15), 0, math.radians(-10))
+    elif name in ("hide_fur", "hide_pelt", "hide_leather"):
+        col, rough = {"hide_fur": ((0.33, 0.22, 0.13), 0.95), "hide_pelt": ((0.55, 0.48, 0.38), 0.9), "hide_leather": ((0.52, 0.32, 0.16), 0.45)}[name]
+        sheet(0.24, 0.18, (0, 0, 0), mat(name, col, rough), bumps=0.006 if name != "hide_leather" else 0.002, seed=len(name))
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-55), 0, math.radians(20))
+    elif name == "hide_wool":
+        wool = mat("wool", (0.88, 0.85, 0.78), 0.95)
+        import random
+
+        rnd = random.Random(3)
+        for _ in range(26):
+            a = rnd.uniform(0, 2 * math.pi)
+            r = rnd.uniform(0, 0.06)
+            ball(rnd.uniform(0.022, 0.034), (r * math.cos(a), r * math.sin(a), rnd.uniform(-0.01, 0.025)), m=wool)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-35), 0, 0)
+    elif name == "hide_feathers":
+        vane = mat("vane", (0.85, 0.82, 0.75), 0.7)
+        tip = mat("tip", (0.25, 0.2, 0.15), 0.7)
+        shaft = mat("quill", (0.95, 0.93, 0.88), 0.4)
+        for i, a in enumerate((-18, 0, 18)):
+            g = math.radians(a)
+            ball(0.06, (math.sin(g) * 0.04, 0, math.cos(g) * 0.04), (0.32, 0.03, 1.0), m=tip if i == 1 else vane, rot=(0, g, 0))
+            cyl(0.0018, 0.14, (math.sin(g) * 0.03, -0.002, math.cos(g) * 0.03), rot=(0, g, 0), m=shaft)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-10), 0, math.radians(-30))
+    elif name == "egg":
+        shell = mat("egg", (0.86, 0.74, 0.58), 0.45)
+        ball(0.028, (0, 0, 0), (0.8, 0.8, 1.05), m=shell)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-10), 0, 0)
+    elif name == "milk":
+        glass = mat("bottle", (0.95, 0.95, 0.93), 0.15)
+        cap = mat("cap", (0.15, 0.35, 0.75), 0.4, 0.3)
+        label = mat("label", (0.2, 0.45, 0.85), 0.5)
+        cyl(0.035, 0.12, (0, 0, 0), m=glass)
+        cone(0.035, 0.016, 0.045, (0, 0, 0.0825), m=glass)
+        cyl(0.017, 0.014, (0, 0, 0.112), m=cap)
+        cyl(0.0355, 0.04, (0, 0, -0.01), m=label)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-10), 0, math.radians(15))
     frame(objs, res, turn)
     render(name)
 
 
 for n in ("revolver", "shotgun", "ak47", "sniper", "daybreak", "r38", "shell", "r762", "r308", "cell", "flare",
           "battery", "aid", "fuse", "torch", "vxtape", "chains", "wrench", "towrope",
+          # (plan 136: the food, the hides and the rest the dark's crafts and finds have)
+          "umbrella", "bread", "seed", "nut", "apple", "carrot", "meat", "meat_cooked", "fish_raw", "hide_fur",
+          "hide_pelt", "hide_leather", "hide_wool", "hide_feathers", "egg", "milk",
           *(f"board_{v.replace('-', '_', 1)}" for v in BOARDS)):
     item(n)
