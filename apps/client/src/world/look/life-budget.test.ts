@@ -185,6 +185,19 @@ const SEWN_FILES = new Set([
   "outer-denim.glb",
   "outer-sportcoat.glb",
   "outer-vest.glb",
+  "bottom-trousers.glb",
+  "bottom-chinos.glb",
+  "bottom-suit.glb",
+  "bottom-cargo.glb",
+  "bottom-joggers.glb",
+  "bottom-wide.glb",
+  "bottom-snowpants.glb",
+  "bottom-overalls.glb",
+  "bottom-shorts.glb",
+  "bottom-leggings.glb",
+  "bottom-skirt.glb",
+  "bottom-pleated.glb",
+  "bottom-longskirt.glb",
 ]);
 // (a puffer's channels are geometry: its thinned cloth keeps points along every one — 1.45 MB, 25.9k triangles
 // measured 2026-11-29)

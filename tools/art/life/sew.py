@@ -256,6 +256,65 @@ SEWN = {
                   "cloth": {"mass": 0.25, "tension": 25, "compression": 25, "shear": 15, "bending": 0.2}},
     # (bottoms: waist off the thighs' joints; ease at the waist, the seat, the thigh, the knee, the ankle; the legs'
     # hems off the ankles' joints; a waistband `band` tall, hems `hem_fold`)
+    # (trousers: the jeans' make in a smooth twill, looser down the leg, a little longer)
+    "bottom-trousers": {"kind": "bottom", "waist": 0.03, "back_rise": 0.025, "ease": (0.006, 0.016, 0.022, 0.032, 0.04), "hem": -0.025,
+                        "fabric": "twill", "band": 0.036, "hem_fold": 0.03, "thick": 0.003, "faces": 7000, "uv_faces": True,
+                        "cloth": {"mass": 0.36, "tension": 30, "compression": 30, "shear": 20, "bending": 0.9}},
+    # (chinos: the trousers' twill, slimmer down the leg and a little shorter, cuffed at the ankle by a deeper hem)
+    "bottom-chinos": {"kind": "bottom", "waist": 0.03, "back_rise": 0.025, "ease": (0.005, 0.014, 0.018, 0.024, 0.028), "hem": -0.005,
+                      "fabric": "twill", "band": 0.036, "hem_fold": 0.04, "thick": 0.003, "faces": 7000, "uv_faces": True,
+                      "cloth": {"mass": 0.36, "tension": 30, "compression": 30, "shear": 20, "bending": 0.9}},
+    # (suit trousers: the trousers' make in the blazer's herringbone, a straight leg, long to the shoe, heavier)
+    "bottom-suit": {"kind": "bottom", "waist": 0.03, "back_rise": 0.025, "ease": (0.006, 0.016, 0.022, 0.03, 0.036), "hem": -0.035,
+                    "fabric": "herringbone", "band": 0.036, "hem_fold": 0.035, "thick": 0.003, "faces": 7000, "uv_faces": True,
+                    "cloth": {"mass": 0.42, "tension": 30, "compression": 30, "shear": 20, "bending": 1.1}},
+    # (cargo trousers: the trousers' make, loose down the leg, a patch pocket with a buttoned flap on each thigh's
+    # outside, a sturdy twill)
+    "bottom-cargo": {"kind": "bottom", "waist": 0.03, "back_rise": 0.025, "ease": (0.006, 0.016, 0.03, 0.036, 0.04), "hem": -0.02,
+                     "fabric": "twill", "band": 0.038, "hem_fold": 0.03, "thick": 0.003, "faces": 7000, "uv_faces": True,
+                     "thigh_pockets": True, "pocket_size": (0.15, 0.17), "pocket_rise": 0.06,
+                     "cloth": {"mass": 0.42, "tension": 30, "compression": 30, "shear": 20, "bending": 1.1}},
+    # (joggers: soft jersey, roomy through the thigh and knee, tapering to a rib cuff gathered at each ankle; a wide
+    # elastic waistband)
+    "bottom-joggers": {"kind": "bottom", "waist": 0.03, "back_rise": 0.025, "ease": (0.006, 0.018, 0.03, 0.03, 0.012), "hem": 0.01,
+                       "fabric": "jersey", "band": 0.042, "hem_fold": 0.045, "cuff": 0.008, "cuff_fold": 0.045, "cuff_thick": 0.004, "cuff_axis": True, "thick": 0.003, "faces": 7000, "uv_faces": True,
+                       "cloth": {"mass": 0.3, "tension": 25, "compression": 25, "shear": 15, "bending": 0.4}},
+    # (wide trousers: a flowing linen, close at the waist and seat, falling wide from the thigh — 7 cm off the knee and
+    # 10 off the ankle on the outside, capped toward the other leg)
+    "bottom-wide": {"kind": "bottom", "waist": 0.03, "back_rise": 0.025, "ease": (0.006, 0.018, 0.04, 0.07, 0.1), "inner_ease": 0.025, "hem": -0.03,
+                    "fabric": "linen", "band": 0.04, "hem_fold": 0.03, "thick": 0.003, "faces": 7000, "uv_faces": True,
+                    "cloth": {"mass": 0.3, "tension": 25, "compression": 25, "shear": 15, "bending": 0.5}},
+    # (snow pants: a smooth padded shell, roomy all over, stiff, straight down over the boot, a wide elastic waist)
+    "bottom-snowpants": {"kind": "bottom", "waist": 0.035, "back_rise": 0.025, "ease": (0.012, 0.03, 0.045, 0.045, 0.045), "inner_ease": 0.025, "hem": -0.035,
+                         "fabric": "linen", "band": 0.045, "hem_fold": 0.035, "thick": 0.005, "faces": 7000, "uv_faces": True,
+                         "cloth": {"mass": 0.5, "tension": 30, "compression": 30, "shear": 20, "bending": 2.0}},
+    # (overalls: the jeans' denim, roomier, with a bib, a back panel and straps laid over the top worn under them)
+    "bottom-overalls": {"kind": "bottom", "waist": 0.03, "back_rise": 0.025, "ease": (0.008, 0.018, 0.024, 0.03, 0.034), "hem": -0.02,
+                        "fabric": "denim", "band": 0.032, "hem_fold": 0.03, "thick": 0.0035, "faces": 7000, "uv_faces": True,
+                        "bib": True, "bib_off": (0.026, 0.056),
+                        "cloth": {"mass": 0.4, "tension": 30, "compression": 30, "shear": 20, "bending": 1.0}},
+    # (shorts: the chinos' twill cut above the knee, a little looser at the leg, a deeper hem)
+    "bottom-shorts": {"kind": "bottom", "waist": 0.03, "back_rise": 0.025, "ease": (0.006, 0.016, 0.028, 0.03, 0.03), "hem": 0.0, "hem_knee": 0.09,
+                      "fabric": "twill", "band": 0.036, "hem_fold": 0.03, "thick": 0.003, "faces": 6000, "uv_faces": True,
+                      "cloth": {"mass": 0.36, "tension": 30, "compression": 30, "shear": 20, "bending": 0.9}},
+    # (leggings: a stretch jersey close to the skin all the way down, a wide flat waistband, a plain hem at the ankle)
+    "bottom-leggings": {"kind": "bottom", "waist": 0.03, "back_rise": 0.025, "ease": (0.007, 0.005, 0.004, 0.004, 0.003), "hem": 0.005,
+                        "fabric": "jersey", "band": 0.045, "hem_fold": 0.015, "thick": 0.002, "faces": 7000, "uv_faces": True, "tuck": 0.009, "tuck_rings": 2,
+                        "cloth": {"mass": 0.22, "tension": 20, "compression": 20, "shear": 12, "bending": 0.2}},
+    # (skirts: from the waist, round the hips and on down round both legs, flaring below the seat; weighted as the
+    # dress's skirt — each side its thigh, a share the hips' behind — so a raised knee lifts its side)
+    "bottom-skirt": {"kind": "bottom", "skirt": True, "waist": 0.035, "back_rise": 0.025, "ease": (0.006, 0.014, 0.02, 0.02, 0.02),
+                     "flare": 0.14, "hem": 0.0, "hem_knee": 0.05, "skirt_hips": 1.0, "skirt_hip_share": 0.25,
+                     "fabric": "tweed", "band": 0.035, "hem_fold": 0.025, "thick": 0.003, "faces": 6000, "uv_faces": True,
+                     "cloth": {"mass": 0.4, "tension": 30, "compression": 30, "shear": 20, "bending": 1.4}},
+    "bottom-pleated": {"kind": "bottom", "skirt": True, "waist": 0.035, "back_rise": 0.025, "ease": (0.006, 0.016, 0.02, 0.02, 0.02),
+                       "flare": 0.2, "pleats": (18, 0.012), "hem": 0.0, "hem_knee": 0.03, "skirt_hips": 1.0, "skirt_hip_share": 0.25,
+                       "fabric": "tweed", "band": 0.035, "hem_fold": 0.02, "thick": 0.003, "faces": 7000, "uv_faces": True,
+                       "cloth": {"mass": 0.38, "tension": 30, "compression": 30, "shear": 20, "bending": 1.2}},
+    "bottom-longskirt": {"kind": "bottom", "skirt": True, "waist": 0.035, "back_rise": 0.025, "ease": (0.006, 0.016, 0.022, 0.022, 0.022),
+                         "flare": 0.16, "hem": 0.11, "skirt_hips": 1.0, "skirt_hip_share": 0.25, "skirt_shin": 0.85,
+                         "fabric": "linen", "band": 0.035, "hem_fold": 0.02, "thick": 0.003, "faces": 7000, "uv_faces": True,
+                         "cloth": {"mass": 0.3, "tension": 25, "compression": 25, "shear": 15, "bending": 0.5}},
     "bottom-jeans": {"kind": "bottom", "waist": 0.03, "ease": (0.004, 0.012, 0.014, 0.02, 0.026), "hem": -0.015,
                      "fabric": "denim", "band": 0.038, "hem_fold": 0.02, "thick": 0.0035, "faces": 7000,
                      "cloth": {"mass": 0.4, "tension": 30, "compression": 30, "shear": 20, "bending": 1.0}},
@@ -1011,7 +1070,9 @@ def loose_bottom(spec, PA, D):
     kn_z = joint("kneeL")[2]
     an_z = joint("ankleL")[2]
     top_z = th_z + spec["waist"]
-    hem_z = an_z + spec["hem"]
+    # (`hem_knee`: a short leg's hem off the knee instead of the ankle)
+    hem_z = kn_z + spec["hem_knee"] if "hem_knee" in spec else an_z + spec["hem"]
+    skirt = bool(spec.get("skirt"))
     # (the crotch: the lowest of the body's middle above the knees)
     mid = (np.abs(PA[:, 0]) < 0.012) & (PA[:, 2] > kn_z + 0.1) & (PA[:, 2] < th_z) & (legw["L"] + legw["R"] < 0.5)
     crotch_z = PA[mid, 2].min() if mid.any() else th_z - 0.12
@@ -1019,6 +1080,8 @@ def loose_bottom(spec, PA, D):
     NA = 64
     ang = 2 * math.pi * np.arange(NA) / NA
     dirs = np.stack([np.sin(ang), -np.cos(ang)], 1)
+
+    inner_ = None
 
     def rings_of(mask, zs, ease):
         cs, rs = [], []
@@ -1031,7 +1094,17 @@ def loose_bottom(spec, PA, D):
                 continue
             c = pts.mean(0)
             cs.append(c)
-            rs.append(polar(hull2(pts), c, NA) + ease(z))
+            e_ = ease(z)
+            if skirt and spec.get("pleats"):
+                # (`pleats` (count, depth): knife pleats round it, opening below the hips)
+                n_p, d_p = spec["pleats"]
+                e_ = e_ + d_p * (0.5 + 0.5 * np.cos(n_p * ang)) * float(smooth(crotch_z + 0.1, crotch_z - 0.05, z))
+            if inner_ is not None:
+                # (`inner_ease`: the ease toward the other leg capped — a wide leg's full ease all round, the two legs'
+                # tubes met between the knees and the union made a web there)
+                w_ = np.clip(-inner_ * dirs[:, 0], 0.0, 1.0)
+                e_ = e_ * (1 - w_) + np.minimum(e_, spec["inner_ease"]) * w_
+            rs.append(polar(hull2(pts), c, NA) + e_)
         cs, rs = np.array(cs), np.array(rs)
         raw = rs.copy()
         for _ in range(6):
@@ -1045,9 +1118,14 @@ def loose_bottom(spec, PA, D):
     # (the hips' hull on down past the crotch, round both thighs, its floor the crotch's seam: the legs' tubes, met
     # in the middle, made a web through the body there and the fall flung it)
     low_z = crotch_z - spec.get("rise_below", 0.085)
-    zs = np.arange(low_z, top_z + 0.03, 0.012)
-    parts = [tube_mesh(rings_of(hips, zs, lambda z: e_waist + (e_seat - e_waist) * smooth(top_z, crotch_z + 0.08, z)))]
-    for S in "LR":
+    if skirt:
+        # (a skirt: the hips' hull on down round both legs to the hem, flaring below the seat — `flare` m a metre)
+        low_z = hem_z - 0.04
+    zs = np.arange(low_z, top_z + 0.03 + spec.get("back_rise", 0.0), 0.012)
+    fl_ = spec.get("flare", 0.0)
+    parts = [tube_mesh(rings_of(hips, zs, lambda z: e_waist + (e_seat - e_waist) * smooth(top_z, crotch_z + 0.08, z)
+                                + fl_ * max(0.0, crotch_z + 0.08 - z)))]
+    for S in ("" if skirt else "LR"):
         side = (legw[S] > 0.5) & (PA[:, 0] * (1 if S == "L" else -1) > 0)
         zl = np.arange(an_z - 0.01, crotch_z + 0.06, 0.012)[::-1]
 
@@ -1056,7 +1134,9 @@ def loose_bottom(spec, PA, D):
                 return e_knee + (e_thigh - e_knee) * smooth(kn_z, crotch_z, z)
             return e_ankle + (e_knee - e_ankle) * smooth(an_z, kn_z, z)
 
+        inner_ = (1.0 if S == "L" else -1.0) if "inner_ease" in spec else None
         R = rings_of(side, zl, ease)
+        inner_ = None
         # (on past the ankle as the ankle's ring, down to the hem and a little more: the foot left out)
         for z in np.arange(an_z - 0.022, hem_z - 0.03, -0.012):
             r = R[-1].copy()
@@ -1086,7 +1166,10 @@ def loose_bottom(spec, PA, D):
     UF = [tuple(p.vertices) for p in em.polygons]
     ob.evaluated_get(dg).to_mesh_clear()
     bpy.data.objects.remove(ob)
-    keep = (U[:, 2] < top_z) & (U[:, 2] > hem_z)
+    # (`back_rise`: the waist cut higher behind — level all round, over a woman's seat the top of its crease showed
+    # above the waistband at the back)
+    rise_ = spec.get("back_rise", 0.0) * smooth(hips_j[1] - 0.02, hips_j[1] + 0.08, U[:, 1])
+    keep = (U[:, 2] < top_z + rise_) & (U[:, 2] > hem_z)
     treeA = BVHTree.FromPolygons([tuple(map(float, p)) for p in PA], [tuple(map(int, t)) for t in TRI])
     zone = np.zeros(len(U), dtype=bool)
     for i, x in enumerate(U):
@@ -1507,6 +1590,10 @@ def finish(spec, X, F):
                     # hip, the skin nearest was close, and the sleeve drawn in to it went into his arm)
                     S_ = "L" if ctr[0] > 0 else "R"
                     e0, e1 = joint(f"elbow{S_}"), joint(f"wrist{S_}")
+                    if spec.get("kind") == "bottom":
+                        # (a trouser leg's: along the shin — taken along the forearm, a jogger's ankle cuff stood off
+                        # the shoe as a funnel)
+                        e0, e1 = joint(f"knee{S_}"), joint(f"ankle{S_}")
                     ax_e = (e1 - e0) / np.linalg.norm(e1 - e0)
                     ctr = e0 + ax_e * float((ctr - e0) @ ax_e)
                     if spec.get("cuff_axis"):
@@ -2910,16 +2997,172 @@ def placket(spec, Xr, F, W, sleeve):
     return Xr, F, W, sleeve
 
 
-def chest_pockets(spec, Xr, F, W, sleeve):
+def overall_bib(spec, Xr, F, W, sleeve):
+    """(plan 134 phase 3) An overall's top, laid over whatever top is worn under it: a bib in front from the waistband
+    up the chest, a panel behind, and a strap from each of the bib's top corners over the shoulder to the panel —
+    slabs standing off the skin (`bib_off`: at the chest, and more at the waist, over a top's hem), their edges
+    stepped down, a button where each strap meets the bib. Weighted as the skin under them (anchored after)."""
+    off_c, off_w = spec.get("bib_off", (0.026, 0.045))
+    # (down past the waistband over a top's hem: from the waistband, the hem showed between in a band)
+    z_w = joint("thighL")[2] + spec["waist"] - spec.get("bib_below", 0.06)
+    z_f = neck_j[2] - spec.get("bib_drop", 0.19)
+    z_b = neck_j[2] - spec.get("back_drop", 0.27)
+    nk = neck_j
+    V_, F_ = [], []
+
+    def off_at(z):
+        return off_c + (off_w - off_c) * float(smooth(z_w + 0.12, z_w, z))
+
+    def on(x, z, front, off):
+        d = -1.0 if front else 1.0
+        hit = PTREE.ray_cast(Vector((x, nk[1] + d * 0.6, z)), Vector((0.0, -d, 0.0)), 1.2)
+        if hit[0] is None:
+            return None
+        n = np.array(hit[1])
+        if n[1] * d < 0:
+            n = -n
+        return np.array(hit[0]) + n * off
+
+    def strip(rows):
+        base = len(V_)
+        m = len(rows[0])
+        for r in rows:
+            V_.extend(tuple(map(float, p)) for p in r)
+        for i in range(len(rows) - 1):
+            for k in range(m - 1):
+                a = base + i * m + k
+                F_.append((a, a + 1, a + m + 1, a + m))
+
+    def panel(front, z_top, half_top, half_bot):
+        rows = []
+        for z in np.linspace(z_w, z_top, 22):
+            t = (z - z_w) / max(z_top - z_w, 1e-6)
+            h = half_bot + (half_top - half_bot) * t
+            o = off_at(z)
+            r = []
+            for x, oo in ((-h, o - 0.004), (-h + 0.004, o)) + tuple((float(xx), o) for xx in np.linspace(-h + 0.01, h - 0.01, 11)) + ((h - 0.004, o), (h, o - 0.004)):
+                q = on(x, z, front, oo)
+                if q is None:
+                    break
+                r.append(q)
+            if len(r) == 15:
+                r = np.array(r)
+                # (hung flat across, as stiff cloth: over the row's points' envelope seen from its side — laid on the
+                # skin it took a man's pecs, and over a woman's bust the top under it came through by its sides)
+                d_ = -1.0 if front else 1.0
+                yv = r[:, 1] * d_
+                hull_ = []
+                for k_ in range(len(r)):
+                    while len(hull_) >= 2:
+                        (x1, y1), (x2, y2) = (r[hull_[-2], 0], yv[hull_[-2]]), (r[hull_[-1], 0], yv[hull_[-1]])
+                        if (x2 - x1) * (yv[k_] - y1) - (y2 - y1) * (r[k_, 0] - x1) >= 0:
+                            hull_.pop()
+                        else:
+                            break
+                    hull_.append(k_)
+                env_ = np.interp(r[:, 0], r[hull_, 0], yv[hull_])
+                r[:, 1] = np.maximum(yv, env_) * d_
+                rows.append(list(r))
+        if len(rows) > 4:
+            R_ = np.array(rows)
+            # (hung down from what's highest out — under a woman's bust the cloth falls from it, it doesn't follow
+            # the ribs back in, and the top hanging from the bust under it came through)
+            d_ = -1.0 if front else 1.0
+            out_ = R_[:, :, 1] * d_
+            for i in range(len(out_) - 2, -1, -1):
+                dz_ = abs(R_[i + 1, 0, 2] - R_[i, 0, 2])
+                out_[i] = np.maximum(out_[i], out_[i + 1] - spec.get("bib_fall", 0.35) * dz_)
+            R_[:, :, 1] = out_ * d_
+            # (and smoothed up it)
+            for _ in range(3):
+                R_[1:-1] = (R_[:-2] + 2 * R_[1:-1] + R_[2:]) / 4
+            rows = [list(x_) for x_ in R_]
+        # (its top edge stepped down too)
+        if rows:
+            top = rows[-1]
+            rows.append([p + np.array([0.0, (0.004 if front else -0.004), 0.0]) for p in top])
+        if len(rows) > 2:
+            strip(rows)
+        return rows
+
+    fr = panel(True, z_f, spec.get("bib_half", 0.1), spec.get("bib_half", 0.1) + 0.03)
+    bk = panel(False, z_b, spec.get("back_half", 0.12), spec.get("back_half", 0.12) + 0.02)
+    # (the straps: from the bib's top corners up over the shoulders and down to the panel behind)
+    sw = spec.get("strap_w", 0.035)
+    for sx in (1, -1):
+        xs = sx * spec.get("strap_x", 0.085)
+        rows = []
+        for c_z, th_range in ((z_f, np.linspace(0, math.pi / 2, 14)), (z_b, np.linspace(math.pi / 2, math.pi, 14)[1:])):
+            c = np.array([xs, nk[1], c_z])
+            for th in th_range:
+                d = np.array([0.0, -math.cos(th), math.sin(th)])
+                # (from outside in toward the strap's line through the body)
+                hit = PTREE.ray_cast(Vector(tuple(map(float, c + d * 0.4))), Vector(tuple(map(float, -d))), 0.45)
+                if hit[0] is None:
+                    continue
+                p = np.array(hit[0])
+                n = np.array(hit[1])
+                if n @ d < 0:
+                    n = -n
+                o = spec.get("strap_off", (0.026, 0.012))
+                o = o[0] + (o[1] - o[0]) * math.sin(th) ** 4
+                side = np.array([1.0, 0.0, 0.0]) - n * n[0]
+                side /= max(np.linalg.norm(side), 1e-9)
+                rows.append([p + n * (o - 0.003) - side * sw / 2, p + n * o - side * (sw / 2 - 0.003),
+                             p + n * o + side * (sw / 2 - 0.003), p + n * (o - 0.003) + side * sw / 2])
+        if len(rows) > 4:
+            R_ = np.array(rows)
+            for _ in range(4):
+                R_[1:-1] = (R_[:-2] + 2 * R_[1:-1] + R_[2:]) / 4
+            strip([list(r) for r in R_])
+        # (its button on the bib)
+        q = on(xs, z_f - 0.02, True, off_c + 0.002)
+        if q is not None:
+            n = np.array([0.0, -1.0, 0.0])
+            t1, t2 = np.array([1.0, 0, 0]), np.array([0, 0, 1.0])
+            ring0 = [q + (t1 * math.cos(a) + t2 * math.sin(a)) * 0.009 for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
+            ring1 = [p + n * 0.004 for p in ring0]
+            Vb, Fb = tube_mesh(np.array([ring0, ring1]), cap=True)
+            o_ = len(V_)
+            V_.extend(Vb)
+            F_.extend(tuple(i + o_ for i in f) for f in Fb)
+    if not V_:
+        return Xr, F, W, sleeve
+    n0 = len(Xr)
+    Xr = np.r_[Xr, np.array(V_)]
+    F = list(F) + [tuple(i + n0 for i in f) for f in F_]
+    src = nearest_of(Xr[n0:], Xr[:n0])
+    W = np.r_[W, W[src]]
+    sleeve = np.r_[sleeve, np.zeros(len(Xr) - n0, dtype=bool)] if sleeve is not None else None
+    print(f"  overall's bib, panel, straps: {len(Xr) - n0} points")
+    return Xr, F, W, sleeve
+
+
+def chest_pockets(spec, Xr, F, W, sleeve, thighs=False):
     """(plan 134 phase 2) A work shirt's two chest pockets: a patch each side of the placket, its bottom corners cut,
     a couple of millimetres proud with its edges stepped down to the cloth; over each a flap, pointed below, and a
-    button on its point — laid on the cloth after it has fallen, as the placket."""
+    button on its point — laid on the cloth after it has fallen, as the placket. `thighs`: a cargo's, one on the
+    outside of each thigh, seen from that side (its across the leg front to back)."""
     tree = BVHTree.FromPolygons([tuple(map(float, p)) for p in Xr], [tuple(map(int, f)) for f in F])
     w, h = spec.get("pocket_size", (0.105, 0.125))
     top = neck_j[2] - spec.get("pocket_drop", 0.16)
+    if thighs:
+        top = (joint("kneeL")[2] + joint("thighL")[2]) / 2 + spec.get("pocket_rise", 0.06)
     V_, F_ = [], []
+    side_now = [1]
 
     def on(x, z, off):
+        if thighs:
+            # (x across the pocket is front-to-back on the thigh's outside; the ray in from that side)
+            sx_ = side_now[0]
+            c_ = joint("kneeL" if sx_ > 0 else "kneeR")
+            hit = tree.ray_cast(Vector((sx_ * 0.6, c_[1] - x, z)), Vector((-sx_, 0.0, 0.0)), 1.0)
+            if hit[0] is None:
+                return None
+            n = np.array(hit[1])
+            if n[0] * sx_ < 0:
+                n = -n
+            return np.array(hit[0]) + n * off, n
         hit = tree.ray_cast(Vector((x, -0.6, z)), Vector((0.0, 1.0, 0.0)), 1.5)
         if hit[0] is None:
             return None
@@ -2955,7 +3198,8 @@ def chest_pockets(spec, Xr, F, W, sleeve):
 
     cut = spec.get("pocket_cut", 0.014)
     for side in (-1, 1):
-        cx = side * spec.get("pocket_x", 0.095)
+        side_now[0] = side
+        cx = 0.0 if thighs else side * spec.get("pocket_x", 0.095)
         xl0, xr0 = cx - w / 2, cx + w / 2
         # (the pocket: its mouth under the flap, its bottom's corners cut)
         rows = []
@@ -3007,7 +3251,7 @@ def chest_pockets(spec, Xr, F, W, sleeve):
     src = nearest_of(Xr[n0:], Xr[:n0])
     W = np.r_[W, W[src]]
     sleeve = np.r_[sleeve, np.zeros(len(Xr) - n0, dtype=bool)] if sleeve is not None else None
-    print(f"  chest pockets: {len(Xr) - n0} points")
+    print(f"  {'thigh' if thighs else 'chest'} pockets: {len(Xr) - n0} points")
     return Xr, F, W, sleeve
 
 
@@ -3699,6 +3943,10 @@ def build(name, spec):
             Xr, F, W, SLEEVE = zip_line(spec, Xr, F, W, SLEEVE)
         if spec.get("chest_pockets"):
             Xr, F, W, SLEEVE = chest_pockets(spec, Xr, F, W, SLEEVE)
+        if spec.get("bib"):
+            Xr, F, W, SLEEVE = overall_bib(spec, Xr, F, W, SLEEVE)
+        if spec.get("thigh_pockets"):
+            Xr, F, W, SLEEVE = chest_pockets(spec, Xr, F, W, SLEEVE, thighs=True)
         if spec.get("fold_collar"):
             Xr, F, W, SLEEVE = fold_collar(spec, Xr, F, W, SLEEVE)
         if spec.get("cords"):
@@ -3803,7 +4051,7 @@ def build(name, spec):
             # (eased across the armhole's seam: cut sharp there, a raised arm stretched the cloth between across the
             # inside of the body, and the side showed a slit of skin)
             W = seam_blend(W, F, SLEEVE, int(os.environ.get("SEW_RINGS", spec.get("seam_rings", 6))))
-        if spec.get("skirt_hips", 0) and spec.get("kind") != "bottom":
+        if spec.get("skirt_hips", 0) and (spec.get("kind") != "bottom" or spec.get("skirt")):
             # (a skirt hangs from the hips: below them its cloth follows the hips and both thighs together, the
             # legs pushing it on the live cloth — skinned to each thigh, a thigh raised to kneel or run tore the cloth
             # between the legs into shards)
@@ -3818,10 +4066,27 @@ def build(name, spec):
             # the raised thigh and the knee came through it)
             yc = float(np.median(Xr[sk > 0.5, 1])) if (sk > 0.5).any() else 0.0
             hp = spec.get("skirt_hip_share", 0.25) * smooth(yc - 0.03, yc + 0.06, Xr[:, 1])
+            if "skirt_hip_hem" in spec:
+                # (`skirt_hip_hem`: more the hips' going down to the hem, all round — a long skirt tied wholly to each
+                # thigh went out level from a raised knee as a plate, and parted at the back of its hem in a notch)
+                zl_ = float(Xr[:, 2].min())
+                down_ = smooth(hz - 0.1, zl_, Xr[:, 2])
+                hp = hp + (spec["skirt_hip_hem"] - hp) * down_
             tgt = np.zeros((len(Xr), len(JN)))
             tgt[:, JN.index("hips")] = hp
             tgt[:, JN.index("thighL")] = (1 - hp) * side
             tgt[:, JN.index("thighR")] = (1 - hp) * (1 - side)
+            if spec.get("skirt_shin"):
+                # (`skirt_shin`: below the knees each side its shin's — tied to the thigh past the knee, a long skirt
+                # went out level from a raised knee as a plate; to the hips, the knee came through it; the shin, near
+                # upright sitting or kneeling, carries it down as it would hang)
+                kz_ = (joint("kneeL")[2] + joint("kneeR")[2]) / 2
+                sh_ = smooth(kz_ + 0.04, kz_ - 0.1, Xr[:, 2]) * spec["skirt_shin"]
+                tg2 = np.zeros((len(Xr), len(JN)))
+                tg2[:, JN.index("hips")] = hp * 0.5
+                tg2[:, JN.index("kneeL")] = (1 - hp * 0.5) * side
+                tg2[:, JN.index("kneeR")] = (1 - hp * 0.5) * (1 - side)
+                tgt = tgt * (1 - sh_[:, None]) + tg2 * sh_[:, None]
             W = W * (1 - sk[:, None]) + sk[:, None] * tgt
             W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
         W = sleeveless(W, Xr, spec, F)

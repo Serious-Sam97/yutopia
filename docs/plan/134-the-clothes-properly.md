@@ -496,3 +496,54 @@ overhead (the armhole opens down the side as the approved tank's, the top under 
 Left: the long tee's hem below the vest's at the back.
 
 **Phase 2 (every top and coat) done** with the vest.
+
+### 3 — Every bottom (started 2026-11-29, one at a time; phase 2 committed 13b2bdb7)
+
+**The trousers**: the jeans' make (`loose_bottom`) in a smooth twill, looser down the leg (ease at the knee 3.2 cm,
+the ankle 4), a little longer, a 3.6 cm waistband, a 3 cm hem; UVs by face. Painted, their cut went through the sewn
+tee in holes at the belly and the back; sewn, none. Checked: standing, running, kneeling, squatting, sitting, the
+waist under a crop top; 0.75 MB a body.
+
+**The chinos** (trousers approved: "Go"): the trousers' twill, slimmer down the leg (2.4 cm at the knee, 2.8 at the
+ankle), a little shorter, a deeper 4 cm hem. Checked: standing, running, kneeling, squatting, sitting; 0.73 MB a body.
+
+**The suit trousers** (chinos approved: "Go"): the trousers' make in the blazer's herringbone (sewn), a straight leg
+long to the shoe (−3.5 cm), heavier and stiffer. Checked under the shirt: standing, running, kneeling, squatting,
+sitting; 0.75 MB a body.
+
+**The cargo trousers** (suit trousers approved: "Go"): the trousers' make, loose down the leg (3–4 cm from the knee
+down), a sturdy twill, and a patch pocket on each thigh's outside at mid-thigh — the shirt's chest pockets
+(`chest_pockets(thighs=True)`: seen from that side, its across the leg front to back), 15×17 cm, a buttoned flap.
+Looser at the waist (8 mm) the man's waistband came through the tee's hem in green patches: the trousers' 6 mm there.
+Checked: standing, running, kneeling, squatting, sitting, the pockets close; 0.8 MB a body.
+
+**The joggers** (cargo approved: "Go"): soft jersey, roomy through the thigh and knee (3 cm), tapering to the ankle,
+a 4.2 cm waistband, a rib cuff 4.5 cm deep at each ankle. The cuff first stood off the shoe as an open funnel: the
+straight cuff band (`cuff_axis`) took its axis from the elbow and wrist — a trouser leg's now from the knee and
+ankle, round the ankle's own shape. Checked: the ankles close, standing, running, kneeling, squatting, sitting.
+
+**The rest of phase 3, unasked** (2026-11-29, "faz tudo da fase 3, se notar que precisa de correção faz sem me
+perguntar", after the joggers):
+- **wide trousers**: a flowing linen falling wide from the thigh (7 cm off the knee, 10 off the ankle outside) —
+  capped toward the other leg (`inner_ease`: full ease all round, the two legs' tubes met between the knees and the
+  union made a web there);
+- **snow pants**: a smooth padded shell, roomy all over, stiff, straight over the boot, a 4.5 cm waistband;
+- **overalls**: the jeans' denim, roomier, with a bib, a back panel and straps (`overall_bib`), slabs off the skin
+  laid over the top worn under them, down past the waistband over its hem (from the waistband, the hem showed between),
+  a button where each strap meets the bib. Laid on the skin, the bib took a man's pecs and the woman's top came
+  through by her bust: each row hung flat across over its points' envelope, then hung down from what's highest out
+  (as stiff cloth falls from a bust), 5.6 cm off at the waist over a tee's flared hem;
+- **shorts**: the chinos' twill cut 9 cm above the knee (`hem_knee`), a deeper hem;
+- **leggings**: a stretch jersey close to the skin, a wide flat band, a plain ankle hem; the skin under the band
+  tucked 9 mm over two rings (at the trousers' tuck, eased over four, the man's belly showed through a slit at the
+  front of the band; at one ring, a step showed in the woman's skin above it);
+- **skirt, pleated skirt, long skirt**: `loose_bottom(skirt=True)` — the hips' hull carried on down round both legs to
+  the hem, flaring below the seat (`flare`), the pleated one with 18 knife pleats opening below the hips (`pleats`);
+  weighted as the dress's skirt (each side its thigh, a share the hips' behind), the long one's below the knees its
+  shin's (`skirt_shin`: tied to the thigh past the knee it went out level from a raised knee as a plate; to the hips
+  more, the knee came through);
+- every bottom of the phase cut 2.5 cm higher behind (`back_rise`: level all round, over the woman's seat the top of
+  its crease showed above the waistband under a crop top) — all ten trousers rebuilt.
+Checked each in every pose on both bodies (standing, running, kneeling, squatting, sitting; the waist under a crop
+top; the ankles); 0.57–0.79 MB a body. Left: the long skirt kneeling opens a little at the raised knee; the shoes are
+still the painted ones (phase 4).
