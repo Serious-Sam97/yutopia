@@ -1,6 +1,6 @@
 /* biome-ignore-all lint/suspicious/noExplicitAny: e2e reads the world's window test hooks */
 import { expect, type Page } from "@playwright/test";
-import { ANA, actOn, BIA, enter, holdCamera, test, token, useWorld, walkTo } from "./helpers";
+import { ANA, actOn, BIA, emptyHands, enter, holdCamera, test, token, useWorld, walkTo } from "./helpers";
 
 // The action menu, Sims-style (in the Lab; everything put out is removed
 // after): Use held on a thing (docs/plan/56-the-controls.md C: no clicking the world) → what you
@@ -23,6 +23,7 @@ test("the action menu: pick from the ring, the queue walks you over and does it"
   test.setTimeout(180_000);
   const tok = await token(ANA);
   await enter(page, tok, await useWorld("lab"));
+  await emptyHands(page);
   const sp = await page.evaluate(() => (window as any).__yutopia.map.spawn);
   const X = Math.floor(sp.x) - 4;
   const Y = Math.floor(sp.y) - 5;
@@ -58,7 +59,9 @@ test("the action menu: pick from the ring, the queue walks you over and does it"
     await page.keyboard.press("2");
     await expect.poll(async () => (await me(page)).busy, { timeout: 20_000 }).toBe("piano");
     const m = await me(page);
-    expect(Math.hypot(m.x - (X + 4), m.y - (Y + 1.5))).toBeLessThan(0.6);
+    // (at its front — or, with someone on that spot (Vortex hovers by you), within reach of it: world/actions.ts uses a
+    // thing from near enough once a second try still left you a step short)
+    expect(Math.hypot(m.x - (X + 4), m.y - (Y + 1.5))).toBeLessThan(1.6);
     await expect.poll(() => queue(page), { timeout: 15_000 }).toEqual([]);
 
     // moving yourself drops whatever's queued
@@ -88,6 +91,8 @@ test("people: a high five both of you do, a drink handed over", async ({ browser
     const s = await useWorld("lab");
     await enter(ana, ta, s);
     await enter(bia, tb, s);
+    await emptyHands(ana);
+    await emptyHands(bia);
     const sp = await ana.evaluate(() => (window as any).__yutopia.map.spawn);
     const X = Math.floor(sp.x) - 4;
     const Y = Math.floor(sp.y) - 5;
@@ -138,6 +143,7 @@ test("my desk: focus with headphones on; the room's lights by the switch; a card
   test.setTimeout(180_000);
   const tok = await token(ANA);
   await enter(page, tok, await useWorld("lab"));
+  await emptyHands(page);
   const stamp = Date.now().toString(36);
   const sw = `e2e-sw-${stamp}`;
   const lamp = `e2e-lamp-${stamp}`;

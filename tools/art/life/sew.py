@@ -168,6 +168,7 @@ SEWN = {
                    "calm_top": 0.06, "lift_no_top": True, "torso_ease": 4, "uv_faces": True,
                    "straight_back": True, "straight_to": 0.26, "straight_fade": 0.12, "quilt": (0.1, 0.024, 0.09, 0.3), "quilt_pit": (0.1, 0.2),
                    "over_bottoms": 0.04, "over_bottoms_post": 0.048, "over_top": 0.02, "lift_torso": False, "ease": (0.05, 0.06, 0.04), "sleeve_pct": 75, "forearm_ease": 0.9, "lower_friction": 3, "hem": -0.16,
+                   "hem_gather": (0.09, 0.058),
                    "neck": 0.012, "scoop": 0.01, "sleeve": 1.97, "fabric": "linen", "rib": 0.02, "hem_fold": 0.03,
                    "cuff": 0.012, "cuff_fold": 0.03, "cuff_thick": 0.005, "cuff_axis": True, "faces": 9000,
                    "phys": {"edge": 0, "shear": 1e-6, "bend": 1e-3, "dihedral": 1, "damp": 0.85, "iter": 14, "swing": 0.4, "mass": 2.5},
@@ -639,6 +640,25 @@ def quilt(spec, X, F, band):
     D = band_as_edge(D)
     print(f"  quilted: channels {period * 100:.0f} cm, {depth * 1000:.0f} mm deep")
     return X + D
+
+
+def hem_gather(spec, X, sleeve):
+    """`hem_gather` (height, gap): a puffer's elastic hem — the trunk's cloth over its last `height` drawn in to no more
+    than `gap` off the skin (eased in from there up): fallen free it bubbled out round the hips"""
+    hgt, gap = spec["hem_gather"]
+    flesh = BVHTree.FromPolygons([tuple(map(float, p)) for p in P], [tuple(map(int, t)) for t in TRI])
+    trunk = ~sleeve
+    zh = X[trunk, 2].min()
+    X = X.copy()
+    for i in np.where(trunk & (X[:, 2] < zh + hgt))[0]:
+        loc, n, _, d = flesh.find_nearest(Vector(tuple(map(float, X[i]))))
+        if loc is None or d <= gap:
+            continue
+        w = float(1.0 - smooth(zh + hgt * 0.35, zh + hgt, X[i, 2]))
+        q = np.array(loc)
+        want = q + (X[i] - q) / max(d, 1e-9) * gap
+        X[i] = X[i] + (want - X[i]) * w
+    return X
 
 
 def calm_top(spec, X, F, hold=None):
@@ -3829,6 +3849,8 @@ def build(name, spec):
                 # (`over_bottoms_post`: pushed out over the trousers by more than it fell on — fallen on more, a
                 # blazer's long hem hung in a shelf behind and off the man's chest)
                 Xr = over_bottoms(Xs, spec.get("over_bottoms_post", spec.get("over_bottoms", 0.02)), skip=np.asarray(SLEEVE, dtype=bool) if spec.get("hem_settle") else None)
+                if spec.get("hem_gather"):
+                    Xr = hem_gather(spec, Xr, np.asarray(SLEEVE[: len(Xr)], dtype=bool))
                 if os.environ.get("SEW_DUMP"):
                     np.savez(os.environ["SEW_DUMP"] + "-lower.npz", XA=X, Xs=Xs, Xo=Xr, P=P, PA=PA, SL=SLEEVE, BW=BW, JN=np.array(JN), TRI=TRI,
                              F=np.array([list(f) + [-1] * (4 - len(f)) for f in F]))
@@ -4081,7 +4103,8 @@ def build(name, spec):
                 # went out level from a raised knee as a plate; to the hips, the knee came through it; the shin, near
                 # upright sitting or kneeling, carries it down as it would hang)
                 kz_ = (joint("kneeL")[2] + joint("kneeR")[2]) / 2
-                sh_ = smooth(kz_ + 0.04, kz_ - 0.1, Xr[:, 2]) * spec["skirt_shin"]
+                # (eased over 24 cm round the knee: over 14 the cloth opened in a slit at a raised knee, kneeling)
+                sh_ = smooth(kz_ + 0.1, kz_ - 0.14, Xr[:, 2]) * spec["skirt_shin"]
                 tg2 = np.zeros((len(Xr), len(JN)))
                 tg2[:, JN.index("hips")] = hp * 0.5
                 tg2[:, JN.index("kneeL")] = (1 - hp * 0.5) * side

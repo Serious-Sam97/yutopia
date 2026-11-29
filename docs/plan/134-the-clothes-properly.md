@@ -637,3 +637,26 @@ straps (laid on the body) go under it — props.py's `coat` shape isn't carried.
   the same on the code without phase 4 (the cup never held, the high five, the desk focus — not this plan's). sway.spec
   was stale since the life look became everyone's (11-10): it now expects no bag or hair on Jolt, the lace knots
   allowed.
+
+#### The leftovers (2026-11-29, "finish the leftovers all of them"; after e3f36262)
+
+- **Hats**: the beret a soft disc (a puff over the crown, tilted, its rim rolled); the hair clip two toothed jaws
+  on the hair, not a block; the trapper's front fur and rim brought onto the face (they stood off it).
+- **Extras**: the hoops hang from the lobe (the ear group's lowest point), not the ear's middle; the mittens' cuff
+  ribbed round.
+- **Layers** (`layered()`): a top under an outer without a V is cut where it pokes out past the outer's own surface
+  (binned by angle and height round the trunk, the sleeves by the arms' weights) — the tee under a vest, a shirt
+  under a denim jacket; no hem rule (it hid tees and left skin). Bottoms under a sewn outer drawn whole: the jeans'
+  holes sitting in a coat are gone.
+- **Sewn**: the puffer's hem gathered in (`hem_gather`: the trunk cloth 9 cm over the hem at most 5.8 cm off the
+  skin — it flared like a bell); the long skirt's shin blend started 10 cm lower (kneeling, the knee came through).
+- **Judged right**: a coat sitting (the ring is its hem over the knees), a jacket's folds at the armpit.
+- **actions.spec** 3/3: the specs began with what the last one left in the hands (`emptyHands`), and a walk to an
+  object that ends a little short (Vortex on its front spot) is near enough on a retry (`nearEnough`, actions.ts).
+- **steps.spec** 6/6: its misses were the click-walk's stop — braking from over 4 m/s is a skid, and a skid lets go
+  of the foot lock by design (the feet slide), so the way gone stands in for 2–3 of 5–6 steps. Those are counted
+  apart (the lock's `skidW`/`aboutBusy` read at each step), at most half the walk; the grace after the stop 0.8 s
+  (two feet brought alongside, at 0.42 and 0.65 s). Not hitches (none over 50 ms in the runs), not the laces.
+- **The dev client's restarts**: the Docker VM's OOM killer (4 kills in 8 minutes under the e2e run, the VM's log),
+  next dev's leak beside another project's 4.5 GB database. `yutopia-client` capped at 6 GB in docker/compose.yaml:
+  it's killed in its own cgroup now, the other containers not stalled. e2e still runs on a production build.

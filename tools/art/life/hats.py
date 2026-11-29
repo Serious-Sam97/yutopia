@@ -58,6 +58,15 @@ LEFT = np.array([1.0, 0.0, 0.0])
 UP = np.array([0.0, 0.0, 1.0])
 
 
+def unit(v):
+    v = np.asarray(v, float)
+    return v / max(np.linalg.norm(v), 1e-12)
+
+
+def tubes(paths, r, nr=8):
+    return tubes_along(paths, r, nr=nr)
+
+
 def dirof(az, el):
     """a direction off the head's middle: `az` round from the front (+ toward the left), `el` up"""
     return np.array([math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el)])
@@ -342,7 +351,7 @@ KINDS = {
     "visor": {"cut": (0.085, 0.045, 0.02), "thick": 0.0025, "fabric": "twill", "band": 0.028, "brim": (0.07, 1.2), "room": 0.5},
     "bucket": {"cut": (0.085, 0.038, 0.005), "thick": 0.003, "fabric": "twill", "room": 0.8, "bucket": (0.055, 0.55)},
     "flatcap": {"cut": (0.088, 0.042, 0.005), "thick": 0.003, "fabric": "tweed", "room": 0.7, "flat": True, "brim": (0.05, 1.05)},
-    "beret": {"cut": (0.095, 0.05, 0.03), "thick": 0.003, "fabric": "wool", "tilt": -0.012, "beret": 0.05, "room": 0.8},
+    "beret": {"cut": (0.095, 0.05, 0.03), "thick": 0.003, "fabric": "wool", "tilt": -0.014, "beret": 0.032, "room": 0.8},
     "bandana": {"cut": (0.075, 0.03, -0.035), "thick": 0.0015, "fabric": "linen", "knot": True},
     "headband": {"cut": (0.08, 0.055, 0.045), "thick": 0.003, "fabric": "jersey", "band": 0.03, "room": 0.5},
     "earmuffs": {"fabric": "boucle", "muffs": "fur"},
@@ -399,18 +408,35 @@ def build(kind):
             return P
     if k.get("beret"):
         puff = k["beret"]
+        z0 = C[2] + skin_r(0.0, math.pi / 2) + 0.006
 
         def shape(P, az, t):
-            # (a beret: puffed out wide round its middle, flat on top, tipped)
-            out_ = P - C
-            out_[2] = 0
-            n = out_ / max(np.linalg.norm(out_), 1e-9)
-            bulge = puff * math.sin(min(1.0, t * 1.25) * math.pi) ** 0.8 * (1 - t) ** 0.25
-            Q = P + n * bulge
-            z0 = C[2] + skin_r(0.0, math.pi / 2) + 0.004
-            if Q[2] > z0:
-                Q[2] = z0 + (Q[2] - z0) * 0.25
-            return Q + LEFT * 0.012 * (1 - t)
+            # (a beret: a flat disc over the head, wider than it, tipped down to one side, its underside closing in
+            # to the band)
+            band = P.copy()
+            d = P - C
+            d[2] = 0
+            n = d / max(np.linalg.norm(d), 1e-9)
+            R0 = 0.085 + puff + 0.01
+            tip = -0.022 * (n @ LEFT)
+            if t <= 0.55:
+                q = (t / 0.55) ** 0.8
+                Q = np.array([C[0], C[1], 0.0]) + n * R0 * q
+                # (flat, then rolling over toward its rim)
+                Q[2] = z0 - 0.02 * q ** 5 + tip * q
+            else:
+                q = (t - 0.55) / 0.45
+                # (round its rim and in under it to the band: out first — its side bulging just over the band — up
+                # last)
+                rim = np.array([C[0], C[1], 0.0]) + n * R0
+                rim[2] = z0 - 0.02 + tip
+                ang = q * math.pi * 0.5
+                rad_k = math.cos(ang) ** 0.6
+                z_k = 1 - math.sin(ang) ** 2.2
+                Qxy = band[:2] + (rim[:2] - band[:2]) * rad_k
+                Qz = band[2] + (rim[2] - band[2]) * z_k
+                Q = np.array([Qxy[0], Qxy[1], Qz])
+            return Q + LEFT * 0.008
     if kind == "bandana":
         rng = np.random.default_rng(3)
         waves = rng.random(4) * 6.28
@@ -620,12 +646,12 @@ def flaps(k, R, edge, azs):
     front.sort(key=lambda i: ((azs[i] + math.pi) % (2 * math.pi)) - math.pi)
     # (on the crown: each row the crown's own surface that way, a little out, rising up it)
     A = edge[front] + np.array([out_of(p) for p in edge[front]]) * 0.002
-    B = np.array([R[max(0, len(R) - 5)][i] for i in front]) + np.array([out_of(R[max(0, len(R) - 5)][i]) for i in front]) * 0.005
+    B = np.array([R[max(0, len(R) - 5)][i] for i in front]) + np.array([out_of(R[max(0, len(R) - 5)][i]) for i in front]) * 0.0025
     sv, sf = strip(A, B, 4)
-    s2, f2 = thicken(np.array(sv), sf, 0.005, inward=False)
+    s2, f2 = thicken(np.array(sv), sf, 0.0035, inward=False)
     out.append(("fur", s2, f2))
-    rim = B + np.array([out_of(p) for p in B]) * 0.002
-    fv, ff = tubes_along([rim], 0.0035, nr=8)
+    rim = B + np.array([out_of(p) for p in B]) * 0.0015
+    fv, ff = tubes_along([rim], 0.0025, nr=8)
     out.append(("fur", fv, ff))
     return out
 
@@ -726,31 +752,37 @@ def muffs(kind, k):
 
 
 def clip(kind, k):
-    """a claw clip on the back of the head: two curved toothed shells over a twist of hair"""
+    """a claw clip on the back of the head, in the hair: two curved jaws hinged at their top, toothed at their free
+    edges, closed over a twist of hair"""
     out = []
-    az, el = math.pi, 0.15
-    p = C + dirof(az, el) * (skin_r(az, el) + 0.018)
+    az, el = math.pi, 0.22
+    h = C + dirof(az, el) * (skin_r(az, el) + 0.004)
+    back = -FWD
     for side in (1, -1):
         rows = []
-        for u in np.linspace(0, 1, 6):
-            row = []
-            for w in np.linspace(-1, 1, 14):
-                curl = side * (0.012 * u + 0.01 * u * u)
-                q = p + LEFT * 0.032 * w + UP * (0.004 - 0.022 * u) * 1.0 + (-FWD) * (0.006 * math.cos(w * 1.2)) + (-FWD) * curl * 0.0
-                q = q + FWD * side * 0.0 + (UP * 0.0)
-                q = q + (-FWD if side > 0 else FWD) * 0.006 * math.sin(u * math.pi)
-                row.append(q + UP * side * 0.004)
+        for u in np.linspace(0, 1, 9):
+            # (each jaw an arc about the hinge, the left-right axis: one curling down over the twist, one under it)
+            a_ = side * 0.25 + u * (1.9 if side > 0 else -1.4)
+            r_ = 0.012 + 0.003 * side
+            row = [h + LEFT * 0.034 * w * (1 - 0.15 * u * u) + (UP * math.cos(a_) + back * math.sin(a_)) * r_ * (1 + 0.1 * abs(w)) for w in np.linspace(-1, 1, 16)]
             rows.append(np.array(row))
         V, F = [], []
-        n = 14
+        n = 16
         for r in rows:
             V += [tuple(map(float, x)) for x in r]
-        for a in range(len(rows) - 1):
+        for a2 in range(len(rows) - 1):
             for j in range(n - 1):
-                F.append((a * n + j, a * n + j + 1, (a + 1) * n + j + 1, (a + 1) * n + j))
-        Vt, Ft = thicken(np.array(V), F, 0.003, inward=False)
+                F.append((a2 * n + j, a2 * n + j + 1, (a2 + 1) * n + j + 1, (a2 + 1) * n + j))
+        Vt, Ft = thicken(np.array(V), F, 0.0022, inward=False)
         out.append(("upper", Vt, Ft))
-    hv, hf = tubes_along([[p - LEFT * 0.036 + UP * 0.004, p + LEFT * 0.036 + UP * 0.004]], 0.004, nr=8)
+        # (the teeth along its free edge)
+        edge = rows[-1]
+        towards = unit(h - edge.mean(0))
+        for j in range(1, 15, 2):
+            p0 = edge[j]
+            tv, tf = tubes([[p0, p0 + towards * 0.008]], 0.0014, nr=5)
+            out.append(("upper", tv, tf))
+    hv, hf = tubes([[h - LEFT * 0.036, h + LEFT * 0.036]], 0.0032, nr=8)
     out.append(("metal", hv, hf))
     return out
 

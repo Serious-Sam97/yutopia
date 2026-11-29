@@ -60,9 +60,9 @@ import {
   patternPiece,
   roleOf,
   SEWN_CLOTH,
+  SHOE_WEAVE,
   tuckedPositions,
   WEAVE_BY_FABRIC,
-  SHOE_WEAVE,
   WEAVE_DEPTH_BY_FABRIC,
   type WearLm,
   type WearPattern,
@@ -1325,7 +1325,13 @@ function bodyFor(
 
 /** A garment's geometry under `covering` (garment names): its own attributes, its index without what
  *  they cover — cached on the base, per garment and what's over it. */
-function layered(base: LifeBase, part: LifePart, covering: string[], _coverHides: Float32Array[] = []): BufferGeometry {
+function layered(
+  base: LifeBase,
+  part: LifePart,
+  covering: string[],
+  _coverHides: Float32Array[] = [],
+  coverParts: LifePart[] = [],
+): BufferGeometry {
   const key = `${part.name}<${[...covering].sort().join(",")}`;
   const had = base.outfits.get(key);
   if (had) return had;
@@ -1335,14 +1341,23 @@ function layered(base: LifeBase, part: LifePart, covering: string[], _coverHides
   const specs = covering
     // (plan 134: a bottom under a sewn top drawn whole — the top stands off it, over the trousers' allowance; cut by
     // the top's old cut, a crop top's hem the old one, the jeans' waistband had holes showing their inside)
-    .filter((n) => !(bottom && n.startsWith("top-") && base.wear[n]?.sewn))
+    // (plan 134 phase 4: and under a sewn coat — cut by its old rule, sitting the jeans showed holes at the knees)
+    .filter((n) => !(bottom && (n.startsWith("top-") || n.startsWith("outer-")) && base.wear[n]?.sewn))
     .map((n) => base.wear[n])
     .filter((x): x is WearSpec => !!x)
     // (plan 134: a sewn coat hides what's under it by its cut — its V as sewn, in the person file: neck, scoop, vee —
     // not hiding at all, the tee came through it)
     .map((x) => (x.sewn ? { ...x, sewn: false } : x));
   let index = bodyIndex(g, specs, base.wearLm, false, 0.3, 0.7);
-  if (!index) return g;
+  const outers = coverParts.filter((w) => /^wear-outer-[a-z]+$/.test(w.name));
+  const shortOver = /(^|-)top-/.test(part.name) && outers.length > 0;
+  if (!index && !shortOver) return g;
+  if (!index) {
+    const all = g.getIndex();
+    index = all
+      ? Array.from(all.array as ArrayLike<number>)
+      : Array.from({ length: g.getAttribute("position").count }, (_, i) => i);
+  }
   // (plan 134: but in a sewn coat's V, as cut, all of it shows: by the old rule's cut a man's tee showed holes there;
   // and only that — a coat to the knees with sleeves to the wrists hides the rest, and the old rule's leftovers by the
   // armpits came through its back)
@@ -1376,6 +1391,81 @@ function layered(base: LifeBase, part: LifePart, covering: string[], _coverHides
       const b = full.getX(k + 1);
       const c = full.getX(k + 2);
       if ((!top && kept.has(`${a},${b},${c}`)) || inV[a] || inV[b] || inV[c]) next.push(a, b, c);
+    }
+    index = next;
+  }
+  // (a top under a coat or a vest without a V: what of it would come out through that one's cloth not drawn — a shirt's
+  // flared hem came through a denim jacket's band in patches; below the coat's hem it shows, as it would)
+  if (shortOver && !vee) {
+    const BINS = 36;
+    const DY = 0.02;
+    // (the coat's surface round the trunk: its nearest-in each way round, every 2 cm up — what's under it and out past it
+    // would come through)
+    const shell = new Map<number, number>();
+    let cx = 0;
+    let cz = 0;
+    let n = 0;
+    for (const w of outers) {
+      const wp = w.geometry.getAttribute("position");
+      for (let i = 0; i < wp.count; i++) {
+        cx += wp.getX(i);
+        cz += wp.getZ(i);
+        n++;
+      }
+    }
+    cx /= n;
+    cz /= n;
+    const bin = (x: number, z: number) =>
+      Math.floor(((Math.atan2(z - cz, x - cx) / (2 * Math.PI) + 1) % 1) * BINS) % BINS;
+    const armOf = (geo: BufferGeometry) => {
+      const si = geo.getAttribute("skinIndex");
+      const sw = geo.getAttribute("skinWeight");
+      const arm = new Set(
+        ALL_BONES.map((b, i) => (/^(shoulder|elbow|wrist|forearm|fingers|thumb|index)/.test(b) ? i : -1)).filter(
+          (i) => i >= 0,
+        ),
+      );
+      return (i: number) => {
+        if (!si || !sw) return false;
+        let w = 0;
+        for (let c = 0; c < 4; c++) if (arm.has(si.getComponent(i, c))) w += sw.getComponent(i, c);
+        return w > 0.5;
+      };
+    };
+    for (const w of outers) {
+      const wp = w.geometry.getAttribute("position");
+      const wArm = armOf(w.geometry);
+      for (let i = 0; i < wp.count; i++) {
+        // (the trunk's cloth only: a sleeve's cuff is lower than the hem by the hands)
+        if (wArm(i)) continue;
+        const x = wp.getX(i);
+        const y = wp.getY(i);
+        const z = wp.getZ(i);
+        const k = bin(x, z);
+        const cell = k * 1000 + Math.floor(y / DY);
+        const r = Math.hypot(x - cx, z - cz);
+        const had = shell.get(cell);
+        if (had === undefined || r < had) shell.set(cell, r);
+      }
+    }
+    const pos = g.getAttribute("position");
+    // (its sleeves kept: what the arms move — they hang below a vest's hem by the hands)
+    const onArm = armOf(g);
+    const next: number[] = [];
+    for (let k = 0; k < index.length; k += 3) {
+      const ids = [index[k], index[k + 1], index[k + 2]];
+      if (onArm(ids[0])) {
+        next.push(...ids);
+        continue;
+      }
+      const x = (pos.getX(ids[0]) + pos.getX(ids[1]) + pos.getX(ids[2])) / 3;
+      const y = (pos.getY(ids[0]) + pos.getY(ids[1]) + pos.getY(ids[2])) / 3;
+      const z = (pos.getZ(ids[0]) + pos.getZ(ids[1]) + pos.getZ(ids[2])) / 3;
+      const j = bin(x, z);
+      // (below the coat's hem it shows, as a long tee under a vest does; out past the coat's surface there: it came through it — the coat shows)
+      const sr = shell.get(j * 1000 + Math.floor(y / DY));
+      if (sr !== undefined && Math.hypot(x - cx, z - cz) > sr - 0.002) continue;
+      next.push(...ids);
     }
     index = next;
   }
@@ -1610,7 +1700,9 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
   // (plan 132: groomed hair under a hat pressed in to fit inside it)
   // (plan 134 phase 4: a made hat's crown alone — its brim, flaps and cups would pull the hair out to them)
   // (and only a hat with a crown: earmuffs, headphones, a visor's or a headband's band leave the hair as it is)
-  const hat = wornParts.filter((p) => /^wear-hat-(?!earmuffs$|headphones$|headband$|visor$|hairclip$)[a-z]+$/.test(p.name));
+  const hat = wornParts.filter((p) =>
+    /^wear-hat-(?!earmuffs$|headphones$|headband$|visor$|hairclip$)[a-z]+$/.test(p.name),
+  );
   const parts = all.map((p) => {
     const was = p.geometry;
     if (hat.length && /^wear-hair-.+-(groom|scalp)$/.test(p.name)) p = { ...p, geometry: hatPressed(p.geometry, hat) };
@@ -1636,6 +1728,7 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
           wornParts
             .filter((w) => over(roleOf(p.name)).includes(w.name.replace(/^wear-/, "")) && w.hides)
             .map((w) => w.hides as Float32Array),
+          wornParts.filter((w) => over(roleOf(p.name)).includes(w.name.replace(/^wear-/, ""))),
         ),
       };
     if (p.geometry !== was) {
@@ -1748,9 +1841,7 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
             : ((sewnCloth ? SEWN_CLOTH[fabric]?.weave : undefined) ?? WEAVE_BY_FABRIC[fabric] ?? 1),
         });
         (material as MeshStandardMaterial).normalScale.multiplyScalar(
-          shoe
-            ? 0.4
-            : ((sewnCloth ? SEWN_CLOTH[fabric]?.depth : undefined) ?? WEAVE_DEPTH_BY_FABRIC[fabric] ?? 1),
+          shoe ? 0.4 : ((sewnCloth ? SEWN_CLOTH[fabric]?.depth : undefined) ?? WEAVE_DEPTH_BY_FABRIC[fabric] ?? 1),
         );
         // (plan 134: its inside drawn too — up a sleeve, under an arm, through a neckline: one-sided, the cloth's
         // inside wasn't there and the eye went straight through the hidden skin)

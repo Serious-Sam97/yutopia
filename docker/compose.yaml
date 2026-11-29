@@ -167,6 +167,12 @@ services:
     ports:
       - "3100:3100"
     depends_on: [world]
+    # (next dev leaks ~150 MB a recompile and never gives it back: capped, it's killed in its own
+    # cgroup and restarts — uncapped, the Docker VM ran out and its kernel's OOM stalled every
+    # container for seconds, the world-server too; 4 kills in 8 minutes under an e2e run, 2026-11-29 —
+    # next-server holds 3.1 GB after its first compile)
+    mem_limit: 6g
+    memswap_limit: 6g
 
 volumes:
   db_data:

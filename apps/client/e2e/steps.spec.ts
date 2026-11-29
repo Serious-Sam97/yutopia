@@ -14,11 +14,15 @@ test("my steps: the body's feet as they land, at the walk's pace, in turn; none 
   // every step heard: when, which foot (none: by the way gone), on what
   await page.evaluate(() => {
     const w = (window as any).__yutopia;
-    const log: { t: number; side: string; f: string; ok: boolean }[] = [];
+    const log: { t: number; side: string; f: string; ok: boolean; slid: boolean }[] = [];
     (window as any).__steps = log;
     const was = w.steps.myStep.bind(w.steps); // (the steps: world/ctl/steps.ts — plan 72 phase 4)
     w.steps.myStep = (side?: string) => {
-      log.push({ t: performance.now(), side: side ?? "", f: w.myFooting(w.height.z), ok: w.feet.ok });
+      // (her body's foot lock let go — a skid or a turn round: the feet slide by design, and the way gone
+      // steps for them; chars/locomotion.ts `off`)
+      const lo = w.tp.people3.get(w.room.sessionId)?.motion?.loco;
+      const slid = !!lo && (lo.skidW > 0.3 || lo.aboutBusy);
+      log.push({ t: performance.now(), side: side ?? "", f: w.myFooting(w.height.z), ok: w.feet.ok, slid });
       was(side);
     };
   });
@@ -57,7 +61,9 @@ test("my steps: the body's feet as they land, at the walk's pace, in turn; none 
       }),
   );
   await page.waitForTimeout(1200);
-  const log: { t: number; side: string; f: string; ok: boolean }[] = await page.evaluate(() => (window as any).__steps);
+  const log: { t: number; side: string; f: string; ok: boolean; slid: boolean }[] = await page.evaluate(
+    () => (window as any).__steps,
+  );
   // (a step's played the frame its foot's put down: what's left is the audio's own way out)
   const latency = await page.evaluate(() => {
     const c = (window as any).__audio?.mixer?.ctx;
@@ -65,8 +71,9 @@ test("my steps: the body's feet as they land, at the walk's pace, in turn; none 
   });
   console.log("[latency]", JSON.stringify(latency));
   const walking = log.filter((s) => s.t >= t0 && s.t <= t1 + 300 && s.ok);
-  // (the stop's last foot brought alongside is a step: from 0.4 s after the last move, none)
-  const after = log.filter((s) => s.t > t1 + 400);
+  // (the stop's feet brought alongside are steps — one, or two: 0.42 and 0.65 s after the last move measured
+  // 2026-11-29 — from 0.8 s after it, none)
+  const after = log.filter((s) => s.t > t1 + 800);
   const secs = (t1 - t0) / 1000;
   console.log(
     "[steps]",
@@ -74,13 +81,17 @@ test("my steps: the body's feet as they land, at the walk's pace, in turn; none 
       secs: secs.toFixed(2),
       heard: walking.length,
       after: after.map((s) => ({ ...s, t: Math.round(s.t - t1) })),
-      steps: walking.map((s) => `${s.side || "·"}${Math.round(s.t - t0)}`).join(" "),
+      steps: walking.map((s) => `${s.side || (s.slid ? "~" : "·")}${Math.round(s.t - t0)}`).join(" "),
     }),
   );
   expect(walking.length, "steps heard walking").toBeGreaterThanOrEqual(Math.floor(secs * 1.5));
   expect(walking.length / secs, "no faster than a brisk walk").toBeLessThan(4);
   const body = walking.filter((s) => s.side);
-  expect(body.length / walking.length, "the body's own feet, not the way gone").toBeGreaterThan(0.7);
+  // (the way gone in a skid is the skid's: the click-walk brakes from over 4 m/s as she arrives, and its
+  // slide lets go of the feet — 2 of 4 runs had 2–3 of their 5–6 steps in it, 2026-11-29; at most half)
+  const slid = walking.filter((s) => !s.side && s.slid);
+  expect(slid.length, "the walk mostly not a skid").toBeLessThanOrEqual(walking.length / 2);
+  expect(body.length / (walking.length - slid.length), "the body's own feet, not the way gone").toBeGreaterThan(0.7);
   let turns = 0;
   for (let i = 1; i < body.length; i++) if (body[i].side !== body[i - 1].side) turns++;
   expect(turns, "the feet in turn").toBeGreaterThanOrEqual(body.length - 3);

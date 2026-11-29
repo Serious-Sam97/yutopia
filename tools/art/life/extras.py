@@ -547,33 +547,19 @@ def bracelets():
 def earrings():
     parts = []
     for S, sx in (("L", 1), ("R", -1)):
-        ear = EAR[S]
-        # (the lobe: the ear's lowest skin a little out and down from its joint)
-        lobe, n_ = on_skin(ear + LEFT * sx * 0.012 - UP * 0.022 + FWD * 0.004, 0.0)
-        c = lobe - UP * 0.009 + LEFT * sx * 0.002
-        hoop = [c + UP * 0.009 * math.cos(q) + FWD * 0.009 * math.sin(q) for q in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
+        # (the lobe: the ear's own skin — weighted to its joint — at its lowest; the hoop through it, hanging below)
+        g = JN.index(f"ear{S}") if f"ear{S}" in JN else None
+        m = (BW[:, g] > 0.5) if g is not None else np.zeros(len(P0), bool)
+        if not m.any():
+            m = np.linalg.norm(P0 - EAR[S], axis=1) < 0.035
+        ear = P0[m]
+        lobe = ear[np.argmin(ear[:, 2] - 0.3 * np.abs(ear[:, 0]))]
+        # (pierced through the lobe a few mm in from its edge: the hoop's top inside it)
+        c = lobe + UP * 0.003 - UP * 0.0085
+        hoop = [c + UP * 0.0085 * math.cos(q) + FWD * 0.0085 * math.sin(q) for q in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
         v, f = tubes([hoop], 0.0011, nr=6, closed=True)
-        parts.append((f"main", v, f, f"ear{S}" if f"ear{S}" in JN else "head"))
+        parts.append(("main", v, f, f"ear{S}" if g is not None else "head"))
     return parts
-
-
-def ring_cast(c, axis, n=64, off=0.0, bones=None):
-    """the skin round c across `axis` by rays out from it (the first skin each way: never an arm beside it)"""
-    axis = unit(axis)
-    if bones:
-        d = P0 - c
-        m = (np.abs(d @ axis) < 0.01) & (BW[:, [JN.index(b_) for b_ in bones if b_ in JN]].sum(1) > 0.5)
-        if m.any():
-            q = P0[m]
-            c = c + ((q.min(0) + q.max(0)) / 2 - c) - axis * (((q.min(0) + q.max(0)) / 2 - c) @ axis)
-    a = unit(np.cross(axis, UP if abs(axis[2]) < 0.9 else LEFT))
-    b = np.cross(axis, a)
-    out = []
-    for t in np.linspace(0, 2 * math.pi, n, endpoint=False):
-        d = a * math.cos(t) + b * math.sin(t)
-        hit = BODY.ray_cast(Vector(tuple(map(float, c))), Vector(tuple(map(float, d))), 0.4)
-        out.append((np.array(hit[0]) if hit[0] is not None else c + d * 0.15) + d * off)
-    return sline(np.array(out), 2, closed=True)
 
 
 def neck_ring(z_off, off, n=64):
@@ -898,7 +884,7 @@ def mittens():
         # (the cuff: a ribbed knit band round the wrist, its top rolled)
         base, a_, b_ = ring_round(w + ax * 0.02, ax, n=48, off=0.009, bones=arm_bones(S))
         cen = base.mean(0)
-        rib = np.array([1 + 0.09 * (1 if (i // 2) % 2 else -1) * 0.5 for i in range(len(base))])
+        rib = np.array([1 + 0.03 * math.sin(2 * math.pi * 12 * i / len(base)) for i in range(len(base))])
         crings = [cen + (base - cen) * rib[:, None] + ax * h_ for h_ in np.linspace(-0.004, 0.038, 8)]
         v, f = tube(crings, cap=False)
         parts.append(("main", v, f, "skin"))

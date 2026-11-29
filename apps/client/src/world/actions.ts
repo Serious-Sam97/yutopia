@@ -168,7 +168,10 @@ export class ActionQueue {
     const c = this.cur;
     if (c.phase === "walk") {
       if (this.host.walking()) return;
-      if (!this.inReach(c.q)) {
+      // (tried again and still a step short of its front — someone on the spot: Vortex hovering by you — but near
+      // enough to use it: used from here, not given up as out of reach)
+      const short = c.tries >= 1 && c.q.target.type === "object" && this.nearEnough(c.q);
+      if (!this.inReach(c.q) && !short) {
         // the way changed (someone moved): try again, a couple of times
         if (++c.tries > 2 || !this.approach(c)) {
           toast(tr("actCantReach"), "warn");
@@ -237,6 +240,12 @@ export class ActionQueue {
     c.spot ??= frontOf(h.grid(), o) ?? undefined;
     if (!c.spot) return false;
     return this.inReach(c.q, c.spot) || h.walk(c.spot);
+  }
+
+  private nearEnough(q: Queued): boolean {
+    if (q.target.type !== "object") return false;
+    const o = this.host.object(q.target.id);
+    return !!o && within(o, this.host.me(), REACH);
   }
 
   private inReach(q: Queued, spot = this.cur?.spot): boolean {

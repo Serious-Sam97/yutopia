@@ -345,3 +345,27 @@ export async function actOn(page: Page, x: number, y: number, o: { key?: string;
   await page.waitForTimeout(450);
   await page.keyboard.up("KeyE");
 }
+
+/** Their hands and pockets emptied — what earlier specs left them carrying dropped where they stand (plans 85–87: with
+ *  a gun or a torch in hand, a cup poured never reached it). */
+export async function emptyHands(page: Page): Promise<void> {
+  await page.waitForFunction(() => !!(window as any).__dark, null, { timeout: 30_000 }).catch(() => {});
+  const all = await page.evaluate(() => {
+    const inv = (window as any).__dark?.inv;
+    // (and the left hand's — key 1, the slot after the quick ones: plan 87)
+    return inv ? inv.pockets.length + inv.quick.length + 1 : 0;
+  });
+  if (!all) return;
+  await page.evaluate((n) => {
+    const y = (window as any).__yutopia;
+    for (let i = 0; i < n; i++) y.room.send("dark:drop", { slot: i });
+  }, all);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const inv = (window as any).__dark?.inv;
+        return !inv || (inv.pockets.every((x: unknown) => !x) && inv.quick.every((x: unknown) => !x) && !inv.hand);
+      }),
+    )
+    .toBe(true);
+}
