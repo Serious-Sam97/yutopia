@@ -1,4 +1,4 @@
-import { drinkAs, type HeldKind, heldState, isDrink, isHeld, isSocial, SOCIAL_MS } from "@yutopia/shared";
+import { drinkAs, faceOf, type HeldKind, heldState, isDrink, isHeld, isSocial, SOCIAL_MS } from "@yutopia/shared";
 import { AIM_BLADE, BEAM } from "@yutopia/shared/beam";
 import { flowOfCode, KH_FEEL, KH_MOVE, unpackMv } from "@yutopia/shared/move";
 import type { PhysicsWorld } from "@yutopia/shared/physics";
@@ -157,6 +157,10 @@ const snowQ = new Quaternion();
 const snowQ2 = new Quaternion();
 type Prop = ReturnType<Chars["buildProp"]>;
 type MotionOut = ReturnType<InstanceType<Chars["Motion3"]>["update"]>;
+/** (plan 137 F3c) my graph's root motion this frame, for my body's next step (taken once: TpView.root137) */
+export const root137: {
+  out: { leads: boolean; state: string; move: { x: number; z: number; yaw: number } } | null;
+} = { out: null };
 
 // A person in 3D (docs/plan/22-people-3d.md, P4): their Ligne claire model
 // (world/chars), posed every frame by its motion layers (chars/motion.ts),
@@ -781,6 +785,8 @@ export class Person3D {
   private vx = 0;
   private vy = 0;
   private spd = 0;
+  /** (round 15) how long the stick's pushed me with the body not going (s) */
+  private stuck = 0;
   private acc = 0;
   private turnRate = 0;
   private lastH = 0;
@@ -803,6 +809,8 @@ export class Person3D {
   private actKey = "";
   private actSeen = 0;
   private due = 0; // motion time not stepped yet (off screen, far away)
+  /** (plan 137 phase 15) the first wait's share of the step interval (a crowd's steps spread over the frames) */
+  private stagger: number | null = null;
   private away = false;
   private dark = false;
   private burning: MeshBasicMaterial | null = null;
@@ -935,6 +943,86 @@ export class Person3D {
     }
     return under;
   }
+  /** (plan 137 phase 15) What the new runtime's body is given: how she moves as the world knows it — the capsule
+   *  leading — where she is, the ground under her (near), her legs solved on her own body (near), her face. */
+  private input137(
+    p: PersonIn,
+    seen: Seen,
+    d: number,
+    mv: number,
+    h: number,
+    ground: number,
+    jump: PersonIn["jump"] | null,
+    verb: { kind: string; t: number } | null,
+    flow: { kind: string; t: number; side: number; speed: number } | null,
+    LF: ReturnType<Chars["lifeNow"]>,
+  ): NonNullable<Parameters<InstanceType<Chars["Motion3"]>["update"]>[1]["w137"]>["input"] {
+    const turned = this.turned ?? p.angle;
+    const fc = Math.cos(turned);
+    const fs = Math.sin(turned);
+    const ahead = this.vx * fc + this.vy * fs;
+    const left = this.vx * fs - this.vy * fc;
+    const over = p.waterOver ?? 0;
+    const aiming = (mv & 16) !== 0;
+    // (mine: what the stick asks — the graph sets off from it, its root motion moves me; someone else's: as they go)
+    const w = p.want;
+    return {
+      speed: w ? w.speed : this.spd,
+      actual: w ? (w.speed > 0.05 && this.spd > 0.2 ? this.spd : undefined) : this.spd,
+      want: w?.face,
+      // (aiming, locked on: the way she goes off her facing — aside, back; else she faces where she goes)
+      dir: aiming && this.spd > 0.2 ? Math.atan2(left, ahead) : 0,
+      // (her turn, + to her left: the floor's y is south, the facing's angle turns the other way)
+      turn: -this.turnRate,
+      crouch: (mv & 8) !== 0,
+      sprint: (mv & 7) === SPRINT_GAIT,
+      air: {
+        // (in the air by the body itself — its feet over what's under them — the moment they touch: the jump's own
+        // timeline ran on through its landing stage, half a second late; the user's, 2026-11-30)
+        up: h > ground + 0.02 && !p.swim,
+        vz: this.vz,
+        above: Math.max(0, h - ground),
+        takeoff: jump?.stage === "crouch" ? (1 - jump.k) * KH_MOVE.takeoff : -1,
+      },
+      verb: verb && (verb.kind === "vault" || verb.kind === "roll") ? verb : null,
+      flow: flow
+        ? { kind: flow.kind, t: flow.t, side: flow.side, speed: flow.speed }
+        : verb && (verb.kind === "mantle" || verb.kind === "slide")
+          ? { kind: verb.kind, t: verb.t }
+          : // (the double jump — and a wall's kick-off — is the jump kind "flip": a somersault forward, turned over
+            // by 80% of its flight so she comes down feet first; the user's, 2026-11-30)
+            jump?.kind === "flip" && h > ground + 0.02
+            ? { kind: "flip", t: jump.stage === "crouch" ? 0 : jump.stage === "air" ? Math.min(1, jump.k / 0.8) : 1 }
+            : null,
+      swim:
+        (p.swim ?? 0) >= 2
+          ? {
+              code: p.swim ?? 0,
+              fast: (mv & 7) === SPRINT_GAIT,
+              speed: this.spd,
+              pitch: Math.max(-1.2, Math.min(1.2, Math.atan2(this.vz, Math.max(this.spd, 0.3)))),
+              sea: over > 0 ? over : 1.25,
+            }
+          : null,
+      wade: (p.swim ?? 0) >= 2 ? 0 : over,
+      // (round 15: against something — a wall, furniture — a quarter second: she stops, and doesn't set off into it)
+      blocked: this.stuck > 0.25 && !(h > ground + 0.02) && !verb && !flow && !p.swim,
+      // (round 15: just been in action — struck, or aiming — for the smart idle: shaking it off once she stands)
+      action: (p.hit && p.hit.t < 3) || aiming ? 1 : 0,
+      // (something in the hands — a gun, a drink, the phone, the torch, a thing being used: no warm-up swinging them)
+      hands: !!(p.gun || p.held || p.phone || p.busy || p.torch || p.flare),
+      mood: {
+        hurt: p.shade ? 0.7 : p.hp !== undefined ? Math.max(0, 1 - p.hp / 100) : 0,
+        cold: LF ? LF.coldOf(p.wm ?? 100) : 0,
+        tired: LF ? LF.spentOf(p.st ?? 100) : 0,
+      },
+      root: { x: p.x, z: p.y, yaw: Math.PI / 2 - turned },
+      ground: seen.groundAt && d < 12 ? this.groundFn(p, seen.groundAt) : null,
+      legs: d < this.C.RATE.legs,
+      face: { speaking: !!p.speaking },
+    };
+  }
+
   private groundFn(p: PersonIn, at: (x: number, y: number, from: number) => number | null) {
     const a = this.turned ?? p.angle;
     const c = Math.cos(a);
@@ -1143,6 +1231,9 @@ export class Person3D {
       const spd = Math.hypot(this.vx, this.vy);
       this.acc += ((spd - this.spd) / dt - this.acc) * a;
       this.spd = spd;
+      // (round 15, the user's: pushed into something — the stick asking, the body not going — a while: blocked; the
+      // graph ran on the spot at a sprint's pace against it)
+      this.stuck = p.want && p.want.speed > 0.5 && spd < 0.3 ? this.stuck + dt : 0;
       this.turnRate += (turnBy / dt - this.turnRate) * a;
       // (a height that jumps in a frame — a floor changed under a lift's rider, a teleport, a frame's
       // reference moved — is no speed: as a jump sideways isn't, above; and no fall — what was the
@@ -1160,6 +1251,14 @@ export class Person3D {
     this.wasUp = up;
     this.due += dt;
     if (!given && !seen.onScreen && this.due < 0.5) return;
+    // (plan 137 phases 14–15: on the new runtime, seen, stepped less often the further off — each at their own
+    // moment, so a crowd's steps spread over the frames: their first wait was a part of the interval)
+    const on137 = this.part === "all" && !p.reduced && this.C.anim137() && !!this.C.w137Now();
+    if (!given && seen.onScreen && on137) {
+      this.stagger ??= ((this.model.seed * 0.6180339887) % 1) * this.C.stepEvery(d);
+      if (this.due + 1e-6 < this.C.stepEvery(d) + this.stagger) return;
+      this.stagger = 0;
+    }
     const step = Math.min(this.due, 0.1);
     this.due = 0;
     const fc = Math.cos(this.turned);
@@ -1201,6 +1300,20 @@ export class Person3D {
         act: this.actOf(p),
         phone: p.phone || p.ringing ? { state: p.phone ?? "", pose: p.phonePose ?? "", ringing: !!p.ringing } : null,
         jump,
+        w137: on137
+          ? {
+              input: this.input137(p, seen, d, mv, h, ground, jump, verb, flow, LF),
+              model: this.model,
+              traits: () => ({
+                gender: p.avatar.gender === "feminine" ? "feminine" : "masculine",
+                build: p.avatar.body ?? "regular",
+                age: faceOf(p.avatar, this.model.seed).old ?? 0.3,
+                persona: p.avatar.gait ?? "calm",
+                seed: this.model.seed,
+                player: !this.id.startsWith("npc:"),
+              }),
+            }
+          : null,
         loco: {
           ahead: this.vx * fc + this.vy * fs,
           left: this.vx * fs - this.vy * fc,
@@ -1247,10 +1360,14 @@ export class Person3D {
         },
       });
     this.motionOut = mo;
+    // (plan 137 F3c: mine — what the graph played moves my body next frame: walker.ts)
+    if (p.want && mo.graph && !given)
+      root137.out = { leads: mo.graph.leads, state: mo.graph.state, move: { ...mo.graph.move } };
     // the feet it put down this frame: the steps (docs/plan/63-the-steps.md) — each heard once, and
     // only from a body stepped every frame (off screen it's caught up in jumps: the host's way-gone
     // steps stand in)
-    const down = this.motion.loco?.lock?.down;
+    // (plan 137: the new runtime's, the clips putting each foot down)
+    const down = mo.steps ?? this.motion.loco?.lock?.down;
     if (down?.length) {
       // (plan 105: none on a board — its wheels are its sound)
       const sk = p.sk ?? 0;
@@ -1336,7 +1453,9 @@ export class Person3D {
     // the stroke by the water covered, the crawl at a sprint, under by the way it's going
     let swimHands: SwimHands | null = null;
     this.swimW = 0;
-    const SW = !p.reduced && !sitting ? this.C.swimNow() : null;
+    // (plan 137: the new runtime has the water's moves — wading and swimming — of its own)
+    const SW = !p.reduced && !sitting && !mo.graph ? this.C.swimNow() : null;
+    if (mo.graph && (p.swim ?? 0) >= 2) this.swimW = 1;
     const over = p.waterOver ?? 0;
     if (SW && over > 0.3) {
       const wd = SW.wade2({ pose, lift }, over);
@@ -1664,7 +1783,9 @@ export class Person3D {
       head.getWorldPosition(puffAt).addScaledVector(puffDir, 0.1).y += 0.04;
       this.puffs.update(step, puffAt, puffDir, this.motion.breath(), cold);
     }
-    this.model.setFace(mo.blink, mo.talk);
+    // (plan 137 phase 13: the new runtime's face — every shape by name)
+    if (mo.shapes) this.model.setExpression(mo.shapes);
+    else this.model.setFace(mo.blink, mo.talk);
     this.model.setEyes(mo.eyes?.[0] ?? 0, mo.eyes?.[1] ?? 0);
 
     this.umbrellaFrame(p, d > 25);

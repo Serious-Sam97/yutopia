@@ -1,6 +1,7 @@
 import type { TrickId } from "@yutopia/shared/bike";
 import { Vector3 } from "three";
 import type { Act, CarStep } from "../chars/anim/acts";
+import { ANKLE, SHIN, THIGH } from "../chars/moves";
 import type { BikeModel } from "../tp/bike/model";
 
 // A bicycle and its rider posed for a frame (docs/plan/101-the-bicycles.md, phase 3, F10a): the bike's cranks round,
@@ -111,6 +112,9 @@ export function trickEnv(t: number): number {
 
 /** Her pose on it: carStep's (the legs solved in three dimensions to the pedals), its lift; the hands after
  *  (`riderHands`). `stand` her standing hip's height (carFit's). */
+/** (a hand off the bars: a no-hander, or the barspin's throw — no reach to keep) */
+const open0 = (r: RiderNow) => r.trick === "nohander" || (r.trick === "barspin" && r.trickT > 0.25 && r.trickT < 0.7);
+
 export function riderAct(
   A: { carStep(f: CarStep, t: number): Act },
   m: BikeModel,
@@ -219,6 +223,30 @@ export function riderAct(
       toe[i] += (0.35 - toe[i]) * k;
     }
     duck += (0.62 - duck) * k;
+  }
+  // (plan 137 phase 12: bent over far enough that her hands reach the bars — a mountain bike's and a racer's are well
+  // ahead of the saddle, and at the kind's bend alone her wrists stopped 13 cm short of them. Her shoulders ~0.5 m over
+  // her hips, pitched ~0.75 of the bend (measured on the body), an arm's reach 0.52 m less a margin; a racer bent past
+  // the old cap of 1)
+  if (!open0(r)) {
+    const g = her(m.gripAt(0, pa));
+    for (let n = 0; n < 20 && duck < 1.4; n++) {
+      const th = 0.75 * duck;
+      const d = Math.hypot(Math.abs(g[0]) - 0.17, g[1] - (hipY + 0.5 * Math.cos(th)), g[2] - 0.5 * Math.sin(th));
+      if (d <= 0.49) break;
+      duck = Math.min(1.4, duck + 0.05);
+    }
+  }
+  // (plan 137 phase 12: stood on the pedals, the hips let down so each leg reaches its pedal — a rider's hips bob as she
+  // drives each one down; held up, the foot left the pedal at the bottom of the stroke by up to 19 cm)
+  const reach = (THIGH + SHIN) * 0.985;
+  for (const i of [0, 1] as const) {
+    const f = feet[i];
+    const dx = f[0] - (i === 0 ? 0.078 : -0.078);
+    const flat = dx * dx + f[2] * f[2];
+    // (never below sitting on the saddle: sat, a foot short of a long-cranked pedal is its toes' to reach)
+    if (flat < reach * reach)
+      hipY = Math.max(Math.min(hipY, b.saddle.y + SIT), Math.min(hipY, f[1] + ANKLE + Math.sqrt(reach * reach - flat)));
   }
   const open = trick === "nohander" || (trick === "barspin" && r.trickT > 0.25 && r.trickT < 0.7);
   const step: CarStep = {

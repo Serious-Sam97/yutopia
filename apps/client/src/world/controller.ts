@@ -1451,6 +1451,7 @@ export class WorldController {
         mv: this.lastMv,
         verb: this.myVerb,
         flow: this.myFlow,
+        want: this.walker?.want137,
         pitch: this.myPitch,
         angle: this.meAngle,
         focused: this.walker?.focus,

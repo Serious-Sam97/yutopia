@@ -14,6 +14,7 @@ import type { PhysicsWorld } from "@yutopia/shared/physics";
 import { box3, type SolidBox3 } from "@yutopia/shared/shapes";
 import type { LocoIn, Locomotion, MotionIn, Moved } from "@/world/chars";
 import type { Reach } from "@/world/chars/model";
+import { graphTable, mocapClips } from "./mocap";
 import { type SwimScript, swimClips, swimTable } from "./swim";
 
 // /dev/anim's clips (docs/plan/58-the-animation.md, phase 2): every animation by name, two ways —
@@ -127,6 +128,8 @@ export interface Clip {
   rise?: number;
   /** (plan 66 phase 4) driven through the swim body (chars/anim/swim.ts) by a stand-in for the core */
   swim?: SwimScript;
+  /** (plan 137 phase 1) driven through the captured clips' graph by the speed wanted at `t` (m/s) */
+  graph?: (t: number) => number;
 }
 
 const still = (): Root => ({ x: 0, y: 0, z: 0, yaw: 0 });
@@ -816,6 +819,8 @@ export function clipList(): Clip[] {
   });
   // (plan 66: the swim body)
   for (const c of swimClips()) add(c);
+  // (plan 137 phase 0: the captured clips)
+  for (const c of mocapClips()) add(c);
   return list;
 }
 
@@ -833,6 +838,16 @@ export interface Frame {
   /** (9) the breath's place (0..1) and how cold: a puff in the air with each breath out */
   breath?: number;
   cold?: number;
+  /** (plan 137) a captured clip's feet (each ankle, her space): its legs solved to them on the body shown */
+  feet?: number[];
+  /** (plan 137 phase 1) the graph's state at this frame, for the panel */
+  debug?: string;
+  /** (plan 137) which feet the clip has down (0 off, 1 heel, 2 ball, 3 both): the sole point the legs keep still */
+  down?: [number, number];
+  /** (plan 137 phase 13) the face's shapes by name (chars/anim/face.ts), and its eyes in `eyes` */
+  face?: Record<string, number>;
+  /** (plan 137 phase 4) each foot's tip to the ground (her space): laid on its turn as its leg's solved */
+  tilt?: [import("three").Quaternion, import("three").Quaternion];
 }
 export const RATE = 120;
 
@@ -855,11 +870,14 @@ export function tabulate(x: Ctx, clip: Clip, which: "after" | "before", live: bo
         eyes: [0, 0],
         blink: 0,
         hands: (m as { hands?: Frame["hands"] }).hands,
+        feet: (m as { feet?: number[] }).feet,
+        down: (m as { down?: [number, number] }).down,
       });
     }
     return out;
   }
   if (clip.swim) return which === "after" ? swimTable(x, clip, rate) : null;
+  if (clip.graph) return which === "after" ? graphTable(clip, rate) : null;
   if (clip.motion) return everyday(x, clip, which, rate);
   if (!clip.live) return null;
   // (plan 58 off was a driven clip's "before": retired with the old, plan 72 phase 12 — none now)

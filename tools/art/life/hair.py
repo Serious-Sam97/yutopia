@@ -989,7 +989,8 @@ def _sources():
     import json
 
     S = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sources.json")))
-    return {k: {**e["build"], "file": f"{e['dir']}/{e['out']}"} for k, e in S.items()}
+    # (plan 137: the list credits motion captures too — no build, no file of theirs here)
+    return {k: {**e["build"], "file": f"{e['dir']}/{e['out']}"} for k, e in S.items() if "build" in e}
 
 
 # (11-10: the user — "only use complete hair": each with its own texture. `under` a fur of ours beneath —

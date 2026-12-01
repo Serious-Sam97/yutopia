@@ -1,5 +1,6 @@
 import type { JumpNow } from "@yutopia/shared";
 import { type Body, type FlowLook, KH_MOVE, type MoveSpec, speedOf, verbProgress } from "@yutopia/shared/move";
+import { anim137 } from "./anim/switch";
 import { blend, ease, jumpPose, STRIDE, walkPose } from "./motion";
 import {
   ANKLE,
@@ -90,6 +91,11 @@ export interface LocoIn {
    *  and backs up — else it faces its way, and a moment's velocity off it (turning round) isn't */
   facing?: boolean;
   reduced: boolean;
+  /** (plan 137 phase 15) the body from the captured clips' runtime (chars/anim/world137.ts): standing, the gaits, the
+   *  starts and stops, the air and the landings, verbs and Flowmotion all its own, its feet held and grounded — what's
+   *  laid over it here is only what lies over any body: the torch, a reload, the fear's hunch, a sound, the aim, a
+   *  blow, the gaze */
+  base?: Moved | null;
 }
 
 const UPPER: JointName[] = [
@@ -148,17 +154,65 @@ export function loadHero(): Promise<Hero> {
     import("./anim/night"),
     import("./anim/life"),
     import("./anim/swim"),
-  ]).then(([m, a, b, n, l, w]) => {
+    anim137() ? load137() : Promise.resolve(null),
+  ]).then(([m, a, b, n, l, w, x]) => {
     hero = m;
     air = a;
     acts = b;
     night = n;
     lifeM = l;
     swimM = w;
+    // (plan 137 phase 15: the acts, the night and a car's seat from captures, by the same names — what they don't
+    // have, today's)
+    if (x) {
+      x.A.setActsPack(x.P);
+      acts = {
+        ...b,
+        sit2: x.A.sit2,
+        hold2: x.A.hold2,
+        phone2: x.A.phone2,
+        busy2: x.A.busy2,
+        together2: x.A.together2,
+        emote2: x.A.emote2,
+        car3: x.V.car3,
+      } as Acts;
+      night = {
+        ...n,
+        torch2: x.N.torch2,
+        hit2: x.N.hit2,
+        crawl2: x.N.crawl2,
+        kneel2: x.N.kneel2,
+        bonnet2: x.N.bonnet2,
+        shade2: x.N.shade2,
+      } as Night;
+      w137 = { W: x.W, P: x.P, V: x.V };
+    }
     return m;
   });
   return heroLoading;
 }
+
+// (plan 137 phase 15: the new runtime — the captured clips' pack and the people's body on it — in chunks of their own,
+// fetched with plan 58's when the switch is on; a pack that won't load leaves plan 58's moves standing in)
+type W137 = typeof import("./anim/world137");
+type V137 = typeof import("./anim/vehicles137");
+let w137: { W: W137; P: import("./anim/mocap").MocapPack; V: V137 } | null = null;
+function load137() {
+  return Promise.all([
+    import("./anim/world137"),
+    import("./anim/mocap").then((M) => M.loadMocap()),
+    import("./anim/acts137"),
+    import("./anim/night137"),
+    import("./anim/vehicles137"),
+  ])
+    .then(([W, P, A, N, V]) => ({ W, P, A, N, V }))
+    .catch((e) => {
+      console.warn("plan 137: the new runtime didn't load — plan 58's moves stand in", e);
+      return null;
+    });
+}
+/** The new runtime, once it's in (and the switch on): the body's class and the pack. */
+export const w137Now = () => w137;
 /** Phase 5's, once in. */
 export const airNow = (): Air | null => air;
 /** Phase 6's, once in. */
@@ -338,6 +392,7 @@ export class Locomotion {
    *  breathing and glances), else a plain stand. */
   update(dt: number, m: LocoIn, standing?: Moved): Moved {
     if (!hero) void loadHero();
+    if (m.base && hero && !m.reduced) return this.over137(dt, m, m.base);
     this.upAgo = m.up ? 0 : this.upAgo + dt;
     const out = this.compose(dt, m, standing);
     if (!hero || m.reduced) {
@@ -738,6 +793,177 @@ export class Locomotion {
     };
   }
 
+  /** (plan 137 phase 15) The layers over the new runtime's body: the torch, a reload, the fear's hunch, a sound, the
+   *  aim, a blow (as over plan 58's), then the gaze — no follow-through, foot lock or ground: the captures and the
+   *  body's own pins and ground fit have those. */
+  private over137(dt: number, m: LocoIn, base: Moved): Moved {
+    const H = hero as Hero;
+    this.handsOut = null;
+    this.t += dt;
+    this.upAgo = m.up ? 0 : this.upAgo + dt;
+    const k = (rate: number) => 1 - Math.exp(-rate * dt);
+    const S = this.spec;
+    const hard = clamp((m.speed - S.jog * 0.9) / (S.sprint - S.jog * 0.9), 0, 1);
+    this.puff = clamp(this.puff + (hard > 0.05 ? 0.12 * hard : -0.07) * dt, 0, 1);
+    this.breath = (this.breath + (dt * (1 + 1.6 * this.puff)) / lerp(4.2, 2.6, clamp(this.tension, 0, 1))) % 1;
+    this.moveW += (clamp(m.speed / 0.7, 0, 1) - this.moveW) * k(12);
+    this.crouchW += ((m.crouch ? 1 : 0) - this.crouchW) * k(10);
+    this.aimW += ((m.aim ? 1 : 0) - this.aimW) * k(14);
+    this.torchW += ((m.torch && !m.aim ? 1 : 0) - this.torchW) * k(8);
+    this.reloadW += ((m.reload && !m.aim ? 1 : 0) - this.reloadW) * k(10);
+    const breath = (this.t / 3.6) % 1;
+    const up = this.upper(dt, m, { pose: { ...base.pose }, lift: [...base.lift] }, breath, false);
+    const body = this.struck(m, up.body, up.N);
+    this.last = body;
+    const pose = body.pose;
+    // (the gaze: the eyes leading, the head after them, as over plan 58's)
+    this.gaze ??= new H.Gaze(this.seed);
+    const ahead = m.up ? 0 : Math.max(-0.6, Math.min(0.6, -m.turn * 0.25)) * Math.min(1, m.speed / 2);
+    const heard = m.heard && m.heard.t < 2.2 ? { yaw: m.heard.yaw, pitch: m.heard.pitch } : null;
+    const g = this.gaze.update(dt, {
+      target: heard ?? m.look ?? this.torchLook,
+      idle: 0,
+      ahead,
+      tension: this.tension,
+    });
+    add(pose, "head", -g.headPitch, g.head, 0);
+    add(pose, "neck", 0, g.neck, 0);
+    add(pose, "chest", 0, g.chest, 0);
+    this.gazeOut = g;
+    this.lock = null;
+    this.shown = null;
+    return body;
+  }
+
+  /** What's laid over the body whatever moves it (plan 137 phase 15 moved these here unchanged, so the new runtime's
+   *  body takes them too): the torch, a reload, the fear's hunch, the cold and who she is when she stands (`life`:
+   *  plan 58's own body only), a sound turned to, the aim. */
+  private upper(dt: number, m: LocoIn, body: Moved, breath: number, life: boolean): { body: Moved; N: Night | null } {
+    const H = hero;
+    const k = (rate: number) => 1 - Math.exp(-rate * dt);
+    // (plan 58 7: the dark again, once its chunk's in — the fear by the mood)
+    const N = H && !m.reduced ? night : null;
+    const fear = N ? N.fearOf(this.tension) : 0;
+    this.reloadT = m.reload ? this.reloadT + dt : 0;
+    // the torch on: the left forearm out ahead (over the arm's swing); plan 58: out along the look,
+    // the hand put there, shaking with the fear
+    if (N && this.torchW > 0.01) {
+      const tr = N.torch2(m.yaw, m.pitch, this.t, fear, breath);
+      body = { pose: blend(body.pose, tr.pose, ease(this.torchW)), lift: body.lift };
+      this.hand(tr.hands, ease(this.torchW));
+      this.torchLook = this.torchW > 0.5 ? tr.look : null;
+    } else if (this.torchW > 0.01)
+      body = { pose: blend(body.pose, torchPose(breath), ease(this.torchW)), lift: body.lift };
+    if (this.torchW <= 0.5) this.torchLook = null;
+    // reloading: the gun up before the chest, both hands at it; plan 58: the left to the pocket and back
+    if (N && this.reloadW > 0.01) {
+      const rl = N.reload2(this.reloadT, fear, !!m.speedloader);
+      body = { pose: blend(body.pose, { ...reloadPose(breath), ...rl.pose }, ease(this.reloadW)), lift: body.lift };
+      this.hand(rl.hands, ease(this.reloadW));
+    } else if (this.reloadW > 0.01)
+      body = { pose: blend(body.pose, reloadPose(breath), ease(this.reloadW)), lift: body.lift };
+    // (the fear's hunch, on the move and stood, not aiming)
+    if (N && fear > 0.01) body = { pose: N.hunch(body.pose, fear * (1 - this.aimW)), lift: body.lift };
+    // (plan 58 9: the cold, the breath caught when spent, who she is when she stands)
+    if (H && lifeM && !m.reduced && !m.up) {
+      const lf = lifeM.life2({
+        t: this.t,
+        seed: this.seed,
+        gait: this.gait,
+        cold: m.cold ?? 0,
+        spent: m.spent ?? 0,
+        still: 1 - ease(this.moveW),
+        busy: Math.max(this.torchW, this.aimW, this.reloadW, this.crouchW),
+        breath: this.breath,
+      });
+      if (life && lf.w > 0.01) {
+        const p = blend(body.pose, lf.pose, lf.w);
+        for (const [j, d] of Object.entries(lf.add ?? {}) as [JointName, [number, number, number]][]) {
+          const r = p[j] ?? [0, 0, 0];
+          p[j] = [r[0] + d[0] * lf.w, r[1] + d[1] * lf.w, r[2] + d[2] * lf.w];
+        }
+        body = { pose: p, lift: [body.lift[0] + lf.lift[0], body.lift[1] + lf.lift[1], body.lift[2] + lf.lift[2]] };
+        this.hand(lf.hands, 1);
+      }
+      this.eyesDown += ((lf.eyesDown ?? 0) * lf.w - this.eyesDown) * k(8);
+      // a sound: past the head's own reach, the chest turned to it a while; sharp and close, a startle
+      const hd = m.heard;
+      if (hd && hd.t < 2.4) {
+        const p = { ...body.pose };
+        const add = (j: JointName, d: [number, number, number]) => {
+          const r = p[j] ?? [0, 0, 0];
+          p[j] = [r[0] + d[0], r[1] + d[1], r[2] + d[2]];
+        };
+        // (only what's past the head's and the neck's own reach — the gaze turns them to it, up to 1.6 rad;
+        // from 0.8 it went on top of theirs and over-turned her)
+        const past = Math.sign(hd.yaw) * Math.max(0, Math.min(1.4, Math.abs(hd.yaw) - 1.5));
+        const tw =
+          smoother(clamp(hd.t / 0.35, 0, 1)) * (1 - smoother(clamp((hd.t - 1.7) / 0.6, 0, 1))) * (1 - this.aimW);
+        add("spine", [0, 0.3 * past * tw, 0]);
+        add("chest", [0, 0.3 * past * tw, 0]);
+        let dl = 0;
+        if (hd.loud) {
+          const st = lifeM.startle(hd.yaw, hd.t);
+          for (const [j, d] of Object.entries(st.add) as [JointName, [number, number, number]][]) add(j, d);
+          dl = st.lift;
+        }
+        body = { pose: p, lift: [body.lift[0], body.lift[1] + dl, body.lift[2]] };
+      }
+    }
+
+    // aiming: the legs step the way the body goes (ahead, aside, backing up), the top aims
+    if (this.aimW > 0.01) {
+      const sp = Math.max(1e-6, Math.hypot(m.ahead, m.left));
+      let legs: Moved;
+      // (plan 58: the legs the gait's — aside, backing up, by the way it goes — the top aims)
+      if (H) legs = body;
+      else if (m.speed < 0.2) legs = aimPose(0, 0, false, breath);
+      else if (-m.ahead > Math.abs(m.left) * 0.8) legs = backpedalPose(this.backPh);
+      else if (Math.abs(m.left) > Math.abs(m.ahead)) legs = strafePose(this.sidePh, m.left > 0 ? 1 : -1);
+      else legs = walkPose(this.walkPh, 0.85) as Moved;
+      if (!H) legs = mix(aimPose(0, 0, false, breath), legs, ease(clamp(sp / 0.7, 0, 1)));
+      this.pitch += (m.pitch - this.pitch) * k(16);
+      const top0 = aimPose(this.pitch, m.yaw, !!m.gun, breath);
+      // (plan 58 7: the breath in the arms, the fear's shake, a shot's kick)
+      const a2 = N ? N.aim2(top0.pose, this.t, fear, m.kick ?? 0, breath, this.pitch) : null;
+      if (a2 && m.gun) this.hand(a2.hands, ease(this.aimW));
+      const top = a2 ? { pose: a2.pose, lift: top0.lift } : top0;
+      // (plan 79: a long gun shouldered — the head down and over onto its stock, the cheek on the comb)
+      if (m.gun && m.longGun) {
+        const head = top.pose.head ?? [0, 0, 0];
+        const neck = top.pose.neck ?? [0, 0, 0];
+        top.pose.head = [head[0] + CHEEK.down, head[1], head[2] + CHEEK.over];
+        top.pose.neck = [neck[0] + CHEEK.down * 0.4, neck[1], neck[2] + CHEEK.over * 0.4];
+      }
+      const both: Moved = { pose: { ...legs.pose }, lift: legs.lift };
+      for (const j of UPPER) if (top.pose[j]) both.pose[j] = top.pose[j];
+      body = mix(body, both, ease(this.aimW));
+    }
+
+    return { body, N };
+  }
+
+  /** Struck, startled: laid over whatever moves the body (plan 137 phase 15 moved it here unchanged). */
+  private struck(m: LocoIn, body: Moved, N: Night | null): Moved {
+    // ── struck, startled (plan 58 7): thrown from the blow, the arms up to guard, a stagger
+    const hitNow = m.hit;
+    if (N && hitNow) {
+      const h = N.hit2(hitNow.from, hitNow.t, hitNow.k);
+      const p = { ...body.pose };
+      for (const [j, d] of Object.entries(h.add) as [JointName, [number, number, number]][]) {
+        const r = p[j] ?? [0, 0, 0];
+        p[j] = [r[0] + d[0], r[1] + d[1], r[2] + d[2]];
+      }
+      // (the hands let go of what they were put on while they guard)
+      if (this.handsOut) for (const x of Object.values(this.handsOut)) if (x) x.w *= 1 - h.w;
+      body = {
+        pose: h.w > 0.01 ? blend(p, h.guard, h.w) : p,
+        lift: [body.lift[0] + h.lift[0], body.lift[1] + h.lift[1], body.lift[2] + h.lift[2]],
+      };
+    }
+    return body;
+  }
+
   private compose(dt: number, m: LocoIn, standing?: Moved): Moved {
     this.handsOut = null;
     // (plan 58's, once they're in)
@@ -963,104 +1189,9 @@ export class Locomotion {
       body = mix(body, low, ease(this.crouchW));
     }
 
-    // (plan 58 7: the dark again, once its chunk's in — the fear by the mood)
-    const N = H && !m.reduced ? night : null;
-    const fear = N ? N.fearOf(this.tension) : 0;
-    this.reloadT = m.reload ? this.reloadT + dt : 0;
-    // the torch on: the left forearm out ahead (over the arm's swing); plan 58: out along the look,
-    // the hand put there, shaking with the fear
-    if (N && this.torchW > 0.01) {
-      const tr = N.torch2(m.yaw, m.pitch, this.t, fear, breath);
-      body = { pose: blend(body.pose, tr.pose, ease(this.torchW)), lift: body.lift };
-      this.hand(tr.hands, ease(this.torchW));
-      this.torchLook = this.torchW > 0.5 ? tr.look : null;
-    } else if (this.torchW > 0.01)
-      body = { pose: blend(body.pose, torchPose(breath), ease(this.torchW)), lift: body.lift };
-    if (this.torchW <= 0.5) this.torchLook = null;
-    // reloading: the gun up before the chest, both hands at it; plan 58: the left to the pocket and back
-    if (N && this.reloadW > 0.01) {
-      const rl = N.reload2(this.reloadT, fear, !!m.speedloader);
-      body = { pose: blend(body.pose, { ...reloadPose(breath), ...rl.pose }, ease(this.reloadW)), lift: body.lift };
-      this.hand(rl.hands, ease(this.reloadW));
-    } else if (this.reloadW > 0.01)
-      body = { pose: blend(body.pose, reloadPose(breath), ease(this.reloadW)), lift: body.lift };
-    // (the fear's hunch, on the move and stood, not aiming)
-    if (N && fear > 0.01) body = { pose: N.hunch(body.pose, fear * (1 - this.aimW)), lift: body.lift };
-    // (plan 58 9: the cold, the breath caught when spent, who she is when she stands)
-    if (H && lifeM && !m.reduced && !m.up) {
-      const lf = lifeM.life2({
-        t: this.t,
-        seed: this.seed,
-        gait: this.gait,
-        cold: m.cold ?? 0,
-        spent: m.spent ?? 0,
-        still: 1 - ease(this.moveW),
-        busy: Math.max(this.torchW, this.aimW, this.reloadW, this.crouchW),
-        breath: this.breath,
-      });
-      if (lf.w > 0.01) {
-        const p = blend(body.pose, lf.pose, lf.w);
-        for (const [j, d] of Object.entries(lf.add ?? {}) as [JointName, [number, number, number]][]) {
-          const r = p[j] ?? [0, 0, 0];
-          p[j] = [r[0] + d[0] * lf.w, r[1] + d[1] * lf.w, r[2] + d[2] * lf.w];
-        }
-        body = { pose: p, lift: [body.lift[0] + lf.lift[0], body.lift[1] + lf.lift[1], body.lift[2] + lf.lift[2]] };
-        this.hand(lf.hands, 1);
-      }
-      this.eyesDown += ((lf.eyesDown ?? 0) * lf.w - this.eyesDown) * k(8);
-      // a sound: past the head's own reach, the chest turned to it a while; sharp and close, a startle
-      const hd = m.heard;
-      if (hd && hd.t < 2.4) {
-        const p = { ...body.pose };
-        const add = (j: JointName, d: [number, number, number]) => {
-          const r = p[j] ?? [0, 0, 0];
-          p[j] = [r[0] + d[0], r[1] + d[1], r[2] + d[2]];
-        };
-        // (only what's past the head's and the neck's own reach — the gaze turns them to it, up to 1.6 rad;
-        // from 0.8 it went on top of theirs and over-turned her)
-        const past = Math.sign(hd.yaw) * Math.max(0, Math.min(1.4, Math.abs(hd.yaw) - 1.5));
-        const tw =
-          smoother(clamp(hd.t / 0.35, 0, 1)) * (1 - smoother(clamp((hd.t - 1.7) / 0.6, 0, 1))) * (1 - this.aimW);
-        add("spine", [0, 0.3 * past * tw, 0]);
-        add("chest", [0, 0.3 * past * tw, 0]);
-        let dl = 0;
-        if (hd.loud) {
-          const st = lifeM.startle(hd.yaw, hd.t);
-          for (const [j, d] of Object.entries(st.add) as [JointName, [number, number, number]][]) add(j, d);
-          dl = st.lift;
-        }
-        body = { pose: p, lift: [body.lift[0], body.lift[1] + dl, body.lift[2]] };
-      }
-    }
-
-    // aiming: the legs step the way the body goes (ahead, aside, backing up), the top aims
-    if (this.aimW > 0.01) {
-      const sp = Math.max(1e-6, Math.hypot(m.ahead, m.left));
-      let legs: Moved;
-      // (plan 58: the legs the gait's — aside, backing up, by the way it goes — the top aims)
-      if (H) legs = body;
-      else if (m.speed < 0.2) legs = aimPose(0, 0, false, breath);
-      else if (-m.ahead > Math.abs(m.left) * 0.8) legs = backpedalPose(this.backPh);
-      else if (Math.abs(m.left) > Math.abs(m.ahead)) legs = strafePose(this.sidePh, m.left > 0 ? 1 : -1);
-      else legs = walkPose(this.walkPh, 0.85) as Moved;
-      if (!H) legs = mix(aimPose(0, 0, false, breath), legs, ease(clamp(sp / 0.7, 0, 1)));
-      this.pitch += (m.pitch - this.pitch) * k(16);
-      const top0 = aimPose(this.pitch, m.yaw, !!m.gun, breath);
-      // (plan 58 7: the breath in the arms, the fear's shake, a shot's kick)
-      const a2 = N ? N.aim2(top0.pose, this.t, fear, m.kick ?? 0, breath, this.pitch) : null;
-      if (a2 && m.gun) this.hand(a2.hands, ease(this.aimW));
-      const top = a2 ? { pose: a2.pose, lift: top0.lift } : top0;
-      // (plan 79: a long gun shouldered — the head down and over onto its stock, the cheek on the comb)
-      if (m.gun && m.longGun) {
-        const head = top.pose.head ?? [0, 0, 0];
-        const neck = top.pose.neck ?? [0, 0, 0];
-        top.pose.head = [head[0] + CHEEK.down, head[1], head[2] + CHEEK.over];
-        top.pose.neck = [neck[0] + CHEEK.down * 0.4, neck[1], neck[2] + CHEEK.over * 0.4];
-      }
-      const both: Moved = { pose: { ...legs.pose }, lift: legs.lift };
-      for (const j of UPPER) if (top.pose[j]) both.pose[j] = top.pose[j];
-      body = mix(body, both, ease(this.aimW));
-    }
+    const up = this.upper(dt, m, body, breath, true);
+    body = up.body;
+    const N = up.N;
 
     // ── in the air: the jump's own arc (a sprint's flip turns over), or falling
     // (plan 58: down from a jump, its own landing — the reach, the impact, the give — then into the
@@ -1194,22 +1325,7 @@ export class Locomotion {
       body = mix(body, landPose(this.landK), clamp(w * 1.3, 0, 1));
     }
 
-    // ── struck, startled (plan 58 7): thrown from the blow, the arms up to guard, a stagger
-    const hitNow = m.hit;
-    if (N && hitNow) {
-      const h = N.hit2(hitNow.from, hitNow.t, hitNow.k);
-      const p = { ...body.pose };
-      for (const [j, d] of Object.entries(h.add) as [JointName, [number, number, number]][]) {
-        const r = p[j] ?? [0, 0, 0];
-        p[j] = [r[0] + d[0], r[1] + d[1], r[2] + d[2]];
-      }
-      // (the hands let go of what they were put on while they guard)
-      if (this.handsOut) for (const x of Object.values(this.handsOut)) if (x) x.w *= 1 - h.w;
-      body = {
-        pose: h.w > 0.01 ? blend(p, h.guard, h.w) : p,
-        lift: [body.lift[0] + h.lift[0], body.lift[1] + h.lift[1], body.lift[2] + h.lift[2]],
-      };
-    }
+    body = this.struck(m, body, N);
 
     // ── out of a verb: from its last pose into this one
     if (this.verbOut && this.outT < 1) {

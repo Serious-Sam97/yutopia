@@ -344,3 +344,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+    # (plan 137 phase 12: the game reads the clips in the new pack's encoding — public/life/anim/skate.json)
+    import runpy
+
+    runpy.run_path(os.path.join(R.ROOT, "tools/art/anim/skate_pack.py"))

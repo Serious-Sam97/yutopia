@@ -1,8 +1,11 @@
 import { type HeldKind, heldState, type JumpNow } from "@yutopia/shared";
 import { Euler, Quaternion } from "three";
 import type { Hands } from "./anim/acts";
-import { actsNow, heroNow, type LocoIn, Locomotion, loadHero } from "./locomotion";
-import type { Reach } from "./model";
+import type { GraphOut } from "./anim/graph";
+import type { Traits } from "./anim/people";
+import type { World137, World137In, World137Out } from "./anim/world137";
+import { actsNow, heroNow, type LocoIn, Locomotion, loadHero, w137Now } from "./locomotion";
+import type { PersonModel, Reach } from "./model";
 import { LEG_K } from "./moves";
 import { type Euler3, HANDS, handPose, JOINTS, type JointName, type Pose, REST } from "./rig";
 
@@ -45,6 +48,9 @@ export interface MotionIn {
   /** how they move (docs/plan/29-the-move.md M6): the gaits, crouching, aiming, the jump's arc
    *  and landings come from Locomotion (the old walk and jump layers otherwise) */
   loco?: Omit<LocoIn, "dist" | "speed" | "jump" | "reduced">;
+  /** (plan 137 phase 15) for the new runtime's body, once it's in (the switch on): what the world knows of how she
+   *  moves (chars/anim/world137.ts), her model (her legs solved on it), who she is (her movement set) */
+  w137?: { input: World137In; model: PersonModel; traits: () => Traits } | null;
 }
 
 export interface MotionOut {
@@ -64,6 +70,11 @@ export interface MotionOut {
   /** (plan 58 phase 6) hands put on things — the keys, the knees, the pad, the other one's hand — in
    *  the body's own space (x its left, y up from its feet, z ahead): `PersonModel.handsTo` */
   hands?: import("./anim/acts").Hands | null;
+  /** (plan 137 phase 15) the new runtime's: each face shape (`PersonModel.setExpression`), the feet put down (their
+   *  steps), and what the graph played (its root motion, for the body that takes it) */
+  shapes?: Record<string, number>;
+  steps?: ("L" | "R")[];
+  graph?: GraphOut;
 }
 
 const TAU = Math.PI * 2;
@@ -639,6 +650,8 @@ export class Motion3 {
   private settleT = 1;
   /** (its feet's steps: loco.lock.down, docs/plan/63) */
   loco: Locomotion | null = null;
+  /** (plan 137 phase 15) her body on the new runtime, once it's in and the world gives it what it needs */
+  w137: World137 | null = null;
   /** the mood (0 day … 1 dark) — plan 58's animations, the only ones */
   tension = 0;
   /** plan 58 4e: how they walk (their look's) */
@@ -701,13 +714,25 @@ export class Motion3 {
     const moving = m.walking || m.speed > 0.3;
     this.settleT = Math.min(1, this.settleT + dt / (!A ? 0.32 : m.sit ? 0.9 : moving ? 0.2 : 0.5));
 
+    // (plan 137 phase 15: the new runtime's body — on her feet, and sitting down or getting up; sat, the seat has her)
+    const X = m.w137 && !m.reduced ? w137Now() : null;
+    let n137: World137Out | null = null;
+    if (X && m.w137) {
+      this.w137 ??= new X.W.World137(X.P, m.w137.traits());
+      if (!m.sit || this.settleT < 1) n137 = this.w137.step(dt, m.w137.input, m.w137.model);
+    } else this.w137 = null;
+
     // ── standing / seated, and idle life
     let p = m.sit ? seatedPose(m.typing) : standPose();
     // plan 58: the new idle — its weight, breath, glances and mood all its own (once it's in)
     const H = heroNow();
     if (!H) void loadHero();
     const idle2 = !!H && !m.sit && !m.reduced;
-    if (H && idle2) {
+    if (n137 && !m.sit) {
+      // (the graph's own standing — its idles, fidgets, moods — or whatever it plays)
+      p = { ...n137.pose };
+      lifted(n137.lift);
+    } else if (H && idle2) {
       // (gazed: the head's turned by the gaze, its eyes leading — Locomotion's)
       const id = H.idle2Pose(t, this.tension, this.seed * 10, !!m.loco, this.loco?.life() ?? { gait: this.gait });
       p = id.pose;
@@ -771,7 +796,14 @@ export class Motion3 {
       this.loco.gait = this.gait;
       const lo = this.loco.update(
         dt,
-        { ...m.loco, dist: m.dist, speed: m.speed, jump: m.jump ?? null, reduced: m.reduced },
+        {
+          ...m.loco,
+          dist: m.dist,
+          speed: m.speed,
+          jump: m.jump ?? null,
+          reduced: m.reduced,
+          base: n137 ? { pose: n137.pose, lift: n137.lift } : null,
+        },
         sat ? stood : { pose: p, lift: [lift[0], lift[1], lift[2]] },
       );
       const w = sat ? riseW : 1;
@@ -780,6 +812,8 @@ export class Motion3 {
       lift[1] += (lo.lift[1] - lift[1]) * w;
       lift[2] += (lo.lift[2] - lift[2]) * w;
       // (plan 58: the move's hands — on a top, an edge, the pole, the torch, the gun — to the model)
+      // (plan 137: the new runtime's first — a wall, an edge, a pole — then what's laid over it)
+      if (n137) handed(n137.hands, w);
       handed(this.loco.handsOut, w);
     } else if (!sat) {
       // walking takes over the legs, the hips and the swing of the arms
@@ -923,8 +957,22 @@ export class Motion3 {
     }
     // (the gaze's eyes and its blinks: plan 58 G.D)
     const gz = this.loco?.gazeOut;
-    if (gz) blink = Math.max(blink, gz.blink);
+    if (gz && !n137) blink = Math.max(blink, gz.blink);
     talk = Math.max(talk, phoneTalk);
+    // (plan 137 phase 13: the face — its darts and blinks, the mouth with speech, the mood's shapes; the gaze's eyes
+    // when it has something to look at)
+    let shapes: Record<string, number> | undefined;
+    let eyes = gz?.eyes;
+    if (n137) {
+      const F = n137.face.shapes;
+      shapes = { ...F };
+      shapes.blink = Math.max(F.blink, sipping ? 1 : 0, this.emote ? blink : 0);
+      shapes.talk = Math.max(F.talk, phoneTalk, this.emote ? talk : 0);
+      blink = shapes.blink;
+      talk = shapes.talk;
+      const looking = !!(m.loco?.look || (m.loco?.heard && m.loco.heard.t < 2.2) || m.loco?.torch);
+      if (!looking) eyes = n137.face.eyes;
+    }
     return {
       pose: p,
       lift,
@@ -934,8 +982,11 @@ export class Motion3 {
       settle: sat ? (sat.settle ?? 1) * (1 - riseW) : m.sit ? 1 : 0,
       sip,
       reach,
-      eyes: gz?.eyes,
+      eyes,
       hands,
+      shapes,
+      steps: n137?.steps,
+      graph: n137?.out,
     };
   }
 }

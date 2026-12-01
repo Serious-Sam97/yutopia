@@ -10,8 +10,10 @@
 // Her space: x her left, y up, z ahead; the root on the ground under the board's middle (the step's contact).
 // Loaded lazily, with its clips, the first time someone's seen on a board (the 3D view's chunk keeps none of it).
 import { type SkateLook, TRICKS } from "@yutopia/shared/skate";
-import { Euler, Matrix4, Quaternion, Vector3 } from "three";
+import { Euler, Quaternion, Vector3 } from "three";
 import { asset } from "@/lib/asset";
+import { kneeWay, type LegBody, legTo } from "../chars/anim/legs";
+import { decodeSkate } from "../chars/anim/pack";
 import type { JointName, Pose } from "../chars/rig";
 import type { BoardMeasures } from "./board3d";
 
@@ -48,10 +50,12 @@ let loading = false;
 export function clipsNow(): AnimDoc | null {
   if (loading) return doc;
   loading = true;
-  void fetch(asset("/life/skate/anim.json"))
-    .then((r) => (r.ok ? (r.json() as Promise<AnimDoc>) : null))
+  // (plan 137 phase 12: the clips in the new pack's encoding — public/life/anim/skate.json, the one decoder's)
+  void fetch(asset("/life/anim/skate.json"))
+    .then((r) => (r.ok ? r.json() : null))
     .catch(() => null)
-    .then((d) => {
+    .then((raw) => {
+      const d = raw ? decodeSkate<AnimDoc>(raw) : null;
       doc = d && d.version === 1 ? d : null;
       if (doc) for (const c of Object.values(doc.clips)) prepare(c);
       return doc;
@@ -597,106 +601,6 @@ export function mapPoint(p: Vector3, m: BoardMeasures, out: Vector3): Vector3 {
 }
 
 // ── the legs onto the deck ────────────────────────────────────────────────────────────────────────────────
-/** What the legs' IK needs of the body (a life one's: its legs fitted to the rig's after, chars/model.ts fitLeg —
- *  the rig's thigh joint HIP_H − hipY straight down the root under its own). */
-export interface LegBody {
-  restHips: [number, number, number];
-  /** each thigh joint's place under the hips (its bone's rest), L then R */
-  thigh: [Vector3, Vector3];
-  /** the rig's thigh joint under the life one (HIP_H − its hip height; 0 for today's) */
-  drop: number;
-  thighLen: number;
-  shinLen: number;
-  ankle: number;
-}
-const _H = new Vector3();
-const _D = new Vector3();
-const _u = new Vector3();
-const _v = new Vector3();
-const _T = new Vector3();
-const _K = new Vector3();
-const _S = new Vector3();
-const _F = new Vector3();
-const _X = new Vector3();
-const _Yv = new Vector3();
-const _m = new Matrix4();
-const _m2 = new Matrix4();
-const _hq = new Quaternion();
-const _tq = new Quaternion();
-const _kq = new Quaternion();
-const _aq = new Quaternion();
-const _hp = new Vector3();
-/** Leg `s` (0 her left) of `pose` (lifted `lift`) solved for its ankle at `ankle` (her space), its knee toward `pole`,
- *  its foot turned `foot` (her space) — into `pose`, `w` of the way from the clip's. */
-export function legTo(
-  B: LegBody,
-  pose: Pose,
-  lift: Vector3,
-  s: 0 | 1,
-  ankle: Vector3,
-  pole: Vector3,
-  foot: Quaternion,
-  w: number,
-): void {
-  if (w <= 1e-3) return;
-  const S = s === 0 ? "L" : "R";
-  const he = pose.hips ?? [0, 0, 0];
-  _hq.setFromEuler(_e.set(he[0], he[1], he[2], "XYZ"));
-  _hp.set(B.restHips[0] + lift.x, B.restHips[1] + lift.y, B.restHips[2] + lift.z);
-  const H = _H.copy(B.thigh[s]).applyQuaternion(_hq).add(_hp);
-  H.y += B.drop;
-  const a = B.thighLen;
-  const b = B.shinLen;
-  const D = _D.copy(ankle).sub(H);
-  const d = Math.max(0.05, Math.min(a + b - 1e-4, D.length()));
-  const u = _u.copy(D).normalize();
-  const v = _v.copy(pole).addScaledVector(u, -pole.dot(u));
-  if (v.lengthSq() < 1e-8) v.set(0, 0, 1).addScaledVector(u, -u.z);
-  v.normalize();
-  const ca = Math.max(-1, Math.min(1, (a * a + d * d - b * b) / (2 * a * d)));
-  const sa = Math.sqrt(Math.max(0, 1 - ca * ca));
-  const T = _T.copy(u).multiplyScalar(ca).addScaledVector(v, sa).normalize();
-  const K = _K.copy(H).addScaledVector(T, a);
-  const Sh = _S.copy(H).addScaledVector(u, d).sub(K).normalize();
-  const F = _F.copy(Sh).addScaledVector(T, -Sh.dot(T)).multiplyScalar(-1);
-  if (F.lengthSq() < 1e-8) F.copy(v).addScaledVector(T, -v.dot(T));
-  F.normalize();
-  const bend = Math.acos(Math.max(-1, Math.min(1, T.dot(Sh))));
-  const Y = _Yv.copy(T).multiplyScalar(-1);
-  const X = _X.crossVectors(Y, F);
-  _m.makeBasis(X, Y, F);
-  const Wt = _tq.setFromRotationMatrix(_m);
-  // (under the hips)
-  const thighQ = _aq.copy(_hq).invert().multiply(Wt);
-  const shinW = _kq.copy(Wt).multiply(_qa.setFromAxisAngle(_X.set(1, 0, 0), bend));
-  const ankQ = _qb.copy(shinW).invert().multiply(foot);
-  // (blended from the clip's own leg)
-  const blendJ = (j: JointName, q: Quaternion) => {
-    const c = pose[j] ?? [0, 0, 0];
-    _m2.makeRotationFromEuler(_e.set(c[0], c[1], c[2], "XYZ"));
-    const cq = new Quaternion().setFromRotationMatrix(_m2);
-    cq.slerp(q, w);
-    _e.setFromQuaternion(cq, "XYZ");
-    pose[j] = [_e.x, _e.y, _e.z];
-  };
-  blendJ(`thigh${S}` as JointName, thighQ);
-  const kc = pose[`knee${S}` as JointName] ?? [0, 0, 0];
-  pose[`knee${S}` as JointName] = [kc[0] + (bend - kc[0]) * w, kc[1] * (1 - w), kc[2] * (1 - w)];
-  _e.setFromQuaternion(ankQ, "XYZ");
-  const ae: [number, number, number] = [
-    Math.max(-0.85, Math.min(0.95, _e.x)),
-    Math.max(-0.45, Math.min(0.45, _e.y)),
-    Math.max(-0.4, Math.min(0.4, _e.z)),
-  ];
-  _aq.setFromEuler(_e.set(ae[0], ae[1], ae[2], "XYZ"));
-  blendJ(`ankle${S}` as JointName, _aq);
-}
 
-/** The knee's way in the clip's leg (her space): its thigh's front (+z) under the hips, the pole for the IK. */
-export function kneeWay(pose: Pose, s: 0 | 1, out: Vector3): Vector3 {
-  const he = pose.hips ?? [0, 0, 0];
-  const te = pose[s === 0 ? "thighL" : "thighR"] ?? [0, 0, 0];
-  _hq.setFromEuler(_e.set(he[0], he[1], he[2], "XYZ"));
-  _tq.setFromEuler(_e.set(te[0], te[1], te[2], "XYZ"));
-  return out.set(0, 0, 1).applyQuaternion(_hq.multiply(_tq));
-}
+// (plan 137: the legs' IK moved to chars/anim/legs.ts — the captured clips' too)
+export { type LegBody, kneeWay, legTo };

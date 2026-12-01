@@ -265,5 +265,44 @@
     "author_url": "https://poly.pizza/u/Sherkiz",
     "license": "CC BY 3.0",
     "license_url": "https://creativecommons.org/licenses/by/3.0/"
+  },
+  "mocap100style": {
+    "kind": "motion",
+    "title": "100STYLE Dataset",
+    "source": "https://www.ianxmason.com/100style/",
+    "author": "Ian Mason",
+    "author_url": "https://www.ianxmason.com/",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "change": "Motion capture retargeted onto Yutopia's people: their feet held on the ground, cut into loops, mirrored; the swimming strokes laid flat in the water; the get-ups and stumbles played from where the body lies or is pushed; the everyday acts (sitting, the phone, drinking, eating, busy, together, the emotes, leaning, picking up) laid over the body's own stand or walk, sat ones fitted to each seat; the walking styles a movement set per person, the moods laid over them; the night's torch, crawl, kneel and the shadowed's moves.",
+    "files": [
+      "life/anim/mocap.json"
+    ]
+  },
+  "mocapcmu": {
+    "kind": "motion",
+    "title": "CMU Graphics Lab Motion Capture Database",
+    "source": "http://mocap.cs.cmu.edu/",
+    "author": "Carnegie Mellon University (BVH conversion by Bruce Hahne)",
+    "author_url": "http://mocap.cs.cmu.edu/",
+    "license": "free to use, credit asked",
+    "license_url": "http://mocap.cs.cmu.edu/faqs.php",
+    "change": "Motion capture retargeted onto Yutopia's people: their feet held on the ground, cut into loops, mirrored; the swimming strokes laid flat in the water; the get-ups and stumbles played from where the body lies or is pushed; the everyday acts (sitting, the phone, drinking, eating, busy, together, the emotes, leaning, picking up) laid over the body's own stand or walk, sat ones fitted to each seat; the walking styles a movement set per person, the moods laid over them; the night's torch, crawl, kneel and the shadowed's moves.",
+    "files": [
+      "life/anim/mocap.json"
+    ]
+  },
+  "mocapmixamo": {
+    "kind": "motion",
+    "title": "Mixamo — \"Crouch To Stand\", \"Crouched Walking\", \"Crouching Idle\", \"Fast Run\", \"Front Flip\", \"Idle\", \"Neutral Idle\", \"Offensive Idle\", \"Running Slide\", \"Run To Stop\", \"Sad Idle\", \"Sprinting Forward Roll\", \"Warrior Idle\"",
+    "source": "https://www.mixamo.com/",
+    "author": "Adobe",
+    "author_url": "https://www.mixamo.com/",
+    "license": "Mixamo terms (royalty-free use in projects)",
+    "license_url": "https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html",
+    "change": "Motion capture retargeted onto Yutopia's people (FBX to BVH, mapped onto their rig): the front flip's flight is the double jump's somersault (its own rise taken out, the game carries the body); the running slide is the slide; the fast run's one cycle, tiled and cut into a loop, is everyone's sprint (its trunk and head eased upright); the sprinting forward roll is the dodge; the run to stop is the run's stop (its trunk's braking bend eased); the idle is a player's stand, the neutral, offensive, sad and warrior idles what they do standing; crouching idle, crouched walking, crouching and crouch to stand are the crouch — its stand, its walk, down into it and up out of it.",
+    "files": [
+      "life/anim/mocap.json"
+    ]
   }
 }

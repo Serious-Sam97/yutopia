@@ -70,3 +70,81 @@ test("a ragdoll dropped from 3 m lands, settles on the ground, its knee held at 
   w.removeRagdoll(id as number);
   assert.equal(w.counts().bodies, before.bodies - parts.length);
 });
+
+// (plan 137 phase 8, the active ragdoll) Its joints' motors pull each part toward its turn off its parent's, as hard as
+// they're let: a knee driven bends to it and holds it on the ground; let go (no torque) it isn't pulled anywhere.
+test("a ragdoll's motors bend a knee to the pose asked and straighten it; with no torque they don't pull", async () => {
+  const w = await PhysicsWorld.create(loadJolt, sizesFor({ statics: 8, things: 16 }));
+  worlds.push(w);
+  w.setLand("land", flat());
+  w.settle();
+  const at = (y: number): [number, number, number] => [0, y, 0];
+  // (lying along x a hand over the ground: hips, a thigh off them, a shin off it — the bones' own y along each)
+  const side: [number, number, number, number] = [0, 0, -Math.SQRT1_2, Math.SQRT1_2];
+  const ax: [number, number, number] = [1, 0, 0];
+  const parts: RagPart[] = [
+    { parent: -1, at: at(0.2), q: side, end: [0, 0.5, 0], r: 0.13, mass: 25, dir: ax, axis: [0, 0, 1] },
+    {
+      parent: 0,
+      at: at(0.2),
+      q: [0, 0, Math.SQRT1_2, Math.SQRT1_2],
+      end: [0, 0.4, 0],
+      r: 0.07,
+      mass: 8,
+      dir: [-1, 0, 0],
+      axis: [0, 1, 0],
+      rest: [-1, 0, 0],
+      cone: 0.9,
+    },
+    {
+      parent: 1,
+      at: [-0.4, 0.2, 0],
+      q: [0, 0, Math.SQRT1_2, Math.SQRT1_2],
+      end: [0, 0.4, 0],
+      r: 0.06,
+      mass: 4,
+      dir: [-1, 0, 0],
+      // (the knee about the bone's own x — as the game's are: its turn's x, the world's y here)
+      axis: [0, 1, 0],
+      hinge: [0, 2.4],
+    },
+  ];
+  const id = w.addRagdoll(parts, [0, 0, 0]) as number;
+  assert.ok(id !== null);
+  const out = new Float32Array(parts.length * 7);
+  const bend = () => {
+    w.ragdollParts(id, out);
+    const q1 = [out[10], out[11], out[12], out[13]];
+    const q2 = [out[17], out[18], out[19], out[20]];
+    // (the shin's turn off the thigh's: q1⁻¹·q2's angle)
+    const d = Math.abs(q1[0] * q2[0] + q1[1] * q2[1] + q1[2] * q2[2] + q1[3] * q2[3]);
+    return 2 * Math.acos(Math.min(1, d));
+  };
+  const rel = new Float32Array(parts.length * 4);
+  const knee = (a: number) => {
+    // (about the bone's own x: the hinge's)
+    rel.set([0, 0, 0, 1, 0, 0, 0, 1, Math.sin(a / 2), 0, 0, Math.cos(a / 2)]);
+  };
+  const torque = new Float32Array([0, 60, 80]);
+  knee(1.2);
+  for (let i = 0; i < 120; i++) {
+    w.driveRagdoll(id, rel, torque);
+    w.step(1 / 60);
+  }
+  assert.ok(Math.abs(bend() - 1.2) < 0.15, `bent to 1.2: ${bend().toFixed(3)}`);
+  // (driven straight again)
+  knee(0.1);
+  for (let i = 0; i < 90; i++) {
+    w.driveRagdoll(id, rel, torque);
+    w.step(1 / 60);
+  }
+  assert.ok(bend() < 0.3, `straightened: ${bend().toFixed(3)}`);
+  // (let go: asked to bend with no torque, nothing bends it)
+  knee(1.2);
+  for (let i = 0; i < 90; i++) {
+    w.driveRagdoll(id, rel, new Float32Array(3));
+    w.step(1 / 60);
+  }
+  assert.ok(bend() < 0.5, `limp, not pulled: ${bend().toFixed(3)}`);
+  w.removeRagdoll(id);
+});

@@ -112,6 +112,9 @@ function Bench({ q }: { q: URLSearchParams }) {
       const T = await import("three");
       const C = await import("@/world/chars");
       const H = await C.loadHero();
+      // (plan 137: the captured clips' pack)
+      const MC = await import("./mocap");
+      await MC.readyMocap();
       if (stop) return;
       const W = el.clientWidth;
       const Hh = el.clientHeight;
@@ -303,9 +306,13 @@ function Bench({ q }: { q: URLSearchParams }) {
       const place = (m: InstanceType<typeof C.PersonModel>, fr: Frame, dx: number, dz = 0) => {
         m.root.position.set(fr.root.x + dx, fr.root.y, fr.root.z + dz);
         m.root.rotation.y = fr.root.yaw;
-        m.setPose(fr.pose, fr.lift, fr.reach);
+        // (plan 137: a captured clip's legs solved to its feet on this body)
+        const pose = fr.feet ? (MC?.fitOn(m, fr.pose, fr.lift, fr.feet, fr.down, fr.tilt) ?? fr.pose) : fr.pose;
+        m.setPose(pose, fr.lift, fr.reach);
         m.handsTo(fr.hands ?? null);
-        m.setFace(fr.blink, 0);
+        // (plan 137 phase 13: a face's every shape, where the frame has one)
+        if (fr.face) m.setExpression(fr.face);
+        else m.setFace(fr.blink, 0);
         m.setEyes(fr.eyes[0], fr.eyes[1]);
       };
       // the feet: posed frame by frame, each ankle read where it is
@@ -569,6 +576,7 @@ function Bench({ q }: { q: URLSearchParams }) {
         water.visible = s.clip.water !== undefined;
         // (a shore's own land drawn under the water: the floor's grid would float in it)
         grid.visible = !(s.clip.water !== undefined && s.clip.ground);
+        floor.visible = grid.visible;
         water.position.y = s.clip.water ?? 0;
         pole.visible = !!s.clip.pole;
         // (6: the clip's things — a seat, a desk)
@@ -719,6 +727,17 @@ function Bench({ q }: { q: URLSearchParams }) {
             // (plan 66: a swim clip's camera from its own height, over the water)
             cam.position.set(cx + fx + ox, ry + lookY + (s.clip.rise ?? 0.38) / zoom, cz + fz + oz);
             cam.lookAt(cx + fx, ry + lookY, cz + fz);
+            // (&head=1, plan 137 phase 13: a close-up held on the face — the camera before the head however it turns,
+            // aimed between the eyes)
+            if (q.get("head") === "1") {
+              after.root.updateMatrixWorld(true);
+              const h = after.root.localToWorld(after.jointPosition("head"));
+              const d2 = 2.7 / zoom;
+              const at2 = new T.Vector3(h.x, h.y + 0.09, h.z);
+              const back = new T.Vector3(ox, 0, oz).normalize();
+              cam.position.set(at2.x + back.x * d2, at2.y + 0.02, at2.z + back.z * d2);
+              cam.lookAt(at2);
+            }
           }
           sun.position.set(cx - 3, 6, cz + 4);
           sun.target.position.set(cx, 0, cz);
@@ -998,6 +1017,12 @@ function Bench({ q }: { q: URLSearchParams }) {
             {t.toFixed(3)} / {clip.len.toFixed(2)} s · frame {Math.round(t * RATE)} · {playing ? "playing" : "paused"}{" "}
             (Space)
           </div>
+          {/* (plan 137: the graph's state, clip, blend left and next footfall at this frame) */}
+          {bench.current.after?.[Math.min(bench.current.after.length - 1, Math.round(t * RATE))]?.debug && (
+            <div style={{ color: "#3b5f8a" }}>
+              {bench.current.after[Math.min(bench.current.after.length - 1, Math.round(t * RATE))].debug}
+            </div>
+          )}
           <div style={{ color: sum && sum.worst > SLIDE_LIMIT ? "#b5452f" : "#2b7a4b" }}>
             feet on the ground:{" "}
             {sum

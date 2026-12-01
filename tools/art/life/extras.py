@@ -839,7 +839,7 @@ def side_bag(kind):
         parts += bag_body(c, LEFT, UP, FWD, (0.12, 0.06, 0.035), 0.025)
         zp = [c + FWD * 0.03 + UP * 0.045 + LEFT * 0.1 * t for t in np.linspace(-1, 1, 30)]
         parts += zipper(np.array(zp), lambda p: unit(FWD + UP * 0.6), "pack")
-        ring = ring_cast(hips + UP * 0.03 + FWD * 0.06, UP, n=64, off=0.006, bones=["hips", "spine"])
+        ring, _, _ = ring_round(hips + UP * 0.03 + FWD * 0.06, UP, n=64, off=0.006, bones=["hips", "spine"])
         v, f = strap(np.vstack([ring, ring[:1]]), skin_out, 0.03, 0.002)
         parts.append(("strap", v, f, "skin"))
         bk = ring[int(np.argmax(ring[:, 1]))]

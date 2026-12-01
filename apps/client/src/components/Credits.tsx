@@ -25,6 +25,11 @@ const W = {
     "Made from these works (CC BY), reshaped and recoloured; the rest of the animals from Quaternius' CC0 models.",
     "Feitos a partir destas obras (CC BY), remodelados e recoloridos; os outros animais dos modelos CC0 de Quaternius.",
   ],
+  motion: ["Motion", "Movimento"],
+  motionSub: [
+    "The people move by real motion capture, shared freely: retargeted onto them, their feet held on the ground.",
+    "As pessoas se movem com captura de movimento real, compartilhada livremente: adaptada a elas, os pés firmes no chão.",
+  ],
   sounds: ["Sounds", "Sons"],
   soundsSub: [
     "Dedicated to the public domain (CC0) — credited with thanks.",
@@ -57,6 +62,8 @@ export type CreditsData = {
   }[];
   /** (plan 126) the animals made from works by others */
   animals?: CreditsData["hair"];
+  /** (plan 137) the motion captures the people move by */
+  motion?: CreditsData["hair"];
   people: {
     title: string;
     author: string;
@@ -156,6 +163,30 @@ export function Credits() {
                 </span>
                 <span className="block text-[12px] mt-0.5" style={dim}>
                   {t("inGame")}: {w.files.map((f) => f.replace("animals/", "")).join(", ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {!!data.motion?.length && (
+        <section className="card" aria-labelledby="cr-motion">
+          <h4 id="cr-motion" className={`${lab} mb-1`} style={{ color: "var(--amber)" }}>
+            {t("motion")}
+          </h4>
+          <p className="text-[12.5px] mb-2" style={dim}>
+            {t("motionSub")}
+          </p>
+          <ul className="space-y-3">
+            {data.motion.map((w) => (
+              <li key={w.key} className="text-[13.5px] leading-snug" data-work={w.key}>
+                <A href={w.source}>
+                  <em>{w.title}</em>
+                </A>{" "}
+                {t("by")} <A href={w.author_url}>{w.author}</A> · <A href={w.license_url}>{w.license}</A>
+                <span className="block text-[12.5px] mt-0.5" style={dim}>
+                  {w.change}
                 </span>
               </li>
             ))}

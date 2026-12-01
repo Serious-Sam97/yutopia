@@ -86,6 +86,9 @@ export interface PersonIn {
   inLift?: boolean; // standing in a lift's car: its ride up or down is no fall (no ragdoll)
   waterOver?: number; // wading: the water this far up over the feet (m)
   mv?: number; // the gait, crouching, aiming (shared/move packMv)
+  /** (plan 137) mine: the speed the stick asks for (m/s) and the way off my facing (rad, + to my left) — the new
+   *  runtime's graph sets off, turns and pivots from it, and my body takes its root motion (walker.ts) */
+  want?: { speed: number; face: number };
   // a vault, a mantle, a roll, a slide: how far in (`at`: since when, performance.now ms)
   verb?: { kind: string; t: number; at?: number };
   // a Flowmotion move (docs/plan/56-the-controls.md F): mine as it is (shared move FlowLook), or

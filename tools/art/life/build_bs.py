@@ -343,6 +343,53 @@ for e in (eyeL, eyeR):
     set_coords(e, E)
 print(f"  posed onto MakeHuman's rest (feet {zfix * 100:+.1f} cm)")
 
+# (plan 137 round 17, the user's "the body wants more shoulder": the bundle's man slopes 31–38° from the neck to
+# the shoulder — a man's is ~20° — his acromion 10–12 cm out from the neck's side, low, and no deltoid cap. Each arm
+# carried out by SHOULDER_WIDEN and up by SHOULDER_LIFT — the arm whole (its heat weights), the trunk's top
+# stretched to it from nothing at the neck's side to all of it at the shoulder joint, between the armpit and a
+# little over the joint — then the deltoid's cap pushed out from the upper arm's line by up to DELTOID. The arm's
+# joints go with it, so the cage, the rig and what's worn follow.)
+WIDEN = float(os.environ.get("SHOULDER_WIDEN", {"man": "0.025", "woman": "0"}[WHO]))
+LIFT = float(os.environ.get("SHOULDER_LIFT", {"man": "0.012", "woman": "0"}[WHO]))
+DELT = float(os.environ.get("DELTOID", {"man": "0.008", "woman": "0"}[WHO]))
+
+
+def ss(u):
+    u = np.clip(u, 0, 1)
+    return u * u * (3 - 2 * u)
+
+
+if WIDEN or LIFT or DELT:
+    P0s = P.copy()
+    for S, sx in (("L", 1), ("R", -1)):
+        Sj, Ej = BJ[f"shoulder{S}"].copy(), BJ[f"elbow{S}"].copy()
+        side = sx * P0s[:, 0] > 0
+        arm = sum(Wt[:, names.index(f"{b}.{S}")] for b in ("upper", "fore", "hand"))
+        X0 = 0.065
+        r = ss((np.abs(P0s[:, 0]) - X0) / max(abs(Sj[0]) - X0, 0.03))
+        g = ss((P0s[:, 2] - (Sj[2] - 0.16)) / 0.12) * (1 - ss((P0s[:, 2] - (Sj[2] + 0.06)) / 0.06))
+        w = np.where(side, np.maximum(arm, r * g), 0.0)
+        P[:, 0] += sx * WIDEN * w
+        P[:, 2] += LIFT * w
+        # (the deltoid: round the upper arm's line, near its top, most on its outer side and none in the pit)
+        ax = (Ej - Sj) / np.linalg.norm(Ej - Sj)
+        rel = P0s - Sj
+        along = rel @ ax
+        rad = rel - np.outer(along, ax)
+        dist = np.linalg.norm(rad, axis=1)
+        rdir = rad / np.maximum(dist, 1e-6)[:, None]
+        # (the arm's own skin, its outer side: reaching round to the front of the pit it swelled the chest's edge,
+        # and a sewn tank top's front panel showed the skin through it)
+        outer = np.clip(sx * rdir[:, 0] * 1.25 - 0.15, 0, 1)
+        bump = np.exp(-(((along - 0.035) / 0.055) ** 2)) * ss((dist - 0.01) / 0.03) * (dist < 0.09)
+        bump *= np.where(side, arm, 0.0)
+        P += (DELT * bump * outer)[:, None] * rdir
+        for n in ("shoulder", "elbow", "wrist"):
+            BJ[f"{n}{S}"] = BJ[f"{n}{S}"] + np.array([sx * WIDEN, 0, LIFT])
+    set_coords(low, P)
+    mv = np.linalg.norm(P - P0s, axis=1)
+    print(f"  shoulders: out {WIDEN * 100:.1f} cm, up {LIFT * 100:.1f} cm, deltoid {DELT * 1000:.0f} mm — moved up to {mv.max() * 100:.1f} cm, {int((mv > 1e-4).sum())} vertices")
+
 
 # ---- 3. the cage onto the surface
 def slice_centre(Pts, z, half=0.12):
@@ -1276,9 +1323,14 @@ for pn in ("brows", "lashes"):
     part = bpy.data.objects[pn]
     Pp = coords(part)
     nn = np.array([skin_kd.find(Vector(x))[1] for x in Pp])
-    for name in [*FACE_AXES, "old", "muscle"]:
+    # (plan 137 phase 13: and the moods' brows and lids — the cards on them move as the skin does)
+    for name in [*FACE_AXES, "old", "muscle", "browUp", "browInner", "browDown", "squint", "eyesWide"]:
         if name not in shapes:
             continue
+        # (the cage's own of these came across on the cards — MakeHuman's brow move tore them, as its blink did: the
+        # skin's move in their place, not beside it as a `.001`)
+        if part.data.shape_keys and name in part.data.shape_keys.key_blocks:
+            part.shape_key_remove(part.data.shape_keys.key_blocks[name])
         kb = part.shape_key_add(name=name)
         kb.data.foreach_set("co", (Pp + shapes[name][nn]).ravel())
 

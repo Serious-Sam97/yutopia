@@ -56,7 +56,9 @@ SEWN = {
     # armpit layer — sleeveless, the armpit is there to be seen)
     "top-tank": {"live": True, "swing_pit": 0.0, "tuck": 0.014, "arm_clear": False, "no_lifts": True, "lower_no_arms": True,
                  "edge_relax": (4, 12),
-                 "armhole_fold": 0.008,
+                 # (0.008 → 0.014, plan 137 round 17: on the broader shoulders the fold's inner edge left a slit at the
+                 # armhole's front and the skin showed through it)
+                 "armhole_fold": 0.014,
                  "ease": (0.018, 0.024, 0.011), "hem": -0.03, "neck": 0.05, "scoop": 0.13, "sleeve": 0.02, "armhole": 0.03,
                  "armhole_reach": 0.115, "armhole_arm": 0.75, "fabric": "jersey", "rib": 0.01, "hem_fold": 0.016, "edge_local": True,
                  "cloth": {"mass": 0.25, "tension": 30, "compression": 30, "shear": 20, "bending": 0.25}},
@@ -4244,7 +4246,7 @@ def build(name, spec):
         # (and how far in the skin under it is drawn: x, z, -y in mm, then the depth in hundredths of a mm)
         # (`tuck_rings`: eased in over fewer rings where a lapel covers the opening's edge — over four, a man's chest
         # under a blazer's lapel was barely in, and kneeling it came through in spots)
-        amt = tucked_skin(Xr, F, depth=spec.get("tuck", 0.007), rings=int(spec.get("tuck_rings", 4)))
+        amt = tucked_skin(Xr, F, depth=float(os.environ.get("SEW_TUCK", spec.get("tuck", 0.007))), rings=int(os.environ.get("SEW_TUCK_RINGS", spec.get("tuck_rings", 4))))
         k = np.where(amt > 0)[0]
         T = P0[k]
         q = np.column_stack([np.round(np.column_stack([T[:, 0], T[:, 2], -T[:, 1]]) * 1000), np.round(amt[k] * 1e5)])
@@ -4509,6 +4511,10 @@ for g in WANT:
         # (tucked: its hem off the thighs' joints, as a bottom's waistband is — as `hem` off the hips for the rest)
         SEWN[g]["hem"] = float(joint("thighL")[2] + SEWN[g]["hem_thigh"] - hips_j[2])
         print(f"  {g}: hem {SEWN[g]['hem']:.3f} off the hips (tucked)")
+    if os.environ.get("SEW_SPEC"):
+        # (a trial: spec keys overridden from JSON, this run only)
+        import json as _json
+        SEWN[g].update(_json.loads(os.environ["SEW_SPEC"]))
     ob = build(g, SEWN[g])
     if SEWN[g].get("hood"):
         drop_slivers(ob)

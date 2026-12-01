@@ -1052,7 +1052,8 @@ const ADASH: Key[] = [
 
 const VERBS: Record<Verb, Key[]> = { vault: VAULT, mantle: MANTLE, roll: ROLL, slide: SLIDE, adash: ADASH };
 /** How long each verb takes, s. */
-export const VERB_LEN: Record<Verb, number> = { vault: 0.55, mantle: 0.75, roll: 0.42, slide: 0.9, adash: 0.18 };
+// (plan 137 phase 15: the roll KH_FEEL's 0.8 s — someone else's dodge shown as long as it lasts)
+export const VERB_LEN: Record<Verb, number> = { vault: 0.55, mantle: 0.75, roll: 0.9, slide: 0.9, adash: 0.18 };
 
 /** The body at `t` (0..1) through a verb. The roll turns once about the hips. */
 export function verbPose(verb: Verb, t: number, reduced = false): Moved {

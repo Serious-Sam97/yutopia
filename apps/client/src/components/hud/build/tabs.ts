@@ -44,7 +44,8 @@ export function partPatch(b: B, part: BuildPartKey): Partial<B> {
   const base: Partial<B> = { ...leave, tab: "build", part };
   if (part === "rooms") return { ...base, tool: "rooms" };
   if (FURNITURE_PARTS.includes(part)) return { ...base, tool: "furniture", mode: "hand", props: null };
-  const wallMode: B["wallMode"] = part === "walls" ? "build" : (part as "floors" | "paint" | "roof" | "found" | "flights");
+  const wallMode: B["wallMode"] =
+    part === "walls" ? "build" : (part as "floors" | "paint" | "roof" | "found" | "flights");
   // (plan 130: a fence's brush is a wall's too)
   const floor = !b.brush.startsWith("w:") && !b.brush.startsWith("s:");
   const patch: Partial<B> = { ...base, tool: "walls", wallMode };

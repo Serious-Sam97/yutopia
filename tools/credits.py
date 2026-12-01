@@ -4,6 +4,7 @@
 # Groups:
 #   hair    the works by others (CC BY 4.0) — tools/art/life/sources.json, the files each one is in (by
 #           hair.py's WARDROBE_HAIR and the beards' strands); a credit is owed for each
+#   motion  (plan 137) the captured motion: 100STYLE (CC BY 4.0) and CMU's database (credit asked)
 #   people  MakeHuman (CC0) — the bodies, skins and its hairs; courtesy
 #   sounds  every sound by others (CC0; CC BY where its line says so: owed) — read from public/sfx/CREDITS.md
 #   code    the client's libraries as shipped — their licence and its text (MIT, Apache 2.0 ask for it)
@@ -67,6 +68,20 @@ def animals_group():
         }
         for key, e in sources.items()
         if e.get("kind") == "animal" and e.get("files")
+    ]  # fmt: skip
+
+
+def motion_group():
+    """(plan 137) the captured motion the people move by: sources.json's `kind: motion` entries."""
+    sources = json.load(open(os.path.join(LIFE, "sources.json")))
+    return [
+        {
+            "key": key, "title": e["title"], "author": e["author"], "author_url": e["author_url"],
+            "source": e["source"], "license": e["license"], "license_url": e["license_url"],
+            "change": e["change"], "files": e.get("files", []),
+        }
+        for key, e in sources.items()
+        if e.get("kind") == "motion" and e.get("files")
     ]  # fmt: skip
 
 
@@ -169,6 +184,7 @@ if __name__ == "__main__":
     data = {
         "hair": works,
         "animals": animals_group(),
+        "motion": motion_group(),
         "people": people_group(),
         "sounds": sounds_group(),
         "code": code_group(),

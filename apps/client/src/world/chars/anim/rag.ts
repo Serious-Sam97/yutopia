@@ -42,6 +42,11 @@ const SPECS: Spec[] = [
   { bone: "ankleR", parent: 11, to: "toeR", past: 0.05, r: 0.036, mass: 1.1, hinge: "ankle" },
 ];
 const FOOT = new Set<JointName>(["ankleL", "ankleR"]);
+/** (plan 137 phase 8) the parts' bones, in the order the world has them */
+export const RAG_BONES: JointName[] = SPECS.map((s) => s.bone);
+/** (plan 137 phase 8) how hard each part's joint can pull at most (N·m: a grown person's — the hip and the knee the
+ *  strongest, the neck and the elbow the least); the root's none */
+const MAX_TORQUE = [0, 220, 200, 60, 90, 60, 90, 60, 260, 200, 260, 200, 80, 80];
 
 const q = new Quaternion();
 const qp = new Quaternion();
@@ -131,6 +136,40 @@ export class RagdollRig {
 
   get on(): boolean {
     return this.id !== null;
+  }
+
+  /** (plan 137 phase 8: the active ragdoll) Each part's joint pulled toward `target`'s turn of its bone (a pose: each
+   *  joint off its parent's, as the model's), `k` of its strength (0…1 per part, RAG_BONES' order; 0: limp). */
+  drive(target: Pose, k: ArrayLike<number>): void {
+    if (this.id === null) return;
+    const rel = this.rel;
+    SPECS.forEach((s, i) => {
+      const e3 = target[s.bone] ?? this.from[s.bone] ?? [0, 0, 0];
+      q.setFromEuler(eu.set(e3[0], e3[1], e3[2], "XYZ"));
+      rel.set([q.x, q.y, q.z, q.w], i * 4);
+      this.torque[i] = Math.max(0, Math.min(1, k[i] ?? 0)) * MAX_TORQUE[i];
+    });
+    this.world.driveRagdoll(this.id, rel, this.torque);
+  }
+  private readonly rel = new Float32Array(SPECS.length * 4);
+  private readonly torque = new Float32Array(SPECS.length);
+  private readonly vel = new Float32Array(SPECS.length * 6);
+
+  /** (plan 137 phase 8) A force (N) and a torque (N·m) on a part through the next step — the balance's hand. */
+  steer(part: number, force: [number, number, number], torque?: [number, number, number]): void {
+    if (this.id !== null) this.world.steerRagdoll(this.id, part, force, torque);
+  }
+
+  /** (plan 137 phase 8) Each part's velocity read now (m/s, rad/s: six a part), or null when it's not on. */
+  vels(): Float32Array | null {
+    return this.id !== null && this.world.ragdollVels(this.id, this.vel) ? this.vel : null;
+  }
+
+  /** (plan 137 phase 8) A part as last read: its joint's place (the scene's) and its turn. */
+  part(i: number, at: Vector3, turn: Quaternion): void {
+    const B = this.buf;
+    at.set(B[i * 7], B[i * 7 + 1], B[i * 7 + 2]);
+    turn.set(B[i * 7 + 3], B[i * 7 + 4], B[i * 7 + 5], B[i * 7 + 6]);
   }
 
   /** How fast its quickest part goes (m/s). */

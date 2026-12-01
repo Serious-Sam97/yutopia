@@ -53,6 +53,19 @@ const TRUNK = { x: 14, z: 57, r: 0.35, h: 6 };
 const FENCE = { x0: 19, x1: 26, z: 57, t: 0.08, h: 1.1 };
 const THIN = { x0: 30, x1: 38, z: 57, t: 0.2, h: 2.5 };
 const BALLS = [0.11, 0.15, 0.2, 0.25, 0.3, 0.12];
+// (plan 137 phase 4) a flight of real stairs — 17 cm risers, 28 cm treads, eight up to a metre's landing and eight
+// down, two metres wide — along z through the yard: the treads a body's feet go on one by one
+export const STAIRS = { x0: 42, x1: 44, z0: 50.6, rise: 0.17, tread: 0.28, n: 8, landing: 1 };
+function stairBoxes(): [number, number, number, number, number][] {
+  const S = STAIRS;
+  const out: [number, number, number, number, number][] = [];
+  for (let i = 0; i < S.n; i++) out.push([S.z0 + i * S.tread, S.z0 + (i + 1) * S.tread, (i + 1) * S.rise, 0, 0]);
+  const top = S.z0 + S.n * S.tread;
+  out.push([top, top + S.landing, S.n * S.rise, 0, 0]);
+  for (let i = 0; i < S.n; i++)
+    out.push([top + S.landing + i * S.tread, top + S.landing + (i + 1) * S.tread, (S.n - 1 - i) * S.rise, 0, 0]);
+  return out.filter((b) => b[2] > 0);
+}
 // Flowmotion's (docs/plan/56-the-controls.md F, phase 7): two rails to grind (one a jump up, one a
 // jump and a jump in the air), a tall wall to run up, a long one to run along; the pole, the
 // trunk, the thin wall and the pad's own edges tagged too
@@ -102,6 +115,7 @@ export async function joltPad(
     box3(FENCE.x0, FENCE.z - FENCE.t / 2, FENCE.x1, FENCE.z + FENCE.t / 2, 0, FENCE.h),
     box3(THIN.x0, THIN.z - THIN.t / 2, THIN.x1, THIN.z + THIN.t / 2, 0, THIN.h),
     ...[RAIL_LOW, RAIL_HIGH, CLIMB, ALONG].map((r) => box3(r.x0, r.z - r.t / 2, r.x1, r.z + r.t / 2, 0, r.h)),
+    ...stairBoxes().map(([z0, z1, h]) => box3(STAIRS.x0, z0, STAIRS.x1, z1, 0, h)),
   ];
   // the floor: everywhere but the land
   const floor: Solid3[] = [box3(0, 0, size.w, LAND.z0, -1, 0), box3(LAND.x1, LAND.z0, size.w, size.h, -1, 0)];
@@ -187,6 +201,18 @@ export async function joltPad(
     THIN.h / 2,
     THIN.z,
   );
+  // (the stairs, each tread a shade apart so its edge shows)
+  stairBoxes().forEach(([z0, z1, h], i) => {
+    put(
+      new T3.Mesh(
+        new T3.BoxGeometry(STAIRS.x1 - STAIRS.x0, h, z1 - z0),
+        new T3.MeshLambertMaterial({ color: i % 2 ? "#b3a48c" : "#c4b59c" }),
+      ),
+      (STAIRS.x0 + STAIRS.x1) / 2,
+      h / 2,
+      (z0 + z1) / 2,
+    );
+  });
   const steel = new T3.MeshLambertMaterial({ color: "#c9a14a" });
   for (const r of [RAIL_LOW, RAIL_HIGH])
     put(new T3.Mesh(new T3.BoxGeometry(r.x1 - r.x0, r.h, r.t), steel), (r.x0 + r.x1) / 2, r.h / 2, r.z);

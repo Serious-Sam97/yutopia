@@ -172,7 +172,7 @@ import { Tags } from "./parts/tags";
 import { Vehicles } from "./parts/vehicles";
 import { Warmup } from "./parts/warmup";
 import type { Keys, PersonIn } from "./person-in";
-import { type Mats as CharMats, Person3D, seatedGun } from "./person3d";
+import { type Mats as CharMats, Person3D, root137, seatedGun } from "./person3d";
 import type { Post3 } from "./post3d";
 import { Shroud3 } from "./shroud3d";
 import { fogFor, type Ground, Surroundings, type Themes } from "./sky";
@@ -755,6 +755,12 @@ export class ThirdPersonView {
   // the 3D people (world/chars): a model each, built a few a frame; the
   // drawing above stands in until a person's model is ready (and for Vortex)
   people3 = new Map<string, Person3D>();
+  /** (plan 137 F3c) My graph's root motion since my body last took it (once), or none. */
+  root137(): { leads: boolean; state: string; move: { x: number; z: number; yaw: number } } | null {
+    const r = root137.out;
+    root137.out = null;
+    return r;
+  }
   charF: InstanceType<NonNullable<ReturnType<typeof chars>>["CharFactory"]> | null = null;
   private charMats: CharMats | null = null;
   private propMats = new Map<string, Material>();

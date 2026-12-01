@@ -116,7 +116,17 @@ export class LiveCloth {
   ms = 0;
 
   // (each capsule held to one bone: its two ends in that bone's rest frame)
-  private caps: { id: I<"BodyID">; bone: number; la: Vector3; lb: Vector3 }[] = [];
+  private caps: {
+    id: I<"BodyID">;
+    bone: number;
+    la: Vector3;
+    lb: Vector3;
+    r: number;
+    kind: "arm" | "torso" | "";
+    /** (round 15) an arm's, pressed to the body: out of the system; and whether that changed this frame */
+    off?: boolean;
+    moved?: boolean;
+  }[] = [];
   private capMeshes: Mesh[] = [];
 
   private phys: Phys;
@@ -531,7 +541,19 @@ export class LiveCloth {
       const x1 = pc(bx, 0.95) - r;
       if (x1 <= x0) continue;
       const zc = (z0 + z1) / 2;
-      this.addCapsule(J, a, new Vector3(x0, yc, zc), new Vector3(x1, yc, zc), r);
+      // (round 15, the user's "the straps shake": no deeper than the garment lies — the chest thins to the armpits, and
+      // a slab as deep as the chest's middle stood out of the body there, a strap at rest inside it: held to its skin
+      // and pushed off it, 24 mm/frame²)
+      const A = new Vector3(x0, yc, zc);
+      const B = new Vector3(x1, yc, zc);
+      let pen = 0;
+      const P = this.P;
+      for (let i = 0; i < P.length; i += 3) {
+        _pa.set(P[i], P[i + 1], P[i + 2]);
+        segClosest(A, B, _pa, _pa, _pb, _push);
+        pen = Math.max(pen, r - _pb.distanceTo(_pa));
+      }
+      this.addCapsule(J, a, A, B, pen > 0 ? Math.max(r * 0.5, r - pen - SLAB_CLEAR) : r);
     }
   }
 
@@ -551,7 +573,17 @@ export class LiveCloth {
     bi.AddBody(bb.GetID(), J.EActivation_Activate);
     // (its ends in the bone's rest frame: carried by that bone alone)
     const rest = _m.copy(this.src.skeleton.boneInverses[bone]);
-    this.caps.push({ id: bb.GetID(), bone, la: A.clone().applyMatrix4(rest), lb: B.clone().applyMatrix4(rest) });
+    const name = this.src.skeleton.bones[bone]?.name ?? "";
+    // (the body an arm hangs against: the torso's capsules and the thighs' — a hand by the thigh held the hem there)
+    const kind = /^(shoulder|elbow)/.test(name) ? "arm" : /^(hips|spine|chest|thigh)/.test(name) ? "torso" : "";
+    this.caps.push({
+      id: bb.GetID(),
+      bone,
+      la: A.clone().applyMatrix4(rest),
+      lb: B.clone().applyMatrix4(rest),
+      r,
+      kind,
+    });
     if (LiveCloth.tune.caps) {
       // (the test's look at the capsules)
       const m = new Mesh(new CapsuleGeometry(r, L, 4, 12), new MeshBasicMaterial({ color: 0x33cc66, wireframe: true }));
@@ -569,11 +601,36 @@ export class LiveCloth {
     const B = new Vector3();
     const q = new Quaternion();
     void sk;
-    for (const c of this.caps) {
+    // (round 15, the user's "the shirt's sides and straps shake": an arm hung against the body — the cast's arms by
+    // their sides, Mixamo's stand — put its capsule within the cloth's width of the torso's and the thighs', and the
+    // shirt's side and hem between were pushed out by the one and in by the other each iteration: 40–130 mm/frame²
+    // there against under a millimetre elsewhere. An arm's capsule that close is out of the system — parked far off —
+    // till it's clear again (by ARM_BACK more: no flicker). Nothing swings between an arm and the body it's pressed
+    // to, and the drawn cloth never goes in along its normal, so no sleeve sinks into the arm)
+    const ends = this.caps.map((c) => {
       this.boneMat(c.bone, _m);
-      A.copy(c.la).applyMatrix4(_m);
-      B.copy(c.lb).applyMatrix4(_m);
+      return [c.la.clone().applyMatrix4(_m), c.lb.clone().applyMatrix4(_m)];
+    });
+    for (let i = 0; i < this.caps.length; i++) {
+      const c = this.caps[i];
+      if (c.kind !== "arm") continue;
+      let gap = 1e9;
+      for (let k = 0; k < this.caps.length; k++) {
+        const t = this.caps[k];
+        if (t.kind !== "torso") continue;
+        segClosest(ends[i][0], ends[i][1], ends[k][0], ends[k][1], _pa, _pb);
+        gap = Math.min(gap, _pa.distanceTo(_pb) - c.r - t.r);
+      }
+      const off = c.off ? gap < ARM_ROOM + ARM_BACK : gap < ARM_ROOM;
+      c.moved = off !== !!c.off;
+      c.off = off;
+    }
+    for (let i = 0; i < this.caps.length; i++) {
+      const c = this.caps[i];
+      A.copy(ends[i][0]);
+      B.copy(ends[i][1]);
       const mid = A.clone().add(B).multiplyScalar(0.5);
+      if (c.off) mid.y -= 500;
       q.setFromUnitVectors(_y, B.clone().sub(A).normalize());
       const P = new J.RVec3(mid.x + this.ox, mid.y, mid.z);
       const Q = new J.Quat(q.x, q.y, q.z, q.w);
@@ -582,7 +639,8 @@ export class LiveCloth {
         cm.position.copy(mid);
         cm.quaternion.copy(q);
       }
-      if (hard) bi.SetPositionAndRotation(c.id, P, Q, J.EActivation_Activate);
+      // (out of the system or back in: put there — moved, its speed flung the cloth)
+      if (hard || c.moved) bi.SetPositionAndRotation(c.id, P, Q, J.EActivation_Activate);
       else bi.MoveKinematic(c.id, P, Q, dt);
       J.destroy(P);
       J.destroy(Q);
@@ -1266,4 +1324,53 @@ function vertexNormals(P: Float32Array, T: Uint32Array, out: Float32Array): Floa
     out[i + 2] /= l;
   }
   return out;
+}
+
+/** (round 15) an arm's capsule nearer the body's than this (m, surface to surface) is out of the system; back in past
+ *  this much more */
+const ARM_ROOM = 0.06;
+const ARM_BACK = 0.01;
+/** (round 15) a slab no deeper than the garment at rest, less this (m) */
+const SLAB_CLEAR = 0.003;
+const _push = new Vector3();
+const _pa = new Vector3();
+const _pb = new Vector3();
+const _d1 = new Vector3();
+const _d2 = new Vector3();
+const _r = new Vector3();
+/** The closest points of segments p0–p1 and q0–q1, into `outP` and `outQ`. */
+function segClosest(p0: Vector3, p1: Vector3, q0: Vector3, q1: Vector3, outP: Vector3, outQ: Vector3): void {
+  _d1.subVectors(p1, p0);
+  _d2.subVectors(q1, q0);
+  _r.subVectors(p0, q0);
+  const a = _d1.dot(_d1);
+  const e = _d2.dot(_d2);
+  const f = _d2.dot(_r);
+  let s = 0;
+  let t = 0;
+  if (a <= 1e-12 && e <= 1e-12) {
+    outP.copy(p0);
+    outQ.copy(q0);
+    return;
+  }
+  if (a <= 1e-12) t = Math.min(1, Math.max(0, f / e));
+  else {
+    const c = _d1.dot(_r);
+    if (e <= 1e-12) s = Math.min(1, Math.max(0, -c / a));
+    else {
+      const b = _d1.dot(_d2);
+      const den = a * e - b * b;
+      s = den > 1e-12 ? Math.min(1, Math.max(0, (b * f - c * e) / den)) : 0;
+      t = (b * s + f) / e;
+      if (t < 0) {
+        t = 0;
+        s = Math.min(1, Math.max(0, -c / a));
+      } else if (t > 1) {
+        t = 1;
+        s = Math.min(1, Math.max(0, (b - c) / a));
+      }
+    }
+  }
+  outP.copy(p0).addScaledVector(_d1, s);
+  outQ.copy(q0).addScaledVector(_d2, t);
 }

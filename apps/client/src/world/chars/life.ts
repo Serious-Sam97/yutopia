@@ -110,6 +110,18 @@ function hangsOn(g: BufferGeometry, joint: number): boolean {
   return yes;
 }
 
+/** (plan 137 phase 13) The mood shapes' gain: MakeHuman's expression units came onto the cage, then the body, at about
+ *  half a real face's travel (the brows raised 0.5 cm, the eyes widened 0.25 cm, measured in the GLB) — weight 1 is
+ *  the full move, ~1 cm at the brows (the brows drawn down less: more kinks their cards at the inner end). The same on the body, the brows and the lashes, so they move together. */
+const FACE_GAIN: Record<string, number> = {
+  browUp: 2.1,
+  browInner: 2.2,
+  browDown: 1.5,
+  squint: 2,
+  eyesWide: 2,
+  frown: 1.6,
+  lipsWide: 2,
+};
 const trisOf = (g: BufferGeometry) => (g.getIndex()?.count ?? g.getAttribute("position").count) / 3;
 
 // (who a neutral avatar is drawn as, and their face: the seed from their name — @yutopia/shared since plan 131)
@@ -714,6 +726,11 @@ export class LifeLook {
       const i = m.morphTargetDictionary?.[k];
       if (i !== undefined && m.morphTargetInfluences) m.morphTargetInfluences[i] = v;
     }
+  }
+
+  /** (plan 137 phase 13) Each face shape by name (blink, talk, smile, the moods' and the lips': chars/anim/face.ts). */
+  setShapes(shapes: Record<string, number>): void {
+    for (const [k, v] of Object.entries(shapes)) this.morph(k, v * (FACE_GAIN[k] ?? 1));
   }
 
   setFace(blink: number, talk: number, smile = 0): void {

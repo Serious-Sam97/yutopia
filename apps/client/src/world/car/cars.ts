@@ -3578,7 +3578,10 @@ export class Cars {
         let sat = A.car3(fit, this.time, e.seat * 1.7);
         if (rider && l.model instanceof BikeModel) {
           // (her space's points from the root as it stands — the superman's are her own, not the bike's)
-          const ra = riderAct(A, l.model, rider, riderRoot(l.model, rider, hF2, fit.stand), fit.stand, this.time).act;
+          let ra = riderAct(A, l.model, rider, riderRoot(l.model, rider, hF2, fit.stand), fit.stand, this.time).act;
+          // (plan 137 phase 12: a sat rider's life from the capture over it, less the harder she rides)
+          const V = C2.w137Now()?.V;
+          if (V) ra = V.riderLife(ra, this.time, e.seat * 1.7, rider.effort * 0.6 + rider.stand);
           ra.lift = [0, (ra.lift?.[1] ?? 0) - fit.drop, 0];
           sat = ra;
         }

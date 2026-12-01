@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { type SkateLook, TRICK_IDS } from "@yutopia/shared/skate";
 import { Euler, Quaternion, Vector3 } from "three";
+import { decodeSkate } from "../chars/anim/pack";
 import type { Pose } from "../chars/rig";
 import {
   type AnimDoc,
@@ -21,10 +22,30 @@ import {
   setClips,
 } from "./pose";
 
-const doc = JSON.parse(
-  readFileSync(new URL("../../../public/life/skate/anim.json", import.meta.url), "utf8"),
+// (plan 137 phase 12: the clips as the game has them now — the new pack's encoding, public/life/anim/skate.json)
+const doc = decodeSkate<AnimDoc>(
+  JSON.parse(readFileSync(new URL("../../../public/life/anim/skate.json", import.meta.url), "utf8")),
 ) as AnimDoc;
 setClips(doc);
+
+test("the new pack holds the skate build's clips: every channel within its rounding, every clip there", () => {
+  const built = JSON.parse(
+    readFileSync(new URL("../../../public/life/skate/anim.json", import.meta.url), "utf8"),
+  ) as AnimDoc;
+  assert.deepEqual(Object.keys(doc.clips).sort(), Object.keys(built.clips).sort());
+  let worst = 0;
+  for (const [id, c] of Object.entries(built.clips)) {
+    const d = doc.clips[id];
+    assert.equal(d.n, c.n, id);
+    for (let i = 0; i < c.t.length; i++) assert.ok(Math.abs(d.t[i] - c.t[i]) < 6e-4, `${id}: t[${i}]`);
+    for (const [k, v] of Object.entries(c.ch)) {
+      const w = d.ch[k];
+      if (typeof v === "number") assert.equal(w, v, `${id}: ${k}`);
+      else for (let i = 0; i < v.length; i++) worst = Math.max(worst, Math.abs((w as number[])[i] - v[i]));
+    }
+  }
+  assert.ok(worst < 3e-4, `a channel off by ${worst}`);
+});
 // (the man's file, as the clips were solved on: his thigh joints under his hips)
 const THIGH_OFF = [new Vector3(0.1074, 0.0026, 0.0604), new Vector3(-0.1074, 0.0026, 0.0604)];
 const rh = doc.rig.restHips;

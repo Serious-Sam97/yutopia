@@ -2029,6 +2029,16 @@ export class PersonModel {
       if (m.length > 4) m[4] = Math.min(1, Math.max(0, (blink - 0.65) / 0.3));
     }
   }
+  /** (plan 137 phase 13) The face's shapes by name (chars/anim/face.ts: blink, talk, smile, the moods', the lips') —
+   *  the life look's; today's has blink and talk alone. */
+  setExpression(shapes: Record<string, number>) {
+    this.face = [shapes.blink ?? 0, shapes.talk ?? 0];
+    if (this.life) {
+      this.life.setShapes(shapes);
+      return;
+    }
+    this.setFace(shapes.blink ?? 0, shapes.talk ?? 0);
+  }
   /** Where the eyes look (plan 58 G.D): x + to the person's left, y + up; −1..1 each. */
   setEyes(x: number, y: number) {
     this.eyes = [x, y];

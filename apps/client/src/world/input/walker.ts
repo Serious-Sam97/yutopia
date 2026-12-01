@@ -26,6 +26,7 @@ import {
 } from "@yutopia/shared/move";
 import type { Place } from "@yutopia/shared/physics/place";
 import { FULL_VITALS, freshClock, spendRoll, stepVitals } from "@yutopia/shared/vitals";
+import { anim137, root137, speeds137 } from "../chars/anim/switch";
 import type { WorldController } from "../controller";
 import type { SkateRide } from "../skate/ride";
 import { hud } from "../store";
@@ -115,7 +116,14 @@ export interface WalkOut {
 // the body after Kingdom Hearts 3 (docs/plan/56-the-controls.md B: signed off in /dev/move)
 // (plan 58: the KH body with weight — ~0.2 s to a run, ~0.25 s to a stop, arcs on the run; decided
 // 9, "not visual-only" — signed off with the animations, the world's since the switch)
-const SPEC: MoveSpec = KH_FEEL;
+// (plan 137 F4c: the walk and the run at the captured people's own speeds — CMU 104's walk 1.1–1.5, its run 3.6 — the
+// sprint kept fast; crouched, the captured crouch walk's own — only where asked: the world keeps plan 56's, decided
+// 2026-11-30, its vault and Flowmotion gated on them)
+const SPEC: MoveSpec = speeds137() ? { ...KH_FEEL, walk: 1.3, jog: 3.6, crouch: 1.0 } : KH_FEEL;
+/** (plan 137) a landing keeps this share of her speed along the ground (less the harder she came down) */
+const LAND_KEEP = 0.45;
+/** (plan 137) …and gets back to it over this long (s) */
+const LAND_BACK = 0.35;
 const AIM_BLADE = 0.45; // (shared beam.ts AIM_BLADE: a copy — this chunk doesn't carry beam.ts)
 const AIR = 30; // s of air under the water (docs/plan/66-the-water.md, S3)
 
@@ -488,6 +496,13 @@ export class Walker {
     this.prev.yaw = yaw;
   }
 
+  /** (plan 137) what the stick asks of my body now: the speed for its gait (m/s) and the way off my facing (rad, +
+   *  to my left) — the new runtime's graph starts, turns and pivots from it */
+  want137: { speed: number; face: number } = { speed: 0, face: 0 };
+  /** (plan 137) a landing being taken: her speed at touchdown, the share kept, how long since (s) */
+  private landing: { v: number; k: number; t: number } | null = null;
+  /** (plan 137) when my stick last pushed me (ms): a stop's root motion only after my own */
+  private stickAt = Number.NEGATIVE_INFINITY;
   /** where my body is (the floor's coords, feet height) */
   where(): { x: number; y: number; z: number } {
     return { x: this.last.x, y: this.last.y, z: this.last.z };
@@ -674,6 +689,8 @@ export class Walker {
     }
     const events: StepEvents[] = [];
     let first = true;
+    // (plan 137 F3c: where the frame began — a start, a stop, a pivot, a turn on the spot move me by the clip's own way)
+    const at0 = { x: this.body.x, y: this.body.y, z: this.body.z, yaw: this.body.yaw };
     this.heldOver.add(move);
     const alpha = this.clock.advance(dt, () => {
       this.prev = { ...this.body };
@@ -689,8 +706,8 @@ export class Walker {
               : this.ride
                 ? this.ride
                 : strikeKeys.speed
-                ? strikeSpec(Math.round(strikeKeys.speed * (strikeKeys.carrying ? 0.6 : 1) * 100) / 100)
-                : SPEC,
+                  ? strikeSpec(Math.round(strikeKeys.speed * (strikeKeys.carrying ? 0.6 : 1) * 100) / 100)
+                  : SPEC,
           );
       events.push(ev);
       const out = c.grid.onLand(this.body.x, this.body.y);
@@ -749,6 +766,85 @@ export class Walker {
         dt,
       );
     this.heldOver.after(move, !first);
+    // (plan 137, the user's 2026-11-30: a landing with weight — the feet take it, the body checked by it: at touchdown
+    // her speed along the ground down to under half (more the harder she came down), picked up again by the core's
+    // own pace — the run's feet keep up with the ground under them. Plan 58's moves (`?anim=old`) as they were)
+    {
+      let hit = -1;
+      for (const e of events) if (e.landed !== undefined) hit = Math.max(hit, e.landed);
+      const b = this.body;
+      if (hit >= 0 && anim137() && !b.up && !b.swim && !b.flow && !ride) {
+        const k = Math.max(0.25, LAND_KEEP - 0.25 * hit);
+        this.landing = { v: Math.hypot(b.vx, b.vy), k, t: 0 };
+        b.vx *= k;
+        b.vy *= k;
+      } else if (this.landing) {
+        // (picked up again over LAND_BACK, not at the core's own snap: what she had at touchdown its most, rising
+        // from the dip — her feet take the landing a moment)
+        const L = this.landing;
+        L.t += dt;
+        const u = Math.min(1, L.t / LAND_BACK);
+        const most = L.v * (L.k + (1 - L.k) * u * u);
+        const sp = Math.hypot(b.vx, b.vy);
+        if (sp > most && sp > 1e-6 && !b.up) {
+          b.vx *= most / sp;
+          b.vy *= most / sp;
+        }
+        if (u >= 1 || b.up || b.swim || b.flow) this.landing = null;
+      }
+    }
+    // (plan 137: what the stick asks is the graph's to start from — the speed for its gait, the way off my facing.
+    // F3c's root motion — the clip's own way mine as it leads, through the mover, its turn mine — only where this
+    // browser asks for it: the world's capsule leads, decided 2026-11-30)
+    {
+      const b = this.body;
+      const push = Math.min(1, Math.hypot(move.x, move.y));
+      const spec = this.ride ?? SPEC;
+      const gait =
+        b.gait === "walk" || b.gait === "sprint" || b.gait === "crouch" ? b.gait : move.crouch ? "crouch" : "jog";
+      const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+      this.want137 = {
+        speed: push * spec[gait],
+        face:
+          push > 0.05 && !move.faceLook && !b.flow && !b.verb && !b.up ? wrap(at0.yaw - Math.atan2(move.y, move.x)) : 0,
+      };
+      // (taken every frame, used only on my feet: none carried over a ride, a flight, a path walked for me — nor a stop
+      // after one: only my own stick's, let go in the last 2 s)
+      if (manual) this.stickAt = now;
+      const R = this.ctl?.tp?.root137() ?? null;
+      if (
+        R?.leads &&
+        now - this.stickAt < 2000 &&
+        root137(R.state) &&
+        !ride &&
+        !flying &&
+        !path &&
+        !frozen &&
+        !b.up &&
+        !b.verb &&
+        !b.flow &&
+        !b.swim &&
+        dt > 0
+      ) {
+        const h = Math.PI / 2 - at0.yaw;
+        const mx = R.move.x * Math.cos(h) + R.move.z * Math.sin(h);
+        const mz = -R.move.x * Math.sin(h) + R.move.z * Math.cos(h);
+        b.x = at0.x;
+        b.y = at0.y;
+        b.z = at0.z;
+        b.vx = mx / dt;
+        b.vy = mz / dt;
+        if (env.mover && (env.mover.ready?.(b.x, b.y) ?? true)) env.mover.step(b, dt, spec.stepUp, env.blocked);
+        else {
+          b.x += mx;
+          b.y += mz;
+        }
+        b.yaw = at0.yaw - R.move.yaw;
+        // (shown where the clip put it: the fixed steps' in-between — the body before them to it — showed a share of
+        // the move that changed frame to frame, a judder)
+        this.prev = { ...this.prev, x: b.x, y: b.y, z: b.z, yaw: b.yaw };
+      }
+    }
     // (in the water C dives and comes up: no crouch kept for when I'm out — plan 66)
     if (this.body.swim) this.controls.stand();
     const b = this.body;

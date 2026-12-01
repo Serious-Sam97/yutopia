@@ -20,7 +20,8 @@ const BUDGETS: Record<string, { mb: number; gpuMb: number; tris: number }> = {
   // the game: phase 5, 2.96 MB measured; person-<who>-wear.glb, every made garment and hair, is 1.33 MB)
   // (50k → 62k tris in the file, the same phase: its whole body — drawn, the skin under the clothes is
   // dropped from the index: 36–42k measured on the bench in the sample's outfits, 60.0k the man's file)
-  person: { mb: 3.2, gpuMb: 9.5, tris: 62000 },
+  // (3.2 → 3.3 MB: plan 137's rig on the man — 3.14 → 3.21 MB measured 2026-12-01)
+  person: { mb: 3.3, gpuMb: 9.5, tris: 62000 },
   // (phase 5: a person's made garments and hair, every one in the wardrobe in one file — only the worn
   // ones reach the GPU; 3.1 MB and ~13.3 MB of textures if all were, with the CC0 pack's seven hairs)
   // (3.6 → 7 MB with the wardrobe's tops and bottoms, 5.2: 4.81 MB the man's — every one in one file; 5.4

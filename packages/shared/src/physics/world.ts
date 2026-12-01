@@ -157,6 +157,9 @@ const NONE = 14;
 // one another (its own parts but a joint's two: its group filter), never a body on the move — the
 // walker's own character stood up on its own ragdoll)
 const RAG = 15;
+/** (plan 137 phase 8) a ragdoll motor's spring (Hz): stiff enough to hold a pose against its own weight, its pull capped by the
+ *  torque it's given */
+const RAG_MOTOR_HZ = 9;
 const LAYERS = 16;
 
 export { BODY } from "./size.ts";
@@ -226,7 +229,14 @@ export class PhysicsWorld {
   private readonly chars = new Map<number, Jolt.CharacterVirtual>();
   private readonly rags = new Map<
     number,
-    { parts: Owned[]; joints: Jolt.Constraint[]; filter: Jolt.GroupFilterTable }
+    {
+      parts: Owned[];
+      joints: Jolt.Constraint[];
+      filter: Jolt.GroupFilterTable;
+      /** (plan 137 phase 8) each part's motor joint to its parent (null: the root), and the strength set last */
+      motors: ({ hinge: Jolt.HingeConstraint } | { swing: Jolt.SwingTwistConstraint } | null)[];
+      torque: Float32Array;
+    }
   >();
   private nextRag = 1;
   private readonly dangles = new Map<number, Dangle>();
@@ -620,6 +630,16 @@ export class PhysicsWorld {
       owned.push(o);
     }
     const joints: Jolt.Constraint[] = [];
+    const motors: ({ hinge: Jolt.HingeConstraint } | { swing: Jolt.SwingTwistConstraint } | null)[] = parts.map(
+      () => null,
+    );
+    // (a motor's spring: stiff and critically damped — how hard it pulls is its torque's limit, set as it's driven)
+    const motorOf = (m: Jolt.MotorSettings) => {
+      m.mSpringSettings.mFrequency = RAG_MOTOR_HZ;
+      m.mSpringSettings.mDamping = 1;
+      m.mMinTorqueLimit = 0;
+      m.mMaxTorqueLimit = 0;
+    };
     if (owned.length === parts.length)
       parts.forEach((p, i) => {
         if (p.parent < 0) return;
@@ -636,6 +656,8 @@ export class PhysicsWorld {
           s.mNormalAxis1 = s.mNormalAxis2 = n;
           s.mLimitsMin = p.hinge[0];
           s.mLimitsMax = p.hinge[1];
+          // (plan 137 phase 8: a motor toward the pose — off till driven, `driveRagdoll`)
+          motorOf(s.mMotorSettings);
           c = s.Create(owned[p.parent].body, owned[i].body);
           J.destroy(h);
           J.destroy(n);
@@ -654,6 +676,8 @@ export class PhysicsWorld {
           s.mNormalHalfConeAngle = s.mPlaneHalfConeAngle = p.cone ?? 0.6;
           s.mTwistMinAngle = -(p.twist ?? 0.3);
           s.mTwistMaxAngle = p.twist ?? 0.3;
+          motorOf(s.mSwingMotorSettings);
+          motorOf(s.mTwistMotorSettings);
           c = s.Create(owned[p.parent].body, owned[i].body);
           J.destroy(t1);
           J.destroy(t2);
@@ -663,8 +687,11 @@ export class PhysicsWorld {
         c.AddRef();
         this.system.AddConstraint(c);
         joints.push(c);
+        motors[i] = p.hinge
+          ? { hinge: J.castObject(c, J.HingeConstraint) }
+          : { swing: J.castObject(c, J.SwingTwistConstraint) };
       });
-    this.rags.set(id, { parts: owned, joints, filter });
+    this.rags.set(id, { parts: owned, joints, filter, motors, torque: new Float32Array(parts.length) });
     if (owned.length < parts.length) {
       this.removeRagdoll(id);
       return null;
@@ -701,6 +728,78 @@ export class PhysicsWorld {
     if (!o) return;
     this.v.Set(impulse[0], impulse[1], impulse[2]);
     this.bodies.AddImpulse(o.id, this.v);
+  }
+
+  /** (plan 137 phase 8: the active ragdoll) Each part's motor driven toward its turn off its parent's part —
+   *  `rel` x y z w per part (body space: the parent's turn times it is the part's, as a pose's joint is its bone's
+   *  off its parent's) — as hard as `torque` (N·m, per part; 0 lets it go limp). The root (no parent) has none. */
+  driveRagdoll(id: number, rel: Float32Array, torque: Float32Array): void {
+    const R = this.rags.get(id);
+    if (!R) return;
+    const J = this.J;
+    R.motors.forEach((m, i) => {
+      if (!m) return;
+      const k = torque[i] ?? 0;
+      const was = R.torque[i];
+      if (k <= 0) {
+        if (was > 0) {
+          if ("hinge" in m) m.hinge.SetMotorState(J.EMotorState_Off);
+          else {
+            m.swing.SetSwingMotorState(J.EMotorState_Off);
+            m.swing.SetTwistMotorState(J.EMotorState_Off);
+          }
+          R.torque[i] = 0;
+        }
+        return;
+      }
+      this.q.Set(rel[i * 4], rel[i * 4 + 1], rel[i * 4 + 2], rel[i * 4 + 3]);
+      if ("hinge" in m) {
+        const ms = m.hinge.GetMotorSettings();
+        ms.mMinTorqueLimit = -k;
+        ms.mMaxTorqueLimit = k;
+        if (was <= 0) m.hinge.SetMotorState(J.EMotorState_Position);
+        m.hinge.SetTargetOrientationBS(this.q);
+      } else {
+        for (const ms of [m.swing.GetSwingMotorSettings(), m.swing.GetTwistMotorSettings()]) {
+          ms.mMinTorqueLimit = -k;
+          ms.mMaxTorqueLimit = k;
+        }
+        if (was <= 0) {
+          m.swing.SetSwingMotorState(J.EMotorState_Position);
+          m.swing.SetTwistMotorState(J.EMotorState_Position);
+        }
+        m.swing.SetTargetOrientationBS(this.q);
+      }
+      R.torque[i] = k;
+    });
+    // (a motor pulls only a body that's awake)
+    for (const o of R.parts) this.bodies.ActivateBody(o.id);
+  }
+
+  /** (plan 137 phase 8) A push held on a part through the next step: a force (N, at its centre) and a torque (N·m) —
+   *  the balance's "hand" holding the hips and the chest up while it can. */
+  steerRagdoll(id: number, part: number, force: [number, number, number], torque?: [number, number, number]): void {
+    const o = this.rags.get(id)?.parts[part];
+    if (!o) return;
+    const J = this.J;
+    this.v.Set(force[0], force[1], force[2]);
+    this.bodies.AddForce(o.id, this.v, J.EActivation_Activate);
+    if (torque) {
+      this.v.Set(torque[0], torque[1], torque[2]);
+      this.bodies.AddTorque(o.id, this.v, J.EActivation_Activate);
+    }
+  }
+
+  /** (plan 137 phase 8) Each part's velocity: its centre's (m/s) and its spin (rad/s), x y z each, six a part. */
+  ragdollVels(id: number, out: Float32Array): boolean {
+    const R = this.rags.get(id);
+    if (!R) return false;
+    R.parts.forEach((o, i) => {
+      const v = this.bodies.GetLinearVelocity(o.id);
+      const w = this.bodies.GetAngularVelocity(o.id);
+      out.set([v.GetX(), v.GetY(), v.GetZ(), w.GetX(), w.GetY(), w.GetZ()], i * 6);
+    });
+    return true;
   }
 
   removeRagdoll(id: number): void {

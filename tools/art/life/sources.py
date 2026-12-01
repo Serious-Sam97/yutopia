@@ -32,8 +32,9 @@ def credits():
     S = load()
     os.makedirs(os.path.join(HERE, "licenses"), exist_ok=True)
     for key, e in S.items():
-        # (plan 126: the animals' works aren't Sketchfab downloads — their credit is written by hand)
-        if e.get("kind") == "animal":
+        # (plan 126: the animals' works aren't Sketchfab downloads — their credit is written by hand; plan 137's motion
+        # captures neither)
+        if e.get("kind") in ("animal", "motion"):
             continue
         path = os.path.join(IMPORTS, e["dir"], "x", "license.txt")
         text = open(path, encoding="utf-8").read()
@@ -59,7 +60,7 @@ def credits():
 
 def extract(keys):
     S = load()
-    for key in keys or [k for k in S if S[k].get("kind") != "animal"]:
+    for key in keys or [k for k in S if S[k].get("kind") not in ("animal", "motion")]:
         e = S[key]
         d = os.path.join(IMPORTS, e["dir"])
         env = {**os.environ, **e["extract"]}

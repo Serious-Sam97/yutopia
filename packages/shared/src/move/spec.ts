@@ -184,4 +184,9 @@ export const KH_FEEL: MoveSpec = {
   gripStop: 0.75,
   turnRun: 11,
   faceWay: true,
+  // (plan 137 phase 15, the user's: Q's dodge a real forward roll — Mixamo's, played over it — not a 0.35 s burst:
+  // 0.9 s over ~5.8 m (the capture's own ground: nothing slides under it), the burst easing off as the roll does;
+  // its i-frames through the tumble. Round 7's 1.1 s was "slow" (user, round 8): its own time 1.22× quicker, the
+  // ground with it — 7.7 m/s at the dive to ~3.5 up and running
+  roll: { len: 0.9, speed: 6.8, iframes: [0.12, 0.65], recover: 0.25 },
 };

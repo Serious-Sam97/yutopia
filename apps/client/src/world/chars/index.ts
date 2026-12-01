@@ -2,6 +2,8 @@
 // pets. Marks the chunk for `pnpm budget`.
 export const CHARS_CHUNK = "yutopia-chars";
 
+export { RATE, Stepper, stepEvery } from "./anim/rate";
+export { anim137 } from "./anim/switch";
 export { bake } from "./bake";
 export { buildPerson } from "./build";
 export { INK, inkMaterial, inkResolution } from "./ink";
@@ -21,6 +23,7 @@ export {
   swimNow,
   verbIn,
   verbT,
+  w137Now,
 } from "./locomotion";
 export { bodyMaterial, CharFactory, celShade, legShade, lookKey, PersonModel, type Reach } from "./model";
 export { blend, CONTACT, carPose, jumpPose, Motion3, type MotionIn, type MotionOut, STRIDE, walkPose } from "./motion";

@@ -995,7 +995,11 @@ function RoofPicked({ id }: { id: string }) {
     <div className="flex flex-col gap-2 p-3.5 min-h-0 overflow-y-auto gl-scroll" data-testid="roof-picked">
       <div className="flex items-baseline justify-between gap-2">
         <b className="gl-title !text-[17px] truncate">{t(ROOF_NAME[r.kind])}</b>
-        <button type="button" className="gl-btn gl-sm" onClick={() => hud.set((s) => ({ build: { ...s.build, roofSel: null } }))}>
+        <button
+          type="button"
+          className="gl-btn gl-sm"
+          onClick={() => hud.set((s) => ({ build: { ...s.build, roofSel: null } }))}
+        >
           ✕
         </button>
       </div>

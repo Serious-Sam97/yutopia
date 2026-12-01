@@ -285,6 +285,57 @@ export async function runMoveSandbox(el: HTMLElement, opts: { avatar?: AvatarLay
   });
   scene.add(model.root);
   let loco = new C.Locomotion(spec);
+  // (plan 137 phase 1: `?anim=137` — the captured clips' graph poses her instead: standing, setting off, walking,
+  // stopping; its root motion carries the body while it leads (F3c), the capsule while she walks)
+  let g137: {
+    G: typeof import("@/world/chars/anim/graph");
+    M: typeof import("@/world/chars/anim/mocap");
+    Gr: typeof import("@/world/chars/anim/ground");
+    graph: InstanceType<typeof import("@/world/chars/anim/graph").LocoGraph>;
+    pins: InstanceType<typeof import("@/world/chars/anim/graph").FootPins>;
+    ground: InstanceType<typeof import("@/world/chars/anim/ground").GroundFit>;
+    /** (phase 8) the active ragdoll and the pack it gets up by */
+    A: typeof import("@/world/chars/anim/active");
+    P: import("@/world/chars/anim/mocap").MocapPack;
+  } | null = null;
+  if (new URLSearchParams(location.search).get("anim") === "137") {
+    const [G, M] = await Promise.all([import("@/world/chars/anim/graph"), import("@/world/chars/anim/mocap")]);
+    const P = await M.loadMocap();
+    const Gr = await import("@/world/chars/anim/ground");
+    const A = await import("@/world/chars/anim/active");
+    g137 = { G, M, Gr, A, P, graph: new G.LocoGraph(P), pins: new G.FootPins(), ground: new Gr.GroundFit() };
+    // (phase 3, F4c: the walk and the run at the captured people's own speeds — CMU 104's walk 1.1–1.5, its run
+    // 3.6 — the sprint kept fast)
+    spec.walk = 1.3;
+    spec.jog = 3.6;
+    // (phase 5: crouched, the captured crouch walk's own speeds — hurried past ~1 m/s its stride shows)
+    spec.crouch = 1.0;
+  }
+  let yaw137 = 0;
+  // (phase 8: a push on her feet — the graph's stagger — and the knocks the active ragdoll takes: K / J a push from in
+  // front / behind, with Shift a hard blow, H a car from her right; a fall of 6 m or more; up by the graph's get-up)
+  let push137: { x: number; z: number } | null = null;
+  let knock137: "front" | "back" | "car" | null = null;
+  let rag137: InstanceType<typeof import("@/world/chars/anim/active").ActiveRag> | null = null;
+  let up137: { side: import("@/world/chars/anim/graph").LieSide; mirror: boolean } | null = null;
+  let last137: { pose: import("@/world/chars/rig").Pose; lift: [number, number, number] } | null = null;
+  let flip137: number | null = null;
+  let airJumps137 = 0;
+  // (phase 4: the pad's ground in her space — x her left, z ahead — off her feet, from where she is: three's heading
+  // `ry`; solid at her shoulders: something there topping 1.1 m over her feet)
+  const herWorld = (cx: number, cy: number, ry: number, lx: number, lz: number) =>
+    [cx + lx * Math.cos(ry) + lz * Math.sin(ry), cy - lx * Math.sin(ry) + lz * Math.cos(ry)] as const;
+  const herGround = (cx: number, cy: number, cz: number, ry: number) => ({
+    at: (lx: number, lz: number) => {
+      const [wx, wz] = herWorld(cx, cy, ry, lx, lz);
+      return env.grid.groundAt(wx, wz, cz + 0.6, 0.02) - cz;
+    },
+    solid: (lx: number, lz: number) => {
+      const [wx, wz] = herWorld(cx, cy, ry, lx, lz);
+      const h = env.grid.groundAt(wx, wz, cz + 2.4, 0.02) - cz;
+      return !Number.isFinite(h) || h > 1.1;
+    },
+  });
   // plan 58's animations (docs/plan/58-the-animation.md; the only ones — the old retired, plan 72
   // phase 12): the mood from day (0) to the dark (1)
   const anim: { tension: number; hurt?: number; gait?: string; shown?: () => void; changed?: () => void } = {
@@ -399,8 +450,16 @@ export async function runMoveSandbox(el: HTMLElement, opts: { avatar?: AvatarLay
   const kd = (e: KeyboardEvent) => {
     // plan 58: N new / old, M the mood round day → dusk → the dark, B the walk's style round (4e)
     // (5d: K a blow from in front — down on the ragdoll, and up again)
-    if (!e.repeat && e.code === "KeyK") {
+    if (!e.repeat && e.code === "KeyK" && !g137) {
       hitNow = true;
+      return;
+    }
+    // (plan 137 phase 8, on the new runtime: K / J pushed from in front / behind — Shift: a hard blow, over she goes —
+    // H a car from her right)
+    if (!e.repeat && g137 && (e.code === "KeyK" || e.code === "KeyJ" || e.code === "KeyH")) {
+      if (e.code === "KeyH") knock137 = "car";
+      else if (e.shiftKey) knock137 = e.code === "KeyK" ? "front" : "back";
+      else push137 = { x: 0, z: e.code === "KeyK" ? -2.2 : 2.2 };
       return;
     }
     if (!e.repeat && (e.code === "KeyM" || e.code === "KeyB")) {
@@ -581,6 +640,99 @@ export async function runMoveSandbox(el: HTMLElement, opts: { avatar?: AvatarLay
       if (Math.hypot(d.x - body.x, d.y - body.y) > LOCK_RANGE + 4) locked = null;
     }
 
+    // (plan 137: the graph first — what it plays this frame decides whether its root motion moves the body. What
+    // it's asked, in her terms (+ to her left: the floor's angle down): the speed the stick and gait want, the way
+    // wanted off her facing, the way she goes off it (locked on: sideways, back), her turn (the lean), the capsule's
+    // own speed)
+    let out137: ReturnType<NonNullable<typeof g137>["graph"]["update"]> | null = null;
+    // (phase 6: a double jump's flip timed from its push — the body's count of jumps in the air going up)
+    if ((body.airJumps ?? 0) > airJumps137) flip137 = 0;
+    airJumps137 = body.airJumps ?? 0;
+    if (flip137 !== null) {
+      flip137 += dt;
+      if (!body.up || flip137 > 0.5) flip137 = null;
+    }
+    const flow137 = () => {
+      const v = body.verb;
+      if (v && (v.kind === "mantle" || v.kind === "slide"))
+        return { kind: v.kind, t: v.t / Math.max(1e-3, v.len), top: v.z0 + (v.h ?? 0) - body.z };
+      if (body.flow) {
+        const L = flowLook(body, spec);
+        if (!L) return null;
+        return { kind: L.kind, t: L.t, side: L.side, speed: L.speed, top: body.flow.top - body.z, r: body.flow.r };
+      }
+      if (spinT !== null) return { kind: "spin", t: spinT / SPIN_LEN };
+      if (flip137 !== null) return { kind: "flip", t: flip137 / 0.5 };
+      if (body.airDash && spec.airDash) return { kind: "adash", t: 1 - body.airDash / spec.airDash.len };
+      return null;
+    };
+    if (g137) {
+      const push = Math.min(1, Math.hypot(move.x, move.y));
+      const gait =
+        body.gait === "walk" || body.gait === "sprint" || body.gait === "crouch"
+          ? body.gait
+          : move.crouch
+            ? "crouch"
+            : "jog";
+      const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+      const v = Math.hypot(body.vx, body.vy);
+      const in137 = {
+        speed: push * spec[gait],
+        // (on the ground and nothing else going: a Flowmotion move — a wall kicked off — turns her itself)
+        face:
+          push > 0.05 && !move.faceLook && !body.flow && !body.verb && !body.up
+            ? wrap(body.yaw - Math.atan2(move.y, move.x))
+            : 0,
+        dir: v > 0.2 && move.faceLook ? wrap(body.yaw - Math.atan2(body.vy, body.vx)) : 0,
+        turn: -wrap(body.yaw - yaw137) / Math.max(dt, 1e-3),
+        actual: push > 0.05 && v > 0.2 ? v : undefined,
+        // (phase 5: crouched — the key's toggle, as the core has it)
+        crouch: !!move.crouch,
+        // (phase 6: in the air — how high over the ground under her, a jump's push coming — and the core's verb or
+        // Flowmotion move under way, by how far through)
+        air: {
+          up: body.up,
+          vz: body.vz,
+          above: body.up ? Math.max(0, body.z - env.grid.groundAt(body.x, body.y, body.z, 0.05)) : 0,
+          takeoff: body.takeoff,
+        },
+        // (the vault and the dodge's roll as verbs, played from captures; Flowmotion, the mantle, the slide, the air
+        // dash, a flow jump's spin and the double jump's flip as flow moves, posed on the new runtime: chars/anim/flow.ts)
+        verb:
+          body.verb && (body.verb.kind === "vault" || body.verb.kind === "roll")
+            ? { kind: body.verb.kind, t: body.verb.t / Math.max(1e-3, body.verb.len) }
+            : null,
+        flow: flow137(),
+        // (phase 4: the stairs ahead of her; the way she's pushed blocked a step on)
+        stairs: g137.Gr.stairsAhead(herGround(body.x, body.y, body.z, Math.PI / 2 - body.yaw).at),
+        // (phase 8: on the ragdoll — shown, bridged — then up from where she lies; a push taken on her feet)
+        down: rag137?.on ? { up: null } : up137 ? { up: up137 } : null,
+        push: push137,
+        blocked:
+          push > 0.05 &&
+          (() => {
+            const a = Math.atan2(move.y, move.x);
+            const sd = herGround(body.x + Math.cos(a) * 0.42, body.y + Math.sin(a) * 0.42, body.z, 0);
+            return sd.solid(0, 0);
+          })(),
+      };
+      out137 = g137.graph.update(dt, in137);
+      // (up: the get-up asked for till the graph's done with it; a push given once)
+      if (up137 && out137.state !== "getup" && out137.state !== "down") up137 = null;
+      push137 = null;
+      (window as unknown as { __g137in: unknown }).__g137in = in137;
+      yaw137 = body.yaw;
+    }
+    // (for probes: what the graph plays — `window.__g137`)
+    if (g137)
+      (window as unknown as { __g137: unknown }).__g137 = {
+        debug: g137.graph.debug(),
+        leads: out137?.leads,
+        body: { x: body.x, y: body.y, yaw: body.yaw },
+      };
+    const bx0 = body.x;
+    const by0 = body.y;
+    const byaw0 = body.yaw;
     // the body's fixed steps
     const events: StepEvents[] = [];
     let first = true;
@@ -588,13 +740,24 @@ export async function runMoveSandbox(el: HTMLElement, opts: { avatar?: AvatarLay
     const alpha = clock.advance(dt, () => {
       prev = { ...body, verb: body.verb ? { ...body.verb } : null };
       // (5d: down, nothing she's asked does anything till she's up)
-      events.push(stepBody(body, downed?.on ? NO_INPUT : move, env, spec));
+      events.push(stepBody(body, downed?.on || rag137?.on || up137 ? NO_INPUT : move, env, spec));
       if (first) {
         afterFirstStep(move);
         first = false;
       }
     });
     heldOver.after(move, !first);
+    // (plan 137: setting off, stopping, standing — the clip's own motion is the body's, turned by her heading)
+    if (g137 && out137?.leads && !body.up && !body.verb) {
+      const m = g137.G.moveInScene(out137.move, Math.PI / 2 - byaw0);
+      body.x = bx0 + m.x;
+      body.y = by0 + m.z;
+      body.vx = m.x / Math.max(dt, 1e-3);
+      body.vy = m.z / Math.max(dt, 1e-3);
+      // (and its turn, the clip's alone: the core faces where the body goes, and a stop's slight drift to her left
+      // turned her, the motion following the turn — a spiral. + to her left is three's heading up, the floor's down)
+      body.yaw = byaw0 - out137.move.yaw;
+    }
     jolt?.step(dt);
     const ix = prev.x + (body.x - prev.x) * alpha;
     const iy = prev.y + (body.y - prev.y) * alpha;
@@ -717,14 +880,133 @@ export async function runMoveSandbox(el: HTMLElement, opts: { avatar?: AvatarLay
     );
     model.root.position.set(ix, iz, iy);
     model.root.rotation.y = Math.PI / 2 - iyaw;
-    model.setPose(mo.pose, mo.lift);
+    if (g137 && out137 && out137.feet) {
+      const feet137 = g137.pins.apply(
+        out137.pose,
+        out137.feet,
+        out137.down,
+        { x: ix, z: iy, yaw: Math.PI / 2 - iyaw },
+        dt,
+      );
+      // (phase 4: on the pad's ground — its slopes, stairs, deep snow; a hand to a wall; a shoulder from a dummy)
+      const hg = herGround(ix, iy, iz, Math.PI / 2 - iyaw);
+      const ry = Math.PI / 2 - iyaw;
+      const people: [number, number][] = [];
+      for (const [dx, dy] of DUMMIES) {
+        const wx = dx + 0.5 - ix;
+        const wy = dy + 0.5 - iy;
+        if (wx * wx + wy * wy > 4) continue;
+        people.push([wx * Math.cos(ry) - wy * Math.sin(ry), wx * Math.sin(ry) + wy * Math.cos(ry)]);
+      }
+      const gr = g137.ground.apply(
+        out137.pose,
+        out137.lift,
+        feet137,
+        out137.down,
+        {
+          ...hg,
+          deep: footingAt(body.x, body.y) === "deep" ? 0.3 : 0,
+          airborne: body.up || !!body.flow,
+          people,
+          speed: Math.hypot(body.vx, body.vy),
+        },
+        dt,
+      );
+      (window as unknown as { __g137gr: unknown }).__g137gr = { under: gr.under, drop: gr.drop, hands: gr.hands };
+      if (rag137?.on) {
+        // (phase 8: the ragdoll's pose, set below)
+      } else if (out137.bridge) {
+        // (phase 6: a move the graph has no clip for — a mantle, a slide, Flowmotion —: today's, the graph told what's
+        // shown so it blends back from it)
+        model.setPose(mo.pose, mo.lift);
+        g137.graph.shown(mo.pose, mo.lift, null);
+        model.handsTo(loco.handsOut);
+      } else {
+        // (a Flowmotion move's own feet tilt — a wall run's soles to the wall — and hands — on an edge, a pole)
+        const fit = g137.M.fitOnModel(model, gr.pose, gr.lift, gr.feet, out137.down, out137.tilt ?? gr.tilt);
+        model.setPose(fit, gr.lift);
+        last137 = { pose: fit, lift: [...gr.lift] as [number, number, number] };
+        model.handsTo(out137.hands ?? gr.hands);
+      }
+    } else model.setPose(mo.pose, mo.lift);
     // (5d: down on the ragdoll — a fall from 6 m or more, a blow (K) — and up again: the body held
     // where it is, then stood where she lay)
     const A = C.airNow();
     const fellFrom = topZ - body.z;
     if (body.up) topZ = Math.max(topZ, body.z);
     else topZ = body.z;
-    if (A && jolt && !downed?.on && (hitNow || (landed !== undefined && fellFrom >= 6))) {
+    if (g137 && jolt) {
+      // (plan 137 phase 8: the active ragdoll — a hard blow, a car, a fall of 6 m or more: knocked over mid-air while
+      // there's still ~2 m to go, so she braces before the ground)
+      const G8 = g137;
+      const groundY = (x: number, z: number) => env.grid.groundAt(x, z, body.z + 2, 0.04);
+      const below = env.grid.groundAt(body.x, body.y, body.z + 0.5, 0.04);
+      const falling = body.up && body.vz < 0 && topZ - below >= 6 && body.z - below < 2.2;
+      const fellHard = landed !== undefined && fellFrom >= 6;
+      if (!rag137?.on && !up137 && (knock137 || falling || fellHard)) {
+        rag137 ??= new G8.A.ActiveRag(jolt.world, model, G8.P);
+        const ry = Math.PI / 2 - body.yaw;
+        const fw: [number, number, number] = [Math.sin(ry), 0, Math.cos(ry)];
+        const lf: [number, number, number] = [Math.cos(ry), 0, -Math.sin(ry)];
+        const how: import("@/world/chars/anim/active").Knock =
+          knock137 === "front" || knock137 === "back"
+            ? (() => {
+                const s = knock137 === "front" ? -1 : 1;
+                return {
+                  vel: [fw[0] * 4.5 * s + body.vx * 0.3, 0.3, fw[2] * 4.5 * s + body.vy * 0.3],
+                  upright: true,
+                  hit: { part: 2, impulse: [fw[0] * 60 * s, 0, fw[2] * 60 * s] },
+                };
+              })()
+            : knock137 === "car"
+              ? {
+                  vel: [lf[0] * 8, 2, lf[2] * 8],
+                  upright: true,
+                  car: true,
+                  hit: { part: 0, impulse: [lf[0] * 120, 40, lf[2] * 120] },
+                }
+              : { vel: [body.vx, falling ? body.vz : -Math.min(12, Math.sqrt(2 * 30 * fellFrom)), body.vy] };
+        if (rag137.knock(last137?.pose ?? mo.pose, how, groundY))
+          G8.graph.shown(last137?.pose ?? mo.pose, last137?.lift ?? mo.lift, null);
+      }
+      knock137 = null;
+      if (rag137?.on) {
+        const r = rag137.update(dt, groundY);
+        if (r) {
+          // (the body where she is: held, still, till she's up — then where the get-up begins)
+          body.x = r.root.x;
+          body.y = r.root.z;
+          body.z = r.root.y;
+          body.yaw = Math.PI / 2 - r.root.yaw;
+          body.vx = 0;
+          body.vy = 0;
+          body.vz = 0;
+          body.up = false;
+          prev = { ...body, verb: null };
+          zShow = body.z;
+          model.root.position.set(body.x, body.z, body.y);
+          model.root.rotation.y = r.root.yaw;
+          model.setPose(r.m.pose, r.m.lift);
+          model.handsTo(null);
+          G8.graph.shown(r.m.pose, r.m.lift, null);
+          if (r.up) {
+            // (the root's moved under her: shown again, so the move isn't read as her speed)
+            G8.graph.shown(r.m.pose, r.m.lift, null);
+            up137 = { side: r.up.side, mirror: r.up.mirror };
+          }
+          last137 = { pose: r.m.pose, lift: [...r.m.lift] as [number, number, number] };
+        }
+      }
+      (window as unknown as { __rag137: unknown }).__rag137 = rag137?.on
+        ? {
+            state: rag137.state,
+            hurt: rag137.hurt,
+            brace: [...rag137.braceW],
+            seen: rag137.seen,
+            body: [body.x, body.y, body.z],
+          }
+        : { state: up137 ? "getup" : "up" };
+    } else if (A && jolt && !downed?.on && (hitNow || (landed !== undefined && fellFrom >= 6))) {
       downed ??= new A.Downed(jolt.world, model);
       const c = Math.cos(body.yaw);
       const sn = Math.sin(body.yaw);
@@ -754,7 +1036,7 @@ export async function runMoveSandbox(el: HTMLElement, opts: { avatar?: AvatarLay
         model.setPose(r.m.pose, r.m.lift);
         model.handsTo(r.hands);
       }
-    } else model.handsTo(loco.handsOut);
+    } else if (!rag137?.on) model.handsTo(loco.handsOut);
     planted = loco.groundOut ? { under: [...loco.groundOut.under], sole: [], drop: loco.groundOut.drop } : null;
     // (plan 58 phase 2d: the springs, after the pose)
     model.step(dt);
@@ -904,10 +1186,11 @@ export async function runMoveSandbox(el: HTMLElement, opts: { avatar?: AvatarLay
     planted: () => planted,
     locked: () => locked,
     model,
-    place(x: number, y: number, yaw = 0) {
-      body = newBody(x, y, 0, yaw);
+    place(x: number, y: number, yaw = 0, z = 0) {
+      // (z: put on something — a landing — not inside it)
+      body = newBody(x, y, z, yaw);
       prev = { ...body };
-      zShow = 0;
+      zShow = z;
       target.set(x, 1.15, y);
       follow.snap(yaw);
     },

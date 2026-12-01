@@ -465,6 +465,18 @@ SHAPES = {
     "blink": [("eye-left-closure", 1.0), ("eye-right-closure", 1.0)],
     "talk": [("mouth-open", 0.55)],
     "smile": [("mouth-corner-puller", 0.8), ("eye-left-slit", 0.2), ("eye-right-slit", 0.2)],
+    # (plan 137 phase 13, F9a: the moods' — the brows raised, raised at the middle (worry, sorrow), drawn down
+    # (anger, a frown's), the eyes narrowed and opened wide, the mouth's corners down — and the lips' for speech: rounded
+    # (oo, w), drawn wide (ee), pressed (m, b, p); talk is the jaw)
+    "browUp": [("eyebrows-left-up", 1.0), ("eyebrows-right-up", 1.0)],
+    "browInner": [("eyebrows-left-inner-up", 1.0), ("eyebrows-right-inner-up", 1.0)],
+    "browDown": [("eyebrows-left-down", 1.0), ("eyebrows-right-down", 1.0)],
+    "squint": [("eye-left-slit", 0.8), ("eye-right-slit", 0.8)],
+    "eyesWide": [("eye-left-opened-up", 0.8), ("eye-right-opened-up", 0.8)],
+    "frown": [("mouth-depression", 0.8), ("mouth-depression-retraction", 0.3)],
+    "lipsRound": [("mouth-pursing", 0.7), ("mouth-protusion", 0.4)],
+    "lipsWide": [("mouth-retraction", 0.6)],
+    "lipsPress": [("mouth-compression", 0.8)],
 }
 DV = {}
 for shp, units in SHAPES.items():
