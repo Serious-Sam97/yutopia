@@ -22,6 +22,9 @@ export type InputHost = Pick<
   | "phone"
   | "redo"
   | "room"
+  | "send"
+  | "usingWhat"
+  | "usingUntil"
   | "session"
   | "stopped"
   | "syncLook"
@@ -45,6 +48,24 @@ export class Input {
     const t = e.target as HTMLElement;
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable))
       return;
+    // (plan 140) the wheel held: R turns it to the second wheel and back (RDR2's), Q/E through the pointed sector's
+    // things — no reload, dodge or use under it
+    if (hud.get().lamp.wheel && (e.code === "KeyR" || e.code === "KeyQ" || e.code === "KeyE")) {
+      e.preventDefault();
+      if (e.code === "KeyR" && !e.repeat) {
+        const to = hud.get().lamp.wheelPage === "things" ? "weapons" : "things";
+        hud.set((s) => ({ lamp: { ...s.lamp, wheelPage: to } }));
+        if (to === "things") void import("../things").then((m) => m.open(this.c));
+      } else if (e.code !== "KeyR" && hud.get().lamp.wheelPage === "things") {
+        const d = e.code === "KeyE" ? 1 : -1;
+        hud.set((s) => {
+          const ix = [...s.lamp.thingIx];
+          ix[s.lamp.thingSel] = (ix[s.lamp.thingSel] ?? 0) + d;
+          return { lamp: { ...s.lamp, thingIx: ix } };
+        });
+      }
+      return;
+    }
     if (hud.get().pickArrival && e.key === "Escape") {
       e.preventDefault();
       return this.c.arrival.pickArrival(false);
@@ -95,7 +116,7 @@ export class Input {
             const g = hud.get().lamp.gun?.id ?? "";
             const at = WHEEL_OF[g] ?? 7;
             this.wheelFrom = at;
-            hud.set((s) => ({ lamp: { ...s.lamp, wheel: true, wheelSel: at } }));
+            hud.set((s) => ({ lamp: { ...s.lamp, wheel: true, wheelSel: at, wheelPage: "weapons" } }));
           }, TAB_TAP_MS);
       }
       return;
@@ -216,7 +237,12 @@ export class Input {
     // (plan 125 F4a: the new UI's keys 1–8 are GTA's kinds; the emotes on its X wheel)
     // (not in a Strike Park match — CS's keys there; not over an action menu — its numbers pick)
     else if (key >= "1" && key <= "8" && lampWanted() && !strikeKeys.playing) {
-      if (hud.get().lamp.wheel) hud.set((s) => ({ lamp: { ...s.lamp, wheelSel: Number(key) - 1 } }));
+      if (hud.get().lamp.wheel)
+        hud.set((s) =>
+          s.lamp.wheelPage === "things"
+            ? { lamp: { ...s.lamp, thingSel: Number(key) - 1 } }
+            : { lamp: { ...s.lamp, wheelSel: Number(key) - 1 } },
+        );
       else if (!hud.get().menu && !hud.get().panel.kind) this.c.walker?.kindKey(Number(key));
     } else if (key >= "1" && key <= "5") this.c.walker?.slotKey(Number(key) - 1);
     else if (key >= "6" && key <= "9") this.c.emote(Number(key) - 2);
@@ -242,8 +268,12 @@ export class Input {
       // (plan 125 F4a) the wheel let go: what it points at, taken
       this.tabDown = null;
       const sel = hud.get().lamp.wheelSel;
+      const things = hud.get().lamp.wheelPage === "things";
       hud.set((s) => ({ lamp: { ...s.lamp, wheel: false } }));
-      if (sel !== this.wheelFrom && !hud.get().panel.kind) this.c.walker?.kindKey(sel + 1);
+      // (plan 140: the second wheel's — what it points at, done)
+      if (things) {
+        if (!hud.get().panel.kind) void import("../things").then((m) => m.take(this.c));
+      } else if (sel !== this.wheelFrom && !hud.get().panel.kind) this.c.walker?.kindKey(sel + 1);
     } else if (e.code === "Tab" && this.tabDown) {
       const t = this.tabDown;
       this.tabDown = null;

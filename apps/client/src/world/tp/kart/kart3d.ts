@@ -1,3 +1,4 @@
+import { heightScale } from "@yutopia/shared";
 import {
   BoxGeometry,
   BufferGeometry,
@@ -940,7 +941,7 @@ export function kartDriver(
   m.root.position.set(kart.hip.x, 0, kart.hip.z);
   m.root.rotation.y = Math.PI / 2; // (people face +z; the kart's nose is +x)
   // (plan 62: full size — the pedals reach, nothing over the head)
-  m.root.scale.setScalar(1);
+  m.root.scale.setScalar(heightScale(m.avatar));
   kart.body.add(m.root);
   let helmet: Group | null = null;
   const v = new Vector3();
@@ -951,7 +952,8 @@ export function kartDriver(
       // (a kart's seat is on the floor: the legs out ahead to its pedals, the back against its
       // bucket — plan 62's fit —; leant into the corners, slumped dizzy)
       const A = C.actsNow();
-      const fit = A ? carFit(m, { hip: kart.hip, front: true }, true, kart, 1, 1, true) : null;
+      // (the kart's metres over her root's scale — her height's: plan 138)
+      const fit = A ? carFit(m, { hip: kart.hip, front: true }, true, kart, m.scaleH, 1, true) : null;
       const pose = A && fit ? A.car3(fit, 0, 0).pose : C.carPose(true);
       const sp = pose.spine ?? [0, 0, 0];
       pose.spine = [sp[0] + (dizzy ? 0.2 : 0), sp[1], sp[2] + lean * 0.25];
@@ -970,7 +972,8 @@ export function kartDriver(
       if (!helmet) {
         const head = m.bone("head");
         if (head) {
-          const crown = m.crown;
+          // (on her head's bone: in her own metres — the crown's over her height's scale)
+          const crown = m.crown / m.scaleH;
           helmet = buildHelmet(colour, Math.max(0.2, crown * 0.64), mats.ink);
           helmet.position.set(0, crown * 0.6, -0.015);
           head.add(helmet);

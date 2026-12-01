@@ -13,11 +13,14 @@ import { heightAt } from "@yutopia/shared/grounds";
 import {
   count,
   findStack,
+  fits,
+  HAND_SLOT,
   type Inventory,
   type ItemId,
   isUsable,
   isWeapon,
   STACKS as STACKS_ANY,
+  type StackId,
   WEAPONS,
 } from "@yutopia/shared/inventory";
 import { type BoardVariant, variantOfItem } from "@yutopia/shared/skate/spec";
@@ -374,6 +377,8 @@ class Dark implements DarkHooks {
       // among them), not the quick slots — but in a Strike Park match, CS's)
       const pk = hud.get().panel.kind;
       if (pk === "case" || pk === "pause") return;
+      // (plan 140: the wheel held — its R, Q/E and digits are its own: no reload, draw or use under it)
+      if (hud.get().lamp.wheel) return;
       if (lampWanted() && !strikeKeys.playing && /^Digit[1-8]$/.test(e.code)) return;
       // (plan 115: the Strike Park's vote or radio open — its number keys, not the hand's or the quick slots')
       if (strikeKeys.digits && /^Digit[1-6]$/.test(e.code)) return;
@@ -547,6 +552,56 @@ class Dark implements DarkHooks {
     const slot = this.inv ? findStack(this.inv, "aid") : -1;
     if (slot >= 0) this.ctl.room?.send("dark:use", { slot });
   }
+  /** (plan 140) The second wheel's things that are the pack's: something eaten or drunk, a first aid, the umbrella
+   *  into the left hand or out of it, a board into the left hand and stepped on — as the pack and key 1 do them. */
+  wheelUse(what: "eat" | "aid" | "umbrella" | "board", id = ""): void {
+    const inv = this.inv;
+    const room = this.ctl.room;
+    if (!inv || !room || !this.walker.stepping) return;
+    if (room.state.players.get(room.sessionId)?.downAt) return;
+    if (what === "aid") {
+      this.quickUse("aid");
+      return;
+    }
+    if (what === "eat") {
+      const slot = findStack(inv, id as StackId);
+      if (slot < 0) this.toast(t("lamp_no_kind"), [id as ItemId]);
+      else room.send("dark:use", { slot });
+      return;
+    }
+    // (the umbrella or a board: into the left hand — what was there to a free pocket, as the pack's drag does)
+    const want = what === "umbrella" ? "umbrella" : id;
+    if (inv.hand?.id === want) {
+      if (what === "board") this.handKey();
+      else {
+        const to = inv.pockets.indexOf(null);
+        if (to < 0) this.toast(t("lamp_pack_full"), [want as ItemId]);
+        else room.send("dark:move", { from: HAND_SLOT, to });
+      }
+      return;
+    }
+    const slot = findStack(inv, want as StackId);
+    if (slot < 0) {
+      this.toast(t("lamp_no_kind"), [want as ItemId]);
+      return;
+    }
+    // (the hand's own thing goes where this one was — a swap — unless it can't go there, a torch to a quick slot:
+    // then to a free pocket first)
+    const held = inv.hand?.id;
+    if (held && !fits(slot, held)) {
+      const to = inv.pockets.indexOf(null);
+      if (to < 0) {
+        this.toast(t("lamp_pack_full"), [held as ItemId]);
+        return;
+      }
+      room.send("dark:move", { from: HAND_SLOT, to });
+    }
+    room.send("dark:move", { from: slot, to: HAND_SLOT });
+    // (a board: stepped on once it's in the hand — the server's word back)
+    if (what === "board") this.handNext = { id: want, until: performance.now() + 3000 };
+  }
+  /** (plan 140) a board sent to the left hand from the wheel: stepped on when the pockets say it's there */
+  private handNext: { id: string; until: number } | null = null;
   // ── (plan 87) the left hand: key 1, the pad's ↑ ─────────────────────────────
   hand(): void {
     this.handKey();
@@ -684,6 +739,12 @@ class Dark implements DarkHooks {
   private pockets(inv: Inventory, bat: number) {
     const was = this.inv;
     this.inv = inv;
+    // (plan 140) the wheel's board come into the left hand: down on it
+    const hn = this.handNext;
+    if (hn && (inv.hand?.id === hn.id || performance.now() > hn.until)) {
+      this.handNext = null;
+      if (inv.hand?.id === hn.id) this.handKey();
+    }
     // (the walker counts my battery down as I focus; the server's word when they part)
     if (!was || Math.abs(this.walker.vitals.bat - bat) > 4) this.walker.vitals.bat = bat;
     if (!was) return;

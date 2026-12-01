@@ -15,6 +15,12 @@ export function lampWanted(): boolean {
   return window.matchMedia?.(QUERY).matches ?? false;
 }
 
+/** (plan 138 F13b) a desktop: a mouse and a wide window, whichever UI it shows (the Create-a-Sim screen's). */
+export function deskWanted(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia?.(QUERY).matches ?? false;
+}
+
 function storedOld(): boolean {
   try {
     return localStorage.getItem("yutopia:ui") === "old";

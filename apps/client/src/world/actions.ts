@@ -342,7 +342,6 @@ export class ActionQueue {
       return null;
     }
     if (q.target.type === "self") {
-      if (q.act === "look") h.openPanel("avatar");
       if (q.act === "putDown") h.putDown();
       if (q.act === "unfocus") h.send("focus", { on: false });
       return null;
@@ -356,7 +355,9 @@ export class ActionQueue {
     if (q.act !== "sit" && q.act !== "work" && q.act !== "focus" && !seatedAt) {
       const { w, h: d } = placedFootprint(o);
       // (wall things: the spot on the wall they hang on)
-      const at = entry(o.kind).wall ? hangSpot(o, 0) : { x: o.x + w / 2, y: o.y + d / 2 };
+      // (a walk-in closet: stood in its middle, the back run's clothes)
+      const [bx, by] = o.kind === "walkin_closet" ? FRONT[quarterOf(o) % 4] : [0, 0];
+      const at = entry(o.kind).wall ? hangSpot(o, 0) : { x: o.x + w / 2 - bx, y: o.y + d / 2 - by };
       const dx = at.x - me.x;
       const dy = at.y - me.y;
       if (Math.hypot(dx, dy) > 0.2) h.setFacing(face8(dx, dy, me.yaw));
@@ -421,6 +422,20 @@ export class ActionQueue {
       case "musicOff":
         h.send("radio:set", { id, playing: q.act === "musicOn" });
         return null;
+      // (plan 138) at a wardrobe: the server's ok opens the Create-a-Sim screen; an outfit's picker at once — done when
+      // it's closed again
+      case "changeLook":
+      case "wearOutfit": {
+        // (either way the wardrobe's taken first — its doors open, one at a time — the server's ok opens which)
+        h.send("wardrobe:use", { id, open: q.act === "changeLook" ? "look" : "outfits" });
+        let opened = false;
+        const since = performance.now();
+        return () => {
+          const open = !!hud.get().panel.kind;
+          opened ||= open;
+          return (opened && !open) || (!opened && performance.now() - since > 2500);
+        };
+      }
       case "doorOpen":
       case "doorClose":
       case "doorLock":
@@ -482,6 +497,13 @@ function frontOf(grid: Place, o: WorldObjectDef): Point | null {
     return grid.fits(at.x, at.y) ? at : grid.nearestOpen(at.x, at.y, 3);
   }
   const [fx, fy] = FRONT[quarterOf(o) % 4];
+  // (plan 138: a walk-in closet is stood in — in the aisle between its back run and its bench, just short of its
+  // middle toward the back, facing the clothes)
+  if (o.kind === "walkin_closet") {
+    const x = o.x + w / 2 - fx * 0.05;
+    const y = o.y + h / 2 - fy * 0.05;
+    return grid.fits(x, y) ? { x, y } : grid.nearestOpen(x, y, 1);
+  }
   // (the piano: behind its stool, out in front of it — PIANO_STOOL; she's drawn sat on it to play)
   const out = entry(o.kind).onSurface
     ? 0.23

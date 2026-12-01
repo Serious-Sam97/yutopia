@@ -6,12 +6,20 @@ import type { LiveAnim, LivePart } from "./kit";
 // where they rest. The model's still parts stay in the merged buffers; these are few and small.
 
 /** A model's live parts as a group, at the model's own frame (place the group as the model is). */
-export function liveGroup(geo: BufferGeometry, lit: Material, glow: Material, glass: Material): Group | null {
+export function liveGroup(
+  geo: BufferGeometry,
+  lit: Material,
+  glow: Material,
+  glass: Material,
+  /** (plan 138) the kit's materials by name, where the drawer has them: a part of one drawn in it */
+  kitMat?: (name: string) => Material,
+): Group | null {
   const parts = (geo.userData.live as LivePart[] | undefined) ?? [];
   if (!parts.length) return null;
   const g = new Group();
   for (const p of parts) {
-    const m = new Mesh(p.geo, p.glass ? glass : p.glow ? glow : lit);
+    const own = kitMat && p.mat && p.matGeo ? kitMat(p.mat) : null;
+    const m = own ? new Mesh(p.matGeo, own) : new Mesh(p.geo, p.glass ? glass : p.glow ? glow : lit);
     // (the glass drawn after what's inside it)
     if (p.glass) m.renderOrder = 2;
     m.position.set(...p.at);
@@ -30,8 +38,15 @@ const wob = (t: number) => 0.6 * Math.sin(t) + 0.4 * Math.sin(t * 2.37 + 1.3);
 export function liveAt(
   a: LiveAnim,
   t: number,
-): { dy: number; turn: [number, number]; scale: [number, number, number]; shown?: boolean } {
+  /** (plan 138) how far a door stands open, 0…1 */
+  open = 0,
+): { dy: number; dx?: number; turn: [number, number]; scale: [number, number, number]; shown?: boolean } {
   switch (a.kind) {
+    case "door": {
+      // (eased in and out: a door swung by a hand, slowing as it comes to rest)
+      const k = open * open * (3 - 2 * open);
+      return { dy: 0, dx: a.slide * k, turn: [a.swing * k, 0], scale: [1, 1, 1] };
+    }
     case "lava": {
       const k = t / a.period + a.phase;
       const u = 0.5 - 0.5 * Math.cos(k * Math.PI * 2);
@@ -81,14 +96,29 @@ export function liveAt(
   }
 }
 
-/** Move a live group's parts to time `t` (s). */
-export function animateLive(group: Group, t: number): void {
+/** How long a door takes to open or shut (s). */
+const DOOR_S = 0.7;
+
+/** Move a live group's parts to time `t` (s). A group's doors follow its `userData.open` (true / false: plan 138's
+ *  wardrobes), eased over DOOR_S. */
+export function animateLive(group: Group, t: number): boolean {
+  const u = group.userData as { open?: boolean; openK?: number; openT?: number; posed?: number };
+  const dt = u.openT === undefined ? 0 : Math.max(0, Math.min(0.25, t - u.openT));
+  u.openT = t;
+  const want = u.open ? 1 : 0;
+  const k0 = u.openK ?? want;
+  u.openK = want > k0 ? Math.min(want, k0 + dt / DOOR_S) : Math.max(want, k0 - dt / DOOR_S);
+  // (doors only — a wardrobe's —, come to rest where they were last put: nothing to move; false, not one of the
+  // frame's moved)
+  if (u.open !== undefined && u.posed === u.openK) return false;
+  if (u.open !== undefined) u.posed = u.openK;
   for (const m of group.children) {
     const p = m.userData.live as LivePart;
-    const at = liveAt(p.anim, t);
-    m.position.set(p.at[0], p.at[1] + at.dy, p.at[2]);
+    const at = liveAt(p.anim, t, u.openK);
+    m.position.set(p.at[0] + (at.dx ?? 0), p.at[1] + at.dy, p.at[2]);
     m.rotation.set(p.rot[0], p.rot[1] + at.turn[0], p.rot[2] + at.turn[1], "YXZ");
     m.scale.set(...at.scale);
     m.visible = at.shown ?? true;
   }
+  return true;
 }

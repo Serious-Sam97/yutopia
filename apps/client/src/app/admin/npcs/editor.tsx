@@ -12,10 +12,13 @@ import {
   type NpcLine,
   TRAIT_KEYS,
 } from "@yutopia/shared/npc";
+import dynamic from "next/dynamic";
 import { type CSSProperties, useState } from "react";
-import { AvatarEditor } from "@/components/AvatarEditor";
 import { CastFace } from "./face";
 import { HOURS_WORDS, SHOTS_WORDS, TALK_WORDS, TYPE_WORDS, W, WHEN_WORDS, type Word } from "./words";
+
+// (plan 138 F10a) their look on the wardrobe's look screen, as the players' own: its own chunk
+const CasScreen = dynamic(() => import("@/components/cas/CasScreen").then((m) => m.CasScreen), { ssr: false });
 
 // One NPC's editor (docs/plan/120-god-mode-npcs.md): their name, role and voice up top, then their look (the players'
 // editor), their lines (EN and PT side by side, by moment), their behaviour and the admins' notes. Every change goes
@@ -46,6 +49,7 @@ export function NpcEditor({
   const w = (k: Word, n?: string | number) => (W[k][pt ? 1 : 0] as string).replace("{n}", String(n ?? ""));
   const two = (x: [string, string]) => x[pt ? 1 : 0];
   const [tab, setTab] = useState<Tab>(npc.look ? "look" : "lines");
+  const [looking, setLooking] = useState(false);
   const vortex = npc.behaviour.type === "vortex";
   const set = (patch: Partial<NpcDef>) => onChange({ ...npc, ...patch });
   const setB = (patch: Partial<NpcBehaviour>) => set({ behaviour: { ...npc.behaviour, ...patch } });
@@ -169,14 +173,30 @@ export function NpcEditor({
         </p>
       )}
       {shown === "look" && npc.look && (
-        // (keyed by who: a new person's editor starts from their look)
-        <AvatarEditor
-          key={npc.key}
-          initial={npc.look}
-          title={w("lookTitle")}
-          onChange={(look) => set({ look })}
-          seedName={npc.name}
-        />
+        // (plan 138 F10a: the look screen over the page — Done sets their look, the page saves it)
+        <div className="flex items-center gap-4" data-npc-look>
+          <CastFace look={npc.look} size={120} />
+          <div className="flex flex-col gap-2">
+            <h3 className="text-[15px] font-bold">{w("lookTitle")}</h3>
+            <button type="button" className="deck-btn" data-npc-edit-look onClick={() => setLooking(true)}>
+              {pt ? "Editar visual" : "Edit look"}
+            </button>
+          </div>
+          {looking && (
+            <CasScreen
+              key={npc.key}
+              mode="npc"
+              look={npc.look}
+              name={npc.name}
+              onCancel={() => setLooking(false)}
+              onDone={(look) => {
+                set({ look });
+                setLooking(false);
+                return true;
+              }}
+            />
+          )}
+        </div>
       )}
       {shown === "lines" && <Lines npc={npc} pt={pt} onLines={(lines) => set({ lines })} w={w} />}
       {shown === "behaviour" && <Behaviour npc={npc} setB={setB} w={w} two={two} />}

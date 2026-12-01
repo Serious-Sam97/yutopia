@@ -2,6 +2,7 @@ import { SURFACE } from "@yutopia/shared";
 import type { BufferGeometry } from "three";
 import { ball, box, cushion, cyl, type Look, type Model, merged, rod, type V3 } from "../kit";
 import { P, shade } from "../palette";
+import { wardrobeInto } from "../wardrobes";
 
 // Plan 113 (docs/plan/113-the-furniture-by-hand.md, F3a): the town's buildings' own pieces, in the kit's frame (x
 // across the footprint, z down it toward the room — the front at z = h — y up, metres). Measured from life
@@ -9,7 +10,16 @@ import { P, shade } from "../palette";
 
 export const LOOKS: Record<string, readonly string[]> = {
   double_bed: ["Oak, patchwork quilt", "White iron, chenille", "Walnut, wool blanket"],
-  wardrobe: ["Oak, two doors", "Painted cream", "Walnut, mid-century"],
+  // (plan 138: six looks, modelled in Blender — furn/wardrobes.ts)
+  wardrobe: [
+    "Oak, two doors",
+    "Painted cream, a mirror",
+    "Walnut, mid-century",
+    "Sliding mirror doors",
+    "Rustic armoire",
+    "Modern white",
+  ],
+  walkin_closet: ["Birch, a long mirror"],
   farm_table: ["Scrubbed pine", "Painted base, oak top", "Walnut"],
   pub_table: ["Oak, four legs", "Diner: red Formica, chrome", "Dark wood pedestal"],
   booth_seat: ["Red vinyl, chrome", "Turquoise vinyl", "Oak and green leather"],
@@ -117,7 +127,9 @@ function doubleBed(m: Model, o: Look) {
 /** A two-door wardrobe 1.2 wide, 0.6 deep, 2 m tall against the wall: its cornice, doors with their pulls (a
  *  mirror on one), its plinth or legs; oak, painted cream, walnut mid-century. */
 function wardrobe(m: Model, o: Look) {
-  const c = o.look === 0 ? P.oak : o.look === 1 ? P.cream : P.walnut;
+  // (plan 138: its Blender model once that's in — this its stand-in till then)
+  if (wardrobeInto(m, "wardrobe", o.look, o.look === 1 || o.look === 3 || o.look === 5 ? o.fabric : null)) return;
+  const c = [P.oak, P.cream, P.walnut, 0xefede6, 0xc9a46a, 0xf6f6f3][o.look] ?? P.oak;
   const x0 = 0.4;
   const x1 = 1.6;
   const cx = 1;
@@ -145,6 +157,16 @@ function wardrobe(m: Model, o: Look) {
     }
     m.add(cyl(0.008, 0.008, 0.12, 6), o.look === 2 ? P.brass : 0x3a3a3a, { at: [cx + s * 0.04, 1.0, 0.645] });
   }
+}
+
+// ── the walk-in closet (3×2, plan 138) ─────────────────────────────────────────────────────────────────────────────
+/** A U of open units round a bench: its Blender model (furn/wardrobes.ts), or plain boxes till that's in. */
+function walkinCloset(m: Model, _o: Look) {
+  if (wardrobeInto(m, "walkin_closet", 0)) return;
+  const c = 0xd9c4a0;
+  m.add(box([2.96, 2.2, 0.6], 0.006), c, { at: [1.5, 1.1, 0.32] });
+  for (const x of [0.27, 2.73]) m.add(box([0.5, 2.2, 1.0], 0.006), c, { at: [x, 1.1, 1.12] });
+  m.add(box([0.8, 0.34, 0.44], 0.03), 0xc49a5a, { at: [1.5, 0.17, 1.5] });
 }
 
 // ── the table for four (1×1) ──────────────────────────────────────────────────────────────────────
@@ -515,6 +537,7 @@ function produceStand(m: Model, o: Look) {
 export const DRAW: Record<string, (m: Model, o: Look) => void> = {
   double_bed: doubleBed,
   wardrobe,
+  walkin_closet: walkinCloset,
   farm_table: farmTable,
   pub_table: pubTable,
   booth_seat: boothSeat,

@@ -43,7 +43,10 @@ export type ObjectAction =
   | "makeTea"
   | "scoopIceCream"
   | "openPresent"
-  | "wrapGift";
+  | "wrapGift"
+  // (plan 138: at a wardrobe — the look changed, an outfit put on)
+  | "changeLook"
+  | "wearOutfit";
 
 export interface ActionContext {
   uid: number;
@@ -129,6 +132,8 @@ export function objectActions(o: WorldObjectDef, ctx: ActionContext): ObjectActi
     case "wrap":
       out.push("wrapGift");
       break;
+    case "wardrobe":
+      return ["changeLook", "wearOutfit"];
     case "door": {
       const st = String(props.state ?? "open");
       if (st === "locked") {

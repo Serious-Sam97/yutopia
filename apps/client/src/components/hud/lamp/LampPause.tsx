@@ -148,21 +148,13 @@ export function LampPause() {
           </div>
         </div>
         {me && (
-          // (my face: my look — the old top bar's face menu had it)
-          <button
-            type="button"
+          // (my face — a look is changed at a wardrobe now: plan 138)
+          <span
             title={t("myLook")}
-            aria-label={t("myLook")}
-            onClick={() => hud.set({ panel: { kind: "avatar" } })}
-            style={{
-              all: "unset",
-              cursor: "pointer",
-              display: "block",
-              boxShadow: "0 0 0 2px #fff, 0 4px 10px rgba(0,0,0,.6)",
-            }}
+            style={{ display: "block", boxShadow: "0 0 0 2px #fff, 0 4px 10px rgba(0,0,0,.6)" }}
           >
             <Face avatar={me.avatar} name={me.name} size={66} />
-          </button>
+          </span>
         )}
       </div>
       <div className="absolute l-tabs l-sh" style={{ left: 70, right: 70, top: 122 }}>

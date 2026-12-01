@@ -259,6 +259,8 @@ export interface DarkHooks {
   slotKey(n: number): void;
   /** (plan 125 F4a) the new UI's keys 1–8: a kind of thing (1 the left hand … 8 nothing in hand) */
   kindKey(n: number): void;
+  /** (plan 140) the second wheel's pack things: eaten, a first aid, the umbrella or a board to the left hand */
+  wheelUse(what: "eat" | "aid" | "umbrella" | "board", id?: string): void;
   /** the inventory open: I stand still, and don't aim */
   frozen(): boolean;
   /** (plan 123) how many of an item I carry, the pockets, quick slots and hands all told */
@@ -459,6 +461,9 @@ export class Walker {
    *  slots — once it's in, its own listener takes them. */
   kindKey(n: number): void {
     if (this.stepping) this.loadDark(() => this.dark?.kindKey(n));
+  }
+  wheelUse(what: "eat" | "aid" | "umbrella" | "board", id?: string): void {
+    if (this.stepping) this.loadDark(() => this.dark?.wheelUse(what, id));
   }
   slotKey(n: number): void {
     if (this.stepping) this.loadDark(() => this.dark?.slotKey(n));

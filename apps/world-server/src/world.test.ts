@@ -89,11 +89,41 @@ test("a new look reaches everyone, validated", async () => {
   assert.equal(seen.hair, "afro");
   assert.equal(seen.style, "ligne");
   assert.equal(seen.topColor, "#123456");
-  // bad values fall back to defaults (and the 2 s limit drops spam)
+  // bad values fall back to defaults (at most one a 2 s — the latest kept and put on when they're up)
   await sleep(2100);
   a.send("avatar", { avatar: { ...look, topColor: '"/><script>', hair: "x y" } });
   await waitFor(() => JSON.parse(me(a).avatar).hair !== "afro");
   assert.match(JSON.parse(me(a).avatar).topColor, /^#[0-9a-f]{6}$/i);
+});
+
+test("(plan 140) a look sent too soon is put on when the 2 s are up, the latest; the wheel's off foot refused", async () => {
+  const [a, b] = rooms;
+  const look = JSON.parse(me(a).avatar || "{}");
+  await sleep(2100);
+  a.send("avatar", { avatar: { ...look, topColor: "#111111" } });
+  await waitFor(() => JSON.parse(me(a).avatar).topColor === "#111111");
+  // (two more within the 2 s: neither now, the second when they're up)
+  a.send("avatar", { avatar: { ...look, topColor: "#222222" } });
+  a.send("avatar", { avatar: { ...look, topColor: "#333333" } });
+  await sleep(300);
+  assert.equal(JSON.parse(me(a).avatar).topColor, "#111111");
+  await waitFor(() => JSON.parse(b.state.players.get(a.sessionId)?.avatar ?? "{}").topColor === "#333333", 4000);
+  // the second wheel's change while busy at something (not its own "dress"): refused, said so
+  await sleep(2100);
+  const toasts: string[] = [];
+  a.onMessage("toast", (m) => toasts.push(m.text));
+  a.send("use", { what: "coffee" });
+  await waitFor(() => me(a).busy === "coffee");
+  a.send("avatar", { avatar: { ...look, topColor: "#444444" }, from: "wheel" });
+  await waitFor(() => toasts.length > 0);
+  await sleep(2300);
+  assert.equal(JSON.parse(me(a).avatar).topColor, "#333333");
+  // …and taken on foot, at it ("dress")
+  a.send("use", { what: "dress" });
+  await waitFor(() => me(a).busy === "dress");
+  a.send("avatar", { avatar: { ...look, topColor: "#555555" }, from: "wheel" });
+  await waitFor(() => JSON.parse(me(a).avatar).topColor === "#555555");
+  a.send("use", { what: "" });
 });
 
 test("emotes show and expire on the player", async () => {

@@ -1,0 +1,617 @@
+{
+ "size": 160,
+ "sheets": {
+  "man|hair": {
+   "url": "man-hair.webp",
+   "cols": 6,
+   "items": [
+    "short",
+    "long",
+    "curly",
+    "bun",
+    "afro",
+    "bob",
+    "mohawk",
+    "bald",
+    "ponytail",
+    "buzz",
+    "crew",
+    "slick",
+    "spiky",
+    "braids",
+    "pixie",
+    "wavy",
+    "curtain",
+    "locs",
+    "topknot",
+    "undercut",
+    "fade",
+    "pigtails",
+    "highpony",
+    "cornrows",
+    "swept",
+    "waist",
+    "sidepart",
+    "quiff",
+    "messybun",
+    "manbun",
+    "halfup",
+    "crown",
+    "twists"
+   ]
+  },
+  "man|beard": {
+   "url": "man-beard.webp",
+   "cols": 6,
+   "items": [
+    "none",
+    "stubble",
+    "mustache",
+    "goatee",
+    "full",
+    "chinstrap",
+    "muttonchops",
+    "boxed"
+   ]
+  },
+  "man|top": {
+   "url": "man-top.webp",
+   "cols": 6,
+   "items": [
+    "tee",
+    "hoodie",
+    "shirt",
+    "jacket",
+    "sweater",
+    "dress",
+    "polo",
+    "turtleneck",
+    "blazer",
+    "cardigan",
+    "tank",
+    "longtee",
+    "henley",
+    "sweatshirt",
+    "flannel",
+    "crop",
+    "fleece",
+    "puffer",
+    "shirttie"
+   ]
+  },
+  "man|outer": {
+   "url": "man-outer.webp",
+   "cols": 6,
+   "items": [
+    "none",
+    "parka",
+    "coat",
+    "puffer",
+    "denim",
+    "raincoat",
+    "vest",
+    "sportcoat"
+   ]
+  },
+  "man|bottom": {
+   "url": "man-bottom.webp",
+   "cols": 6,
+   "items": [
+    "jeans",
+    "trousers",
+    "shorts",
+    "skirt",
+    "cargo",
+    "longskirt",
+    "joggers",
+    "chinos",
+    "wide",
+    "leggings",
+    "overalls",
+    "pleated",
+    "snowpants",
+    "suit"
+   ]
+  },
+  "man|shoes": {
+   "url": "man-shoes.webp",
+   "cols": 6,
+   "items": [
+    "sneakers",
+    "hightops",
+    "boots",
+    "loafers",
+    "sandals",
+    "snowboots",
+    "runners",
+    "chelsea",
+    "flats",
+    "slipons",
+    "laceboots"
+   ]
+  },
+  "man|accessory": {
+   "url": "man-accessory.webp",
+   "cols": 6,
+   "items": [
+    "none",
+    "headphones",
+    "cap",
+    "beanie",
+    "beret",
+    "bucket",
+    "bandana",
+    "headband",
+    "earmuffs",
+    "pompom",
+    "trapper",
+    "flatcap",
+    "visor",
+    "hairclip"
+   ]
+  },
+  "man|eyewear": {
+   "url": "man-eyewear.webp",
+   "cols": 6,
+   "items": [
+    "none",
+    "glasses",
+    "round",
+    "sunglasses",
+    "aviators",
+    "cateye",
+    "halfrim",
+    "goggles"
+   ]
+  },
+  "man|extra": {
+   "url": "man-extra.webp",
+   "cols": 6,
+   "items": [
+    "none",
+    "walkman",
+    "scarf",
+    "earrings",
+    "necklace",
+    "backpack",
+    "watch",
+    "crossbody",
+    "mittens",
+    "bracelets",
+    "tie",
+    "lanyard",
+    "tote",
+    "fannypack",
+    "satchel"
+   ]
+  },
+  "man|face": {
+   "url": "man-face.webp",
+   "cols": 6,
+   "items": [
+    "own",
+    "classic",
+    "sculpted",
+    "boyish",
+    "rugged",
+    "gentle",
+    "lean",
+    "roman",
+    "broad",
+    "dreamy",
+    "sharp",
+    "noble",
+    "friendly",
+    "stern",
+    "heartthrob",
+    "hawk",
+    "stocky",
+    "lively",
+    "angular",
+    "calm",
+    "cheeky"
+   ]
+  },
+  "man|face-head": {
+   "url": "man-face-head.webp",
+   "cols": 6,
+   "items": [
+    "oval",
+    "round",
+    "square",
+    "heart",
+    "pear",
+    "long",
+    "wide",
+    "sculpted"
+   ]
+  },
+  "man|face-eyes": {
+   "url": "man-face-eyes.webp",
+   "cols": 6,
+   "items": [
+    "almond",
+    "round",
+    "hooded",
+    "monolid",
+    "downturned",
+    "upturned",
+    "wideset",
+    "closeset"
+   ]
+  },
+  "man|face-brows": {
+   "url": "man-face-brows.webp",
+   "cols": 6,
+   "items": [
+    "high",
+    "low",
+    "arched",
+    "stern",
+    "heavy",
+    "soft"
+   ]
+  },
+  "man|face-nose": {
+   "url": "man-face-nose.webp",
+   "cols": 6,
+   "items": [
+    "button",
+    "roman",
+    "greek",
+    "broad",
+    "narrow",
+    "upturned",
+    "hooked",
+    "flat"
+   ]
+  },
+  "man|face-mouth": {
+   "url": "man-face-mouth.webp",
+   "cols": 6,
+   "items": [
+    "full",
+    "thin",
+    "wide",
+    "small",
+    "bow",
+    "smiling",
+    "downturned",
+    "pout"
+   ]
+  },
+  "man|face-jaw": {
+   "url": "man-face-jaw.webp",
+   "cols": 6,
+   "items": [
+    "square",
+    "pointed",
+    "strong",
+    "soft",
+    "cleft",
+    "angular",
+    "round"
+   ]
+  },
+  "man|face-ears": {
+   "url": "man-face-ears.webp",
+   "cols": 6,
+   "items": [
+    "small",
+    "big",
+    "out",
+    "flat",
+    "pointed",
+    "round",
+    "square",
+    "lobes"
+   ]
+  },
+  "woman|hair": {
+   "url": "woman-hair.webp",
+   "cols": 6,
+   "items": [
+    "short",
+    "long",
+    "curly",
+    "bun",
+    "afro",
+    "bob",
+    "mohawk",
+    "bald",
+    "ponytail",
+    "buzz",
+    "crew",
+    "slick",
+    "spiky",
+    "braids",
+    "pixie",
+    "wavy",
+    "curtain",
+    "locs",
+    "topknot",
+    "undercut",
+    "fade",
+    "pigtails",
+    "highpony",
+    "cornrows",
+    "swept",
+    "waist",
+    "sidepart",
+    "quiff",
+    "messybun",
+    "manbun",
+    "halfup",
+    "crown",
+    "twists"
+   ]
+  },
+  "woman|beard": {
+   "url": "woman-beard.webp",
+   "cols": 6,
+   "items": [
+    "none",
+    "stubble",
+    "mustache",
+    "goatee",
+    "full",
+    "chinstrap",
+    "muttonchops",
+    "boxed"
+   ]
+  },
+  "woman|top": {
+   "url": "woman-top.webp",
+   "cols": 6,
+   "items": [
+    "tee",
+    "hoodie",
+    "shirt",
+    "jacket",
+    "sweater",
+    "dress",
+    "polo",
+    "turtleneck",
+    "blazer",
+    "cardigan",
+    "tank",
+    "longtee",
+    "henley",
+    "sweatshirt",
+    "flannel",
+    "crop",
+    "fleece",
+    "puffer",
+    "shirttie"
+   ]
+  },
+  "woman|outer": {
+   "url": "woman-outer.webp",
+   "cols": 6,
+   "items": [
+    "none",
+    "parka",
+    "coat",
+    "puffer",
+    "denim",
+    "raincoat",
+    "vest",
+    "sportcoat"
+   ]
+  },
+  "woman|bottom": {
+   "url": "woman-bottom.webp",
+   "cols": 6,
+   "items": [
+    "jeans",
+    "trousers",
+    "shorts",
+    "skirt",
+    "cargo",
+    "longskirt",
+    "joggers",
+    "chinos",
+    "wide",
+    "leggings",
+    "overalls",
+    "pleated",
+    "snowpants",
+    "suit"
+   ]
+  },
+  "woman|shoes": {
+   "url": "woman-shoes.webp",
+   "cols": 6,
+   "items": [
+    "sneakers",
+    "hightops",
+    "boots",
+    "loafers",
+    "sandals",
+    "snowboots",
+    "runners",
+    "chelsea",
+    "flats",
+    "slipons",
+    "laceboots"
+   ]
+  },
+  "woman|accessory": {
+   "url": "woman-accessory.webp",
+   "cols": 6,
+   "items": [
+    "none",
+    "headphones",
+    "cap",
+    "beanie",
+    "beret",
+    "bucket",
+    "bandana",
+    "headband",
+    "earmuffs",
+    "pompom",
+    "trapper",
+    "flatcap",
+    "visor",
+    "hairclip"
+   ]
+  },
+  "woman|eyewear": {
+   "url": "woman-eyewear.webp",
+   "cols": 6,
+   "items": [
+    "none",
+    "glasses",
+    "round",
+    "sunglasses",
+    "aviators",
+    "cateye",
+    "halfrim",
+    "goggles"
+   ]
+  },
+  "woman|extra": {
+   "url": "woman-extra.webp",
+   "cols": 6,
+   "items": [
+    "none",
+    "walkman",
+    "scarf",
+    "earrings",
+    "necklace",
+    "backpack",
+    "watch",
+    "crossbody",
+    "mittens",
+    "bracelets",
+    "tie",
+    "lanyard",
+    "tote",
+    "fannypack",
+    "satchel"
+   ]
+  },
+  "woman|face": {
+   "url": "woman-face.webp",
+   "cols": 6,
+   "items": [
+    "own",
+    "timeless",
+    "delicate",
+    "chiselled",
+    "feline",
+    "sweet",
+    "elegant",
+    "sultry",
+    "strong",
+    "bright",
+    "heart",
+    "doe",
+    "regal",
+    "pixie",
+    "smiley",
+    "serene",
+    "almond",
+    "soft",
+    "bold",
+    "porcelain",
+    "natural"
+   ]
+  },
+  "woman|face-head": {
+   "url": "woman-face-head.webp",
+   "cols": 6,
+   "items": [
+    "oval",
+    "round",
+    "square",
+    "heart",
+    "pear",
+    "long",
+    "wide",
+    "sculpted"
+   ]
+  },
+  "woman|face-eyes": {
+   "url": "woman-face-eyes.webp",
+   "cols": 6,
+   "items": [
+    "almond",
+    "round",
+    "hooded",
+    "monolid",
+    "downturned",
+    "upturned",
+    "wideset",
+    "closeset"
+   ]
+  },
+  "woman|face-brows": {
+   "url": "woman-face-brows.webp",
+   "cols": 6,
+   "items": [
+    "high",
+    "low",
+    "arched",
+    "stern",
+    "heavy",
+    "soft"
+   ]
+  },
+  "woman|face-nose": {
+   "url": "woman-face-nose.webp",
+   "cols": 6,
+   "items": [
+    "button",
+    "roman",
+    "greek",
+    "broad",
+    "narrow",
+    "upturned",
+    "hooked",
+    "flat"
+   ]
+  },
+  "woman|face-mouth": {
+   "url": "woman-face-mouth.webp",
+   "cols": 6,
+   "items": [
+    "full",
+    "thin",
+    "wide",
+    "small",
+    "bow",
+    "smiling",
+    "downturned",
+    "pout"
+   ]
+  },
+  "woman|face-jaw": {
+   "url": "woman-face-jaw.webp",
+   "cols": 6,
+   "items": [
+    "square",
+    "pointed",
+    "strong",
+    "soft",
+    "cleft",
+    "angular",
+    "round"
+   ]
+  },
+  "woman|face-ears": {
+   "url": "woman-face-ears.webp",
+   "cols": 6,
+   "items": [
+    "small",
+    "big",
+    "out",
+    "flat",
+    "pointed",
+    "round",
+    "square",
+    "lobes"
+   ]
+  }
+ }
+}

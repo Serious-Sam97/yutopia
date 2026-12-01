@@ -71,7 +71,6 @@ export type PanelKind =
   | "media"
   | "settings"
   | "pads"
-  | "avatar"
   | "pets"
   | "emotes" // the emote wheel, held (docs/plan/56-the-controls.md phase 6)
   | "computer"
@@ -80,6 +79,8 @@ export type PanelKind =
   | "chess" // at a chess table: the HUD strip (docs/plan/70-the-chess.md)
   | "npc" // a placed NPC's card: their needs, mood, work, how they feel about me (docs/plan/123, F8b; objectId: theirs)
   | "lot" // (plan 130) a home lot's card: free (claim it) or mine (roommates, give it back) — objectId: its key
+  | "wardrobe" // (plan 138) at a wardrobe: the Create-a-Sim screen, full screen — objectId: the wardrobe's
+  | "outfits" // (plan 138 F6a) at a wardrobe: an outfit put on, from the few saved — objectId: the wardrobe's
   | null;
 
 // A pet in the room (shared/pets.ts), as the panel and the menus see it.
@@ -654,6 +655,11 @@ export interface LampHud {
   // (F4a) the quick wheel (Tab held): open, and the kind the mouse points at (0–7)
   wheel: boolean;
   wheelSel: number;
+  // (plan 140) RDR2's second wheel, R while it's held: which is shown, the sector pointed at (0–7), each sector's
+  // entry (Q/E through it)
+  wheelPage: "weapons" | "things";
+  thingSel: number;
+  thingIx: number[];
   // the pause menu's tab
   tab: "map" | "pack" | "pets" | "build" | "voice" | "settings" | "admin" | "credits" | "leave";
 }
@@ -1089,6 +1095,9 @@ const initial: HudState = {
     waypoint: null,
     wheel: false,
     wheelSel: 2,
+    wheelPage: "weapons",
+    thingSel: 0,
+    thingIx: [0, 0, 0, 0, 0, 0, 0, 0],
     tab: "map",
   },
 };

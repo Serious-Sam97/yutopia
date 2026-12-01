@@ -42,6 +42,26 @@ it('saves and validates avatars', function () {
     $this->actingAs($ana)->putJson('/api/avatar', ['beard' => '<b>'] + $more + $layers)->assertUnprocessable();
     // the world token carries the look
     expect(Tokens::decode($this->actingAs($ana)->postJson('/api/session')->json('worldToken'), config('yutopia.world_secret'))['avatar']['beard'])->toBe('goatee');
+    // (plan 138) the build slider and the height: whole numbers in reach, or '' (their own)
+    $this->actingAs($ana)->getJson('/api/avatar')->assertJsonPath('avatar.weight', '')->assertJsonPath('avatar.height', '');
+    $this->actingAs($ana)->putJson('/api/avatar', ['weight' => '-7', 'height' => '8'] + $layers)->assertOk()
+        ->assertJsonPath('avatar.weight', '-7')->assertJsonPath('avatar.height', '8');
+    $this->actingAs($ana)->putJson('/api/avatar', ['height' => '9'] + $layers)->assertUnprocessable();
+    $this->actingAs($ana)->putJson('/api/avatar', ['weight' => '11'] + $layers)->assertUnprocessable();
+    // (plan 138 F6) outfits: up to five, kept to their slots, kept when a look is saved without them
+    $outfits = [['name' => 'Dia a dia', 'look' => ['top' => 'hoodie', 'topColor' => '#112233', 'skin' => '#000000', 'hair' => 'bald']],
+        ['name' => 'Social', 'look' => ['top' => 'shirttie', 'bottom' => 'trousers', 'topColor' => 'red']]];
+    $this->actingAs($ana)->putJson('/api/avatar', ['outfits' => $outfits, 'outfit' => 1] + $layers)->assertOk()
+        ->assertJsonPath('avatar.outfits.0.look.top', 'hoodie')->assertJsonPath('avatar.outfits.0.look.skin', null)
+        ->assertJsonPath('avatar.outfits.1.look.topColor', null)->assertJsonPath('avatar.outfit', 1);
+    $this->actingAs($ana)->putJson('/api/avatar', $layers)->assertOk()->assertJsonPath('avatar.outfits.1.name', 'Social');
+    // (five go in, a sixth is one too many — each a good outfit, so it's the count that's refused)
+    $this->actingAs($ana)->putJson('/api/avatar', ['outfits' => array_fill(0, 5, $outfits[0])] + $layers)->assertOk();
+    $this->actingAs($ana)->putJson('/api/avatar', ['outfits' => array_fill(0, 6, $outfits[0])] + $layers)
+        ->assertUnprocessable()->assertJsonValidationErrors('outfits');
+    // (a look of their own: `saved`; the outfits only ever theirs — the session's look, given to the room, has none)
+    $this->actingAs($ana)->getJson('/api/avatar')->assertJsonPath('saved', true);
+    $this->actingAs($ana)->postJson('/api/session')->assertOk()->assertJsonMissingPath('avatar.outfits');
 });
 
 it('rejects unsigned internal calls', function () {

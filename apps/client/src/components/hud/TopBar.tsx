@@ -222,7 +222,7 @@ function MeMenu() {
       window.removeEventListener("pointerdown", close);
     };
   }, [open]);
-  const go = (panel: "avatar" | "settings" | "admin") => {
+  const go = (panel: "settings" | "admin") => {
     setOpen(false);
     hud.set({ panel: { kind: panel } });
   };
@@ -256,7 +256,6 @@ function MeMenu() {
           )}
           {(
             [
-              ["avatar", "myLook", "people"],
               ["settings", "settings", "gear"],
               ["admin", "runPlace", "key"],
             ] as const

@@ -1125,7 +1125,11 @@ def weigh(o, X, sway=True):
             o.vertex_groups["hair"].add([vi], float(k_hair[vi]), "ADD")
 
 
-HAIR_KEYS = {"fHeadLong", "fBrowH", "fEarSize", "fEarOut", "old", "muscle", "slim", "broad"}
+HAIR_KEYS = {"fHeadLong", "fBrowH", "fEarSize", "fEarOut", "old", "muscle", "slim", "broad",
+             # (plan 139: the head's whole shape and its forehead — the scalp under the hair. Not the ears' new shapes
+             # nor the brow ridge: each is a whole shape on every card for the few by the ear — 0.4 MB a hair each,
+             # the curly 4.8 → 9.6 MB with them)
+             "fHeadSquare", "fHeadHeart", "fHeadWide", "fForehead"}  # fmt: skip
 
 
 def shape(o, X, beard=False, lid=False):

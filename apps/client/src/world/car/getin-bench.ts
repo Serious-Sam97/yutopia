@@ -1,4 +1,4 @@
-import { DEFAULT_AVATAR, parseAvatar } from "@yutopia/shared";
+import { DEFAULT_AVATAR, heightScale, parseAvatar } from "@yutopia/shared";
 import { carKindOf, lookFor, SEATS_OF } from "@yutopia/shared/car";
 import {
   AmbientLight,
@@ -73,7 +73,7 @@ export async function runBench(el: HTMLElement, o: BenchOpts): Promise<() => voi
     await new Promise((res) => setTimeout(res, 16));
   }
   mod.body.add(m.root);
-  m.root.scale.setScalar(mod.pedals ? 1 : 0.92);
+  m.root.scale.setScalar((mod.pedals ? 1 : 0.92) * heightScale(m.avatar));
 
   // marks: the grips (blue), the feet (green), a fault (red)
   const ball = (c: string, r0 = 0.03) => {

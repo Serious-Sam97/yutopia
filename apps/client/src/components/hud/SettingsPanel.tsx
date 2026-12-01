@@ -245,16 +245,6 @@ export function MePage() {
   return (
     <>
       <Card>
-        <button
-          type="button"
-          className="deck-btn w-full"
-          onClick={() => hud.set({ panel: { kind: "avatar" } })}
-          style={{ height: 42 }}
-        >
-          {t("editLook")}
-        </button>
-      </Card>
-      <Card>
         <div className="flex items-center justify-between gap-3">
           <span className="text-[14.5px] font-semibold">{t("language")}</span>
           <LangSwitch />

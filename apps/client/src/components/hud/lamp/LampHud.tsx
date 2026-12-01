@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { asset } from "@/lib/asset";
 import { trMaybe, useTr } from "@/lib/i18n";
 import { routeTo } from "@/world/lamp-route";
@@ -9,6 +9,17 @@ import { hud, useHud } from "@/world/store";
 import { useWorld } from "../ctx";
 import { LampPrompt } from "./LampPrompt";
 import { LampWheel } from "./LampWheel";
+
+// (plan 140) the second wheel: its code loaded the first time R turns the wheel to it
+const ThingsWheel = lazy(() => import("./ThingsWheel"));
+function SecondWheel() {
+  const on = useHud((s) => s.lamp.wheel && s.lamp.wheelPage === "things");
+  return on ? (
+    <Suspense fallback={null}>
+      <ThingsWheel />
+    </Suspense>
+  ) : null;
+}
 
 // The new UI's play HUD (docs/plan/125-the-new-ui.md phase 2, look F — design/ui-life/r2/f-play.png): GTA's places
 // — the help box top-left, the tilted map bottom-left with the body's four bars under it, the clock and what's in
@@ -34,6 +45,7 @@ export function LampHud() {
           <RadioName />
           <BigMessage />
           <LampWheel />
+          <SecondWheel />
         </>
       )}
     </div>

@@ -88,12 +88,13 @@ export class RagdollRig {
       if (!b || !c) return false;
       b.getWorldPosition(p);
       b.getWorldQuaternion(q);
-      e.copy(c.position);
+      // (plan 138 F5c: the bone's length at their height — the root's scale)
+      e.copy(c.position).multiplyScalar(M.scaleH);
       // (a foot: past its toe joint to the shoe's tip, as round as the sole is wide — its sole's measure, or a bare
       // foot's)
       const sole = FOOT.has(s.bone) ? M.sole : null;
-      const r = sole ? Math.min(0.05, Math.max(0.03, sole.width * 0.3)) : s.r;
-      const past = sole ? Math.max(0.02, sole.s1 - e.length() - r * 0.6) : s.past;
+      const r = (sole ? Math.min(0.05, Math.max(0.03, sole.width * 0.3)) : s.r) * M.scaleH;
+      const past = sole ? Math.max(0.02, sole.s1 * M.scaleH - e.length() - r * 0.6) : s.past;
       if (past) e.addScaledVector(e.clone().normalize(), past);
       const dir = e.clone().normalize().applyQuaternion(q);
       const axis = new Vector3(1, 0, 0).applyQuaternion(q);
@@ -210,8 +211,13 @@ export class RagdollRig {
       // (the joints between parts as they were: the chest's to the neck's done by the parts' own)
       if (i === 0) {
         p.set(B[0], B[1], B[2]);
-        if (root) m4.makeRotationY(root.yaw).setPosition(root.at).invert();
-        else m4.copy(M.root.matrixWorld).invert();
+        if (root) {
+          const k = M.scaleH;
+          m4.makeRotationY(root.yaw)
+            .scale(new Vector3(k, k, k))
+            .setPosition(root.at)
+            .invert();
+        } else m4.copy(M.root.matrixWorld).invert();
         p.applyMatrix4(m4);
         const r = M.restHips;
         this.lift = [p.x - r[0], p.y - r[1], p.z - r[2]];

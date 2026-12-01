@@ -88,6 +88,7 @@ import { animateLive } from "../furn/liveparts";
 import { isNative, isNativeDress, liveInto, nativeDressInto, nativeInto, openingInto } from "../furn/native";
 import { loadOrnate, ORNATE_KINDS, ornateReady } from "../furn/ornate";
 import { N_HALF, N_WALL, nativePost, nativeWall } from "../furn/walls-native";
+import { loadWardrobes, WARDROBE_KINDS, wardrobeOpen, wardrobesReady } from "../furn/wardrobes";
 import type { MatId } from "../look/life-matlib-list";
 import { litMaterial } from "../look/lit";
 import { isLife, isLifeBuild, isLifeOut } from "../look/look-mode";
@@ -135,6 +136,9 @@ const QUIET_PROPS = new Set(["media", "radio", "volume", "playlists"]);
 // furn/chessmen3d.ts, so a move never redraws the table's area)
 const QUIET_OF: Record<string, Set<string>> = {
   chess_table: new Set(["fen", "last", "lastAt", "over", "w", "b", "wn", "bn"]),
+  // (plan 138: who's at a wardrobe — its doors are live parts, eased open)
+  wardrobe: new Set(["u"]),
+  walkin_closet: new Set(["u"]),
 };
 
 export interface FadeGroup {
@@ -1086,6 +1090,19 @@ export class World3 {
         for (const t of this.tall.values()) t.sig = "";
         this.update(this.objects);
       });
+    // (plan 138: the wardrobes the same way — waited on once, and not by a world let go meanwhile)
+    if (!wardrobesReady() && !this.wardrobesAsked && objects.some((o) => WARDROBE_KINDS.has(o.kind))) {
+      this.wardrobesAsked = true;
+      void loadWardrobes().then((ok) => {
+        // (not in: asked again on a later redraw — loadWardrobes tries afresh after a failure)
+        if (!ok) this.wardrobesAsked = false;
+        if (!ok || this.disposed) return;
+        for (const a of this.areas.values()) a.sig = "";
+        for (const t of this.tall.values()) t.sig = "";
+        for (const l of this.live.values()) l.sig = "";
+        this.update(this.objects);
+      });
+    }
     this.redrawn = null;
     // a door or window came, went or moved: the walls again, with their holes
     const sig = cutsSig(objects);
@@ -2056,6 +2073,8 @@ export class World3 {
       const sig = objectSig(o);
       seen.add(o.id);
       const had = this.live.get(o.id);
+      // (plan 138: a wardrobe's doors follow whoever's at it — its `u` quiet: the doors ease, nothing is redrawn)
+      if (had && WARDROBE_KINDS.has(o.kind)) had.group.userData.open = wardrobeOpen(o.props);
       if (had?.sig === sig) continue;
       if (had) this.liveRoot.remove(had.group);
       if (!this.glassMat) {
@@ -2067,7 +2086,20 @@ export class World3 {
         });
         this.light(this.glassMat);
       }
-      const g = liveInto(o, this.materials.lit, this.materials.glow, this.glassMat);
+      const g = liveInto(
+        o,
+        this.materials.lit,
+        this.materials.glow,
+        this.glassMat,
+        BUILD_TEX ? (n) => this.kitMat(n) : undefined,
+      );
+      // (drawn again: its doors where they were)
+      if (g && had) {
+        g.userData.openK = had.group.userData.openK;
+        g.userData.openT = had.group.userData.openT;
+        // (a new group's parts at rest: posed once again)
+        g.userData.posed = undefined;
+      }
       if (!g) {
         this.live.delete(o.id);
         continue;
@@ -2097,6 +2129,8 @@ export class World3 {
   private skateObjs: WorldObjectDef[] = [];
   private skateLoading = false;
   private disposed = false;
+  /** (plan 138) the wardrobes' model asked for (its load waited on once) */
+  private wardrobesAsked = false;
   private syncSkate(objects: WorldObjectDef[]) {
     this.skateObjs = objects;
     if (this.skate) return this.skate.sync(objects);
@@ -2131,8 +2165,8 @@ export class World3 {
     for (const { group } of this.live.values()) {
       const p = group.position;
       if ((p.x - near.x) ** 2 + (p.z - near.z) ** 2 > LIVE_NEAR * LIVE_NEAR) continue;
-      animateLive(group, t);
-      if (++n >= LIVE_MAX) break;
+      // (still doors aren't counted: plan 138's wardrobes, shut)
+      if (animateLive(group, t) && ++n >= LIVE_MAX) break;
     }
   }
 

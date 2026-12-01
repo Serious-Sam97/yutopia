@@ -908,6 +908,21 @@ export class WorldController {
       void this.ensureOs();
       this.onOpenPanel("computer", m.id);
     });
+    // (plan 138) the wardrobe's mine: its Create-a-Sim screen — or someone's at it, or I'm too far
+    room.onMessage("wardrobe:ok", (m: ServerMessages["wardrobe:ok"]) =>
+      this.onOpenPanel(m.open === "outfits" ? "outfits" : "wardrobe", m.id),
+    );
+    // (let go by the server — walked off, it taken away, the connection lost a while: the screen closes, unsaved)
+    room.onMessage("wardrobe:off", (m: ServerMessages["wardrobe:off"]) => {
+      const p = hud.get().panel;
+      if ((p.kind === "wardrobe" || p.kind === "outfits") && p.objectId === m.id) {
+        this.wardrobeId = null;
+        hud.set({ panel: { kind: null } });
+      }
+    });
+    room.onMessage("wardrobe:no", (m: ServerMessages["wardrobe:no"]) =>
+      toast(tr(m.why === "busy" ? "wardrobeBusy" : "wardrobeFar"), "warn"),
+    );
     room.onMessage("computer:off", (m: ServerMessages["computer:off"]) => {
       if (this.computerId !== m.id) return;
       this.computerId = null;
@@ -1087,26 +1102,36 @@ export class WorldController {
   usingWhat = "";
   usingUntil = 0;
   private busySent = "";
+  private wardrobeId: string | null = null;
   private syncBusy() {
     const panel = hud.get().panel;
     const pk = panel.kind;
+    // (plan 138) the wardrobe's screen closed: the wardrobe let go (here, not in the screen's own cleanup — React's dev
+    // remount ran that at once and gave it back)
+    if (pk === "wardrobe" || pk === "outfits") this.wardrobeId = panel.objectId ?? null;
+    else if (this.wardrobeId) {
+      this.send("wardrobe:leave", { id: this.wardrobeId });
+      this.wardrobeId = null;
+    }
     // the computer's panel closed (stood up, Esc, walked off): it shuts down
     if (this.computerId && !(pk === "computer" && panel.objectId === this.computerId)) {
       this.send("computer:leave", { id: this.computerId });
       this.computerId = null;
     }
     const want =
-      pk === "piano" || pk === "whiteboard" || pk === "computer"
+      pk === "piano" || pk === "whiteboard" || pk === "computer" || pk === "wardrobe"
         ? pk
-        : pk === "slotcar" && this.slots?.atControls()
-          ? "slotcar"
-          : (pk === "pool" || pk === "pong") && this.tableGames.tables?.busy()
-            ? (this.tableGames.tables?.busy() as string)
-            : this.games?.atPad()
-              ? "gamepad"
-              : performance.now() < this.usingUntil
-                ? this.usingWhat
-                : "";
+        : pk === "outfits"
+          ? "wardrobe"
+          : pk === "slotcar" && this.slots?.atControls()
+            ? "slotcar"
+            : (pk === "pool" || pk === "pong") && this.tableGames.tables?.busy()
+              ? (this.tableGames.tables?.busy() as string)
+              : this.games?.atPad()
+                ? "gamepad"
+                : performance.now() < this.usingUntil
+                  ? this.usingWhat
+                  : "";
     if (want !== this.busySent) {
       this.busySent = want;
       this.send("use", { what: want });

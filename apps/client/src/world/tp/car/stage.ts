@@ -1,4 +1,4 @@
-import type { AvatarLayers } from "@yutopia/shared";
+import { type AvatarLayers, heightScale } from "@yutopia/shared";
 import { type CarKind, lookFor, variantsOf } from "@yutopia/shared/car";
 import { groundAt } from "@yutopia/shared/grounds";
 import type * as THREE_NS from "three";
@@ -175,7 +175,7 @@ export async function stageCars(T3: THREE, scene: THREE_NS.Scene, cars: CarIn[],
       m.root.position.set(hip.x, 0, hip.z);
       m.root.rotation.y = -Math.PI / 2; // (people face +z; the car's nose is −x)
       // (plan 62: full size in a cabin drawn to fit them — its pedals known —, else a touch smaller)
-      m.root.scale.setScalar(s.pedals ? 1 : SEATED);
+      m.root.scale.setScalar((s.pedals ? 1 : SEATED) * heightScale(m.avatar));
       s.body.add(m.root);
       people.push({ m, seat, driver });
     };
@@ -319,7 +319,7 @@ export async function stageCars(T3: THREE, scene: THREE_NS.Scene, cars: CarIn[],
             const l3 = act.lift ?? [0, 0, 0];
             p.m.setPose(act.pose, [l3[0], l3[1] + fit.drop, l3[2]]);
             if (act.hands) p.m.handsTo(act.hands);
-          } else p.m.setPose(ctx.C.carPose(p.driver), [0, p.m.sitDrop((seat.hip.y + 0.02) / sc), 0]);
+          } else p.m.setPose(ctx.C.carPose(p.driver), [0, p.m.sitDrop(seat.hip.y + 0.02), 0]);
           p.m.setFace(1, 0);
           if (p.driver) {
             b.s.root.updateMatrixWorld(true);

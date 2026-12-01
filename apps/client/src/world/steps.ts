@@ -574,6 +574,62 @@ export class StepPlayer {
     this.cloth(gain * 0.5, pan, 0.3, t - 0.1);
   }
 
+  /** (plan 138) A wardrobe's doors: the latch and a wooden creak as they swing open (`open`), or a soft shut. */
+  cabinet(open: boolean, gain: number, pan: Place = 0): void {
+    const ctx = this.ctx();
+    if (!ctx || gain <= 0.01) return;
+    const t = ctx.currentTime + 0.05;
+    const out = this.placed(ctx, pan);
+    // the latch
+    this.noise(ctx, out, open ? t : t + 0.55, 0.03, "bandpass", 3200, 6, 0.09 * gain);
+    if (open) {
+      // the hinge: a low saw wavering up through a narrow band
+      const o = ctx.createOscillator();
+      const bp = ctx.createBiquadFilter();
+      const og = ctx.createGain();
+      o.type = "sawtooth";
+      o.frequency.setValueAtTime(68, t + 0.05);
+      o.frequency.linearRampToValueAtTime(96, t + 0.3);
+      o.frequency.linearRampToValueAtTime(82, t + 0.6);
+      bp.type = "bandpass";
+      bp.frequency.value = 900;
+      bp.Q.value = 5;
+      og.gain.setValueAtTime(0.0001, t + 0.05);
+      og.gain.exponentialRampToValueAtTime(0.028 * gain, t + 0.15);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.65);
+      o.connect(bp).connect(og).connect(out);
+      o.start(t + 0.05);
+      o.stop(t + 0.7);
+    } else {
+      // the doors meeting the frame: a soft wooden knock as they ease shut
+      this.noise(ctx, out, t + 0.5, 0.12, "lowpass", 380, 0.8, 0.22 * gain);
+      this.noise(ctx, out, t + 0.5, 0.05, "bandpass", 1300, 2, 0.06 * gain);
+    }
+  }
+
+  /** (plan 138 F7a) The spin into a new look: a quick rising shimmer. */
+  shimmer(gain: number, pan: Place = 0): void {
+    const ctx = this.ctx();
+    if (!ctx || gain <= 0.01) return;
+    const t = ctx.currentTime + 0.02;
+    const out = this.placed(ctx, pan);
+    const notes = [1320, 1568, 1760, 2093, 2637, 3136];
+    notes.forEach((f, i) => {
+      const at = t + i * 0.09;
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(f, at);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.035 * gain, at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.35);
+      o.connect(g).connect(out);
+      o.start(at);
+      o.stop(at + 0.4);
+    });
+    this.noise(ctx, out, t, 0.6, "highpass", 6000, 0.7, 0.025 * gain, 0.2);
+  }
+
   // a soft sole's squeak on a smooth floor
   private squeak(ctx: AudioContext, out: AudioNode, at: number, peak: number): void {
     const o = ctx.createOscillator();
@@ -694,6 +750,10 @@ export interface Walker {
   pet?: { species: string };
   /** wading: the water over their feet (m: docs/plan/66) */
   waterOver?: number;
+  /** what they're busy at (Player.busy: "wardrobe" — plan 138's doors and spin) */
+  busy?: string;
+  /** drawn the cheap way (far, or on a low setting): no spin, so no shimmer */
+  reduced?: boolean;
 }
 
 /** Where I hear from: my id and floor, a walker's gain (the voices' rule), pan (the camera's), what's
@@ -779,6 +839,11 @@ interface Heard {
   fastAt: number;
   /** a slide's or a grind's sound, held while it lasts */
   loop: (() => void) | null;
+  /** (plan 138) busy at last frame, when they were last at a wardrobe (ms), their look as last heard */
+  busy: string;
+  dressedAt: number;
+  look: unknown;
+  lookKey: string;
 }
 
 const verbOf = (w: Walker) => (w.verb && VERB_KINDS.includes(w.verb.kind) ? w.verb.kind : "");
@@ -829,6 +894,10 @@ export class Footfalls {
           skidAt: 0,
           fastAt: 0,
           loop: null,
+          busy: w.busy ?? "",
+          dressedAt: -1e9,
+          look: undefined,
+          lookKey: "",
         };
         this.heard.set(w.id, h);
       }
@@ -1000,6 +1069,21 @@ export class Footfalls {
     const pan = () => this.placeOf(w);
     const f = () => ears.footing(w);
     const P = this.player;
+    // (plan 138) a wardrobe's doors as they start at it and as they leave; a new look out of it, the spin's shimmer
+    // (the same rule as person3d.ts's spin)
+    const busy = w.busy ?? "";
+    // (plan 140: an outfit put on from the second wheel — busy "dress" — shimmers too; the doors' creak is the wardrobe's)
+    if (busy === "wardrobe" || busy === "dress") h.dressedAt = now;
+    if (busy !== h.busy) {
+      if (busy === "wardrobe" || h.busy === "wardrobe") P.cabinet(busy === "wardrobe", gain(), pan());
+      h.busy = busy;
+    }
+    if (w.avatar !== h.look) {
+      const k = JSON.stringify(w.avatar ?? null);
+      if (h.lookKey && k !== h.lookKey && now - h.dressedAt < 4000 && !w.reduced) P.shimmer(gain(), pan());
+      h.look = w.avatar;
+      h.lookKey = k;
+    }
     // a move: its start (and a wall run's kick at its end), what's held while it lasts
     const verb = verbOf(w);
     if (verb !== h.verb) {

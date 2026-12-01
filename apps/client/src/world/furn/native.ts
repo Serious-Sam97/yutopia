@@ -125,6 +125,7 @@ import {
   WORD_LOOKS,
   whiteboard,
 } from "./walls";
+import { WARDROBE_KINDS, wardrobeOpen, wardrobesReady } from "./wardrobes";
 import {
   adventCalendar,
   adventDay,
@@ -229,7 +230,10 @@ function lookOf(o: WorldObjectDef): Look {
 const drawn = (draw: (m: Model, l: Look) => void, signed = false): Kind => ({
   signed,
   // (an ornate kind's model is its Blender one once that's in — till then its stand-in: keyed apart)
-  look: (o) => JSON.stringify(lookOf(o)) + (ORNATE_KINDS.has(o.kind) ? `|ornate${ornateReady() ? 1 : 0}` : ""),
+  look: (o) =>
+    JSON.stringify(lookOf(o)) +
+    (ORNATE_KINDS.has(o.kind) ? `|ornate${ornateReady() ? 1 : 0}` : "") +
+    (WARDROBE_KINDS.has(o.kind) ? `|wardrobes${wardrobesReady() ? 1 : 0}` : ""),
   make: (o) => {
     const m = new Model(2);
     const l = lookOf(o);
@@ -757,15 +761,26 @@ export function placeOf(o: WorldObjectDef): Matrix4 {
 /** A placed thing's live parts (plan 68: a lava lamp's blobs, a fire's flames) as a group, placed
  *  exactly as its model is turned into the world's buffers (`into`: turned by its frame, pulled),
  *  or null when it has none. */
-export function liveInto(o: WorldObjectDef, lit: Material, glow: Material, glass: Material): Group | null {
+export function liveInto(
+  o: WorldObjectDef,
+  lit: Material,
+  glow: Material,
+  glass: Material,
+  kitMat?: (name: string) => Material,
+): Group | null {
   // (whether the kit draws it here is the caller's: World3 asks isNative, the bench draws them all)
   if (!KINDS[o.kind]) return null;
   const geo = modelOf(o);
   // (in the world's own materials: their colours as the buffers have them — RGBA, the cel's mark on
   // the lit ones, look.ts)
-  for (const p of (geo.userData.live as LivePart[] | undefined) ?? []) rgba(p.geo, p.glow || p.glass ? 1 : CEL_ALPHA);
-  const g = liveGroup(geo, lit, glow, glass);
+  for (const p of (geo.userData.live as LivePart[] | undefined) ?? []) {
+    rgba(p.geo, p.glow || p.glass ? 1 : CEL_ALPHA);
+    if (p.matGeo) rgba(p.matGeo, CEL_ALPHA);
+  }
+  const g = liveGroup(geo, lit, glow, glass, kitMat);
   if (!g) return null;
+  // (plan 138: a wardrobe's doors open while someone's at it)
+  if (WARDROBE_KINDS.has(o.kind)) g.userData.open = wardrobeOpen(o.props);
   if (isOpening(o.kind)) {
     // (in its wall: along it from its first edge, turned for a west one — as openingInto places it)
     g.position.set(o.x, 0, o.y);

@@ -67,7 +67,18 @@ export const RECIPES: Record<string, Recipe> = {
   // (plan 134 phase 4: a shoe's lace ends off its knot — a few grams, swung by the foot's every step; they lie over
   // the shoe, so they swing out and forward more than back into it, and meet none of the body's stand-ins: the shin's
   // is right by the knot)
-  lace: { mass: 0.006, cone: 0.9, back: 0.25, out: 0.8, twist: 0.4, friction: 0.0002, drag: 0.25, spin: 0.5, skip: [6, 7], feel: 60 },
+  lace: {
+    mass: 0.006,
+    cone: 0.9,
+    back: 0.25,
+    out: 0.8,
+    twist: 0.4,
+    friction: 0.0002,
+    drag: 0.25,
+    spin: 0.5,
+    skip: [6, 7],
+    feel: 60,
+  },
   satchel: { ...BAG, mass: 1.4, slack: 0.06, stretch: 14, cone: 0.6, out: 0.3, twist: 0.25, friction: 0.15 },
   crossbody: { ...BAG, mass: 0.6, slack: 0.04, stretch: 14, cone: 0.5, out: 0.25, twist: 0.25, friction: 0.06 },
   // (by the arm, heavier and damped: the arm's swing knocks it, never flings it)
@@ -209,7 +220,8 @@ export class Sway {
       this.key = worn;
       return;
     }
-    if (worn !== this.key) this.build();
+    // (made again for what's worn — or their height changed: plan 138's, the stand-ins sized by it)
+    if (worn !== this.key || Math.abs(m.height / 1.7 - this.scale) > 1e-3) this.build();
     if (!this.proxies) return;
     for (const h of this.hung) {
       m.bones[h.joint].position.copy(h.rest);

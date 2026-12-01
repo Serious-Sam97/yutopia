@@ -1,4 +1,4 @@
-import { BODY_R, face8, parseAvatar, type WorldObjectDef } from "@yutopia/shared";
+import { BODY_R, face8, heightScale, parseAvatar, type WorldObjectDef } from "@yutopia/shared";
 import { BIKE_VARIANTS, type BikeSpec, bikeSprinting, isBikeKind, packBike, unpackBike } from "@yutopia/shared/bike";
 import { BikeDrive, bikeDefOf } from "@yutopia/shared/bike/drive";
 import {
@@ -3420,7 +3420,7 @@ export class Cars {
         m.root.position.set(hip.x, 0, hip.z);
         m.root.rotation.y = -Math.PI / 2;
         // (plan 62: full size in a car whose cabin is drawn to fit — its pedals known —, else as before)
-        m.root.scale.setScalar(l.model.pedals ? 1 : SEATED_OLD);
+        m.root.scale.setScalar((l.model.pedals ? 1 : SEATED_OLD) * heightScale(m.avatar));
         l.model.body.add(m.root);
         // (sliding in only as they get in — its door just opened —, not a model remade or a car
         // first seen with them in it)
@@ -3578,7 +3578,15 @@ export class Cars {
         let sat = A.car3(fit, this.time, e.seat * 1.7);
         if (rider && l.model instanceof BikeModel) {
           // (her space's points from the root as it stands — the superman's are her own, not the bike's)
-          let ra = riderAct(A, l.model, rider, riderRoot(l.model, rider, hF2, fit.stand), fit.stand, this.time).act;
+          let ra = riderAct(
+            A,
+            l.model,
+            rider,
+            riderRoot(l.model, rider, hF2, fit.stand),
+            fit.stand,
+            this.time,
+            e.m.scaleH,
+          ).act;
           // (plan 137 phase 12: a sat rider's life from the capture over it, less the harder she rides)
           const V = C2.w137Now()?.V;
           if (V) ra = V.riderLife(ra, this.time, e.seat * 1.7, rider.effort * 0.6 + rider.stand);
@@ -3606,7 +3614,7 @@ export class Cars {
           e.m.setPose(sat.pose, [l3[0], l3[1] + fit.drop, l3[2]]);
           if (sat.hands) e.m.handsTo(sat.hands);
         }
-      } else e.m.setPose(C2.carPose(driver), [0, e.m.sitDrop((seatAt.y + 0.02) / s), 0]);
+      } else e.m.setPose(C2.carPose(driver), [0, e.m.sitDrop(seatAt.y + 0.02), 0]);
       if (rider && l.model instanceof BikeModel) {
         if (across < 1) riderHands(e.m, l.model, rider, 1 - across);
       } else if (driver && across < 1) this.driverHands(l, e, 1 - across, going);

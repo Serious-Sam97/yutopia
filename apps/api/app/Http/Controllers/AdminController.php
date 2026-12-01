@@ -34,7 +34,7 @@ class AdminController extends Controller
             'admin' => $u->is_admin,
             'seenAt' => $u->seen_at?->toIso8601String(),
             'joinedAt' => $u->created_at?->toIso8601String(),
-            'avatar' => json_encode(array_merge(Avatars::DEFAULT, $looks[$u->id] ?? [])),
+            'avatar' => json_encode(Avatars::shown($looks[$u->id] ?? null)),
         ])]);
     }
 

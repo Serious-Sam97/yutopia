@@ -133,7 +133,7 @@ class Phone
             return [
                 'uid' => $u->id,
                 'name' => $u->name,
-                'avatar' => json_encode(array_merge(Avatars::DEFAULT, $looks[$u->id] ?? [])),
+                'avatar' => json_encode(Avatars::shown($looks[$u->id] ?? null)),
                 'online' => $w !== null,
                 'area' => $w['area'] ?? null,
                 'status' => $w['status'] ?? 'offline',
@@ -239,7 +239,7 @@ class Phone
         $looks = Avatar::whereIn('user_id', $members)->pluck('layers', 'user_id');
         $who = User::whereIn('id', $members)->get(['id', 'name'])->mapWithKeys(fn (User $u) => [$u->id => [
             'name' => $u->name,
-            'avatar' => json_encode(array_merge(Avatars::DEFAULT, $looks[$u->id] ?? [])),
+            'avatar' => json_encode(Avatars::shown($looks[$u->id] ?? null)),
         ]]);
 
         return [

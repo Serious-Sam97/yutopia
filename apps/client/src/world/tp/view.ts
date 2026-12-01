@@ -2543,6 +2543,8 @@ void main() {
   readonly still = new StillSwitch();
   /** nothing drawn (the game's frame run): the new settings' shaders compiling behind the still */
   holdDraw = false;
+  /** (plan 138) the Create-a-Sim screen's up, full screen over the world: the world isn't drawn under it */
+  casHold = false;
   private recent = new Float32Array(8);
   private recentAt = 0;
   private drawnSince = 0;
@@ -2973,7 +2975,10 @@ void main() {
         // floats); only the eyes' height eases, sitting down and getting up
         // (crouched, C: the eyes down with the body — CS's duck, ~0.5 m; eased a little quicker than sitting)
         const ducked = me.a !== 2 && ((me.mv ?? 0) & MV_CROUCH) !== 0;
-        const eye = me.a === 2 ? EYE_1P_SEATED : ducked ? EYE_1P - CROUCH_DROP : EYE_1P;
+        // (plan 138 F5c: at their own height)
+        const hk = this.people3.get(me.id)?.model.scaleH ?? 1;
+        // (sat: the seat's height as it is — a chair's ~0.45 m —, what's over it theirs)
+        const eye = me.a === 2 ? 0.45 + (EYE_1P_SEATED - 0.45) * hk : (ducked ? EYE_1P - CROUCH_DROP : EYE_1P) * hk;
         this.eyeY = this.targetReady ? this.eyeY + (eye - this.eyeY) * (1 - Math.exp(-dt * (ducked ? 12 : 8))) : eye;
         this.target.set(me.x, this.eyeY + (me.z ?? 0) + jumpDip(me), me.y);
         this.targetReady = true;
@@ -3489,7 +3494,7 @@ void main() {
       }
     if (this.gameScene) this.games3?.set(this.gameScene, (id, port, sitting) => this.handOf(id, port, sitting), face);
 
-    if (!document.hidden && !this.holdDraw) {
+    if (!document.hidden && !this.holdDraw && !this.casHold) {
       const hands = this.hands?.shown ? this.hands : null;
       // the scene's matrices once, here — the cull below reads them, the render doesn't make
       // them again (Low and Lowest: only where something moved, lazy-matrices.ts — and on the

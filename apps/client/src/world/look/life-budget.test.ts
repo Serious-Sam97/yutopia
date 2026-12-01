@@ -21,7 +21,8 @@ const BUDGETS: Record<string, { mb: number; gpuMb: number; tris: number }> = {
   // (50k → 62k tris in the file, the same phase: its whole body — drawn, the skin under the clothes is
   // dropped from the index: 36–42k measured on the bench in the sample's outfits, 60.0k the man's file)
   // (3.2 → 3.3 MB: plan 137's rig on the man — 3.14 → 3.21 MB measured 2026-12-01)
-  person: { mb: 3.3, gpuMb: 9.5, tris: 62000 },
+  // (3.3 → 3.6 MB: plan 139's 31 more face shapes, meshopt-packed — 3.43 MB the man's, 3.27 the woman's, 2026-12-01)
+  person: { mb: 3.6, gpuMb: 9.5, tris: 62000 },
   // (phase 5: a person's made garments and hair, every one in the wardrobe in one file — only the worn
   // ones reach the GPU; 3.1 MB and ~13.3 MB of textures if all were, with the CC0 pack's seven hairs)
   // (3.6 → 7 MB with the wardrobe's tops and bottoms, 5.2: 4.81 MB the man's — every one in one file; 5.4
@@ -149,9 +150,14 @@ const BS_SCALE = 2.2;
  *  user's word: budgets raise freely, measured); a person loads one hair, one beard. Their size is the shapes on
  *  every card vertex — quantizing the geometry is the way down (not done: no packer for skinned morphs here). */
 // (plan 133: every style grown in its design — the afro on the man's head the most, 56.9k)
-const GROOM_HAIR = { ...GARMENT, mb: 6.5, tris: 58000 };
+// (plan 139: and the head's new whole shapes under it — square/round, heart/pear, width, forehead — each a move of every
+// card vertex: 6.5 → 8.6 MB, the man's locs 8.35 MB, the curly 7.36, measured 2026-12-01; the ears' new shapes and the
+// brow ridge left off the hair for it, 0.4 MB a style each)
+const GROOM_HAIR = { ...GARMENT, mb: 8.6, tris: 58000 };
 // (plan 133: the full beard grown in its design is denser — ~2.9k hairs, no skin through it)
-const GROOM_BEARD = { ...GARMENT, mb: 4.2, tris: 22000 };
+// (plan 139: a beard carries the face's 31 new shapes too — the jaw, chin, mouth and cheeks under it — with plan 137's
+// moods (frown, the lips'): 4.2 → 5.8 MB, the full beard 5.57 MB the woman's, measured 2026-12-01)
+const GROOM_BEARD = { ...GARMENT, mb: 5.8, tris: 22000 };
 const GROOM_FACE = { ...GARMENT, mb: 1.0, tris: 6000 };
 /** (plan 134) a garment sewn and simulated (tools/art/life/sew.py): its drape and folds are its geometry, not a
  *  shell's, and its edges are bands of their own (hems, the rib) — measured 2026-11-27: the T-shirt 18.1k triangles,
@@ -212,14 +218,20 @@ const QUILTED = { ...SEWN, mb: 1.6, tris: 28000 };
 /** (plan 134 phase 4) a made hat (tools/art/life/hats.py): its crown fitted to the head, its cuff, panels, brim, a quad a
  *  stitch, and every shape of the body's that moves the head carried (the face's genes: fHeadLong raises its top 2.3
  *  cm) — the cap the most, 15.7k triangles, the bucket 1.15 MB, measured 2026-11-29 */
-const HAT = { ...GARMENT, mb: 1.3, tris: 17000 };
+// (plan 139: and the head's new whole shapes and the ears' it sits on — only shapes that move it: 1.3 → 1.8 MB, the
+// woman's bucket 1.73 MB, measured 2026-12-01)
+const HAT = { ...GARMENT, mb: 1.8, tris: 17000 };
 /** (plan 134 phase 4) joints a file needn't have: a made shoe's lace knots (lifeBase puts them at the ankles) */
 const OWN_JOINTS = new Set<string>(["laceL", "laceR"]);
 const SHOE = { ...GARMENT, mb: 1.15, tris: 30000 };
+/** (plan 139) glasses carry the face's new shapes they sit on (the nose's bridge, the ears' set): the aviators the most,
+ *  0.60 MB the man's, measured 2026-12-01 */
+const EYEWEAR = { ...GARMENT, mb: 0.7 };
 const fileBudget = (f: string, bs = false) => {
   if (bs && (f === "top-puffer.glb" || f === "outer-puffer.glb" || f === "outer-vest.glb")) return QUILTED;
   if (bs && f.startsWith("shoes-")) return SHOE;
   if (bs && f.startsWith("hat-")) return HAT;
+  if (bs && f.startsWith("eyewear-")) return EYEWEAR;
   if (bs && SEWN_FILES.has(f)) return SEWN;
   if (bs && f.startsWith("hair-")) return GROOM_HAIR;
   if (bs && f.startsWith("beard-")) return GROOM_BEARD;

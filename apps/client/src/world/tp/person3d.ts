@@ -142,6 +142,7 @@ import {
   snBoltAt,
   snLoadAt,
 } from "./sniper-hold";
+import { Sparkles } from "./sparkles";
 import { thrown } from "./thrown";
 
 type Chars = NonNullable<ReturnType<typeof chars>>;
@@ -172,6 +173,8 @@ const SIT_IN = 0.3; // s: sitting down / getting up
 const STAND_RISER = 0.45; // m: a stand's row over the one before (shared/kart/park.ts kartSeats)
 const PICK_R = 0.26; // tiles: how wide a person is to a click
 const LIFE_GUN_SCALE = 1;
+/** (plan 138 F7a) the spin into a new look (ms) */
+const SPIN_MS = 1100;
 /** (shared ARMS.revolver.aim: the revolver up from the ready, s) */
 const AIM_S = 0.18;
 const ARM_BOLT = 4;
@@ -777,6 +780,11 @@ const SNAP_MPS = 30;
 
 export class Person3D {
   readonly root = new Group();
+  /** (plan 138 F7a) when they were last busy at a wardrobe, their look as last seen, the spin into a new one */
+  private wardrobeAt = -1e9;
+  private lookSeen = "";
+  private spinAt = -1;
+  private sparkles: Sparkles | null = null;
   readonly model: Model;
   private motion: InstanceType<Chars["Motion3"]>;
   private turned: number | null = null;
@@ -886,7 +894,9 @@ export class Person3D {
     const dy = k.y - (this.part === "all" ? r.z : p.y);
     const c = Math.cos(this.turned);
     const sn = Math.sin(this.turned);
-    return [dx * sn - dy * c, k.h - h, dx * c + dy * sn, k.spread];
+    // (the world's metres in her own: over her height's scale — plan 138)
+    const sc = this.model.scaleH || 1;
+    return [(dx * sn - dy * c) / sc, (k.h - h) / sc, (dx * c + dy * sn) / sc, k.spread];
   }
   /** (plan 62) The seat she's on, fitted to her: where her hips go along it, how far she leans back,
    *  the floor under her feet (a room's floor; out on the land the ground or the step below, by the
@@ -897,11 +907,14 @@ export class Person3D {
     if (this.sat?.seat === kind && m.ready) return this.sat;
     const s = seatShape(p.seat);
     const leg = m.leg();
-    const { along, recline } = seatFit(s, leg.thigh);
+    // (plan 138: the seat's in the world's metres, her fit in her own — her height's scale between: `along` the
+    // world's, what the act's given hers)
+    const sc = m.scaleH || 1;
+    const { along, recline } = seatFit(s, leg.thigh * sc);
     const drop = m.sitDrop(s.top);
     const hip = leg.hipY + drop;
     // (a seat's footrest, a bar stool's ring: the feet on it — plan 67)
-    let floor = s.rest ?? 0;
+    let floor = (s.rest ?? 0) / sc;
     if (!SEATS[kind]) {
       // (ahead of the seat's front, from under its top: the lowest of a few — a stand's footwell, not
       // the ledge before it)
@@ -916,7 +929,8 @@ export class Person3D {
       // its feet a riser down, in the row's footwell as it's drawn: tp/kart/park3d.ts)
       if (g !== null && g - h > s.top - 0.12) g -= STAND_RISER;
       const reach = hip - ANKLE_M - 1.9 * leg.thigh;
-      floor = g === null || g - h < reach ? hip - ANKLE_M - 0.47 : Math.min(g - h, hip - ANKLE_M - 0.3);
+      const gh = g === null ? null : (g - h) / sc;
+      floor = gh === null || gh < reach ? hip - ANKLE_M - 0.47 : Math.min(gh, hip - ANKLE_M - 0.3);
     }
     const fit = {
       drop,
@@ -924,7 +938,7 @@ export class Person3D {
       thigh: leg.thigh,
       floor,
       recline,
-      ahead: s.solid ? s.front - along + 0.06 : 0,
+      ahead: s.solid ? (s.front - along + 0.06) / sc : 0,
       arms: s.arms ?? null,
     };
     const out = { seat: kind, along, fit };
@@ -1125,6 +1139,15 @@ export class Person3D {
     // as they are)
     this.farHold = d > FAR_HOLD;
     if (seen.lowQuality && lod === 0) lod = 1;
+    // (plan 138 F7a: a new look just after being at a wardrobe — the Sims' spin into it, for everyone)
+    // (plan 140: changing from the second wheel — busy "dress" a moment — the same spin)
+    if (p.busy === "wardrobe" || p.busy === "dress") this.wardrobeAt = performance.now();
+    if (this.model.avatar !== p.avatar) {
+      const k = JSON.stringify(p.avatar);
+      if (this.lookSeen && k !== this.lookSeen && performance.now() - this.wardrobeAt < 4000 && !p.reduced)
+        this.spinAt = performance.now();
+      this.lookSeen = k;
+    }
     if (this.model.avatar !== p.avatar || this.model.lod !== lod) this.model.set(p.avatar, lod);
     this.model.update(d);
     // (how they walk is their look's: plan 58 4e)
@@ -1161,6 +1184,21 @@ export class Person3D {
     if (this.limpYaw !== null) this.turned = Math.PI / 2 - this.limpYaw;
     // (my hands in first person are placed by hands1p.ts)
     if (this.part === "all") this.root.rotation.y = Math.PI / 2 - this.turned;
+    // (plan 138 F7a: spinning into a new look — two turns, eased, in a puff of sparkles)
+    if (this.spinAt >= 0 && this.part === "all") {
+      const u = (performance.now() - this.spinAt) / SPIN_MS;
+      if (u >= 1) this.spinAt = -1;
+      else {
+        const e = u * u * (3 - 2 * u);
+        this.root.rotation.y += e * Math.PI * 4;
+        // (its shimmer is heard where they are, as loud as they're near: steps.ts Footfalls)
+        if (!this.sparkles && this.root.parent) this.sparkles = new Sparkles(this.root, this.model.height || 1.75);
+      }
+    }
+    if (this.sparkles && !this.sparkles.update(dt)) {
+      this.sparkles.dispose();
+      this.sparkles = null;
+    }
 
     // sitting down / getting up eases the hips onto the cushion
     if (this.sitW === null || p.reduced) this.sitW = sitting ? 1 : 0;
@@ -1296,7 +1334,8 @@ export class Person3D {
         emote: p.emote ?? "",
         reduced: !!p.reduced,
         held,
-        busy: p.busy ?? "",
+        // (plan 140: "dress" is only the spin's word — no pose of its own)
+        busy: p.busy === "dress" ? "" : (p.busy ?? ""),
         act: this.actOf(p),
         phone: p.phone || p.ringing ? { state: p.phone ?? "", pose: p.phonePose ?? "", ringing: !!p.ringing } : null,
         jump,
@@ -1361,8 +1400,12 @@ export class Person3D {
       });
     this.motionOut = mo;
     // (plan 137 F3c: mine — what the graph played moves my body next frame: walker.ts)
-    if (p.want && mo.graph && !given)
-      root137.out = { leads: mo.graph.leads, state: mo.graph.state, move: { ...mo.graph.move } };
+    if (p.want && mo.graph && !given) {
+      // (plan 138 F5c: the clip's root motion is in their own space — times their height's scale in the world)
+      const k = this.model.scaleH || 1;
+      const mv = mo.graph.move;
+      root137.out = { leads: mo.graph.leads, state: mo.graph.state, move: { ...mv, x: mv.x * k, z: mv.z * k } };
+    }
     // the feet it put down this frame: the steps (docs/plan/63-the-steps.md) — each heard once, and
     // only from a body stepped every frame (off screen it's caught up in jumps: the host's way-gone
     // steps stand in)
@@ -5231,7 +5274,8 @@ export class Person3D {
     pad.scale.set(a.distanceTo(b) / 2 + 0.08, 0.02 + 0.06 * k, 0.1);
     // a cap on the crown, tilting with the head
     cap.visible = true;
-    cap.position.copy(this.root.worldToLocal(head.localToWorld(snowC.set(0, m.crown - 0.04, 0))));
+    // (on her head's bone: her own metres — the crown's over her height's scale)
+    cap.position.copy(this.root.worldToLocal(head.localToWorld(snowC.set(0, m.crown / m.scaleH - 0.04, 0))));
     this.root.getWorldQuaternion(snowQ).invert();
     cap.quaternion.copy(snowQ).multiply(head.getWorldQuaternion(snowQ2));
     cap.scale.set(0.1 + 0.05 * k, 0.015 + 0.045 * k, 0.1 + 0.05 * k);
@@ -5361,7 +5405,8 @@ export class Person3D {
    *  was standing, as a flip turns them over). */
   tagY(): number {
     if (!this.model.ready) return 2.0;
-    const head = this.model.jointPosition("head").y;
+    // (her own space's height times her scale: plan 138's height)
+    const head = this.model.jointPosition("head").y * this.model.scaleH;
     if (!this.jumpOn) this.headUp = head;
     return this.jumpH + Math.max(head, this.jumpOn ? this.headUp : 0) + 0.46;
   }
@@ -5369,7 +5414,9 @@ export class Person3D {
   /** A hand, in the world (game pads, the photo flash). */
   hand(side: "L" | "R" = "R"): Vector3 {
     const v = this.model.jointPosition(`wrist${side}`);
-    return this.root.localToWorld(v);
+    // (her own space: through her model's root — her height's scale on it — to the world)
+    this.model.root.updateWorldMatrix(true, false);
+    return this.model.root.localToWorld(v);
   }
 
   // Out on the land, past the floor's light map (it lights only the floor), the light on them as
@@ -5439,6 +5486,9 @@ export class Person3D {
 
   dispose() {
     this.puffs?.dispose();
+    // (gone mid-spin: plan 138's sparkles let go too)
+    this.sparkles?.dispose();
+    this.sparkles = null;
     for (const m of this.own.values()) m.dispose();
     this.burning?.dispose();
     this.dropHeld();

@@ -46,7 +46,9 @@ export type Interaction =
   | "darts"
   | "claw"
   | "hockey"
-  | "foosball";
+  | "foosball"
+  // (plan 138: the Armário — your look changed only here)
+  | "wardrobe";
 
 export interface CatalogEntry {
   label: string;

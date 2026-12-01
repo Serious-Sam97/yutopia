@@ -200,6 +200,11 @@ export interface AvatarLayers {
   /** (plan 131) the face and age on the new body: "" — from their name's seed; else 24 whole numbers −9…9,
    *  ×0.15 each — the 22 face axes (life-people.ts FACE_AXES' order), then age (0…9 ÷ 9) and firmness */
   face: string;
+  /** (plan 138 F5) the build as one slider, −10 (slim) … 10 (broad): the slim/broad morphs' weights; `body` follows it
+   *  (slim under −3, broad over 3) for what reads the three builds */
+  weight: string;
+  /** (plan 138 F5c) height, −8 … 8 (% off their body's own): the whole person scaled from the feet */
+  height: string;
 }
 
 // (the wardrobe's second set's slots, as no one had chosen them: docs/plan/60)
@@ -215,6 +220,9 @@ const WARDROBE_DEFAULTS = {
   shoesColor2: "#f4efe6",
   // (plan 131: from their name's seed)
   face: "",
+  // (plan 138: as their `body` has it — weightOf — and their body's own height)
+  weight: "",
+  height: "",
 };
 
 export const DEFAULT_AVATAR: AvatarLayers = {
@@ -242,8 +250,30 @@ export const DEFAULT_AVATAR: AvatarLayers = {
   ...WARDROBE_DEFAULTS,
 };
 
-/** (plan 131) a face's code: "" or 24 whole numbers −9…9, comma-separated (the API checks the same) */
-export const FACE_RE = /^$|^-?[0-9](,-?[0-9]){23}$/;
+/** (plan 138 F5c) height's reach either way (% of their body's own) */
+export const HEIGHT_MAX = 8;
+const clampInt = (v: number, m: number) => Math.max(-m, Math.min(m, Math.round(v)));
+
+/** (plan 138 F5) the build, −1 (slim) … 1 (broad): the weight slider, else the three builds' */
+export function weightOf(a: Pick<AvatarLayers, "body"> & { weight?: string }): number {
+  if (a.weight !== undefined && a.weight !== "" && Number.isFinite(+a.weight)) return clampInt(+a.weight, 10) / 10;
+  return a.body === "slim" ? -1 : a.body === "broad" ? 1 : 0;
+}
+/** (plan 138 F5c) the person's scale from their height (1 ± HEIGHT_MAX %) */
+export function heightScale(a: { height?: string } | null | undefined): number {
+  const h = a?.height;
+  if (!h || !Number.isFinite(+h)) return 1;
+  return 1 + clampInt(+h, HEIGHT_MAX) / 100;
+}
+/** (plan 138 F5) the three builds' name for a weight (what reads `body`: the movement sets, old looks) */
+export function bodyOfWeight(w: number): "slim" | "regular" | "broad" {
+  return w < -0.3 ? "slim" : w > 0.3 ? "broad" : "regular";
+}
+
+/** (plan 131) a face's code: "" or 24 whole numbers, comma-separated — −9…9, and (plan 138) the face's axes as far as
+ *  FACE_REACH lets each; (plan 139) up to 31 more after them, the parts' shapes (the API checks the same) */
+// (the age and firmness, the 23rd and 24th, one digit as before: two let a code say 11× old)
+export const FACE_RE = /^$|^-?[0-9]{1,2}(,-?[0-9]{1,2}){21},-?[0-9],-?[0-9](,-?[0-9]{1,2}){0,31}$/;
 
 export function parseAvatar(raw: unknown): AvatarLayers {
   let v: unknown = raw;
@@ -263,6 +293,11 @@ export function parseAvatar(raw: unknown): AvatarLayers {
     if (typeof v !== "string") continue;
     if (k === "face") {
       if (FACE_RE.test(v)) out.face = v;
+      continue;
+    }
+    if (k === "weight" || k === "height") {
+      if (v === "" || /^-?[0-9]{1,2}$/.test(v))
+        out[k] = v === "" ? "" : String(clampInt(+v, k === "weight" ? 10 : HEIGHT_MAX));
       continue;
     }
     const color = k === "skin" || k.includes("Color");
@@ -375,7 +410,101 @@ export const FACE_AXES = [
   "fHeadLong",
   "fEarSize",
   "fEarOut",
+  // (plan 139: the parts' own shapes — after the code's age and firmness, so a code of 24 numbers reads as it did)
+  "fEyeSpacing",
+  "fEyeUp",
+  "fEyeFold",
+  "fEpicanthus",
+  "fNoseBridge",
+  "fNoseCurve",
+  "fNoseGreek",
+  "fNostrilW",
+  "fNoseTipW",
+  "fNoseUp",
+  "fNoseOut",
+  "fMouthCorners",
+  "fCupid",
+  "fMouthUp",
+  "fMouthOut",
+  "fUpperLipH",
+  "fLowerLipH",
+  "fEarPoint",
+  "fEarSquare",
+  "fEarLobe",
+  "fEarRot",
+  "fEarUp",
+  "fChinCleft",
+  "fChinPoint",
+  "fJawAngle",
+  "fCheekUp",
+  "fBrowRidge",
+  "fForehead",
+  "fHeadSquare",
+  "fHeadHeart",
+  "fHeadWide",
 ] as const; // fmt: skip
+/** (plan 139) how many axes come before a face code's age and firmness: the first 22, plan 131's */
+export const FACE_AXES_V1 = 22;
+export type FaceAxis = (typeof FACE_AXES)[number];
+/** (plan 138) how far each axis goes, in the code's steps of 0.15: each tried up close at ±3 — the eyes, lips, nose,
+ *  jaw and brows hold to ±2.7 (where they first read at a glance); the chin, the cheeks' and face's fullness and the
+ *  head's length break past ~1.5 (the chin through the neck, the cheeks ballooning). The sliders run this far. */
+export const FACE_REACH: Record<FaceAxis, number> = {
+  fNoseW: 18,
+  fNoseL: 18,
+  fNoseHump: 18,
+  fNoseTip: 14,
+  fNostrils: 12,
+  fJawW: 18,
+  fChinOut: 10,
+  fChinH: 10,
+  fCheekBones: 16,
+  fCheekFull: 9,
+  fEyeSize: 18,
+  fEyeTilt: 18,
+  fEyeOpen: 16,
+  fBrowH: 16,
+  fBrowAngle: 16,
+  fMouthW: 12,
+  fLipUpper: 18,
+  fLipLower: 18,
+  fFaceFat: 10,
+  fHeadLong: 9,
+  fEarSize: 14,
+  fEarOut: 14,
+  // (plan 139's: each tried at ±2.4 up close, the ears side on — all hold; the head's and mouth's place less far)
+  fEyeSpacing: 14,
+  fEyeUp: 12,
+  fEyeFold: 16,
+  fEpicanthus: 16,
+  fNoseBridge: 16,
+  fNoseCurve: 16,
+  fNoseGreek: 16,
+  fNostrilW: 16,
+  fNoseTipW: 16,
+  fNoseUp: 12,
+  fNoseOut: 14,
+  fMouthCorners: 14,
+  fCupid: 16,
+  fMouthUp: 12,
+  fMouthOut: 12,
+  fUpperLipH: 14,
+  fLowerLipH: 14,
+  fEarPoint: 16,
+  fEarSquare: 16,
+  fEarLobe: 16,
+  fEarRot: 16,
+  fEarUp: 12,
+  fChinCleft: 16,
+  fChinPoint: 14,
+  fJawAngle: 14,
+  fCheekUp: 12,
+  fBrowRidge: 14,
+  fForehead: 12,
+  fHeadSquare: 14,
+  fHeadHeart: 14,
+  fHeadWide: 12,
+};
 export function faceGenes(seed: number): Record<string, number> {
   // (a small PRNG of its own: mulberry32)
   let a = (seed ^ 0x9e3779b9) >>> 0;
@@ -388,41 +517,47 @@ export function faceGenes(seed: number): Record<string, number> {
   };
   const out: Record<string, number> = {};
   // (triangular, −1.3…1.3: most faces near the middle, some far off it)
-  for (const k of FACE_AXES) out[k] = (rnd() + rnd() - 1) * 1.3;
+  for (const k of FACE_AXES.slice(0, FACE_AXES_V1)) out[k] = (rnd() + rnd() - 1) * 1.3;
   const r = rnd();
   out.old = r < 0.62 ? rnd() * 0.12 : r < 0.9 ? 0.3 + rnd() * 0.25 : 0.75 + rnd() * 0.25;
   out.muscle = (rnd() - 0.4) * 0.9;
+  // (plan 139: the parts' shapes drawn last — every seed's face so far stays as it was, each part given its own turn —
+  // to half their reach)
+  for (const k of FACE_AXES.slice(FACE_AXES_V1)) out[k] = (rnd() + rnd() - 1) * FACE_REACH[k] * 0.15 * 0.5;
   return out;
 }
 
-/** (plan 131) a face's code (AvatarLayers.face) ↔ its weights: 22 axes ×0.15, age ÷9, firmness ×0.1 */
+/** (plan 131) a face's code (AvatarLayers.face) ↔ its weights: 22 axes ×0.15, age ÷9, firmness ×0.1 — and (plan 139)
+ *  the parts' axes ×0.15 after them, as many as are set (the rest 0: a code of 24 numbers is a face as it was) */
 export function faceOf(a: { face?: string } | null | undefined, seed: number): Record<string, number> {
   const code = a?.face ?? "";
   if (!code) return faceGenes(seed);
   const n = code.split(",").map(Number);
-  if (n.length !== FACE_AXES.length + 2 || n.some((x) => !Number.isFinite(x))) return faceGenes(seed);
+  if (n.length < FACE_AXES_V1 + 2 || n.length > FACE_AXES.length + 2 || n.some((x) => !Number.isFinite(x)))
+    return faceGenes(seed);
   const out: Record<string, number> = {};
   FACE_AXES.forEach((k, i) => {
-    out[k] = n[i] * 0.15;
+    const v = n[i < FACE_AXES_V1 ? i : i + 2] ?? 0;
+    out[k] = Math.max(-FACE_REACH[k], Math.min(FACE_REACH[k], v)) * 0.15;
   });
-  out.old = Math.max(0, n[FACE_AXES.length]) / 9;
-  out.muscle = n[FACE_AXES.length + 1] * 0.1;
+  // (kept to their sliders' ends, whatever a code says)
+  out.old = Math.min(9, Math.max(0, n[FACE_AXES_V1])) / 9;
+  out.muscle = Math.max(-9, Math.min(9, n[FACE_AXES_V1 + 1])) * 0.1;
   return out;
 }
 export function faceCode(g: Record<string, number>): string {
-  const q = (v: number, k: number, lo = -9) => Math.max(lo, Math.min(9, Math.round(v / k)));
-  return [...FACE_AXES.map((k) => q(g[k] ?? 0, 0.15)), q((g.old ?? 0) * 9, 1, 0), q(g.muscle ?? 0, 0.1)].join(",");
+  const q = (v: number, k: number, lo = -9, hi = 9) => Math.max(lo, Math.min(hi, Math.round(v / k)));
+  const ax = (k: FaceAxis) => q(g[k] ?? 0, 0.15, -FACE_REACH[k], FACE_REACH[k]);
+  const parts = FACE_AXES.slice(FACE_AXES_V1).map(ax);
+  // (the parts' zeros at the end left off: a face without them has the code it had)
+  while (parts.length && parts[parts.length - 1] === 0) parts.pop();
+  return [...FACE_AXES.slice(0, FACE_AXES_V1).map(ax), q((g.old ?? 0) * 9, 1, 0), q(g.muscle ?? 0, 0.1), ...parts].join(
+    ",",
+  );
 }
 
-/** (plan 131 F2) premade faces to start from — the editor's (phase 6): face axes and an age; a seed fills the rest */
-export const PREMADE_FACES: Record<string, Partial<Record<(typeof FACE_AXES)[number] | "old" | "muscle", number>>> = {
-  classic: { fJawW: 0.4, fChinOut: 0.3, fNoseW: -0.2, fCheekBones: 0.4, fBrowH: -0.2 },
-  gentle: { fFaceFat: 0.4, fCheekFull: 0.5, fJawW: -0.4, fEyeSize: 0.4, fNoseTip: 0.4 },
-  rugged: { fJawW: 0.8, fChinOut: 0.6, fNoseHump: 0.7, fBrowH: -0.5, fBrowAngle: -0.4, old: 0.35 },
-  narrow: { fHeadLong: 0.8, fJawW: -0.6, fNoseL: 0.6, fNoseW: -0.5, fMouthW: -0.4 },
-  round: { fHeadLong: -0.7, fFaceFat: 0.7, fCheekFull: 0.7, fNoseW: 0.5, fChinH: -0.4 },
-  elder: { old: 0.9, fCheekFull: -0.4, fEyeOpen: -0.3, fNoseL: 0.3 },
-};
+/** A face's weights: its axes (−1.35…1.35), its age and firmness. */
+export type FaceGenes = Partial<Record<(typeof FACE_AXES)[number] | "old" | "muscle", number>>;
 
 /** A seed from a name (who a neutral avatar is drawn as, and — plan 131 — their face: the same wherever they're
  *  drawn; chars/life.ts re-exports it) */
@@ -430,4 +565,75 @@ export function nameSeed(name: string): number {
   let h = 2166136261;
   for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
   return h >>> 0;
+}
+
+// ── (plan 138 F6) outfits: the clothes and accessories, up to five, named; body, face and hair are the person's ──
+
+/** an outfit's slots (the API's Avatars::OUTFIT) */
+export const OUTFIT_KEYS = [
+  "top",
+  "topColor",
+  "topPattern",
+  "topColor2",
+  "outer",
+  "outerColor",
+  "outerPattern",
+  "outerColor2",
+  "bottom",
+  "bottomColor",
+  "bottomPattern",
+  "bottomColor2",
+  "shoes",
+  "shoesColor",
+  "shoesColor2",
+  "accessory",
+  "accessoryColor",
+  "eyewear",
+  "eyewearColor",
+  "extra",
+  "extraColor",
+] as const satisfies readonly (keyof AvatarLayers)[];
+export type OutfitKey = (typeof OUTFIT_KEYS)[number];
+export const MAX_OUTFITS = 5;
+
+export interface Outfit {
+  name: string;
+  look: Partial<Pick<AvatarLayers, OutfitKey>>;
+}
+
+/** An outfit as worn by a look: its slots out of it. */
+export function outfitOf(a: AvatarLayers, name: string): Outfit {
+  const look: Outfit["look"] = {};
+  for (const k of OUTFIT_KEYS) look[k] = a[k];
+  return { name, look };
+}
+
+/** A look in an outfit: its clothes over theirs (a slot it lacks: theirs as it was). */
+export function wearOutfit(a: AvatarLayers, o: Outfit): AvatarLayers {
+  const out = { ...a };
+  for (const k of OUTFIT_KEYS) {
+    const v = o.look[k];
+    if (typeof v === "string") out[k] = v;
+  }
+  return parseAvatar(out);
+}
+
+/** Outfits as saved (the API's answer), kept to their slots and the first five; none: one, what they wear. */
+export function parseOutfits(raw: unknown, wearing: AvatarLayers, firstName = "Everyday"): Outfit[] {
+  const list = Array.isArray(raw) ? raw : [];
+  const out: Outfit[] = [];
+  for (const o of list.slice(0, MAX_OUTFITS)) {
+    if (!o || typeof o !== "object") continue;
+    const r = o as { name?: unknown; look?: unknown };
+    if (typeof r.name !== "string" || !r.look || typeof r.look !== "object") continue;
+    const sent = r.look as Record<string, unknown>;
+    const look: Outfit["look"] = {};
+    for (const k of OUTFIT_KEYS) {
+      const v = sent[k];
+      if (typeof v !== "string") continue;
+      if (k.includes("Color") ? /^#[0-9a-f]{6}$/i.test(v) : /^[a-z0-9_-]{1,24}$/i.test(v)) look[k] = v;
+    }
+    out.push({ name: r.name.trim().slice(0, 24) || firstName, look });
+  }
+  return out.length ? out : [outfitOf(wearing, firstName)];
 }

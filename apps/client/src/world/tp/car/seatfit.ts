@@ -31,7 +31,8 @@ export function carFit(
 ): CarFit {
   const hip = seat.hip;
   const leg = m.leg();
-  const drop = m.sitDrop((hip.y + 0.02) / s);
+  // (plan 138: sitDrop takes the seat in the root's parent and divides by its scale itself)
+  const drop = m.sitDrop(hip.y + 0.02);
   // (a point of the vehicle in their own space: out to the left, up, ahead)
   const own = (p: Vector3) => ({
     left: (-face * (p.z - hip.z)) / s,

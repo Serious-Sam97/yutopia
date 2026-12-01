@@ -33,7 +33,30 @@ export const CATALOG = {
     look: 0,
     paint: true,
   },
-  wardrobe: { label: "Wardrobe", w: 2, h: 1, solid: true, buildable: true, variants: 3, look: 0, paint: true },
+  // (plan 138 F2c: six looks modelled in Blender, used to change your look — the only place it's changed)
+  wardrobe: {
+    label: "Wardrobe",
+    w: 2,
+    h: 1,
+    solid: true,
+    buildable: true,
+    variants: 6,
+    look: 0,
+    paint: true,
+    interact: "wardrobe",
+  },
+  // (plan 138 F2c: a walk-in closet — a U of open units round a bench, a long mirror — for big houses; stood in, at
+  // its middle, facing its back)
+  walkin_closet: {
+    label: "Walk-in closet",
+    w: 3,
+    h: 2,
+    solid: true,
+    buildable: true,
+    variants: 1,
+    look: 0,
+    interact: "wardrobe",
+  },
   // (a bar's or a diner's table for four: 0.76 square — the catalog's card table is a baize one)
   pub_table: {
     label: "Table for four",
@@ -138,6 +161,14 @@ export const SHAPES = {
     box(0.3, 2.06, 1.7, 2.12, 0.58, 0.72),
   ),
   wardrobe: one(box(0.38, 0.02, 1.62, 0.62, 0, 2.02)),
+  // (the back run, the two side runs, the bench: its middle open to stand in)
+  walkin_closet: one(
+    box(0.02, 0.02, 2.98, 0.62, 0, 2.2),
+    box(0.02, 0.62, 0.52, 1.62, 0, 2.2),
+    box(2.48, 0.62, 2.98, 1.62, 0, 2.2),
+    // (the bench 0.8 long: 0.58 m past each end to the side runs — a body's capsule, 0.5, walks round it)
+    box(1.1, 1.28, 1.9, 1.72, 0, 0.34),
+  ),
   farm_table: one(box(0.1, 0.05, 1.9, 0.95, 0, TOP.farm_table)),
   pub_table: one(box(0.12, 0.12, 0.88, 0.88, 0, TOP.pub_table)),
   // (the seat, then its high back against the next booth's)
@@ -184,6 +215,7 @@ export const SEATS: Record<string, SeatSpec> = {
 export const STANDS: Record<string, number> = {
   double_bed: 0.58,
   wardrobe: 2.02,
+  walkin_closet: 2.2,
   hay_stack: 1.44,
   horse_stall: 2.2,
   grocery_shelf: 1.62,

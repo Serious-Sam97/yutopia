@@ -45,5 +45,7 @@ import "./godmode.ts";
 import "./office.ts";
 import "./xmas.ts";
 import "./games68.ts";
+// (plan 138: the Armário)
+import "./wardrobe.ts";
 import "./ice.ts";
 import "./physics.ts";

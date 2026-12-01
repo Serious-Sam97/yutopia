@@ -18,7 +18,7 @@
 //                                files loaded (a file each, only those worn; null till they're in) —
 //                                lifeBody's `worn` dresses them, the skin under them hidden
 
-import type { AvatarLayers } from "@yutopia/shared";
+import { type AvatarLayers, weightOf } from "@yutopia/shared";
 import {
   type BufferAttribute,
   BufferGeometry,
@@ -612,7 +612,7 @@ const IRISES: [number, string][] = [
 ];
 
 // (plan 131: the faces' code lives in @yutopia/shared — the editor's page reads it without three)
-export { FACE_AXES, faceCode, faceGenes, faceOf, PREMADE_FACES } from "@yutopia/shared";
+export { FACE_AXES, faceCode, faceGenes, faceOf } from "@yutopia/shared";
 
 export function irisOf(seed: number): Color {
   let x = ((seed >>> 0) % 1000) / 1000;
@@ -1745,8 +1745,11 @@ export function lifeGender(a: Pick<AvatarLayers, "gender">, _seed = 0): LifeGend
   return a.gender === "feminine" ? "woman" : "man";
 }
 
-export const lifeBuild = (a: Pick<AvatarLayers, "body">): LifeBuild =>
-  a.body === "slim" || a.body === "broad" ? a.body : "regular";
+export const lifeBuild = (a: Pick<AvatarLayers, "body"> & { weight?: string }): LifeBuild => {
+  // (plan 138: the weight slider's side, else the three builds')
+  const w = weightOf(a);
+  return w < 0 ? "slim" : w > 0 ? "broad" : "regular";
+};
 
 // ── the outfit's colours: the mask in its vertex colour (R 1 the top's), the colours by uniform ─────
 
@@ -1867,14 +1870,17 @@ export function farPiece(a: AvatarLayers | null, gender: LifeGender): Piece {
 
 /** The base as this avatar (or as the file is, without one); `worn`: in the made garments (phase 5). */
 export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn | null = null): LifeBody {
-  const build = a ? lifeBuild(a) : "regular";
+  // (plan 138 F5: the weight slider between the builds — the slim or broad joints and morph by how far)
+  const wt = a ? weightOf(a) : 0;
+  const build: LifeBuild = wt < 0 ? "slim" : wt > 0 ? "broad" : "regular";
+  const far = Math.abs(wt);
   const off = build === "regular" ? {} : (base.bodies[build] ?? {});
   const at = {} as Record<BoneName, Vector3>;
   for (const b of ALL_BONES) {
     const o = off[b];
     // (a base without the knuckles — before plan 77's, a made-up one — has each at its parent)
     at[b] = (base.at[b] ?? at[parentOf(b) as BoneName]).clone();
-    if (o) at[b].add(new Vector3(...o));
+    if (o) at[b].add(new Vector3(...o).multiplyScalar(far));
   }
   // (plan 134 phase 4: joints a worn file places — a shoe's lace knots — moved with their parent as the build moves it)
   for (const w of worn?.parts ?? [])
@@ -2156,7 +2162,7 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
     rest,
     at,
     parts,
-    morph: { slim: build === "slim" ? 1 : 0, broad: build === "broad" ? 1 : 0, coat: coatOf(base, names) },
+    morph: { slim: build === "slim" ? far : 0, broad: build === "broad" ? far : 0, coat: coatOf(base, names) },
     height: base.height,
     hipY,
     dispose() {

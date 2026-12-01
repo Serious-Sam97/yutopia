@@ -49,7 +49,8 @@ function RegisterForm() {
         ...(invite ? { invite } : {}),
       });
       setToken(token);
-      router.replace("/avatar");
+      // (plan 138 F9a: their first look, on the look screen, then into town)
+      router.replace("/create");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("failed"));
       setBusy(false);

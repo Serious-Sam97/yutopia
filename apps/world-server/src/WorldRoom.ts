@@ -215,6 +215,7 @@ interface ClientData {
   snapAt?: number; // when they were last put back (a snap): what they sent before it reached them is let go
   footAt: number; // when their feet were last on something (a jump starts from there)
   avatarAt?: number; // last look change (rate limit)
+  avatarNext?: string; // (plan 140) a look sent too soon: put on when the 2 s are up
   hears: Set<string>; // sids this client can hear
   heardByKey: string; // last "heard by" list sent, to skip no-op updates
   kicked?: boolean; // replaced by a newer tab
@@ -1142,9 +1143,43 @@ export class WorldRoom extends Room<WorldState> {
       const p = this.state.players.get(client.sessionId);
       const ud = data(client);
       const now = Date.now();
-      if (!p || now - (ud.avatarAt ?? 0) < 2000) return;
-      ud.avatarAt = now;
-      p.avatar = JSON.stringify(parseAvatar(m?.avatar));
+      if (!p) return;
+      // (plan 140 F3a: the second wheel's changes on foot only — the client refuses first, this is the room's word)
+      if (m?.from === "wheel") {
+        const busy = p.busy ?? "";
+        const off =
+          busy.startsWith("drive:") ||
+          busy.startsWith("ride:") ||
+          (busy !== "" && busy !== "dress") ||
+          !!p.sk ||
+          !!p.downAt ||
+          (p.level === 0 && inDeepWater(p.x, p.y)) ||
+          !!this.strike?.claims(client.sessionId);
+        if (off) {
+          this.send(client, "toast", { text: "Not now — on foot only.", tone: "warn" });
+          return;
+        }
+      }
+      const look = JSON.stringify(parseAvatar(m?.avatar));
+      // (one a 2 s at most — the latest kept and put on when the 2 s are up, not dropped: plan 140's wheel toggles a hat
+      // then glasses in a breath)
+      const wait = 2000 - (now - (ud.avatarAt ?? 0));
+      if (wait <= 0) {
+        ud.avatarAt = now;
+        p.avatar = look;
+        return;
+      }
+      const first = ud.avatarNext === undefined;
+      ud.avatarNext = look;
+      if (first)
+        this.clock.setTimeout(() => {
+          const q = this.state.players.get(client.sessionId);
+          const next = ud.avatarNext;
+          ud.avatarNext = undefined;
+          if (!q || next === undefined) return;
+          ud.avatarAt = Date.now();
+          q.avatar = next;
+        }, wait);
     });
 
     this.on("status", (client, m) => {
@@ -2369,7 +2404,15 @@ export class WorldRoom extends Room<WorldState> {
       const { over: _o, ...rest } = def.props ?? {};
       def = { ...def, props: over ? { ...rest, over } : rest };
     }
-    const saved = config.offline ? def : (await api.putObject(def)).object;
+    // (plan 138: a wardrobe's `u` — who's at it, the room's alone — kept through a builder's edit, never sent by one
+    // and never saved)
+    const held = typeof before?.props?.u === "string" ? before.props.u : undefined;
+    if (def.props && "u" in def.props) {
+      const { u: _u, ...rest } = def.props;
+      def = { ...def, props: rest };
+    }
+    const put = config.offline ? def : (await api.putObject(def)).object;
+    const saved = held ? { ...put, props: { ...(put.props ?? {}), u: held } } : put;
     this.state.objects.set(id, toSchema(saved));
     if (before) await this.carryTabletops(before, saved);
     this.state.holds.delete(id);

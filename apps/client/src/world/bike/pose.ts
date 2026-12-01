@@ -122,10 +122,13 @@ export function riderAct(
   root: Vector3,
   stand: number,
   t: number,
+  /** (plan 138) her height's scale (her root's): the bike's metres are her space's over it */
+  hk = 1,
 ): { act: Act; hipY: number } {
   const b = m.bike;
-  // a model point in her space: x her left (the model's +z), up, ahead (the model's −x)
-  const her = (p: Vector3): [number, number, number] => [p.z - root.z, p.y, root.x - p.x];
+  // a model point in her space: x her left (the model's +z), up, ahead (the model's −x) — her own metres
+  const her = (p: Vector3): [number, number, number] => [(p.z - root.z) / hk, p.y / hk, (root.x - p.x) / hk];
+  const saddleY = b.saddle.y / hk;
   if (r.walk) {
     // (walking beside it: her steps by how far she's gone, a stride of 0.62 m; stood still, her feet together)
     const ph = ((r.walked ?? 0) / 0.62) * Math.PI;
@@ -160,7 +163,7 @@ export function riderAct(
   const k = trick ? trickEnv(r.trickT) : 0;
   const up = trick === "superman" || trick === "tailwhipL" || trick === "tailwhipR" ? 1 : r.stand;
   // (in the air with no trick: tucked a little, the knees up to the bike)
-  let hipY = b.saddle.y + SIT + STAND_UP * up - 0.14 * r.charge - (r.air && !trick ? 0.06 : 0);
+  let hipY = saddleY + SIT + STAND_UP * up - 0.14 * r.charge - (r.air && !trick ? 0.06 : 0);
   // each foot on its pedal (its sole on the spindle's top), the toes a little down — more as it goes down the stroke
   const feet: [[number, number, number], [number, number, number]] = [
     [0, 0, 0],
@@ -205,7 +208,7 @@ export function riderAct(
   } else if (trick === "nohander" || trick === "barspin") {
     // (the feet stay on the pedals, the knees squeezed in on the saddle's nose — the bike held between them —, up off
     // it a little, the trunk upright; the no-hander's arms out wide)
-    hipY += (b.saddle.y + SIT + 0.1 - hipY) * k;
+    hipY += (saddleY + SIT + 0.1 - hipY) * k;
     for (const i of [0, 1] as const) {
       const out = i === 0 ? 1 : -1;
       mixP(knee[i], [-out * 0.6, 0.2, 1]);
@@ -214,7 +217,7 @@ export function riderAct(
   } else if (trick === "tailwhipL" || trick === "tailwhipR") {
     // (crouched over the bars, the feet pulled up and out wide — the knees out — while the frame swings round under
     // them; caught back on the pedals to land)
-    const hy = b.saddle.y + 0.28;
+    const hy = saddleY + 0.28;
     hipY += (hy - hipY) * k;
     for (const i of [0, 1] as const) {
       const out = i === 0 ? 1 : -1;
@@ -246,7 +249,7 @@ export function riderAct(
     const flat = dx * dx + f[2] * f[2];
     // (never below sitting on the saddle: sat, a foot short of a long-cranked pedal is its toes' to reach)
     if (flat < reach * reach)
-      hipY = Math.max(Math.min(hipY, b.saddle.y + SIT), Math.min(hipY, f[1] + ANKLE + Math.sqrt(reach * reach - flat)));
+      hipY = Math.max(Math.min(hipY, saddleY + SIT), Math.min(hipY, f[1] + ANKLE + Math.sqrt(reach * reach - flat)));
   }
   const open = trick === "nohander" || (trick === "barspin" && r.trickT > 0.25 && r.trickT < 0.7);
   const step: CarStep = {

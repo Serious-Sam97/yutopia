@@ -13,7 +13,9 @@ import { hud, useHud } from "@/world/store";
 import { extraPanels } from "./panels";
 
 // the panels PanelHost draws itself (the rest come from ./panels)
-const OWN_PANELS = new Set(["settings", "avatar", "pets"]);
+const OWN_PANELS = new Set(["settings", "pets", "wardrobe", "outfits"]);
+// (plan 138) the wardrobe's look screen: full screen, its own chunk (its stage's renderer, its pages)
+const CasHost = dynamic(() => import("@/components/cas/CasHost").then((m) => m.CasHost), { ssr: false });
 
 import { useLamp } from "@/lib/lamp";
 import { ActionMenu, ActionQueueBar, ArrivalChip, FocusChip } from "./Actions";
@@ -88,6 +90,8 @@ export function WorldView({ to }: { to?: string | null }) {
   const side = useHud((s) => s.side);
   // the phone's camera: the screen is the viewfinder, the HUD steps aside
   const camera = useHud((s) => s.phone.camera);
+  // (plan 138) at a wardrobe, its look screen over everything: the HUD steps aside
+  const wardrobe = useHud((s) => (s.panel.kind === "wardrobe" ? (s.panel.objectId ?? "") : null));
   // at the slot-car track's controls, a console or a TV: their console takes the screen
   // on a board: the skate HUD's screen (docs/plan/104 F7b) — no dock
   const skating = useHud((s) => s.skating);
@@ -166,7 +170,10 @@ export function WorldView({ to }: { to?: string | null }) {
         <Guard name="VideoBubbles">
           <VideoBubbles />
         </Guard>
-        <div className="pointer-events-none absolute inset-0" style={camera ? { display: "none" } : undefined}>
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={camera || wardrobe !== null ? { display: "none" } : undefined}
+        >
           {lamp && (
             <Guard name="LampHud">
               <LampHud />
@@ -299,6 +306,11 @@ export function WorldView({ to }: { to?: string | null }) {
         {!building && (
           <Guard name="PhoneLayer">
             <PhoneLayer />
+          </Guard>
+        )}
+        {wardrobe !== null && (
+          <Guard name="CasHost">
+            <CasHost objectId={wardrobe} />
           </Guard>
         )}
         <Guard name="ConnectionOverlay">

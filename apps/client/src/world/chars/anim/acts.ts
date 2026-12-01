@@ -1109,6 +1109,26 @@ export function busy2(
       hs[1] = HANDS.grip;
       break;
     }
+    case "wardrobe": {
+      // (plan 138) at a wardrobe's open doors: going along the hangers on its rail, the eyes on them; now and then one
+      // taken off and held up to look at, then put back
+      const u = loop(t + hash(3, seed) * 8, 8);
+      const held = win(u, 0.5, 0.8, 0.07);
+      const along = Math.sin(u * TAU * 1.5);
+      const rx = -0.1 + 0.18 * along * (1 - held);
+      hands = {
+        R: { at: [rx, 1.5 - 0.2 * held, 0.5 - 0.2 * held], w: 1, pole: ELBOW_DOWN },
+        L: { at: [0.2 - 0.12 * held, 1.44 - 0.14 * held, 0.47 - 0.17 * held], w: 0.9, pole: ELBOW_DOWN },
+      };
+      Object.assign(c, {
+        dx: 0.06 + 0.12 * held,
+        dy: (rx + 0.1) * 0.8 * (1 - held),
+        sx: 0.05 * (1 - held),
+      });
+      hs[0] = HANDS.grip;
+      hs[1] = HANDS.grip;
+      break;
+    }
   }
   const m = body(steady(c));
   const p: Pose = legs ? { ...m.pose } : upper(c);

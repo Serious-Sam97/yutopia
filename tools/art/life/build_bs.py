@@ -1133,6 +1133,40 @@ FACE_AXES = {
     "fHeadLong": ("head/head-scale-vert-incr", "head/head-scale-vert-decr"),
     "fEarSize": ("ears/{s}-ear-scale-incr", "ears/{s}-ear-scale-decr"),
     "fEarOut": ("ears/{s}-ear-flap-incr", "ears/{s}-ear-flap-decr"),
+    # (plan 139: the parts' own shapes, as The Sims' and GTA's — eyes set apart, hooded, folded; the nose's bridge,
+    # curve, nostrils; the mouth's corners, bow and lips; the ear's shape, lobe and set; the chin, jaw, cheeks and brow;
+    # the head's whole shape. Appended: a face's code keeps its first 24 numbers as they were)
+    "fEyeSpacing": ("eyes/{s}-eye-trans-out", "eyes/{s}-eye-trans-in"),
+    "fEyeUp": ("eyes/{s}-eye-trans-up", "eyes/{s}-eye-trans-down"),
+    "fEyeFold": ("eyes/{s}-eye-eyefold-down", "eyes/{s}-eye-eyefold-up"),
+    "fEpicanthus": ("eyes/{s}-eye-epicanthus-in", "eyes/{s}-eye-epicanthus-out"),
+    "fNoseBridge": ("nose/nose-width1-incr", "nose/nose-width1-decr"),
+    "fNoseCurve": ("nose/nose-curve-convex", "nose/nose-curve-concave"),
+    "fNoseGreek": ("nose/nose-greek-incr", "nose/nose-greek-decr"),
+    "fNostrilW": ("nose/nose-nostrils-width-incr", "nose/nose-nostrils-width-decr"),
+    "fNoseTipW": ("nose/nose-point-width-incr", "nose/nose-point-width-decr"),
+    "fNoseUp": ("nose/nose-trans-up", "nose/nose-trans-down"),
+    "fNoseOut": ("nose/nose-scale-depth-incr", "nose/nose-scale-depth-decr"),
+    "fMouthCorners": ("mouth/mouth-angles-up", "mouth/mouth-angles-down"),
+    "fCupid": ("mouth/mouth-cupidsbow-incr", "mouth/mouth-cupidsbow-decr"),
+    "fMouthOut": ("mouth/mouth-trans-forward", "mouth/mouth-trans-backward"),
+    "fUpperLipH": ("mouth/mouth-upperlip-height-incr", "mouth/mouth-upperlip-height-decr"),
+    "fLowerLipH": ("mouth/mouth-lowerlip-height-incr", "mouth/mouth-lowerlip-height-decr"),
+    "fMouthUp": ("mouth/mouth-trans-up", "mouth/mouth-trans-down"),
+    "fEarPoint": ("ears/{s}-ear-shape-pointed", "ears/{s}-ear-shape-round"),
+    "fEarSquare": ("ears/{s}-ear-shape-square", "ears/{s}-ear-shape-triangle"),
+    "fEarLobe": ("ears/{s}-ear-lobe-incr", "ears/{s}-ear-lobe-decr"),
+    "fEarRot": ("ears/{s}-ear-rot-backward", "ears/{s}-ear-rot-forward"),
+    "fEarUp": ("ears/{s}-ear-trans-up", "ears/{s}-ear-trans-down"),
+    "fChinCleft": ("chin/chin-cleft-incr", "chin/chin-cleft-decr"),
+    "fChinPoint": ("chin/chin-triangle", None),
+    "fJawAngle": ("chin/chin-jaw-drop-incr", "chin/chin-jaw-drop-decr"),
+    "fCheekUp": ("cheek/{s}-cheek-trans-up", "cheek/{s}-cheek-trans-down"),
+    "fBrowRidge": ("eyebrows/eyebrows-trans-forward", "eyebrows/eyebrows-trans-backward"),
+    "fForehead": ("forehead/forehead-trans-forward", "forehead/forehead-trans-backward"),
+    "fHeadSquare": ("head/head-square", "head/head-round"),
+    "fHeadHeart": ("head/head-invertedtriangular", "head/head-triangular"),
+    "fHeadWide": ("head/head-scale-horiz-incr", "head/head-scale-horiz-decr"),
 }
 
 
@@ -1155,7 +1189,8 @@ def target_delta(rel):
 
 
 for name, (inc, dec) in FACE_AXES.items():
-    shapes[name] = carry(0.5 * (target_delta(inc) - target_delta(dec)))
+    # (a target with no opposite — the pointed chin: the whole of it at 1)
+    shapes[name] = carry(target_delta(inc) if dec is None else 0.5 * (target_delta(inc) - target_delta(dec)))
 print(f"  face axes: {len(FACE_AXES)} shapes, up to {max(np.linalg.norm(shapes[n], axis=1).max() for n in FACE_AXES) * 1000:.0f} mm")
 
 # blinking on this lid (MakeHuman's lid move on another lid's shape closed it half way): each lid turned

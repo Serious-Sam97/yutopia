@@ -78,3 +78,36 @@ test("the wardrobe's second set (docs/plan/60): bots keep what they wore, only g
   assert.equal(parseAvatar({ outer: "parka", outerColor: "#112233", topColor2: "#abcdef" }).outerColor, "#112233");
   assert.equal(parseAvatar({ topColor2: "nope" }).topColor2, "#2a2420");
 });
+
+test("plan 138: weight and height parse clamped, '' is their own; outfits keep to their slots", async () => {
+  const { heightScale, weightOf, bodyOfWeight, outfitOf, wearOutfit, parseOutfits, MAX_OUTFITS } = await import(
+    "./avatar.ts"
+  );
+  assert.equal(parseAvatar({}).weight, "");
+  assert.equal(parseAvatar({ weight: "-7", height: "3" }).weight, "-7");
+  assert.equal(parseAvatar({ height: "40" }).height, "8");
+  assert.equal(parseAvatar({ height: "-40" }).height, "-8");
+  assert.equal(parseAvatar({ weight: "abc" }).weight, "");
+  assert.equal(heightScale(parseAvatar({ height: "8" })), 1.08);
+  assert.equal(heightScale(parseAvatar({})), 1);
+  assert.equal(weightOf({ body: "slim", weight: "" }), -1);
+  assert.equal(weightOf({ body: "slim", weight: "5" }), 0.5);
+  assert.equal(bodyOfWeight(-0.8), "slim");
+  assert.equal(bodyOfWeight(0.1), "regular");
+  const a = parseAvatar({ top: "hoodie", hair: "afro" });
+  const o = outfitOf(a, "Dia a dia");
+  assert.equal(o.look.top, "hoodie");
+  assert.equal((o.look as Record<string, string>).hair, undefined);
+  const b = wearOutfit(parseAvatar({ hair: "bun" }), o);
+  assert.equal(b.top, "hoodie");
+  assert.equal(b.hair, "bun");
+  const many = Array.from({ length: 8 }, (_, i) => ({
+    name: `o${i}`,
+    look: { top: "tee", skin: "#000000", topColor: "red" },
+  }));
+  const p = parseOutfits(many, a);
+  assert.equal(p.length, MAX_OUTFITS);
+  assert.equal((p[0].look as Record<string, string>).skin, undefined);
+  assert.equal(p[0].look.topColor, undefined);
+  assert.equal(parseOutfits(null, a, "Everyday")[0].look.top, "hoodie");
+});

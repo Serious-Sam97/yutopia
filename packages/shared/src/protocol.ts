@@ -219,7 +219,9 @@ export interface ClientMessages {
   social: { to: string; act: Social };
   // heads down at my own desk: headphones on, the room's chatter turned down
   focus: { on: boolean };
-  avatar: { avatar: AvatarLayers }; // after saving it in Yondra: everyone sees the new look now
+  // after saving it in Yondra: everyone sees the new look now — (plan 140) `from` "wheel": changed from the second
+  // wheel, on foot only (refused in a car, on a board, swimming, down, in a Strike match)
+  avatar: { avatar: AvatarLayers; from?: "wheel" };
   status: { status: Status };
   media: { mic: boolean; cam: boolean; screen: boolean; tracks?: string[] };
   speaking: { on: boolean };
@@ -505,6 +507,10 @@ export interface ClientMessages {
   "media:volume": { id: string; volume: number }; // a TV's knob, 0..1
   // a computer (shared/computer.ts): sit down at it, what its OS shows now, stand up
   "computer:use": { id: string };
+  // (plan 138) at a wardrobe: taken while the look's being changed (one at a time), let go after
+  // (`open` "outfits": only one of the saved outfits put on — its small picker, not the screen)
+  "wardrobe:use": { id: string; open?: "look" | "outfits" };
+  "wardrobe:leave": { id: string };
   "computer:phase": { id: string; phase: string; era?: string; app?: string; user?: string };
   "computer:leave": { id: string };
   // media on a TV or a radio (its object id), shared/media.ts:
@@ -1055,6 +1061,11 @@ export interface ServerMessages {
   "pet:event": { id: string; kind: string; n?: number; trick?: string };
   // the computer is mine now (open its panel), or no longer (it went off under me)
   "computer:ok": { id: string };
+  // (plan 138) the wardrobe's mine now — or not (someone's at it, too far)
+  "wardrobe:ok": { id: string; open?: "look" | "outfits" };
+  "wardrobe:no": { id: string; why: "busy" | "far" };
+  // (the server let it go — walked off, the wardrobe taken away, lost the connection: the screen closes)
+  "wardrobe:off": { id: string };
   "computer:off": { id: string };
   // calls: one ringing for me, how a call I'm in stands (ringing, live, ended
   // and why), and the line itself once I'm in (its own LiveKit room)
@@ -1149,6 +1160,10 @@ export const USES = [
   "gamepad",
   "throw",
   "computer",
+  // (plan 138) at a wardrobe, changing my look
+  "wardrobe",
+  // (plan 140) changing into an outfit from the second wheel: the spin, for everyone
+  "dress",
 ] as const;
 export type Use = (typeof USES)[number];
 export const PIANO_RANGE = [-12, 24] as const; // semitones from middle C

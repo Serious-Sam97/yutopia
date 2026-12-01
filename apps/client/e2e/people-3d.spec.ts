@@ -48,8 +48,8 @@ test("the 3D people: a model in 3D, a portrait, the turntable", async ({ page })
     .poll(async () => (await face.getAttribute("src"))?.slice(0, 22), { timeout: 20_000 })
     .toBe("data:image/png;base64,");
 
-  // "My look": the live model on its stand
-  await page.evaluate(() => (window as any).__hud.set({ panel: { kind: "avatar" } }));
-  await expect(page.getByRole("dialog", { name: "My look" }).locator("canvas[data-avatar-3d]")).toBeVisible();
+  // (plan 138) the wardrobe's look screen: the live model on its stage
+  await page.evaluate(() => (window as any).__hud.set({ panel: { kind: "wardrobe", objectId: "none" } }));
+  await expect(page.locator("canvas[data-cas-stage]")).toBeVisible();
   await page.evaluate(() => (window as any).__hud.set({ panel: { kind: null } }));
 });

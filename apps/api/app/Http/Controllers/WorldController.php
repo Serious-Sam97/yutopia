@@ -18,7 +18,13 @@ class WorldController extends Controller
 
     public function showAvatar(Request $request): JsonResponse
     {
-        return response()->json(['avatar' => $this->avatars->for($request->user())]);
+        $user = $request->user();
+
+        // (`saved`: a look of their own yet — plan 138 F9: a new player's first is made at /create)
+        return response()->json([
+            'avatar' => $this->avatars->own($user),
+            'saved' => Avatar::where('user_id', $user->id)->exists(),
+        ]);
     }
 
     public function updateAvatar(Request $request): JsonResponse
@@ -51,15 +57,36 @@ class WorldController extends Controller
             'bottomPattern' => ['sometimes', ...$slug], 'bottomColor2' => ['sometimes', ...$hex],
             'outerPattern' => ['sometimes', ...$slug], 'outerColor2' => ['sometimes', ...$hex],
             'shoesColor2' => ['sometimes', ...$hex],
-            // the face and age on the new body (plan 131): empty — from their name — or 24 numbers −9…9
-            'face' => ['sometimes', 'nullable', 'string', 'regex:/^-?[0-9](,-?[0-9]){23}$/'],
+            // the face and age on the new body (plan 131): empty — from their name — or 24 numbers (−9…9; plan 138: the
+            // face.s axes to ±18, the client keeps each to its reach; plan 139: up to 31 more, the parts. shapes)
+            'face' => ['sometimes', 'nullable', 'string', 'regex:/^-?[0-9]{1,2}(,-?[0-9]{1,2}){21},-?[0-9],-?[0-9](,-?[0-9]{1,2}){0,31}$/'],
+            // (plan 138 F5) the build as one slider −10…10 and the height −8…8 (%): empty — as `body` has it, their own
+            'weight' => ['sometimes', 'nullable', 'string', 'regex:/^(-?([0-9]|10))?$/'],
+            'height' => ['sometimes', 'nullable', 'string', 'regex:/^(-?[0-8])?$/'],
+            // (plan 138 F6) up to five named outfits: the clothes and accessories of each (Avatars::OUTFIT), and the one worn
+            'outfits' => ['sometimes', 'array', 'max:5'],
+            'outfits.*.name' => ['required', 'string', 'max:24'],
+            'outfits.*.look' => ['required', 'array'],
+            'outfit' => ['sometimes', 'integer', 'min:0', 'max:4'],
         ]);
         $layers['face'] ??= '';
+        $layers['weight'] ??= '';
+        $layers['height'] ??= '';
+        if (isset($layers['outfits'])) {
+            $layers['outfits'] = Avatars::outfits($layers['outfits']);
+        }
         $layers['style'] = 'ligne';
         $user = $request->user();
+        // (plan 138 F6: a look saved without its outfits keeps the ones saved before)
+        $had = Avatar::where('user_id', $user->id)->first()?->layers ?? [];
+        foreach (['outfits', 'outfit'] as $k) {
+            if (! array_key_exists($k, $layers) && array_key_exists($k, $had)) {
+                $layers[$k] = $had[$k];
+            }
+        }
         Avatar::updateOrCreate(['user_id' => $user->id], ['layers' => $layers]);
 
-        return response()->json(['avatar' => $this->avatars->for($user)]);
+        return response()->json(['avatar' => $this->avatars->own($user)]);
     }
 
     // "My setups": groups of things saved in build mode, placed again anywhere.

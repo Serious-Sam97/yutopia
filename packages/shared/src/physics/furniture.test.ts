@@ -23,8 +23,8 @@ afterEach(() => {
 });
 const flat = (x0 = -12, z0 = -12, n = 49) => ({ x0, z0, n, step: 0.5, h: new Float32Array(n * n) });
 // (the building's own, not furniture: the stairs and the lift are walked on and ridden, the car a
-// vehicle; a wall piece hangs off the ground)
-const SKIP = new Set(["stairs", "elevator", "car"]);
+// vehicle; a wall piece hangs off the ground; plan 138's walk-in closet is stood in — open at its front and middle)
+const SKIP = new Set(["stairs", "elevator", "car", "walkin_closet"]);
 const kinds = Object.keys(CATALOG).filter((k) => blocksOf(k) === "solid" && !isOpening(k) && !SKIP.has(k));
 
 const inside = (s: Solid3, x: number, z: number, r: number) =>

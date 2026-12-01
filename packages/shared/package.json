@@ -10,6 +10,7 @@
     "./slotcar": "./src/slotcar.ts",
     "./units": "./src/units.ts",
     "./worn": "./src/worn.ts",
+    "./face-parts": "./src/face-parts.ts",
     "./facing": "./src/facing.ts",
     "./structure": "./src/structure/index.ts",
     "./blueprints": "./src/blueprints.ts",

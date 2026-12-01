@@ -884,6 +884,10 @@ def game_ready(kind, made):
                     near = kd.find_n(Vector(tuple(map(float, x))), 6)
                     w = np.array([1 / max(dist, 1e-4) for _, _, dist in near])
                     d[i] = (w[:, None] * D[head[[j for _, j, _ in near]]]).sum(0) / w.sum()
+                # (plan 139: only what moves the hat itself — the face's 53 axes each moved some of the head, and every
+                # one on every hat put the bucket from 1.2 to 2.1 MB; extras.py does the same)
+                if np.linalg.norm(d, axis=1).max() < 0.0008:
+                    continue
                 kb = o.shape_key_add(name=name)
                 kb.data.foreach_set("co", (X + d).ravel())
                 kb.value = 0.0

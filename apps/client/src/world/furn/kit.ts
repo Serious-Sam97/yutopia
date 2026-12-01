@@ -84,6 +84,11 @@ export interface PartOpts {
   glass?: number;
   /** what it's made of in the life look (else by its paint: life-mats.ts) */
   mat?: KitMat;
+  /** (plan 138's quality pass) its material's texture this much finer (2) or broader (0.5) — 1 as the library has it:
+   *  a wardrobe's oak read as close stripes at the library's 1 m */
+  grain?: number;
+  /** (the quality pass) the darkest its baked shade makes it (default 0.4): paint shows a shade as dirt, so higher */
+  shadeFloor?: number;
 }
 
 /** How a live part moves (docs/plan/68-more-furniture.md, live parts: world/furn/liveparts.ts). */
@@ -106,7 +111,10 @@ export type LiveAnim =
   | { kind: "swirl"; speed: number; bob: number; period: number; phase: number }
   // a clock's hand: round its own z with the time, once every `period` s (12 h, 1 h, 1 min) — the
   // time where you are, or `zone` hours from UTC (a world-time clock's city)
-  | { kind: "clock"; period: number; zone?: number };
+  | { kind: "clock"; period: number; zone?: number }
+  // (plan 138) a door: round its own y by `swing` rad (its hinge its origin) or along its x by `slide` m, as far as its
+  // group's `open` (0 shut … 1 open: eased by animateLive toward its group's userData.open)
+  | { kind: "door"; swing: number; slide: number };
 /** A moving part of a model: its own geometry round its own origin, where it rests, how it moves. */
 export interface LivePart {
   geo: BufferGeometry;
@@ -116,7 +124,79 @@ export interface LivePart {
   at: V3;
   rot: V3;
   anim: LiveAnim;
+  /** (plan 138) drawn in this kit material where the drawer has them (the world's floors) — `matGeo`, its colours
+   *  the material's (a wood's tone); else `geo`, flat in its colour */
+  mat?: KitMat;
+  matGeo?: BufferGeometry;
 }
+
+/** (the life look) a part's UVs in metres, each triangle projected along its face's most-facing axis (shared by
+ *  `addLife` and a live part with a material: plan 138's doors). */
+function boxUv(geo: BufferGeometry): void {
+  const pos = geo.attributes.position.array as Float32Array;
+  const n = geo.attributes.position.count;
+  // UVs in metres: each triangle projected along its face's most-facing axis (the grain and the weave
+  // at their true size, whichever way a face looks), u along the part's longest way where the face
+  // has it — a leg's grain up it, a top's along it
+  const uv = new Float32Array(n * 2);
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox as NonNullable<typeof geo.boundingBox>;
+  const ext = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z];
+  for (let t = 0; t < n; t += 3) {
+    const a = t * 3;
+    const ux = pos[a + 3] - pos[a];
+    const uy = pos[a + 4] - pos[a + 1];
+    const uz = pos[a + 5] - pos[a + 2];
+    const vx = pos[a + 6] - pos[a];
+    const vy = pos[a + 7] - pos[a + 1];
+    const vz = pos[a + 8] - pos[a + 2];
+    const nx = Math.abs(uy * vz - uz * vy);
+    const ny = Math.abs(uz * vx - ux * vz);
+    const nz = Math.abs(ux * vy - uy * vx);
+    // (the face's two axes, the longer of the part's first: u)
+    const facing = ny >= nx && ny >= nz ? 1 : nx >= nz ? 0 : 2;
+    const [a0, a1] = facing === 1 ? [0, 2] : facing === 0 ? [2, 1] : [0, 1];
+    let [ua, va] = ext[a1] > ext[a0] * 1.15 ? [a1, a0] : [a0, a1];
+    // (unless the face itself runs strongly the other way: one slat of a slatted front, merged into a
+    // wide part, its grain up the slat)
+    const span = (ax: number) =>
+      Math.max(pos[a + ax], pos[a + 3 + ax], pos[a + 6 + ax]) - Math.min(pos[a + ax], pos[a + 3 + ax], pos[a + 6 + ax]);
+    if (span(va) > span(ua) * 3) [ua, va] = [va, ua];
+    for (let k = 0; k < 3; k++) {
+      const i = (t + k) * 3;
+      uv[(t + k) * 2] = pos[i + ua];
+      uv[(t + k) * 2 + 1] = pos[i + va];
+    }
+  }
+  geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+}
+
+/** (plan 138's quality pass) how much of a part's baked shade shows: 0 none, 1 all of it */
+/** …and the darkest it lets a point be (a part may say its own: PartOpts.shadeFloor) */
+const AO_FLOOR = 0.4;
+/** A part's colours darkened by its baked shade — its "ao" attribute (0 shut in … 1 open), from a model made in Blender
+ *  (furn/wardrobes.ts) — and the attribute dropped (merged parts must have the same ones). Mapped, not clamped: the
+ *  floor up to 1 by the shade's square root — the bake bottoms out deep inside a 60 cm box, and a clamp there left the
+ *  inside one flat dim tone, a door's grooves black lines. */
+function shadeBy(geo: BufferGeometry, col: Float32Array, floor = AO_FLOOR, faceted = false): void {
+  const ao = geo.getAttribute("ao");
+  if (!ao) return;
+  const sh = (i: number) => floor + (1 - floor) * Math.sqrt(Math.max(0, Math.min(1, ao.getX(i))));
+  for (let i = 0; i < ao.count; i++) {
+    // (the classic look draws a triangle in one colour, its first corner's: there, the triangle's mean, not patches)
+    const s = faceted ? (sh(i - (i % 3)) + sh(i - (i % 3) + 1) + sh(i - (i % 3) + 2)) / 3 : sh(i);
+    col[i * 3] *= s;
+    col[i * 3 + 1] *= s;
+    col[i * 3 + 2] *= s;
+  }
+}
+const scaleUv = (geo: BufferGeometry, k: number) => {
+  const uv = geo.getAttribute("uv").array as Float32Array;
+  for (let i = 0; i < uv.length; i++) uv[i] *= k;
+};
+const keepOnly = (geo: BufferGeometry) => {
+  for (const k of Object.keys(geo.attributes)) if (k !== "position" && k !== "ao") geo.deleteAttribute(k);
+};
 
 export class Model {
   private parts: BufferGeometry[] = [];
@@ -158,7 +238,7 @@ export class Model {
     if (this.life && !o.glow && o.glass === undefined) return this.addLife(g, color, o);
     const geo = g.index ? g.toNonIndexed() : g;
     if (geo !== g) g.dispose();
-    for (const k of Object.keys(geo.attributes)) if (k !== "position") geo.deleteAttribute(k);
+    keepOnly(geo);
     // (yaw last: a part is tipped, then turned)
     E.set(...(o.rot ?? [0, 0, 0]), "YXZ");
     Q.setFromEuler(E);
@@ -169,6 +249,8 @@ export class Model {
     const n = geo.attributes.position.count;
     const col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) col.set([C.r, C.g, C.b], i * 3);
+    shadeBy(geo, col, o.shadeFloor, true);
+    geo.deleteAttribute("ao");
     geo.setAttribute("color", new Float32BufferAttribute(col, 3));
     if (o.glass !== undefined) {
       geo.setAttribute("op", new Float32BufferAttribute(new Float32Array(n).fill(o.glass), 1));
@@ -180,50 +262,16 @@ export class Model {
   /** (the life look) a part smooth-shaded, its UVs in metres, its material and its colour on it */
   private addLife(g: BufferGeometry, color: number, o: PartOpts): this {
     const isCushion = g.userData.cushion === true;
-    for (const k of Object.keys(g.attributes)) if (k !== "position") g.deleteAttribute(k);
+    keepOnly(g);
     E.set(...(o.rot ?? [0, 0, 0]), "YXZ");
     Q.setFromEuler(E);
     M.compose(new Vector3(...(o.at ?? [0, 0, 0])), Q, o.scale ? new Vector3(...o.scale) : ONE);
     g.applyMatrix4(M);
     const geo = toCreasedNormals(g, CREASE);
     if (geo !== g) g.dispose();
-    const pos = geo.attributes.position.array as Float32Array;
     const n = geo.attributes.position.count;
-    // UVs in metres: each triangle projected along its face's most-facing axis (the grain and the weave
-    // at their true size, whichever way a face looks), u along the part's longest way where the face
-    // has it — a leg's grain up it, a top's along it
-    const uv = new Float32Array(n * 2);
-    geo.computeBoundingBox();
-    const bb = geo.boundingBox as NonNullable<typeof geo.boundingBox>;
-    const ext = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z];
-    for (let t = 0; t < n; t += 3) {
-      const a = t * 3;
-      const ux = pos[a + 3] - pos[a];
-      const uy = pos[a + 4] - pos[a + 1];
-      const uz = pos[a + 5] - pos[a + 2];
-      const vx = pos[a + 6] - pos[a];
-      const vy = pos[a + 7] - pos[a + 1];
-      const vz = pos[a + 8] - pos[a + 2];
-      const nx = Math.abs(uy * vz - uz * vy);
-      const ny = Math.abs(uz * vx - ux * vz);
-      const nz = Math.abs(ux * vy - uy * vx);
-      // (the face's two axes, the longer of the part's first: u)
-      const facing = ny >= nx && ny >= nz ? 1 : nx >= nz ? 0 : 2;
-      const [a0, a1] = facing === 1 ? [0, 2] : facing === 0 ? [2, 1] : [0, 1];
-      let [ua, va] = ext[a1] > ext[a0] * 1.15 ? [a1, a0] : [a0, a1];
-      // (unless the face itself runs strongly the other way: one slat of a slatted front, merged into a
-      // wide part, its grain up the slat)
-      const span = (ax: number) =>
-        Math.max(pos[a + ax], pos[a + 3 + ax], pos[a + 6 + ax]) -
-        Math.min(pos[a + ax], pos[a + 3 + ax], pos[a + 6 + ax]);
-      if (span(va) > span(ua) * 3) [ua, va] = [va, ua];
-      for (let k = 0; k < 3; k++) {
-        const i = (t + k) * 3;
-        uv[(t + k) * 2] = pos[i + ua];
-        uv[(t + k) * 2 + 1] = pos[i + va];
-      }
-    }
-    geo.setAttribute("uv", new Float32BufferAttribute(uv, 2));
+    boxUv(geo);
+    if (o.grain && o.grain !== 1) scaleUv(geo, o.grain);
     let by = o.mat ? { mat: o.mat, k: 1 } : matOfPaint(color, this.fabric, this.cloth, this.local);
     // (a cushion is cloth, whatever its paint, unless that's a cloth or leather already; a model of one
     // material is it; a model of paint has no cloth)
@@ -237,6 +285,8 @@ export class Model {
     else C.set(color).multiplyScalar(o.tone ?? 1);
     const col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) col.set([C.r, C.g, C.b], i * 3);
+    shadeBy(geo, col, o.shadeFloor);
+    geo.deleteAttribute("ao");
     geo.setAttribute("color", new Float32BufferAttribute(col, 3));
     geo.setAttribute("mat", new Float32BufferAttribute(new Float32Array(n).fill(KIT_MATS.indexOf(by.mat)), 1));
     this.parts.push(geo);
@@ -249,7 +299,7 @@ export class Model {
     // (the life look: smooth, creased, as the rest of the kit's parts)
     let geo = g.index && !this.life ? g.toNonIndexed() : g;
     if (geo !== g) g.dispose();
-    for (const k of Object.keys(geo.attributes)) if (k !== "position") geo.deleteAttribute(k);
+    keepOnly(geo);
     if (o.scale) geo.scale(...o.scale);
     if (this.life) {
       const c = toCreasedNormals(geo, CREASE);
@@ -260,8 +310,35 @@ export class Model {
     const n = geo.attributes.position.count;
     const col = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) col.set([C.r, C.g, C.b], i * 3);
+    shadeBy(geo, col, o.shadeFloor, !this.life);
     geo.setAttribute("color", new Float32BufferAttribute(col, 3));
-    this.lives.push({ geo, glow: !!o.glow, glass: !!o.glass, at: o.at ?? [0, 0, 0], rot: o.rot ?? [0, 0, 0], anim });
+    // (plan 138: a part of a material — a wardrobe's door — drawn in it where the drawer has the kit's materials, as
+    // the model's own parts are: its UVs in metres, a wood's texture its colour; flat in its colour elsewhere)
+    const mat = this.life && o.mat && !o.glow && !o.glass ? o.mat : undefined;
+    let matGeo: BufferGeometry | undefined;
+    if (mat) {
+      boxUv(geo);
+      if (o.grain && o.grain !== 1) scaleUv(geo, o.grain);
+      matGeo = geo.clone();
+      if (SELF_COLOURED.has(mat)) {
+        C.setScalar(Math.min(1.5, woodTone(mat, color) * (o.tone ?? 1)));
+        const mc = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) mc.set([C.r, C.g, C.b], i * 3);
+        shadeBy(matGeo, mc, o.shadeFloor);
+        matGeo.setAttribute("color", new Float32BufferAttribute(mc, 3));
+      }
+      matGeo.deleteAttribute("ao");
+    }
+    geo.deleteAttribute("ao");
+    this.lives.push({
+      geo,
+      glow: !!o.glow,
+      glass: !!o.glass,
+      at: o.at ?? [0, 0, 0],
+      rot: o.rot ?? [0, 0, 0],
+      anim,
+      ...(mat && matGeo ? { mat, matGeo } : {}),
+    });
     return this;
   }
 

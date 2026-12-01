@@ -39,7 +39,8 @@ const AMMO: Record<string, string> = {
 
 export function LampWheel() {
   const t = useTr();
-  const open = useHud((s) => s.lamp.wheel);
+  // (plan 140: the second wheel shown instead — ThingsWheel — this one's hidden till R turns it back)
+  const open = useHud((s) => s.lamp.wheel && s.lamp.wheelPage !== "things");
   const sel = useHud((s) => s.lamp.wheelSel);
   const lamp = useHud((s) => s.lamp);
   const pt = t("hallway") === "Corredor";
@@ -357,6 +358,10 @@ export function LampWheel() {
         <span>
           <span className="l-key">1–8</span>
           {pt ? "Tipo" : "Kind"}
+        </span>
+        <span>
+          <span className="l-key">R</span>
+          {pt ? "Itens" : "Things"}
         </span>
         <span>
           <span className="l-key">Tab</span>

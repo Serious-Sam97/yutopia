@@ -45,6 +45,8 @@ class Npc extends Model
         'outerColor2', 'shoesColor2',
         // the face and age on the new body (plan 131): 24 numbers −9…9, or '' (from their name)
         'face',
+        // (plan 138 F5) the build slider and the height: whole numbers (−10…10, −8…8) or ''
+        'weight', 'height',
     ];
 
     public const KEY = '/^[a-z0-9][a-z0-9-]{0,39}$/';
@@ -152,7 +154,7 @@ class Npc extends Model
                     continue;
                 }
                 if ($k === 'face') {
-                    if (preg_match('/^(-?[0-9](,-?[0-9]){23})?$/', $v)) {
+                    if (preg_match('/^(-?[0-9]{1,2}(,-?[0-9]{1,2}){21},-?[0-9],-?[0-9](,-?[0-9]{1,2}){0,31})?$/', $v)) {
                         $look[$k] = $v;
                     }
 

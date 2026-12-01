@@ -7,6 +7,7 @@ import {
   PMREMGenerator,
   Scene,
   SRGBColorSpace,
+  Vector3,
   WebGLRenderer,
 } from "three";
 import { setLifeTone } from "../look/life-tone";
@@ -241,12 +242,14 @@ class Pictures {
       const hh = l.model.height / 5;
       if (l.model.isLife) {
         // (the life look's head joint sits at the skull's base: framed on the eyes)
+        // (its own space: up by its height's scale to the world's — plan 138)
+        const k = l.model.scaleH || 1;
         const eye = l.model.eyePosition();
-        this.persp.position.set(0, eye.y + 0.03, hh * 3.2);
-        this.persp.lookAt(0, eye.y - 0.07, 0);
+        this.persp.position.set(0, eye.y * k + 0.03, hh * 3.2);
+        this.persp.lookAt(0, eye.y * k - 0.07, 0);
         return;
       }
-      const head = l.model.jointPosition("head");
+      const head = l.model.jointPosition("head").multiplyScalar(l.model.scaleH || 1);
       this.persp.position.set(0, head.y + hh * 0.62, hh * 3.9);
       this.persp.lookAt(0, head.y + hh * 0.4, 0);
     });
@@ -254,11 +257,43 @@ class Pictures {
 
   /** One option of the look, framed on the part it's about (the avatar editor's buttons, docs/plan/60):
    *  the head, the chest, the legs or the feet, three-quarter on, as a data URL (null without WebGL). */
-  thumb(avatar: AvatarLayers, focus: "head" | "chest" | "legs" | "feet", px = 96): string | null {
-    return this.still(avatar, 0.5, px, 0, (l) => {
+  thumb(
+    avatar: AvatarLayers,
+    focus: "face" | "head" | "chest" | "legs" | "feet" | "outfit",
+    px = 96,
+    yaw?: number,
+    // (plan 139: a face's part up close — `zoom` × nearer, `dy` m from the eyes)
+    near: { zoom?: number; dy?: number; at?: readonly [number, number, number] } = {},
+  ): string | null {
+    return this.still(avatar, yaw ?? (focus === "face" ? 0.38 : 0.5), px, 0, (l) => {
       const h = l.model.height;
+      if (focus === "face") {
+        // (close on the eyes: the face's premades — plan 138)
+        const k = l.model.scaleH || 1;
+        const eye = l.model.eyePosition();
+        const z = near.zoom ?? 1;
+        if (near.at) {
+          // (a part of the face: its place on the turned head — `at` from the eyes, in the head's own space)
+          l.model.root.updateMatrixWorld(true);
+          const p = l.model.root.localToWorld(_at.copy(eye).add(_at2.set(...near.at)));
+          this.persp.position.set(p.x, p.y + 0.015, p.z + (h * 0.4) / z);
+          this.persp.lookAt(p.x, p.y, p.z);
+          return;
+        }
+        const dy = near.dy ?? -0.055;
+        this.persp.position.set(0, eye.y * k + dy + 0.055, (h * 0.4) / z);
+        this.persp.lookAt(0, eye.y * k + dy, 0);
+        return;
+      }
       // (the point to look at, up the figure, and how far back to frame it)
-      const [y, d] = { head: [0.88, 0.62], chest: [0.66, 0.85], legs: [0.3, 1.05], feet: [0.05, 0.6] }[focus];
+      // (outfit: head to hips, you in it — the second wheel's outfits, plan 140)
+      const [y, d] = {
+        head: [0.88, 0.62],
+        chest: [0.66, 0.85],
+        legs: [0.3, 1.05],
+        feet: [0.05, 0.6],
+        outfit: [0.74, 1.2],
+      }[focus];
       this.persp.position.set(0, h * (y + 0.04), h * d);
       this.persp.lookAt(0, h * y, 0);
     });
@@ -295,6 +330,8 @@ class Pictures {
   }
 }
 
+const _at = new Vector3();
+const _at2 = new Vector3();
 let shared: Pictures | null = null;
 /** The HUD's one renderer for pictures of people (made on first use). */
 export function pictures(): Pictures {

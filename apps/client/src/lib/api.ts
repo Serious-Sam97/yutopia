@@ -1,6 +1,6 @@
 "use client";
 
-import type { AvatarLayers } from "@yutopia/shared";
+import type { AvatarLayers, Outfit } from "@yutopia/shared";
 
 // Yutopia's own API (apps/api). In production it answers under /api on the
 // client's own origin; on the dev stack at :8100. The token is a Sanctum token,
@@ -134,9 +134,14 @@ export const yutopia = {
   me: () => api<{ user: Me }>("/api/me"),
   logout: () => api("/api/logout", { method: "POST" }).catch(() => {}),
   session: () => api<Session>("/api/session", { method: "POST" }),
-  avatar: () => api<{ avatar: AvatarLayers }>("/api/avatar"),
-  saveAvatar: (a: AvatarLayers) =>
-    api<{ avatar: AvatarLayers }>("/api/avatar", { method: "PUT", body: JSON.stringify(a) }),
+  // (plan 138 F6a: the saved outfits come with the look — `outfits`, and the one worn)
+  /** mine, with my outfits; `saved`: a look of my own yet (plan 138: a new player makes theirs at /create) */
+  avatar: () => api<{ avatar: AvatarLayers & { outfits?: unknown; outfit?: number }; saved?: boolean }>("/api/avatar"),
+  saveAvatar: (a: AvatarLayers, outfits?: { outfits: Outfit[]; outfit: number }) =>
+    api<{ avatar: AvatarLayers & { outfits?: unknown; outfit?: number } }>("/api/avatar", {
+      method: "PUT",
+      body: JSON.stringify(outfits ? { ...a, ...outfits } : a),
+    }),
   setups: () => api<{ setups: Setup[] }>("/api/setups"),
   saveSetup: (name: string, items: SetupItem[]) => api<{ setup: Setup }>("/api/setups", post({ name, items })),
   deleteSetup: (id: number) => api(`/api/setups/${id}`, { method: "DELETE" }),

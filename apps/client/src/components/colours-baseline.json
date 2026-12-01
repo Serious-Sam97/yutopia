@@ -1,7 +1,6 @@
 {
   "app/global-error.tsx": 2,
   "app/layout.tsx": 1,
-  "components/AvatarEditor.tsx": 11,
   "components/hud/ComputerPanel.tsx": 28,
   "components/hud/GamePanel.tsx": 52,
   "components/hud/LiftPanel.tsx": 23,

@@ -508,6 +508,7 @@ const KIND_FUNC: Record<string, [Func, string]> = {
   sorting_desk: ["surfaces", "desks"],
   // storage
   wardrobe: ["storage", "cabinets"],
+  walkin_closet: ["storage", "cabinets"],
   cupboard: ["storage", "cabinets"],
   filing_cabinet: ["storage", "cabinets"],
   locker: ["storage", "cabinets"],
@@ -733,6 +734,7 @@ const KIND_ROOMS: Record<string, Room[]> = {
   fridge: R("kitchen", "office"),
   double_bed: R("bedroom"),
   wardrobe: R("bedroom"),
+  walkin_closet: R("bedroom"),
   hay_bale: R("outdoors"),
   hay_stack: R("outdoors"),
   horse_stall: R("outdoors"),
@@ -793,7 +795,15 @@ export function priceOf(i: Item): number | null {
 }
 
 /** The few things badged NEW: what this plan's catalog gained, not every family's piece. */
-export const NEW_KEYS = new Set<string>(["umbrella_stand", "booth_seat", "booth_table", "checkout", "produce_stand"]);
+export const NEW_KEYS = new Set<string>([
+  "umbrella_stand",
+  "booth_seat",
+  "booth_table",
+  "checkout",
+  "produce_stand",
+  "wardrobe",
+  "walkin_closet",
+]);
 
 // ── words ─────────────────────────────────────────────────────────────────────
 addStrings(

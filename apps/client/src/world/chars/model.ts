@@ -1,4 +1,4 @@
-import type { AvatarLayers } from "@yutopia/shared";
+import { type AvatarLayers, heightScale } from "@yutopia/shared";
 import {
   Bone,
   type Color,
@@ -639,6 +639,7 @@ export class PersonModel {
     readonly part: "all" | "arms" = "all",
   ) {
     this.root.name = "person";
+    this.root.scale.setScalar(heightScale(avatar));
     this.ownMat = mats.body;
     this.awayMat = mats.away ?? null;
   }
@@ -694,8 +695,19 @@ export class PersonModel {
 
   /** Change look or detail; the old model stays until the new one is ready. */
   set(avatar: AvatarLayers, lod: Lod) {
+    // (plan 138: a new height rescales the root by the change — a vehicle's own scale on it, SEATED, kept)
+    const was = heightScale(this.avatar);
     this.avatar = avatar;
     this.lod = lod;
+    const now = heightScale(avatar);
+    if (now !== was) this.root.scale.multiplyScalar(now / was);
+  }
+
+  /** (plan 138 F5c) their height as a scale of their body's own: the root scaled by it from the feet. Their joints,
+   *  poses, lifts and reaches are all in the root's space (unscaled): a seat's, a floor's or a speed's world metres are
+   *  divided by it on the way in (sitDrop here; the runtime's speeds and ground in World137; a vehicle's in carFit). */
+  get scaleH(): number {
+    return this.root.scale.x;
   }
 
   /** Swap in whatever is newly ready. Call every frame (cheap when nothing changed). */
@@ -748,15 +760,15 @@ export class PersonModel {
     return !!this.shown || !!this.life;
   }
   get height() {
-    return this.fit?.height ?? 1.7;
+    return (this.fit?.height ?? 1.7) * this.scaleH;
   }
   /** How far the top of the head (its hair or hat) is above the head joint, standing. */
   get crown(): number {
-    if (this.life) return this.life.crown;
+    if (this.life) return this.life.crown * this.scaleH;
     const b = this.shown?.baked;
     if (!b) return 0.3;
     const r = b.rest;
-    return b.height - (r.hips[1] + r.spine[1] + r.chest[1] + r.neck[1] + r.head[1]);
+    return (b.height - (r.hips[1] + r.spine[1] + r.chest[1] + r.neck[1] + r.head[1])) * this.scaleH;
   }
   /** (plan 77) Her legs as a seat fits her: the thigh's length (her own — where her knees meet a seat's
    *  front) and the hips' joint over the floor stood, in the rig's frame: the seated poses solve the
@@ -772,7 +784,8 @@ export class PersonModel {
   sitDrop(seatY: number): number {
     const b = this.fit;
     if (!b) return 0;
-    return seatY - (b.hipY - b.thighR * 0.92);
+    // (plan 138: the seat's height in the root's own space — a taller person's hips are lowered less of their own)
+    return seatY / this.scaleH - (b.hipY - b.thighR * 0.92);
   }
   get tris() {
     return this.life?.tris ?? this.shown?.baked.tris ?? 0;
@@ -2056,7 +2069,8 @@ export class PersonModel {
   /** Where a joint is in the model's own space right now (a hand for a held thing, the head for a tag). */
   jointPosition(j: JointName, out = new Vector3()): Vector3 {
     const b = this.bones[j];
-    if (!b) return out.set(0, this.height * 0.5, 0);
+    // (its own space: the height as it is unscaled)
+    if (!b) return out.set(0, (this.height / this.scaleH) * 0.5, 0);
     // (the joint's own chain up to the world made now — getWorldPosition's —, not the whole body's: the tags ask
     // every person's head every frame — docs/plan/90-the-friends-machines.md phase 3; the same numbers)
     b.getWorldPosition(out);
@@ -2067,7 +2081,7 @@ export class PersonModel {
   eyePosition(out = new Vector3()): Vector3 {
     const e = this.fit?.eye;
     const head = this.bones.head;
-    if (!e || !head) return out.set(0, this.height * 0.92, 0.08);
+    if (!e || !head) return out.set(0, (this.height / this.scaleH) * 0.92, 0.08);
     head.updateWorldMatrix(true, false);
     head.localToWorld(out.set(e[0], e[1], e[2]));
     return this.root.worldToLocal(out);

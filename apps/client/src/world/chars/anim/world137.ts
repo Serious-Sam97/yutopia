@@ -122,7 +122,27 @@ export class World137 {
     this.graph.shown(pose, lift, null);
   }
 
-  step(dt: number, i: World137In, model: PersonModel): World137Out {
+  step(dt: number, i0: World137In, model: PersonModel): World137Out {
+    // (plan 138 F5c: a taller or shorter person — the root scaled — goes the world's metres in their own: speeds, the
+    // ground and where they are divided by their scale; what the clips move them, times it — Person3D's root137)
+    const k = model.scaleH || 1;
+    const i: World137In =
+      k === 1
+        ? i0
+        : {
+            ...i0,
+            speed: i0.speed / k,
+            actual: i0.actual === undefined ? undefined : i0.actual / k,
+            // (the water's top over her feet, m: her own over her scale)
+            swim: i0.swim ? { ...i0.swim, speed: i0.swim.speed / k, sea: i0.swim.sea / k } : i0.swim,
+            wade: i0.wade === undefined ? undefined : i0.wade / k,
+            root: { x: i0.root.x / k, z: i0.root.z / k, yaw: i0.root.yaw },
+            ground: i0.ground ? (x: number, z: number) => (i0.ground as GroundIn["at"])(x * k, z * k) / k : i0.ground,
+            solid: i0.solid
+              ? (x: number, z: number) => (i0.solid as NonNullable<GroundIn["solid"]>)(x * k, z * k)
+              : i0.solid,
+            deep: i0.deep === undefined ? undefined : i0.deep / k,
+          };
     const swim = i.swim ? this.water.update(dt, i.swim) : null;
     const g: GraphIn = {
       speed: i.speed,

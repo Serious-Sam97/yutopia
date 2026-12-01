@@ -19,6 +19,7 @@ import { isConsole, isGameTv } from "@yutopia/shared/games";
 import { radioOf } from "@yutopia/shared/media";
 import type { Species } from "@yutopia/shared/pets";
 import { tr } from "@/lib/i18n";
+import { deskWanted } from "@/lib/lamp";
 import { pets as petsArt } from "../art/pets-load";
 import { mixer } from "../audio";
 import type { WorldController } from "../controller";
@@ -84,7 +85,8 @@ export class ActionMenu {
     const me = room?.state.players.get(room.sessionId);
     if (!room || !me) return null;
     if (target.type === "self") {
-      const items = [{ act: "look", ok: true }];
+      // (plan 138: a look is changed at a wardrobe — not from here any more)
+      const items: { act: string; ok: boolean }[] = [];
       if (me.held) items.push({ act: "putDown", ok: true });
       if (me.focus) items.push({ act: "unfocus", ok: true });
       items.push({ act: "arriveHere", ok: true });
@@ -164,7 +166,8 @@ export class ActionMenu {
       focus: !!me.focus,
       radioOn: radioOf(o).playing,
       mayLock: (d) => mayLockDoor(this.c.map, d, { uid: this.c.myUid(), admin: me.admin }),
-    });
+      // (plan 138 F13b: the wardrobe's Create-a-Sim is the desktop's — a phone has nothing to do there)
+    }).filter((a) => deskWanted() || (a !== "changeLook" && a !== "wearOutfit"));
     if (!acts.length) return null;
     const e = entry(o.kind);
     const title = o.kind === "tabletop" && o.props?.d === "desklamp" ? tr("deskLamp") : e.label;
@@ -237,7 +240,6 @@ export class ActionMenu {
       if (p) hud.set({ inspect: p.uid });
       return;
     }
-    if (act === "look") return hud.set({ panel: { kind: "avatar" } });
     // (plan 123) a placed NPC's card: at once
     if (act === "npcCard" && t.type === "npc") return hud.set({ panel: { kind: "npc", objectId: t.id } });
     // (plan 126) an animal's: sent at once (the menu only opens within reach)
@@ -400,6 +402,12 @@ export class ActionMenu {
     if (e.interact === "switch") {
       mixer.blip("click");
       this.c.send("lights:room", { id, on: o.props?.on === false });
+      return;
+    }
+    // (plan 138) a wardrobe: the server says if it's mine (wardrobe:ok opens the Create-a-Sim screen)
+    // (F13b: the desktop's — a phone's tap on one does nothing)
+    if (e.interact === "wardrobe") {
+      if (deskWanted()) this.c.send("wardrobe:use", { id, open: "look" });
       return;
     }
     if (e.interact === "terminal") this.c.send("vortex:poke", {});
