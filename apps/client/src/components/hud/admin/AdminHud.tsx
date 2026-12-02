@@ -98,6 +98,7 @@ const COMMANDS: { c: string; arg?: string; does: string }[] = [
   { c: "unmute", arg: "<who>", does: "let them talk" },
   { c: "spawn", arg: "<vehicle>", does: "a vehicle in front of you" },
   { c: "give", arg: "<item> [n] [who]", does: "into a hand or pockets" },
+  { c: "pay", arg: "<amount> [who]", does: "§ into their bank (a minus takes it back)" },
   { c: "clear", does: "everything you spawned, gone" },
   { c: "hour", arg: "<0–24 | real>", does: "set the world's hour" },
   { c: "weather", arg: "[clear | cloudy | rain | snow | storm | auto]", does: "the weather" },
@@ -208,7 +209,7 @@ function QuickBox({ powers, onClose }: { powers: number; onClose: () => void }) 
         ? MODELS
         : word === "give" && rest.length === 1
           ? ITEMS
-          : ["tp", "bring", "home", "freeze", "unfreeze", "mute", "unmute", "heal", "give"].includes(word)
+          : ["tp", "bring", "home", "freeze", "unfreeze", "mute", "unmute", "heal", "give", "pay"].includes(word)
             ? people.map((p) => p.name.split(" ")[0])
             : [];
     return pool
@@ -262,6 +263,11 @@ function QuickBox({ powers, onClose }: { powers: number; onClose: () => void }) 
       const p = who ? someone(who) : null;
       if (who && !p) return;
       send("mod:give", { item, n: Number.isFinite(n) ? n : 1, ...(p ? { userId: p.uid } : {}) });
+    } else if (c === "pay") {
+      const n = Math.trunc(Number(a[0]));
+      if (!n) return void toast(t("unknown"), "warn");
+      const p = a.length > 1 ? someone(a.slice(1).join(" ")) : (people.find((q) => q.uid === w?.myUid()) ?? null);
+      if (p) send("mod:pay", { userId: p.uid, amount: n, to: "bank" });
     } else if (c === "clear") send("mod:clear", {});
     else if (c === "hour") {
       const h = Number(a[0]?.replace(":", "."));

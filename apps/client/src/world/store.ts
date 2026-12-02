@@ -699,6 +699,10 @@ export interface HudState {
   focus: boolean; // heads down at my desk
   torch: boolean; // my phone's flashlight on
   mySpawn: { x: number; y: number } | null; // where I arrive (null: the world's arrival point)
+  /** (plan 144) my money as the server last told it (null: not yet); `seq` counts each move (the counter shows) */
+  money: (import("@yutopia/shared/jobs").MoneyNote & { seq: number }) | null;
+  /** (plan 144) my jobs: hired or once held (their XP kept), on duty or not */
+  jobs: import("@yutopia/shared/jobs").JobState[];
   pickArrival: boolean; // choosing it on the map: the next floor click sets it
   panel: { kind: PanelKind; objectId?: string };
   /** (plan 70) the chess table I'm at: what the HUD strip shows (world/chess) */
@@ -901,6 +905,8 @@ const initial: HudState = {
   focus: false,
   torch: false,
   mySpawn: null,
+  money: null,
+  jobs: [],
   pickArrival: false,
   panel: { kind: null },
   chess: null,

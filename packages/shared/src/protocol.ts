@@ -9,6 +9,7 @@ import type { CarClaim } from "./car/shot.ts";
 import type { LootItem } from "./dark/loot.ts";
 import type { GroundsEdits } from "./grounds-edits.ts";
 import type { Inventory } from "./inventory.ts";
+import type { JobId, JobState, MoneyNote } from "./jobs.ts";
 import type { JumpKind } from "./jump.ts";
 import type { KartWire } from "./kart/net.ts";
 import type { MediaItem } from "./media.ts";
@@ -233,6 +234,14 @@ export interface ClientMessages {
   teleport: { to: "desk" | "spawn" | "bay" | { userId: number } | { x: number; y: number; level?: number } };
   // where I arrive (a tile I can walk to); null: the world's arrival point
   "spawn:mine": { at: { x: number; y: number } | null };
+  // (plan 144) the cash machine: `n` out of the bank into my hand (a minus: cash put in); my money sent again
+  "money:atm": { n: number };
+  "money:get": Record<string, never>;
+  // (plan 144) a job: hired at its place (on duty at once), on or off duty, quit; my jobs sent again
+  "jobs:hire": { job: JobId };
+  "jobs:duty": { job: JobId; on: boolean };
+  "jobs:quit": { job: JobId };
+  "jobs:get": Record<string, never>;
   "obj:put": {
     id?: string;
     kind: string;
@@ -341,6 +350,8 @@ export interface ClientMessages {
   // something in a hand (shared held.ts) or the pockets (shared inventory.ts): mine or someone's;
   // `drop`: on the ground where I stand, for anyone
   "mod:give": { item: string; n?: number; userId?: number; drop?: boolean };
+  // (plan 144) pay someone, or take a bad payout back (a minus), into their cash or bank
+  "mod:pay": { userId: number; amount: number; to: "cash" | "bank"; note?: string };
   // a vehicle in front of me (shared car CarKind); `clear`: everything I spawned this stay, gone
   "mod:spawn-car": { model: string; colour: number; plate?: string };
   "mod:clear": Record<string, never>;
@@ -964,6 +975,11 @@ export interface ServerMessages {
   "car:radio": Record<string, never>;
   // my own arrival point here (on join and after I change it); null: the world's
   "spawn:mine": { at: { x: number; y: number } | null };
+  // (plan 144) my money now — and what just moved, and why (the counter's +§ line)
+  money: MoneyNote;
+  // (plan 144) my jobs (their ranks' XP, hired, on duty); a rank reached, its bonus
+  jobs: { jobs: JobState[] };
+  "jobs:rank": { job: JobId; rank: number; bonus: number };
   // whom I may listen to (session ids) and who may listen to me (user ids)
   hear: { ids: string[]; heardBy: string[] };
   knock: { from: string; fromName: string; area: string };

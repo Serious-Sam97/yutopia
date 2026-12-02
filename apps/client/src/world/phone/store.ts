@@ -19,7 +19,10 @@ export type AppId =
   | "settings"
   | "store"
   | "maps"
-  | "vortex";
+  | "vortex"
+  // (plan 144) the money and the jobs
+  | "bank"
+  | "jobs";
 
 // a screen on the stack: an app and where in it (a thread, a contact, a photo…)
 export interface Screen {

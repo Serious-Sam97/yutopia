@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { matchMaker, Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { ROOM_NAME } from "@yutopia/shared";
+import { parseEconomy } from "@yutopia/shared/jobs";
 import { parseCast } from "@yutopia/shared/npc";
 import { loadJolt } from "@yutopia/shared/physics";
 import { signInternal } from "./api.ts";
@@ -104,6 +105,37 @@ async function handleCast(req: IncomingMessage, res: ServerResponse) {
   return answer(res, 200, { ok: true, npcs: cast.length });
 }
 
+// (plan 144) the API's word on someone's money — an admin paid them on the Economy page: their wallet now
+async function handleMoney(req: IncomingMessage, res: ServerResponse) {
+  const body = await signedBody(req, res, "/internal/money");
+  if (body === null) return;
+  const b = body as {
+    uid?: unknown;
+    wallet?: { cash?: unknown; bank?: unknown };
+    why?: unknown;
+    d?: { cash?: unknown; bank?: unknown };
+  };
+  const uid = Number(b.uid);
+  const w = { cash: Number(b.wallet?.cash), bank: Number(b.wallet?.bank) };
+  if (!Number.isInteger(uid) || !Number.isFinite(w.cash) || !Number.isFinite(w.bank))
+    return answer(res, 422, { error: "money" });
+  const d = b.d ? { cash: Number(b.d.cash) || 0, bank: Number(b.d.bank) || 0 } : undefined;
+  for (const room of WorldRoom.live) room.money?.told(uid, w, d, typeof b.why === "string" ? b.why : undefined);
+  return answer(res, 200, { ok: true });
+}
+// (plan 144 phase 3b) the economy's settings an admin saved: every open room's, live (the older of two let go)
+let economyAt = 0;
+async function handleEconomy(req: IncomingMessage, res: ServerResponse) {
+  const body = await signedBody(req, res, "/internal/economy");
+  if (body === null) return;
+  const at = Number((body as { at?: unknown }).at) || 0;
+  if (at && at < economyAt) return answer(res, 200, { ok: true, older: true });
+  if (at) economyAt = at;
+  const e = parseEconomy((body as { economy?: unknown }).economy);
+  for (const room of WorldRoom.live) room.economy = e;
+  return answer(res, 200, { ok: true });
+}
+
 export async function startWorldServer(port: number): Promise<Server> {
   const http = createServer(async (req, res) => {
     if (req.url === "/metrics" || req.url === "/metrics?gc=1") {
@@ -144,6 +176,8 @@ export async function startWorldServer(port: number): Promise<Server> {
     if (req.url === "/internal/push") return void (await handlePush(req, res));
     if (req.url === "/internal/hold") return void (await handleHold(req, res));
     if (req.url === "/internal/cast") return void (await handleCast(req, res));
+    if (req.url === "/internal/money") return void (await handleMoney(req, res));
+    if (req.url === "/internal/economy") return void (await handleEconomy(req, res));
     if (req.url === "/health") {
       // (honest — docs/plan/72-the-3d-core.md phase 1: a world that's up but hasn't ticked for
       // HEALTH_TICK_MS is frozen for everyone in it: 503, for the container's healthcheck. A

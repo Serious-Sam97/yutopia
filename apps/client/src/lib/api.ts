@@ -119,6 +119,19 @@ export interface Setup {
   items: SetupItem[];
 }
 
+// (plan 144) the Economy page's ledger: someone's money, a line of anyone's log
+export interface LedgerPerson {
+  id: number;
+  name: string;
+  cash: number;
+  bank: number;
+}
+export type LedgerLine = import("@yutopia/shared/jobs").MoneyLine & {
+  user: string | null;
+  userId: number;
+  by: string | null;
+};
+
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export const yutopia = {
@@ -152,6 +165,22 @@ export const yutopia = {
   deleteBlueprint: (id: number) => api(`/api/blueprints/${id}`, { method: "DELETE" }),
   // everyone with an account (to hand a room or a desk to)
   members: () => api<{ members: { id: number; name: string }[] }>("/api/members"),
+  // (plan 144) my bank statement: my money and its last moves
+  myMoney: () =>
+    api<{ wallet: import("@yutopia/shared/jobs").Wallet; log: import("@yutopia/shared/jobs").MoneyLine[] }>(
+      "/api/money",
+    ),
+  // (plan 144 phase 3b) admins: the Economy page — the settings, everyone's money and the log, a pay
+  economy: () => api<{ economy: import("@yutopia/shared/jobs").Economy | null }>("/api/admin/economy"),
+  saveEconomy: (economy: import("@yutopia/shared/jobs").Economy) =>
+    api<{ economy: import("@yutopia/shared/jobs").Economy }>("/api/admin/economy", {
+      method: "PUT",
+      body: JSON.stringify({ economy }),
+    }),
+  ledger: (user?: number) =>
+    api<{ people: LedgerPerson[]; log: LedgerLine[] }>(`/api/admin/money${user ? `?user=${user}` : ""}`),
+  pay: (b: { user_id: number; amount: number; to: "cash" | "bank"; note?: string }) =>
+    api<{ wallet: import("@yutopia/shared/jobs").Wallet }>("/api/admin/money/pay", post(b)),
   // admins: single-use sign-up links
   invites: () => api<{ invites: Invite[]; signup: "invite" | "open" | "closed" }>("/api/admin/invites"),
   makeInvite: (email: string | null) => api<{ invite: Invite }>("/api/admin/invites", post({ email })),

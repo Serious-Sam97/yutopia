@@ -71,6 +71,9 @@ const IC = {
   keypad: "M6 5v.01M12 5v.01M18 5v.01M6 10v.01M12 10v.01M18 10v.01M6 15v.01M12 15v.01M18 15v.01M12 20v.01",
   leave: "M14 4H6v16h8M10 12h10M17 9l3 3-3 3",
   torch: "M8.5 3h7v4l-2 3v11h-3V10l-2-3zM8.5 7h7M12 13.5v2",
+  // (plan 144) the Bank (a columned front), the Jobs (a briefcase)
+  bank: "M3.5 9.5 12 4.5l8.5 5M5 9.5h14M6.5 10v7M10 10v7M14 10v7M17.5 10v7M4 19.5h16",
+  briefcase: "M4 8h16v11H4zM9 8V5.5h6V8M4 13h16M11 12.5h2v2h-2z",
 } as const;
 export type IconName = keyof typeof IC;
 

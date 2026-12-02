@@ -63,17 +63,19 @@ import { groundSolidsIn } from "./shapes/grounds.ts";
 // arena; grounds-town.test checks nothing changed outside that)
 // (2026-11-22, plan 115: its billboard on the county road, its verge cleared; the lobby's six buildings — the canteen,
 // the bar, the armory, the briefing hall, the trophy hall, the war room; then the gatehouse by its gate)
+// (2026-12-02, plan 144: the clinic on Main Street — its plot levelled and cleared, walked into, its solids — and the
+// three ATMs on the pavement, by the Market, the Hotel and the clinic: every hash)
 const TODAY = {
   // (2026-11-26, plan 130: Pine Meadow's three home lots — their pads levelled, their trees cleared — every hash)
-  land: "5aae9b00",
+  land: "8640af10",
   // (2026-11-01: the road closed's barricades and drift shut, as their solids)
   // (2026-11-20, plan 111: every building walked into — its inside walkable, through its door)
   // (2026-12-02: Church Street's mouth — Main's pavement and kerb no longer run across it; its corner lamp a metre west)
-  walk: "a83c7748",
+  walk: "6137e851",
   // (2026-11-21, plan 113 review: a tree by a building grown no bigger than its crown keeps outside the wall — a
   // pine's boughs were through the church's nave; their trunks with them, in the solids)
-  trees: "b5ace70f",
-  surfaces: "20f931bc",
+  trees: "7780c8a6",
+  surfaces: "0f66355c",
   // (2026-11-01: the false fronts flush with their faces, the road closed's barricades and drift
   // solid, the wooden poles their own what, the pitched roofs in steps under their slopes, the flat
   // roofs' snow, the streets' pavements and kerbs — the town's audit; then its details: the shops'
@@ -89,10 +91,10 @@ const TODAY = {
   // a door's steps on down to the land where it falls away; the meetinghouse's tower a porch through to its nave)
   // (2026-12-02: Main's pavement and kerb cut at Church Street's mouth — they ran on across its road — grounds.ts
   // paveCut; the corner lamp off its road)
-  solids: "bb51cd57",
+  solids: "4396ed2f",
   // (2026-11-22, plan 116's check: the Strike Park's yard a walk from its gate — a way, its ground the yard's own)
   // (2026-12-02: the lamp at Church Street's corner, lamp:main:116r, a metre west — it stood on its road's edge)
-  things: "aec5947d",
+  things: "feb9d316",
 };
 
 // the farm's open field south of the farmhouse: chunk (13, −8)

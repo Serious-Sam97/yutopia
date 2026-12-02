@@ -27,7 +27,7 @@ use Illuminate\Validation\Rule;
 class InternalController extends Controller
 {
     // (shared admin.ts LOG_KINDS: what the log takes)
-    private const LOG_KINDS = ['mute', 'unmute', 'remove', 'unremove', 'lock', 'unlock', 'admin', 'unadmin', 'hour', 'storm', 'fog', 'notice', 'power', 'spawn', 'clear', 'freeze', 'home', 'bring', 'unseat', 'heal', 'give', 'cars', 'shuttle', 'dark', 'invite', 'publish', 'rollback', 'god', 'steps', 'weather', 'weathersound', 'buildmusic', 'npcbond'];
+    private const LOG_KINDS = ['mute', 'unmute', 'remove', 'unremove', 'lock', 'unlock', 'admin', 'unadmin', 'hour', 'storm', 'fog', 'notice', 'power', 'spawn', 'clear', 'freeze', 'home', 'bring', 'unseat', 'heal', 'give', 'cars', 'shuttle', 'dark', 'invite', 'publish', 'rollback', 'god', 'steps', 'weather', 'weathersound', 'buildmusic', 'npcbond', 'pay'];
 
     public function __construct(private readonly Worlds $worlds) {}
 
@@ -63,6 +63,8 @@ class InternalController extends Controller
             'weather' => $world->settings['weather'] ?? null,
             // Vortex's memory: his scars, the grudge (docs/plan/88-vortex-fight.md phase 4)
             'vortex' => $world->settings['vortex'] ?? null,
+            // (plan 144) the economy an admin set (null: shared jobs.ts's defaults)
+            'economy' => $world->settings['economy'] ?? null,
             // god mode's edits to the Grounds as published (docs/plan/53-the-god-mode.md)
             'edits' => GroundRevision::edits(),
             // the world's cast (docs/plan/120-god-mode-npcs.md): null till the world server has seeded the town's people

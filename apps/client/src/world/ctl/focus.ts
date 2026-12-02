@@ -9,12 +9,14 @@ import {
   type WorldObjectDef,
 } from "@yutopia/shared";
 import { isGameTv } from "@yutopia/shared/games";
+import { JOBS, type JobId } from "@yutopia/shared/jobs";
 import { offBand, spanOf } from "@yutopia/shared/reach";
 import { rackBoard, rackNear } from "@yutopia/shared/skate/racks";
 import { wears } from "@yutopia/shared/worn";
-import { type Key, tr } from "@/lib/i18n";
+import { type Key, lang, tr } from "@/lib/i18n";
 import { prefs, setPrefs } from "@/lib/prefs";
 import type { WorldController } from "../controller";
+import { atmNear, jobPlaceNear } from "../jobs-near";
 import { thingLabel } from "../labels";
 import { activePad } from "../pads";
 import { type ActTarget, hud } from "../store";
@@ -24,6 +26,7 @@ import { INTERACT_RANGE } from "./common";
 export type FocusHost = Pick<
   WorldController,
   | "camWanted"
+  | "ensurePhone"
   | "G"
   | "structure"
   | "animals"
@@ -203,6 +206,25 @@ export class Focus {
       if (cur?.objectId !== id) hud.set({ prompt: { objectId: id, kind: "skate:rack", label: `Take the ${rb.name}` } });
       return;
     }
+    // (plan 144) at an ATM (out on the land), or a job's desk: the phone's Bank, its Jobs
+    const atm = atmNear(this.c.G, { level: this.c.level, x: this.c.me.x, y: this.c.me.y });
+    const desk = atm ? null : jobPlaceNear(this.c.map, { level: this.c.level, x: this.c.me.x, y: this.c.me.y });
+    if (atm || desk) {
+      const cur = hud.get().prompt;
+      const id = atm ? atm.key : `job:${desk}`;
+      const pt = lang() === "pt";
+      if (cur?.objectId !== id)
+        hud.set({
+          prompt: atm
+            ? { objectId: id, kind: "atm", label: pt ? "Caixa eletrônico" : "ATM" }
+            : {
+                objectId: id,
+                kind: "job:desk",
+                label: `${pt ? "Empregos" : "Jobs"} · ${JOBS[desk as JobId].name[pt ? 1 : 0]}`,
+              },
+        });
+      return;
+    }
     // (plan 130) by a free home lot's sign, out on the land: its card
     const sign = this.c.level === 0 ? this.lotSignNear() : null;
     if (sign) {
@@ -333,6 +355,17 @@ export class Focus {
     if (p?.kind === "skate:rack") return this.c.send("skate:take", { variant: p.objectId.split("|")[1] });
     if (p?.kind === "umbrella:stand") return this.c.send("umbrella:take", {});
     if (p?.kind === "lot:sign") return hud.set({ panel: { kind: "lot", objectId: p.objectId } });
+    // (plan 144) the phone out at its Bank, its Jobs
+    if (p?.kind === "atm" || p?.kind === "job:desk") {
+      const app = p.kind === "atm" ? "bank" : "jobs";
+      void this.c.ensurePhone().then((ph) => {
+        if (!ph) return;
+        ph.setOpen(true);
+        ph.home();
+        ph.open(app);
+      });
+      return;
+    }
     if (p && this.c.cars?.act(p.kind, p.objectId)) return;
     const f = this.lock ?? this.c.walker?.targets?.focus;
     if (p && (!f || this.aimedObject())) return this.c.menu.activateObject(p.objectId, false);

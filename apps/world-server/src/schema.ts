@@ -96,6 +96,9 @@ export class Player extends Schema {
   // held down by a dog (docs/plan/52-the-pet-two.md D8): the pet's id while it lasts ("" free); they
   // stay down (fellAt kept) till it's called off
   @type("string") bitBy = "";
+  // (plan 144) the jobs they're on duty in, comma-joined (shared jobs.ts dutyWire): what others see — a uniform, a
+  // badge, the police's own (plans 145–149). The 63rd field: one left (schema.test.ts)
+  @type("string") jobs = "";
 }
 
 // Something dropped (docs/plan/30-the-dark.md, phase 2): anyone on its floor may

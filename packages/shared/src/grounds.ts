@@ -803,6 +803,8 @@ const BASE_BUILDINGS: Building[] = [
     style: "brick",
     colours: { walls: "#c4a27a", trim: "#5a3a2a" },
   }),
+  // (plan 144 F8a: the clinic — where anyone downed and not revived wakes, at its door)
+  b("clinic", "clinic", "Clinic", 478, -432, 498, -414, 2, "s", { enter: true, sign: "CLINIC", style: "brick-clinic" }),
   b("church", "church", "Church", 410, -556, 430, -534, 1, "s", {
     style: "meetinghouse",
     colours: { walls: "#efeadd", trim: "#f4f1e8" },
@@ -2591,6 +2593,8 @@ export interface StreetThing {
     | "postbox"
     // (plan 143) a bus shelter: a bench under a roof, glass behind, its bus plate on a post; its front (+z) to the road
     | "shelter"
+    // (plan 144) a cash machine against a wall: its screen and keys on its front (+z), the Bank app moves money by it
+    | "atm"
     // god mode's own (docs/plan/53-the-god-mode.md, phase 8)
     | "boulder"
     | "planter"
@@ -2843,6 +2847,10 @@ function layStreet() {
   STREET.push({ key: "street:stop", kind: "stop", x: 424.8, z: -415.6, ry: 0 });
   STREET.push({ key: "street:streetsign", kind: "streetsign", x: 415.2, z: -415.6, ry: 0 });
   STREET.push({ key: "street:postbox", kind: "postbox", x: 349.6, z: MZ - 7.7, ry: 0 });
+  // (plan 144) the cash machines: against the Market's front, the Hotel's and the clinic's, facing the street
+  STREET.push({ key: "street:atm:market", kind: "atm", x: 371.6, z: -396.3, ry: Math.PI });
+  STREET.push({ key: "street:atm:hotel", kind: "atm", x: 449.6, z: -413.7, ry: 0 });
+  STREET.push({ key: "street:atm:clinic", kind: "atm", x: 481.2, z: -413.7, ry: 0 });
   // the long road's: benches and bins at the rest stop, the pull-out, the lookout (docs/plan/69, L7)
   if (LONG_ROAD)
     for (const [n, p] of PADS.entries()) {
@@ -4718,6 +4726,7 @@ const THING_KINDS = new Set<string>([
   "streetsign",
   "postbox",
   "shelter",
+  "atm",
   "snowpole",
   "boulder",
   "planter",

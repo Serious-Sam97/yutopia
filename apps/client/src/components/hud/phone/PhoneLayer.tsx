@@ -10,6 +10,7 @@ import { CallScreen } from "./screens/call";
 import { Gps, GpsHud } from "./screens/gps";
 import { Boot, Home } from "./screens/home";
 import { Messages, NewThread, Thread } from "./screens/messages";
+import { Bank, Jobs } from "./screens/money";
 import { AddContact, ContactCard, Contacts, PhoneApp, VortexCard } from "./screens/people";
 import { Gallery, PhotoView, SendTo, Viewfinder } from "./screens/photos";
 import { About, CasePick, Settings, Sounds, Store, Wallpapers } from "./screens/settings";
@@ -147,6 +148,10 @@ function Route() {
       return <Gps />;
     case "vortex":
       return <VortexCard />;
+    case "bank":
+      return <Bank />;
+    case "jobs":
+      return <Jobs />;
     default:
       return <Home />;
   }

@@ -12,6 +12,7 @@ export const STRINGS: Record<string, readonly [string, string]> = {
   dark_item_r38: [".38 rounds", "Balas .38"],
   dark_item_shell: ["Shells", "Cartuchos"],
   dark_item_flare: ["Flare", "Sinalizador"],
+  dark_item_cash: ["Cash", "Dinheiro"],
   dark_item_battery: ["Battery", "Bateria"],
   dark_item_aid: ["First aid kit", "Kit médico"],
   dark_item_fuse: ["Fuse", "Fusível"],
@@ -305,10 +306,7 @@ export const STRINGS: Record<string, readonly [string, string]> = {
     "From an animal shot and skinned. Cook it at a fire: eaten raw, it makes you sick. The wolves and the foxes take it from the hand.",
     "De um animal abatido e esfolado. Asse numa fogueira: crua, faz mal. Lobos e raposas pegam da mão.",
   ],
-  dark_desc_meat_cooked: [
-    "Eat it for health and warmth.",
-    "Coma para recuperar saúde e calor.",
-  ],
+  dark_desc_meat_cooked: ["Eat it for health and warmth.", "Coma para recuperar saúde e calor."],
   dark_desc_fish_raw: [
     "The bears, the cats, the gulls and the foxes like it.",
     "Os ursos, os gatos, as gaivotas e as raposas gostam.",
@@ -329,10 +327,7 @@ export const STRINGS: Record<string, readonly [string, string]> = {
     "Shorn from a sheep: lining for warm clothes.",
     "Tosquiada de uma ovelha: forro para roupas quentes.",
   ],
-  dark_desc_hide_feathers: [
-    "Down for lining a coat.",
-    "Penugem para forrar um casaco.",
-  ],
+  dark_desc_hide_feathers: ["Down for lining a coat.", "Penugem para forrar um casaco."],
   dark_desc_egg: [
     "From the coop, one a hen a day. Cooked at a fire, a little health.",
     "Do galinheiro, um por galinha por dia. Cozido na fogueira, um pouco de saúde.",
@@ -345,18 +340,12 @@ export const STRINGS: Record<string, readonly [string, string]> = {
     "Made from hides. Worn, the cold comes on you half as fast.",
     "Feito de couro e pele. Vestido, o frio chega na metade do tempo.",
   ],
-  dark_desc_fur_hat: [
-    "Made from a pelt. Keeps the cold off a little.",
-    "Feito de pelego. Protege um pouco do frio.",
-  ],
+  dark_desc_fur_hat: ["Made from a pelt. Keeps the cold off a little.", "Feito de pelego. Protege um pouco do frio."],
   dark_desc_fur_gloves: [
     "Made from a pelt. Keeps the cold off a little.",
     "Feitas de pelego. Protegem um pouco do frio.",
   ],
-  dark_desc_fur_boots: [
-    "Made from hide. Keeps the cold off a little.",
-    "Feitas de couro. Protegem um pouco do frio.",
-  ],
+  dark_desc_fur_boots: ["Made from hide. Keeps the cold off a little.", "Feitas de couro. Protegem um pouco do frio."],
   dark_desc_vxtape: [
     "Pulled out of him when he went down. Each one a fight you finished. He knows you have it.",
     "Arrancada dele quando caiu. Cada uma, uma briga que você terminou. Ele sabe que está com você.",

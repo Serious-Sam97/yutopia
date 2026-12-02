@@ -574,7 +574,8 @@ function useGround(): { id: string; item: string; n: number }[] {
       if (!room || !me) return;
       const out: { id: string; item: string; n: number }[] = [];
       room.state.drops?.forEach((d: { id: string; item: string; n: number; x: number; y: number; level?: number }) => {
-        if ((d.level ?? 0) === w.level && Math.hypot(d.x - me.x, d.y - me.y) < 2.4)
+        // (plan 144: cash isn't the case's — picked up with Use)
+        if ((d.level ?? 0) === w.level && d.item !== "cash" && Math.hypot(d.x - me.x, d.y - me.y) < 2.4)
           out.push({ id: d.id, item: d.item, n: d.n });
       });
       setList((was) => (JSON.stringify(was) === JSON.stringify(out) ? was : out));

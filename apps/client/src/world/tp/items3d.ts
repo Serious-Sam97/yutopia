@@ -382,6 +382,22 @@ function skateboard(b: BoardLook): Part[] {
   return out;
 }
 
+// (plan 144) a bundle of notes dropped when someone went down: two stacks, a band round each
+function cash(): Part[] {
+  const out: Part[] = [];
+  for (const [x, z, yaw] of [
+    [-0.03, 0, 0.2],
+    [0.04, 0.03, -0.35],
+  ] as const) {
+    const at = (g: BufferGeometry) => g.rotateY(yaw).translate(x, 0, z);
+    out.push(
+      tinted(at(new BoxGeometry(0.15, 0.024, 0.07).translate(0, 0.012, 0)), 0x5e9a62),
+      tinted(at(new BoxGeometry(0.026, 0.027, 0.072).translate(0, 0.0135, 0)), 0xe9e1c8),
+    );
+  }
+  return out;
+}
+
 const MODELS: Record<string, () => Part[]> = {
   // (the guns: their own models, the ones in the hand — tp/guns3d.ts)
   revolver: () => [gunLying("revolver")],
@@ -398,6 +414,7 @@ const MODELS: Record<string, () => Part[]> = {
   shell: shells,
   flare,
   battery,
+  cash,
   aid,
   fuse,
   "cache:briefcase": briefcase,

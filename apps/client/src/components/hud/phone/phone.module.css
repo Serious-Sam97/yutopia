@@ -548,6 +548,12 @@
   background: linear-gradient(150deg, #4d5a5c, #2c3436);
   color: #9fb3b5;
 }
+.t_bank {
+  background: linear-gradient(150deg, #7fe08a, #1f9a55 55%, #0c5e35);
+}
+.t_jobs {
+  background: linear-gradient(150deg, #ffcf6b, #e08a1f 55%, #9a4d0c);
+}
 .t_vortex {
   background: radial-gradient(circle at 50% 35%, #3b0a5e, #14002b 70%);
   overflow: hidden;
@@ -2758,4 +2764,56 @@
   border: 3px solid rgba(10, 1, 24, 0.85);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
   pointer-events: none;
+}
+
+/* ── (plan 144) the Bank, the Jobs ───────────────────────────────────── */
+.money {
+  padding: 14px;
+  margin-bottom: 10px;
+}
+.cashBig {
+  font: 700 30px var(--font-body);
+  color: #8fd28a;
+  letter-spacing: 0.01em;
+}
+.moneyRow {
+  display: flex;
+  justify-content: space-between;
+  font: 13px var(--font-body);
+  color: var(--dim);
+  margin-top: 6px;
+}
+.moneyRow b {
+  color: #fff;
+  font-weight: 600;
+}
+.atmBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.atmBtns .get {
+  margin-left: 0;
+}
+.amtIn {
+  color: #8fd28a;
+}
+.amtOut {
+  color: #ff8a7a;
+}
+.rankBar {
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  margin-top: 5px;
+  overflow: hidden;
+}
+.rankBar i {
+  display: block;
+  height: 100%;
+  background: #ffcf6b;
+}
+.onDuty {
+  color: #8fd28a;
 }

@@ -1,8 +1,9 @@
 "use client";
 
+import { fmtMoney } from "@yutopia/shared/jobs";
 import { useEffect, useMemo, useState } from "react";
 import { admin, type Member, type PerfDetail, perf } from "@/lib/admin";
-import { ApiError } from "@/lib/api";
+import { ApiError, yutopia } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
 import { hud, toast, useHud } from "@/world/store";
 import { useWorld } from "../ctx";
@@ -62,7 +63,16 @@ const W = {
   freeze: ["Hold still", "Segurar"],
   letGo: ["Let go", "Soltar"],
   frozenS: ["Held still for {m} more min.", "Parado por mais {m} min."],
-  home: ["Send home", "Mandar para a entrada"],
+  home: ["Send back to arrive", "Mandar para a chegada"],
+  // (plan 144) money
+  money: ["Money", "Dinheiro"],
+  moneyS: [
+    "Pay them (a minus takes a bad payout back). Logged.",
+    "Pague (um menos desfaz um pagamento errado). Fica no registro.",
+  ],
+  pay: ["Pay", "Pagar"],
+  economy: ["The Economy page ↗", "A página da Economia ↗"],
+  paid: ["Done: they've {cash} cash, {bank} in the bank.", "Feito: {cash} na mão, {bank} no banco."],
   unseat: ["Out of the car", "Tirar do carro"],
   heal: ["Heal / get up", "Curar / levantar"],
   give: ["Give", "Dar"],
@@ -377,6 +387,8 @@ function Person({
   const [mins, setMins] = useState(10);
   const [freezeFor, setFreezeFor] = useState(5);
   const [item, setItem] = useState("mug");
+  const [amount, setAmount] = useState("");
+  const [payTo, setPayTo] = useState<"cash" | "bank">("bank");
   const [report, setReport] = useState<PerfDetail | null | undefined>(undefined);
   useEffect(() => {
     perf
@@ -579,6 +591,51 @@ function Person({
           </div>
         </Card>
       )}
+      <Card label={t("money")}>
+        <Row first title={t("pay")} sub={t("moneyS")}>
+          <span className="flex gap-2 items-center">
+            <input
+              className="field"
+              style={{ width: 110, height: 44 }}
+              inputMode="numeric"
+              placeholder="§"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value.replace(/[^\d-]/g, ""))}
+            />
+            <Seg
+              value={payTo}
+              onPick={setPayTo}
+              options={[
+                { v: "bank" as const, label: "bank" },
+                { v: "cash" as const, label: "cash" },
+              ]}
+            />
+            <button
+              type="button"
+              className="deck-btn"
+              disabled={!Number(amount)}
+              onClick={() =>
+                void yutopia
+                  .pay({ user_id: uid, amount: Math.trunc(Number(amount)), to: payTo })
+                  .then((r) => {
+                    setAmount("");
+                    toast(
+                      t("paid").replace("{cash}", fmtMoney(r.wallet.cash)).replace("{bank}", fmtMoney(r.wallet.bank)),
+                    );
+                  })
+                  .catch((e: unknown) =>
+                    toast(e instanceof ApiError && e.status === 422 ? "Below nothing — refused." : String(e), "warn"),
+                  )
+              }
+            >
+              {t("pay")}
+            </button>
+          </span>
+        </Row>
+        <a href="/admin/economy" target="_blank" rel="noopener" className="deck-btn mt-2 inline-flex">
+          {t("economy")}
+        </a>
+      </Card>
       <Card label={t("role")}>
         <Row first title={t("adminT")} sub={mine ? t("adminSelf") : t("adminS")}>
           {!mine && <Switch on={isAdmin} label={t("adminT")} onFlip={() => void role(!isAdmin)} />}

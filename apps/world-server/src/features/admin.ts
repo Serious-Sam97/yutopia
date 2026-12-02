@@ -85,8 +85,8 @@ registerFeature((room: WorldRoom) => {
     const target = byUid(m?.userId);
     const c = target && clientOf(target);
     if (!p || !target || !c || /^(drive|ride):/.test(target.busy)) return;
-    room.moveTo(c, target, room.homeSpot());
-    room.send(c, "toast", { text: "An admin sent you to the arrival point." });
+    room.moveTo(c, target, room.arrivalFor(target));
+    room.send(c, "toast", { text: "An admin sent you back to where you arrive." });
     room.adminLog(p, "home", target);
   });
 

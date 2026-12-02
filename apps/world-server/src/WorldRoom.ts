@@ -48,6 +48,7 @@ import {
   liftRect,
   lockedRooms,
   lotLayout,
+  lotOf,
   lotsFix,
   lotWhy,
   type MapDef,
@@ -115,6 +116,7 @@ import {
   inDeepWater,
   setUnderfoot,
 } from "@yutopia/shared/grounds";
+import { CITY_ARRIVAL, CLINIC_KEY, DEFAULT_ECONOMY, type Economy } from "@yutopia/shared/jobs";
 import { cleanPlaylists, keepPlaying } from "@yutopia/shared/media";
 import { isFlowCode, isVerb, MV_WINDED } from "@yutopia/shared/move";
 import { BuildingNav } from "@yutopia/shared/nav";
@@ -156,6 +158,8 @@ import { config } from "./config.ts";
 import type { AnimalHooks } from "./features/animals.ts";
 import type { DarkHooks } from "./features/dark.ts";
 import { type Feature, featureNames, installFeatures } from "./features/index.ts";
+import type { JobsHooks } from "./features/jobs.ts";
+import type { MoneyHooks } from "./features/money.ts";
 import type { PballHooks } from "./features/pballs.ts";
 import type { StrikeHooks } from "./features/strike.ts";
 import type { SurvivalHooks } from "./features/survival.ts";
@@ -294,6 +298,11 @@ export class WorldRoom extends Room<WorldState> {
   savedKarts: unknown = null; // the Kart Park's record (features/karts.ts)
   savedStrike: unknown = null; // the Strike Park's cards, by account (features/strike.ts)
   survival: SurvivalHooks | null = null;
+  // (plan 144) money and jobs (features/money.ts, features/jobs.ts); the economy an admin set (the API's, live)
+  money: MoneyHooks | null = null;
+  jobs: JobsHooks | null = null;
+  economy: Economy = DEFAULT_ECONOMY;
+  savedEconomy: unknown = null;
   dark: DarkHooks | null = null; // features/dark.ts: shots and flares (features/arms.ts)
   vortex: VortexHooks | null = null; // (plan 88) features/vortex.ts: the fight — shots at him (features/arms.ts)
   animals: AnimalHooks | null = null; // (plan 126) features/animals.ts: shots at them (features/arms.ts)
@@ -550,6 +559,7 @@ export class WorldRoom extends Room<WorldState> {
     this.savedVortex = info?.vortex ?? null;
     this.savedKarts = info?.karts ?? null;
     this.savedStrike = info?.strike ?? null;
+    this.savedEconomy = info?.economy ?? null;
     // the steps' volume an admin set (kept in the world's settings)
     const sv = Number(info?.sound?.steps);
     if (Number.isFinite(sv)) {
@@ -874,8 +884,8 @@ export class WorldRoom extends Room<WorldState> {
     p.level = at.level;
     p.x = open.x;
     p.y = open.y;
-    // (on their floor: its height, the world's)
-    p.z = worldZ(at.level, 0);
+    // (on their floor: its height, the world's — out on the land, the land's: plan 144's arrival in town)
+    p.z = worldZ(at.level, g.onLand(open.x, open.y) ? this.groundOf(p.uid, at.level, open.x, open.y) : 0);
     if (back) p.yaw = back.yaw;
     p.area = this.areaOf(p)?.key ?? "";
     this.state.players.set(client.sessionId, p);
@@ -1232,7 +1242,7 @@ export class WorldRoom extends Room<WorldState> {
       // (in a car: out of it first — features/cars.ts)
       if (!p || p.busy.startsWith("drive:") || p.busy.startsWith("ride:car:")) return;
       let target: Spot | null = null;
-      if (m.to === "spawn") target = this.arrivalFor(p);
+      if (m.to === "spawn") target = this.hqArrival(p);
       else if (m.to === "desk") {
         const seat = p.desk ? this.state.objects.get(p.desk) : undefined;
         target = seat ? { x: seat.x + 0.5, y: seat.y + 0.5, level: objLevel(fromSchema(seat), this.map) } : null;
@@ -1568,7 +1578,43 @@ export class WorldRoom extends Room<WorldState> {
   arrivalFor(p: Player): Spot {
     const m = this.mySpawns.get(p.uid);
     const mine = m ? { x: m.x, y: m.y, level: m.level ?? this.home } : null;
+    if (mine && !this.arrivalProblem(p, mine, this.homeSpot())) return mine;
+    // (the tests' worlds: the HQ's, as they were written — package.json's YUTOPIA_ARRIVAL=home)
+    if (process.env.YUTOPIA_ARRIVAL === "home") return this.homeSpot();
+    // (plan 144 F7a) the town: at home if they've a lot, else the square
+    return this.homeLotSpot(p.uid) ?? this.citySpot();
+  }
+
+  /** The HQ's arrival point (their own picked spot first): "go to the arrival point" (teleport `spawn`). */
+  hqArrival(p: Player): Spot {
+    const m = this.mySpawns.get(p.uid);
+    const mine = m ? { x: m.x, y: m.y, level: m.level ?? this.home } : null;
     return mine && !this.arrivalProblem(p, mine, this.homeSpot()) ? mine : this.homeSpot();
+  }
+
+  /** (plan 144 F7a) The town square, out on the land: where anyone without a spot of their own arrives. */
+  citySpot(): Spot {
+    return { x: CITY_ARRIVAL.x, y: CITY_ARRIVAL.y, level: 0 };
+  }
+
+  /** (plan 144 F7a) In front of someone's home lot (its front: the side with the lower z), or null: none. */
+  homeLotSpot(uid: number): Spot | null {
+    const key = lotOf(this.structure, uid);
+    const l = key ? HOME_LOTS.find((q) => q.key === key) : null;
+    return l ? { x: (l.x0 + l.x1) / 2, y: l.z0 - 1.2, level: 0 } : null;
+  }
+
+  /** (plan 144 F8a) Out of the clinic's door, on the pavement: where someone downed and not revived wakes. The
+   *  arrival's when there's no clinic (God mode took it away). */
+  clinicSpot(p: Player): Spot {
+    const b = BUILDINGS.find((q) => q.key === CLINIC_KEY);
+    if (!b) return this.arrivalFor(p);
+    const L = layoutOf(b);
+    if (L) return { x: L.door.x + L.door.ox * 1.8, y: L.door.z + L.door.oz * 1.8, level: 0 };
+    const mx = (b.x0 + b.x1) / 2;
+    const mz = (b.z0 + b.z1) / 2;
+    const out = { n: [mx, b.z0 - 1.8], s: [mx, b.z1 + 1.8], w: [b.x0 - 1.8, mz], e: [b.x1 + 1.8, mz] }[b.face];
+    return { x: out[0], y: out[1], level: 0 };
   }
 
   /** The world's arrival point (on the home floor). */
@@ -1963,7 +2009,11 @@ export class WorldRoom extends Room<WorldState> {
     p.level = to.level;
     p.x = to.x;
     p.y = to.y;
-    p.z = worldZ(to.level, o.z ?? 0);
+    // (no height given: out on the land, the land's — plan 144's arrivals in town; else the floor's)
+    p.z = worldZ(
+      to.level,
+      o.z ?? (this.gridFor(p.uid, to.level).onLand(to.x, to.y) ? this.groundOf(p.uid, to.level, to.x, to.y) : 0),
+    );
     p.area = this.areaOf(p)?.key ?? "";
     if (!o.carried) this.send(client, "snap", { x: p.x, y: p.y, z: p.z, level: p.level });
     if (was !== p.level) this.hook("levelChange", client, p, was, p.level);

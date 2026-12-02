@@ -191,6 +191,39 @@ html:not(.lamp-film-on) .lamp-film {
 .lamp .l-ammo {
   font: 400 34px / 1 var(--f-num);
 }
+/* (plan 144) the money under the clock: GTA's green cash, the bank smaller, what moved beneath */
+.lamp .l-money {
+  margin-top: 8px;
+}
+.lamp .l-cash {
+  font: 400 40px / 1 var(--f-num);
+  color: #8fd28a;
+  letter-spacing: 0.02em;
+}
+.lamp .l-bank {
+  font: 400 22px / 1.3 var(--f-num);
+  opacity: 0.8;
+}
+.lamp .l-bank small {
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  opacity: 0.7;
+}
+.lamp .l-moved {
+  font: 400 26px / 1.2 var(--f-num);
+  color: #8fd28a;
+  animation: l-moved 0.35s ease-out;
+}
+.lamp .l-moved.out {
+  color: #e0705e;
+}
+@keyframes l-moved {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
 .lamp .l-ammo small {
   font-size: 24px;
   opacity: 0.75;

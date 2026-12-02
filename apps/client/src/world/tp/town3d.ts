@@ -157,6 +157,24 @@ function streetsign(): BufferGeometry[] {
     tinted(new ConeGeometry(0.06, 0.12, 6).translate(0, 3.15, 0), 0x8b8f93),
   ];
 }
+// (plan 144) a cash machine against a wall: a steel cabinet, its screen hooded at eye height on the front (+z), the
+// keys and the card slot under it, the bank's green band and lit name on top
+function atm(): BufferGeometry[] {
+  const body = 0x4a5058;
+  const green = 0x1f7a4a;
+  return [
+    box(0.72, 1.5, 0.6, 0, 0, -0.02, body),
+    box(0.74, 0.22, 0.62, 0, 1.5, -0.02, green),
+    box(0.6, 0.12, 0.02, 0, 1.55, 0.3, 0xf2f0dc), // its name, lit
+    box(0.62, 0.42, 0.12, 0, 1.0, 0.3, 0x2b3036), // the hood
+    box(0.44, 0.3, 0.02, 0, 1.06, 0.36, 0x6fc7a8), // the screen
+    box(0.5, 0.05, 0.22, 0, 0.88, 0.38, 0x2b3036), // the shelf
+    box(0.22, 0.02, 0.14, -0.08, 0.93, 0.4, 0x9aa2aa), // the keys
+    box(0.1, 0.02, 0.02, 0.17, 0.95, 0.42, 0x111316), // the card slot
+    box(0.3, 0.04, 0.02, 0, 0.68, 0.29, 0x111316), // where the notes come out
+    box(0.76, 0.03, 0.64, 0, 1.72, -0.02, SNOW),
+  ];
+}
 function postbox(): BufferGeometry[] {
   const blue = 0x2b4d82;
   return [
@@ -363,6 +381,7 @@ const MAKE: Record<StreetThing["kind"], () => BufferGeometry[]> = {
   stop,
   streetsign,
   postbox,
+  atm,
   shelter,
   boulder,
   planter,

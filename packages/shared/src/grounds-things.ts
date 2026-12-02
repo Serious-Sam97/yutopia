@@ -44,6 +44,8 @@ export const THINGS: CatalogThing[] = [
   // (plan 143: a bus line's stops lay their own; one may be put down anywhere too)
   { kind: "shelter", name: "Bus shelter", foot: [-1.7, -0.8, 2.0, 0.8, 2.65] },
   { kind: "streetsign", name: "Street sign", foot: [-0.2, -0.2, 1.1, 1.1, 3.06] },
+  // (plan 144: a cash machine — its back against a wall, its screen to +z)
+  { kind: "atm", name: "ATM", foot: [-0.36, -0.3, 0.36, 0.3, 1.72] },
   // parkour (Flowmotion's: a rail to grind, a wall to run, a pole to swing round)
   { kind: "pk_rail", name: "Grind rail", foot: [-2, -0.05, 2, 0.05, 0.9] },
   { kind: "pk_rail_long", name: "Long grind rail", foot: [-4, -0.05, 4, 0.05, 0.9] },

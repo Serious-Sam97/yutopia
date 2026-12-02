@@ -890,6 +890,9 @@ function* rest(out: GroundSolid[]): Generator<void> {
       case "postbox":
         b(-0.26, -0.25, 0.26, 0.25, 0, 1.31);
         break;
+      case "atm":
+        b(-0.36, -0.3, 0.36, 0.3, 0, 1.72);
+        break;
       case "pole":
         // (its own: swung round — physics/flow.ts never uses "street")
         out.push({ what: "street_pole", s: cyl(t.x, t.z, 0.16, y, y + 8.6) });

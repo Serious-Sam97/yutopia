@@ -20,15 +20,20 @@ import {
   type Budget,
   blackoutAt,
   type Cache,
+  COOKS,
+  CRAFTS,
   canFocus,
   carries,
   cleanInventory,
+  coldKept,
   consume,
   count,
+  craft,
   DOWN,
   DROP_MS,
   dayNests,
   dayOf,
+  EATEN,
   emptyInventory,
   FULL_VITALS,
   fits,
@@ -63,15 +68,10 @@ import {
   REFILL_MIN,
   removeSlot,
   rollLoot,
+  STACKS,
   STASH_MAX,
   type Stack,
-  STACKS,
   type StackId,
-  EATEN,
-  COOKS,
-  CRAFTS,
-  coldKept,
-  craft,
   settle,
   slotAt,
   spendRoll,
@@ -422,7 +422,9 @@ registerFeature((room: WorldRoom) => {
   const cacheOf = (id: string): Cache | null => {
     const c = loot.cache;
     if (!c) return null;
-    return todays(c.day).find((n) => n.cache?.id === id)?.cache ?? room.dark?.nestCaches().find((k) => k.id === id) ?? null;
+    return (
+      todays(c.day).find((n) => n.cache?.id === id)?.cache ?? room.dark?.nestCaches().find((k) => k.id === id) ?? null
+    );
   };
   // the caches out today: the nests that are (the base and more as people go out), not emptied
   const cachesTick = (now: number) => {
@@ -478,16 +480,19 @@ registerFeature((room: WorldRoom) => {
     lootDirty = false;
     lootSavedAt = now;
     if (config.offline) return;
-    loot.drops = [...room.state.drops.values()].map((d) => ({
-      id: d.id,
-      item: d.item,
-      n: d.n,
-      loaded: d.loaded,
-      x: d.x,
-      y: d.y,
-      at: d.at,
-      level: d.level,
-    }));
+    // (plan 144: cash bundles never kept — their sums are the room's)
+    loot.drops = [...room.state.drops.values()]
+      .filter((d) => d.item !== "cash")
+      .map((d) => ({
+        id: d.id,
+        item: d.item,
+        n: d.n,
+        loaded: d.loaded,
+        x: d.x,
+        y: d.y,
+        at: d.at,
+        level: d.level,
+      }));
     void api.putLoot(loot).catch((e) => console.warn("[survival] loot save", (e as Error).message));
   };
   /** Into someone's pockets: what went in, what's left over. */
@@ -652,6 +657,11 @@ registerFeature((room: WorldRoom) => {
     const d = room.state.drops.get(String(m?.id ?? ""));
     if (!r || !d || d.level !== r.p.level) return;
     if (Math.hypot(r.p.x - d.x, r.p.y - d.y, room.upOff(r.p, d, 0.3)) > LOOT_REACH) return;
+    // (plan 144: a cash bundle — money's, never the case's)
+    if (d.item === "cash") {
+      room.money?.pick(client, r.p, d);
+      return;
+    }
     if (!mayTake(d, r.p)) {
       room.send(client, "toast", { text: "It's theirs — for a minute.", tone: "warn" });
       return;
@@ -754,8 +764,11 @@ registerFeature((room: WorldRoom) => {
     const { p, s } = r;
     const reach = (d: Drop) => Math.hypot(p.x - d.x, p.y - d.y, room.upOff(p, d, 0.3));
     const lying = [...room.state.drops.values()]
-      .filter((d) => d.level === p.level && reach(d) <= LOOT_REACH && mayTake(d, p))
+      .filter((d) => d.level === p.level && reach(d) <= LOOT_REACH && mayTake(d, p) && d.item !== "cash")
       .sort((a, b) => reach(a) - reach(b));
+    // (plan 144: cash lying here too — the money's)
+    for (const d of [...room.state.drops.values()])
+      if (d.item === "cash" && d.level === p.level && reach(d) <= LOOT_REACH) room.money?.pick(client, p, d);
     if (!lying.length) return;
     const got: LootItem[] = [];
     let full = false;
@@ -863,6 +876,8 @@ registerFeature((room: WorldRoom) => {
     p.gun = "";
     s.selfAt = 0;
     s.dirty = true;
+    // (plan 144 F3a) a share of the cash on them falls where they lie
+    room.money?.down(p);
   }
   function stopRevive(p: Player) {
     p.revBy = "";
@@ -877,7 +892,8 @@ registerFeature((room: WorldRoom) => {
     p.hp = vitalByte(hp);
     s.dirty = true;
   }
-  // nobody came: at the office, 50 health, warm — what they carried, kept
+  // nobody came: at the clinic (plan 144 F8a — its fee only when an admin turned it on), 50 health, warm — what they
+  // carried, kept
   function awake(p: Player, s: Survivor) {
     getUp(p, s, DOWN.awakeHp);
     s.v.wm = 100;
@@ -886,8 +902,10 @@ registerFeature((room: WorldRoom) => {
     const c = clientOf(p.sid);
     if (c) {
       room.send(c, "dark:awake", {}); // (first: the move's snap that follows is no put-back)
-      room.moveTo(c, p, room.arrivalFor(p));
+      room.moveTo(c, p, room.clinicSpot(p));
     }
+    const fee = room.economy.costs.clinic;
+    if (fee.on && fee.fee > 0 && !p.bot) void room.money?.charge(p.uid, fee.fee, "clinic");
   }
   // someone holding to get them up: within reach, on their own feet
   room.on("dark:revive", (client, m) => {
@@ -1318,7 +1336,17 @@ registerFeature((room: WorldRoom) => {
           s.v,
           s.c,
           // (plan 126 phase 8: warm clothes made from hides keep the cold off)
-          { sprinting, outside: land, night, storm: room.state.storm, chill: chill * coldKept(s.inv), warm, hearth, focus, water },
+          {
+            sprinting,
+            outside: land,
+            night,
+            storm: room.state.storm,
+            chill: chill * coldKept(s.inv),
+            warm,
+            hearth,
+            focus,
+            water,
+          },
           dt,
         );
         p.focused = focus && s.v.bat > 0;

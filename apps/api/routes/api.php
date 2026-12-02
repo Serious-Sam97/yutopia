@@ -10,6 +10,7 @@ use App\Http\Controllers\GamesController;
 use App\Http\Controllers\GroundsController;
 use App\Http\Controllers\InternalController;
 use App\Http\Controllers\InviteController;
+use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\NpcBondsController;
 use App\Http\Controllers\NpcsController;
 use App\Http\Controllers\PerfController;
@@ -74,6 +75,9 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::get('/saves/{game}/{kind}', [GamesController::class, 'saveFile'])->whereIn('kind', ['state', 'sram']);
     Route::post('/saves/{game}', [GamesController::class, 'putSave'])->middleware('throttle:60,1,saves');
 
+    // (plan 144) my bank statement: the phone's Bank app
+    Route::get('/money', [MoneyController::class, 'mine']);
+
     // god mode's edits to the Grounds as published (docs/plan/53-the-god-mode.md): everyone in lays them
     Route::get('/world/edits', [GroundsController::class, 'published']);
 
@@ -105,6 +109,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
         Route::post('/npcs', [NpcsController::class, 'store'])->middleware('throttle:60,1,npcs-new');
         Route::put('/npcs/{npcKey}', [NpcsController::class, 'update'])->where('npcKey', '[a-z0-9][a-z0-9-]{0,39}')->middleware('throttle:240,1,npcs');
         Route::delete('/npcs/{npcKey}', [NpcsController::class, 'destroy'])->where('npcKey', '[a-z0-9][a-z0-9-]{0,39}');
+        // the economy (docs/plan/144-the-jobs.md, phase 3b): its settings, everyone's money and its log, a pay
+        Route::get('/economy', [MoneyController::class, 'economy']);
+        Route::put('/economy', [MoneyController::class, 'putEconomy'])->middleware('throttle:60,1,economy');
+        Route::get('/money', [MoneyController::class, 'ledger']);
+        Route::post('/money/pay', [MoneyController::class, 'pay'])->middleware('throttle:60,1,money-pay');
     });
 });
 
@@ -183,6 +192,10 @@ Route::middleware('internal')->prefix('internal')->group(function () {
     Route::put('/world/loot', [DarkController::class, 'loot']);
     Route::get('/survivors/{userId}', [DarkController::class, 'survivor'])->whereNumber('userId');
     Route::put('/survivors/{userId}', [DarkController::class, 'saveSurvivor'])->whereNumber('userId');
+    // the jobs' ground (docs/plan/144-the-jobs.md): someone's wallet and jobs, a change of their money, their jobs
+    Route::get('/money/{userId}', [MoneyController::class, 'show'])->whereNumber('userId');
+    Route::post('/money', [MoneyController::class, 'change']);
+    Route::put('/jobs/{userId}', [MoneyController::class, 'putJobs'])->whereNumber('userId');
     Route::put('/objects', [InternalController::class, 'upsertObject']);
     Route::delete('/objects/{uid}', [InternalController::class, 'deleteObject']);
     Route::post('/desk', [InternalController::class, 'desk']);

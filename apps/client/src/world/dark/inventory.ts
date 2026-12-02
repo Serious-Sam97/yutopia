@@ -266,7 +266,12 @@ export class InventoryPanel {
     else
       this.ctl.room?.state.drops?.forEach(
         (d: { id: string; item: string; n: number; loaded: number; x: number; y: number; level?: number }) => {
-          if ((d.level ?? 0) === this.ctl.level && Math.hypot(d.x - me.x, d.y - me.y) <= LOOT_REACH)
+          // (plan 144: cash isn't the case's — picked up with Use)
+          if (
+            (d.level ?? 0) === this.ctl.level &&
+            d.item !== "cash" &&
+            Math.hypot(d.x - me.x, d.y - me.y) <= LOOT_REACH
+          )
             lying.push({ id: d.id, item: d.item as ItemId, n: d.n, loaded: d.loaded });
         },
       );
@@ -937,13 +942,15 @@ export class InventoryPanel {
     }
     // (plan 126) meat and fish cooked at a fire; hides made into warm clothes at a workbench
     if (!("drop" in p)) {
-      const extra = (COOKS[id as StackId] ? btn("cook", t("dark_inv_cook")) : "") +
+      const extra =
+        (COOKS[id as StackId] ? btn("cook", t("dark_inv_cook")) : "") +
         Object.entries(CRAFTS)
           .filter(([, parts]) => parts?.some((q) => q.of.includes(id as StackId)))
           .map(([what]) => btn(`craft_${what}`, t("dark_inv_make", { what: t(`dark_item_${what}`) })))
           .join("");
       if (extra) btns = extra + btns;
-      if (EATEN[id as StackId]) btns = btns.replace(`<span>${t("dark_inv_use")}</span>`, `<span>${t("dark_inv_eat")}</span>`);
+      if (EATEN[id as StackId])
+        btns = btns.replace(`<span>${t("dark_inv_use")}</span>`, `<span>${t("dark_inv_eat")}</span>`);
     }
     const wide = isWeapon(id) ? " wide" : "";
     return `<span class="cap">${where}</span><div class="pic${wide}">${itemArt(id)}</div><h2>${t(`dark_item_${id}`)}</h2><p class="what">${t(`dark_desc_${id}`)}</p><div class="sp">${stats}${note ? `<span class="note">${note}</span>` : ""}</div><div class="btns">${btns}</div>`;

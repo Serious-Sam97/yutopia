@@ -1,0 +1,284 @@
+"use client";
+
+import {
+  fmtMoney,
+  hireWhy,
+  JOB_IDS,
+  JOBS,
+  type JobId,
+  type MoneyLine,
+  rankOf,
+  rankProgress,
+  whyName,
+} from "@yutopia/shared/jobs";
+import { useEffect, useState } from "react";
+import { yutopia } from "@/lib/api";
+import { lang, useTr } from "@/lib/i18n";
+import { atmNear, jobPlaceNear } from "@/world/jobs-near";
+import { usePhone } from "@/world/phone/store";
+import { hud, useHud } from "@/world/store";
+import { useWorld } from "../../ctx";
+import s from "../phone.module.css";
+import { cx, Head, Ic, Wallpaper, when } from "../ui";
+
+// (plan 144) The Bank — what I have, the ATM's moves when I'm at one, my statement — and the Jobs: mine (rank, duty,
+// quit) and the town's (where each hires). The server decides every §; these only ask.
+
+/** Where I stand, looked at again each second (the ATM's reach, a job's desk). */
+function useHere<T>(f: () => T): T {
+  const [v, setV] = useState(f);
+  useEffect(() => {
+    const id = setInterval(() => setV(f), 1000);
+    return () => clearInterval(id);
+  }, [f]);
+  return v;
+}
+
+export function Bank() {
+  const t = useTr();
+  const w = useWorld();
+  const ph = w?.phone;
+  const wp = usePhone((p) => p.settings.wallpaper);
+  const money = useHud((h) => h.money);
+  const [log, setLog] = useState<MoneyLine[] | null>(null);
+  const [atmFn] = useState(() => () => (w ? atmNear(w.G, { level: w.level, x: w.me.x, y: w.me.y }) : null));
+  const atm = useHere(atmFn);
+  const seq = money?.seq ?? 0;
+  const pt = lang() === "pt";
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again after each move
+  useEffect(() => {
+    let live = true;
+    yutopia
+      .myMoney()
+      .then((r) => live && setLog(r.log))
+      .catch(() => live && setLog([]));
+    return () => {
+      live = false;
+    };
+  }, [seq]);
+  if (!ph || !w) return null;
+  const cash = money?.cash ?? 0;
+  const bank = money?.bank ?? 0;
+  const atmBtn = (label: string, n: number, off: boolean) => (
+    <button
+      type="button"
+      className={s.get}
+      data-nav
+      disabled={off}
+      style={off ? { opacity: 0.4 } : undefined}
+      onClick={() => w.send("money:atm", { n })}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <>
+      <Wallpaper id={wp} dim />
+      <div className={s.content}>
+        <Head title={t("app_bank")} ph={ph} />
+        <div className={s.scroll} data-phone-bank>
+          <div className={cx(s.glass, s.money)}>
+            <div className={s.sec} style={{ margin: 0 }}>
+              {t("bkCash")}
+            </div>
+            <div className={s.cashBig} data-bank-cash={cash}>
+              {fmtMoney(cash)}
+            </div>
+            <div className={s.moneyRow}>
+              {t("bkBank")} <b data-bank-bank={bank}>{fmtMoney(bank)}</b>
+            </div>
+            {atm ? (
+              <>
+                <div className={s.sec} style={{ marginTop: 12 }}>
+                  {t("bkAtm")}
+                </div>
+                <div className={s.atmBtns} data-atm>
+                  {atmBtn(`${t("bkWithdraw")} ${fmtMoney(100)}`, 100, bank < 100)}
+                  {atmBtn(`${t("bkWithdraw")} ${fmtMoney(500)}`, 500, bank < 500)}
+                  {atmBtn(`${t("bkWithdraw")} ${t("bkAll")}`, bank, bank <= 0)}
+                  {atmBtn(`${t("bkDeposit")} ${t("bkAll")}`, -cash, cash <= 0)}
+                </div>
+              </>
+            ) : (
+              <div className={s.sub} style={{ whiteSpace: "normal", marginTop: 10 }}>
+                {t("bkFindAtm")}
+              </div>
+            )}
+          </div>
+          <div className={s.sec}>{t("bkStatement")}</div>
+          <div className={cx(s.glass, s.list)} data-bank-log>
+            {log === null && <div className={s.empty}>{t("phLoading")}</div>}
+            {log?.length === 0 && <div className={s.empty}>{t("bkNone")}</div>}
+            {log?.map((l) => {
+              const n = l.cash + l.bank;
+              return (
+                <div key={l.id} className={s.row} style={{ cursor: "default" }}>
+                  <div className={s.col}>
+                    <div className={s.nm}>{whyName(l.why, pt)}</div>
+                    <div className={s.sub}>
+                      {l.detail ? `${l.detail} · ` : ""}
+                      {when(l.at)}
+                    </div>
+                  </div>
+                  <div className={n >= 0 ? s.amtIn : s.amtOut} style={{ font: "600 13px var(--font-body)" }}>
+                    {l.why === "atm" ? fmtMoney(Math.abs(l.cash)) : `${n >= 0 ? "+" : "−"}${fmtMoney(Math.abs(n))}`}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function Jobs() {
+  const t = useTr();
+  const w = useWorld();
+  const ph = w?.phone;
+  const wp = usePhone((p) => p.settings.wallpaper);
+  const jobs = useHud((h) => h.jobs);
+  const [atFn] = useState(() => () => (w ? jobPlaceNear(w.map, { level: w.level, x: w.me.x, y: w.me.y }) : null));
+  const at = useHere(atFn);
+  const pt = lang() === "pt";
+  if (!ph || !w) return null;
+  const L = pt ? 1 : 0;
+  const held = jobs.filter((j) => j.hired).map((j) => j.job);
+  const mine = jobs.filter((j) => j.hired);
+  const others = JOB_IDS.filter((id) => !held.includes(id));
+  const xpOf = (id: JobId) => jobs.find((j) => j.job === id)?.xp ?? 0;
+  const rankLine = (id: JobId) => {
+    const r = rankOf(xpOf(id));
+    return `${JOBS[id].ranks[r - 1][L]} · ${t("jbRank").replace("{n}", String(r))}`;
+  };
+  const way = (id: JobId) => {
+    const pl = JOBS[id].place;
+    if (!pl || pl.level !== 0) return null;
+    return (
+      <button
+        type="button"
+        className={cx(s.get, s.later)}
+        data-nav
+        onClick={() => hud.set((h) => ({ lamp: { ...h.lamp, waypoint: { x: pl.x, y: pl.y, name: pl.name[L] } } }))}
+      >
+        {t("jbWay")}
+      </button>
+    );
+  };
+  return (
+    <>
+      <Wallpaper id={wp} dim />
+      <div className={s.content}>
+        <Head title={t("app_jobs")} ph={ph} />
+        <div className={s.scroll} data-phone-jobs>
+          {mine.length > 0 && (
+            <>
+              <div className={s.sec}>{t("jbMine")}</div>
+              <div className={cx(s.glass, s.list)}>
+                {mine.map((j) => {
+                  const atPlace = at === j.job;
+                  return (
+                    <div key={j.job} className={s.row} style={{ cursor: "default", flexWrap: "wrap" }} data-job={j.job}>
+                      <span className={cx(s.si, s.t_jobs)}>
+                        <Ic n="briefcase" />
+                      </span>
+                      <div className={s.col}>
+                        <div className={s.nm}>
+                          {JOBS[j.job].name[L]}{" "}
+                          <small className={j.onDuty ? s.onDuty : undefined} data-duty={j.onDuty ? "on" : "off"}>
+                            · {j.onDuty ? t("jbOnDuty") : t("jbOffDuty")}
+                          </small>
+                        </div>
+                        <div className={s.sub}>{rankLine(j.job)}</div>
+                        <div className={s.rankBar}>
+                          <i style={{ width: `${Math.round(rankProgress(j.xp) * 100)}%` }} />
+                        </div>
+                      </div>
+                      <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
+                        {j.onDuty ? (
+                          <button
+                            type="button"
+                            className={s.get}
+                            data-nav
+                            onClick={() => w.send("jobs:duty", { job: j.job, on: false })}
+                          >
+                            {t("jbGoOff")}
+                          </button>
+                        ) : atPlace ? (
+                          <button
+                            type="button"
+                            className={s.get}
+                            data-nav
+                            onClick={() => w.send("jobs:duty", { job: j.job, on: true })}
+                          >
+                            {t("jbGoOn")}
+                          </button>
+                        ) : (
+                          <span className={s.sub} style={{ alignSelf: "center" }}>
+                            {t("jbAt").replace("{place}", JOBS[j.job].place?.name[L] ?? "")}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className={cx(s.get, s.later)}
+                          data-nav
+                          onClick={() => w.send("jobs:quit", { job: j.job })}
+                        >
+                          {t("jbQuit")}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          <div className={s.sec}>{t("jbOthers")}</div>
+          <div className={cx(s.glass, s.list)}>
+            {others.map((id) => {
+              const d = JOBS[id];
+              const why = hireWhy(held, id);
+              const other = why === "apart" ? held.find((h) => hireWhy([h], id) === "apart") : undefined;
+              return (
+                <div key={id} className={s.row} style={{ cursor: "default", flexWrap: "wrap" }} data-job={id}>
+                  <span className={cx(s.si, s.t_jobs)} style={d.place ? undefined : { filter: "grayscale(1)" }}>
+                    <Ic n="briefcase" />
+                  </span>
+                  <div className={s.col}>
+                    <div className={s.nm}>{d.name[L]}</div>
+                    <div className={s.sub} style={{ whiteSpace: "normal" }}>
+                      {d.blurb[L]}
+                    </div>
+                    {xpOf(id) > 0 && <div className={s.sub}>{rankLine(id)}</div>}
+                  </div>
+                  <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
+                    {!d.place ? (
+                      <span className={s.sub}>{t("jbSoon")}</span>
+                    ) : other ? (
+                      <span className={s.sub}>{t("jbApart").replace("{job}", JOBS[other].name[L])}</span>
+                    ) : at === id ? (
+                      <button type="button" className={s.get} data-nav onClick={() => w.send("jobs:hire", { job: id })}>
+                        {t("jbHire")}
+                      </button>
+                    ) : (
+                      <>
+                        <span className={s.sub} style={{ alignSelf: "center" }}>
+                          {t("jbAt").replace("{place}", d.place.name[L])}
+                        </span>
+                        {way(id)}
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className={s.sub} style={{ whiteSpace: "normal", margin: "10px 4px" }}>
+            {t("jbHint")}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

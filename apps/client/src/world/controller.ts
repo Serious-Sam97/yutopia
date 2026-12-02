@@ -65,6 +65,7 @@ import {
   worldZ,
 } from "@yutopia/shared";
 import { isGameTv } from "@yutopia/shared/games";
+import { fmtMoney, JOBS } from "@yutopia/shared/jobs";
 import { isRadio, type RadioState, radioOf } from "@yutopia/shared/media";
 import { type Species, toyAt } from "@yutopia/shared/pets";
 import { Place } from "@yutopia/shared/physics/place";
@@ -133,7 +134,7 @@ import type { Phone } from "./phone";
 import type { SlotTracks } from "./slots";
 import { type Floor, radio, sound } from "./sound";
 import type { Space } from "./steps";
-import { hud, lampSay, type Person, toast } from "./store";
+import { hud, lampBig, lampSay, type Person, toast } from "./store";
 import { strikeKeys } from "./strike/flag";
 import { setLandHoleUniforms } from "./tp/land-holes";
 import type { Body3, CamMode, ThirdPersonView } from "./tp/view";
@@ -928,6 +929,17 @@ export class WorldController {
       this.computerId = null;
       const pk = hud.get().panel;
       if (pk.kind === "computer" && pk.objectId === m.id) hud.set({ panel: { kind: null } });
+    });
+    // (plan 144) my money and my jobs, as the server has them
+    room.onMessage("money", (m: ServerMessages["money"]) =>
+      hud.set((s) => ({ money: { ...m, seq: (s.money?.seq ?? 0) + (m.d ? 1 : 0) } })),
+    );
+    room.onMessage("jobs", (m: ServerMessages["jobs"]) => hud.set({ jobs: m.jobs }));
+    room.onMessage("jobs:rank", (m: ServerMessages["jobs:rank"]) => {
+      const pt = lang() === "pt";
+      const title = JOBS[m.job].ranks[m.rank - 1]?.[pt ? 1 : 0] ?? "";
+      const bonus = m.bonus ? ` · +${fmtMoney(m.bonus)}` : "";
+      lampBig(pt ? "PROMOVIDO" : "PROMOTED", `${title} · ${JOBS[m.job].name[pt ? 1 : 0]}${bonus}`);
     });
     room.onMessage("spawn:mine", (m: ServerMessages["spawn:mine"]) => {
       const was = hud.get().mySpawn;

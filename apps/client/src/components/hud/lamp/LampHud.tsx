@@ -1,5 +1,6 @@
 "use client";
 
+import { fmtMoney } from "@yutopia/shared/jobs";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { asset } from "@/lib/asset";
 import { trMaybe, useTr } from "@/lib/i18n";
@@ -395,6 +396,7 @@ function TopRight() {
       <div className="l-clock">
         {now ? now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "--:--"}
       </div>
+      <MoneyLine />
       {!skating && gun && (
         <>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 14, marginTop: 10 }}>
@@ -439,6 +441,39 @@ function TopRight() {
         <div style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "flex-end", marginTop: 6 }}>
           {gun && <span className="l-cap">torch</span>}
           {cells(vitals.bat)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── (plan 144) GTA's money: under the clock a moment when it moves (what moved beneath, green in, red out), and
+// while the wheel's open — cash big, the bank by it ──
+const MONEY_SHOWN_MS = 6000;
+function MoneyLine() {
+  const money = useHud((s) => s.money);
+  const wheel = useHud((s) => s.lamp.wheel);
+  const [shown, setShown] = useState(false);
+  const seq = money?.seq ?? 0;
+  // (shown again on each move)
+  useEffect(() => {
+    if (!seq) return;
+    setShown(true);
+    const id = setTimeout(() => setShown(false), MONEY_SHOWN_MS);
+    return () => clearTimeout(id);
+  }, [seq]);
+  if (!money || !(shown || wheel)) return null;
+  const moved = money.d ? money.d.cash + money.d.bank : 0;
+  return (
+    <div className="l-money" data-lamp-money="">
+      <div className="l-cash">{fmtMoney(money.cash)}</div>
+      <div className="l-bank">
+        <small>bank</small> {fmtMoney(money.bank)}
+      </div>
+      {shown && moved !== 0 && money.d && (
+        <div className={`l-moved${moved < 0 ? " out" : ""}`} key={seq}>
+          {moved > 0 ? "+" : "−"}
+          {fmtMoney(Math.abs(moved))}
         </div>
       )}
     </div>

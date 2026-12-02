@@ -35,6 +35,8 @@ const APPS: { id: AppId; icon: IconName | "vortex" }[] = [
   { id: "vortex", icon: "vortex" },
   { id: "store", icon: "store" },
   { id: "maps", icon: "maps" },
+  { id: "bank", icon: "bank" },
+  { id: "jobs", icon: "briefcase" },
   { id: "settings", icon: "settings" },
 ];
 
