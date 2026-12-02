@@ -6,6 +6,7 @@ import {
   groundsRng,
   KART_FENCE,
   pineVariant,
+  stumpsIn,
   type Surface,
   type Tree,
   terrainAt,
@@ -178,11 +179,15 @@ export interface BlockAsk {
   size: number;
   step: number;
   near: boolean;
+  /** (plan 148) the cut trees' version it's asked under (grounds' cutsVersion, the main thread's) */
+  cv?: number;
 }
 export interface BlockData {
   key: string;
   /** the edits it was made under (grounds' editsVersion, the main thread's) */
   v: number;
+  /** (plan 148) the cut trees' version it was asked under (one asked before a tree fell: made again) */
+  cv: number;
   /** (n + 1)² grid vertices, then the skirts' feet: x, y, z from the block's corner */
   pos: Float32Array;
   col: Float32Array;
@@ -306,13 +311,25 @@ export function blockData(a: BlockAsk, v: number): BlockData {
       put(K.mound, t, 1.1 * t.s, 0.3, -0.2, false);
     } else put(t.kind === "birch" ? K.farBirch : K.farBare, t, t.s * (t.kind === "bare" ? 1.7 : 1), t.s * sy);
   }
-  // the woods' floor, near you
+  // (plan 148) where a tree was felled near you: its stump, as wide as its trunk was (none cut: nothing asked)
+  const stumps = near && chunk ? stumpsIn(Math.floor(x0 / CHUNK), Math.floor(z0 / CHUNK)) : [];
+  for (const t of stumps) {
+    const w = (t.kind === "pine" ? 0.3 * 1.45 : t.kind === "birch" ? 0.17 : 0.2 * 1.7) * t.s;
+    const k = Math.max(0.35, w / 0.3);
+    put(K.cover.stump, t, k, Math.min(1, 0.55 + w), -0.12, false);
+  }
+  // the woods' floor, near you (kept where it was round a felled tree: its stump counted as the tree)
   if (near && chunk)
-    for (const l of coverIn(Math.floor(x0 / CHUNK), Math.floor(z0 / CHUNK), trees))
+    for (const l of coverIn(
+      Math.floor(x0 / CHUNK),
+      Math.floor(z0 / CHUNK),
+      stumps.length ? [...trees, ...stumps] : trees,
+    ))
       put(K.cover[l.kind], { x: l.x, y: l.y, z: l.z, ry: l.ry, s: l.s, kind: "pine" } as Tree, l.s, l.s, 0, false);
   return {
     key: a.key,
     v,
+    cv: a.cv ?? 0,
     pos: new Float32Array(pos),
     col: new Float32Array(col),
     uv: new Float32Array(uv),

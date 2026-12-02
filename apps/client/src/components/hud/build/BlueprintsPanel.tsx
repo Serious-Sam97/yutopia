@@ -29,6 +29,13 @@ addStrings(
       "The house's walls and floors shown on your lot, where it'll stand. Build here to build it.",
       "As paredes e pisos da casa mostrados no seu terreno, onde ela vai ficar. Construir aqui para construir.",
     ],
+    // (plan 148) …or posted to the builders' board: a builder (or the yard's crew) puts it up, the pay held till done
+    bpHire: ["Hire a builder", "Contratar um construtor"],
+    bpPay: ["Pay (§)", "Pagamento (§)"],
+    bpHireHint: [
+      "Or hire a builder: it goes on the builders' board with this pay, held from you till it's done. With no builder on duty, the yard's crew builds it, slower.",
+      "Ou contrate um construtor: vai para o quadro de obras com este pagamento, retido até ficar pronta. Sem construtor em serviço, a equipe do pátio constrói, mais devagar.",
+    ],
   },
   "blueprints",
 );
@@ -42,6 +49,8 @@ export function BlueprintsPanel() {
   const [busy, setBusy] = useState(false);
   // (the quality pass: the blueprint shown on my lot first — its ground storey's walls, its storeys' floors)
   const [ghost, setGhost] = useState<number | null>(null);
+  // (plan 148) the pay offered when a builder's hired for it
+  const [pay, setPay] = useState(400);
   useEffect(() => () => w?.model?.setSegGhosts([]), [w]);
   useEffect(() => {
     yutopia
@@ -116,9 +125,28 @@ export function BlueprintsPanel() {
       </div>
       <span className="gl-lab">{bw("bpMine")}</span>
       {ghost !== null && (
-        <p className="text-[12px] font-semibold" style={{ color: "var(--glass-dim)" }}>
-          {bw("bpGhostHint")}
-        </p>
+        <>
+          <p className="text-[12px] font-semibold" style={{ color: "var(--glass-dim)" }}>
+            {bw("bpGhostHint")}
+          </p>
+          <p className="text-[12px]" style={{ color: "var(--glass-dim)" }}>
+            {bw("bpHireHint")}
+          </p>
+          <label className="flex gap-1.5 items-center text-[12px] font-semibold">
+            {bw("bpPay")}
+            <input
+              className="gl-field w-24"
+              type="number"
+              min={0}
+              step={50}
+              value={pay}
+              aria-label={bw("bpPay")}
+              data-testid="bp-pay"
+              onChange={(e) => setPay(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+              onKeyDown={(e) => e.stopPropagation()}
+            />
+          </label>
+        </>
       )}
       {list?.length === 0 && (
         <p className="text-[12px]" style={{ color: "var(--glass-dim)" }}>
@@ -148,6 +176,17 @@ export function BlueprintsPanel() {
                 }}
               >
                 {bw("bpBuild")}
+              </button>
+              <button
+                type="button"
+                className="gl-btn gl-sm"
+                data-testid={`bp-hire-${b.id}`}
+                onClick={() => {
+                  w?.send("builder:post", { lot: lot.key, data: b.data as unknown as BlueprintData, pay });
+                  preview(null);
+                }}
+              >
+                {bw("bpHire")}
               </button>
               <button type="button" className="gl-btn gl-sm" onClick={() => preview(null)}>
                 {bw("bpCancel")}

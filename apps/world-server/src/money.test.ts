@@ -155,9 +155,9 @@ test("jobs: hired only at the place, on duty at once; off duty anywhere, on agai
   a.room.send("jobs:hire", { job: "detective" });
   await waitFor(() => a.toasts.some((t) => t.includes("HQ reception")));
   assert.deepEqual(a.jobs, []);
-  // (no place yet: its plan's — Builder's, plan 148)
+  // (Builder: at the builders' yard, plan 148 — not here)
   a.room.send("jobs:hire", { job: "builder" });
-  await waitFor(() => a.toasts.some((t) => t.includes("isn't hiring yet")));
+  await waitFor(() => a.toasts.some((t) => t.includes("builders' yard")));
   // at the HQ's reception
   const WorldRoom = await room0();
   const room = [...WorldRoom.live].find((r) => r.state.players.has(a.room.sessionId));

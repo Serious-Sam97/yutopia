@@ -1,0 +1,135 @@
+"use client";
+
+import { fmtMoney, JOBS, rankOf } from "@yutopia/shared/jobs";
+import { useEffect } from "react";
+import { lang } from "@/lib/i18n";
+import { contractLine, LOG_PILE, SAW, TOOL_RACK } from "@/world/builder-math";
+import { hud, useHud } from "@/world/store";
+import { useWorld } from "../../ctx";
+import s from "../phone.module.css";
+import { cx } from "../ui";
+
+// (plan 148) The builders' board, in the phone's Jobs app for a hired builder: the contracts up (a town house on
+// Builders' Row, a demolition, a resident's posted job — its pay, its pieces done of them, who's on it: me, someone, the
+// yard's crew), taken (one at a time, on duty), given up, shown on the map; my rank's reach (a resident's job from rank
+// 2: the server says which it refuses). The server sends the board when it changes for me; asked once when shown.
+
+const waypoint = (x: number, y: number, name: string) =>
+  hud.set((h) => ({ lamp: { ...h.lamp, waypoint: { x: Math.round(x), y: Math.round(y), name } } }));
+
+export function BuilderBoard() {
+  const w = useWorld();
+  const board = useHud((h) => h.builderBoard);
+  const self = useHud((h) => h.builder);
+  const job = useHud((h) => h.jobs.find((j) => j.job === "builder"));
+  useEffect(() => {
+    w?.send("builder:board", {});
+  }, [w]);
+  if (!w || !job?.hired) return null;
+  const pt = lang() === "pt";
+  const L = pt ? 1 : 0;
+  const rank = board?.rank ?? rankOf(job.xp);
+  const contracts = board?.contracts ?? [];
+  const mineId = self?.contract?.id ?? "";
+  const btn = (label: string, on: () => void, primary = false, data?: string) => (
+    <button
+      type="button"
+      className={primary ? s.get : cx(s.get, s.later)}
+      data-nav
+      data-builder-btn={data}
+      onClick={on}
+    >
+      {label}
+    </button>
+  );
+  return (
+    <>
+      <div className={s.sec}>
+        {JOBS.builder.name[L]} · {pt ? "o quadro de obras" : "the contracts board"}
+      </div>
+      <div className={cx(s.glass, s.list)} data-builder-board>
+        {contracts.length === 0 ? (
+          <div className={s.sub} style={{ padding: 10 }}>
+            {pt ? "Nenhuma obra no quadro agora." : "No contracts on the board now."}
+          </div>
+        ) : (
+          contracts.map((c) => {
+            const mine = c.mine || c.id === mineId;
+            const who = mine
+              ? pt
+                ? "sua"
+                : "yours"
+              : c.takenBy
+                ? `${pt ? "com" : "taken by"} ${c.takenBy}`
+                : c.crew
+                  ? pt
+                    ? "a equipe do pátio está nela"
+                    : "the yard's crew is on it"
+                  : pt
+                    ? "livre"
+                    : "free";
+            const title = c.title[L] || c.lotName;
+            return (
+              <div
+                key={c.id}
+                className={s.row}
+                style={{ cursor: "default", flexWrap: "wrap" }}
+                data-builder-contract={c.id}
+              >
+                <div className={s.col}>
+                  <div className={s.nm}>
+                    {title} <small>· {fmtMoney(c.pay)}</small>
+                  </div>
+                  <div className={s.sub} style={{ whiteSpace: "normal" }}>
+                    {contractLine(c, pt)} · {c.lotName}
+                    {c.forName ? ` · ${pt ? "para" : "for"} ${c.forName}` : ""} · {who}
+                  </div>
+                  <div className={s.rankBar}>
+                    <i style={{ width: `${Math.round((c.done / Math.max(1, c.of)) * 100)}%` }} />
+                  </div>
+                </div>
+                <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
+                  {btn(pt ? "Mostrar" : "Show", () => waypoint(c.x, c.y, title), false, "show")}
+                  {mine
+                    ? btn(pt ? "Desistir" : "Give up", () => w.send("builder:drop", {}), false, "drop")
+                    : !mineId &&
+                      !c.takenBy &&
+                      (job.onDuty ? (
+                        btn(pt ? "Pegar" : "Take", () => w.send("builder:take", { id: c.id }), true, "take")
+                      ) : (
+                        <span className={s.sub} style={{ alignSelf: "center" }}>
+                          {pt ? "em serviço para pegar" : "on duty to take it"}
+                        </span>
+                      ))}
+                </div>
+              </div>
+            );
+          })
+        )}
+        <div className={s.sub} style={{ padding: "4px 10px 10px", whiteSpace: "normal" }}>
+          {pt
+            ? `Posto ${rank}. Pegue as ferramentas no pátio, martele cada peça quando ficar clara (as de baixo primeiro); numa demolição, a marreta.`
+            : `Rank ${rank}. Take the tools at the yard, hammer each piece as it lights up (the ones under it first); a demolition, the sledge.`}
+        </div>
+      </div>
+      <div className={cx(s.glass, s.list)} data-builder-yard>
+        <div className={s.row} style={{ cursor: "default", flexWrap: "wrap" }}>
+          <div className={s.col}>
+            <div className={s.sub} style={{ whiteSpace: "normal" }}>
+              {pt
+                ? "Corte árvores com o machado, leve as toras à serra (no ombro ou numa caminhonete) e saem tábuas. Tijolos e vidro na loja de ferragens."
+                : "Fell trees with the axe, take the logs to the saw (on your shoulder or in a pickup's back) for planks. Bricks and glass at the hardware store."}
+            </div>
+          </div>
+          <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
+            {btn(pt ? "A serra" : "The saw", () => waypoint(SAW.x, SAW.y, pt ? "A serra" : "The saw"))}
+            {btn(pt ? "As ferramentas" : "The tools", () =>
+              waypoint(TOOL_RACK.x, TOOL_RACK.y, pt ? "As ferramentas" : "The tools"),
+            )}
+            {btn(pt ? "As toras" : "The logs", () => waypoint(LOG_PILE.x, LOG_PILE.y, pt ? "As toras" : "The logs"))}
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}

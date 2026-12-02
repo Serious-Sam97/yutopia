@@ -37,7 +37,7 @@ export interface Stop {
 }
 
 /** What a load is made of, carried by hand or on a vehicle (a job item: never in the pack, never saved). */
-export type CargoKind = "bag" | "pizza" | "parcel" | "crate" | "milk" | "hay" | "timber" | "tools";
+export type CargoKind = "bag" | "pizza" | "parcel" | "crate" | "milk" | "hay" | "timber" | "tools" | "log";
 export const CARGO: Record<
   CargoKind,
   {
@@ -55,6 +55,8 @@ export const CARGO: Record<
   hay: { name: ["Hay bales", "Fardos de feno"], size: 3, frail: 0.05, carry: true },
   timber: { name: ["Timber", "Madeira"], size: 4, frail: 0.1, carry: true },
   tools: { name: ["Tool chests", "Caixas de ferramentas"], size: 2, frail: 0.15, carry: true },
+  // (plan 148) a log off a felled tree: on the shoulder, or hauled in a pickup's bed, a truck, a trailer
+  log: { name: ["Logs", "Toras"], size: 3, frail: 0, carry: true },
 };
 
 /** (held.ts) what a cargo's held as in the hands; and back */
@@ -243,9 +245,11 @@ export const PLACES: Readonly<Record<string, number>> = {
   lorry: 40,
 };
 export const placesOf = (kind: string): number => PLACES[kind] ?? 0;
-/** May this kind carry this cargo at all (the scooter's box: a food bag or pizzas only). */
+/** (plan 148) What logs ride in: an open bed or a big back — not a car's boot. */
+export const LOG_KINDS: readonly string[] = ["pickup", "boxtruck", "lorry"];
+/** May this kind carry this cargo at all (the scooter's box: a food bag or pizzas only; logs: LOG_KINDS). */
 export const carries = (kind: string, c: CargoKind): boolean =>
-  placesOf(kind) > 0 && (kind !== "scooter" || c === "bag" || c === "pizza");
+  placesOf(kind) > 0 && (kind !== "scooter" || c === "bag" || c === "pizza") && (c !== "log" || LOG_KINDS.includes(kind));
 /** The smallest class a load fits (null: in the hands — a food bag, a parcel round on foot). */
 export function classFor(size: number): VehicleClass | null {
   if (size <= 1) return null;

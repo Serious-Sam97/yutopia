@@ -13,6 +13,8 @@ export interface HeldDef {
   toy?: boolean; // a pet's toy (pets.ts): kept until it's thrown, dropped or put down
   /** (plan 145) a load carried before the chest in both hands: a walk only, no gun drawn, no door handled */
   carry?: boolean;
+  /** (plan 148) a builder's tool from a quick slot (the pack's item of the same name): swung, kept till put away */
+  tool?: boolean;
 }
 
 export const HELD = {
@@ -83,6 +85,11 @@ export const HELD = {
     toy: true,
     carry: true,
   },
+  // (plan 148) a log on the shoulder (a loose load: features/transport.ts), the builder's tools in the hand
+  load_log: { label: "Log", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true, carry: true },
+  axe: { label: "Axe", uses: 1, first: 0, every: 0, linger: 0, from: ["builder"], toy: true, tool: true },
+  hammer: { label: "Hammer", uses: 1, first: 0, every: 0, linger: 0, from: ["builder"], toy: true, tool: true },
+  sledge: { label: "Sledgehammer", uses: 1, first: 0, every: 0, linger: 0, from: ["builder"], toy: true, tool: true },
 } as const satisfies Record<string, HeldDef>;
 /** (plan 145) carried in both hands: walk only, no gun, no door */
 export const isCarryHeld = (k: unknown): boolean => isHeld(k) && !!(HELD[k] as HeldDef).carry;

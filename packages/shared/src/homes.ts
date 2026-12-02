@@ -28,6 +28,8 @@ export interface HomeLotDef {
   z1: number;
   /** where its For Sale sign stands (world x, z; none: its front's corner) — God mode's to place */
   sign?: [number, number];
+  /** (plan 148) the town's: never for sale — houses go up and come down on it by the builders' contracts */
+  town?: boolean;
 }
 /** How far past its lot a sign may stand (m). */
 export const SIGN_REACH = 3;
@@ -37,6 +39,11 @@ export const BASE_HOME_LOTS: readonly HomeLotDef[] = [
   { key: "pine-1", name: "Lot 1", area: "Pine Meadow", x0: 119, z0: -53, x1: 141, z1: -25 },
   { key: "pine-2", name: "Lot 2", area: "Pine Meadow", x0: 147, z0: -53, x1: 169, z1: -25 },
   { key: "pine-3", name: "Lot 3", area: "Pine Meadow", x0: 119, z0: -19, x1: 141, z1: 9 },
+  // (plan 148 F3a) the town's plots in Builders' Row, south of Main Street behind the post office: the builders'
+  // contracts put houses up on them and take them down again — nobody claims them
+  { key: "row-1", name: "Plot 1", area: "Builders' Row", x0: 326, z0: -476, x1: 346, z1: -454, town: true },
+  { key: "row-2", name: "Plot 2", area: "Builders' Row", x0: 352, z0: -476, x1: 372, z1: -454, town: true },
+  { key: "row-3", name: "Plot 3", area: "Builders' Row", x0: 378, z0: -476, x1: 398, z1: -454, town: true },
 ];
 
 /** How big a lot may be (m a side). */

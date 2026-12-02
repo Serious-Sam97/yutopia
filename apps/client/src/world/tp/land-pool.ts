@@ -1,4 +1,4 @@
-import { editsNow, editsVersion, kartLayoutNow } from "@yutopia/shared/grounds";
+import { cutsVersion, cutTreesNow, editsNow, editsVersion, kartLayoutNow } from "@yutopia/shared/grounds";
 import type { BlockAsk, BlockData } from "./land-block";
 import type { LandBlockAsk, LandPieceAsk } from "./land-block.worker";
 import type { PieceAsk, PieceData } from "./way-piece";
@@ -29,6 +29,8 @@ interface Worker1 {
   /** the edits version and the park's layout it has */
   v: number;
   park: string;
+  /** (plan 148) the cut trees' version it has */
+  cv: number;
 }
 
 export interface PoolOpts {
@@ -57,7 +59,7 @@ export class LandPool {
     for (let i = 0; i < n; i++) this.ws.push(this.start());
   }
   private start(): Worker1 {
-    const o: Worker1 = { w: this.make(), keys: new Set(), heardAt: this.now(), v: -1, park: "" };
+    const o: Worker1 = { w: this.make(), keys: new Set(), heardAt: this.now(), v: -1, park: "", cv: 0 };
     o.w.onmessage = (e: MessageEvent<BlockData | PieceData>) => {
       const d = e.data;
       const key = "geos" in d ? d.piece : d.key;
@@ -92,10 +94,10 @@ export class LandPool {
     this.ws[i] = n;
     n.w.postMessage({ warm: true, v: editsVersion, ...this.news(n) });
   }
-  /** What a worker's to be told before its next ask: the edits and the park's layout, if they
-   *  changed since its last. */
-  private news(o: Worker1): Pick<LandBlockAsk, "edits" | "park"> {
-    const out: Pick<LandBlockAsk, "edits" | "park"> = {};
+  /** What a worker's to be told before its next ask: the edits, the park's layout and (plan 148) the trees cut, if
+   *  they changed since its last. */
+  private news(o: Worker1): Pick<LandBlockAsk, "edits" | "park" | "cuts"> {
+    const out: Pick<LandBlockAsk, "edits" | "park" | "cuts"> = {};
     // (what's told once to a worker is told: one reads it with its next ask, a block's or a piece's)
     if (o.v !== editsVersion) {
       out.edits = editsNow();
@@ -106,6 +108,11 @@ export class LandPool {
     if (o.park !== park) {
       out.park = { key: p.key, reverse: p.reverse };
       o.park = park;
+    }
+    // (a worker starts with none cut: told only once some are — `cv` 0 both sides)
+    if (o.cv !== cutsVersion) {
+      out.cuts = cutTreesNow();
+      o.cv = cutsVersion;
     }
     return out;
   }
@@ -138,7 +145,7 @@ export class LandPool {
       if (this.asked.has(b.key) || inHand.has(b.key)) continue;
       const o = this.ws.reduce((a, c) => (c.keys.size < a.keys.size ? c : a));
       if (o.keys.size >= most) return;
-      const a: LandBlockAsk = { ...b, v: editsVersion, ...this.news(o) };
+      const a: LandBlockAsk = { ...b, v: editsVersion, cv: cutsVersion, ...this.news(o) };
       // (silent since its last answer is only counted from its first block in hand)
       if (!o.keys.size) o.heardAt = this.now();
       o.keys.add(b.key);

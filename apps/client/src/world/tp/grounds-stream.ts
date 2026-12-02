@@ -3,6 +3,7 @@ import {
   busLinesOf,
   CHUNK,
   chunkCount,
+  cutsVersion,
   editsNow,
   editsVersion,
   heightAt,
@@ -13,10 +14,12 @@ import {
   landBounds,
   onGroundsChanged,
   overlapsLand,
+  pineVariant,
   SNOW_POLES,
   STREET,
   setChunkCap,
   terrainAt,
+  type Tree,
   topAt,
   WAYS,
 } from "@yutopia/shared/grounds";
@@ -34,10 +37,12 @@ import {
   InstancedBufferAttribute,
   InstancedMesh,
   type Material,
+  Matrix4,
   Mesh,
   MeshLambertMaterial,
   MeshStandardMaterial,
   type Object3D,
+  Quaternion,
   RepeatWrapping,
   SphereGeometry,
   SRGBColorSpace,
@@ -374,6 +379,12 @@ if (vFade < 0.999) {
     this.fillBoxes();
     this.drawnOf = staticsOf();
     this.offChanged = onGroundsChanged((cs, why) => {
+      // (plan 148) a tree felled or grown again: only those chunks' land blocks made again (their trees and stumps —
+      // the old shown till the new's there); nothing else of the Grounds changed
+      if (why === "cuts") {
+        this.markStale(cs);
+        return;
+      }
       if (why !== "edits") return;
       // (after the frame, in a task of its own: the edit's laid in one already — docs/plan/122; edits laid meanwhile
       // gathered into the one)
@@ -394,6 +405,30 @@ if (vFade < 0.999) {
   private laidCs = new Map<string, [number, number]>();
   private laidSoon = false;
   private disposed = false;
+  /** (plan 148) A tree as the land draws it, alone (a felled one's copy: tp/builder3d.ts) — one instance of its pool's
+   *  own model and material, so the woods' own program draws it; turned and sized as the land's (land-block.ts, its
+   *  lean left out), its foot at the origin. Null: its pool's not made. */
+  treeCopy(t: Tree): InstancedMesh | null {
+    const K = TREE_KINDS;
+    const v = Math.floor(t.ry * 10) % 3;
+    const sy = 0.9 + (t.s % 0.2);
+    const pine = t.kind === "pine";
+    const pool = pine ? K.pine[pineVariant(t)] : t.kind === "birch" ? K.birch[v] : K.bare[v];
+    const s = pine ? t.s * 1.45 : t.s * (t.kind === "bare" ? 1.7 : 1);
+    const p = this.pools[pool];
+    if (!p) return null;
+    const m = snowShadow(new InstancedMesh(p.mesh.geometry, p.mesh.material, 1));
+    m.setMatrixAt(
+      0,
+      new Matrix4().compose(
+        new Vector3(0, -0.25, 0),
+        new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), t.ry),
+        new Vector3(s, pine ? s * sy : t.s * sy, s),
+      ),
+    );
+    m.frustumCulled = false;
+    return m;
+  }
   /** God mode's edits laid on these chunks: what's drawn of them made again. */
   private laid(cs: [number, number][]) {
     const of = staticsOf();
@@ -692,7 +727,11 @@ if (vFade < 0.999) {
     const pool = landPool();
     if (pool?.made.length) {
       pool.made = pool.made.filter(
-        (d) => d.v === editsVersion && wanted.has(d.key) && (!this.blocks.get(d.key)?.mesh || this.stale.has(d.key)),
+        (d) =>
+          d.v === editsVersion &&
+          d.cv === cutsVersion &&
+          wanted.has(d.key) &&
+          (!this.blocks.get(d.key)?.mesh || this.stale.has(d.key)),
       );
       pool.made.sort((a, b) => distTo(a.key, ax, az) - distTo(b.key, ax, az));
       // (never more waiting than this: the furthest dropped, asked again when wanted — plan 91 phase 1)
@@ -718,7 +757,7 @@ if (vFade < 0.999) {
     else
       for (const k of missing) {
         if (performance.now() - t0 > landShare) break;
-        this.place(blockData(askOf(k), editsVersion));
+        this.place(blockData({ ...askOf(k), cv: cutsVersion }, editsVersion));
         built++;
       }
     this.left.blocks = 0;

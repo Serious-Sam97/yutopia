@@ -2,6 +2,8 @@ import type { Roof, StructOp, Structure } from "./structure/index.ts";
 // Messages between client and world-server (Colyseus room "world": the one world).
 
 import type { Social } from "./actions.ts";
+import type { BlueprintData } from "./blueprints.ts";
+import type { BoardContract, BuilderSelf, Debris, Tool, TreeFall } from "./builder.ts";
 import type { AvatarLayers } from "./avatar";
 import type { CarLook } from "./car/look.ts";
 import type { CarWire } from "./car/net.ts";
@@ -10,7 +12,7 @@ import type { CrimeAimed, CrimeBoard, CrimeSelf } from "./crime.ts";
 import type { LootItem } from "./dark/loot.ts";
 import type { GroundsEdits } from "./grounds-edits.ts";
 import type { Inventory } from "./inventory.ts";
-import type { JobId, JobState, MoneyNote } from "./jobs.ts";
+import type { Economy, JobId, JobState, MoneyNote } from "./jobs.ts";
 import type { JumpKind } from "./jump.ts";
 import type { KartWire } from "./kart/net.ts";
 import type { LawBoard, LawCall, LawSaw, LawSelf } from "./law.ts";
@@ -283,6 +285,22 @@ export interface ClientMessages {
   "crime:pick": { id: string };
   "crime:wire": { id: string };
   "crime:fence": Record<string, never>;
+  // (plan 148) the builder's: a tool from the pack into the hands (null: put away); an axe's swing at a tree (its cell);
+  // the log in my hands sawn, or the logs aboard a vehicle stopped by the saw; the tools at the yard's rack; bricks or
+  // glass at Hardware; the board asked for, a contract taken or given up; a piece hammered (my build's), a sledge's
+  // swing (a demolition's piece, or a wall / an opening on a lot I may edit); an owner's blueprint posted as a job
+  "builder:hold": { tool: Tool | null };
+  "builder:chop": { cell: string };
+  "builder:saw": Record<string, never>;
+  "builder:millload": { car: string };
+  "builder:tools": Record<string, never>;
+  "builder:buy": { what: "bricks" | "glass" };
+  "builder:board": Record<string, never>;
+  "builder:take": { id: string };
+  "builder:drop": Record<string, never>;
+  "builder:hammer": { piece: string };
+  "builder:smash": { piece?: string; wall?: string; level?: number; obj?: string };
+  "builder:post": { lot: string; data: BlueprintData; pay: number };
   "obj:put": {
     id?: string;
     kind: string;
@@ -1040,6 +1058,16 @@ export interface ServerMessages {
   "crime:board": CrimeBoard;
   "crime:aimed": CrimeAimed;
   "crime:locked": { id: string };
+  // (plan 148) the trees cut ("i,j" → stump or sapling: the whole set); mine (my contract, the chop, the saw, the
+  // hammer); the board; a tree falling, pieces knocked down (everyone near); loose logs aboard each car (its transport
+  // key); the build costs as the Economy has them (and whether the shops charge)
+  "builder:cuts": Record<string, "stump" | "sapling">;
+  builder: BuilderSelf;
+  "builder:board": { contracts: BoardContract[]; rank: number };
+  "builder:fall": TreeFall;
+  "builder:debris": Debris[];
+  "builder:aboard": Record<string, number>;
+  "builder:costs": { build: Economy["costs"]["build"]; shops: boolean };
   "crime:npcshot": {
     npc: string;
     sid: string;

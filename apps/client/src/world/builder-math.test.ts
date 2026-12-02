@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import * as B from "@yutopia/shared/builder";
+import * as P from "./tp/builder-poses";
+import { BASE_HOME_LOTS } from "@yutopia/shared";
+import { LOG_KINDS as SHARED_LOG_KINDS } from "@yutopia/shared/transport";
+import {
+  BLOW_AT,
+  FALL_MS,
+  LIE_MS,
+  backBySaw,
+  FOREMAN_ID,
+  HAMMER_REACH,
+  HARDWARE,
+  HARDWARE_SELLS,
+  inRing,
+  LOG_KINDS,
+  LOG_PILE,
+  pieceAt,
+  pieceDist,
+  pieceReady,
+  ROW_NAME,
+  SAW,
+  SAW_MS,
+  SMASH_HITS,
+  SMASH_REACH,
+  SWING_MS,
+  segDist,
+  TOOL_RACK,
+  TOOL_REACH,
+  TOOLS,
+  treeAt,
+} from "./builder-math";
+
+// (plan 148) the builder's sums on my side.
+
+test("the copies agree with shared builder.ts (and transport.ts, homes.ts)", () => {
+  assert.deepEqual(SAW, B.SAW);
+  assert.deepEqual(LOG_PILE, B.LOG_PILE);
+  assert.deepEqual(HARDWARE, B.HARDWARE);
+  assert.deepEqual(HARDWARE_SELLS, B.HARDWARE_SELLS);
+  assert.deepEqual(TOOL_RACK, B.TOOL_RACK);
+  assert.equal(FOREMAN_ID, B.FOREMAN_ID);
+  assert.deepEqual([...TOOLS], [...B.TOOLS]);
+  assert.equal(TOOL_REACH, B.TOOL_REACH);
+  assert.equal(SWING_MS, B.SWING_MS);
+  assert.equal(HAMMER_REACH, B.HAMMER_REACH);
+  assert.equal(SMASH_REACH, B.SMASH_REACH);
+  assert.equal(SMASH_HITS, B.SMASH_HITS);
+  assert.equal(FALL_MS, B.FALL_MS);
+  assert.equal(LIE_MS, B.LIE_MS);
+  assert.equal(SAW_MS, B.SAW_MS);
+  assert.equal(BLOW_AT, P.BLOW_AT);
+  assert.deepEqual([...LOG_KINDS], [...SHARED_LOG_KINDS]);
+  assert.ok(BASE_HOME_LOTS.filter((l) => l.town).every((l) => l.area === ROW_NAME[0]));
+});
+
+test("a wall's piece is reached by its line, a floor's anywhere over it", () => {
+  assert.equal(segDist(5, 1, [0, 0], [10, 0]), 1);
+  assert.equal(segDist(-3, 4, [0, 0], [10, 0]), 5);
+  const ring: [number, number][] = [
+    [0, 0],
+    [4, 0],
+    [4, 4],
+    [0, 4],
+  ];
+  assert.ok(inRing(2, 2, ring));
+  assert.ok(!inRing(5, 2, ring));
+  assert.equal(pieceDist({ x: 2, y: 2, ring }, 1, 1), 0);
+  assert.equal(pieceDist({ x: 2, y: 2, ring }, 6, 2), 2);
+  assert.equal(
+    pieceDist(
+      {
+        x: 5,
+        y: 0,
+        line: [
+          [0, 0],
+          [10, 0],
+        ],
+      },
+      5,
+      2,
+    ),
+    2,
+  );
+});
+
+test("the hammer takes the nearest ready piece, never one still waiting on another", () => {
+  const piece = (id: string, needs: string[], x: number, done = false): B.ContractPiece => ({
+    id,
+    kind: "wall",
+    storey: 0,
+    x,
+    y: 0,
+    z: 1.45,
+    line: [
+      [x - 1, 0],
+      [x + 1, 0],
+    ],
+    needs,
+    done,
+    bill: { ...B.NO_BILL },
+  });
+  const pieces = [
+    { ...piece("floor:0", [], 0), kind: "floor" as const, z: 0, line: undefined, ring: undefined },
+    piece("wall:a", ["floor:0"], 2),
+    piece("wall:b", ["floor:0"], 6),
+  ];
+  assert.equal(pieceReady(pieces, "wall:a"), B.pieceReady(pieces, "wall:a"));
+  const c = {
+    id: "c1",
+    kind: "build" as const,
+    lot: "row-1",
+    lotName: "Plot 1",
+    title: ["", ""] as const,
+    forName: "",
+    pay: 0,
+    xp: 0,
+    done: 0,
+    of: 3,
+    mine: true,
+    takenBy: "",
+    crew: false,
+    x: 0,
+    y: 0,
+    pieces,
+  };
+  // (the floor first: the walls wait on it)
+  assert.equal(pieceAt(c, 2, 1, 0, HAMMER_REACH, false)?.id, "floor:0");
+  pieces[0].done = true;
+  assert.equal(pieceAt(c, 2, 1, 0, HAMMER_REACH, false)?.id, "wall:a");
+  assert.equal(pieceAt(c, 2, 1, 0, HAMMER_REACH, true), null, "a build's pieces aren't the sledge's");
+  // (a demolition's: the walls before the floor they stand on)
+  const d = { ...c, kind: "demolish" as const, pieces: pieces.map((p) => ({ ...p, done: false })) };
+  assert.equal(pieceAt(d, 0.5, 0.5, 0, SMASH_REACH, true)?.kind, "wall");
+  for (const p of d.pieces) assert.equal(pieceReady(d.pieces, p.id, true), B.pieceReady(d.pieces, p.id, true));
+});
+
+test("the axe's tree is the nearest ahead within reach", () => {
+  const trees = [
+    { x: 2, z: 0 },
+    { x: -1.5, z: 0 },
+    { x: 0, z: 5 },
+  ];
+  assert.deepEqual(treeAt(trees, 0, 0, 0), { x: 2, z: 0 });
+  // (behind me, but right by it — over a metre: not)
+  assert.deepEqual(treeAt(trees, 0, 0, Math.PI), { x: -1.5, z: 0 });
+  assert.equal(treeAt(trees, 0, 0, Math.PI / 2), null);
+  assert.equal(treeAt([{ x: 0.5, z: 0 }], 0, 0, Math.PI)?.x, 0.5);
+});
+
+test("a vehicle's back by the saw", () => {
+  assert.ok(backBySaw({ x: SAW.x + 3, z: SAW.y + 4 }));
+  assert.ok(!backBySaw({ x: SAW.x + 6, z: SAW.y + 4 }));
+});

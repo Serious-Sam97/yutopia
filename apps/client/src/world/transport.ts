@@ -12,7 +12,6 @@ import {
   type Stop,
   trolleyTakes,
 } from "@yutopia/shared/transport";
-import { Quaternion, Vector3 } from "three";
 import { lang } from "@/lib/i18n";
 import type { WorldController } from "./controller";
 import { hud, lampBig, lampFeed } from "./store";
@@ -164,16 +163,9 @@ function bedFrame(c: WorldController) {
   if (at) bed.frame(dt, at.q, car.v, at.root);
   raf = requestAnimationFrame(() => bedFrame(c));
 }
-type MyCar = NonNullable<ReturnType<NonNullable<WorldController["cars"]>["myCarBody"]>>;
-const trQ = new Quaternion();
-const turn = new Quaternion();
-const UP = new Vector3(0, 1, 0);
-/** where the boxes ride: the vehicle's model and body — a lorry's trailer's (turned `rel` off the tractor), once drawn */
-function bedAt(car: MyCar): { root: import("three").Object3D; q: Quaternion } | null {
-  if (car.kind !== "lorry") return { root: car.root, q: car.q };
-  if (!car.trailer) return null;
-  return { root: car.trailer.root, q: trQ.copy(car.q).multiply(turn.setFromAxisAngle(UP, -car.trailer.rel)) };
-}
+/** where the boxes ride (transport-bed.ts bedOn — three stays off the page: it came in with plan 145 here) */
+let bedOn: typeof import("./transport-bed").bedOn | null = null;
+const bedAt = (car: Parameters<typeof import("./transport-bed").bedOn>[0]) => bedOn?.(car) ?? null;
 function bedOff() {
   bed?.dispose();
   bed = null;
@@ -185,20 +177,25 @@ function bedSync(c: WorldController) {
   const r = hud.get().transport?.run;
   const car = c.cars?.myCarBody();
   const key = car ? car.obj || car.vid : "";
-  const n = r?.cargo && car ? (r.aboard.find((a) => a.car === key)?.n ?? 0) : 0;
-  if (!r?.cargo || !car || n <= 0) {
+  // (plan 148: or the logs aboard — no run of mine, a builder's load: on Jolt too, nothing spilled told)
+  const logs = !r?.cargo && car ? (hud.get().builderAboard[key] ?? 0) : 0;
+  const want = r?.cargo ?? (logs > 0 ? ("log" as const) : null);
+  const n = r?.cargo && car ? (r.aboard.find((a) => a.car === key)?.n ?? 0) : logs;
+  if (!want || !car || n <= 0) {
     if (bed) bedOff();
     return;
   }
-  if (!bed || bed.key !== key || bed.vid !== car.vid) {
+  if (!bed || bed.key !== key || bed.vid !== car.vid || bed.cargo !== want) {
     bedOff();
-    const cargo = r.cargo;
-    void import("./transport-bed").then(({ CargoBed }) => {
+    const cargo = want;
+    const told = cargo !== "log";
+    void import("./transport-bed").then(({ CargoBed, bedOn: on }) => {
+      bedOn = on;
       if (bed) return;
       // (every model's origin is on the ground — a car's under its centre of gravity, the trailer's under its kingpin)
       const b = new CargoBed(car.vid, key, car.kind, cargo, 0, {
-        spill: (k, x, y) => c.send("transport:spill", { car: key, n: k, x, y }),
-        knock: (j) => c.send("transport:knock", { car: key, j }),
+        spill: (k, x, y) => told && c.send("transport:spill", { car: key, n: k, x, y }),
+        knock: (j) => told && c.send("transport:knock", { car: key, j }),
       });
       bed = b;
       void b

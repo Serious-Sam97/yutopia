@@ -23,7 +23,7 @@ import {
 } from "@yutopia/shared";
 import { BLUEPRINT_MAX_BYTES, type BlueprintData, blueprintBuild } from "@yutopia/shared/blueprints";
 import { HOME_LOTS, heightAt } from "@yutopia/shared/grounds";
-import { onOf, placeOnWall } from "@yutopia/shared/structure";
+import { applyOps, onOf, placeOnWall } from "@yutopia/shared/structure";
 import { api } from "../api.ts";
 import { config } from "../config.ts";
 import { fromSchema, toSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
@@ -34,6 +34,14 @@ import { registerFeature } from "./index.ts";
 // given back takes all of it. Admins give a lot to someone or free it.
 
 const MATES_MAX = 8;
+
+/** (plan 148) The lots' own, for the builders' town plots (features/builder.ts). */
+export interface HomesHooks {
+  /** claimed for someone (the town: uid 0) — false if there's no room for it */
+  claimFor(lot: HomeLotDef, who: { uid: number; name: string }): boolean;
+  /** given back: its storeys and everything on them gone */
+  release(key: string): boolean;
+}
 
 registerFeature((room: WorldRoom) => {
   const me = (c: WorldClient) => room.state.players.get(c.sessionId);
@@ -95,6 +103,8 @@ registerFeature((room: WorldRoom) => {
     const p = me(client);
     const lot = lotBy(m?.key);
     if (!p || !lot || p.bot) return;
+    // (plan 148: the town's plots — the builders' contracts' — aren't for sale)
+    if (lot.town) return warn(client, "That plot's the town's: the builders put houses up there on contract.");
     // (as many as they like: no limit — 2026-11-26)
     if (lotRole(room.structure, lot.key, p.uid) === "owner") return warn(client, "It's yours already.");
     if (lotGround(room.structure, lot.key)) return warn(client, "Someone's claimed it already.");
@@ -184,6 +194,12 @@ registerFeature((room: WorldRoom) => {
       return warn(client, "That blueprint won't do.");
     }
     if (typeof r === "string") return warn(client, `${r[0].toUpperCase()}${r.slice(1)}.`);
+    // (plan 148 F2: the whole house's materials or §, its doors and windows too, when the build costs are on)
+    {
+      const p = me(client);
+      const owes = p && room.builder?.chargeEdit(p, room.structure, applyOps(room.structure, r.ops), r.things);
+      if (owes) return warn(client, `Can't build it: ${owes}.`);
+    }
     room.applyStruct(r.ops);
     // (its things: what may be built, a door or window placed on its wall's new id)
     let n = 0;
@@ -244,7 +260,12 @@ registerFeature((room: WorldRoom) => {
     Object.assign(p, { x, y, level: 0, z: worldZ(0, heightAt(x, y)) });
     room.send(client, "snap", { x: p.x, y: p.y, z: p.z, level: p.level });
   });
-  return {};
+  room.homes = { claimFor, release };
+  return {
+    dispose() {
+      room.homes = null;
+    },
+  };
 });
 
 /** (for the publish's rules) A claimed lot's key, by a floor's space. */

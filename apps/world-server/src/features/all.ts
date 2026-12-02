@@ -45,6 +45,8 @@ import "./transport.ts";
 // (plan 146) the law and the police — after jobs (the badge, the pay), npc-life (witnesses, NPCs hit), transport
 import "./law.ts";
 import "./crime.ts";
+// (plan 148) the builders — after homes (the town plots), transport (logs), money and jobs
+import "./builder.ts";
 import "./arms.ts";
 import "./perf.ts";
 import "./admin.ts";

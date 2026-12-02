@@ -112,7 +112,15 @@ class PlanTiles {
         this.worker = null;
         done(null);
       };
-      w.postMessage({ edits: this.g.editsNow(), v: layings(), rect, step });
+      // (plan 148: the trees cut too — none cut, none sent)
+      w.postMessage({
+        edits: this.g.editsNow(),
+        v: layings(),
+        rect,
+        step,
+        cv: this.g.cutsVersion,
+        cuts: this.g.cutsVersion ? this.g.cutTreesNow() : undefined,
+      });
     });
   }
   /** Draws what's in view (the world turned and scaled as the view is), asking for what's missing. */

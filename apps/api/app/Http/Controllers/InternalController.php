@@ -58,6 +58,8 @@ class InternalController extends Controller
             'loot' => $world->settings['loot'] ?? null,
             'karts' => $world->settings['karts'] ?? null,
             'strike' => $world->settings['strike'] ?? null,
+            // (plan 148) the builders': the trees cut and when, the contracts
+            'builder' => $world->settings['builder'] ?? null,
             'sound' => $world->settings['sound'] ?? null,
             // the weather when last saved (docs/plan/65-the-weather.md): the ground, when, the call
             'weather' => $world->settings['weather'] ?? null,
@@ -591,6 +593,22 @@ class InternalController extends Controller
         abort_if(strlen((string) json_encode($record)) > 1_500_000, 422, 'record too big');
         $world = World::current();
         $world->settings = array_merge($world->settings ?? [], ['strike' => $record]);
+        $world->save();
+
+        return response()->json(['ok' => true]);
+    }
+
+    // (plan 148) The builders' record: the trees cut (by their cell, when) and the contracts on the board; the
+    // world-server's to keep.
+    public function builder(Request $request): JsonResponse
+    {
+        $request->validate([
+            'record' => ['present', 'array'],
+        ]);
+        $record = $request->input('record');
+        abort_if(strlen((string) json_encode($record)) > 1_500_000, 422, 'record too big');
+        $world = World::current();
+        $world->settings = array_merge($world->settings ?? [], ['builder' => $record]);
         $world->save();
 
         return response()->json(['ok' => true]);

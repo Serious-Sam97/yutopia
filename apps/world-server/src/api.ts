@@ -76,6 +76,7 @@ export interface WorldInfo {
   economy?: unknown; // (plan 144) the economy an admin set (features/money.ts; null: shared jobs.ts's defaults)
   karts?: unknown; // the Kart Park's record (features/karts.ts)
   strike?: unknown; // the Strike Park's ranks and stats, by account (features/strike.ts, plan 115 phase 96)
+  builder?: unknown; // (plan 148) the trees cut and the builders' contracts (features/builder.ts)
   // the steps' volume an admin set (WorldRoom mod:steps), and the weather's (mod:weatherVol)
   sound?: {
     steps?: unknown;
@@ -132,6 +133,7 @@ export const api = {
   putPlaylists: (playlists: unknown[]) => call("PUT", "/world/playlists", { playlists }),
   putKarts: (record: unknown) => call("PUT", "/world/karts", { record }),
   putStrike: (record: unknown) => call("PUT", "/world/strike", { record }),
+  putBuilder: (record: unknown) => call("PUT", "/world/builder", { record }),
   putSound: (sound: {
     steps: number;
     by: string | null;

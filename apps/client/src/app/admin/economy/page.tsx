@@ -48,6 +48,11 @@ const W = {
   materials: ["Materials", "Materiais"],
   money: ["Money", "Dinheiro"],
   builderOff: ["Builder's discount", "Desconto do construtor"],
+  scale: ["Materials ×", "Materiais ×"],
+  pricePlanks: ["§ a plank", "§ por tábua"],
+  priceBricks: ["§ a brick", "§ por tijolo"],
+  priceGlass: ["§ a glass", "§ por vidro"],
+  refund: ["Given back on delete", "Devolvido ao apagar"],
   fines: ["Jail fines", "Multas da cadeia"],
   finesS: ["A fine per wanted star (plan 146).", "Uma multa por estrela de procurado (plano 146)."],
   perStar: ["§ a star", "§ por estrela"],
@@ -281,6 +286,66 @@ export default function EconomyPage() {
                 on={(n) =>
                   set((x) => {
                     x.costs.build.builderOff = n / 100;
+                  })
+                }
+              />
+              <Num
+                label={w("scale")}
+                v={e.costs.build.scale}
+                min={0}
+                max={10}
+                step={0.25}
+                on={(n) =>
+                  set((x) => {
+                    x.costs.build.scale = n;
+                  })
+                }
+              />
+              <Num
+                label={w("pricePlanks")}
+                v={e.costs.build.prices.planks}
+                min={0}
+                max={10000}
+                step={1}
+                on={(n) =>
+                  set((x) => {
+                    x.costs.build.prices.planks = Math.round(n);
+                  })
+                }
+              />
+              <Num
+                label={w("priceBricks")}
+                v={e.costs.build.prices.bricks}
+                min={0}
+                max={10000}
+                step={1}
+                on={(n) =>
+                  set((x) => {
+                    x.costs.build.prices.bricks = Math.round(n);
+                  })
+                }
+              />
+              <Num
+                label={w("priceGlass")}
+                v={e.costs.build.prices.glass}
+                min={0}
+                max={10000}
+                step={1}
+                on={(n) =>
+                  set((x) => {
+                    x.costs.build.prices.glass = Math.round(n);
+                  })
+                }
+              />
+              <Num
+                label={`${w("refund")} %`}
+                v={Math.round(e.costs.build.refund * 100)}
+                min={0}
+                max={100}
+                step={5}
+                on={(n) =>
+                  set((x) => {
+                    x.costs.build.refund = n / 100;
                   })
                 }
               />

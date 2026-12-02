@@ -805,6 +805,18 @@ export const CHOP_SHOP = {
   door: { x: 522, z: -232.6 },
   yard: { x0: 510, z0: -246, x1: 534, z1: -233 },
 } as const;
+/** (plan 148 F7a) The builders' yard: at the west end of Main Street, between the river's bank and the gas station, the
+ *  woods behind it. A site office by the street (the foreman hires at its door), a sawmill shed at the back (its saw
+ *  out before its door: a log in, planks out), a log pile and a timber stack in the yard between. Shut sheds. */
+export const BUILDERS_YARD = {
+  key: "yard",
+  x0: 286,
+  z0: -398,
+  x1: 304,
+  z1: -367,
+  office: { key: "siteoffice", x0: 292, z0: -394, x1: 299, z1: -388 },
+  mill: { key: "sawmill", x0: 288, z0: -381, x1: 302, z1: -371 },
+} as const;
 const BASE_BUILDINGS: Building[] = [
   b("hq", "hq", "Headquarters", 0, 0, W, H, 5, "w", { enter: true }),
   // (their ground floors are the ground floor's own: shared building.ts BLOCKS)
@@ -886,6 +898,15 @@ const BASE_BUILDINGS: Building[] = [
   b(CHOP_SHOP.key, "warehouse", "Salvage yard", CHOP_SHOP.x0, CHOP_SHOP.z0, CHOP_SHOP.x1, CHOP_SHOP.z1, 1, "n", {
     sign: "SALVAGE",
     style: "steel-warehouse",
+  }),
+  // (plan 148: the builders' yard — the site office by the street, the sawmill at the back)
+  b(BUILDERS_YARD.office.key, "shed", "Site office", BUILDERS_YARD.office.x0, BUILDERS_YARD.office.z0, BUILDERS_YARD.office.x1, BUILDERS_YARD.office.z1, 1, "n", {
+    sign: "BUILDERS",
+    style: "block-shed",
+  }),
+  b(BUILDERS_YARD.mill.key, "shed", "Sawmill", BUILDERS_YARD.mill.x0, BUILDERS_YARD.mill.z0, BUILDERS_YARD.mill.x1, BUILDERS_YARD.mill.z1, 1, "n", {
+    sign: "SAWMILL",
+    style: "timber-shed",
   }),
   // the skate hall (docs/plan/103-the-skate.md F7c): a disused warehouse east of the townhouses, its door south to
   // the outdoor park (skate/parks.ts: its pieces)
@@ -2463,6 +2484,8 @@ export function treeDensity(x: number, z: number): number {
   // (plan 147) the chop shop's shed and its yard: cleared
   if (x > CHOP_SHOP.yard.x0 - 2 && x < CHOP_SHOP.yard.x1 + 2 && z > CHOP_SHOP.yard.z0 - 2 && z < CHOP_SHOP.z1 + 3)
     return 0;
+  // (plan 148) the builders' yard: cleared
+  if (x > BUILDERS_YARD.x0 - 2 && x < BUILDERS_YARD.x1 + 1 && z > BUILDERS_YARD.z0 - 1 && z < BUILDERS_YARD.z1 + 2) return 0;
   // (plan 146) the police station's plot and its lot (the patrol cars' bays): cleared
   if (x > STATION.lot.x0 - 2 && x < STATION.lot.x1 + 2 && z > STATION.z0 - 3 && z < STATION.lot.z1 + 1) return 0;
   // the town: a yard tree here and there, none on the streets or the plaza
@@ -2504,50 +2527,124 @@ function treeMaskAt(i: number, j: number): number {
   const cj = Math.floor(j / 10);
   return treeMasks.get(chunkKey(ci, cj))?.[(j - cj * 10) * 10 + (i - ci * 10)] ?? TREE_MASK.generated;
 }
-/** The trees in a chunk (cx, cz: chunk coords, CHUNK tiles each). */
-export function treesIn(cx: number, cz: number): Tree[] {
-  const out: Tree[] = [];
+/** The tree generated in tree cell (i, j) (TREE_CELL m a side; god mode's TREE_MASK over it), as if it was never cut,
+ *  or null. */
+function cellTree(i: number, j: number): Tree | null {
+  // (god mode's: cleared, or planted — where and how big as the generator's own would be)
+  const m = treeMasks.size ? treeMaskAt(i, j) : TREE_MASK.generated;
+  if (m === TREE_MASK.none) return null;
+  const r = groundsRng(Math.imul(i, 92821) ^ Math.imul(j, 68917) ^ 0x51ed);
+  const x = (i + 0.15 + r() * 0.7) * TREE_CELL;
+  const z = (j + 0.15 + r() * 0.7) * TREE_CELL;
+  const d = m ? 1 : treeDensity(x, z);
+  if (r() >= d) return null;
+  // (planted: not on a way, a building, the water)
+  if (m && !treeRoom(x, z)) return null;
+  // birches by the water, pines in the deep woods, a few dead ones
+  const nearWater =
+    ((x - POND.cx) / POND.rx) ** 2 + ((z - POND.cz) / POND.rz) ** 2 < 4 ||
+    Math.abs(x - 260) < 50 ||
+    (LONG_ROAD && !!creekNear(x, z, 60));
+  // (up high, spruce only — docs/plan/69, L5)
+  const high = LONG_ROAD && x > 3000 && terrainAt(x, z) > 260;
+  const q = high ? 0.5 : r();
+  const kind: TreeKind = m
+    ? PLANTED[m - TREE_MASK.pine]
+    : q < (nearWater ? 0.45 : 0.2)
+      ? "birch"
+      : q > 0.9
+        ? "bare"
+        : "pine";
+  const s0 = 0.72 + r() * 0.62;
+  const ry = r() * Math.PI * 2;
+  // (its crown kept outside the buildings by it: grown smaller where its boughs would reach through a wall — a
+  // church's nave had a pine's in it, plan 113 review)
+  let s = s0;
+  for (const bd of crownCells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [])
+    s = Math.min(s, (rectDist(bd, x, z) - 0.3) / CROWN_REACH[kind]);
+  // (one of the woods' that won't fit even small: not grown there; one God mode planted, as small as a tree is)
+  if (!m && s < TREE_SMALLEST) return null;
+  return { x, z, y: terrainAt(x, z), kind, s: Math.max(TREE_SMALLEST, Math.min(s0, s)), ry };
+}
+/** The cells a chunk's trees stand in (cx, cz: chunk coords, CHUNK tiles each). */
+function* treeCells(cx: number, cz: number): Generator<[number, number]> {
   const x0 = cx * CHUNK;
   const z0 = cz * CHUNK;
   for (let i = Math.ceil(x0 / TREE_CELL); i * TREE_CELL < x0 + CHUNK; i++)
-    for (let j = Math.ceil(z0 / TREE_CELL); j * TREE_CELL < z0 + CHUNK; j++) {
-      // (god mode's: cleared, or planted — where and how big as the generator's own would be)
-      const m = treeMasks.size ? treeMaskAt(i, j) : TREE_MASK.generated;
-      if (m === TREE_MASK.none) continue;
-      const r = groundsRng(Math.imul(i, 92821) ^ Math.imul(j, 68917) ^ 0x51ed);
-      const x = (i + 0.15 + r() * 0.7) * TREE_CELL;
-      const z = (j + 0.15 + r() * 0.7) * TREE_CELL;
-      const d = m ? 1 : treeDensity(x, z);
-      if (r() >= d) continue;
-      // (planted: not on a way, a building, the water)
-      if (m && !treeRoom(x, z)) continue;
-      // birches by the water, pines in the deep woods, a few dead ones
-      const nearWater =
-        ((x - POND.cx) / POND.rx) ** 2 + ((z - POND.cz) / POND.rz) ** 2 < 4 ||
-        Math.abs(x - 260) < 50 ||
-        (LONG_ROAD && !!creekNear(x, z, 60));
-      // (up high, spruce only — docs/plan/69, L5)
-      const high = LONG_ROAD && x > 3000 && terrainAt(x, z) > 260;
-      const q = high ? 0.5 : r();
-      const kind: TreeKind = m
-        ? PLANTED[m - TREE_MASK.pine]
-        : q < (nearWater ? 0.45 : 0.2)
-          ? "birch"
-          : q > 0.9
-            ? "bare"
-            : "pine";
-      const s0 = 0.72 + r() * 0.62;
-      const ry = r() * Math.PI * 2;
-      // (its crown kept outside the buildings by it: grown smaller where its boughs would reach through a wall — a
-      // church's nave had a pine's in it, plan 113 review)
-      let s = s0;
-      for (const bd of crownCells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL))) ?? [])
-        s = Math.min(s, (rectDist(bd, x, z) - 0.3) / CROWN_REACH[kind]);
-      // (one of the woods' that won't fit even small: not grown there; one God mode planted, as small as a tree is)
-      if (!m && s < TREE_SMALLEST) continue;
-      out.push({ x, z, y: terrainAt(x, z), kind, s: Math.max(TREE_SMALLEST, Math.min(s0, s)), ry });
-    }
+    for (let j = Math.ceil(z0 / TREE_CELL); j * TREE_CELL < z0 + CHUNK; j++) yield [i, j];
+}
+/** The trees in a chunk (cx, cz: chunk coords, CHUNK tiles each) — (plan 148) not the ones cut (a stump there:
+ *  `stumpsIn`), a sapling's small. */
+export function treesIn(cx: number, cz: number): Tree[] {
+  const out: Tree[] = [];
+  for (const [i, j] of treeCells(cx, cz)) {
+    const cut = cutTrees.size ? cutTrees.get(`${i},${j}`) : undefined;
+    if (cut === "stump") continue;
+    const t = cellTree(i, j);
+    if (!t) continue;
+    if (cut === "sapling") t.s = Math.min(t.s, SAPLING_S);
+    out.push(t);
+  }
   return out;
+}
+
+// ── the trees cut (plan 148 F1a, F6a) ────────────────────────────────────────
+/** What's left where a tree was felled: its stump, then (F6a) a sapling growing, then the tree again (gone from here).
+ *  The world-server keeps the set (features/builder.ts), saved and sent with the land; laid here on every side alike. */
+export type TreeCut = "stump" | "sapling";
+/** A sapling's scale (a young tree, a man's height and a bit). */
+export const SAPLING_S = 0.22;
+const cutTrees = new Map<string, TreeCut>();
+/** How many times the cut set changed here (a chunk made elsewhere before: not taken). */
+export let cutsVersion = 0;
+/** A tree's cell (`"i,j"`): the key the cut set's kept by. */
+export const treeCellKey = (t: { x: number; z: number }): string =>
+  `${Math.floor(t.x / TREE_CELL)},${Math.floor(t.z / TREE_CELL)}`;
+/** The tree standing in cell "i,j" now (null: none, or cut to a stump). */
+export function treeAtCell(key: string): Tree | null {
+  const [i, j] = key.split(",").map(Number);
+  if (!Number.isInteger(i) || !Number.isInteger(j) || cutTrees.get(key) === "stump") return null;
+  const t = cellTree(i, j);
+  if (t && cutTrees.get(key) === "sapling") t.s = Math.min(t.s, SAPLING_S);
+  return t;
+}
+/** The stumps in a chunk: where each felled tree stood (its kind and size as it was). */
+export function stumpsIn(cx: number, cz: number): Tree[] {
+  const out: Tree[] = [];
+  if (!cutTrees.size) return out;
+  for (const [i, j] of treeCells(cx, cz)) {
+    if (cutTrees.get(`${i},${j}`) !== "stump") continue;
+    const t = cellTree(i, j);
+    if (t) out.push(t);
+  }
+  return out;
+}
+/** The cut set as laid now. */
+export function cutTreesNow(): Record<string, TreeCut> {
+  return Object.fromEntries(cutTrees);
+}
+/** Lay the cut set (in place of the one before): the chunks whose trees changed are dropped (made again when next
+ *  asked) and those listening told ("cuts"). Gives back those chunks. */
+export function setCutTrees(next: Record<string, TreeCut>): [number, number][] {
+  const dirty = new Map<number, [number, number]>();
+  const mark = (k: string) => {
+    const [i, j] = k.split(",").map(Number);
+    if (!Number.isInteger(i) || !Number.isInteger(j)) return;
+    const cx = Math.floor((i * TREE_CELL) / CHUNK);
+    const cz = Math.floor((j * TREE_CELL) / CHUNK);
+    dirty.set(chunkKey(cx, cz), [cx, cz]);
+  };
+  for (const [k, v] of cutTrees) if (next[k] !== v) mark(k);
+  for (const [k, v] of Object.entries(next)) if (cutTrees.get(k) !== v) mark(k);
+  if (!dirty.size) return [];
+  cutTrees.clear();
+  for (const [k, v] of Object.entries(next)) if (v === "stump" || v === "sapling") cutTrees.set(k, v);
+  const list = [...dirty.values()];
+  drop(list);
+  layoutVersion++;
+  cutsVersion++;
+  for (const f of changed) f(list, "cuts");
+  return list;
 }
 /** How far a tree's crown reaches from its trunk at scale 1 (m): its models' widest bough as they're drawn — the life
  *  look's (tp/land-block.ts: a pine 1.45×, a bare tree 1.7×, each a tenth wider or narrower and leant), measured over
@@ -3396,7 +3493,7 @@ function drop(cs: [number, number][]) {
   if (stale.size > 64)
     for (const k of [...stale.keys()].slice(0, stale.size - 64)) if (!remakeQ.has(k)) stale.delete(k);
 }
-type Changed = (chunks: [number, number][], why: "park" | "edits") => void;
+type Changed = (chunks: [number, number][], why: "park" | "edits" | "cuts") => void;
 const changed = new Set<Changed>();
 /** Told each time chunks change here (the park's layout raced, god mode's edits laid): what's
  *  made of them — drawn, solid — makes itself again. Gives back the unsubscribe. */
@@ -4525,6 +4622,8 @@ export const ANCHORED: Readonly<Record<string, string>> = {
   "building:depot": "The depot: Transport hires at its window, its vehicles live in its yard",
   "building:station": "The police station: Police hires at its desk, the cell, its patrol cars live in its lot",
   "building:chopshop": "The chop shop: cars stolen to order are delivered to its yard, the fence stands at its door",
+  "building:siteoffice": "The builders' yard's site office: Builder hires at its door",
+  "building:sawmill": "The builders' yard's sawmill: logs are sawn into planks before its door",
   "building:hall": "The town hall: a town car's home",
   "building:hotel": "The hotel: a town car's home",
   "building:skatehall": "The skate hall: its ramps are laid out in it (skate/parks.ts)",
@@ -4556,6 +4655,14 @@ export const ANCHORED_AREAS: readonly { key: string; why: string; x0: number; z0
   { key: "area:depot-yard", why: "The depot's yard: its vehicles' bays", ...DEPOT.yard },
   { key: "area:station-lot", why: "The police station's lot: its patrol cars' bays", ...STATION.lot },
   { key: "area:chop-yard", why: "The chop shop's yard: where cars to order are delivered", ...CHOP_SHOP.yard },
+  {
+    key: "area:builders-yard",
+    why: "The builders' yard: its log pile, the saw",
+    x0: BUILDERS_YARD.x0,
+    z0: BUILDERS_YARD.z0,
+    x1: BUILDERS_YARD.x1,
+    z1: BUILDERS_YARD.z1,
+  },
   {
     key: "area:skatepark",
     why: "The outdoor skate park: its ramps are laid out on it (skate/parks.ts)",

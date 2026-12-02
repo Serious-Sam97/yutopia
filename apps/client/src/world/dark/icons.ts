@@ -59,16 +59,13 @@ export const ICON: Record<ItemId, string> = {
   // (plan 126) food for the animals, what they leave, the farm's, warm clothes
   bread:
     '<svg viewBox="0 0 48 48"><path d="M6 30c0-10 8-16 18-16s18 6 18 16v4H6z" fill="#c98a43"/><path d="M14 22l4 6M22 18l3 8M31 19l2 7" stroke="#8a5420" stroke-width="2" stroke-linecap="round"/><rect x="6" y="32" width="36" height="4" rx="2" fill="#a96c30"/></svg>',
-  seed:
-    '<svg viewBox="0 0 48 48"><path d="M14 12h20l4 30H10z" fill="#c8b48a"/><path d="M14 12l4-4h12l4 4" fill="#a8946a"/><circle cx="20" cy="26" r="1.6" fill="#6b4a22"/><circle cx="27" cy="30" r="1.6" fill="#6b4a22"/><circle cx="24" cy="22" r="1.6" fill="#6b4a22"/><circle cx="29" cy="24" r="1.4" fill="#6b4a22"/></svg>',
-  nut:
-    '<svg viewBox="0 0 48 48"><path d="M24 12c9 0 14 7 14 15s-6 13-14 13-14-5-14-13 5-15 14-15z" fill="#a8703a"/><path d="M12 22c4-8 20-8 24 0" fill="#6b4422"/><path d="M24 12v-5" stroke="#5a3a1c" stroke-width="2.5"/></svg>',
+  seed: '<svg viewBox="0 0 48 48"><path d="M14 12h20l4 30H10z" fill="#c8b48a"/><path d="M14 12l4-4h12l4 4" fill="#a8946a"/><circle cx="20" cy="26" r="1.6" fill="#6b4a22"/><circle cx="27" cy="30" r="1.6" fill="#6b4a22"/><circle cx="24" cy="22" r="1.6" fill="#6b4a22"/><circle cx="29" cy="24" r="1.4" fill="#6b4a22"/></svg>',
+  nut: '<svg viewBox="0 0 48 48"><path d="M24 12c9 0 14 7 14 15s-6 13-14 13-14-5-14-13 5-15 14-15z" fill="#a8703a"/><path d="M12 22c4-8 20-8 24 0" fill="#6b4422"/><path d="M24 12v-5" stroke="#5a3a1c" stroke-width="2.5"/></svg>',
   apple:
     '<svg viewBox="0 0 48 48"><path d="M24 16c-6-5-16-2-16 9s8 16 12 16c2 0 3-1 4-1s2 1 4 1c4 0 12-5 12-16s-10-14-16-9z" fill="#c8302b"/><path d="M24 16c0-4 1-8 4-10" stroke="#5a3a1c" stroke-width="2.4" fill="none"/><path d="M27 10c4-3 8-1 9 1-3 2-7 2-9-1z" fill="#5a9a3a"/></svg>',
   carrot:
     '<svg viewBox="0 0 48 48"><g transform="rotate(-40 24 24)"><path d="M20 14h8l-3 30h-2z" fill="#e8822a"/><path d="M21 20h3M22 27h3M23 34h2" stroke="#b85a14" stroke-width="1.2"/><path d="M24 14l-5-9M24 14l0-10M24 14l5-9" stroke="#4a9a3a" stroke-width="2.6" stroke-linecap="round"/></g></svg>',
-  meat:
-    '<svg viewBox="0 0 48 48"><path d="M10 26c0-9 9-15 18-13s12 9 10 16-11 11-18 9-10-6-10-12z" fill="#b8333a"/><path d="M16 24c4-5 12-6 16-2" stroke="#f2d6d0" stroke-width="2.4" fill="none"/><rect x="34" y="30" width="10" height="4" rx="2" transform="rotate(30 39 32)" fill="#efe9dc"/></svg>',
+  meat: '<svg viewBox="0 0 48 48"><path d="M10 26c0-9 9-15 18-13s12 9 10 16-11 11-18 9-10-6-10-12z" fill="#b8333a"/><path d="M16 24c4-5 12-6 16-2" stroke="#f2d6d0" stroke-width="2.4" fill="none"/><rect x="34" y="30" width="10" height="4" rx="2" transform="rotate(30 39 32)" fill="#efe9dc"/></svg>',
   meat_cooked:
     '<svg viewBox="0 0 48 48"><path d="M10 26c0-9 9-15 18-13s12 9 10 16-11 11-18 9-10-6-10-12z" fill="#7a4022"/><path d="M15 22l14 10M18 18l14 10" stroke="#4a2410" stroke-width="2"/><rect x="34" y="30" width="10" height="4" rx="2" transform="rotate(30 39 32)" fill="#efe9dc"/></svg>',
   fish_raw:
@@ -83,10 +80,8 @@ export const ICON: Record<ItemId, string> = {
     '<svg viewBox="0 0 48 48"><g fill="#f1ece0" stroke="#cfc6b2" stroke-width="1.2"><circle cx="16" cy="22" r="8"/><circle cx="28" cy="18" r="9"/><circle cx="33" cy="29" r="8"/><circle cx="20" cy="31" r="8"/></g></svg>',
   hide_feathers:
     '<svg viewBox="0 0 48 48"><g transform="rotate(-35 24 24)"><path d="M24 4c8 8 8 26 0 36-8-10-8-28 0-36z" fill="#d9d4c8"/><path d="M24 6v38" stroke="#7a7466" stroke-width="1.4"/><path d="M24 14l-5-3M24 20l-6-3M24 26l-6-3M24 14l5-3M24 20l6-3M24 26l6-3" stroke="#a49e90" stroke-width="1"/></g></svg>',
-  egg:
-    '<svg viewBox="0 0 48 48"><path d="M24 8c8 0 13 13 13 21s-6 12-13 12-13-4-13-12S16 8 24 8z" fill="#efe3cf"/><path d="M18 18q2-5 6-6" stroke="#fff" stroke-width="2" fill="none"/></svg>',
-  milk:
-    '<svg viewBox="0 0 48 48"><path d="M19 6h10v6l5 6v24H14V18l5-6z" fill="#f4f4ef" stroke="#cfd4d8" stroke-width="1.4"/><rect x="18" y="4" width="12" height="4" rx="1" fill="#2f6db3"/><rect x="14" y="24" width="20" height="10" fill="#2f6db3"/></svg>',
+  egg: '<svg viewBox="0 0 48 48"><path d="M24 8c8 0 13 13 13 21s-6 12-13 12-13-4-13-12S16 8 24 8z" fill="#efe3cf"/><path d="M18 18q2-5 6-6" stroke="#fff" stroke-width="2" fill="none"/></svg>',
+  milk: '<svg viewBox="0 0 48 48"><path d="M19 6h10v6l5 6v24H14V18l5-6z" fill="#f4f4ef" stroke="#cfd4d8" stroke-width="1.4"/><rect x="18" y="4" width="12" height="4" rx="1" fill="#2f6db3"/><rect x="14" y="24" width="20" height="10" fill="#2f6db3"/></svg>',
   fur_coat:
     '<svg viewBox="0 0 48 48"><path d="M16 6l-8 6-4 26h8l2-18v24h20V20l2 18h8l-4-26-8-6-8 6z" fill="#7a5a3e"/><path d="M16 6l8 8 8-8" fill="none" stroke="#e8dcc6" stroke-width="4"/><path d="M24 14v30" stroke="#5a3e26" stroke-width="1.4"/></svg>',
   fur_hat:
@@ -95,6 +90,18 @@ export const ICON: Record<ItemId, string> = {
     '<svg viewBox="0 0 48 48"><path d="M8 34V18q0-5 5-5t5 5v6l3-3 3 3-5 6v4z" fill="#6b5038"/><path d="M26 34V18q0-5 5-5t5 5v6l3-3 3 3-5 6v4z" fill="#6b5038"/><rect x="7" y="32" width="13" height="7" rx="3" fill="#d8cbb2"/><rect x="25" y="32" width="13" height="7" rx="3" fill="#d8cbb2"/></svg>',
   fur_boots:
     '<svg viewBox="0 0 48 48"><path d="M8 10h10v22l8 4v6H8z" fill="#6b5038"/><path d="M26 10h10v22l8 4v6H26z" fill="#6b5038"/><rect x="7" y="8" width="12" height="6" rx="3" fill="#d8cbb2"/><rect x="25" y="8" width="12" height="6" rx="3" fill="#d8cbb2"/></svg>',
+  // (plan 148) the builder's tools and what a house is built of
+  axe: '<svg viewBox="0 0 48 48"><g transform="rotate(35 24 24)"><rect x="22" y="8" width="4" height="36" rx="1.6" fill="#a8794a"/><rect x="21.4" y="38" width="5.2" height="6" rx="1.6" fill="#7a5534"/><path d="M26 7h6q8 2 8 10t-8 10h-6z" fill="#8a9098"/><path d="M36 9q4 4 4 8t-4 8" stroke="#c8ced6" stroke-width="2" fill="none"/><rect x="18" y="9" width="5" height="7" fill="#4a4f56"/></g></svg>',
+  hammer:
+    '<svg viewBox="0 0 48 48"><g transform="rotate(30 24 24)"><rect x="22" y="14" width="4" height="30" rx="1.6" fill="#a8794a"/><rect x="14" y="8" width="16" height="7" rx="1" fill="#4a4f56"/><rect x="28" y="7" width="6" height="9" rx="2" fill="#8a9098"/><path d="M14 9q-5 0-6 5M14 14q-4 1-5 4" stroke="#8a9098" stroke-width="2.4" fill="none"/></g></svg>',
+  sledge:
+    '<svg viewBox="0 0 48 48"><g transform="rotate(30 24 24)"><rect x="22" y="12" width="4" height="34" rx="1.6" fill="#a8794a"/><rect x="21.4" y="40" width="5.2" height="6" rx="1.6" fill="#2a2a2a"/><rect x="11" y="4" width="26" height="10" rx="1.5" fill="#4a4f56"/><rect x="9" y="3.5" width="3" height="11" fill="#8a9098"/><rect x="36" y="3.5" width="3" height="11" fill="#8a9098"/></g></svg>',
+  planks:
+    '<svg viewBox="0 0 48 48"><rect x="4" y="30" width="40" height="7" rx="1" fill="#b48a52"/><rect x="6" y="22" width="38" height="7" rx="1" fill="#c49a62"/><rect x="4" y="14" width="40" height="7" rx="1" fill="#b48a52"/><path d="M8 17h10M22 25h14M12 33h8" stroke="#8a6440" stroke-width="1" fill="none"/></svg>',
+  bricks:
+    '<svg viewBox="0 0 48 48"><rect x="4" y="30" width="19" height="9" rx="1" fill="#a04a32"/><rect x="25" y="30" width="19" height="9" rx="1" fill="#b0553a"/><rect x="13" y="20" width="19" height="9" rx="1" fill="#b0553a"/><rect x="14" y="10" width="19" height="9" rx="1" fill="#a04a32" transform="rotate(-6 24 14)"/></svg>',
+  glass:
+    '<svg viewBox="0 0 48 48"><rect x="8" y="6" width="26" height="34" rx="1" fill="rgba(191,224,240,.75)" stroke="#8ab4c8" stroke-width="1.4"/><rect x="14" y="10" width="26" height="34" rx="1" fill="rgba(191,224,240,.9)" stroke="#8ab4c8" stroke-width="1.4"/><path d="M19 16l8-4M19 22l12-6" stroke="#fff" stroke-width="1.6" opacity=".8"/></svg>',
 };
 
 // (plan 86 phase 1) …and as pictures of the things themselves: each rendered from its own model

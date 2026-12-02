@@ -28,6 +28,7 @@ import {
   spreadOf,
 } from "@yutopia/shared/dark";
 import { heightAt, inDeepWater } from "@yutopia/shared/grounds";
+import { isTool } from "@yutopia/shared/builder";
 import { addStack, count, isWeapon, QUICK, takeStack, WEAPONS, weaponIn } from "@yutopia/shared/inventory";
 import { MV_AIM, MV_WINDED, unpackMv } from "@yutopia/shared/move";
 import { inStrikeCompound, rangeHit } from "@yutopia/shared/strike/land";
@@ -754,6 +755,8 @@ registerFeature((room: WorldRoom) => {
       }
       // what each hand's doing, for everyone's screens
       for (const p of room.state.players.values()) {
+        // (plan 148: a builder's tool in the hand — its swings count on `arm`, features/builder.ts)
+        if (!p.gun && isTool(p.held)) continue;
         const hd = p.gun ? hands.get(p.sid) : undefined;
         const arm = !hd
           ? ARM.idle

@@ -110,7 +110,8 @@ export const JOBS: Record<JobId, JobDef> = {
     name: ["Builder", "Construtor"],
     blurb: ["Chop wood, build and break houses on contract.", "Corte madeira, construa e derrube casas sob contrato."],
     plan: 148,
-    place: null,
+    // (plan 148 F7a: the builders' yard — the foreman at the site office's door; shared builder.ts FOREMAN)
+    place: { level: 0, x: 295.5, y: -395.4, r: 2.6, name: ["builders' yard", "pátio dos construtores"] },
     ranks: [
       ["Labourer", "Servente"],
       ["Carpenter", "Carpinteiro"],
@@ -256,8 +257,19 @@ export interface Economy {
   drop: { on: boolean; share: number };
   /** what things cost — all off by default (F6: "it will in the future, not right now") */
   costs: {
-    /** building: by materials (planks, bricks, glass: plan 148) and/or § per piece; a builder's share off */
-    build: { on: boolean; materials: boolean; money: boolean; builderOff: number };
+    /** building (plan 148 F2: the user's — every option here, off by default): by materials (planks, bricks, glass)
+     *  and/or § per piece; with both, what's in the pack first and the rest in §. `scale`: materials a piece, times;
+     *  `prices`: § a unit of each; `refund`: the share given back for a piece taken down in the build view; a builder's
+     *  share off (`builderOff`) */
+    build: {
+      on: boolean;
+      materials: boolean;
+      money: boolean;
+      builderOff: number;
+      scale: number;
+      prices: { planks: number; bricks: number; glass: number };
+      refund: number;
+    };
     /** jail's fine per star (plan 146) */
     fines: { on: boolean; perStar: number };
     /** waking at the clinic (F8a) */
@@ -271,7 +283,15 @@ export const DEFAULT_ECONOMY: Economy = {
   rankBonus: 1,
   drop: { on: true, share: 0.25 },
   costs: {
-    build: { on: false, materials: true, money: false, builderOff: 0.25 },
+    build: {
+      on: false,
+      materials: true,
+      money: false,
+      builderOff: 0.25,
+      scale: 1,
+      prices: { planks: 4, bricks: 3, glass: 12 },
+      refund: 0.5,
+    },
     fines: { on: false, perStar: 250 },
     clinic: { on: false, fee: 100 },
     shops: { on: false },
@@ -300,6 +320,13 @@ export function parseEconomy(raw: unknown): Economy {
         materials: bool(c.build?.materials, D.costs.build.materials),
         money: bool(c.build?.money, D.costs.build.money),
         builderOff: num(c.build?.builderOff, 0, 1, D.costs.build.builderOff),
+        scale: num(c.build?.scale, 0, 10, D.costs.build.scale),
+        prices: {
+          planks: Math.round(num(c.build?.prices?.planks, 0, 1e4, D.costs.build.prices.planks)),
+          bricks: Math.round(num(c.build?.prices?.bricks, 0, 1e4, D.costs.build.prices.bricks)),
+          glass: Math.round(num(c.build?.prices?.glass, 0, 1e4, D.costs.build.prices.glass)),
+        },
+        refund: num(c.build?.refund, 0, 1, D.costs.build.refund),
       },
       fines: { on: bool(c.fines?.on, D.costs.fines.on), perStar: Math.round(num(c.fines?.perStar, 0, 1e5, 250)) },
       clinic: { on: bool(c.clinic?.on, D.costs.clinic.on), fee: Math.round(num(c.clinic?.fee, 0, 1e5, 100)) },

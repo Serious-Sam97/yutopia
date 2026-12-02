@@ -549,6 +549,68 @@ def item(name):
         put(bpy.context.object, steel)
         objs = list(bpy.data.objects)
         turn = (0, math.radians(60), math.radians(-30))
+    elif name in ("axe", "hammer", "sledge"):
+        # (plan 148) the builder's tools: the handle up z, the head across it (apps/client tp/tools3d.ts' shapes)
+        wood = mat("haft", (0.62, 0.4, 0.22), 0.6)
+        grip = mat("grip", (0.12, 0.1, 0.09), 0.7)
+        steel = mat("steel", (0.55, 0.57, 0.6), 0.3, 1.0)
+        edge = mat("edge", (0.85, 0.87, 0.9), 0.2, 1.0)
+        dark = mat("dark", (0.18, 0.19, 0.21), 0.45, 0.8)
+        L = {"axe": 0.74, "hammer": 0.3, "sledge": 0.84}[name]
+        # (lying along the pack's long slot, like the guns: the handle across, the head up — wide, not square)
+        LIE = (math.radians(90), 0, math.radians(90))
+        res = WIDE
+        cyl(0.018 if name != "hammer" else 0.014, L + 0.06, (0, 0, L / 2 - 0.03), m=wood, verts=16)
+        if name == "axe":
+            cyl(0.022, 0.08, (0, 0, -0.03), m=grip, verts=16)
+            box(0.05, 0.06, 0.1, (0, 0, L - 0.03), m=dark, bevel=0.004)
+            box(0.024, 0.13, 0.12, (0, 0.08, L - 0.03), m=steel, bevel=0.003)
+            box(0.012, 0.02, 0.17, (0, 0.148, L - 0.03), m=edge, bevel=0.002)
+            box(0.04, 0.04, 0.06, (0, -0.045, L - 0.03), m=dark, bevel=0.004)
+            turn = LIE
+        elif name == "hammer":
+            box(0.03, 0.07, 0.032, (0, 0.01, L - 0.01), m=dark, bevel=0.003)
+            cyl(0.018, 0.035, (0, 0.06, L - 0.01), rot=(math.pi / 2, 0, 0), m=steel, verts=24)
+            box(0.03, 0.06, 0.02, (0, -0.05, L + 0.002), m=steel, bevel=0.003)
+            box(0.03, 0.03, 0.02, (0, -0.085, L - 0.015), m=steel, bevel=0.003)
+            turn = LIE
+        else:
+            cyl(0.023, 0.09, (0, 0, -0.04), m=grip, verts=16)
+            box(0.075, 0.22, 0.075, (0, 0, L), m=dark, bevel=0.006)
+            for sy in (-1, 1):
+                box(0.082, 0.02, 0.082, (0, sy * 0.115, L), m=steel, bevel=0.004)
+            turn = LIE
+        objs = list(bpy.data.objects)
+    elif name == "planks":
+        # (plan 148) sawn planks, stacked a little askew
+        woods = [mat(f"plank{i}", c, 0.75) for i, c in enumerate(((0.77, 0.6, 0.38), (0.7, 0.54, 0.32), (0.8, 0.64, 0.42)))]
+        for i in range(5):
+            box(0.6, 0.1, 0.022, (0.01 * (i % 2), (i % 3 - 1) * 0.004, i * 0.024), m=woods[i % 3], bevel=0.002)
+        for i in range(2):
+            box(0.6, 0.1, 0.022, (0.0, 0.105 + 0.002 * i, i * 0.024), m=woods[(i + 1) % 3], bevel=0.002)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-55), 0, math.radians(25))
+    elif name == "bricks":
+        # (plan 148) a few bricks stacked, their mortar-worn edges
+        reds = [mat(f"brick{i}", c, 0.85) for i, c in enumerate(((0.55, 0.2, 0.12), (0.62, 0.25, 0.15), (0.5, 0.18, 0.1)))]
+        k = 0
+        for row in range(2):
+            for i in range(2):
+                box(0.215, 0.1, 0.065, ((i - 0.5) * 0.225 + row * 0.05, 0, row * 0.068), m=reds[k % 3], bevel=0.006)
+                k += 1
+        box(0.215, 0.1, 0.065, (0.02, 0.11, 0), m=reds[2], bevel=0.006)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-55), 0, math.radians(30))
+    elif name == "glass":
+        # (plan 148) two panes leant together, their edges catching the light
+        pane = mat("pane", (0.78, 0.9, 0.96), 0.05, 0.0, alpha=0.45, trans=0.6)
+        edge = mat("pane_edge", (0.55, 0.75, 0.8), 0.1)
+        for i, a in enumerate((-8, 6)):
+            g = math.radians(a)
+            box(0.3, 0.006, 0.42, (i * 0.05, i * 0.03, 0), m=pane).rotation_euler = (g, 0, 0)
+            box(0.3, 0.008, 0.008, (i * 0.05, i * 0.03, 0.21), m=edge).rotation_euler = (g, 0, 0)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(-15), 0, math.radians(30))
     elif name.startswith("board_"):
         # (plan 103) a skateboard, three-quarter from above: its grip, a kick, the wheels past its edge
         variant = name[6:].replace("_", "-", 1)
@@ -707,5 +769,7 @@ for n in ("revolver", "shotgun", "ak47", "sniper", "daybreak", "r38", "shell", "
           # (plan 136: the food, the hides and the rest the dark's crafts and finds have)
           "umbrella", "bread", "seed", "nut", "apple", "carrot", "meat", "meat_cooked", "fish_raw", "hide_fur",
           "hide_pelt", "hide_leather", "hide_wool", "hide_feathers", "egg", "milk",
+          # (plan 148: the builder's)
+          "axe", "hammer", "sledge", "planks", "bricks", "glass",
           *(f"board_{v.replace('-', '_', 1)}" for v in BOARDS)):
     item(n)

@@ -28,6 +28,9 @@ class Survivor extends Model
         'hide_fur' => 6, 'hide_pelt' => 6, 'hide_leather' => 6, 'hide_wool' => 10, 'hide_feathers' => 20,
         'egg' => 12, 'milk' => 4,
         'fur_coat' => 1, 'fur_hat' => 1, 'fur_gloves' => 1, 'fur_boots' => 1,
+        // (plan 148) the builder's tools (one a slot) and the materials a house is built of
+        'axe' => 1, 'hammer' => 1, 'sledge' => 1,
+        'planks' => 20, 'bricks' => 20, 'glass' => 10,
     ];
 
     // (plan 87) carried one at a time (shared/inventory.ts ONE_OF)

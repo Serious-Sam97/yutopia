@@ -49,6 +49,12 @@ export const STRINGS: Record<string, readonly [string, string]> = {
   dark_item_fur_hat: ["Fur hat", "Gorro de pele"],
   dark_item_fur_gloves: ["Fur gloves", "Luvas de pele"],
   dark_item_fur_boots: ["Fur boots", "Botas de pele"],
+  dark_item_axe: ["Axe", "Machado"],
+  dark_item_hammer: ["Hammer", "Martelo"],
+  dark_item_sledge: ["Sledgehammer", "Marreta"],
+  dark_item_planks: ["Planks", "Tábuas"],
+  dark_item_bricks: ["Bricks", "Tijolos"],
+  dark_item_glass: ["Glass panes", "Vidros"],
   // (plan 103) the skateboards: named by their shape, the maker and the model (invented: the skate manifest's)
   dark_item_board_vert_classic: ["Vert board (Varlow Comet)", "Skate vertical (Varlow Comet)"],
   dark_item_board_vert_fish: ["Vert board (Varlow Marlin)", "Skate vertical (Varlow Marlin)"],
@@ -350,6 +356,27 @@ export const STRINGS: Record<string, readonly [string, string]> = {
     "Feitas de pelego. Protegem um pouco do frio.",
   ],
   dark_desc_fur_boots: ["Made from hide. Keeps the cold off a little.", "Feitas de couro. Protegem um pouco do frio."],
+  dark_desc_axe: [
+    "Fells a tree in a few swings. Hold it from a quick slot and swing at a trunk.",
+    "Derruba uma árvore em poucos golpes. Segure-o num atalho e golpeie um tronco.",
+  ],
+  dark_desc_hammer: [
+    "Puts a house up piece by piece. Hold it by a contract's piece and swing.",
+    "Ergue uma casa peça por peça. Segure-o junto a uma peça da obra e golpeie.",
+  ],
+  dark_desc_sledge: [
+    "Knocks walls, doors and windows down. Some of what they were made of comes back.",
+    "Derruba paredes, portas e janelas. Parte do que eram volta para você.",
+  ],
+  dark_desc_planks: [
+    "Sawn from logs at the sawmill. Floors, roofs and wooden walls.",
+    "Serradas de toras na serraria. Pisos, telhados e paredes de madeira.",
+  ],
+  dark_desc_bricks: ["From the hardware store. Brick walls.", "Da loja de ferragens. Paredes de tijolo."],
+  dark_desc_glass: [
+    "From the hardware store. Windows and glass walls.",
+    "Da loja de ferragens. Janelas e paredes de vidro.",
+  ],
   dark_desc_vxtape: [
     "Pulled out of him when he went down. Each one a fight you finished. He knows you have it.",
     "Arrancada dele quando caiu. Cada uma, uma briga que você terminou. Ele sabe que está com você.",

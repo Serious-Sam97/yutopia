@@ -1,0 +1,76 @@
+import { FALL_MS, LIE_MS, type Tool } from "@yutopia/shared/builder";
+
+// (plan 148) The builder's moves as the 3D view draws them: a tool's swing as a pose (person3d.ts toolFrame), a felled
+// tree's fall as an angle (builder3d.ts).
+
+type ToolKind = Tool;
+// ── the swing ──
+/** A tool's pose through its swing, `u` 0–1 (SWING_MS): where its grip is from the shoulders' middle (x right, y up,
+ *  z ahead — the body's frame, m) and the way its handle runs from the grip to its head. The axe swings flat into a
+ *  trunk at the waist; the hammer and the sledge come down over the shoulder. Rest (`u` null): the axe and the sledge
+ *  on the right shoulder, the hammer hanging at the side. */
+export function swingPose(
+  tool: ToolKind,
+  u: number | null,
+): { grip: [number, number, number]; dir: [number, number, number] } {
+  const rest: Pose =
+    tool === "hammer"
+      ? { grip: [0.24, -0.62, 0.06], dir: [0.05, -0.55, 0.85] }
+      : { grip: [0.16, -0.34, 0.24], dir: [0.08, 0.72, -0.68] };
+  if (u === null || u <= 0 || u >= 1) return norm(rest);
+  const keys: [number, Pose][] =
+    tool === "axe"
+      ? [
+          [0, rest],
+          // (back and up to the right…)
+          [0.38, { grip: [0.42, -0.2, -0.05], dir: [0.55, 0.45, -0.7] }],
+          // (…round flat into the trunk ahead, at the waist…)
+          [0.56, { grip: [0.02, -0.4, 0.5], dir: [-0.2, 0.05, 1] }],
+          [0.7, { grip: [-0.06, -0.42, 0.48], dir: [-0.35, 0.02, 0.95] }],
+          [1, rest],
+        ]
+      : [
+          [0, rest],
+          // (up over the right shoulder, the head behind…)
+          [0.4, { grip: [0.18, 0.3, -0.02], dir: [0.05, 0.5, -0.86] }],
+          // (…down hard ahead, the head low)
+          [0.58, { grip: [0.05, -0.36, 0.42], dir: [0, -0.55, 0.84] }],
+          [0.72, { grip: [0.05, -0.42, 0.4], dir: [0, -0.7, 0.7] }],
+          [1, rest],
+        ];
+  let i = 0;
+  while (i < keys.length - 2 && u > keys[i + 1][0]) i++;
+  const [u0, a] = keys[i];
+  const [u1, b] = keys[i + 1];
+  const k = Math.max(0, Math.min(1, (u - u0) / (u1 - u0 || 1)));
+  // (eased: slow out of the wind-up, fast through the blow)
+  const e = k * k * (3 - 2 * k);
+  const mix = (p: readonly number[], q: readonly number[]) =>
+    p.map((v, j) => v + (q[j] - v) * e) as [number, number, number];
+  return norm({ grip: mix(a.grip, b.grip), dir: mix(a.dir, b.dir) });
+}
+type Pose = { grip: [number, number, number]; dir: [number, number, number] };
+function norm(p: Pose): Pose {
+  const l = Math.hypot(...p.dir) || 1;
+  return { grip: [...p.grip], dir: [p.dir[0] / l, p.dir[1] / l, p.dir[2] / l] };
+}
+/** When in its swing a blow lands (0–1): the chips fly, the sound. */
+export const BLOW_AT = 0.56;
+
+// ── a felled tree ──
+/** How far over a felled tree is (rad from upright, π/2 lying), `ms` since it began: falling slow then fast as a
+ *  weight does (over FALL_MS), a little bounce off the ground, still. */
+export function fallAngle(ms: number): number {
+  const u = Math.max(0, ms / FALL_MS);
+  const HIT = 0.82;
+  if (u < HIT) return (Math.PI / 2) * (u / HIT) ** 2;
+  if (u >= 1) return Math.PI / 2;
+  const v = (u - HIT) / (1 - HIT);
+  return Math.PI / 2 - 0.09 * Math.sin(Math.PI * v) * (1 - v * 0.4);
+}
+/** A felled tree's look, `ms` since it began: how far over, how faded (1: there, 0: gone) — lying LIE_MS, then gone in
+ *  half a second. */
+export function fallLook(ms: number): { angle: number; fade: number; done: boolean } {
+  const fade = ms < FALL_MS + LIE_MS ? 1 : Math.max(0, 1 - (ms - FALL_MS - LIE_MS) / 600);
+  return { angle: fallAngle(ms), fade, done: ms > FALL_MS + LIE_MS + 600 };
+}

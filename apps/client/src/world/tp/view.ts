@@ -6,6 +6,7 @@ import { panOf, setEarYaw } from "../ear";
 import { hairLit } from "../look/hair-pass";
 import { setBoardRenderer } from "../skate/board3d";
 import { cargoModel, trolleyModel } from "./cargo3d";
+import { toolModel } from "./tools3d";
 import { cellBars } from "./cell3d";
 import { taserModel } from "./taser3d";
 import "./fog3d";
@@ -3659,6 +3660,13 @@ void main() {
           const g = kind === "trolley" ? trolleyModel("parcel", 3) : c ? cargoModel(c) : null;
           if (!g) return null;
           const m = new Mesh(g, prop("vertex"));
+          m.castShadow = true;
+          return m;
+        },
+        // (plan 148) a builder's tool in the hands
+        tool: (kind) => {
+          if (kind !== "axe" && kind !== "hammer" && kind !== "sledge") return null;
+          const m = new Mesh(toolModel(kind), prop("vertex"));
           m.castShadow = true;
           return m;
         },

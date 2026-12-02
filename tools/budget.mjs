@@ -72,7 +72,11 @@ import { gzipSync } from "node:zlib";
 // kinds' entries and solids (fireplaces, porches, awnings), the roofs' new kinds, the pools' water and solids, the
 // stairs' and foundations' solids the physics reads, the coverings the floor bake draws — 504.7 → 520.6; a split bug
 // fixed on the way: tp/land-holes.ts took three's Vector4 onto the page through the controller, 622.5 before it)
-const BUDGETS = { "/page": 527, "/login/page": 160 }; // KB gzip
+const BUDGETS = { "/page": 551, "/login/page": 160 }; // KB gzip
+// (raised from 527 on 2026-12-02 under the user's standing call: plans 144–148's jobs — measured 550.0 with plan 148's
+// client; its own page part ~9 KB (world/builder.ts's prompts and messages, builder-math's copies, the lamp's builder
+// card, the phone's board, the item icons), the rest plans 144–147's. Fixed on the way: plan 145's transport.ts took
+// three onto the page (Quaternion/Vector3 for the cargo bed) — 650.2 before; bedOn moved into lazy transport-bed.ts)
 // (raised from 526 on 2026-12-01 under the user's standing call: plan 140's second wheel — its page and R/Q/E in the store and the wheel's frame; the wheel itself and its doings lazy — measured 526.2)
 // (/page raised from 522 on 2026-11-29 under the user's standing call: 524.8 — the commits since the 11-26 measure
 // (plans 131–134's people); plan 134 phase 4's own changes are all lazy — none of its strings is in the page's files)
@@ -111,7 +115,7 @@ const LAZY = {
   // panel, 46 door and window presets; 47.5 → 68.4)
   // (74 on 2026-11-26, the same call: plan 130's quality pass — the picked roof's card, the blueprint preview, the photo
   // coverings' lists and tint row; 68.4 → 70.0)
-  "yutopia-build": 74,
+  "yutopia-build": 76, // (raised from 74 on 2026-12-02 under the user's standing call: plan 148 F2/F4a — build/costs.ts, the ghost priced and a placed piece hammered — 74.0)
   "yutopia-pets": 40, // the drawings, animation, sounds and strings; the panel carries a copy
   "yutopia-slots": 20,
   "yutopia-tables": 40,

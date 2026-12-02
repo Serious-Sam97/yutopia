@@ -719,6 +719,19 @@ export interface HudState {
   crimeBoard: import("@yutopia/shared/crime").CrimeBoard | null;
   crimeAimed: { by: string; sid: string; until: number } | null;
   crimeWire: number | null;
+  /** (plan 148) the builder's: mine as the server last told it (my contract, the chop, the saw, the hammer); the board
+   *  and my rank; the build costs as the Economy has them (and whether the shops charge); loose logs aboard each car
+   *  (its transport key); the build view's ghost's bill (what it'd cost — null: nothing to pay or costs off); a piece
+   *  being hammered here (the build view's, F4a: since, till — performance.now ms) */
+  builder: import("@yutopia/shared/builder").BuilderSelf | null;
+  builderBoard: { contracts: import("@yutopia/shared/builder").BoardContract[]; rank: number } | null;
+  builderCosts: {
+    build: import("@yutopia/shared/jobs").Economy["costs"]["build"];
+    shops: boolean;
+  } | null;
+  builderAboard: Record<string, number>;
+  buildCost: { bill: import("@yutopia/shared/builder").Bill; money: number; why: string | null } | null;
+  buildHammer: { at: number; until: number } | null;
   pickArrival: boolean; // choosing it on the map: the next floor click sets it
   panel: { kind: PanelKind; objectId?: string };
   /** (plan 70) the chess table I'm at: what the HUD strip shows (world/chess) */
@@ -933,6 +946,12 @@ const initial: HudState = {
   crimeBoard: null,
   crimeAimed: null,
   crimeWire: null,
+  builder: null,
+  builderBoard: null,
+  builderCosts: null,
+  builderAboard: {},
+  buildCost: null,
+  buildHammer: null,
   pickArrival: false,
   panel: { kind: null },
   chess: null,

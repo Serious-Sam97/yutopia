@@ -9,8 +9,11 @@ import {
   hasChunk,
   isLandChunk,
   landBounds,
+  cutTreesNow,
   layoutVersion,
+  setCutTrees,
   setParkLayout,
+  type TreeCut,
 } from "@yutopia/shared/grounds";
 import type { GroundsEdits } from "@yutopia/shared/grounds-edits";
 import { kartLayoutNow } from "@yutopia/shared/kart";
@@ -32,6 +35,9 @@ function start(): Worker {
   w.postMessage({ layout: [n.key, n.reverse], v: layoutVersion });
   // (and god mode's edits laid: docs/plan/53-the-god-mode.md)
   if (editsNow().rev) w.postMessage({ edits: editsNow(), v: layoutVersion });
+  // (plan 148: and the trees cut)
+  const cuts = cutTreesNow();
+  if (Object.keys(cuts).length) w.postMessage({ cuts, v: layoutVersion });
   w.on("message", (m: { c: GroundsChunk; v: number }) => {
     if (m.v === layoutVersion) adoptChunk(m.c);
     asked.delete(key(m.c.cx, m.c.cz));
@@ -114,6 +120,15 @@ export function landEdits(edits: GroundsEdits): [number, number][] {
   worker?.postMessage({ edits, v: layoutVersion });
   for (const f of listeners) f(dirty);
   for (const f of laidListeners) f(was, edits);
+  return dirty;
+}
+/** (plan 148) The trees cut laid (features/builder.ts): here, in the worker, and whoever keeps what's made of the
+ *  Grounds told the chunks that changed (the physics world's trunks). */
+export function landCuts(cuts: Record<string, TreeCut>): [number, number][] {
+  const dirty = setCutTrees(cuts);
+  if (!dirty.length) return dirty;
+  worker?.postMessage({ cuts, v: layoutVersion });
+  for (const f of listeners) f(dirty);
   return dirty;
 }
 const laidListeners = new Set<(was: GroundsEdits, now: GroundsEdits) => void>();

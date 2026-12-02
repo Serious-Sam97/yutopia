@@ -20,6 +20,7 @@ import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
 import { cx, Head, Ic, Wallpaper, when } from "../ui";
+import { BuilderBoard } from "./builder";
 import { CrimeBurner } from "./crime";
 import { PoliceBoard } from "./police";
 import { TransportBoard, TransportOrders } from "./transport";
@@ -248,6 +249,8 @@ export function Jobs() {
           <PoliceBoard />
           {/* (plan 147) the criminal's burner: hot cash, the contact's cars to order */}
           {held.includes("criminal") && <CrimeBurner />}
+          {/* (plan 148) the builders' board: the contracts, mine */}
+          {held.includes("builder") && <BuilderBoard />}
           <div className={s.sec}>{t("jbOthers")}</div>
           <div className={cx(s.glass, s.list)}>
             {others.map((id) => {

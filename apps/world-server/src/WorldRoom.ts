@@ -303,6 +303,11 @@ export class WorldRoom extends Room<WorldState> {
   jobs: JobsHooks | null = null;
   economy: Economy = DEFAULT_ECONOMY;
   savedEconomy: unknown = null;
+  // (plan 148) the builders' record as last saved: the trees cut, the contracts (features/builder.ts)
+  savedBuilder: unknown = null;
+  builder: import("./features/builder.ts").BuilderHooks | null = null;
+  // (plan 148) the lots' own (features/homes.ts): a lot claimed for someone, freed — the builders' town plots
+  homes: import("./features/homes.ts").HomesHooks | null = null;
   dark: DarkHooks | null = null; // features/dark.ts: shots and flares (features/arms.ts)
   vortex: VortexHooks | null = null; // (plan 88) features/vortex.ts: the fight — shots at him (features/arms.ts)
   animals: AnimalHooks | null = null; // (plan 126) features/animals.ts: shots at them (features/arms.ts)
@@ -631,6 +636,7 @@ export class WorldRoom extends Room<WorldState> {
     this.savedKarts = info?.karts ?? null;
     this.savedStrike = info?.strike ?? null;
     this.savedEconomy = info?.economy ?? null;
+    this.savedBuilder = info?.builder ?? null;
     // the steps' volume an admin set (kept in the world's settings)
     const sv = Number(info?.sound?.steps);
     if (Number.isFinite(sv)) {
@@ -2534,6 +2540,14 @@ export class WorldRoom extends Room<WorldState> {
       const { u: _u, ...rest } = def.props;
       def = { ...def, props: rest };
     }
+    // (plan 148 F2: a new door's or window's materials or §, when the Economy's build costs are on)
+    if (!existing) {
+      const owes = this.builder?.chargeThing(p, def.kind, true);
+      if (owes) {
+        this.send(client, "toast", { text: `Can't put it there: ${owes}.`, tone: "warn" });
+        return;
+      }
+    }
     const put = config.offline ? def : (await api.putObject(def)).object;
     const saved = held ? { ...put, props: { ...(put.props ?? {}), u: held } } : put;
     this.state.objects.set(id, toSchema(saved));
@@ -2599,6 +2613,8 @@ export class WorldRoom extends Room<WorldState> {
       this.state.objects.delete(rid);
       this.state.holds.delete(rid);
     }
+    // (plan 148 F2: a door or window taken out — some of what it cost back)
+    this.builder?.chargeThing(p, o.kind, false);
     this.rebuildGrid();
   }
 

@@ -74,6 +74,15 @@ export const STACKS = {
   fur_hat: 1,
   fur_gloves: 1,
   fur_boots: 1,
+  // (plan 148) the builder's tools — an axe fells trees, a hammer puts a piece up, a sledgehammer knocks one down: kept,
+  // one a slot, held from a quick slot (shared held.ts) — and what a house is built of: planks from the sawmill,
+  // bricks and glass from Hardware
+  axe: 1,
+  hammer: 1,
+  sledge: 1,
+  planks: 20,
+  bricks: 20,
+  glass: 10,
 } as const;
 export type StackId = keyof typeof STACKS;
 export type ItemId = WeaponId | StackId;
@@ -248,6 +257,13 @@ export const SIZE: Record<ItemId, [number, number]> = {
   fur_hat: [2, 1],
   fur_gloves: [2, 1],
   fur_boots: [2, 2],
+  // (plan 148)
+  axe: [4, 1],
+  hammer: [2, 1],
+  sledge: [5, 1],
+  planks: [4, 1],
+  bricks: [2, 1],
+  glass: [3, 2],
 };
 /** A thing's cells lying at `r`. */
 export const sizeOf = (id: ItemId, r: 0 | 1): [number, number] => {

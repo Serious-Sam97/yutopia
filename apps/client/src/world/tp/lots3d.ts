@@ -15,6 +15,8 @@ import {
 // Home lots on the land (docs/plan/130-the-house-build.md, phase 1): a free lot staked out — white dashes along its
 // edges, a peg at each corner — with a For Sale sign by its front; a claimed one's stakes shown only in build mode, to
 // whoever builds there. Made again when the lots, their claims or build mode change (cheap: a few hundred boxes).
+// (plan 148) The town's plots on Builders' Row aren't for sale: a free one's board says it's a contract site — the
+// builders put houses up there.
 
 const DASH = 0.8;
 
@@ -106,20 +108,21 @@ export class HomeLots3 {
     if (g) {
       g.fillStyle = "#fdfbf6";
       g.fillRect(0, 0, 512, 320);
-      g.fillStyle = "#1f74cf";
+      const town = !!l.town;
+      g.fillStyle = town ? "#d9822b" : "#1f74cf";
       g.fillRect(0, 0, 512, 86);
       g.textAlign = "center";
       g.fillStyle = "#fff";
-      g.font = "900 58px Nunito, system-ui, sans-serif";
-      g.fillText("FOR SALE", 256, 64);
+      g.font = `900 ${town ? 48 : 58}px Nunito, system-ui, sans-serif`;
+      g.fillText(town ? "CONTRACT SITE" : "FOR SALE", 256, town ? 60 : 64);
       g.fillStyle = "#123e6a";
       g.font = "900 56px Nunito, system-ui, sans-serif";
       g.fillText(l.name, 256, 170);
       g.font = "800 32px Nunito, system-ui, sans-serif";
       g.fillText(`${l.area ?? ""} · ${Math.round(l.x1 - l.x0)} × ${Math.round(l.z1 - l.z0)} m`, 256, 228);
-      g.fillStyle = "#3fae3a";
-      g.font = "900 32px Nunito, system-ui, sans-serif";
-      g.fillText("FREE · CLAIM IT", 256, 290);
+      g.fillStyle = town ? "#8a5a1e" : "#3fae3a";
+      g.font = `900 ${town ? 26 : 32}px Nunito, system-ui, sans-serif`;
+      g.fillText(town ? "BUILT BY THE BUILDERS' YARD" : "FREE · CLAIM IT", 256, 290);
     }
     const t = new CanvasTexture(cv);
     t.colorSpace = SRGBColorSpace;

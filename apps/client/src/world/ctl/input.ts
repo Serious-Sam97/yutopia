@@ -1,6 +1,7 @@
 import { lampWanted } from "@/lib/lamp";
 import { mixer } from "../audio";
 import type { WorldController } from "../controller";
+import { builderMouse } from "../builder";
 import { lawHandsKey, lawKey, lawMouse } from "../law";
 import { hud } from "../store";
 import { strikeKeys } from "../strike/flag";
@@ -38,6 +39,12 @@ export type InputHost = Pick<
   | "tp"
   | "undo"
   | "walker"
+  // (plan 148: a builder's tool swung at what it's on)
+  | "objs"
+  | "myUid"
+  | "structure"
+  | "G"
+  | "onFrame"
 >;
 
 export class Input {
@@ -309,7 +316,8 @@ export class Input {
 
   /** (plan 146) the left button with the taser aimed: its pull (before the dark's own mousedown — a gun's) */
   onLawMouse = (e: MouseEvent) => {
-    if (lawMouse(this.c, e)) {
+    // (plan 148: or a builder's tool swung)
+    if (lawMouse(this.c, e) || builderMouse(this.c, e)) {
       e.preventDefault();
       e.stopImmediatePropagation();
     }

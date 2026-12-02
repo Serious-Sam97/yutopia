@@ -99,6 +99,7 @@ import { loadPets, pets as petsArt } from "./art/pets-load";
 import { loadThemes } from "./art/themes-load";
 import { mixer } from "./audio";
 import type { BuildController } from "./build/controller";
+import { builderMessages, builderSwing, builderTick } from "./builder";
 import { crimeMessages, crimeTick } from "./crime";
 import { Arrival } from "./ctl/arrival";
 import { Whiteboards } from "./ctl/boards";
@@ -601,6 +602,8 @@ export class WorldController {
     this.timers.push(setInterval(() => lawTick(this), 150));
     // (plan 147) the criminal's clocks: the aimed card, the hotwire's ring, my order's waypoint
     this.timers.push(setInterval(() => crimeTick(this), 250));
+    // (plan 148) the builder's: the yard's pictures loaded near it, my hammer's swings through its act
+    this.timers.push(setInterval(() => builderTick(this), 250));
   }
 
   private async join(reconnectToken?: string) {
@@ -957,6 +960,8 @@ export class WorldController {
     lawMessages(room, this);
     // (plan 147) the criminal's: hot cash, my order, the bag, the burner's list, a gun on me, a locked car's lockpick
     crimeMessages(room, this);
+    // (plan 148) the builder's: the trees cut, my work, the board, a tree falling, pieces knocked down, the costs
+    builderMessages(room, this);
     room.onMessage("spawn:mine", (m: ServerMessages["spawn:mine"]) => {
       const was = hud.get().mySpawn;
       hud.set({ mySpawn: m.at });
@@ -3274,6 +3279,8 @@ export class WorldController {
       // (plan 123) an umbrella in the left hand: open in rain or sleet out on the land, else furled
       umbrella: wears(p.worn, "umbrella") ? (this.wetAt(p) ? "open" : "shut") : undefined,
       arm: p.arm,
+      // (plan 148) a builder's tool swung: mine at once, others' on their Player.arm's bump
+      swing: builderSwing(sid, String(p.held ?? ""), p.arm ?? 0, sid === this.room?.sessionId),
       fellAt: downAt ?? p.fellAt,
       fellYaw: downAt ? (p.hitYaw ?? 0) : p.fellYaw,
       hitAt: p.hitAt,

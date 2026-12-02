@@ -58,6 +58,18 @@ export interface TransportHooks {
   pick(client: WorldClient, p: Player, d: Drop): void;
   /** (F8a, plans 146/147) someone took another's load: who from, who, what */
   onStolen: ((from: number, by: number, cargo: CargoKind, n: number) => void) | null;
+  /** (plan 148) a loose load laid on the land (a felled tree's logs): nobody's, anyone's to carry off */
+  lay(cargo: CargoKind, n: number, x: number, y: number): void;
+  /** (plan 148) the loose load in someone's hands (none: null) — and taken out of them (the saw's) */
+  hands(p: Player): Loose | null;
+  takeHands(p: Player): Loose | null;
+  /** (plan 148) loose loads aboard a car (by its key): how many of a cargo, and taken out (all) */
+  aboard(car: string, cargo: CargoKind): number;
+  takeAboard(car: string, cargo: CargoKind): number;
+  /** (plan 148) a car's loose loads changed: every car's of `cargo` (features/builder.ts tells the clients) */
+  onAboard: ((cargo: CargoKind, byCar: Record<string, number>) => void) | null;
+  /** a car of this key now (its kind, its back, stopped) */
+  car(key: string): { key: string; kind: string; back: { x: number; z: number }; stopped: boolean } | null;
 }
 
 interface Run {
@@ -83,8 +95,8 @@ interface Run {
   meterAt: { x: number; z: number } | null;
 }
 
-/** Someone with a load in their hands that's no run's (a thief's). */
-interface Loose {
+/** Someone with a load in their hands that's no run's (a thief's; plan 148: a log). */
+export interface Loose {
   cargo: CargoKind;
   n: number;
 }
@@ -100,6 +112,8 @@ const MEAL = "meat_cooked";
 /** (tests: YUTOPIA_COURIER_MS shortens the wait for the courier and its ride, read when it's needed) */
 const courierAfter = () => Number(process.env.YUTOPIA_COURIER_MS) || COURIER_AFTER;
 const LOOSE_MS = 10 * 60_000;
+/** (plan 148) a felled tree's logs lie longer */
+const looseMs = (c: CargoKind) => (c === "log" ? 45 * 60_000 : LOOSE_MS);
 const KNOCK_EVERY = 250;
 /** each kind's share of the board */
 const SHARE: Record<LoadKind, number> = { food: 3, parcels: 3, cargo: 3, taxi: 2, bus: 1 };
@@ -149,6 +163,22 @@ registerFeature((room: WorldRoom) => {
   const runs = new Map<number, Run>(); // by the runner's uid
   const loose = new Map<number, Loose>(); // a thief's hands, by uid
   const looseDrops = new Map<string, { cargo: CargoKind; at: number }>();
+  // (plan 148) loose loads aboard: a car's key → cargo → how many (a builder's logs in a pickup's bed)
+  const looseAboard = new Map<string, Map<CargoKind, number>>();
+  const looseIn = (key: string) => {
+    let n = 0;
+    for (const [c, k] of looseAboard.get(key) ?? []) n += k * CARGO[c].size;
+    return n;
+  };
+  const aboardChanged = (cargo: CargoKind) => {
+    if (!hooks.onAboard) return;
+    const out: Record<string, number> = {};
+    for (const [k, m] of looseAboard) {
+      const n = m.get(cargo) ?? 0;
+      if (n > 0) out[k] = n;
+    }
+    hooks.onAboard(cargo, out);
+  };
   const dropRun = new Map<string, number>(); // a Drop's id → its run's uid
   const knockAt = new Map<number, number>();
   let seq = 0;
@@ -382,7 +412,7 @@ registerFeature((room: WorldRoom) => {
     }
     return n;
   };
-  const roomIn = (c: Car) => placesOf(c.kind) - aboardOf(c.key);
+  const roomIn = (c: Car) => placesOf(c.kind) - aboardOf(c.key) - looseIn(c.key);
   const drivingOf = (p: Player): Car | null => {
     const m = /^drive:(.+)$/.exec(p.busy);
     return m ? carOf(m[1]) : null;
@@ -710,6 +740,22 @@ registerFeature((room: WorldRoom) => {
     const p = ready(client);
     const r = p ? runs.get(p.uid) : undefined;
     const car = carOf(String(m?.car ?? ""));
+    // (plan 148) a loose load (a log) in the hands, no run's: into the back
+    const h = p && !r?.hand ? loose.get(p.uid) : undefined;
+    if (p && car && h) {
+      if (busyHands(p)) return;
+      if (!carries(car.kind, h.cargo))
+        return say(p, `A ${car.kind} can't carry ${CARGO[h.cargo].name[0].toLowerCase()}.`, "warn");
+      if (!near(p, car.back, BOOT_REACH + 0.4)) return say(p, "Stand at its back.", "warn");
+      if (h.n * CARGO[h.cargo].size > roomIn(car)) return say(p, "No room left in it.", "warn");
+      const mm = looseAboard.get(car.key) ?? new Map<CargoKind, number>();
+      mm.set(h.cargo, (mm.get(h.cargo) ?? 0) + h.n);
+      looseAboard.set(car.key, mm);
+      loose.delete(p.uid);
+      setHands(p, null, 0);
+      aboardChanged(h.cargo);
+      return;
+    }
     if (!p || !r || !car || !r.load.cargo) return;
     const c = r.load.cargo;
     if (!carries(car.kind, c)) return say(p, `A ${car.kind} can't carry ${CARGO[c].name[0].toLowerCase()}.`, "warn");
@@ -775,6 +821,21 @@ registerFeature((room: WorldRoom) => {
       dirty = true;
       sendTo(p);
       return;
+    }
+    // (plan 148) a loose load aboard (a log), empty hands: one out
+    if (!loose.has(p.uid) && !r?.hand && !isLoadHeld(p.held)) {
+      const mm = looseAboard.get(car.key);
+      const c = mm ? [...mm.entries()].find(([, n]) => n > 0)?.[0] : undefined;
+      if (mm && c) {
+        const left = (mm.get(c) ?? 0) - 1;
+        if (left > 0) mm.set(c, left);
+        else mm.delete(c);
+        if (!mm.size) looseAboard.delete(car.key);
+        loose.set(p.uid, { cargo: c, n: 1 });
+        setHands(p, c, 1);
+        aboardChanged(c);
+        return;
+      }
     }
     // (F8a) someone else's load from an unlocked back: stolen
     if (car.locked || loose.has(p.uid) || r?.hand) return;
@@ -978,6 +1039,44 @@ registerFeature((room: WorldRoom) => {
       void client;
     },
     onStolen: null,
+    lay(cargo, n, x, y) {
+      const d = new Drop();
+      const now = Date.now();
+      d.id = `l${now.toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+      d.item = loadDrop(cargo);
+      d.n = Math.max(1, Math.min(255, n));
+      d.x = x;
+      d.y = y;
+      d.level = 0;
+      d.at = now;
+      d.owner = 0;
+      room.state.drops.set(d.id, d);
+      looseDrops.set(d.id, { cargo, at: now });
+    },
+    hands: (p) => loose.get(p.uid) ?? null,
+    takeHands(p) {
+      const h = loose.get(p.uid) ?? null;
+      if (h) {
+        loose.delete(p.uid);
+        setHands(p, null, 0);
+      }
+      return h;
+    },
+    aboard: (key, cargo) => looseAboard.get(key)?.get(cargo) ?? 0,
+    takeAboard(key, cargo) {
+      const mm = looseAboard.get(key);
+      const n = mm?.get(cargo) ?? 0;
+      if (!mm || n <= 0) return 0;
+      mm.delete(cargo);
+      if (!mm.size) looseAboard.delete(key);
+      aboardChanged(cargo);
+      return n;
+    },
+    onAboard: null,
+    car(key) {
+      const c = carOf(key);
+      return c ? { key: c.key, kind: c.kind, back: c.back, stopped: c.stopped } : null;
+    },
   };
   room.transport = hooks;
 
@@ -994,7 +1093,8 @@ registerFeature((room: WorldRoom) => {
           if (
             isLoadDrop(d.item) &&
             !dropRun.has(d.id) &&
-            (!looseDrops.has(d.id) || now - (looseDrops.get(d.id)?.at ?? 0) > LOOSE_MS)
+            (!looseDrops.has(d.id) ||
+              now - (looseDrops.get(d.id)?.at ?? 0) > looseMs(looseDrops.get(d.id)?.cargo ?? "crate"))
           ) {
             room.state.drops.delete(d.id);
             looseDrops.delete(d.id);

@@ -62,6 +62,22 @@ interface Box {
   vel: [number, number, number];
 }
 
+/** (plan 145; moved here from transport.ts by plan 148 so three stays off the page) Where the boxes ride: the
+ *  vehicle's model and body — a lorry's trailer's (turned `rel` off the tractor), once drawn. */
+const trQ = new Quaternion();
+const turn = new Quaternion();
+const UP = new Vector3(0, 1, 0);
+export function bedOn(car: {
+  kind: string;
+  root: Object3D;
+  q: Quaternion;
+  trailer?: { root: Object3D; rel: number } | null;
+}): { root: Object3D; q: Quaternion } | null {
+  if (car.kind !== "lorry") return { root: car.root, q: car.q };
+  if (!car.trailer) return null;
+  return { root: car.trailer.root, q: trQ.copy(car.q).multiply(turn.setFromAxisAngle(UP, -car.trailer.rel)) };
+}
+
 export class CargoBed {
   readonly key: string;
   private world: PhysicsWorld | null = null;

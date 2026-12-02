@@ -30,6 +30,7 @@ export interface PersonIn {
   emote?: string;
   held?: string; // what they carry (shared/held.ts), since heldAt (server ms)
   heldAt?: number;
+  swing?: number; // (plan 148) a builder's tool swung (held: the axe, the hammer, the sledge): since when, performance.now ms
   busy?: string; // using something (the arcade, the piano…)
   act?: string; // with someone (shared SOCIAL, or "take"), since actAt
   actAt?: number;

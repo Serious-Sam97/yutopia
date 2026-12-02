@@ -16,6 +16,7 @@ import { wears } from "@yutopia/shared/worn";
 import { type Key, lang, tr } from "@/lib/i18n";
 import { prefs, setPrefs } from "@/lib/prefs";
 import type { WorldController } from "../controller";
+import { builderAct, builderPrompt } from "../builder";
 import { crimeAct, crimePrompt } from "../crime";
 import { atmNear, jobPlaceNear } from "../jobs-near";
 import { thingLabel } from "../labels";
@@ -53,6 +54,10 @@ export type FocusHost = Pick<
   | "tp"
   | "walkYaw"
   | "walker"
+  // (plan 148: the builder's prompts)
+  | "objs"
+  | "myUid"
+  | "onFrame"
 >;
 
 export class Focus {
@@ -212,6 +217,13 @@ export class Focus {
       if (cur?.objectId !== crime.objectId || cur.label !== crime.label) hud.set({ prompt: crime });
       return;
     }
+    // (plan 148) the builder's: the saw, a log into a vehicle's back or out, the tools, Hardware, a tool at its work
+    const build = builderPrompt(this.c);
+    if (build) {
+      const cur = hud.get().prompt;
+      if (cur?.objectId !== build.objectId || cur.label !== build.label) hud.set({ prompt: build });
+      return;
+    }
     // (plan 145) my Transport run: picked up, into a vehicle's back or out, handed over — before a car's own door
     const load = transportPrompt(this.c);
     if (load) {
@@ -364,6 +376,8 @@ export class Focus {
     const st = this.c.structure;
     if (!G || !st) return null;
     for (const l of G.HOME_LOTS) {
+      // (plan 148: the town's plots on Builders' Row aren't anyone's to claim — the builders' contract sites)
+      if (l.town) continue;
       const s = lotSign(l);
       // (its board's middle, half a metre along it from the post)
       const [bx, bz] = [s.x + Math.cos(s.yaw) * 0.5, s.z + Math.sin(s.yaw) * 0.5];
@@ -382,6 +396,7 @@ export class Focus {
     if (p && transportAct(this.c, p.kind, p.objectId)) return;
     if (p && lawAct(this.c, p.kind, p.objectId)) return;
     if (p && crimeAct(this.c, p.kind, p.objectId)) return;
+    if (p && builderAct(this.c, p.kind, p.objectId)) return;
     // (plan 144) the phone out at its Bank, its Jobs
     if (p?.kind === "atm" || p?.kind === "job:desk") {
       const app = p.kind === "atm" ? "bank" : "jobs";

@@ -186,6 +186,9 @@ registerFeature((room: WorldRoom) => {
     if (held) return warn(client, `That wall can't go: ${held}.`);
     const why = room.lockBreak(p, viewOf(applyOps(roomed, closed)), [], level);
     if (why) return warn(client, `${why}.`);
+    // (plan 148 F2: its materials or §, when the Economy's build costs are on — what's taken away, some back)
+    const owes = room.builder?.chargeEdit(p, room.structure, applyOps(roomed, closed));
+    if (owes) return warn(client, `That wall can't go: ${owes}.`);
     room.applyStruct(ops);
     // (the doors and windows in walls taken away go with them — phase 11.6; undone, back)
     if (r.op.op === "walls") {
@@ -287,6 +290,9 @@ registerFeature((room: WorldRoom) => {
     if (held) return warn(client, `That floor can't go: ${held}.`);
     const why = room.lockBreak(p, viewOf(applyOps(room.structure, [r.op])), [], level);
     if (why) return warn(client, `${why}.`);
+    // (plan 148 F2: its materials or §)
+    const owes = room.builder?.chargeEdit(p, room.structure, applyOps(room.structure, [r.op]));
+    if (owes) return warn(client, `That floor can't go: ${owes}.`);
     room.applyStruct([r.op]);
     room.rescue();
     room.send(client, "struct:slabs:ok", { n: m?.n ?? null, ids: r.added.map((q) => q.id) });
@@ -355,6 +361,9 @@ registerFeature((room: WorldRoom) => {
       () => `r${Date.now().toString(36)}${(roofSeq++).toString(36)}`,
     );
     if ("why" in r) return warn(client, `That roof can't go: ${r.why}.`);
+    // (plan 148 F2: its materials or §)
+    const owes = room.builder?.chargeEdit(p, room.structure, applyOps(room.structure, [r.op]));
+    if (owes) return warn(client, `That roof can't go: ${owes}.`);
     room.applyStruct([r.op]);
   });
 

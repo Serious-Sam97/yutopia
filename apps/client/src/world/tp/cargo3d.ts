@@ -23,6 +23,8 @@ export const CARGO_SIZE: Record<CargoKind, [number, number, number]> = {
   hay: [0.8, 0.42, 0.45],
   timber: [0.36, 0.15, 1.4],
   tools: [0.6, 0.32, 0.3],
+  // (plan 148) a log off a felled tree: lying along its depth
+  log: [0.32, 0.32, 2.4],
 };
 export const cargoSize = (c: CargoKind): [number, number, number] => CARGO_SIZE[c];
 
@@ -71,6 +73,25 @@ function parts(c: CargoKind): Part[] {
         box(w * 1.02, h * 1.02, 0.03, 0, h / 2, -d * 0.35, 0x3a3a3a),
       );
       return out;
+    }
+    case "log": {
+      // (bark round, a little uneven; its sawn ends pale wood with a darker heart)
+      const r = w / 2;
+      const bark = tinted(
+        new CylinderGeometry(r * 0.95, r, d, 10, 1, true).rotateX(Math.PI / 2).translate(0, r, 0),
+        0x5a4232,
+      );
+      const ends = [-1, 1].flatMap((k) => [
+        tinted(
+          new CylinderGeometry(r * 0.97, r * 0.97, 0.02, 10).rotateX(Math.PI / 2).translate(0, r, (k * d) / 2),
+          0xd8b98a,
+        ),
+        tinted(
+          new CylinderGeometry(r * 0.3, r * 0.3, 0.024, 8).rotateX(Math.PI / 2).translate(0, r, (k * d) / 2),
+          0xa87c4e,
+        ),
+      ]);
+      return [bark, ...ends];
     }
     case "tools":
       return [

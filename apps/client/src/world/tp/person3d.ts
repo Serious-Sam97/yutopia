@@ -1,5 +1,6 @@
 import { drinkAs, faceOf, type HeldKind, heldState, isDrink, isHeld, isSocial, SOCIAL_MS } from "@yutopia/shared";
 import { AIM_BLADE, BEAM } from "@yutopia/shared/beam";
+import type { Tool } from "@yutopia/shared/builder";
 import { LAW } from "@yutopia/shared/law";
 import { flowOfCode, KH_FEEL, KH_MOVE, unpackMv } from "@yutopia/shared/move";
 import type { PhysicsWorld } from "@yutopia/shared/physics";
@@ -79,7 +80,9 @@ import {
 } from "./guns3d";
 import { levelHands } from "./level3d";
 import { type LongSpec, longHold, longInHand, type SlingSpec } from "./long-hold";
+import { swingPose } from "./builder-poses";
 import type { PersonIn } from "./person-in";
+import { TOOL_LEN } from "./tools3d";
 import {
   at,
   type BodyFrame,
@@ -309,6 +312,7 @@ const CARRY_BOX: Record<string, [number, number, number]> = {
   hay: [0.8, 0.42, 0.45],
   timber: [0.36, 0.15, 1.4],
   tools: [0.6, 0.32, 0.3],
+  log: [0.32, 0.32, 2.4],
 };
 const sgAvoid = { a: new Vector3(), b: new Vector3(), r: 0.045 };
 /** (plan 81 phase 4) A shell's mesh, one for everyone */
@@ -350,6 +354,8 @@ export interface Mats {
   gear?: (name: "knife" | "charge" | "pack") => Object3D | null;
   /** (plan 145) a Transport load in both hands (shared held.ts load_*), or the hand trolley: its model, life size */
   cargo?: (kind: string) => Object3D | null;
+  /** (plan 148) a builder's tool (the axe, the hammer, the sledge): its model, life size, gripped at its origin */
+  tool?: (kind: string) => Object3D | null;
   /** the shadowed, wrapped in the dark (docs/plan/30-the-dark.md D5) */
   shade?: Material;
   shadeInk?: Material;
@@ -386,6 +392,12 @@ const hu = new Vector3();
 const hs = new Vector3();
 // (plan 119) the gear pass's scratch
 const gV = Array.from({ length: 10 }, () => new Vector3());
+// (plan 148) a builder's tool held: its kinds (shared held.ts `tool`), a swing's length (shared builder.ts SWING_MS)
+const isToolHeld = (k: string): boolean => k === "axe" || k === "hammer" || k === "sledge";
+const SWING_MS = 650;
+const toolUp = new Vector3(0, 1, 0);
+const toolHand = new Vector3();
+const toolM = new Matrix4();
 const gX = new Vector3(1, 0, 0);
 const gY = new Vector3(0, 1, 0);
 const gM = new Matrix4();
@@ -1831,6 +1843,7 @@ export class Person3D {
     this.gunHands(p, step);
     this.strikeHands(p, step);
     this.carryFrame(p, step);
+    this.builderToolFrame(p, step);
     this.akDropFrame(step);
     this.dbDropFrame(step);
     // (the springs — hair, a skirt, a scarf, a pack: near only, and not with reduced motion)
@@ -2114,8 +2127,8 @@ export class Person3D {
           this.C.inHand(prop.root, as, this.model.handFrame("R"));
           hand.add(prop.root);
           this.held = { key, kind, prop, toy: null };
-        } else if (kind.startsWith("load_") || kind === "trolley") {
-          // (plan 145: a Transport load — carryFrame draws it, in both hands)
+        } else if (kind.startsWith("load_") || kind === "trolley" || isToolHeld(kind)) {
+          // (plan 145: a Transport load — carryFrame draws it, in both hands; plan 148: a builder's tool — toolFrame)
           this.held = { key, kind, prop: null, toy: null };
         } else {
           const toy = this.mats.toy?.(kind) ?? null;
@@ -2409,6 +2422,81 @@ export class Person3D {
     }
     return o;
   }
+  // ── (plan 148) a builder's tool: the axe and the sledge on the right shoulder, the hammer at the side; swung (`swing`:
+  // since when) through builder-poses.ts' arc — the right hand at the grip, the left up the handle of a two-handed one ──
+  private toolObj: Object3D | null = null;
+  private toolKind = "";
+  private toolW = 0;
+  private builderToolFrame(p: PersonIn, dt: number) {
+    const held = p.held ?? "";
+    const up = isToolHeld(held) && !p.down && p.fell === undefined && !p.gun && p.a !== 2;
+    const kind = up ? held : "";
+    if (kind !== this.toolKind) {
+      this.toolObj?.removeFromParent();
+      this.toolObj = null;
+      this.toolKind = kind;
+      if (kind) {
+        const o = this.mats.tool?.(kind) ?? null;
+        if (o) {
+          o.traverse((m) => {
+            m.frustumCulled = false;
+          });
+          this.root.add(o);
+          this.toolObj = o;
+        }
+      }
+    }
+    this.toolW += ((kind ? 1 : 0) - this.toolW) * (1 - Math.exp(-dt * 12));
+    const o = this.toolObj;
+    if (!o || this.toolW < 0.01) return;
+    const shR = this.model.bone("shoulderR");
+    const shL = this.model.bone("shoulderL");
+    if (!shR || !shL) return;
+    this.root.updateWorldMatrix(true, false);
+    const R = this.root.worldToLocal(shR.getWorldPosition(gV[0]));
+    const L = this.root.worldToLocal(shL.getWorldPosition(gV[1]));
+    const s = Math.max(0.7, Math.min(1.4, R.distanceTo(L) / 0.36));
+    const rx = Math.sign(R.x - L.x) || 1;
+    const inv = 1 / (this.root.getWorldScale(gV[2]).x || 1);
+    const mid = gV[3].copy(R).add(L).multiplyScalar(0.5);
+    const tool = kind as Tool;
+    const since = p.swing !== undefined ? performance.now() - p.swing : -1;
+    const u = since >= 0 && since < SWING_MS ? since / SWING_MS : null;
+    const pose = swingPose(tool, u);
+    const grip = gV[4].set(pose.grip[0] * rx * s, pose.grip[1] * s, pose.grip[2] * s).add(mid);
+    const dir = gV[6].set(pose.dir[0] * rx, pose.dir[1], pose.dir[2]).normalize();
+    // (its head's face: the axe's edge along the swing — square to the handle, level; a hammer's and the sledge's
+    // down the blow — square to the handle in the plane it swings in)
+    const side = gV[7].crossVectors(dir, toolUp);
+    if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
+    side.normalize();
+    const face = tool === "axe" ? gV[8].copy(side).multiplyScalar(-rx) : gV[8].crossVectors(side, dir).normalize();
+    const xAxis = gV[9].crossVectors(dir, face).normalize();
+    toolM.makeBasis(xAxis, dir, face);
+    o.quaternion.setFromRotationMatrix(toolM);
+    o.scale.setScalar(inv);
+    o.position.copy(grip);
+    const w = this.toolW;
+    const toW = (v: Vector3) => this.root.localToWorld(v);
+    this.model.reachTo("R", toW(toolHand.copy(grip)), w);
+    if (this.model.handFrame("R")) this.model.fingersTo("R", 0.9);
+    const other = TOOL_LEN[tool].other;
+    // (two hands on it through a swing; the axe's left at the end below the right)
+    if (u !== null && other !== 0) {
+      const k = Math.sin(Math.PI * u) * w;
+      this.model.reachTo(
+        "L",
+        toW(
+          toolHand
+            .copy(dir)
+            .multiplyScalar(other * s)
+            .add(grip),
+        ),
+        Math.min(1, k * 1.6),
+      );
+      if (this.model.handFrame("L")) this.model.fingersTo("L", 0.9);
+    }
+  }
   // ── (plan 145 F7a) a Transport load before the chest in both hands; the food bag hung from the right; the hand
   // trolley tipped back on its wheels ahead, a hand on each handle ──
   private carryObj: Object3D | null = null;
@@ -2470,6 +2558,19 @@ export class Person3D {
     }
     const c = kind.slice(5);
     const box = CARRY_BOX[c] ?? [0.4, 0.3, 0.3];
+    if (c === "log") {
+      // (plan 148: on the right shoulder, lengthwise, a little more of it behind; the right hand up on it ahead)
+      o.rotation.set(-0.08, 0, 0);
+      o.position.set(R.x - rx * 0.01 * s, R.y + 0.03 * s, R.z - 0.18 * s);
+      const hold = gV[5]
+        .set(rx * 0.02, box[1] * 0.95, 0.42)
+        .applyEuler(o.rotation)
+        .multiplyScalar(inv)
+        .add(o.position);
+      this.model.reachTo("R", toW(hold), w);
+      if (this.model.handFrame("R")) this.model.fingersTo("R", 0.7);
+      return;
+    }
     if (c === "bag") {
       // (hung from the right fist at the side, its handle in it)
       o.position.set(R.x + rx * 0.06 * s, R.y - 0.62 * s - box[1] * inv, R.z + 0.06 * s);

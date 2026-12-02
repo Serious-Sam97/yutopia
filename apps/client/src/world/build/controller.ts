@@ -78,6 +78,7 @@ import type { WorldController } from "../controller";
 import type { Outline, Pick, SegGhost } from "../model";
 import { hud, toast, type WallTag, type WallView } from "../store";
 import { BuildCam } from "./camera";
+import { BuildCosts } from "./costs";
 import { FlightTool } from "./flighttool";
 import { FoundTool } from "./foundtool";
 import { FreeFloors, FreeRoofs } from "./freefloors";
@@ -333,7 +334,11 @@ export class BuildController {
     if (hud.get().build.on) this.cam.frame(dt, this.w.me ? { x: this.w.me.x, y: this.w.me.y } : null);
   }
 
+  /** (plan 148 F2/F4a) building's costs when the Economy has them on: the ghost priced, a placed piece hammered */
+  private readonly costs: BuildCosts;
+
   constructor(private w: WorldController) {
+    this.costs = new BuildCosts(w);
     window.addEventListener("keydown", this.onMods);
     window.addEventListener("keyup", this.onMods);
     window.addEventListener("blur", this.onBlur);
@@ -358,6 +363,7 @@ export class BuildController {
     window.removeEventListener("blur", this.onBlur);
     if (this.pendingTimer) clearInterval(this.pendingTimer);
     this.cancel();
+    this.costs.dispose();
   }
 
   private onMods = (e: KeyboardEvent) => {
@@ -384,6 +390,8 @@ export class BuildController {
     return this.w.room;
   }
   private send<K extends keyof ClientMessages>(type: K, msg: ClientMessages[K]) {
+    // (plan 148: with building's costs on, a piece put up is hammered first — a ghost till then — or refused)
+    if (this.costs.hold(type, msg, () => this.w.send(type, msg))) return;
     this.w.send(type, msg);
   }
   private furniture(): boolean {
@@ -1297,6 +1305,9 @@ export class BuildController {
   hover(x: number, y: number) {
     const b = hud.get().build;
     if (!b.on || !this.model) return;
+    // (plan 148: a door or window in hand priced on the cost chip, when building costs)
+    if (b.tool === "furniture")
+      this.costs.thing(this.hand.length === 1 && !this.hand[0].origin ? this.hand[0].def.kind : null);
     if (b.pickSpawn) {
       // picking the arrival point: the tile under the pointer, and whether it can be
       const tx = Math.floor(x);
@@ -1594,6 +1605,8 @@ export class BuildController {
       }
       // (the music on opening — refresh runs on every change while it's open)
       if (!this.cam.on) this.music.want("build", true, () => this.w.room?.state.buildMusicVol ?? 1);
+      // (plan 148: the ghosts priced while building costs)
+      this.costs.hook();
       this.cam.start();
     } else {
       if (this.cam.on) this.music.want("build", false);
@@ -1602,6 +1615,7 @@ export class BuildController {
     }
     if (!bt.on) {
       this.cancel();
+      this.costs.dispose();
       model.setGhosts([], 0);
       model.setOutlines([]);
       model.setHidden([]);

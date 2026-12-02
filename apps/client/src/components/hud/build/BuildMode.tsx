@@ -4,7 +4,7 @@ import { homeKeyOf, isHomeSpace, lotWhy, STOREY_RISES, type StoreyRise, spaceFlo
 import { coverOf, WALL_STYLES, WALL_TRIMS, wallLength, workingHeights } from "@yutopia/shared/structure";
 import { useEffect, useRef, useState } from "react";
 import { yutopia } from "@/lib/api";
-import { addStrings, type Key, tr, trMaybe, useTr } from "@/lib/i18n";
+import { addStrings, type Key, lang, tr, trMaybe, useTr } from "@/lib/i18n";
 import { hud, toast, useHud, type WallView } from "@/world/store";
 import { useWorld } from "../ctx";
 import { floorLabel } from "../FloorChip";
@@ -142,6 +142,7 @@ export function BuildMode() {
       <ModeTabs tab={v.tab} />
       {furniture && <ToolsBar />}
       <KeysChip />
+      <BuildCostChip />
       <section
         aria-label={`${tr("buildMode")}: ${bv(`bvTab_${v.tab}`)}`}
         data-testid="build-strip"
@@ -212,6 +213,51 @@ function PlaceChip({ tab, design }: { tab: Tab; design: boolean }) {
         </span>
         <SaveState />
       </div>
+    </div>
+  );
+}
+
+// (plan 148 F2/F4a) top middle, while building costs (the Economy's): what the ghost costs me — its materials, the §
+// for what's not in my pockets, why it can't be —, and a placed piece's hammering
+function BuildCostChip() {
+  const cost = useHud((s) => s.buildCost);
+  const hammer = useHud((s) => s.buildHammer);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!hammer) return;
+    const id = setInterval(() => tick((n) => n + 1), 80);
+    return () => clearInterval(id);
+  }, [hammer]);
+  if (!cost && !hammer) return null;
+  const pt = lang() === "pt";
+  const names = { planks: pt ? "tábuas" : "planks", bricks: pt ? "tijolos" : "bricks", glass: pt ? "vidros" : "glass" };
+  const parts = cost
+    ? (["planks", "bricks", "glass"] as const).filter((m) => cost.bill[m] > 0).map((m) => `${cost.bill[m]} ${names[m]}`)
+    : [];
+  const k = hammer ? Math.max(0, Math.min(1, (Date.now() - hammer.at) / Math.max(1, hammer.until - hammer.at))) : 0;
+  return (
+    <div
+      className="gl-panel pointer-events-none absolute left-1/2 -translate-x-1/2 top-4 h-[44px] flex items-center gap-3 px-4 text-[13px] font-bold"
+      data-testid="build-cost"
+    >
+      {cost && (
+        <span style={{ color: cost.why ? "#e0705e" : undefined }}>
+          {parts.join(" · ")}
+          {cost.money > 0 ? ` · §${cost.money}` : ""}
+          {cost.why ? ` — ${cost.why}` : ""}
+        </span>
+      )}
+      {hammer && (
+        <span className="flex items-center gap-2">
+          {pt ? "Martelando" : "Hammering"}
+          <span
+            className="block h-[6px] w-[90px] rounded-full overflow-hidden"
+            style={{ background: "var(--glass-hair)" }}
+          >
+            <i className="block h-full" style={{ width: `${Math.round(k * 100)}%`, background: "var(--glass-acc)" }} />
+          </span>
+        </span>
+      )}
     </div>
   );
 }

@@ -102,4 +102,43 @@ Hired at the **builders' yard** (a new place by the woods: a sawmill, a timber s
 
 ## Progress
 
-Nothing built yet.
+**Built 2026-12-02, all phases (F8a: straight through).** Not committed.
+
+- **Shared** (`packages/shared/src/builder.ts`, its test): the yard's spots (the foreman, the saw, the log pile, the
+  tool rack, Hardware's counter), the tools and materials, a tree's swings/logs/fall line, the regrowth (a stump 2
+  days, a sapling the 3rd), the sawmill (a log → 6 planks), building's bill (walls by their face — wood, brick,
+  glass —, floors, roofs, doors, windows; `editBill` compares before/after by id) and how it's paid (`payFor`:
+  off / materials / money / both, a builder's share off; `refundFor`), the hammer's time (1–3 s by size, quicker by
+  rank), the sledge (3 swings, 30% planks back), contracts (`planPieces`: a blueprint's ops split into floor, walls,
+  roof, openings, furniture, each needing what's under it; `demolishPieces` the same top down), the town's starter
+  houses (`starterHouse`). The cut set in `grounds.ts` (`setCutTrees`, `stumpsIn`, `treeAtCell`, a "cuts" reason
+  for the change listeners: chunks dropped, nothing rebuilt when nothing's cut). The yard (`BUILDERS_YARD`: a site
+  office and a sawmill shed at Main Street's west end, cleared) and **Builders' Row** (three town plots, `town: true`,
+  never for sale) — the Grounds' hashes moved. Items axe/hammer/sledge/planks/bricks/glass (STACKS, SIZE, the API's
+  `Survivor::STACKS`); held tools; `load_log` (a transport load) and the "log" cargo (pickups and trucks only). The
+  Economy's `costs.build` grew `scale`, `prices`, `refund` (F2: all of it off by default). The builder job hires at
+  the foreman.
+- **Server** (`features/builder.ts`, `builder.test.ts` — 4 tests): the foreman NPC, the rack, Hardware, the cut set
+  (saved in the world's settings `builder` — a new API route —, laid on the Grounds, the land worker and the
+  physics' trunks, sent to everyone), chopping (a fall hurts whoever's under its line, logs laid along it as loose
+  loads), the saw (a log in the hands, or a pickup's load backed up to it), the costs' hooks (mapedit's walls,
+  floors, roofs; the room's doors and windows; a whole blueprint), the hammer and the sledge, the contracts (the
+  town's plots: a house up, standing 6 h, then knocked down, the plot free again; a player's posted job with pay
+  held, the yard's crew building it slowly when nobody's on duty), saved. Transport: loose loads go into a pickup's
+  bed and come out again. Admins build free; `mod:give` gives a tool as an item.
+- **Client** (`world/builder.ts`, `builder-math.ts`, `tp/builder3d.ts`, `tp/builder-poses.ts`, `tp/tools3d.ts`,
+  `build/costs.ts`, `LampBuilder.tsx`, the phone's `screens/builder.tsx`, with tests): the cut set laid on every
+  worker's Grounds (land pool, land blocks, grounds stream: stumps, saplings); the tools in the hand (axe, hammer,
+  sledge: quick slots, E to swing, the swing on `Player.arm`), a tree's fall (2.2 s, then it lies) and the logs on
+  the land and in a pickup's bed (cargo3d); the saw (a log on the bench, its progress); a contract's ghosts (each
+  piece blue till hammered, the next lit, sawdust) and the contract card on the HUD; the sledge's aim on my own lot
+  (a wall, a door or window); Build mode's cost chip, Blueprints' "Hire a builder" (a posted job, pay held); the
+  admin Economy's build-cost fields; the Jobs app's board (Show / Take / Give up), Builders' Row's board on the
+  plots. Items' pictures rendered in Blender (`tools/art/items/render_items.py`; the axe, hammer and sledge lying
+  wide like the guns, for their long pack slots). Page and build-chunk budgets raised (tools/budget.mjs).
+- **Live check (prod build, as Bia, 2026-12-02 night):** hired at Rui (the yard), took the tools at the rack, the
+  axe on a pine (E: 12 swings), it fell and laid 5 logs; a log on the shoulder to the saw → 6 planks in the pack;
+  the Jobs app's board showed the three Builders' Row houses, Take → the contract card, the ghost floor hammered
+  (1/12), then a wall (2/12) standing with its window holes; Give up. Found and fixed: the tool pictures were square
+  (tiny in a 4–5-cell slot). Seen: at night the woods' shadows (plan 127) find whoever's chopping there — the yard
+  sits on the woods' edge (F7a), so night felling is dangerous, as the dark means it to be.
