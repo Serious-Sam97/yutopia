@@ -329,10 +329,17 @@ export class CharFactory {
   constructor(
     private keepMs = 20_000,
     private keep = 24,
-    /** (plan 73 4.3) the life look's people: by default the view's, if it set them up before this
-     *  factory was made; the HUD's pictures give their own (their renderer, their light) */
-    readonly life: LifeHost | null = lifeHost(),
+    /** (plan 73 4.3) the life look's people: by default the view's, whenever it sets them up; the HUD's pictures give
+     *  their own (their renderer, their light), or null for none */
+    private readonly host?: LifeHost | null,
   ) {}
+
+  /** (the user's, 12-02: getting in a car, on a bike, they were drawn as the old look) read each time: a factory made
+   *  before the view set its host up — the cars' own, made on their first frame once the people's code was in — kept
+   *  none, and drew every driver in the old look for good */
+  get life(): LifeHost | null {
+    return this.host === undefined ? lifeHost() : this.host;
+  }
 
   private key(a: AvatarLayers, lod: Lod) {
     return `${lookKey(a)}|${lod}`;
@@ -740,6 +747,15 @@ export class PersonModel {
     const worn = base.wearFiles.length ? M.lifeWornNow(base, this.avatar, host.renderer) : null;
     if (base.wearFiles.length && !worn) return !!this.life;
     const look = new LifeLook(M, base, this.avatar, this.part, host, this.seed, worn);
+    // (made in the old look before the host was there: that body off)
+    if (this.bodyMesh) {
+      this.bodyMesh.removeFromParent();
+      this.inkMesh?.removeFromParent();
+      this.bodyMesh = this.inkMesh = null;
+      this.shown = null;
+      if (this.held) this.f.release(this.held.a, this.held.lod);
+      this.held = null;
+    }
     this.life?.dispose();
     this.life = look;
     this.lifeKey = key;
