@@ -1647,6 +1647,12 @@ registerFeature((room: WorldRoom) => {
     phoneOff: () => {},
     where: () => null,
     carOwner: () => null,
+    // (plan 147: the criminal's — crimeApi below)
+    held: () => null,
+    handsUp: () => false,
+    runFrom: () => {},
+    draw: () => false,
+    letGo: () => {},
   };
 
   // ── (plan 123) what's done with them: the menu (F4c) ──
@@ -2212,6 +2218,76 @@ registerFeature((room: WorldRoom) => {
         return l ? { level: l.npc.level, x: l.npc.x, y: l.npc.y, down: l.mode === "down" } : null;
       },
       carOwner: (objId: string) => [...lives.values()].find((l) => l.place.car === objId)?.key ?? null,
+      // (plan 147) a gun on them: who, and whether they're at work at a till or counter (its building, their job)
+      held: (id: string) => {
+        const l = id.startsWith("place:") ? lives.get(id.slice(6)) : undefined;
+        if (!l || busyForLaw(l)) return null;
+        const w = l.place.work;
+        return {
+          key: l.key,
+          name: l.def.name,
+          level: l.npc.level,
+          x: l.npc.x,
+          y: l.npc.y,
+          mode: l.mode,
+          act: l.npc.act,
+          work: w && l.inWork ? { building: w.building, job: w.job } : null,
+        };
+      },
+      // hands up (or `act`: "fill" — the bag filled at the till), facing whoever holds them up, still for `ms`
+      handsUp: (key: string, ms: number, x: number, y: number, act = "hands") => {
+        const l = lives.get(key);
+        if (!l || busyForLaw(l)) return false;
+        if (l.plan && l.mode !== "work") endPlan(l);
+        standUp(l);
+        l.legs = [];
+        l.mode = "duck";
+        l.moodUntil = Date.now() + ms;
+        l.npc.mood = "";
+        l.npc.held = "";
+        l.npc.a = ANIM.idle;
+        l.npc.yaw = faceByte(x - l.npc.x, y - l.npc.y, l.npc.yaw);
+        setAct(l, act, ms);
+        return true;
+      },
+      // away from (x, y), as from a shot
+      runFrom: (key: string, x: number, y: number) => {
+        const l = lives.get(key);
+        if (!l || busyForLaw(l)) return;
+        standUp(l);
+        setAct(l, "", 0);
+        l.mode = "flee";
+        l.legs = [];
+        const d = Math.hypot(l.npc.x - x, l.npc.y - y) || 1;
+        const to = room
+          .gridFor(0, l.npc.level)
+          .nearestOpen(l.npc.x + ((l.npc.x - x) / d) * FLEE_M, l.npc.y + ((l.npc.y - y) / d) * FLEE_M, 6);
+        if (to) goTo(l, l.npc.level, to);
+        setMood(l, "run", 0);
+        l.until = Date.now() + FLEE_BACK_MS;
+      },
+      // a gun of their own out at (x, y), still, for `ms` (features/crime.ts fires it)
+      draw: (key: string, ms: number, x: number, y: number) => {
+        const l = lives.get(key);
+        if (!l || busyForLaw(l)) return false;
+        standUp(l);
+        l.legs = [];
+        l.mode = "duck";
+        l.moodUntil = Date.now() + ms;
+        l.npc.mood = "";
+        l.npc.held = "";
+        l.npc.a = ANIM.idle;
+        l.npc.yaw = faceByte(x - l.npc.x, y - l.npc.y, l.npc.yaw);
+        setAct(l, "draw", ms);
+        return true;
+      },
+      // let go: their hands down, back to their life (at work, back at it)
+      letGo: (key: string) => {
+        const l = lives.get(key);
+        if (!l || l.mode !== "duck") return;
+        if (l.npc.act === "hands" || l.npc.act === "fill" || l.npc.act === "draw") setAct(l, "", 0);
+        l.moodUntil = Date.now();
+      },
     });
   room.npcShots.push({
     hittable: (id) => {

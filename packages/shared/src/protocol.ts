@@ -6,17 +6,18 @@ import type { AvatarLayers } from "./avatar";
 import type { CarLook } from "./car/look.ts";
 import type { CarWire } from "./car/net.ts";
 import type { CarClaim } from "./car/shot.ts";
+import type { CrimeAimed, CrimeBoard, CrimeSelf } from "./crime.ts";
 import type { LootItem } from "./dark/loot.ts";
 import type { GroundsEdits } from "./grounds-edits.ts";
 import type { Inventory } from "./inventory.ts";
 import type { JobId, JobState, MoneyNote } from "./jobs.ts";
 import type { JumpKind } from "./jump.ts";
 import type { KartWire } from "./kart/net.ts";
+import type { LawBoard, LawCall, LawSaw, LawSelf } from "./law.ts";
 import type { MediaItem } from "./media.ts";
 import type { VerbKind } from "./move/verbs.ts";
 import type { Command, Move, Needs, Species, Toy, Trick } from "./pets.ts";
 import type { CallEnd, CallInfo, GpsFriend } from "./phone.ts";
-import type { LawBoard, LawCall, LawSaw, LawSelf } from "./law.ts";
 import type { LoadDone, TransportView } from "./transport.ts";
 
 export const ROOM_NAME = "world";
@@ -271,6 +272,17 @@ export interface ClientMessages {
   "law:reload": Record<string, never>;
   "law:kit": Record<string, never>;
   "law:board": Record<string, never>;
+  // (plan 147) the criminal's: take the cash of someone held up (a player's sid, or an NPC's id); a robbery's bag
+  // started on a clerk at their till (their NPC id); the burner's list asked for, an order taken or given up; a car's
+  // lock picked (its object or vehicle id: the lockpick game won), hotwired; what's hot cleaned at the fence
+  "crime:take": { sid?: string; npc?: string };
+  "crime:rob": { npc: string };
+  "crime:board": Record<string, never>;
+  "crime:order": { id: string };
+  "crime:drop": Record<string, never>;
+  "crime:pick": { id: string };
+  "crime:wire": { id: string };
+  "crime:fence": Record<string, never>;
   "obj:put": {
     id?: string;
     kind: string;
@@ -1022,6 +1034,23 @@ export interface ServerMessages {
   "law:saw": LawSaw;
   "law:call": LawCall;
   "law:dart": { sid: string; ox: number; oy: number; oz: number; x: number; y: number; z: number; hit: string };
+  // (plan 147) mine (hot cash, my order, the bag, cars picked and wired); the burner's list; someone has a gun on me;
+  // a car's door locked to me — the lockpick's (its id); an NPC who drew on someone fires (their npc id, at whom)
+  crime: CrimeSelf;
+  "crime:board": CrimeBoard;
+  "crime:aimed": CrimeAimed;
+  "crime:locked": { id: string };
+  "crime:npcshot": {
+    npc: string;
+    sid: string;
+    ox: number;
+    oy: number;
+    oz: number;
+    x: number;
+    y: number;
+    z: number;
+    hit: boolean;
+  };
   // whom I may listen to (session ids) and who may listen to me (user ids)
   hear: { ids: string[]; heardBy: string[] };
   knock: { from: string; fromName: string; area: string };

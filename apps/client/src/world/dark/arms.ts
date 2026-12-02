@@ -199,6 +199,33 @@ export class Arms {
       const far = Math.hypot(m.ox - me.x, m.oy - me.y) > SHOT_REACH.near;
       this.voices.gun(this.shotSound(gun, far), { x: m.ox, y: m.oy }, far ? SHOT_REACH.far : SHOT_REACH.near + 8);
     });
+    // (plan 147) a townsperson who drew fires at whoever held them up: their revolver's flash and tracer, its sound —
+    // the hit's own hurt comes as any (the server's); heights from their floor's (the server's are a body's)
+    on("crime:npcshot", (m) => {
+      const tp = this.ctl.tp;
+      if (!tp) return;
+      const me = this.walker.where();
+      const base = me.z;
+      const o = tp.guns.muzzleOf(`npc:${m.npc}`) ?? { x: m.ox, y: m.oy, z: base + m.oz };
+      const tz = (m.sid === this.ctl.room?.sessionId ? me.z : base) + m.z;
+      const dx = m.x - o.x;
+      const dy = m.y - o.y;
+      const dz = tz - o.z;
+      const flat = Math.hypot(dx, dy);
+      const len = Math.hypot(flat, dz);
+      // (a miss flies on past)
+      const ray = { yaw: Math.atan2(dy, dx), pitch: Math.atan2(dz, flat), len: m.hit ? len : len + 12, hit: null };
+      tp.arms().shot(o.x, o.y, o.z, [ray], "revolver", o.z - HAND);
+      if (m.hit) tp.arms().hit(m.x, m.y, tz, "hurt");
+      tp.guns.gunShot(`npc:${m.npc}`);
+      tp.heard(m.ox, m.oy);
+      const far = Math.hypot(m.ox - me.x, m.oy - me.y) > SHOT_REACH.near;
+      this.voices.gun(
+        this.shotSound("revolver", far),
+        { x: m.ox, y: m.oy },
+        far ? SHOT_REACH.far : SHOT_REACH.near + 8,
+      );
+    });
     // the Daybreak's ball, anyone's (mine too: the server's word), and its burst — light, heard far
     on("arms:orb", (m) => {
       if (m.level !== this.ctl.level) return;

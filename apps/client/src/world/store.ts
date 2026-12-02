@@ -81,6 +81,7 @@ export type PanelKind =
   | "lot" // (plan 130) a home lot's card: free (claim it) or mine (roommates, give it back) — objectId: its key
   | "wardrobe" // (plan 138) at a wardrobe: the Create-a-Sim screen, full screen — objectId: the wardrobe's
   | "outfits" // (plan 138 F6a) at a wardrobe: an outfit put on, from the few saved — objectId: the wardrobe's
+  | "lockpick" // (plan 147 F6a) a car on the contact's list, its lock picked — objectId: the car's
   | null;
 
 // A pet in the room (shared/pets.ts), as the panel and the menus see it.
@@ -712,6 +713,12 @@ export interface HudState {
   lawBoard: import("@yutopia/shared/law").LawBoard | null;
   lawSaw: import("@yutopia/shared/law").LawSaw | null;
   lawCuffing: { sid: string; name: string; at: number; until: number } | null;
+  /** (plan 147) my crimes as the server last told them (hot cash, my order, the bag, cars picked and wired); the
+   *  burner's list; someone with a gun on me (who, till when — ms); hotwiring at the wheel (0–1, null: not) */
+  crime: import("@yutopia/shared/crime").CrimeSelf | null;
+  crimeBoard: import("@yutopia/shared/crime").CrimeBoard | null;
+  crimeAimed: { by: string; sid: string; until: number } | null;
+  crimeWire: number | null;
   pickArrival: boolean; // choosing it on the map: the next floor click sets it
   panel: { kind: PanelKind; objectId?: string };
   /** (plan 70) the chess table I'm at: what the HUD strip shows (world/chess) */
@@ -922,6 +929,10 @@ const initial: HudState = {
   lawBoard: null,
   lawSaw: null,
   lawCuffing: null,
+  crime: null,
+  crimeBoard: null,
+  crimeAimed: null,
+  crimeWire: null,
   pickArrival: false,
   panel: { kind: null },
   chess: null,

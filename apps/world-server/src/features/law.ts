@@ -67,7 +67,15 @@ export interface LawHooks {
   crime(
     kind: CrimeKind,
     by: Player,
-    o?: { at?: { level: number; x: number; y: number }; sid?: string; npc?: string; car?: string },
+    o?: {
+      at?: { level: number; x: number; y: number };
+      sid?: string;
+      npc?: string;
+      car?: string;
+      /** (plan 147) the victim's own report, `ms` on (a clerk's alarm, a townsperson's call once their hands are
+       *  down): a witness the suspect beside them can't stop */
+      alarm?: { name: string; ms: number };
+    },
   ): void;
   /** hands up, cuffed, tased or in a cell: no shots, no taking things in hand */
   bound(sid: string): boolean;
@@ -133,6 +141,8 @@ interface Pending {
   saw: Set<string>;
   until: number;
   done: boolean;
+  /** (plan 147) the victim's report, due at `at` */
+  alarm?: { name: string; at: number };
 }
 /** An NPC officer (F3a): the law's own, on foot — run by this feature, not the cast's life */
 interface Cop {
@@ -399,8 +409,9 @@ registerFeature((room: WorldRoom) => {
         const ms = (CALL_MS + Math.random() * 2000) * T;
         if (room.npcMind?.phone(n.key, ms)) pd.callers.push({ key: n.key, name: n.name, until: now + ms });
       }
-      if (!pd.saw.size && !pd.callers.length) return; // (F2a: no witness, no star)
-      pd.until = Math.max(pd.until, ...pd.callers.map((c) => c.until + 500));
+      if (o.alarm) pd.alarm = { name: o.alarm.name, at: now + o.alarm.ms * T };
+      if (!pd.saw.size && !pd.callers.length && !pd.alarm) return; // (F2a: no witness, no star)
+      pd.until = Math.max(pd.until, ...pd.callers.map((c) => c.until + 500), (pd.alarm?.at ?? 0) + 500);
       pending.push(pd);
       for (const sid of pd.saw) {
         const c = clientOf(sid);
@@ -418,6 +429,8 @@ registerFeature((room: WorldRoom) => {
       return !!r && (!!r.cuffedBy || !!r.jail);
     },
     downed(p) {
+      // (plan 147: down — what was hot on them gone)
+      room.crime?.lost(p.uid, "down");
       const r = recs.get(p.uid);
       if (r) {
         r.hands = false;
@@ -535,6 +548,8 @@ registerFeature((room: WorldRoom) => {
     const n = Math.max(1, r.stars);
     const now = Date.now();
     r.jail = now + jailMs(n) * T;
+    // (plan 147: what was on them hot — taken as evidence)
+    room.crime?.lost(r.uid, "caught");
     r.stars = 0;
     r.last.clear();
     r.cuffedBy = "";
@@ -1019,7 +1034,8 @@ registerFeature((room: WorldRoom) => {
           break;
         }
       }
-      if (!pd.done && now > pd.until && !pd.callers.length) pd.done = true;
+      if (!pd.done && pd.alarm && now >= pd.alarm.at) report(pd, pd.alarm.name);
+      if (!pd.done && now > pd.until && !pd.callers.length && !pd.alarm) pd.done = true;
     }
     for (let i = pending.length - 1; i >= 0; i--)
       if (pending[i].done && now - pending[i].at > 60_000) pending.splice(i, 1);

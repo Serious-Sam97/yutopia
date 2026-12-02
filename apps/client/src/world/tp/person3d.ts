@@ -1893,7 +1893,7 @@ export class Person3D {
   // out; cuffed — the hands behind the back at the belt; the taser aimed — out before the chest along the look. The
   // arms reached there by IK over whatever the pose is, eased in and out; nothing made per frame.
   private lawW = 0;
-  private lawWas: "" | "hands" | "cuffs" | "taser" = "";
+  private lawWas: "" | "hands" | "cuffs" | "taser" | "fill" = "";
   private readonly lawPut = {
     L: { at: [0, 0, 0] as [number, number, number], w: 0, pole: [0, 0, 0] as [number, number, number] },
     R: { at: [0, 0, 0] as [number, number, number], w: 0, pole: [0, 0, 0] as [number, number, number] },
@@ -1901,7 +1901,7 @@ export class Person3D {
   private lawFrame(p: PersonIn, step: number, far: boolean) {
     const b = p.law ?? 0;
     const free = !p.down && p.fell === undefined && p.a !== 2 && !this.limp?.on && !this.skW;
-    const kind: "" | "hands" | "cuffs" | "taser" = !free
+    const kind: "" | "hands" | "cuffs" | "taser" | "fill" = !free
       ? ""
       : b & LAW_CUFFED
         ? "cuffs"
@@ -1909,7 +1909,10 @@ export class Person3D {
           ? "hands"
           : p.held === "taser" && ((p.mv ?? 0) & 16) !== 0
             ? "taser"
-            : "";
+            : p.crime === "fill"
+              ? "fill"
+              : "";
+    this.bagFrame(kind === "fill" && !far);
     if (kind) this.lawWas = kind;
     this.lawW += ((kind ? 1 : 0) - this.lawW) * (1 - Math.exp(-step * 9));
     if (this.lawW < 0.02 || far || !this.lawWas) return;
@@ -1929,6 +1932,12 @@ export class Person3D {
       const s = Math.sin(t * 1.3) * 0.015;
       set(L, 0.27, 1.71 + s, 0.07, -1, -0.45, -0.1);
       set(R, -0.27, 1.71 - s, 0.07, -1, -0.45, -0.1);
+    } else if (this.lawWas === "fill") {
+      // (plan 147: a clerk filling the bag at the till — both hands down into it before them, one then the other)
+      const t = performance.now() / 1000 + this.model.seed * 7;
+      const k = Math.sin(t * 5.5) * 0.05;
+      set(L, 0.09, 1.13 + k, 0.4, -0.6, -1, -0.3);
+      set(R, -0.09, 1.13 - k, 0.4, -0.6, -1, -0.3);
     } else if (this.lawWas === "cuffs") {
       set(L, 0.06, 0.97, -0.19, -0.75, -0.25, -0.9);
       set(R, -0.06, 0.97, -0.19, -0.75, -0.25, -0.9);
@@ -1942,6 +1951,23 @@ export class Person3D {
     }
     this.model.handsTo(this.lawPut);
     if (!kind && this.lawW < 0.05) this.lawWas = "";
+  }
+
+  // (plan 147) the bag a clerk fills at the till: a cloth sack on the counter before them
+  private bag: Mesh | null = null;
+  private bagFrame(on: boolean) {
+    if (on && !this.bag) {
+      const geo = new CylinderGeometry(0.12, 0.15, 0.26, 10);
+      this.bag = new Mesh(geo, this.mats.prop("#4a463c"));
+      this.bag.position.set(0, 1.05, 0.42);
+      this.root.add(this.bag);
+    } else if (!on && this.bag) this.dropBag();
+  }
+  private dropBag() {
+    if (!this.bag) return;
+    this.bag.removeFromParent();
+    this.bag.geometry.dispose();
+    this.bag = null;
   }
 
   // dying: white-hot as the shot goes through, dark again as it staggers, then lit from
@@ -5680,6 +5706,7 @@ export class Person3D {
     this.dropBud();
     this.dropTorch();
     this.dropTool();
+    this.dropBag();
     this.umb?.prop.root.removeFromParent();
     this.umb?.prop.dispose();
     this.umb = null;

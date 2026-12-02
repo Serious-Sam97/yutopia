@@ -16,6 +16,7 @@ import { wears } from "@yutopia/shared/worn";
 import { type Key, lang, tr } from "@/lib/i18n";
 import { prefs, setPrefs } from "@/lib/prefs";
 import type { WorldController } from "../controller";
+import { crimeAct, crimePrompt } from "../crime";
 import { atmNear, jobPlaceNear } from "../jobs-near";
 import { thingLabel } from "../labels";
 import { lawAct, lawHold, lawPrompt } from "../law";
@@ -204,6 +205,13 @@ export class Focus {
       if (cur?.objectId !== law.objectId || cur.label !== law.label) hud.set({ prompt: law });
       return;
     }
+    // (plan 147) someone held up near (their cash, a gun on them), the fence with hot cash on me
+    const crime = crimePrompt(this.c);
+    if (crime) {
+      const cur = hud.get().prompt;
+      if (cur?.objectId !== crime.objectId || cur.label !== crime.label) hud.set({ prompt: crime });
+      return;
+    }
     // (plan 145) my Transport run: picked up, into a vehicle's back or out, handed over — before a car's own door
     const load = transportPrompt(this.c);
     if (load) {
@@ -373,6 +381,7 @@ export class Focus {
     if (p?.kind === "lot:sign") return hud.set({ panel: { kind: "lot", objectId: p.objectId } });
     if (p && transportAct(this.c, p.kind, p.objectId)) return;
     if (p && lawAct(this.c, p.kind, p.objectId)) return;
+    if (p && crimeAct(this.c, p.kind, p.objectId)) return;
     // (plan 144) the phone out at its Bank, its Jobs
     if (p?.kind === "atm" || p?.kind === "job:desk") {
       const app = p.kind === "atm" ? "bank" : "jobs";

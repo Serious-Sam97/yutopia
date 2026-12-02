@@ -25,6 +25,8 @@ const ChessStrip = dynamic<P>(() => import("./ChessStrip").then((m) => m.ChessSt
 const DartsPanel = dynamic<P>(() => import("./Games68Panels").then((m) => m.DartsPanel), { ssr: false });
 const ClawPanel = dynamic<P>(() => import("./Games68Panels").then((m) => m.ClawPanel), { ssr: false });
 const TableGamePanel = dynamic<P>(() => import("./Games68Panels").then((m) => m.TableGamePanel), { ssr: false });
+// (plan 147 F6a: a car of the contact's list — its lock picked)
+const LockpickPanel = dynamic<P>(() => import("./LockpickPanel").then((m) => m.LockpickPanel), { ssr: false });
 
 // (plan 115: the Strike Park's menus — the desk's terminal, the buy grid, the match's Esc menu, the Map Board)
 const StrikeTerminal = dynamic<P>(() => import("./StrikePanels").then((m) => m.StrikeTerminal), { ssr: false });
@@ -60,4 +62,5 @@ export const extraPanels: Partial<Record<string, ComponentType<{ objectId: strin
   claw: ClawPanel,
   hockey: TableGamePanel,
   foosball: TableGamePanel,
+  lockpick: LockpickPanel,
 };

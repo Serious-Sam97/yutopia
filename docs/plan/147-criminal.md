@@ -2,7 +2,7 @@
 
 Asked 2026-12-02 (with plan 144): "Criminoso".
 
-Status: **planned 2026-12-02; forks decided 2026-12-02, one by one.** Needs plan 144 (money) and plan 146 (the
+Status: **planned 2026-12-02; forks decided 2026-12-02, one by one; built 2026-12-02 (Progress).** Needs plan 144 (money) and plan 146 (the
 law: crimes, witnesses, stars, arrest). Built after 146.
 - **F1b (not a): three now** — hold-ups, store robbery, car theft to order. **Burglary and heists are a later
   plan** (phases 6–7 below wait for it);
@@ -103,4 +103,52 @@ them into clean cash.
 
 ## Progress
 
-Nothing built yet.
+**Built 2026-12-02, straight through (F9a); not committed.** Phases 0–5 and 8; 6–7 (burglary, heists) wait for their
+plan (F1b); locked town doors at night (phase 4's last line) wait with burglary — they'd only shut shops on everyone.
+
+- **Shared** (`packages/shared/src/crime.ts`, subpath `@yutopia/shared/crime`): the contact (CONTACT, upstairs in the Bar
+  — its function room is the back room; `JOBS.criminal.place` is `space:bar:1`: `jobLevel` now reads a storey,
+  levels.ts `spaceStoreyOf`), the fence (by the chop shop's door), `aimedAt`, tempers (comply 65%, run 25%, draw 10%,
+  by the NPC's key), wallets and tills by the day, the bag's rate, the lockpick's pins and sweet spot by rank, the
+  hotwire, the orders (kinds, colours' names, pay by `condition` of the car's damage), the fence's cut (15%), XP. The
+  chop shop: grounds.ts `CHOP_SHOP`, a salvage yard's shut shed cut into the woods east of the farm's
+  pasture (`chopshop`, anchored; first placed inside the cow pen's fence, moved out in the live check), its yard, a
+  "Salvage track" on from the farm lane between the paddock and the pasture (Grounds hashes updated). Bank log: `robbed`, `fence`.
+- **Server** (`apps/world-server/src/features/crime.ts`): a gun out and aimed at someone 0.7 s — a player is told
+  (`crime:aimed`; H puts their hands up, the law's own), a townsperson reacts by temper (hands up 20 s; runs; or draws
+  and fires three shots, `crime:npcshot`, then runs). `crime:take` near one with hands up: a player's cash on hand up
+  to §500 (their Bank log: "Held up", by whom), an NPC's wallet of the day once. A clerk at work at a till (cashier,
+  clerk, bartender, cook, barista; not the law's, the clinic's, the HQ's, the hall's) held up: the bag fills §30 a
+  second while you stay within 7 m, up to 40 s or the till's cash of the day. Hold-ups and robberies go through the
+  law (plan 146) with the victim's own `alarm`: their report once let go (a clerk's alarm 8 s on) — a witness the thief
+  beside them can't stop. Takings are **hot** (room memory): booked or downed, gone; the fence (Dino) makes them clean
+  cash less 15%. Cars to order (rank 2): three on the contact's list (`crime:board`), the town's own cars with a home,
+  no role, nobody's; taken one at a time, 20 min; locked to all till picked (`crime:locked` → the lockpick game →
+  `crime:pick`, a break-in for the law), hotwired (`crime:wire`); stopped in the chop shop's yard at the wheel: paid in
+  cash by condition (under a third: nothing), the car chopped — home again, made new (cars.ts `carSeat.chop`).
+  `jobs.done` takes `cash` now (crimes pay cash in hand, plan 144 F2). NPC acts: `hands`, `fill`, `draw`. The
+  contact (Nico) and the fence (Dino) are the plan's own NPCs. `Npc.level` is int16 now (town storeys run past 127).
+- **Client** (a background agent): `world/crime.ts` (messages, the E prompts — take their cash, clean at the fence),
+  `crime-math.ts` (+ test), `lockpick.ts` (+ test) and `LockpickPanel.tsx` (pins by rank; mouse or A/D, hold Space to
+  turn; three picks; Esc), `crime-keys.ts` (hold F to hotwire: no throttle till then), `LampCrime.tsx` (the gun-on-you
+  card, the bag meter, "§ HOT" under the money, the order card, the hotwire ring), the burner in the Jobs app
+  (`screens/crime.tsx`: hot cash, the orders, the contact, the fence), NPC poses (hands up, filling the bag with a
+  sack on the counter, a revolver drawn) and their shots (flash, tracer, sound).
+- **Tests:** `apps/world-server/src/crime.test.ts` (5: a player held up and fenced; a townsperson held up, their call,
+  caught; one who draws; a till's bag; a car to order end to end).
+
+- **Live check** (12-02, as Bia on the prod build): hired at Nico upstairs in the Bar; the shed, its roll-up door and
+  Dino render in the clearing; a revolver on Inês and on Ben (comply): hands up, "E Take their cash · Ben" → §142 hot
+  ("§142 HOT" under the money), Ben's call once his hands came down (★★★ on the board); cleaned at Dino: §121 (15%
+  kept); the burner in the Jobs app (hot cash, the fence's way, orders from rank 2, the contact). Fixed in the check:
+  - the chop shop stood **inside the farm's cow pasture** (its pen, animals/habitat.ts `FARM_PENS`, isn't in the
+    Grounds): moved into the woods east of it (x 514–530), the track rerouted between the paddock and the pasture;
+  - the shades downed Bia at the yard at dusk: the shed and yard are now kept clear of nests (dark/nests.ts
+    `nearChop`, 24 m, campus and far nests both);
+  - **the aim missed by 26°**: a body aiming stands bladed (Player.yaw = look + AIM_BLADE, shared beam.ts) — the
+    server's aim test now takes the blade off (the tests had sent an unbladed yaw, so they passed);
+  - the lamp's help box named the nearest person ("Ben · E Talk") over the take prompt E actually does: prompts E
+    takes first (law, load, crime, lockpick, ATM, job desk) are named over the things in reach (LampPrompt `own`).
+  Not checked live: a till robbery's bag, the lockpick and hotwire, a car to order (all in crime.test). Seen, plan 146's:
+  officers on Main Street cuff a hold-up within seconds of the aim (they witness it); the Jobs app shows the police
+  board to everyone (146's choice). Bia ends with §69 cash (the fenced §121 less two downs' drops), no job, no stars.

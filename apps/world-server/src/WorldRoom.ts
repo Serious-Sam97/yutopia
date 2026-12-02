@@ -344,6 +344,23 @@ export class WorldRoom extends Room<WorldState> {
     where(key: string): { level: number; x: number; y: number; down: boolean } | null;
     /** (plan 146) whose car (a cast driver's key) a parked car object is; null: nobody's */
     carOwner(objId: string): string | null;
+    /** (plan 147) a gun on an NPC (its id): who, where, what they're at, and their till if at work at one */
+    held(id: string): {
+      key: string;
+      name: string;
+      level: number;
+      x: number;
+      y: number;
+      mode: string;
+      act: string;
+      work: { building: string; job: string } | null;
+    } | null;
+    /** (plan 147) hands up (or `act` "fill": the bag at the till), facing (x, y), still for `ms` */
+    handsUp(key: string, ms: number, x: number, y: number, act?: string): boolean;
+    runFrom(key: string, x: number, y: number): void;
+    /** (plan 147) their own gun out at (x, y) for `ms` (act "draw") */
+    draw(key: string, ms: number, x: number, y: number): boolean;
+    letGo(key: string): void;
   } | null = null;
   /** (plan 145) features/transport.ts: its load Drops picked up (survival's dark:pick hands them over) */
   transport: import("./features/transport.ts").TransportHooks | null = null;
@@ -365,7 +382,15 @@ export class WorldRoom extends Room<WorldState> {
     stun?(id: string, ms: number, fromX: number, fromY: number): void;
   }[] = [];
   /** (plan 146) features/cars.ts: a cuffed suspect put into a car's back seat, or out of whatever they sit in */
-  carSeat: { out(sid: string): void } | null = null;
+  carSeat: {
+    out(sid: string): void;
+    /** (plan 147) the town's parked cars an order may ask for: those with a home, no role, nobody's own, not driven */
+    orderable(): { id: string; model: string; colour: number; x: number; y: number }[];
+    /** (plan 147) a car chopped: everyone out, back home made new (its object's id) */
+    chop(objId: string): void;
+  } | null = null;
+  /** (plan 147) features/crime.ts: hold-ups, robberies, cars to order, the fence */
+  crime: import("./features/crime.ts").CrimeHooks | null = null;
   strike: StrikeHooks | null = null; // (plan 114) features/strike.ts: the match — its players' hits (features/arms.ts)
   /** (plan 97) features/cars.ts: the size of each of its maps, for the memory checker */
   carMaps: (() => Record<string, number>) | null = null;

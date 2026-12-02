@@ -3,21 +3,24 @@ import { HQ_DOORS, onPathAt } from "../danger.ts";
 import {
   BENCH,
   BUILDINGS,
+  CHOP_SHOP,
   CORN,
   FARM,
   groundsRng,
   POND,
+  pavedAt,
   RAVINE,
   SCARECROWS,
   TOWER,
   TOWN,
   TRACTOR,
   treeDensity,
+  walkableCell,
+  waterAt,
   wayClearance,
 } from "../grounds.ts";
 import { buildingAt } from "../grounds-buildings.ts";
 import type { GroundsEdits } from "../grounds-edits.ts";
-import { pavedAt, walkableCell, waterAt } from "../grounds.ts";
 import type { ItemId } from "../inventory.ts";
 
 // The day's shadowed (docs/plan/31-the-day.md): nobody comes out of the dark
@@ -87,6 +90,15 @@ export const NESTS = {
 
 /** The land you can reach (the ridges past it). */
 const LAND = { x0: -390, z0: -570, x1: 518, z1: 162 };
+
+/** (plan 147) The chop shop's shed and yard, cut into the woods past the farm's pasture (and over the campus's edge):
+ *  kept clear of nests as the farm is — cars to order are delivered there at night too. */
+const CHOP_CLEAR = 24;
+const nearChop = (x: number, z: number) =>
+  x > CHOP_SHOP.yard.x0 - CHOP_CLEAR &&
+  x < CHOP_SHOP.yard.x1 + CHOP_CLEAR &&
+  z > CHOP_SHOP.yard.z0 - CHOP_CLEAR &&
+  z < CHOP_SHOP.z1 + CHOP_CLEAR;
 
 /** The day's number (São Paulo's), for its layout. */
 export function dayOf(ms: number): number {
@@ -203,6 +215,7 @@ function woods(): { x: number; z: number }[] {
     for (let x = LAND.x0 + 4; x < LAND.x1; x += 8) {
       if (treeDensity(x, z) < 0.6) continue;
       if (x > FARM.x0 - 10 && x < FARM.x1 + 10 && z > FARM.z0 - 10 && z < FARM.z1 + 10) continue;
+      if (nearChop(x, z)) continue;
       if (x > TOWN.x0 && x < TOWN.x1 && z > TOWN.z0 && z < TOWN.z1) continue;
       if (nestAllowed(x, z)) deep.push({ x, z });
     }
@@ -386,6 +399,7 @@ export const inCampus = (x: number, z: number) => x >= LAND.x0 && x <= LAND.x1 &
 export function farNestAllowed(x: number, z: number): boolean {
   if (inCampus(x, z)) return false;
   if (Math.hypot(x - HQ_DOORS.x, z - HQ_DOORS.z) < NESTS.hq) return false;
+  if (nearChop(x, z)) return false;
   try {
     if (!walkableCell(Math.floor(x), Math.floor(z))) return false;
   } catch {

@@ -29,6 +29,7 @@ import { Vector3 } from "three";
 import { addStrings, trMaybe } from "@/lib/i18n";
 import { lampWanted } from "@/lib/lamp";
 import type { WorldController } from "../controller";
+import { crimePrompt } from "../crime";
 import { eyesOf, glareOf, stepEyes } from "../eyes";
 import { actionOf } from "../input/bindings";
 import type { Press } from "../input/controls";
@@ -550,6 +551,8 @@ class Dark implements DarkHooks {
     if (!this.target || this.walker.down) return false;
     // (plan 146: the law's own prompt here — the station's locker's taser, cuffs — before a search of the spot)
     if (lawPrompt(this.ctl)) return false;
+    // (plan 147: someone held up near — their cash —, the fence: the criminal's prompt, before a search)
+    if (crimePrompt(this.ctl)) return false;
     if (this.search?.target.id !== this.target.id) this.search = { target: this.target, at: performance.now() };
     return true;
   }

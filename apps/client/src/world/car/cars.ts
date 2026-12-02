@@ -124,6 +124,7 @@ import { pets as petsMod } from "../art/pets-load";
 import { mixer } from "../audio";
 import { poseBike, type RiderNow, riderAct, riderHands, riderPitch, riderRoot } from "../bike/pose";
 import { BikeSound } from "../bike/sound";
+import { hotwire } from "../crime-keys";
 import { litMaterial } from "../look/lit";
 import { biIn, npcLabel } from "../npc-words";
 import { activePad } from "../pads";
@@ -1807,7 +1808,23 @@ export class Cars {
     }
     this.camBefore = this.camOff();
     this.myFast = this.hurried(room.sessionId);
+    this.lastEnter = { id, seat: hit.seat, via: hit.via };
     room.send("car:enter", { id, seat: hit.seat, via: hit.via });
+    return true;
+  }
+  /** (plan 147) the last car:enter I sent: asked again once its lock's picked (crime:locked → the lockpick's game) */
+  private lastEnter: { id: string; seat: number; via?: number } | null = null;
+  /** (plan 147 F6a) The lockpick won on car `id`: in again the way I tried it (the server's told it's picked first). */
+  enterAgain(id: string): boolean {
+    const room = this.host.room();
+    const e = this.lastEnter;
+    if (!room || !e || e.id !== id || this.mine) return false;
+    this.wanted = id;
+    this.wantedAt = performance.now();
+    this.myVia = e.via !== undefined ? { id, via: e.via } : null;
+    this.camBefore = this.camOff();
+    this.myFast = false;
+    room.send("car:enter", { id, seat: e.seat, via: e.via });
     return true;
   }
   /** The car's camera (in one, the view uses it). */
@@ -1907,6 +1924,7 @@ export class Cars {
         this.wantedAt = performance.now();
         this.camBefore = this.camOff();
         this.myFast = this.hurried(room.sessionId);
+        this.lastEnter = { id: wi.id, seat: wi.seat, via: wi.via };
         room.send("car:enter", { id: wi.id, seat: wi.seat, via: wi.via });
       } else if ((t > 700 && !this.host.walking()) || t > 6000) this.walkIn = null;
       else this.wantedAt = performance.now();
@@ -5519,7 +5537,19 @@ export class Cars {
       c.steer = 0;
       c.hand = 1;
     }
+    // (plan 147 F6a) a car I picked open (the contact's list), not started yet: no key — F held under the dash wires it
+    // (crime-keys.ts, its ring); till then no engine and no throttle, and F isn't a pump's
+    const wireObj =
+      m.seat === 0 && !bike && !getting
+        ? String((room.state.vehicles.get(m.vid) as VehWire | undefined)?.obj ?? "")
+        : "";
+    const wiring = !!wireObj && hotwire(wireObj, this.input.held("KeyF"), dt, (id) => room.send("crime:wire", { id }));
+    if (wiring) {
+      c.up = 0;
+      c.down = 0;
+    }
     for (const sw of switches) {
+      if (wiring && sw === "fill") continue;
       // (plan 101: a bike has no gears, wipers, radio, window, siren, pump or diffs)
       if (
         bike &&
@@ -5576,7 +5606,7 @@ export class Cars {
       // (plan 101: a bike goes as you pedal — heard from the moment I'm on it)
       if (bike && !m.started) m.started = true;
       if (bike && !m.sound && mixer.ctx) m.sound = soundOf(mixer.ctx, l.kind, l.look.variant);
-      if (!dead && !getting && !bike && (!m.started || (m.dry && s.fuel > 0.3 && !vw?.filling))) {
+      if (!dead && !getting && !bike && !wiring && (!m.started || (m.dry && s.fuel > 0.3 && !vw?.filling))) {
         if (m.crankAt === undefined) {
           const cold = Math.max(0, Math.min(1, 1 - s.temp / 0.55));
           m.crankAt = this.time;

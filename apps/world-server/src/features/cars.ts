@@ -454,6 +454,11 @@ registerFeature((room: WorldRoom) => {
       // (plan 143: a bus's doors along its side — reached from its middle as far as its length)
       const reach = carKindOf(def.props?.model) === "bus" ? BUS_REACH : REACH;
       if (Math.hypot(p.x - pose.x, p.y - pose.y, room.upOff(p, pose, CAR_H)) > reach) return no(client, "far");
+      // (plan 147 F6a) a car on the contact's list: locked — the lockpick's (its game on their screen)
+      if (room.crime?.lockedTo(o.id, p)) {
+        room.send(client, "crime:locked", { id: o.id });
+        return no(client, "locked");
+      }
       // (plan 93 S9: locked — its doors don't open but to its keys; a stranger's try sets its alarm off)
       // (plan 146: a cuffed suspect put in the back — the officer's to open, theirs to sit in)
       if (def.props?.locked && !mayDrive(def.props, p.uid, Date.now()) && !(seat > 0 && room.law?.noDrive(p.sid))) {
@@ -2127,7 +2132,40 @@ registerFeature((room: WorldRoom) => {
   };
 
   // (plan 146) the law's: someone out of whatever seat they're in (booked from a car's back)
-  room.carSeat = { out: (sid) => leaveSeat(sid, false) };
+  room.carSeat = {
+    out: (sid) => leaveSeat(sid, false),
+    // (plan 147) the cars an order may ask for: the town's, at home or out (parked), with no role and no owner
+    orderable: () => {
+      const out: { id: string; model: string; colour: number; x: number; y: number }[] = [];
+      for (const h of homeOf.values()) {
+        const o = room.state.objects.get(h.id);
+        if (!o || o.kind !== "car") continue;
+        const def = fromSchema(o);
+        const pr = def.props ?? {};
+        if (pr.driven || pr.role || pr.ownerId || pr.retire || h.role) continue;
+        const pose = parkedPose(def);
+        out.push({
+          id: h.id,
+          model: String(pr.model ?? h.model ?? ""),
+          colour: Number(pr.colour ?? h.colour ?? 0) || 0,
+          x: pose.x,
+          y: pose.y,
+        });
+      }
+      return out;
+    },
+    // (plan 147) chopped at the chop shop: whoever's in it out, parked, then home and made new
+    chop: (objId) => {
+      const l = [...live.values()].find((q) => q.veh.obj === objId);
+      if (l) {
+        for (const sid of l.seats) if (sid && !isNpc(sid)) leaveSeat(sid, false);
+        if (live.has(l.veh.id)) park(l);
+      }
+      const h = homeOf.get(objId);
+      const o = room.state.objects.get(objId);
+      if (h && o) putHome(h, fromSchema(o).props ?? {}, true);
+    },
+  };
   room.carShot = {
     seatOf(sid) {
       const vid = bySid.get(sid);

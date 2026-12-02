@@ -20,11 +20,15 @@ import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
 import { cx, Head, Ic, Wallpaper, when } from "../ui";
+import { CrimeBurner } from "./crime";
 import { PoliceBoard } from "./police";
 import { TransportBoard, TransportOrders } from "./transport";
 
 // (plan 144) The Bank — what I have, the ATM's moves when I'm at one, my statement — and the Jobs: mine (rank, duty,
 // quit) and the town's (where each hires). The server decides every §; these only ask.
+
+/** "At the {place}" for a place named with its own article (plan 147: "the contact, upstairs in the Bar") */
+const atLine = (line: string, place: string) => line.replace("{place}", place).replace(/\bthe the\b/i, "the");
 
 /** Where I stand, looked at again each second (the ATM's reach, a job's desk). */
 function useHere<T>(f: () => T): T {
@@ -219,7 +223,7 @@ export function Jobs() {
                           </button>
                         ) : (
                           <span className={s.sub} style={{ alignSelf: "center" }}>
-                            {t("jbAt").replace("{place}", JOBS[j.job].place?.name[L] ?? "")}
+                            {atLine(t("jbAt"), JOBS[j.job].place?.name[L] ?? "")}
                           </span>
                         )}
                         <button
@@ -242,6 +246,8 @@ export function Jobs() {
           <TransportOrders />
           {/* (plan 146) the police's board (the MDT): everyone's, more on duty */}
           <PoliceBoard />
+          {/* (plan 147) the criminal's burner: hot cash, the contact's cars to order */}
+          {held.includes("criminal") && <CrimeBurner />}
           <div className={s.sec}>{t("jbOthers")}</div>
           <div className={cx(s.glass, s.list)}>
             {others.map((id) => {
@@ -272,7 +278,7 @@ export function Jobs() {
                     ) : (
                       <>
                         <span className={s.sub} style={{ alignSelf: "center" }}>
-                          {t("jbAt").replace("{place}", d.place.name[L])}
+                          {atLine(t("jbAt"), d.place.name[L])}
                         </span>
                         {way(id)}
                       </>

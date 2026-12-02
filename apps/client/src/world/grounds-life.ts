@@ -3,6 +3,7 @@
 import { byteFace, floorOf, isSocial, type MapDef, parseAvatar } from "@yutopia/shared";
 import type { Footing } from "@yutopia/shared/footing";
 import type * as GroundsModule from "@yutopia/shared/grounds";
+import { LAW } from "@yutopia/shared/law";
 import { packMv } from "@yutopia/shared/move";
 import type { GroundWhat } from "@yutopia/shared/shapes/grounds";
 import { addStrings, lang, trMaybe } from "@/lib/i18n";
@@ -332,6 +333,11 @@ export class GroundsLife {
       // till the act's over — thrown back from the way they face away from
       ...(act === "phone" ? { phone: "call", phoneCase: "walnut" } : {}),
       ...(act === "down" ? { fellAt: n.actAt || 1, fellYaw: byteFace(n.yaw), pinned: true } : {}),
+      // (plan 147) held up: their hands up (the law's own pose); a clerk at the till filling the bag; one who drew: a
+      // revolver out, aimed at whoever held them up (the server turns them to face them)
+      ...(act === "hands" ? { law: LAW.hands } : {}),
+      ...(act === "fill" ? { crime: "fill" } : {}),
+      ...(act === "draw" ? { gun: "revolver", mv: packMv("still", false, true), focused: true } : {}),
     };
   }
   private folkLooks = new Map<string, ReturnType<typeof parseAvatar>>();

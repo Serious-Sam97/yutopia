@@ -34,7 +34,7 @@ export interface JobsHooks {
   /** on duty in `job` right now */
   onDuty(p: Player, job: JobId): boolean;
   /** a task of `job` done: paid `base` (by rank, the Economy's scale) into the bank and `xp` counted; the pay */
-  done(p: Player, job: JobId, base: number, xp: number, detail?: string): Promise<number>;
+  done(p: Player, job: JobId, base: number, xp: number, detail?: string, cash?: boolean): Promise<number>;
   /** (plan 146 F7a) a rank lost: back to the start of the one below */
   demote?(p: Player, job: JobId): void;
   /** (plan 146 F7a) fired: off the job, not hired again there till `until` (ms) */
@@ -103,7 +103,7 @@ registerFeature((room: WorldRoom) => {
     },
     of: (uid) => jobs.get(uid) ?? [],
     onDuty: (p, job) => !!jobs.get(p.uid)?.some((j) => j.job === job && j.hired && j.onDuty),
-    async done(p, job, base, xp, detail) {
+    async done(p, job, base, xp, detail, cash) {
       const j = jobs.get(p.uid)?.find((q) => q.job === job && q.hired);
       if (!j) return 0;
       const e = room.economy;
@@ -113,7 +113,8 @@ registerFeature((room: WorldRoom) => {
       const after = rankOf(j.xp);
       save(p.uid);
       send(p.uid);
-      if (pay > 0) await room.money?.change(p.uid, 0, pay, `pay:${job}`, detail);
+      // (plan 147: a crime's pay is cash in hand — plan 144 F2 — not the bank)
+      if (pay > 0) await room.money?.change(p.uid, cash ? pay : 0, cash ? 0 : pay, `pay:${job}`, detail);
       if (after > before) {
         const bonus = Math.round(RANK_BONUS.slice(before, after).reduce<number>((a, b) => a + b, 0) * e.rankBonus);
         const c = clientOf(p);

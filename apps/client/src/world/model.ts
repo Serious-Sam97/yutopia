@@ -73,6 +73,7 @@ export interface AvatarState {
   pinned?: boolean; // held down by a dog (docs/plan/52-the-pet-two.md D8): lying till it lets go
   fellYaw?: number; // …the way the ball was going
   law?: number; // (plan 146) Player.law: stars, hands up, cuffed, tased, in the cell, led (shared law.ts LAW)
+  crime?: string; // (plan 147) a townsperson's part in a crime: "fill" — a clerk filling the bag at the till
   hitAt?: number; // struck (docs/plan/58 7): server ms, and where it came from (the floor's radians)
   hitYaw?: number;
   hp?: number; // (plan 58) the health (0..100): hurt, a limp

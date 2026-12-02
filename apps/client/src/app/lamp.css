@@ -820,3 +820,39 @@ html.lamp-ui .auth button[type="submit"].deck-btn {
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
 }
+
+/* (plan 147) the criminal's: what's hot under the money, the bag's card, the hotwire's ring */
+.lamp .l-crime-hot {
+  margin-top: 4px;
+  font: 400 26px / 1.1 var(--f-num);
+  color: #e0705e;
+}
+.lamp .l-crime-hot small {
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+.lamp .l-crime-bag .l-crime-left {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.lamp .l-crime-bag .l-crime-near {
+  font-size: 13px;
+  color: #f3d78c;
+}
+.lamp .l-crime-bag .l-crime-far {
+  font-size: 14px;
+  color: var(--l-red);
+  animation: l-law-flash 0.5s steps(1, end) infinite;
+}
+.lamp .l-crime-wire {
+  left: 50%;
+  top: 58%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font: 600 14px / 1.2 var(--f-sans);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}

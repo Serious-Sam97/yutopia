@@ -1,0 +1,387 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { ROOM_NAME, spaceStoreyOf } from "@yutopia/shared";
+import { AIM_BLADE } from "@yutopia/shared/beam";
+import { parkedPose } from "@yutopia/shared/car";
+import {
+  CHOP_SHOP,
+  CONTACT,
+  CONTACT_ID,
+  type CrimeBoard,
+  type CrimeSelf,
+  FENCE,
+  FENCE_CUT,
+  FENCE_ID,
+  npcWallet,
+  temperOf,
+} from "@yutopia/shared/crime";
+import { heightAt } from "@yutopia/shared/grounds";
+import { type MoneyNote, payAt } from "@yutopia/shared/jobs";
+import { type LawSelf, lawStars } from "@yutopia/shared/law";
+import { MV_AIM, packMv, yawToByte } from "@yutopia/shared/move";
+import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
+import { townCast } from "@yutopia/shared/npc/town";
+import { Client, type Room } from "colyseus.js";
+
+// The criminal (docs/plan/147-criminal.md): hired by the contact upstairs in the Bar (F4a); a gun on a player — told,
+// their hands up, their cash taken (F3a: on hand, ≤ §500), hot till the fence makes it clean (a cut kept); a gun on a
+// townsperson — hands up, their wallet taken, and their own call once let go (the law's stars); one who draws fires
+// back; a clerk at a till — the bag fills while you stay; a car to order (rank 2): locked till picked (F6a), delivered
+// to the chop shop's yard — paid by its condition, in cash.
+process.env.YUTOPIA_OFFLINE = "1";
+process.env.YUTOPIA_WORLD_SECRET = "test";
+process.env.YUTOPIA_INTERNAL_SECRET = "test";
+// (the law's and the crimes' clocks a tenth: hands up 2 s, a bag at most 4 s; no NPC officers)
+process.env.YUTOPIA_LAW_SCALE = "0.1";
+process.env.YUTOPIA_LAW_COPS = "0";
+
+const PORT = 33800 + Math.floor(Math.random() * 100); // (its own hundred)
+let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
+let lay: (e: import("@yutopia/shared/grounds-edits").GroundsEdits) => unknown = () => {};
+const rooms: Room[] = [];
+before(async () => {
+  const { startWorldServer } = await import("./server.ts");
+  server = await startWorldServer(PORT);
+  lay = (await import("./land.ts")).landEdits;
+});
+after(async () => {
+  lay({ rev: 0 });
+  for (const r of rooms) await r.leave(true).catch(() => {});
+  await server.gracefullyShutdown(false);
+});
+async function waitFor(fn: () => boolean, ms = 8000) {
+  const t = Date.now();
+  while (!fn()) {
+    if (Date.now() - t > ms) throw new Error("timeout");
+    await sleep(20);
+  }
+}
+// biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+const me = (room: Room): any => room.state.players.get(room.sessionId);
+// biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+const npc = (room: Room, id: string): any => room.state.npcs.get(id);
+
+interface Person {
+  room: Room;
+  crime: CrimeSelf | null;
+  board: CrimeBoard | null;
+  law: LawSelf | null;
+  money: MoneyNote | null;
+  aimed: string[];
+  shots: number;
+  locked: string[];
+  toasts: string[];
+  inv: boolean;
+}
+async function person(uid: number, sandbox: number): Promise<Person> {
+  const room = await new Client(`ws://localhost:${PORT}`).joinOrCreate(ROOM_NAME, {
+    sandbox,
+    token: `dev:${uid}:P${uid}:member,builder,admin`,
+  });
+  rooms.push(room);
+  const who: Person = {
+    room,
+    crime: null,
+    board: null,
+    law: null,
+    money: null,
+    aimed: [],
+    shots: 0,
+    locked: [],
+    toasts: [],
+    inv: false,
+  };
+  room.onMessage("crime", (m: CrimeSelf) => {
+    who.crime = m;
+  });
+  room.onMessage("crime:board", (m: CrimeBoard) => {
+    who.board = m;
+  });
+  room.onMessage("crime:aimed", (m: { by: string }) => who.aimed.push(m.by));
+  room.onMessage("crime:npcshot", () => {
+    who.shots++;
+  });
+  room.onMessage("crime:locked", (m: { id: string }) => who.locked.push(m.id));
+  room.onMessage("law", (m: LawSelf) => {
+    who.law = m;
+  });
+  room.onMessage("money", (m: MoneyNote) => {
+    who.money = m;
+  });
+  room.onMessage("toast", (m: { text: string }) => who.toasts.push(m.text));
+  room.onMessage("dark:pockets", () => {
+    who.inv = true;
+  });
+  room.onMessage("*", (t, m) => {
+    if (process.env.DBG && /car|no|crime/.test(String(t))) console.log("MSG", t, JSON.stringify(m).slice(0, 200));
+  });
+  await waitFor(() => !!room.state?.players?.get(room.sessionId));
+  room.send("mod:dark", { mode: "peaceful" });
+  room.send("dark:hello", {});
+  await waitFor(() => who.money !== null && who.inv);
+  room.send("mod:hour", { h: 12 });
+  return who;
+}
+const schemaOf = async (p: Person) => {
+  const { WorldRoom } = await import("./WorldRoom.ts");
+  const r = [...WorldRoom.live].find((q) => q.state.players.has(p.room.sessionId));
+  assert.ok(r);
+  const q = r.state.players.get(p.room.sessionId);
+  assert.ok(q);
+  return { r, q };
+};
+async function standAt(p: Person, x: number, z: number, level = 0) {
+  p.room.send("teleport", { to: { x, y: z, level } });
+  await waitFor(() => me(p.room).level === level && Math.hypot(me(p.room).x - x, me(p.room).y - z) < 2.5).catch(() => {
+    throw new Error(`teleport to ${x},${z}/${level}: at ${me(p.room).x},${me(p.room).y} level ${me(p.room).level}`);
+  });
+  await sleep(150);
+  const at = { x: me(p.room).x as number, y: me(p.room).y as number };
+  const z0 = level === 0 ? heightAt(at.x, at.y) : (me(p.room).z as number);
+  p.room.send("pos", { x: at.x, y: at.y, z: z0, yaw: 96, a: 0, seq: 0, mv: 0 });
+  await sleep(120);
+}
+/** A gun out and on (tx, ty): the revolver drawn, aimed there (held — the pos sent again and again). */
+async function aimAt(p: Person, tx: number, ty: number, ms: number) {
+  const m = me(p.room);
+  const yaw = Math.atan2(ty - m.y, tx - m.x);
+  const z = m.level === 0 ? heightAt(m.x, m.y) : m.z;
+  const t = Date.now();
+  while (Date.now() - t < ms) {
+    p.room.send("pos", {
+      x: m.x,
+      y: m.y,
+      z,
+      a: 0,
+      seq: 0,
+      mv: packMv("still") | MV_AIM,
+      yaw: yawToByte(yaw + AIM_BLADE), // (aiming, the body's bladed: shared beam.ts)
+      pitch: 0,
+    });
+    await sleep(100);
+  }
+}
+async function gunOut(p: Person) {
+  p.room.send("mod:refill", { kit: true });
+  await sleep(300);
+  p.room.send("arms:draw", { slot: 0 });
+  await waitFor(() => !!me(p.room).gun);
+}
+async function hiredAtTheContact(p: Person) {
+  const lv = spaceStoreyOf(CONTACT.key, CONTACT.storey)?.index ?? -1;
+  assert.ok(lv > 0, "the bar's upstairs is laid");
+  await waitFor(() => npc(p.room, CONTACT_ID)?.level === lv, 3000);
+  await standAt(p, CONTACT.x + 1, CONTACT.y, lv);
+  p.room.send("jobs:hire", { job: "criminal" });
+  await waitFor(() => String(me(p.room).jobs).includes("criminal"));
+}
+async function sendCast(...extra: NpcDef[]) {
+  const { signInternal } = await import("./api.ts");
+  const raw = JSON.stringify({ npcs: [...townCast(), ...extra] });
+  const ts = String(Math.floor(Date.now() / 1000));
+  const res = await fetch(`http://localhost:${PORT}/internal/cast`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Yutopia-Timestamp": ts,
+      "X-Yutopia-Signature": signInternal(ts, "POST", "/internal/cast", raw),
+    },
+    body: raw,
+  });
+  assert.equal(res.status, 200);
+}
+/** A townsperson's key whose temper is `t` (shared crime.ts temperOf: by their key). */
+const keyWith = (t: string, base: string) => {
+  for (let i = 0; i < 400; i++) if (temperOf(`${base}${i}`) === t) return `${base}${i}`;
+  throw new Error(`no ${t}`);
+};
+const FIELD = { x: 300, z: -300 };
+
+test("hired by the contact upstairs in the Bar; a player held up: told, hands up, cash taken, cleaned at the fence", async () => {
+  const a = await person(14701, 14701);
+  const b = await person(14702, 14701);
+  assert.ok(npc(a.room, FENCE_ID), "the fence by the chop shop");
+  await hiredAtTheContact(a);
+  // B's cash: §300 on them
+  a.room.send("mod:pay", { userId: 14702, amount: 300, to: "cash" });
+  await waitFor(() => (b.money?.cash ?? 0) >= 300);
+  await standAt(b, FIELD.x, FIELD.z);
+  await standAt(a, FIELD.x - 6, FIELD.z);
+  await gunOut(a);
+  await aimAt(a, me(b.room).x, me(b.room).y, 1300);
+  await waitFor(() => b.aimed.includes("P14701"), 2000);
+  // not up: nothing taken
+  a.room.send("crime:take", { sid: b.room.sessionId });
+  await sleep(300);
+  assert.equal(b.money?.cash, 300);
+  // hands up (the law's H), A beside them: taken, hot
+  b.room.send("law:hands", { up: true });
+  await sleep(200);
+  await standAt(a, me(b.room).x - 1.2, me(b.room).y);
+  a.room.send("crime:take", { sid: b.room.sessionId });
+  await waitFor(() => (a.crime?.hot ?? 0) === 300);
+  await waitFor(() => b.money?.cash === 0);
+  assert.equal(b.money?.why, "robbed");
+  // the fence: clean, a cut kept
+  const cash0 = a.money?.cash ?? 0;
+  await standAt(a, FENCE.x + 0.8, FENCE.y);
+  a.room.send("crime:fence", {});
+  await waitFor(() => (a.crime?.hot ?? 1) === 0);
+  await waitFor(() => (a.money?.cash ?? 0) === cash0 + Math.round(300 * (1 - FENCE_CUT)));
+  b.room.send("law:hands", { up: false });
+});
+
+test("a townsperson held up: hands up, their wallet taken, their call once let go — stars; caught, the hot's gone", async () => {
+  const a = await person(14711, 14711);
+  await hiredAtTheContact(a);
+  const key = keyWith("comply", "npc-crime-c");
+  const def = parseNpc({ key, name: "Cal", behaviour: { type: "stand", talk: "never" } }) as NpcDef;
+  await sendCast(def);
+  lay({ rev: 1471, npcs: { add: [{ key, x: FIELD.x + 8, z: FIELD.z, a: 0, level: 0 }] } });
+  const id = `place:${key}`;
+  await waitFor(() => !!npc(a.room, id));
+  await standAt(a, FIELD.x, FIELD.z);
+  await gunOut(a);
+  const n = npc(a.room, id);
+  await aimAt(a, n.x, n.y, 1200);
+  await waitFor(() => npc(a.room, id).act === "hands", 2000);
+  await standAt(a, n.x - 1.4, n.y);
+  a.room.send("crime:take", { npc: id });
+  const day = Math.floor(Date.now() / 86_400_000);
+  await waitFor(() => (a.crime?.hot ?? 0) === npcWallet(key, day));
+  // (taken once: their wallet's empty today)
+  a.room.send("crime:take", { npc: id });
+  await sleep(300);
+  assert.equal(a.crime?.hot, npcWallet(key, day));
+  // let go (2 s), their own call: the hold-up's three stars
+  await waitFor(() => npc(a.room, id).act !== "hands", 4000);
+  await waitFor(() => lawStars(me(a.room).law) >= 3, 5000);
+  // booked: the hot taken as evidence
+  const { r, q } = await schemaOf(a);
+  r.crime?.lost(q.uid, "caught");
+  await waitFor(() => (a.crime?.hot ?? 1) === 0);
+  r.law?.woke(q);
+  lay({ rev: 1472 });
+});
+
+test("one who draws fires back at whoever held them up", async () => {
+  const a = await person(14721, 14721);
+  const key = keyWith("draw", "npc-crime-d");
+  const def = parseNpc({ key, name: "Dee", behaviour: { type: "stand", talk: "never" } }) as NpcDef;
+  await sendCast(def);
+  lay({ rev: 1473, npcs: { add: [{ key, x: FIELD.x + 8, z: FIELD.z + 20, a: 0, level: 0 }] } });
+  const id = `place:${key}`;
+  await waitFor(() => !!npc(a.room, id));
+  await standAt(a, FIELD.x, FIELD.z + 20);
+  await gunOut(a);
+  const n = npc(a.room, id);
+  await aimAt(a, n.x, n.y, 1200);
+  await waitFor(() => npc(a.room, id).act === "draw", 2000);
+  await waitFor(() => a.shots >= 2, 5000);
+  lay({ rev: 1474 });
+});
+
+test("a clerk at the market's till: the bag fills while you stay; the till's lighter after", async () => {
+  const a = await person(14731, 14731);
+  const { r } = await schemaOf(a);
+  const f = r.structure.floors.find((q: { space?: string; storey?: number }) => q.space === "market" && !q.storey);
+  assert.ok(f, "the market's ground storey");
+  const g = r.gridFor(0, f.index);
+  const spot = g.nearestOpen(f.grid.x0 + f.grid.w / 2, f.grid.y0 + f.grid.h / 2, 4);
+  assert.ok(spot);
+  const key = "npc-crime-till";
+  const def = parseNpc({ key, name: "Tia", behaviour: { type: "stand", talk: "never" } }) as NpcDef;
+  await sendCast(def);
+  lay({
+    rev: 1475,
+    npcs: {
+      add: [
+        {
+          key,
+          x: spot.x,
+          z: spot.y,
+          a: 0,
+          level: f.index,
+          work: {
+            building: "market",
+            job: "cashier",
+            spot: "till",
+            x: spot.x,
+            z: spot.y,
+            a: 0,
+            level: f.index,
+            from: 0,
+            to: 24,
+          },
+        },
+      ],
+    },
+  });
+  const id = `place:${key}`;
+  await waitFor(() => !!npc(a.room, id));
+  await waitFor(() => r.npcMind?.held(id)?.work?.building === "market", 20_000).catch((e) => {
+    throw new Error(`${e}: ${JSON.stringify(r.npcMind?.held(id))} ${JSON.stringify(r.npcMind?.doing(key))}`);
+  });
+  await standAt(a, spot.x - 3, spot.y, f.index);
+  await gunOut(a);
+  await aimAt(a, spot.x, spot.y, 1000);
+  await waitFor(() => npc(a.room, id).act === "fill", 2000);
+  await waitFor(() => (a.crime?.bag?.n ?? 0) > 30, 3000);
+  // (stay: the bag fills till the robbery's time is up — 4 s here)
+  await waitFor(() => a.crime?.bag === null && (a.crime?.hot ?? 0) > 60, 8000);
+  lay({ rev: 1476 });
+});
+
+test("a car to order (rank 2): locked till picked, hotwired, delivered to the chop shop — paid in cash by condition", async () => {
+  const a = await person(14741, 14741);
+  await hiredAtTheContact(a);
+  // (rank 2: orders open)
+  a.room.send("crime:board", {});
+  await waitFor(() => a.board !== null);
+  assert.equal(a.board?.orders.length, 0, "no cars at rank 1");
+  const { r, q } = await schemaOf(a);
+  await r.jobs?.done(q, "criminal", 0, 120);
+  a.board = null;
+  a.room.send("crime:board", {});
+  const board = () => a.board as CrimeBoard | null;
+  await waitFor(() => (board()?.orders.length ?? 0) > 0, 4000);
+  const o = board()?.orders[0];
+  assert.ok(o);
+  a.room.send("crime:order", { id: o.id });
+  await waitFor(() => a.crime?.order === o.id);
+  // its object: the car on the list
+  const objId = o.obj;
+  const ob = r.state.objects.get(objId);
+  assert.ok(ob);
+  const { fromSchema } = await import("./WorldRoom.ts");
+  const pose = parkedPose(fromSchema(ob));
+  const door = { x: pose.x + Math.cos(pose.a) * 3.4, y: pose.y + Math.sin(pose.a) * 3.4 };
+  await standAt(a, door.x, door.y);
+  // locked: the lockpick's
+  a.room.send("car:enter", { id: objId, seat: 0 });
+  await waitFor(() => a.locked.includes(objId));
+  a.room.send("crime:pick", { id: objId });
+  await waitFor(() => a.crime?.picked.includes(objId) ?? false);
+  a.room.send("car:enter", { id: objId, seat: 0 });
+  const vid = `car:${objId}`;
+  await waitFor(() => me(a.room).busy === `drive:${vid}`, 4000);
+  a.room.send("crime:wire", { id: objId });
+  await waitFor(() => a.crime?.wired.includes(objId) ?? false);
+  // driven to the chop shop's yard (put there: the drive's the client's), stopped
+  const v = r.state.vehicles.get(vid);
+  assert.ok(v);
+  const cash0 = a.money?.cash ?? 0;
+  v.x = (CHOP_SHOP.yard.x0 + CHOP_SHOP.yard.x1) / 2;
+  v.z = (CHOP_SHOP.yard.z0 + CHOP_SHOP.yard.z1) / 2;
+  v.vx = 0;
+  v.vz = 0;
+  v.dmg = "";
+  await waitFor(() => a.crime?.order === "", 4000);
+  await waitFor(() => (a.money?.cash ?? 0) > cash0, 3000);
+  assert.equal((a.money?.cash ?? 0) - cash0, payAt(450, 2));
+  assert.equal(a.money?.why, "pay:criminal");
+  // chopped: out of it, the car back home and made new
+  await waitFor(() => !me(a.room).busy.startsWith("drive:"), 3000);
+  await waitFor(() => !r.state.vehicles.has(vid), 3000);
+});

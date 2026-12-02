@@ -99,6 +99,7 @@ import { loadPets, pets as petsArt } from "./art/pets-load";
 import { loadThemes } from "./art/themes-load";
 import { mixer } from "./audio";
 import type { BuildController } from "./build/controller";
+import { crimeMessages, crimeTick } from "./crime";
 import { Arrival } from "./ctl/arrival";
 import { Whiteboards } from "./ctl/boards";
 import { Cable } from "./ctl/cable";
@@ -598,6 +599,8 @@ export class WorldController {
     this.timers.push(setInterval(() => transportTick(this), 400));
     // (plan 146) the law's walk: cuffed or hands up slow, led, into a car's back
     this.timers.push(setInterval(() => lawTick(this), 150));
+    // (plan 147) the criminal's clocks: the aimed card, the hotwire's ring, my order's waypoint
+    this.timers.push(setInterval(() => crimeTick(this), 250));
   }
 
   private async join(reconnectToken?: string) {
@@ -952,6 +955,8 @@ export class WorldController {
     transportMessages(room);
     // (plan 146) the law: my stars and circle, the board, a crime I saw, the radio's calls, a taser's wires
     lawMessages(room, this);
+    // (plan 147) the criminal's: hot cash, my order, the bag, the burner's list, a gun on me, a locked car's lockpick
+    crimeMessages(room, this);
     room.onMessage("spawn:mine", (m: ServerMessages["spawn:mine"]) => {
       const was = hud.get().mySpawn;
       hud.set({ mySpawn: m.at });

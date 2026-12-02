@@ -588,6 +588,15 @@ const BASE_WAYS: Way[] = [
     [440, -284],
     [447, -265],
   ]),
+  // (plan 147) on from the farmhouse to the salvage yard past the pasture: the chop shop's
+  way("salvage-track", "trail", "Salvage track", 4, [
+    [447, -265],
+    [470, -264],
+    [492, -262],
+    [506, -256],
+    [516, -248],
+    [522, -240],
+  ]),
 ];
 // the road in to the Kart Park, off the county road by the river (docs/plan/46-the-karts.md)
 if (KART_LAND) BASE_WAYS.push(way("kart-road", "road", "Kart Park road", 9, KART_ROAD));
@@ -783,6 +792,19 @@ export const STATION = {
   cell: { x0: 517.2, z0: -445.8, x1: 520.6, z1: -442.4, level: "inside" },
   locker: { x: 533.7, z: -443.8, level: "inside" },
 } as const;
+/** (plan 147) The chop shop: a salvage yard's shed cut into the woods past the farm's pasture (not in it: the pen's
+ *  fence), at the end of a track off the farm lane between the paddock and the pasture. Its door north onto `yard`,
+ *  where a car stolen to order is delivered (stopped in it, its thief at the wheel); the fence stands by the door
+ *  (shared crime.ts FENCE). A shut shed — nobody goes in. */
+export const CHOP_SHOP = {
+  key: "chopshop",
+  x0: 514,
+  z0: -232,
+  x1: 530,
+  z1: -220,
+  door: { x: 522, z: -232.6 },
+  yard: { x0: 510, z0: -246, x1: 534, z1: -233 },
+} as const;
 const BASE_BUILDINGS: Building[] = [
   b("hq", "hq", "Headquarters", 0, 0, W, H, 5, "w", { enter: true }),
   // (their ground floors are the ground floor's own: shared building.ts BLOCKS)
@@ -860,6 +882,11 @@ const BASE_BUILDINGS: Building[] = [
   }),
   b("silo", "silo", "Silo", 468, -318, 476, -310, 4, "w", { style: "stave" }),
   b("farmhouse", "farmhouse", "Farmhouse", 440, -262, 454, -250, 2, "n", { enter: true, style: "classic" }),
+  // (plan 147: the chop shop past the pasture — a salvage yard's shut shed; its yard before its door)
+  b(CHOP_SHOP.key, "warehouse", "Salvage yard", CHOP_SHOP.x0, CHOP_SHOP.z0, CHOP_SHOP.x1, CHOP_SHOP.z1, 1, "n", {
+    sign: "SALVAGE",
+    style: "steel-warehouse",
+  }),
   // the skate hall (docs/plan/103-the-skate.md F7c): a disused warehouse east of the townhouses, its door south to
   // the outdoor park (skate/parks.ts: its pieces)
   b(SKATE_HALL.key, "warehouse", "Skate hall", SKATE_HALL.x0, SKATE_HALL.z0, SKATE_HALL.x1, SKATE_HALL.z1, 2, "s", {
@@ -2433,6 +2460,9 @@ export function treeDensity(x: number, z: number): number {
   if (x > FARM.x0 - 3 && x < FARM.x1 + 3 && z > FARM.z0 - 3 && z < FARM.z1 + 3) return 0;
   // (plan 145) the depot's plot and its yard (its vehicles' bays, the lorry's trailer swung round in it): cleared
   if (x > DEPOT.yard.x0 - 3 && x < DEPOT.yard.x1 + 3 && z > DEPOT.z0 - 3 && z < DEPOT.yard.z1 + 1) return 0;
+  // (plan 147) the chop shop's shed and its yard: cleared
+  if (x > CHOP_SHOP.yard.x0 - 2 && x < CHOP_SHOP.yard.x1 + 2 && z > CHOP_SHOP.yard.z0 - 2 && z < CHOP_SHOP.z1 + 3)
+    return 0;
   // (plan 146) the police station's plot and its lot (the patrol cars' bays): cleared
   if (x > STATION.lot.x0 - 2 && x < STATION.lot.x1 + 2 && z > STATION.z0 - 3 && z < STATION.lot.z1 + 1) return 0;
   // the town: a yard tree here and there, none on the streets or the plaza
@@ -4494,6 +4524,7 @@ export const ANCHORED: Readonly<Record<string, string>> = {
   "building:motors": "Motors, the car dealer: its forecourt, the collection bay",
   "building:depot": "The depot: Transport hires at its window, its vehicles live in its yard",
   "building:station": "The police station: Police hires at its desk, the cell, its patrol cars live in its lot",
+  "building:chopshop": "The chop shop: cars stolen to order are delivered to its yard, the fence stands at its door",
   "building:hall": "The town hall: a town car's home",
   "building:hotel": "The hotel: a town car's home",
   "building:skatehall": "The skate hall: its ramps are laid out in it (skate/parks.ts)",
@@ -4524,6 +4555,7 @@ export const ANCHORED_AREAS: readonly { key: string; why: string; x0: number; z0
   { key: "area:forecourt", why: "Motors' forecourt", ...MOTORS.yard },
   { key: "area:depot-yard", why: "The depot's yard: its vehicles' bays", ...DEPOT.yard },
   { key: "area:station-lot", why: "The police station's lot: its patrol cars' bays", ...STATION.lot },
+  { key: "area:chop-yard", why: "The chop shop's yard: where cars to order are delivered", ...CHOP_SHOP.yard },
   {
     key: "area:skatepark",
     why: "The outdoor skate park: its ramps are laid out on it (skate/parks.ts)",

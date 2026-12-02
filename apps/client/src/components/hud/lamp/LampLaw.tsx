@@ -6,6 +6,7 @@ import { lang } from "@/lib/i18n";
 import { clock, crimeName } from "@/world/law-math";
 import { useHud } from "@/world/store";
 import { useWorld } from "../ctx";
+import { CrimeCards } from "./LampCrime";
 
 // (plan 146) The law on the lamp HUD: GTA's stars under the clock (flashing while I'm being lost), and the cards in the
 // top middle — a crime I saw (R reports it), my cuffing's progress, the cell's clock — the taser's darts by what's in
@@ -59,6 +60,8 @@ export function LampLaw() {
   return (
     <>
       <div className="absolute l-law-cards" data-lamp-law="">
+        {/* (plan 147) a gun on me, the robbery's bag */}
+        <CrimeCards />
         {cellLeft > 0 && (
           <div className="l-feed warn l-law-card" data-law-cell="">
             <span className="l-cap">{pt ? "Na cela" : "In the cell"}</span>

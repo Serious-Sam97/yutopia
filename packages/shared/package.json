@@ -22,6 +22,7 @@
     "./jobs": "./src/jobs.ts",
     "./transport": "./src/transport.ts",
     "./law": "./src/law.ts",
+    "./crime": "./src/crime.ts",
     "./glyphs": "./src/glyphs.ts",
     "./christmas": "./src/christmas.ts",
     "./games68/chess": "./src/games68/chess.ts",

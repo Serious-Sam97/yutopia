@@ -206,8 +206,9 @@ export class Npc extends Schema {
   @type("string") say = "";
   @type("float64") sayAt = 0;
   @type("string") area = "";
-  // the floor they're on (shared levels.ts); -1: the studio's (Vortex's)
-  @type("int8") level = -1;
+  // the floor they're on (shared levels.ts); -1: the studio's (Vortex's) — (plan 147: int16, a town building's upper
+  // storeys run past 127)
+  @type("int16") level = -1;
   // (plan 88, Vortex's) the fight: his health left (1 full), its act (0 none, 1–3), beaten — away till then (ms)
   @type("float32") vk = 1;
   @type("uint8") vact = 0;

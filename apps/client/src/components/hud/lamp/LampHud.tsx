@@ -8,6 +8,7 @@ import { routeTo } from "@/world/lamp-route";
 import { STATIONS } from "@/world/sound";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "../ctx";
+import { HotCash, LampCrime } from "./LampCrime";
 import { LampErrand } from "./LampErrand";
 import { LampLaw, LawStars } from "./LampLaw";
 import { LampPrompt } from "./LampPrompt";
@@ -68,6 +69,7 @@ export function LampHud() {
           <TopRight />
           <LampErrand />
           <LampLaw />
+          <LampCrime />
           <Place />
           <Subtitle />
           <Feed />
@@ -413,6 +415,7 @@ function TopRight() {
         {now ? now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "--:--"}
       </div>
       <MoneyLine />
+      <HotCash />
       <LawStars />
       {!skating && gun && (
         <>
