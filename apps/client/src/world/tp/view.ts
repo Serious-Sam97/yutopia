@@ -123,6 +123,7 @@ import { daylight } from "../art/daylight";
 import type { LightWall } from "../art/light";
 import { loadPets, pets as petsArt } from "../art/pets-load";
 import type { PetModel } from "../art/pets3d";
+import { HAIR_WIND } from "../chars/hair-chains";
 import { installLifeLamps } from "../look/life-lamps";
 import { LifeSky } from "../look/life-sky";
 import { setLifeTone } from "../look/life-tone";
@@ -959,6 +960,10 @@ export class ThirdPersonView {
   setWeather(storm: number, wind: number) {
     this.storm = storm;
     this.wind = wind;
+    // (plan 142 F4: the wind in long hair — where it blows, as the rain's streaks; how hard by the storm)
+    HAIR_WIND.x = Math.cos(wind);
+    HAIR_WIND.z = Math.sin(wind);
+    HAIR_WIND.storm = storm;
     this.around.setWeather(storm, wind);
   }
   /** What lies on the ground (the room's weather, docs/plan/65): the snow lying and how hard it's
@@ -3230,6 +3235,8 @@ void main() {
         const L = landLight.value;
         // (and wet from the rain: darker, clothes and hair — docs/plan/65 W7)
         const wk = 1 - 0.32 * this.mood.wetOf(b, dt);
+        // (plan 142 F4: the wind in long hair, out under the sky only)
+        p3.outdoors = this.mood.underSky(b.x, b.y);
         p3.setTint(
           this.mood.onLand(b.x, b.y)
             ? this.eyes.ownTint.setRGB((wk * c.r) / L.r, (wk * c.g) / L.g, (wk * c.b) / L.b)

@@ -423,3 +423,64 @@ Two reviews (the kit's shade code; wardrobe.py built and measured) and every loo
 - Checks: furniture tests 84/84, client 572/574 (the two from before), world page 526.0/526 KB, wardrobe.spec 3/3 on a
   production build (GPU), the dev world backed up and put back (1121 objects, none missing or extra). wardrobes.glb 3.2 MB.
 - Left: the cornices' corners overlap 1.5 × 3 cm at 2 m up (their mitre); rails stay darkish (they're among the hooks).
+
+## The wardrobe's fixes (2026-12-01, the user's four)
+
+1–2. **Sliders froze** (Body: weight, fitness, height, age; Face: every part's): each step made the whole look again —
+   ~290 ms. Measured with e2e/zz-cas-feel.mts (Bia at the farmhouse's wardrobe, 30 steps, every frame's time):
+   - 575 shader programs linked in 25 steps: the old look's materials were disposed before the new one drew, and
+     three drops a program with its last material. `LifeLook.dispose` now frees its GPU side 1.5 s later — the new
+     look takes the same programs (also every change of clothes in the world). 575 → 4.
+   - `underLayer` (plan 135's armpit cloth) was made again for every look, never disposed: cached by body, lifts
+     and tucks. `pointsAt`'s grid keyed by number, not string (~3×).
+   - Height isn't in the life look's key: a height step only scales the root.
+   - Now: no frame over 50 ms on any Body or Face slider (worst 38–50 ms).
+3. **Long hair flew**: the hair spring's tip hangs a third of a metre under the crown — inside the chest's ball, so
+   it was pushed out and the whole hair swung a quarter turn off the body. `model.step`: a ball the hang itself is
+   in is skipped for that spring, and a spring hangs toward its own rest way (the body's turn on it), not straight
+   down (long hair was swung a tenth of a turn forward standing still). Springs off vs on compared in the studio.
+4. **Accessories into the body / out of place**:
+   - extras.py: the tie, the lanyard, the bags' straps and buckles, the backpack's metal weighted by the torso's
+     bones only (`"torso"`: the skin's nearest, but hips, spine, chest, neck, shoulders) — the tie was 56% the head's,
+     straps took an elbow's and a thigh's. The mittens' shell and thumb rigid on the wrist (they stretched with the
+     fingers' curl into spikes). Rebuilt for both bodies from plan 139's debug blends.
+   - `overWorn` (life-people.ts): an extra's points still under the worn cloth (top and coat) lifted to lie 3 mm over
+     it — every top stands 13–32 mm off the skin (measured), the necklace was inside the tee, the tie's blade and the
+     straps through it. With its own `coat` shape in first (extras.py's, for thick clothes: not lifted twice); only
+     cloth facing out from the body counts (a sleeve's or a hood's inside bent a strap); out from the body's upright
+     axis, not along the cloth's normals (they turn at seams — a strap folded); the amounts spread to neighbours and
+     evened (a ramp at the cloth's edge), at most 2.5 cm. Measured offline (tools in the scratch, the GLBs): a strap's
+     worst step between neighbouring points 28 → 8 mm over a tee. Cached on the base. A tie (`tieOver`) hangs from its knot as a flat
+     blade: its own shape moved straight forward a 1 cm band at a time to lie 3 mm in front of the front-most cloth
+     facing forward across it, out from the first band that must and falling straight under it (back in ≤ 3 mm/cm, the
+     bands above brought out ≤ 1.5 cm/cm), its `coat` shape undone in its points — under a woman's bust every coat is
+     12–17 cm in front of her breastbone (measured: parka, coat, puffer, raincoat), and searched 7 cm deep, then pushed
+     along the skin's own way out, her tie had gaps and then zigzagged. Checked on both bodies over a tee, a hoodie and
+     the four coats, front and side. Its blade and its stitching share one hang (`tieHang`, kept on the base per
+     cloth): fitted apart, the stitching saw only the middle's cloth and could sink behind the blade. A lanyard's card, photo and clip as one piece — and in extras.py its `coat` shape
+     moves them whole, as a bag's (point by point the card crumpled over a hoodie).
+   - The bags (on the `pack` spring) settle at rest with the spring fix.
+   Stills of every "More" extra, front and side, on both bodies: e2e/zz-cas-look.mts.
+   The studio is `window.__cas` for the checks.
+   Double check: the spring's hang turns with the body's facing only (lying down, hair still falls by gravity).
+   Second double check: `LifeLook.dispose` runs once (its outfits' shared pieces would be let go twice); the fit's first
+   run measured on the real files — a necklace's 9,800 points over a tee 16 ms, over a parka 13 ms, cached after.
+   The satchel (the user's, 12-01: "should be at the back"): its bag moved from the left hip to the lower back, a
+   little to that side, its flap and buckles facing out, its width round the body along the skin; the strap from its
+   top corner nearest the side, round it to the front and over the right shoulder. Rebuilt for both bodies; checked
+   front, side and back over a tee and a parka.
+   Double check (12-01): the satchel's bag rigid on the hips (on the pack's spring — the backpack's pivot, high on the
+   back — it stood off the back as they leant into a walk); its strap from the bag's top edge on the body's side, round
+   the flank to the front (`cross_strap(flank=True)`, laid on the trunk's skin alone — `on_trunk`, `trunk_out` — at a
+   narrow waist the hanging arm's was the nearest and it zigzagged). And every coated extra's `coat` shape (scarf, tie,
+   lanyard, backpack, satchel, crossbody, tote, fanny pack, walkman, necklace) now out from the trunk's own way out,
+   evened along the piece — from each point's nearest skin, a strap's two edges at the flank went opposite ways, 117 mm
+   apart over a parka (measured); now 12–31 mm. `overWorn` skips sleeves and armholes (any cloth the arm carries 15%).
+   The flank's jag, fixed (12-01): the strap clipped at the bag's two top corners (one clip for both runs, they met in
+   a fold); the bag centred more (its corner was past a woman's waist); the run down the back from the shoulder
+   straight to its clip (the side bag's back point, left of the spine, made it go right, left, right); round the waist
+   to the front low on that side and diagonally up to the other shoulder (to the chest's middle it went up under the
+   armpit, between the arm and the trunk); one strap laid on the trunk's skin below the chest on that side and on the
+   skin elsewhere. And `overWorn` never fitted it: at load pieces sharing a material are merged into "-made" + a letter
+   (the strap with its buckles' straps) — its rules now take those; straps search 7 cm deep, lift up to 6 cm, the
+   search's cells as far as that.

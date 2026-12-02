@@ -23,15 +23,20 @@ import {
   type BufferAttribute,
   BufferGeometry,
   Color,
+  DataTexture,
   DoubleSide,
   Float32BufferAttribute,
+  FloatType,
   FrontSide,
   type Material,
   Matrix3,
+  MeshDepthMaterial,
+  MeshDistanceMaterial,
   MeshPhysicalMaterial,
   type MeshStandardMaterial,
   NoColorSpace,
   type Object3D,
+  RGBAFormat,
   ShaderChunk,
   SkinnedMesh,
   SRGBColorSpace,
@@ -44,6 +49,7 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { asset } from "@/lib/asset";
 import { capCut } from "../chars/capcut";
+import { CHAIN_SEG, type ChainRest, chainRest, guideLocks } from "../chars/hair-chains";
 import { JOINTS, type JointName, PARENT } from "../chars/rig";
 import { HAIR_UNIFORMS } from "./hair-pass";
 import { lifeKTX2, loadLifeGLTF } from "./life-assets";
@@ -131,6 +137,8 @@ export interface LifePart {
   morphs: Record<string, number>;
   /** (plan 134) a sewn garment's: the body's places it hides from every eye (x, y, z in m) */
   hides?: Float32Array;
+  /** (plan 142) long loose hair's chains at rest (chars/hair-chains.ts) */
+  chains?: ChainRest;
   /** (plan 134) and the body's places it draws further in: x, y, z, depth (m) */
   tucks?: Float32Array;
   /** (plan 134) and the skin round its armpits it covers: x, y, z, side (1 L, 2 R) */
@@ -363,32 +371,42 @@ export function hairSheet(renderer: WebGLRenderer, kind: string): Promise<Textur
 const GROOM_GLSL = `
 vec3 lifeHairT = vec3( 0.0, 1.0, 0.0 );
 float lifeHairJit = 0.5;
+// (plan 142: where on the head its clump is, a few centimetres across, and how near its tip — set by its sheet)
+float lifeHairClump = 0.5;
+float lifeHairTip = 0.0;
 float lifeHairSpec( vec3 T, vec3 H, float e ) {
 	float th = dot( T, H );
 	return pow( sqrt( max( 0.0, 1.0 - th * th ) ), e );
 }
+// (plan 142's look pass, after RDR2: the shine one band waving across the locks — each lock's highlight shifted along
+// it by its clump, a little by its strand. Before, each strand's shine was its own brightness (×0.45–1.45 at random) and
+// the coloured lobe ~7× the hair's own light: where the light struck along the hair — over the nape and the shoulders —
+// it read as a grey speckled band, the wall seeming to show through. The white shine off the outer strands only,
+// narrow; the coloured one through them broader, dimmer inside. The lamps' too: indoors at night it had none)
+vec3 lifeGroomShine( vec3 L, vec3 N, vec3 V, vec3 base, float nl ) {
+	vec3 H = normalize( L + V );
+	float sh = 0.08 * ( lifeHairClump - 0.5 ) + 0.03 * ( lifeHairJit - 0.5 );
+	vec3 T1 = normalize( lifeHairT + N * ( 0.10 + sh ) );
+	vec3 T2 = normalize( lifeHairT - N * ( 0.18 + sh ) );
+	float outer = smoothstep( 0.35, 1.0, lifeGroomDepth );
+	vec3 sR = mix( vec3( 1.0, 0.96, 0.9 ) * 0.09, base * 0.6, 0.3 ) * lifeHairSpec( T1, H, 110.0 ) * outer;
+	vec3 sTRT = base * 0.55 * lifeHairSpec( T2, H, 26.0 ) * ( 0.85 + 0.3 * lifeHairJit ) * mix( 0.6, 1.2, lifeHairClump ) * mix( 0.35, 1.0, lifeGroomDepth );
+	return ( sR + sTRT ) * smoothstep( -0.15, 0.3, nl ) * LIFE_GROOM_SHINE;
+}
 void RE_Direct_Groom( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
 	float nl = dot( geometryNormal, directLight.direction );
-	float self = mix( 0.62, 1.0, lifeGroomDepth );
+	float self = mix( 0.55, 1.0, lifeGroomDepth );
 	vec3 base = material.diffuseContribution;
 	reflectedLight.directDiffuse += saturate( ( nl + 0.5 ) / 1.5 ) * self * directLight.color * BRDF_Lambert( base );
-	vec3 H = normalize( directLight.direction + geometryViewDir );
-	vec3 T1 = normalize( lifeHairT + geometryNormal * ( 0.10 + 0.06 * lifeHairJit ) );
-	vec3 T2 = normalize( lifeHairT - geometryNormal * ( 0.16 + 0.10 * lifeHairJit ) );
-	float lit = smoothstep( -0.15, 0.3, nl );
-	// (plan 133: the shine broken strand by strand, stronger on the outer ones — whole cards lit at once read as
-	// grey blocks)
-	float brk = ( 0.45 + 1.0 * fract( lifeHairJit * 7.31 ) ) * mix( 0.45, 1.0, lifeGroomDepth );
-	// (the white shine narrow and faint: lit from above, a broad one laid a grey sheen over dark hair)
-	vec3 sR = mix( vec3( 0.045 ), base * 0.6, 0.55 ) * lifeHairSpec( T1, H, 90.0 ) * brk;
-	vec3 sTRT = base * 0.9 * lifeHairSpec( T2, H, 18.0 ) * ( 0.5 + lifeHairJit ) * brk;
-	reflectedLight.directSpecular += ( sR + sTRT ) * directLight.color * lit * self;
-	float back = pow( saturate( dot( - directLight.direction, geometryViewDir ) ), 5.0 );
-	reflectedLight.directDiffuse += base * 0.7 * back * ( 1.0 - 0.6 * lifeGroomDepth ) * directLight.color;
+	reflectedLight.directSpecular += lifeGroomShine( directLight.direction, geometryNormal, geometryViewDir, base, nl ) * directLight.color;
+	// (the light through it from behind: where the tuft is thin, and most at the tips)
+	float back = pow( saturate( dot( - directLight.direction, geometryViewDir ) ), 4.0 );
+	reflectedLight.directDiffuse += base * 0.9 * back * ( 1.0 - 0.6 * lifeGroomDepth ) * mix( 0.6, 1.4, lifeHairTip ) * directLight.color;
 }
 void RE_Direct_GroomLamp( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in PhysicalMaterial material, inout ReflectedLight reflectedLight ) {
 	float nl = dot( geometryNormal, directLight.direction );
 	reflectedLight.directDiffuse += saturate( ( nl + 0.5 ) / 1.5 ) * mix( 0.5, 1.0, lifeGroomDepth ) * directLight.color * BRDF_Lambert( material.diffuseContribution );
+	reflectedLight.directSpecular += lifeGroomShine( directLight.direction, geometryNormal, geometryViewDir, material.diffuseContribution, nl ) * directLight.color;
 }
 #undef RE_Direct
 #define RE_Direct RE_Direct_Groom
@@ -398,6 +416,81 @@ void RE_Direct_GroomLamp( const in IncidentLight directLight, const in vec3 geom
 /** Groomed cards (plan 132): the sheet is data — R the strand's id, G root→tip, B depth in its tuft, A
  *  coverage — coloured here: their colour, darker at the root and inside the tuft, each strand its own shade;
  *  lit along the strand (its direction the sheet's v), a card's normal bent across it as round as a lock. */
+/** (plan 142) long loose hair's chains, set per person just before their hair's drawn (LifeLook): each chain point's
+ *  offset from where the head carries it (their own space, m — chars/hair-chains.ts), how many chains; none: 0. */
+const NO_CHAINS = new DataTexture(new Float32Array(4), 1, 1, RGBAFormat, FloatType);
+NO_CHAINS.needsUpdate = true;
+export const GROOM_CHAINS = {
+  lifeChains: { value: NO_CHAINS as Texture },
+  lifeChainN: { value: 0 },
+};
+export function groomChains(tex: Texture | null, n: number): void {
+  GROOM_CHAINS.lifeChains.value = tex ?? NO_CHAINS;
+  GROOM_CHAINS.lifeChainN.value = tex ? n : 0;
+}
+
+/** (plan 142) The chains' declarations in a groomed card's vertex shader: its groom data, the chains, and a card point
+ *  p moved by chain k's point i — its offset, where the head carries it, its lock's turn there. */
+const CHAIN_PARS = `attribute vec4 _groom;
+uniform sampler2D lifeChains;
+uniform float lifeChainN;
+vec3 lifeChainAt( sampler2D tx, int i, int k, vec3 p ) {
+	vec3 d = texelFetch( tx, ivec2( 3 * i, k ), 0 ).xyz;
+	vec3 t = texelFetch( tx, ivec2( 3 * i + 1, k ), 0 ).xyz;
+	vec4 q = texelFetch( tx, ivec2( 3 * i + 2, k ), 0 );
+	vec3 v = p - t;
+	v += 2.0 * cross( q.xyz, cross( q.xyz, v ) + q.w * v );
+	return t + d + v;
+}`;
+/** (plan 142) Long loose hair moved by its lock's chain — between the two chains it lies between, at how far down it
+ *  is from where it leaves the head; after the skin, in their own space. `normal`: its normal turned too (not in
+ *  the shadow's pass, which has none). */
+function chainMove(normal: boolean): string {
+  return `if ( lifeChainN > 0.5 && _groom.g > 0.0 ) {
+	ivec2 sz = textureSize( lifeChains, 0 );
+	int cm = sz.x / 3;
+	float c = _groom.r * lifeChainN;
+	float ca = floor( c + 0.001 );
+	float wc = clamp( c - ca, 0.0, 1.0 );
+	int ka = int( mod( ca, lifeChainN ) );
+	int kb = int( mod( ca + 1.0, lifeChainN ) );
+	float f = min( _groom.g / ${CHAIN_SEG.toFixed(4)}, float( cm - 1 ) );
+	int i0 = min( int( floor( f ) ), cm - 2 );
+	float wf = clamp( f - float( i0 ), 0.0, 1.0 );
+	vec3 pa = mix( lifeChainAt( lifeChains, i0, ka, transformed ), lifeChainAt( lifeChains, i0 + 1, ka, transformed ), wf );
+	vec3 pb = wc > 0.0 ? mix( lifeChainAt( lifeChains, i0, kb, transformed ), lifeChainAt( lifeChains, i0 + 1, kb, transformed ), wf ) : pa;
+	transformed = mix( pa, pb, wc );${
+    normal
+      ? `
+	// (its normal turned as its lock: turned flat across the air, lit as it lay and faded as edge on by the old one —
+	// a light speckled band over the shoulders)
+	#ifndef FLAT_SHADED
+	vec4 qn = normalize( mix( texelFetch( lifeChains, ivec2( 3 * i0 + 2, ka ), 0 ), texelFetch( lifeChains, ivec2( 3 * i0 + 5, ka ), 0 ), wf ) + vec4( 0.0, 0.0, 0.0, 1e-6 ) );
+	vec3 no = transpose( normalMatrix ) * vNormal;
+	no += 2.0 * cross( qn.xyz, cross( qn.xyz, no ) + qn.w * no );
+	vNormal = normalize( normalMatrix * no );
+	#endif`
+      : ""
+  }
+}`;
+}
+
+/** (plan 142's look pass) Groomed hair's shadow where its chains hang it, not where the head alone carries it: three's
+ *  own depth (sun, spot) and distance (lamps) materials with the chains' move — the hair's map and cut copied onto
+ *  them per draw by three; the chains set by the mesh's onBeforeShadow. One each for every groomed mesh. */
+function groomShadow<M extends MeshDepthMaterial | MeshDistanceMaterial>(m: M, key: string): M {
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, GROOM_CHAINS);
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", `#include <common>\n${CHAIN_PARS}`)
+      .replace("#include <skinning_vertex>", `#include <skinning_vertex>\n${chainMove(false)}`);
+  };
+  m.customProgramCacheKey = () => key;
+  return m;
+}
+export const GROOM_DEPTH = groomShadow(new MeshDepthMaterial(), "life-groom-depth");
+export const GROOM_DISTANCE = groomShadow(new MeshDistanceMaterial(), "life-groom-distance");
+
 export const GROOM_PIECE: Piece = groomPiece(1);
 /** (the face's hair — brows, lashes — its shine dimmed: tiny and dark, white glints read as grey flecks) */
 export const GROOM_FACE_PIECE: Piece = groomPiece(0.25);
@@ -413,8 +506,17 @@ function groomPiece(shine: number): Piece {
           ShaderChunk.shadowmap_vertex.replace(/(\w+LightShadows\[ i \]\.shadowNormalBias)/g, "( $1 + 0.015 )"),
         )
         // (plan 133: where on the head, at rest — the clumps' light and dark move with it)
-        .replace("#include <common>", "#include <common>\nvarying vec3 vGroomP;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGroomP = position;");
+        .replace(
+          "#include <common>",
+          `#include <common>
+varying vec3 vGroomP;
+${CHAIN_PARS}`,
+        )
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGroomP = position;")
+        // (plan 142: long loose hair moved by its lock's chain — between the two chains it lies between, at how far down
+        // it is from where it leaves the head; after the skin, in their own space)
+        .replace("#include <skinning_vertex>", `#include <skinning_vertex>\n${chainMove(true)}`);
+      Object.assign(sh.uniforms, GROOM_CHAINS);
       // (plan 132 F5b: drawn by the hair pass, tested against the frame's own depth — its target has none of it)
       Object.assign(sh.uniforms, HAIR_UNIFORMS);
       sh.fragmentShader = sh.fragmentShader
@@ -441,7 +543,10 @@ uniform float lifeHairOn;`,
           `#include <clipping_planes_fragment>
 if ( lifeHairOn > 0.5 && gl_FragCoord.z > texture2D( lifeHairDepth, ( gl_FragCoord.xy + lifeHairAt ) / lifeHairFull ).x + 2e-6 ) discard;`,
         )
-        .replace("#include <lights_physical_pars_fragment>", `#include <lights_physical_pars_fragment>\n${GROOM_GLSL}`)
+        .replace(
+          "#include <lights_physical_pars_fragment>",
+          `#include <lights_physical_pars_fragment>\n#define LIFE_GROOM_SHINE ${shine.toFixed(2)}\n${GROOM_GLSL}`,
+        )
         .replace(
           "#include <map_fragment>",
           `#ifdef USE_MAP
@@ -453,8 +558,16 @@ if ( lifeHairOn > 0.5 && gl_FragCoord.z > texture2D( lifeHairDepth, ( gl_FragCoo
 	// (plan 133: deeper inside the tuft darker, each strand its own shade, and clumps a couple of centimetres
 	// across lighter and darker — one even brown read as a painted sheet)
 	float clump = lifeGN( vGroomP * 45.0 ) * 0.65 + lifeGN( vGroomP * 130.0 ) * 0.35;
-	diffuseColor.rgb *= mix( 0.6, 1.0, s.b ) * mix( 0.62, 1.0, root ) * ( 0.8 + 0.4 * s.r ) * ( 0.74 + 0.4 * clump ) * mix( 1.0, 1.15, smoothstep( 0.55, 1.0, s.g ) );
-	diffuseColor.a *= s.a;
+	lifeHairClump = lifeGN( vGroomP * 14.0 );
+	lifeHairTip = smoothstep( 0.6, 1.0, s.g );
+	// (plan 142: the strands inside a tuft darker still — the look pass)
+	diffuseColor.rgb *= mix( 0.45, 1.0, s.b ) * mix( 0.62, 1.0, root ) * ( 0.8 + 0.4 * s.r ) * ( 0.74 + 0.4 * clump ) * mix( 1.0, 1.15, smoothstep( 0.55, 1.0, s.g ) );
+	// (plan 142's look pass: each strand a little fuller — near, cut by coverage, the long hair's locks read as a net of
+	// single strands with the wall through them)
+	diffuseColor.a *= 1.0 - pow( 1.0 - s.a, 2.5 );
+	// (the user's, 12-01: the strands thin out over their last few centimetres — ending at full strength, every lock's
+	// end read hard, cut out of card)
+	diffuseColor.a *= 1.0 - 0.5 * smoothstep( 0.8, 1.0, s.g );
 	// (a card seen edge on fades out: turned to the eye it drew as a hard black line on the silhouette)
 	diffuseColor.a *= smoothstep( 0.04, 0.22, abs( dot( normalize( vNormal ), normalize( vViewPosition ) ) ) );
 }
@@ -477,10 +590,6 @@ if ( lifeHairOn > 0.5 && gl_FragCoord.z > texture2D( lifeHairDepth, ( gl_FragCoo
 	normal = normalize( normal + side * ( fract( vMapUv.x * ${SHEET_COLS.toFixed(1)} ) - 0.5 ) * 0.2 );
 }
 #endif`,
-        )
-        .replace(
-          "reflectedLight.directSpecular += ( sR + sTRT ) * directLight.color * lit * self;",
-          `reflectedLight.directSpecular += ( sR + sTRT ) * directLight.color * lit * self * ${shine.toFixed(2)};`,
         );
     },
   };
@@ -1019,6 +1128,20 @@ export async function loadLifeBase(url: string, renderer: WebGLRenderer, gender:
     const idx = new Uint16Array(si.count * 4);
     for (let i = 0; i < si.count * 4; i++) idx[i] = Math.max(0, order[si.array[i] as number]);
     g.setAttribute("skinIndex", new Uint16BufferAttribute(idx, 4));
+    // (the user's, 12-01: a groom's colour is its locks' swing — phase, bend, how much — not a colour: its own name)
+    let chains: ChainRest | undefined;
+    if (/-groom$/.test(m.name.replace(/[._]\d+$/, "")) && g.getAttribute("color")) {
+      g.setAttribute("_groom", g.getAttribute("color"));
+      g.deleteAttribute("color");
+      // (plan 142: long loose hair's chains — how many round the head, the groom's; each one's rest from its cards)
+      const locks = Number((m.userData as { locks?: number }).locks ?? 0);
+      // (the user's 12-01 "few bones": on a few guide chains round the body, each card blended between two — a chain a
+      // lock fell apart into strands)
+      if (locks > 0) {
+        const K = guideLocks(g);
+        if (K > 0) chains = chainRest(g, K, true) ?? undefined;
+      }
+    }
     g.computeBoundingBox();
     g.computeBoundingSphere();
     // (the top from the rest positions alone: three's box grows by every shape's reach — plan 131's ages and
@@ -1063,6 +1186,7 @@ export async function loadLifeBase(url: string, renderer: WebGLRenderer, gender:
       ...(hides ? { hides } : {}),
       ...(tucks ? { tucks } : {}),
       ...(lifts ? { lifts } : {}),
+      ...(chains ? { chains } : {}),
       // (a made shoe's lace knots on its laces)
       ...(Object.keys(ownJoints).length && /^wear-shoes-.+-laces$/.test(name) ? { joints: ownJoints } : {}),
     });
@@ -1412,7 +1536,7 @@ function bodyFor(
 }
 
 /** a garment's points that the arms move (more than half their skinning) */
-function armOf(geo: BufferGeometry): (i: number) => boolean {
+function armOf(geo: BufferGeometry, over = 0.5): (i: number) => boolean {
   const si = geo.getAttribute("skinIndex");
   const sw = geo.getAttribute("skinWeight");
   const arm = new Set(
@@ -1424,8 +1548,281 @@ function armOf(geo: BufferGeometry): (i: number) => boolean {
     if (!si || !sw) return false;
     let w = 0;
     for (let c = 0; c < 4; c++) if (arm.has(si.getComponent(i, c))) w += sw.getComponent(i, c);
-    return w > 0.5;
+    return w > over;
   };
+}
+
+/** (the wardrobe's fixes) What of an extra lies on what's worn — over the top and a coat (its `coat` shape takes it
+ *  over thick ones; what that leaves under them, lifted): a necklace, a tie, a lanyard, a bag's strap, its stitching, a
+ *  walkman's wire. The rest — a bag on its joint, a watch — is clear of it. */
+function clothUnder(name: string): ("top" | "outer")[] {
+  if (
+    /^wear-extra-(necklace|tie|lanyard)(-|$)/.test(name) ||
+    // (and pieces merged by their shared material at load — "-made" and a letter: a satchel's strap with its buckles'
+    // straps; by the strap's own name it was never fitted, and lay under a tee)
+    /^wear-extra-[a-z]+-(strap|stitch|wire|made[a-j])$/.test(name) ||
+    name === "wear-extra-backpack-metal"
+  )
+    return ["top", "outer"];
+  return [];
+}
+/** How far over the cloth an extra lies (m) */
+const OVER = 0.003;
+/** the body's upright axis (m forward of the file's middle), and the most an extra is lifted out from it (m) */
+const AXIS_Z = 0.01;
+const LIFT_MAX = 0.025;
+/** An extra over what's worn under it: each of its points under the cloth there (within 4 cm, under its surface by
+ *  the cloth's normal) lifted to lie `OVER` above it. The extras were laid on the skin, and every top stands off it —
+ *  13–32 mm at the chest: a necklace was inside a tee, a tie's blade and a bag's strap through a shirt. Cached on the
+ *  base, as `layered`. */
+function overWorn(base: LifeBase, part: LifePart, cloth: LifePart[], coat: number): BufferGeometry {
+  const key = `${part.name}^${cloth
+    .map((c) => c.name)
+    .sort()
+    .join(",")}@${coat.toFixed(3)}`;
+  const had = base.outfits.get(key);
+  if (had) return had;
+  const g = part.geometry;
+  const pos = g.getAttribute("position");
+  // (its own `coat` shape — out over thick clothes, coatOf — in first: lifted only by what that leaves under the cloth,
+  // not both — a strap was 5 cm over a parka twice over — and its bag, which only the shape moves, kept to its strap)
+  const ci = part.morphs.coat;
+  const cm = coat > 0 && ci !== undefined ? g.morphAttributes.position?.[ci] : undefined;
+  const rel = g.morphTargetsRelative;
+  // (the cloth's points and normals in 2 cm cells)
+  const CELL = 0.02;
+  const cellKey = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
+  const grid = new Map<number, number[]>();
+  for (const c of cloth) {
+    const cp = c.geometry.getAttribute("position");
+    const cn = c.geometry.getAttribute("normal");
+    if (!cn) continue;
+    // (not its sleeves: the arm's cloth hangs beside the trunk, over a strap at the flank — lifted out to it, the strap
+    // bunched under the arm; and the armholes' too — carried by the arm a little: by half, they still lifted a strap at a narrow flank)
+    const arm = armOf(c.geometry, 0.15);
+    for (let i = 0; i < cp.count; i++) {
+      if (arm(i)) continue;
+      const x = cp.getX(i);
+      const y = cp.getY(i);
+      const z = cp.getZ(i);
+      const k = cellKey(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL));
+      let row = grid.get(k);
+      if (!row) {
+        row = [];
+        grid.set(k, row);
+      }
+      row.push(x, y, z, cn.getX(i), cn.getY(i), cn.getZ(i));
+    }
+  }
+  // (each point's lift: under the cloth point nearest across the surface — within 1.5 cm, not round an edge: a necklace
+  // above a tee's neckline is left on the skin — and only cloth facing out from the body there: a sleeve's inside, a
+  // hood's, an armhole's side bent a strap sideways. Out from the body's upright axis, by as much as clears the cloth
+  // along its own normal: the cloth's normals turn sharply at its seams, and a strap lifted along them folded)
+  const n = pos.count;
+  // (a tie: tieOver; a lanyard's card, photo and clip as one piece)
+  if (/^wear-extra-tie(-|$)/.test(part.name) && (!cm || rel)) {
+    // (the blade and its stitching moved alike: one hang a tie over the same cloth, kept with the base)
+    const hk = key.slice(key.indexOf("^"));
+    let hangs = TIE_HANGS.get(base);
+    if (!hangs) {
+      hangs = new Map();
+      TIE_HANGS.set(base, hangs);
+    }
+    const geo = tieOver(g, cloth, coat, cm ?? null, hangs, hk);
+    if (geo !== g) base.outfits.set(key, geo);
+    return geo;
+  }
+  const rigid = /^wear-extra-lanyard-(card|photo|metal)$/.test(part.name);
+  // (a strap across the body lies over the cloth where it hangs off it too: under a bust a tee stands 4–6 cm off, and a
+  // satchel's strap there, searched 3 cm deep, stayed under it in pieces)
+  const strap = /-(strap|made[a-j])$/.test(part.name);
+  const deep = strap ? 0.07 : 0.03;
+  const cap = strap ? 0.06 : LIFT_MAX;
+  // (the cells searched round each point: as deep as it looks — two either way reached 4–6 cm, and a strap 7 cm under a
+  // tee's front never found it)
+  const reach = Math.ceil((deep + 0.02) / CELL);
+  const LR = new Float32Array(n);
+  const R = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const rl = Math.hypot(x, z - AXIS_Z) || 1;
+    const rx = x / rl;
+    const rz = (z - AXIS_Z) / rl;
+    R[i * 2] = rx;
+    R[i * 2 + 1] = rz;
+    // (where it is with its coat shape on)
+    const ex = cm ? x + coat * (cm.getX(i) - (rel ? 0 : x)) : x;
+    const ey = cm ? y + coat * (cm.getY(i) - (rel ? 0 : y)) : y;
+    const ez = cm ? z + coat * (cm.getZ(i) - (rel ? 0 : z)) : z;
+    const cx = Math.floor(ex / CELL);
+    const cy = Math.floor(ey / CELL);
+    const cz = Math.floor(ez / CELL);
+    let best = 1e9;
+    for (let a = -reach; a <= reach; a++)
+      for (let b = -reach; b <= reach; b++)
+        for (let c = -reach; c <= reach; c++) {
+          const row = grid.get(cellKey(cx + a, cy + b, cz + c));
+          if (!row) continue;
+          for (let j = 0; j < row.length; j += 6) {
+            const cos = row[j + 3] * rx + row[j + 5] * rz;
+            if (cos < 0.2) continue;
+            const dx = ex - row[j];
+            const dy = ey - row[j + 1];
+            const dz = ez - row[j + 2];
+            const along = dx * row[j + 3] + dy * row[j + 4] + dz * row[j + 5];
+            const across = dx * dx + dy * dy + dz * dz - along * along;
+            if (along < -deep || across > 0.015 ** 2 || across >= best) continue;
+            best = across;
+            LR[i] = Math.max(0, OVER - along) / Math.max(0.5, cos);
+          }
+        }
+  }
+  if (!LR.some((v) => v > 0)) return g;
+  // (one piece moved as one: each amount spread to its neighbours and evened out — at the cloth's edge a ramp, not a
+  // step; its points at one place — a seam's two sides — moved alike)
+  const idx = g.getIndex();
+  const nb: number[][] = Array.from({ length: n }, () => []);
+  if (idx)
+    for (let k = 0; k < idx.count; k += 3) {
+      const t = [idx.getX(k), idx.getX(k + 1), idx.getX(k + 2)];
+      for (let u = 0; u < 3; u++) nb[t[u]].push(t[(u + 1) % 3], t[(u + 2) % 3]);
+    }
+  let cur = LR;
+  for (let r = 0; r < 3; r++) {
+    const next = new Float32Array(cur);
+    for (let i = 0; i < n; i++) for (const j of nb[i]) if (cur[j] > next[i]) next[i] = cur[j];
+    cur = next;
+  }
+  for (let r = 0; r < 8; r++) {
+    const next = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let sum = cur[i];
+      for (const j of nb[i]) sum += cur[j];
+      next[i] = Math.max(LR[i], sum / (nb[i].length + 1));
+    }
+    cur = next;
+  }
+  if (rigid) cur.fill(Math.max(...cur));
+  const same = new Map<string, number[]>();
+  for (let i = 0; i < n; i++) {
+    const k = `${Math.round(pos.getX(i) * 1e4)},${Math.round(pos.getY(i) * 1e4)},${Math.round(pos.getZ(i) * 1e4)}`;
+    const at = same.get(k);
+    if (at) at.push(i);
+    else same.set(k, [i]);
+  }
+  for (const at of same.values()) {
+    if (at.length < 2) continue;
+    let m = 0;
+    for (const i of at) m += cur[i];
+    for (const i of at) cur[i] = m / at.length;
+  }
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const l = Math.min(cap, cur[i]);
+    out[i * 3] = pos.getX(i) + R[i * 2] * l;
+    out[i * 3 + 1] = pos.getY(i);
+    out[i * 3 + 2] = pos.getZ(i) + R[i * 2 + 1] * l;
+  }
+  const geo = new BufferGeometry();
+  for (const [k, at] of Object.entries(g.attributes)) geo.setAttribute(k, at);
+  geo.setAttribute("position", new Float32BufferAttribute(out, 3));
+  geo.setIndex(g.getIndex());
+  geo.morphAttributes = g.morphAttributes;
+  geo.morphTargetsRelative = g.morphTargetsRelative;
+  for (const gr of g.groups) geo.addGroup(gr.start, gr.count, gr.materialIndex);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  base.outfits.set(key, geo);
+  return geo;
+}
+
+/** A tie over what's worn: it hangs from its knot as a flat blade — its own shape moved straight forward, a band of
+ *  its height at a time (1 cm), to lie `OVER` in front of the front-most cloth facing forward across its width there;
+ *  over a bust or a belly it stands out from the first band that must and falls straight under it (back in at most
+ *  3 mm a centimetre), the bands above brought out toward it (at most 1.5 cm a centimetre). Its `coat` shape undone in
+ *  its points: pushed along the skin's own way out, under a woman's bust it bent the blade into a zigzag (a coat there
+ *  is 12–17 cm in front of her breastbone, measured — parka, coat, puffer, raincoat). */
+const TIE_HANGS = new WeakMap<LifeBase, Map<string, { lo: number; v: Float32Array }>>();
+/** A tie's hang over this cloth (tieOver): how far forward each 1 cm band of its height goes, from the lowest. */
+function tieHang(g: BufferGeometry, cloth: LifePart[]): { lo: number; v: Float32Array } {
+  const pos = g.getAttribute("position");
+  const n = pos.count;
+  // (the cloth facing forward, by 1 cm column and row: its front-most)
+  const front = new Map<number, number>();
+  const key = (cx: number, cy: number) => (cx + 512) * 4096 + (cy + 2048);
+  for (const c of cloth) {
+    const cp = c.geometry.getAttribute("position");
+    const cn = c.geometry.getAttribute("normal");
+    if (!cn) continue;
+    for (let i = 0; i < cp.count; i++) {
+      if (cn.getZ(i) < 0.3) continue;
+      const k = key(Math.round(cp.getX(i) / 0.01), Math.round(cp.getY(i) / 0.01));
+      const z = cp.getZ(i);
+      if (z > (front.get(k) ?? -9)) front.set(k, z);
+    }
+  }
+  const band = new Map<number, number>();
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const cx = Math.round(x / 0.01);
+    const cy = Math.round(y / 0.01);
+    let f = -9;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) f = Math.max(f, front.get(key(cx + a, cy + b)) ?? -9);
+    // (cloth far behind it — a coat's back panel — isn't in front of it)
+    if (f < z - 0.05) continue;
+    band.set(cy, Math.max(band.get(cy) ?? 0, f + OVER - z));
+  }
+  if (!band.size) return { lo: 0, v: new Float32Array(0) };
+  const bs = [...band.keys()].sort((a, b) => a - b);
+  const lo = bs[0];
+  const v = new Float32Array(bs[bs.length - 1] - lo + 1);
+  for (const b of bs) v[b - lo] = Math.min(0.2, band.get(b) ?? 0);
+  for (let k = v.length - 2; k >= 0; k--) v[k] = Math.max(v[k], v[k + 1] - 0.003);
+  for (let k = 1; k < v.length; k++) v[k] = Math.max(v[k], v[k - 1] - 0.015);
+  return { lo, v };
+}
+
+function tieOver(
+  g: BufferGeometry,
+  cloth: LifePart[],
+  coat: number,
+  cm: { getX(i: number): number; getY(i: number): number; getZ(i: number): number } | null,
+  hangs: Map<string, { lo: number; v: Float32Array }>,
+  hk: string,
+): BufferGeometry {
+  const pos = g.getAttribute("position");
+  const n = pos.count;
+  const had = hangs.get(hk);
+  const hang = had ?? tieHang(g, cloth);
+  if (!had) hangs.set(hk, hang);
+  if (!hang.v.some((x) => x > 0)) return g;
+  const { lo, v } = hang;
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const t = pos.getY(i) / 0.01 - lo;
+    const k0 = Math.max(0, Math.min(v.length - 1, Math.floor(t)));
+    const k1 = Math.min(v.length - 1, k0 + 1);
+    const u = Math.max(0, Math.min(1, t - k0));
+    const s = v[k0] * (1 - u) + v[k1] * u;
+    // (the coat shape taken back out of where it's put: on, it lands there)
+    out[i * 3] = pos.getX(i) - (cm ? coat * cm.getX(i) : 0);
+    out[i * 3 + 1] = pos.getY(i) - (cm ? coat * cm.getY(i) : 0);
+    out[i * 3 + 2] = pos.getZ(i) + s - (cm ? coat * cm.getZ(i) : 0);
+  }
+  const geo = new BufferGeometry();
+  for (const [k, at] of Object.entries(g.attributes)) geo.setAttribute(k, at);
+  geo.setAttribute("position", new Float32BufferAttribute(out, 3));
+  geo.setIndex(g.getIndex());
+  geo.morphAttributes = g.morphAttributes;
+  geo.morphTargetsRelative = g.morphTargetsRelative;
+  for (const gr of g.groups) geo.addGroup(gr.start, gr.count, gr.materialIndex);
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 /** A garment's geometry under `covering` (garment names): its own attributes, its index without what
@@ -1957,6 +2354,14 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
           wornParts.filter((w) => over(roleOf(p.name)).includes(w.name.replace(/^wear-/, ""))),
         ),
       };
+    // (an extra over the cloth it lies on — overWorn)
+    if (p.name.startsWith("wear-extra-")) {
+      const kinds = clothUnder(p.name);
+      const cloth = wornParts.filter(
+        (w) => kinds.some((k) => w.name.startsWith(`wear-${k}-`)) && !/-(under|lining)$/.test(w.name),
+      );
+      if (cloth.length) p = { ...p, geometry: overWorn(base, p, cloth, coatOf(base, names)) };
+    }
     if (p.geometry !== was) {
       wearOutfit(p.geometry);
       outfits.push(p.geometry);
@@ -2262,7 +2667,26 @@ export function lifeArms(p: LifePart, upper = false): BufferGeometry | null {
 
 /** (plan 134/135) The skin `lifts` marks round a top's armpits as a layer of cloth: the body's own triangles there,
  *  its skinning and shapes, a few millimetres out along its normals, its UVs in metres for the cloth's weave. */
+// (made once a body and a garment's lifts and tucks — shared, never disposed: made again for every look, a wardrobe's
+// slider waited ~60 ms on it each step, and each one was left behind)
+const UNDER = new WeakMap<BufferGeometry, WeakMap<Float32Array, Map<Float32Array | null, BufferGeometry | null>>>();
 function underLayer(g: BufferGeometry, lifts: Float32Array, tucks: Float32Array | null): BufferGeometry | null {
+  let byG = UNDER.get(g);
+  if (!byG) {
+    byG = new WeakMap();
+    UNDER.set(g, byG);
+  }
+  let byL = byG.get(lifts);
+  if (!byL) {
+    byL = new Map();
+    byG.set(lifts, byL);
+  }
+  if (byL.has(tucks)) return byL.get(tucks) ?? null;
+  const made = makeUnderLayer(g, lifts, tucks);
+  byL.set(tucks, made);
+  return made;
+}
+function makeUnderLayer(g: BufferGeometry, lifts: Float32Array, tucks: Float32Array | null): BufferGeometry | null {
   const flag = liftOf(g, [lifts]);
   const index = g.getIndex();
   if (!flag || !index) return null;

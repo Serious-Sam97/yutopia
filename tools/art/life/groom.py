@@ -110,6 +110,7 @@ _no_ear = np.ones(len(P), dtype=bool)
 for S in "LR":
     _no_ear &= np.linalg.norm(P - ear[S], axis=1) > 0.03
 hull = BVHTree.FromPolygons([tuple(map(float, x)) for x in P], [tuple(map(int, t)) for t in TRI[_no_ear[TRI].all(1)]])
+EAR_Z = float((ear["L"][2] + ear["R"][2]) / 2)
 EAR_BALL = {S: (ear[S] - np.array([math.copysign(0.012, ear[S][0] - C[0]), -0.004, 0.0]), 0.028) for S in "LR"}
 
 
@@ -175,6 +176,8 @@ L_IN = (0, 1, 2, 3)
 L_MID = (4, 5, 6, 7)
 L_OUT = (8, 9, 10, 11, 12, 13)
 L_WISP = (14, 15)
+# (a long loose style's loose strands: thin cards out of the locks, straying across them)
+STRAY = [(150, 0.0045, 0.02, (14, 15), "stray")]
 
 
 def layers(k, w, off=1.0, wisps=True):
@@ -189,16 +192,16 @@ def layers(k, w, off=1.0, wisps=True):
 SHORT_TRIM = [(0.0, -0.2), (1.0, -0.2), (1.15, 0.0), (1.45, 0.012), (1.9, 0.0), (2.4, -0.2), (3.2, -0.2)]
 STYLES = {
     # ── long and mid ─────────────────────────────────────────────────────────────────────────────────────
-    "long": {"part": "centre", "length": [(0.0, 0.26), (0.8, 0.30), (1.6, 0.34), (3.2, 0.38)], "fall": 0.5,
-             "lift": 0.012, "wave": (0.004, 0.11), "twist": 0.5, "layers": layers(1.3, 0.8), "face": True},
-    "waist": {"part": "centre", "length": [(0.0, 0.34), (0.8, 0.45), (1.6, 0.55), (3.2, 0.62)], "fall": 0.45,
-              "lift": 0.012, "wave": (0.003, 0.13), "twist": 0.4, "layers": layers(1.4, 0.8), "face": True},
-    "swept": {"part": "side", "length": [(0.0, 0.24), (0.8, 0.28), (1.6, 0.32), (3.2, 0.36)], "fall": 0.45,
-              "lift": 0.014, "wave": (0.005, 0.1), "twist": 0.5, "layers": layers(1.3, 0.8), "face": "brow"},
-    "wavy": {"part": "side", "length": [(0.0, 0.24), (0.8, 0.28), (1.6, 0.31), (3.2, 0.34)], "fall": 0.5,
-             "lift": 0.016, "wave": (0.008, 0.085), "twist": 0.6, "layers": layers(1.3, 0.8, 1.2), "face": True},
-    "curtain": {"part": "centre", "length": [(0.0, 0.17), (0.8, 0.2), (1.6, 0.22), (3.2, 0.24)], "fall": 0.45,
-                "lift": 0.013, "wave": (0.004, 0.1), "twist": 0.5, "layers": layers(0.9, 0.9), "face": True,
+    "long": {"locks": (24, 0.7), "part": "centre", "length": [(0.0, 0.26), (0.8, 0.30), (1.6, 0.34), (3.2, 0.38)], "fall": 0.5,
+             "lift": 0.012, "wave": (0.004, 0.11), "twist": 0.5, "layers": layers(1.3, 0.8) + STRAY, "face": True},
+    "waist": {"locks": (26, 0.75), "part": "centre", "length": [(0.0, 0.34), (0.8, 0.45), (1.6, 0.55), (3.2, 0.62)], "fall": 0.45,
+              "lift": 0.012, "wave": (0.003, 0.13), "twist": 0.4, "layers": layers(1.4, 0.8) + STRAY, "face": True},
+    "swept": {"locks": (24, 0.65), "part": "side", "length": [(0.0, 0.24), (0.8, 0.28), (1.6, 0.32), (3.2, 0.36)], "fall": 0.45,
+              "lift": 0.014, "wave": (0.005, 0.1), "twist": 0.5, "layers": layers(1.3, 0.8) + STRAY, "face": "brow"},
+    "wavy": {"locks": (22, 0.7), "part": "side", "length": [(0.0, 0.24), (0.8, 0.28), (1.6, 0.31), (3.2, 0.34)], "fall": 0.5,
+             "lift": 0.016, "wave": (0.008, 0.085), "twist": 0.6, "layers": layers(1.3, 0.8, 1.2) + STRAY, "face": True},
+    "curtain": {"locks": (20, 0.6), "part": "centre", "length": [(0.0, 0.17), (0.8, 0.2), (1.6, 0.22), (3.2, 0.24)], "fall": 0.45,
+                "lift": 0.013, "wave": (0.004, 0.1), "twist": 0.5, "layers": layers(0.9, 0.9) + STRAY, "face": True,
                 "fringe": 0.3},
     "bob": {"part": "side", "length": [(0.0, 0.2), (0.8, 0.22), (1.6, 0.22), (3.2, 0.2)], "fall": 0.5,
             "lift": 0.014, "cut": -0.075, "twist": 0.3, "layers": layers(0.95, 0.95), "face": True},
@@ -324,6 +327,10 @@ class Groom:
         self.spec = STYLES[style]
         self.rng = np.random.default_rng(SEED + sum(map(ord, style)))
         self.VP, self.VUV, self.VN, self.FC = [], [], [], []
+        # (the swing's data: each card point of a lock — its lock's phase, how far it bends, how much it swings —
+        # into the cards' colour; the game's hair shader swings each lock on its own, life-people.ts groomPiece)
+        self.VC = {}
+        self._lock = None
         self.ties = []
         for t in self.spec.get("ties", []):
             dz, dy, dx = t["at"]
@@ -493,6 +500,104 @@ class Groom:
             d = d - n * (d @ n)
         return d / max(np.linalg.norm(d), 1e-9)
 
+    # ── locks (the user's, 12-01: long loose hair read as one solid slab — its cards spread evenly through the clay's
+    # whole depth below the head, no lock, no gap). Below the ears each hanging guide is drawn round the head toward its
+    # lock's middle, the more the lower — locks with gaps between them; each layer's locks half a lock round from the
+    # last's, so the inner ones show in the outer's gaps; a lock waves as one and has its own length.
+    def lock_of(self, path):
+        lk = self.spec.get("locks")
+        if not lk:
+            return None
+        n_, _ = lk
+        O_ = self.clay["O"]
+        top = EAR_Z + 0.01
+        below = np.where(path[:, 2] < top)[0]
+        q = path[below[0]] if len(below) else path[-1]
+        th = math.atan2(q[0] - O_[0], -(q[1] - O_[1]))
+        sp = 2 * math.pi / n_
+        li = getattr(self, "li", 0)
+        off = (li % 2) * 0.5 * sp
+        j = int(round((th - off) / sp))
+        h = ((j * 7919 + li * 104729) % 9973) / 9973.0
+        h2 = ((j * 6271 + li * 3571) % 7919) / 7919.0
+        h3 = ((j * 1597 + li * 2741) % 6007) / 6007.0
+        # (plan 142: its chain in the game — the n_ chains round the head, the odd layers' locks half way between two)
+        c = (j + (li % 2) * 0.5) % n_
+        return {"th": off + j * sp + (h - 0.5) * 0.4 * sp, "phase": h2 * 6.283, "len": 0.86 + 0.24 * h, "gain": h3, "c": c}
+
+    def into_lock(self, g, lock):
+        _, strength = self.spec["locks"]
+        O_ = self.clay["O"]
+        top, bot = EAR_Z + 0.01, neck_z - 0.12
+        g = g.copy()
+        for i in range(len(g)):
+            c = strength * smooth(top, bot, g[i][2])
+            if c <= 0:
+                continue
+            dx, dy = g[i][0] - O_[0], g[i][1] - O_[1]
+            th = math.atan2(dx, -dy)
+            r = math.hypot(dx, dy)
+            th2 = th + c * ((lock["th"] - th + math.pi) % (2 * math.pi) - math.pi)
+            g[i][0] = O_[0] + r * math.sin(th2)
+            g[i][1] = O_[1] - r * math.cos(th2)
+        return g
+
+    # ── plan 142: hung by its weight (the user's, 12-01: "still the shoulders' shape" — the hair was laid along the clay
+    # a shirt's depth off the shoulders and the back, a shell). From where it leaves the head (the ears' height) each
+    # long hair is a rope held there, leaving along the hair's way, dropped: it falls, kept out of the head and the body
+    # (a shirt's depth over it below the neck) — where it rests on a shoulder it lies there, elsewhere it hangs straight.
+    def hang(self, g, k0, lam):
+        rest = g[k0:]
+        if len(rest) < 3 or k0 < 1:
+            return g
+        L = float(np.linalg.norm(np.diff(rest, axis=0), axis=1).sum())
+        n = max(3, int(L / 0.02) + 1)
+        X, _ = resample(rest, n)
+        # (dropped from nearer under where it leaves the head than the clay laid it: the clay spread it out over the
+        # shoulders, a cape, and where it rests it holds)
+        X[:, 0] = X[0, 0] + (X[:, 0] - X[0, 0]) * 0.45
+        seg = L / (n - 1)
+        t0 = g[k0] - g[k0 - 1]
+        t0 = t0 / max(np.linalg.norm(t0), 1e-9)
+        loc0, nn0 = nearest(g[k0])
+        h0 = max(0.004, float((g[k0] - loc0) @ nn0))
+
+        def want(z):
+            # (on the head and the neck as far out as it leaves the head; under the neck over clothes)
+            k = smooth(neck_z + 0.04, neck_z - 0.01, z)
+            # (a T-shirt stands 2 cm off the skin: at 1.8 cm the shirt showed through the hair on the back)
+            return h0 * (1 - k) + (0.026 + 0.014 * lam) * k
+
+        touch = np.zeros(n, dtype=bool)
+        Nt = np.zeros((n, 3))
+        for it in range(60):
+            X0 = X.copy()
+            X[1:, 2] -= 0.006
+            # (its root keeps the way it leaves the head: no kink where the combed part ends)
+            X[1] += 0.5 * (X[0] + t0 * seg - X[1])
+            X[1:-1] += 0.12 * ((X[:-2] + X[2:]) / 2 - X[1:-1])
+            # (hair holds together: one hair alone slid sideways off a broad back, the mass spread shoulder wide)
+            X[1:, 0] += 0.04 * (X[0, 0] - X[1:, 0])
+            for i in range(1, n):
+                d = X[i] - X[i - 1]
+                X[i] = X[i - 1] + d / max(np.linalg.norm(d), 1e-9) * seg
+            for i in range(1, n):
+                loc, nn = nearest(X[i])
+                h = float((X[i] - loc) @ nn)
+                w = want(X[i][2])
+                touch[i] = h < w + 0.003
+                Nt[i] = nn
+                if h < w:
+                    X[i] = X[i] + nn * (w - h)
+            # (where it rests it holds: hair on a shoulder doesn't slide down its slope off to the arm, fanned out
+            # like wings — it stays by the neck and falls over the front or the back)
+            for i in np.where(touch)[0]:
+                d = X[i] - X0[i]
+                dn = Nt[i] * (d @ Nt[i])
+                X[i] = X0[i] + dn + (d - dn) * 0.3
+        X, _ = resample(X, len(rest))
+        return np.vstack([g[:k0], X])
+
     def follow(self, p0, n0, off):
         """A guide inside the design: its azimuth's profile of the block, from where it passes the root on, at its
         layer's depth between the skin and the block's surface; ragged where the hair hangs free."""
@@ -577,7 +682,13 @@ class Groom:
         sl = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))])
         free = not (cl["onhead"][i0] and cl["onhead"][i1])
         self._extra = 2 if (free and cl["side"][i0] == 1) else 0
+        lock = self.lock_of(path) if free else None
+        self._lock = lock
         end = sl[-1] - (rng.random() ** 2 * 0.035 if free else 0.0)
+        if lock is not None:
+            # (each lock its own length — one level edge read as a cut slab — and each hair in it its own: all to the
+            # lock's length, every lock ended in one sharp point, a row of teeth)
+            end *= lock["len"] * (0.8 + 0.25 * rng.random() ** 0.7)
         if "hair_len" in d:
             end = min(end, interp(d["hair_len"], abs(th)) * (0.8 + 0.4 * rng.random()))
         if end < 0.006:
@@ -589,18 +700,37 @@ class Groom:
         side = np.cross(np.gradient(g, axis=0)[min(2, len(g) - 1)], n0)
         side /= max(np.linalg.norm(side), 1e-9)
         # (hanging hair in looser clumps that part and cross: a sheet of evenly spaced guides read as planks)
-        drift = rng.normal(0, 0.0025 if not free else 0.006) * smooth(0, 0.12, tt)[:, None] * side
+        # (a loose strand — the "stray" layer — strays further: across the gaps, over the locks' edges)
+        dsd = 0.0025 if not free else (0.012 if getattr(self, "stray", False) else (0.0035 if lock else 0.006))
+        drift = rng.normal(0, dsd) * smooth(0, 0.12, tt)[:, None] * side
         g = g + drift
+        if lock is not None and not getattr(self, "stray", False):
+            g = self.into_lock(g, lock)
+        self._s0 = 0.0
+        if lock is not None:
+            # (plan 142) hung from the ears' height down
+            below = np.where(g[:, 2] < EAR_Z + 0.01)[0]
+            if len(below) and below[0] >= 1:
+                k0 = int(below[0])
+                g = self.hang(g, k0, lam)
+                self._s0 = float(np.linalg.norm(np.diff(g[: k0 + 1], axis=0), axis=1).sum())
+            else:
+                self._s0 = 1e9
         if free and self.spec.get("wave"):
             amp, lam_w = self.spec["wave"]
-            g = g + side * (amp * np.sin(2 * math.pi * tt / lam_w + rng.random() * 6.3) * smooth(0.05, 0.2, tt))[:, None]
+            # (a lock waves as one: each card its own phase, the waves cancelled into a flat sheet)
+            ph = lock["phase"] + rng.normal(0, 0.35) if lock else rng.random() * 6.3
+            side = np.cross(np.gradient(g, axis=0)[min(2, len(g) - 1)], n0)
+            side /= max(np.linalg.norm(side), 1e-9)
+            g = g + side * (amp * np.sin(2 * math.pi * tt / lam_w + ph) * smooth(0.05, 0.2, tt))[:, None]
         # (below the neck it lies over clothes, not on the skin: kept a shirt's depth off the body)
         for i in range(1, len(g)):
             if g[i][2] < neck_z + 0.04:
                 # (a T-shirt stands ~2 cm off the skin — props.py's OVER — a sweater more)
                 loc, nn = nearest(g[i])
                 h = (g[i] - loc) @ nn
-                want = 0.028 + 0.012 * lam
+                # (plan 142: hung locks a shirt and a bit over it — the shape is the hang's, not this)
+                want = (0.026 + 0.014 * lam) if lock is not None else (0.028 + 0.012 * lam)
                 if h < want:
                     g[i] = g[i] + nn * (want - h) * smooth(neck_z + 0.04, neck_z - 0.01, g[i][2])
         return g
@@ -664,6 +794,7 @@ class Groom:
     def grow(self, p0, n0, length, off, d0=None, tie="auto", face=None):
         """A guide from its root: steps of ~6 mm, combed, then falling; kept `off` outside the body; out of the
         face; to its tie and no further."""
+        self._lock = None
         if self.clay and "V" in self.clay and d0 is None and self.tie_of(p0) is None:
             return self.follow(p0, n0, off)
         if self.clay and "beard" in self.clay:
@@ -784,6 +915,9 @@ class Groom:
                 w = width * (0.6 + 0.4 * smooth(0.0, 0.25, t)) * (1 - 0.8 * smooth(0.45, 1.0, t))
             else:
                 w = width * (0.75 + 0.35 * math.sin(math.pi * min(1.0, t * 1.4))) * (1 - (0.8 if taper else 0.35) * t)
+                if self.spec.get("locks") and ln > 0.15:
+                    # (a lock's hair to a point at its end: square tips side by side read as a cut edge)
+                    w *= 1 - 0.35 * smooth(0.7, 1.0, t)
                 if self.face is None and self.beard is None:
                     # (plan 133: a card's root narrow — where hair is pulled back the hairline is all roots, and
                     # square ones read as an angular cut patch)
@@ -795,6 +929,12 @@ class Groom:
             else:
                 v = vb + (1 - t) * min(1.0, max(ln, 0.05) / TILE_L) * (vt - vb)
             for side, u in ((-1, u0), (1, u1)):
+                if self._lock is not None:
+                    # (plan 142: its lock's chain round the head — of the style's n — and how far down it from where
+                    # the hair leaves the head, m: the game moves it with that chain's point there)
+                    n_ = self.spec["locks"][0]
+                    s_ = max(0.0, t * ln - getattr(self, "_s0", 1e9))
+                    self.VC[len(self.VP)] = (self._lock["c"] / n_, min(1.0, s_), self._lock["gain"])
                 self.VP.append(pts[i] + a * w * 0.5 * side)
                 self.VUV.append((u, v))
                 self.VN.append(nn)
@@ -1024,9 +1164,14 @@ class Groom:
         total = 0
         nl = len(spec["layers"])
         for li, layer in enumerate(spec["layers"]):
+            self.li = li
             nc, width, off, tiles = layer[:4]
             self.depth = (0.12 + 0.88 * li / nl, 0.12 + 0.88 * (li + 1) / nl)
             kind = layer[4] if len(layer) > 4 else "card"
+            # (the user's, 12-01: loose strands over the locks — out of them, straying: the locks' edges hard without)
+            self.stray = kind == "stray"
+            if self.stray:
+                kind = "card"
             R = self.roots(int(nc * 1.25))[:nc]
             for p in R:
                 _, n0 = nearest(p)
@@ -1100,7 +1245,8 @@ def mesh_obj(name, Vp, F, UV=None, Nn=None, col=None):
         lu = np.array([UV[li] for f in m.polygons for li in [m.loops[k].vertex_index for k in f.loop_indices]])
         uvl.data.foreach_set("uv", lu.ravel())
     if col is not None:
-        ca = m.color_attributes.new("Col", "BYTE_COLOR", "POINT")
+        # (a groom's swing data in floats: bytes are kept as sRGB and come out curved)
+        ca = m.color_attributes.new("Col", "FLOAT_COLOR" if name.endswith("-groom") else "BYTE_COLOR", "POINT")
         ca.data.foreach_set("color", np.concatenate([col, np.ones((len(Vp), 1))], 1).ravel().astype(np.float32))
     m.update()
     if Nn is not None:
@@ -1108,9 +1254,14 @@ def mesh_obj(name, Vp, F, UV=None, Nn=None, col=None):
     return bpy.data.objects.new(name, m)
 
 
-def weigh(o, X, sway=True):
+def weigh(o, X, sway=True, head=False):
     for nme in JN:
         o.vertex_groups.new(name=nme)
+    if head:
+        # (plan 142: long loose hair on the head alone — the body's bones dragged it with the shoulders, a cape; the
+        # game's chains hang it)
+        o.vertex_groups["head"].add(list(range(len(X))), 1.0, "REPLACE")
+        return
     # (long hair below the neck swings with the hair joint; a beard, brows, lashes only ever move with the face —
     # a beard's chin on the hair joint slid under the jaw's skin)
     k_hair = np.clip((neck_z + 0.035 - X[:, 2]) / 0.14, 0, 1) * 0.85 * (1.0 if sway else 0.0)
@@ -1240,16 +1391,23 @@ def export(style):
     objs = []
     beard = g.beard is not None
     if g.FC:
-        cards = mesh_obj(f"wear-{wn}-groom", np.array(g.VP), g.FC, np.array(g.VUV), np.array(g.VN))
+        col = None
+        if g.VC:
+            col = np.zeros((len(g.VP), 3))
+            for i, c in g.VC.items():
+                col[i] = c
+        cards = mesh_obj(f"wear-{wn}-groom", np.array(g.VP), g.FC, np.array(g.VUV), np.array(g.VN), col=col)
         cards["sheet"] = g.spec.get("sheet", "straight")
-        weigh(cards, np.array(g.VP), sway=not beard and g.face is None)
+        if g.spec.get("locks"):
+            cards["locks"] = g.spec["locks"][0]
+        weigh(cards, np.array(g.VP), sway=not beard and g.face is None, head=bool(g.spec.get("locks")))
         # (a brow moves with the face's shapes — its height, its angle, a blink's lid — as a beard does)
         shape(cards, np.array(g.VP), beard or g.face is not None, lid=g.style == "lashes")
         objs.append(cards)
     if (not beard and g.face is None) or g.spec.get("stubble") or (g.clay and "beard" in g.clay):
         X, F, uv, Nn, dens = scalp_mesh(g)
         sc = mesh_obj(f"wear-{wn}-scalp", X, F, uv, Nn, col=np.stack([dens, dens, dens], 1))
-        weigh(sc, X, sway=not beard)
+        weigh(sc, X, sway=not beard and not g.spec.get("locks"))
         shape(sc, X, beard)
         objs.append(sc)
     coll = bpy.data.collections.new(f"g-{style}")

@@ -139,3 +139,20 @@ caller backs up her `survivors` row and puts it back once the room's closed (it 
 - **A torch in the hand**: the second test puts the umbrella in a quick slot and a torch in the hand — the wheel's
   umbrella lands in the hand, the torch in a pocket. Both tests pass (2.0 min, :3109, GPU); world, Ana's pack and
   look put back.
+
+### The wheel's header (2026-12-01, the user's ask)
+
+R's hint left the bottom row of both wheels for a header over the wheel (`components/hud/lamp/WheelHeader.tsx`):
+the page's name in gold (WEAPONS / THINGS), its dots and "1/2", and R down the right diagonal with the next page's
+name and ›. Q/E stay the second wheel's cycle (asked: R alone changes the wheel). The wheel and its header are drawn
+scaled to the window's height (`wheelScale`: 1 at 900 high, ~0.82 at 720 — the wheel used to run off a 720 screen);
+the keys' rows below stay full size. Page 526.3 KB of 527. Stills: e2e/zz-wheel-header.mts.
+
+### The first R after a reload (2026-12-01, the user's report)
+
+A fresh page's first R blanked the wheel ~2 s: the weapon wheel hid at once while the second wheel's lazy chunk came
+in (`fallback={null}`), then the first outfit picture froze ~0.5 s more (the people's code, the pictures' renderer).
+Now (LampHud `SecondWheel`): the chunk is fetched 4 s into the game and whenever the wheel opens; while it's not in,
+`<LampWheel keep />` stays up; at the same 4 s `things.warm()` fetches the outfits and pictures them, and the pictures
+are kept in localStorage (`yutopia:outfitPics`, by the whole look, 12 at most) so a reload draws none.
+Measured (e2e/zz-wheel-first-r.mts, :3109): no frame without a wheel, every frame ~16 ms after R — fresh and reloaded.

@@ -103,6 +103,8 @@ export class Studio {
     // (the new runtime's clips, as the world loads them: idle on the stage)
     void loadHero().catch(() => {});
     lifeMod();
+    // (the checks' handle on it, as the world's __yutopia)
+    (window as unknown as { __cas?: unknown }).__cas = this;
   }
 
   // ── the set: a cyclorama (a sky-to-floor gradient), the floor, a round stage with a glowing rim, the lights ─────────
@@ -428,6 +430,8 @@ export class Studio {
 
   dispose() {
     this.stop();
+    const w = window as unknown as { __cas?: unknown };
+    if (w.__cas === this) w.__cas = undefined;
     this.resize.disconnect();
     // (the person's own, theirs to let go — out of the set first)
     if (this.model) this.scene.remove(this.model.root);

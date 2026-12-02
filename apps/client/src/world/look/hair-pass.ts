@@ -58,12 +58,17 @@ interface Entry {
   edge: Mesh | null;
   head: Object3D;
   near: boolean;
+  /** how far below the head its hair hangs at rest (the mesh's own units) */
+  below: number;
+  /** never drawn here: always the frame's, with its soft edge */
+  soft: boolean;
 }
 const entries = new Set<Entry>();
 
-/** A person's groomed hair (its cards and their soft edge), by its head bone. */
-export function registerHair(mesh: Mesh, edge: Mesh | null, head: Object3D): () => void {
-  const e: Entry = { mesh, edge, head, near: false };
+/** A person's groomed hair (its cards and their soft edge), by its head bone; `below`: how far under the head it
+ *  hangs (its mesh's units). */
+export function registerHair(mesh: Mesh, edge: Mesh | null, head: Object3D, below = 0, soft = false): () => void {
+  const e: Entry = { mesh, edge, head, near: false, below, soft };
   entries.add(e);
   return () => {
     entries.delete(e);
@@ -137,7 +142,7 @@ export class HairPass extends Pass {
       e.head.getWorldPosition(_p);
       const d = _p.distanceTo(cam.position);
       const shown = e.mesh.visible && !!e.mesh.parent && isShown(e.mesh);
-      const near = shown && d < this.near;
+      const near = shown && d < this.near && !e.soft;
       if (near !== e.near) {
         e.near = near;
         e.mesh.layers.set(near ? HAIR_LAYER : 0);
@@ -148,10 +153,13 @@ export class HairPass extends Pass {
       }
       if (e.edge) e.edge.visible = !near;
       if (!near) continue;
-      // (the hair round the head, long hair to the shoulders: a ball under the head)
+      // (the hair round the head, long hair to the shoulders: a ball under the head. Plan 142: longer hair the ball
+      // grown down to its ends, and round them as they swing — the waist style was cut off across the chest: the
+      // hair's layer shows nowhere but in this rectangle)
+      const drop = Math.max(0, e.below * e.mesh.matrixWorld.getMaxScaleOnAxis() - 0.5);
       _s.center.copy(_p);
-      _s.center.y -= 0.12;
-      _s.radius = 0.42;
+      _s.center.y -= 0.12 + drop * 0.5;
+      _s.radius = 0.42 + drop * 0.75;
       const r = projectSphere(_s, cam, fw, fh);
       if (!r) continue;
       x0 = Math.min(x0, r[0]);

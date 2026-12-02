@@ -456,8 +456,10 @@ const SP = {
   q: new Quaternion(),
   pq: new Quaternion(),
   none: new Quaternion(),
+  h: new Vector3(),
+  rq: new Quaternion(),
 };
-const DOWN = new Vector3(0, -1, 0);
+const UP_Y = new Vector3(0, 1, 0);
 const target = new Vector3();
 const pole = new Vector3();
 // (plan 80: gripTo, wristFor, wristOver)
@@ -724,7 +726,8 @@ export class PersonModel {
     const host = this.f.life;
     if (!M || !host) return !!this.life;
     const g = M.lifeGender(this.avatar, this.seed);
-    const key = `${g}|${lookKey(this.avatar)}|${this.part}`;
+    // (their height isn't in it: only the root's scale, set() — a wardrobe's height slider made the whole body again)
+    const key = `${g}|${lookKey({ ...this.avatar, height: "" })}|${this.part}`;
     // (far off — the coarsest level — the far person: one coarse mesh, plan 73 4.5)
     this.life?.setFar(this.lod === 2);
     // (plan 136 F3a: at the middle level its hair lighter)
@@ -1956,11 +1959,27 @@ export class PersonModel {
   /** Swing the springs (after `setPose`, once a frame): `rest` holds them as they hang (reduced
    *  motion, far off) and starts them there next time; those in `skip` left as they are (swung on
    *  Jolt, docs/plan/61). */
-  step(dt: number, rest = false, skip?: ReadonlySet<JointName>) {
+  step(
+    dt: number,
+    rest = false,
+    skip?: ReadonlySet<JointName>,
+    hair?: { still?: boolean; out?: boolean; every?: number },
+  ) {
+    // (plan 142) long loose hair's chains — everyone in view (F2): held only off screen or with reduced motion
+    const hc = this.life?.hair;
+    if (hc) {
+      this.root.updateMatrixWorld(true);
+      hc.step(dt, hair?.still ?? rest, !!hair?.out, this.root, hair?.every ?? 1);
+    }
     const b = this.fit;
     if (!b || !this.skeleton || !this.springs.length) return;
     this.root.updateMatrixWorld(true);
     const L = SP.a;
+    // (the way they face, about the up axis only: a spring hangs its rest way round the body, but by gravity — lying
+    // down, long hair falls to the floor, not along them to their feet)
+    this.root.getWorldQuaternion(SP.rq);
+    SP.h.set(0, 0, 1).applyQuaternion(SP.rq);
+    SP.rq.setFromAxisAngle(UP_Y, Math.atan2(SP.h.x, SP.h.z));
     for (const s of this.springs) {
       if (skip?.has(s.spec.joint)) continue;
       const bone = this.bones[s.spec.joint];
@@ -1972,12 +1991,18 @@ export class PersonModel {
       const tip = L.set(...s.spec.tip);
       const len = tip.length();
       tip.applyMatrix4(bone.matrixWorld);
-      // where it'd hang: as its parent holds it, drawn down by its weight
+      // where it'd hang: as its parent holds it, drawn toward how it hangs off the body standing (its own rest way, the
+      // body's turn on it — straight down was off its rest: long hair's, a little behind, swung a tenth of a turn forward
+      // over the shoulders standing still)
+      const hang = SP.h
+        .set(...s.spec.tip)
+        .normalize()
+        .applyQuaternion(SP.rq);
       const target = SP.t
         .copy(tip)
         .sub(pivot)
         .normalize()
-        .lerp(DOWN, HANG[s.spec.joint])
+        .lerp(hang, HANG[s.spec.joint])
         .normalize()
         .multiplyScalar(len)
         .add(pivot);
@@ -1986,6 +2011,15 @@ export class PersonModel {
         s.p.copy(target);
         s.v.set(0, 0, 0);
         if (rest || dt <= 0) continue;
+      }
+      // (a ball the hang itself is in isn't one to keep it out of — long hair's tip, a third of a metre under the crown,
+      // hangs in the chest's: pushed out of it, the hair swung a quarter turn off the body and splayed — the wardrobe's
+      // long hair "flying")
+      let clear = 0;
+      for (let k = 0; k < b.collide.length && k < 31; k++) {
+        const c = b.collide[k];
+        const centre = SP.c.set(...c.at).applyMatrix4(this.bones[c.joint].matrixWorld);
+        if (target.distanceTo(centre) >= c.r) clear |= 1 << k;
       }
       const w = 2 * Math.PI * s.spec.hz;
       const n = Math.max(1, Math.ceil(Math.min(dt, 0.1) * 240));
@@ -2002,7 +2036,9 @@ export class PersonModel {
         const d = SP.d.copy(s.p).sub(pivot).normalize();
         s.p.copy(pivot).addScaledVector(d, len);
         // out of the head and the chest (its velocity into them taken off)
-        for (const c of b.collide) {
+        for (let k = 0; k < b.collide.length; k++) {
+          if (k < 31 && !(clear & (1 << k))) continue;
+          const c = b.collide[k];
           const cb = this.bones[c.joint];
           const centre = SP.c.set(...c.at).applyMatrix4(cb.matrixWorld);
           const off = SP.o.copy(s.p).sub(centre);

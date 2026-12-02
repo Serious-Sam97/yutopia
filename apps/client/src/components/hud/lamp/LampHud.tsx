@@ -10,12 +10,36 @@ import { useWorld } from "../ctx";
 import { LampPrompt } from "./LampPrompt";
 import { LampWheel } from "./LampWheel";
 
-// (plan 140) the second wheel: its code loaded the first time R turns the wheel to it
-const ThingsWheel = lazy(() => import("./ThingsWheel"));
+// (plan 140) the second wheel: its code in its own chunk — fetched a few seconds into the game and again when the wheel
+// opens, so the first R doesn't wait on it (a fresh page's first R blanked the wheel ~2 s); till it's in, the weapon
+// wheel stays up
+const loadThings = () => import("./ThingsWheel");
+const ThingsWheel = lazy(loadThings);
+let thingsAsked = false;
+function preloadThings() {
+  if (thingsAsked) return;
+  thingsAsked = true;
+  loadThings().catch(() => {
+    thingsAsked = false;
+  });
+}
 function SecondWheel() {
+  const c = useWorld();
+  const wheel = useHud((s) => s.lamp.wheel);
   const on = useHud((s) => s.lamp.wheel && s.lamp.wheelPage === "things");
+  // (and the outfits' pictures readied then too — kept from the last time, or drawn now, not on the first R)
+  useEffect(() => {
+    const id = setTimeout(() => {
+      preloadThings();
+      if (c) void import("@/world/things").then((m) => m.warm(c)).catch(() => {});
+    }, 4000);
+    return () => clearTimeout(id);
+  }, [c]);
+  useEffect(() => {
+    if (wheel) preloadThings();
+  }, [wheel]);
   return on ? (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LampWheel keep />}>
       <ThingsWheel />
     </Suspense>
   ) : null;

@@ -153,7 +153,9 @@ const BS_SCALE = 2.2;
 // (plan 139: and the head's new whole shapes under it — square/round, heart/pear, width, forehead — each a move of every
 // card vertex: 6.5 → 8.6 MB, the man's locs 8.35 MB, the curly 7.36, measured 2026-12-01; the ears' new shapes and the
 // brow ridge left off the hair for it, 0.4 MB a style each)
-const GROOM_HAIR = { ...GARMENT, mb: 8.6, tris: 58000 };
+// (the user's, 12-01: long hair in locks that swing — each card point's lock data, 8 bytes, and a layer of loose
+// strands on the long loose styles: the woman's swept 8.98 MB, wavy 8.91, measured; raised under the standing call)
+const GROOM_HAIR = { ...GARMENT, mb: 9.2, tris: 58000 };
 // (plan 133: the full beard grown in its design is denser — ~2.9k hairs, no skin through it)
 // (plan 139: a beard carries the face's 31 new shapes too — the jaw, chin, mouth and cheeks under it — with plan 137's
 // moods (frown, the lips'): 4.2 → 5.8 MB, the full beard 5.57 MB the woman's, measured 2026-12-01)

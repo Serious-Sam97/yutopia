@@ -122,3 +122,35 @@ Hats refitted on the new head (and hair under them); the far person's hair from 
 ### 4 — Checks
 Budgets, frame costs (1/5/20 people on High, the M1 on Low), stills of every style on both bodies beside photos,
 the people e2e.
+
+## Locks (2026-12-01, the user: "long loose hair looks like something solid, mega ugly")
+
+Forked once (asked): locks on cards — not strands. The cause: `follow()` lays every guide along the style's clay block
+at a random depth between the skin and its surface, so below the head the cards filled the block evenly at every
+depth — a slab with a level-cut edge, standing 3–4 cm off the back.
+groom.py, for long, waist, swept, wavy and curtain (`"locks": (count, strength)`):
+- `lock_of` / `into_lock`: below the ears each hanging guide is drawn round the head toward its lock's middle, the
+  more the lower (to 60–75%); 20–26 locks; each layer's locks half a lock round from the last's, so the inner show in
+  the outer's gaps.
+- a lock waves as one (its own phase; each card its own cancelled the waves into a flat sheet) and has its own length
+  (0.86–1.1), each hair in it its own too (0.8–1.05 — all to one length, every lock ended in one point, a row of teeth);
+  a lock's cards narrow a third over their last 30%.
+- locks lie closer to the back: 2–3 cm off (were 2.8–4 cm).
+Regroomed on both bodies (plan 139's debug blends), packed; triangles as before (24–48k), the look tests pass.
+
+### Soft and swinging (2026-12-01, the user: "still mega stiff" — and a video: running, the long hair swung back near level, one stiff flap)
+
+Forked (asked): both — how it moves and how it looks standing.
+- **The flap**: the hair's one bone (the `hair` spring, chars/life.ts) turned all the hair below the neck on the
+  crown up to 0.55 rad; running, the lean and the spring took it there. Now 0.22 rad, 1.5 Hz, damped 0.75 — it
+  carries the hair a little; the locks do the rest.
+- **Each lock its own swing**: groom.py writes into the cards' colour (floats) each lock's phase, how far it bends
+  (0 on the head, 1 by 45 cm under the ears) and how much it swings; the loader renames it `_groom` (data, not a
+  tint). chars/model.ts `lagLocks`: a point under the back of the head, its acceleration driving two damped springs
+  (2.1 Hz and 1.1 Hz) — steady walking moves nothing; a start, a stop, a turn, a step's bob do. The groom's shader
+  (`groomPiece`, after skinning) moves each card point by the two springs blended by its lock's phase, times its bend²
+  and swing, plus a breath of sway. Set per person just before their hair's drawn (`onBeforeRender` → `groomSway`).
+- **Softer**: strands thin over their last fifth (alpha); a "stray" layer — 150 thin cards out of the locks, drifting
+  across their edges — on every lock style.
+Checked: in the CAS turning; in the world running (e2e/zz-hair-run.mts: Cai given long hair in the room only, running
+in the lobby, side and back) — the hair trails behind the shoulders in locks, no flap. Triangles 27–52k (budget 58k).

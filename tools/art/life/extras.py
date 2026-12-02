@@ -84,9 +84,34 @@ def on_skin(p, off=0.0):
     return q + n * off, n
 
 
-def lay(P, off):
-    """a path laid on the skin, `off` out"""
-    return np.array([on_skin(p, off)[0] for p in P])
+# (the trunk's skin alone — what its bones carry: a strap's coat shape out from it, never from a hanging arm's)
+_TJ = [JN.index(j) for j in ("hips", "spine", "chest", "neck") if j in JN]
+_TT = TRI[(BW[TRI][:, :, _TJ].sum(2) > 0.5).all(1)]
+TRUNK = BVHTree.FromPolygons([tuple(map(float, p)) for p in P0], [tuple(map(int, t)) for t in _TT])
+
+
+def trunk_out(p):
+    """the trunk's way out at its nearest point to p: its face's normal turned away from the trunk's middle (over the
+    shoulders, from the chest's height — up)"""
+    hit = TRUNK.find_nearest(Vector(tuple(map(float, p))))
+    q, n = np.array(hit[0]), np.array(hit[1])
+    ch = joint("chest")
+    c = np.array([0.0, ch[1] * 0.5, min(q[2], ch[2])])
+    return -n if (q - c) @ n < 0 else n
+
+
+def on_trunk(p, off=0.0):
+    """the trunk's nearest point to p, `off` out along its way out (trunk_out)"""
+    hit = TRUNK.find_nearest(Vector(tuple(map(float, p))))
+    q = np.array(hit[0])
+    n = trunk_out(p)
+    return q + n * off, n
+
+
+def lay(P, off, on=None):
+    """a path laid on the skin (or `on`'s), `off` out"""
+    on = on or on_skin
+    return np.array([on(p, off)[0] for p in P])
 
 
 def ring_round(c, axis, n=48, off=0.0, slab=0.006, reach=0.2, bones=None):
@@ -309,20 +334,21 @@ def apply_mods(o):
     return V, F
 
 
-def drape(P, off, keep_ends=True, taut=False):
+def drape(P, off, keep_ends=True, taut=False, on=None, passes=2):
     """a path laid on the skin and smoothed, twice, then laid again (smoothed last it sank into the chest); `taut`: a
     strap pulled tight — across a hollow (under a bust, the small of the back) on the chord, not down into it"""
     P = np.array(P, float)
     a, b = P[0].copy(), P[-1].copy()
-    for _ in range(2):
-        P = sline(lay(P, off), 2)
-    P = lay(P, off)
+    on = on or on_skin
+    for _ in range(passes):
+        P = sline(lay(P, off, on), 2)
+    P = lay(P, off, on)
     if taut:
         for _ in range(40):
             for i in range(1, len(P) - 1):
                 mid = (P[i - 1] + P[i + 1]) / 2
                 # (out: from the skin to the point — it stands off it; the mesh's own normals face in here and there)
-                n = unit(P[i] - on_skin(P[i])[0])
+                n = unit(P[i] - on(P[i])[0])
                 if (mid - P[i]) @ n > 0:
                     P[i] = mid
     if keep_ends:
@@ -635,7 +661,7 @@ def tie():
     knot = fr + FWD * 0.004 - UP * 0.004
     v, f = rbox(knot, LEFT, FWD, UP, (0.017, 0.008, 0.014), 0.006, n=4)
     V2 = [tuple(knot + (np.array(p) - knot) * [1, 1, 1] - UP * (0.006 * (np.array(p)[2] < knot[2]) * abs(np.array(p)[0] - knot[0]) / 0.017)) for p in v]
-    parts.append(("main", V2, f, "skin"))
+    parts.append(("main", V2, f, "torso"))
     hips = joint("hips")
     L_ = knot[2] - (hips[2] + 0.06)
     path = [knot - UP * L_ * t for t in np.linspace(0, 1, 26)]
@@ -668,9 +694,9 @@ def tie():
     so.offset = 1.0
     V2, F2 = apply_mods(o)
     bpy.data.objects.remove(o)
-    parts.append(("main", [tuple(p) for p in V2], F2, "skin"))
+    parts.append(("main", [tuple(p) for p in V2], F2, "torso"))
     v, f = dashes(path[1:], skin_out, lift=0.0032)
-    parts.append(("stitch", v, f, "skin"))
+    parts.append(("stitch", v, f, "torso"))
     return parts
 
 
@@ -686,16 +712,16 @@ def lanyard():
     P = sline(lay(P, 0.014), 3, closed=True)
     P = lay(P, 0.014)
     v, f = strap(np.vstack([P, P[:1]]), skin_out, 0.014, 0.001)
-    parts.append(("main", v, f, "skin"))
+    parts.append(("main", v, f, "torso"))
     low = P[0]
     o_ = skin_out(low)
     v, f = rbox(low - UP * 0.012 + o_ * 0.003, LEFT, UP, o_, (0.004, 0.009, 0.003), 0.0015, n=2)
-    parts.append(("metal", v, f, "skin"))
+    parts.append(("metal", v, f, "torso"))
     card = low - UP * 0.06 + o_ * 0.006
     v, f = rbox(card, LEFT, UP, o_, (0.029, 0.045, 0.0016), 0.003, n=3)
-    parts.append(("card", v, f, "skin"))
+    parts.append(("card", v, f, "torso"))
     v, f = rbox(card + o_ * 0.002 + UP * 0.01, LEFT, UP, o_, (0.024, 0.024, 0.0003), 0.001, n=1)
-    parts.append(("photo", v, f, "skin"))
+    parts.append(("photo", v, f, "torso"))
     return parts
 
 
@@ -779,21 +805,54 @@ def backpack():
         st2, path2 = shoulder_strap(front, b, pit, 0.025, 0.002)
         parts += st2
         v, f = rbox(front + skin_out(front) * 0.012, LEFT, UP, skin_out(front), (0.013, 0.009, 0.003), 0.002, n=2)
-        parts.append(("metal", v, f, "skin"))
+        parts.append(("metal", v, f, "torso"))
     return parts
 
 
-def cross_strap(top_side, hip_side, bag_at, width=0.035):
+def cross_strap(top_side, hip_side, bag_at, width=0.035, flank=False, bag_end=None):
+    """a strap from the bag (`bag_at`) round to the front, over the shoulder and down the back to it again — to
+    `bag_end` if given: its other clip (one point for both ends, the two runs met there in a fold)"""
     sh = joint(f"shoulder{top_side}")
     a = bag_at
+    b = a if bag_end is None else bag_end
     via = sh + UP * 0.06 + LEFT * (-1 if top_side == "L" else 1) * 0.04
     front = on_skin(joint("chest") + FWD * 0.2 + LEFT * 0.0, 0.006)[0]
-    path = [a + (front - a) * t for t in np.linspace(0, 1, 14)] + [front + (via - front) * t for t in np.linspace(0, 1, 14)[1:]]
     back = on_skin(joint("chest") - FWD * 0.2 + LEFT * (1 if hip_side == "L" else -1) * 0.04, 0.006)[0]
-    path += [via + (back - via) * t for t in np.linspace(0, 1, 12)[1:]] + [back + (a - back) * t for t in np.linspace(0, 1, 12)[1:]]
-    path = drape(path, 0.012, taut=True)
-    v, f = strap(path, skin_out, width, 0.003)
-    return [("strap", v, f, "skin")]
+    over = [front + (via - front) * t for t in np.linspace(0, 1, 14)] + [via + (back - via) * t for t in np.linspace(0, 1, 12)[1:]]
+    over += [back + (b - back) * t for t in np.linspace(0, 1, 12)[1:]]
+    if not flank:
+        path = [a + (front - a) * t for t in np.linspace(0, 1, 14)] + over[1:]
+        path = drape(path, 0.012, taut=True)
+        v, f = strap(path, skin_out, width, 0.003)
+        return [("strap", v, f, "torso")]
+    # (a bag on the back: round the flank to the front — straight there it went through the body, and laid on the skin
+    # point by point the strap jumped from side to side. Below the chest on the flank's side laid on the trunk's skin
+    # alone and turned by its way out — at a narrow waist the hanging arm's skin was the nearest, it zigzagged and its
+    # band twisted — elsewhere on the skin as any strap (on the trunk alone it lost the shoulder blade, carried by the
+    # shoulder); one strap — in two, the runs met at the chest in a break)
+    # (the flank's point from inside the trunk — 20 cm out its nearest skin was the hanging arm's — halfway up between
+    # the clip and the chest: at the spine joint's height, under a woman's clip, it dipped and came back up)
+    sgn = 1 if hip_side == "L" else -1
+    ch = joint("chest")
+
+    def on_(p, off=0.0):
+        return on_trunk(p, off) if (p[2] < ch[2] and p[0] * sgn > 0.05) else on_skin(p, off)
+
+    # (round the waist to the front low on that side, then straight up across the body to the other shoulder — to the
+    # chest's middle it went up the flank under the armpit, between the hanging arm and the trunk, and poked out there)
+    front = on_skin(joint("spine") + FWD * 0.2 + LEFT * sgn * 0.06, 0.006)[0]
+    mid = joint("spine") + LEFT * sgn * 0.1
+    mid[2] = (a[2] + front[2]) / 2
+    fl = on_trunk(mid, 0.006)[0]
+    # (down the back from the shoulder straight to its clip: by the side bag's point left of the spine, to a clip right
+    # of it, it went right, left and right again)
+    back = on_skin(0.5 * (via + b) - FWD * 0.15, 0.006)[0]
+    path = [a + (fl - a) * t for t in np.linspace(0, 1, 10)] + [fl + (front - fl) * t for t in np.linspace(0, 1, 12)[1:]]
+    path += [front + (via - front) * t for t in np.linspace(0, 1, 14)[1:]] + [via + (back - via) * t for t in np.linspace(0, 1, 12)[1:]]
+    path += [back + (b - back) * t for t in np.linspace(0, 1, 12)[1:]]
+    path = drape(path, 0.012, taut=True, on=on_, passes=5)
+    v, f = strap(path, lambda p: on_(p)[1], width, 0.003)
+    return [("strap", v, f, "torso")]
 
 
 def side_bag(kind):
@@ -802,20 +861,34 @@ def side_bag(kind):
     S, sx = ("L", 1)
     side = on_skin(hips + LEFT * sx * 0.2 + UP * 0.02, 0.0)[0]
     if kind == "satchel":
-        c = side + LEFT * sx * 0.045 + FWD * 0.02 - UP * 0.02
-        h = (0.022, 0.12, 0.15)
-        parts += bag_body(c, LEFT, UP, FWD, (0.04, 0.11, 0.14), 0.02)
-        # (its flap over the front, two straps buckled over it)
-        fl = [c + LEFT * sx * 0.045 + UP * (0.11 - 0.14 * t) + FWD * 0.14 * s_ for t in np.linspace(0, 1, 2) for s_ in (-1, 1)]
-        v, f = rbox(c + LEFT * sx * 0.044 + UP * 0.03, FWD, UP, LEFT * sx, (0.142, 0.09, 0.004), 0.01, n=4)
-        parts.append(("bag", v, f, "pack"))
+        # (the user's, 12-01: a messenger's bag rides on the back — on the lower back, a little to its side, its flap out;
+        # at the hip it stuck out sideways. Its width round the body along the skin there, the strap from its top corner
+        # nearest the side, round that side to the front and over the other shoulder)
+        # (a little to its side — 7 cm over, a woman's narrower waist ended before the bag's corner, and the strap's clip
+        # there was in the air)
+        bk, out = on_skin(hips - FWD * 0.2 + LEFT * sx * 0.03 + UP * 0.05, 0.0)
+        out = unit(out - UP * float(np.dot(out, UP)))
+        w = unit(np.cross(UP, out))
+        if float(np.dot(w, LEFT * sx)) < 0:
+            w = -w
+        c = bk + out * 0.038 - UP * 0.02
+        # (on the pelvis, rigid: on the pack's spring — its pivot the backpack's, high on the back — it stood off the back
+        # as they leant into a walk)
+        parts += bag_body(c, out, UP, w, (0.04, 0.11, 0.14), 0.02, "hips")
+        # (its flap over its outside, two straps buckled over it)
+        v, f = rbox(c + out * 0.044 + UP * 0.03, w, UP, out, (0.142, 0.09, 0.004), 0.01, n=4)
+        parts.append(("bag", v, f, "hips"))
         for dz in (-0.06, 0.06):
-            p = c + LEFT * sx * 0.05 + FWD * dz
-            v, f = rbox(p, FWD, UP, LEFT * sx, (0.008, 0.07, 0.0015), 0.001, n=2)
-            parts.append(("strapb", v, f, "pack"))
-            v, f = tubes([[p - UP * 0.02 + FWD * 0.009 * math.cos(q) + UP * 0.007 * math.sin(q) + LEFT * sx * 0.003 for q in np.linspace(0, 2 * math.pi, 14, endpoint=False)]], 0.0012, nr=5, closed=True)
-            parts.append(("metal", v, f, "pack"))
-        parts += cross_strap("R", "L", c + UP * 0.11)
+            p = c + out * 0.05 + w * dz
+            v, f = rbox(p, w, UP, out, (0.008, 0.07, 0.0015), 0.001, n=2)
+            parts.append(("strapb", v, f, "hips"))
+            v, f = tubes([[p - UP * 0.02 + w * 0.009 * math.cos(q) + UP * 0.007 * math.sin(q) + out * 0.003 for q in np.linspace(0, 2 * math.pi, 14, endpoint=False)]], 0.0012, nr=5, closed=True)
+            parts.append(("metal", v, f, "hips"))
+        # (clipped at its top edge on the body's side — from its outer corner, 10 cm out and off the back, it began in the
+        # air beside a narrow waist — at both corners: the run round the flank at the flank's, the run down the back at
+        # the other; one clip for both, the two met there in a fold)
+        top = c - out * 0.03 + UP * 0.11
+        parts += cross_strap("R", "L", top + w * 0.09, flank=True, bag_end=top - w * 0.09)
     elif kind == "crossbody":
         c = side + LEFT * sx * 0.035 + FWD * 0.04 + UP * 0.03
         parts += bag_body(c, FWD, UP, LEFT * sx, (0.09, 0.07, 0.03), 0.018)
@@ -841,10 +914,10 @@ def side_bag(kind):
         parts += zipper(np.array(zp), lambda p: unit(FWD + UP * 0.6), "pack")
         ring, _, _ = ring_round(hips + UP * 0.03 + FWD * 0.06, UP, n=64, off=0.006, bones=["hips", "spine"])
         v, f = strap(np.vstack([ring, ring[:1]]), skin_out, 0.03, 0.002)
-        parts.append(("strap", v, f, "skin"))
+        parts.append(("strap", v, f, "torso"))
         bk = ring[int(np.argmax(ring[:, 1]))]
         v, f = rbox(bk + skin_out(bk) * 0.006, LEFT, UP, skin_out(bk), (0.022, 0.016, 0.004), 0.003, n=2)
-        parts.append(("buckle", v, f, "skin"))
+        parts.append(("buckle", v, f, "torso"))
     return parts
 
 
@@ -876,11 +949,11 @@ def mittens():
         for q in np.linspace(0.25, 1, 4):
             rings.append(np.array([mid_ + down * 0.025 * math.sin(q * math.pi / 2) + (p - mid_) * math.cos(q * math.pi / 2) for p in last]))
         v, f = tube(rings)
-        parts.append(("main", v, f, "skin"))
+        parts.append(("main", v, f, f"wrist{S}"))
         th = [joint(f"thumb{S}"), joint(f"thumb2{S}"), joint(f"thumb3{S}")]
         th.append(th[-1] + unit(th[-1] - th[-2]) * 0.025)
         v, f = tubes([sline(resample(np.array(th), 0.006), 2)], np.linspace(0.016, 0.012, len(resample(np.array(th), 0.006))), nr=12)
-        parts.append(("main", v, f, "skin"))
+        parts.append(("main", v, f, f"wrist{S}"))
         # (the cuff: a ribbed knit band round the wrist, its top rolled)
         base, a_, b_ = ring_round(w + ax * 0.02, ax, n=48, off=0.009, bones=arm_bones(S))
         cen = base.mean(0)
@@ -953,13 +1026,27 @@ LOOKS = {"metal": ((0.66, 0.64, 0.6), 0.3, 1.0), "stitch": ((0.82, 0.78, 0.7), 0
          "main": ((0.45, 0.32, 0.2), 0.6, 0.0), "bag": ((0.45, 0.32, 0.2), 0.6, 0.0)}  # fmt: skip
 
 
+# (the wardrobe's fixes, 12-01) what lies on the torso — a tie, a lanyard, a bag's strap — goes with the torso's bones
+# only: by the skin's nearest, a tie's knot was the head's (56% of the tie: it turned with the head), a strap took an
+# elbow's and a thigh's and moved with the arm and the stride
+TORSO = ["hips", "spine", "chest", "neck", "shoulderL", "shoulderR"]
+
+
 def weights_of(V, how):
     W = np.zeros((len(V), len(JN)))
-    if how == "skin":
+    if how in ("skin", "torso"):
+        keep = np.array([j in TORSO for j in JN]) if how == "torso" else None
         for i, x in enumerate(V):
             near = KD.find_n(Vector(tuple(map(float, x))), 4)
             w = np.array([1 / max(d, 1e-4) for _, _, d in near])
             W[i] = (w[:, None] * BW[[j for _, j, _ in near]]).sum(0) / w.sum()
+            if keep is not None:
+                W[i] = W[i] * keep
+                t = W[i].sum()
+                if t > 1e-6:
+                    W[i] /= t
+                else:
+                    W[i, JN.index("chest")] = 1.0
     else:
         W[:, JN.index(how)] = 1.0
     return W
@@ -1067,14 +1154,29 @@ def game(name, made):
             # (over thick clothes — the game's `coat` weight by the thickest top or coat worn, lifePeople coatOf — out
             # COAT_M a unit: what lies on the body along the skin's way out there, a bag's body whole, by its anchor's)
             d = np.zeros_like(X)
-            if o.name.endswith("-bag"):
+            # (a lanyard's card, photo and clip too: point by point, each by its own nearest skin, the card crumpled over a
+            # hoodie — the wardrobe's fixes, 12-01)
+            if o.name.endswith("-bag") or o.name in ("wear-extra-lanyard-card", "wear-extra-lanyard-photo", "wear-extra-lanyard-metal"):
                 c_ = X.mean(0)
                 d[:] = unit(c_ - on_skin(c_)[0]) * COAT_M
             else:
-                # (each point out from the skin's nearest to it: a strap all along, even where it leaves the body for
-                # its bag — moved whole, a satchel's strap went sideways and stayed under a parka)
-                for i, x in enumerate(X):
-                    d[i] = unit(x - on_skin(x)[0]) * COAT_M
+                # (from its nearest skin, a strap's two edges at the flank took the trunk's and the hanging arm's, pushed
+                # apart up to 12 cm over a parka, and it wrinkled all along; the wardrobe's fixes, 12-01)
+                # (its way: the trunk's own out at its nearest — up over a shoulder, round the back — evened along the
+                # piece, so a strap's points all go one way: straight out from the trunk's axis, it turned fast over the
+                # shoulder by the neck, a 6 cm step there)
+                D = np.array([trunk_out(x) for x in X])
+                E = np.array([e.vertices[:] for e in o.data.edges], int)
+                if len(E):
+                    for _ in range(12):
+                        acc = D.copy()
+                        cnt = np.ones(len(X))
+                        np.add.at(acc, E[:, 0], D[E[:, 1]])
+                        np.add.at(acc, E[:, 1], D[E[:, 0]])
+                        np.add.at(cnt, E[:, 0], 1)
+                        np.add.at(cnt, E[:, 1], 1)
+                        D = acc / cnt[:, None]
+                d = D / np.maximum(np.linalg.norm(D, axis=1, keepdims=True), 1e-9) * COAT_M
             kb = o.shape_key_add(name="coat")
             kb.data.foreach_set("co", (X + d).ravel())
             kb.value = 0.0

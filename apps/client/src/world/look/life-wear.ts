@@ -211,8 +211,9 @@ function pointsAt(
   hit: (i: number, list: ArrayLike<number>, j: number) => void,
 ): void {
   const cell = 0.004;
-  const grid = new Map<string, number[]>();
-  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  // (a cell by its number — ±2 m in 4 mm cells fits 10 bits an axis: a string a cell made it ~3× slower)
+  const grid = new Map<number, number[]>();
+  const key = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
   for (const h of lists)
     for (let i = 0; i + stride - 1 < h.length; i += stride) {
       const k = key(Math.floor(h[i] / cell), Math.floor(h[i + 1] / cell), Math.floor(h[i + 2] / cell));

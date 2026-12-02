@@ -1814,7 +1814,13 @@ export class Person3D {
     this.akDropFrame(step);
     this.dbDropFrame(step);
     // (the springs — hair, a skirt, a scarf, a pack: near only, and not with reduced motion)
-    this.model.step(step, d > 12 || !!p.reduced || this.part !== "all", seen.sway);
+    // (plan 142: long loose hair on its chains for everyone in view — F2; the wind out under the sky — F4)
+    this.model.step(step, d > 12 || !!p.reduced || this.part !== "all", seen.sway, {
+      still: !seen.onScreen || !!p.reduced || this.part !== "all",
+      out: this.outdoors,
+      // (near, every frame; further, every 2nd, past 15 m every 4th)
+      every: d < 6 ? 1 : d < 15 ? 2 : 4,
+    });
     this.swayD = !p.reduced && this.part === "all" ? d : Number.POSITIVE_INFINITY;
     // (plan 58 9: the breath a puff in the cold air — near only; the air's own cold: none over 8 °C,
     // docs/plan/65 W9)
@@ -5240,6 +5246,8 @@ export class Person3D {
   static snowMat: Material | null = null;
   /** How cold the air is for a breath to show, 0 … 1 (1 by 0 °C, none over 8: the view sets it). */
   static airCold = 1;
+  /** (plan 142) out under the sky — the wind in their hair (view.ts, each frame) */
+  outdoors = true;
   snowK = 0;
   private snow: { pad: Mesh; cap: Mesh } | null = null;
   updateSnow() {

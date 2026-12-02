@@ -39,6 +39,7 @@ import type { Knuckle, LifeBase, LifeBody, LifeGender, LifePart } from "../look/
 import type { Piece, Shader } from "../look/yulit";
 import { buildPerson } from "./build";
 import { fadeAtCut } from "./capcut";
+import { HairChains } from "./hair-chains";
 import { fingerAt } from "./hands";
 import type { Anchor, HangSpec, Kit, SpringSpec } from "./kit";
 import type { HandFrame } from "./props";
@@ -278,6 +279,9 @@ const AWAY = 0.55;
 /** One person in the life look (PersonModel's, while the look is life). */
 /** (plan 78 phase 5) the index's and the middle finger's curl round a mug's handle (the rig's curl) */
 export const HOOK_CURL = 1.25;
+
+/** (how long a dropped look's GPU side is kept: past the next frames that draw what replaced it) */
+const DISPOSE_LATER_MS = 1500;
 
 export class LifeLook {
   readonly body: LifeBody;
@@ -594,11 +598,16 @@ export class LifeLook {
       this.parts.push({ part: p, geometry, own, piece });
       this.nearTris += trisOf(geometry);
     }
+    // (plan 142) long loose hair on its chains (not first person's arms)
+    const ch = part === "arms" ? undefined : b.parts.find((p) => p.chains)?.chains;
+    this.hair = ch ? new HairChains(ch) : null;
     // (5.5) what swings: a skirt's hang, hair below the nape — the file weights them to their joints
     // (build_person.py); kept out of the head and the chest
     const swings = (j: string) => b.parts.some((p) => hangsOn(p.geometry, M.ALL_BONES.indexOf(j as never)));
     if (swings("skirt")) this.springs.push({ joint: "skirt", tip: [0, -0.45, 0], hz: 2.2, damp: 0.5, limit: 0.3 });
-    if (swings("hair")) this.springs.push({ joint: "hair", tip: [0, -0.32, -0.1], hz: 1.8, damp: 0.4, limit: 0.55 });
+    // (the user's, 12-01 — a video: running, long hair swung back near level, one stiff flap pivoting on the crown.
+    // The bone carries it only a little now, slow and well damped; each lock's own swing is its groom's shader's)
+    if (swings("hair")) this.springs.push({ joint: "hair", tip: [0, -0.32, -0.1], hz: 1.5, damp: 0.75, limit: 0.22 });
     // (5.7) a bag on the pack's joint (props.py's `-bag` pieces): it swings as they walk
     if (swings("pack")) this.springs.push({ joint: "pack", tip: [0, -0.4, -0.15], hz: 1.6, damp: 0.45, limit: 0.35 });
     if (this.springs.length)
@@ -616,6 +625,7 @@ export class LifeLook {
   /** The parts on `skeleton` (PersonModel's bones, the eyes after the joints), into `root`. */
   bind(skeleton: Skeleton, root: Object3D): void {
     this.bound = { skeleton, root };
+    this.hair?.bind(skeleton);
     for (let i = 0; i < this.parts.length; i++) this.addMesh(i);
     this.setState(this.state);
   }
@@ -654,7 +664,28 @@ export class LifeLook {
     // (plan 132 F5b: groomed hair near the camera drawn multisampled — look/hair-pass.ts)
     if (/-groom$/.test(part.name)) {
       const head = b.skeleton.bones.find((x) => x.name === "head");
-      if (head) this.unhair.push(registerHair(sm, this.edges.get(i) ?? null, head));
+      if (head) {
+        // (plan 142: how far under the head it hangs — the head's place at bind from its inverse; the mesh is bound
+        // as it was made)
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        const hi = b.skeleton.bones.indexOf(head);
+        const headY = _bindAt.copy(b.skeleton.boneInverses[hi]).invert().elements[13];
+        const below = Math.max(0, headY - (geometry.boundingBox?.min.y ?? headY));
+        // (long loose hair on chains: never the near pass — cut by coverage there, it went from full to a few thin
+        // strands as the camera came in, the user's 12-01; its soft edge, as from further, near too)
+        this.unhair.push(registerHair(sm, this.edges.get(i) ?? null, head, below, !!this.hair));
+      }
+      // (plan 142: its chains, theirs: set just before it's drawn — the hair pass's draw and the soft edge's too)
+      const sway = () => this.M.groomChains(this.hair?.tex ?? null, this.hair?.n ?? 0);
+      sm.onBeforeRender = sway;
+      const e = this.edges.get(i);
+      if (e) e.onBeforeRender = sway;
+      // (its shadow where the chains hang it — look/life-people.ts GROOM_DEPTH)
+      if (this.hair) {
+        sm.customDepthMaterial = this.M.GROOM_DEPTH;
+        sm.customDistanceMaterial = this.M.GROOM_DISTANCE;
+        sm.onBeforeShadow = sway;
+      }
     }
     for (const k of ["slim", "broad", "coat"] as const) {
       const at = sm.morphTargetDictionary[k];
@@ -885,21 +916,34 @@ export class LifeLook {
     return g;
   }
 
+  /** (plan 142) their long loose hair's chains (stepped by chars/model.ts step), or none */
+  readonly hair: HairChains | null;
+  private gone = false;
   dispose(): void {
-    for (const g of this.bakedGeos) g.dispose();
-    this.bakedGeos.length = 0;
-    for (const { light } of this.lights.values()) light.dispose();
-    this.lights.clear();
+    // (once: its GPU side goes later — twice, its outfits' shared pieces were let go twice)
+    if (this.gone) return;
+    this.gone = true;
     for (const sm of [...this.meshes, ...this.depth.values(), ...this.edges.values()]) sm.removeFromParent();
     for (const u of this.unhair) u();
     this.unhair.length = 0;
     this.edges.clear();
     this.meshes.length = 0;
     this.depth.clear();
-    for (const m of this.mine) m.dispose();
-    for (const m of this.away) m?.dispose();
-    this.cut?.dispose();
-    this.body.dispose();
+    // (the GPU's side a moment later: a look made again — a wardrobe's slider, a change of clothes — takes the same
+    // shader programs, and three drops a program with its last material: freed at once, every one of the ~23 was
+    // compiled again, ~150 ms a change; the new look's materials hold them first now)
+    const geos = [...this.bakedGeos, ...[...this.lights.values()].map((l) => l.light)];
+    const mats = [...this.mine, ...this.away, this.cut];
+    const body = this.body;
+    const hair = this.hair;
+    this.bakedGeos.length = 0;
+    this.lights.clear();
+    setTimeout(() => {
+      hair?.dispose();
+      for (const g of geos) g.dispose();
+      for (const m of mats) m?.dispose();
+      body.dispose();
+    }, DISPOSE_LATER_MS);
   }
 }
 
@@ -953,6 +997,7 @@ const _b = new Vector3();
 const _c = new Vector3();
 const _q = new Quaternion();
 const _m = new Matrix4();
+const _bindAt = new Matrix4();
 
 const smooth01 = (lo: number, hi: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));

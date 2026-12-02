@@ -120,17 +120,52 @@ export function open(c: ThingsHost): void {
   })();
 }
 
+// (the pictures kept in the browser by the whole look they're of — a reload draws none again: the first drawing makes
+// the pictures' renderer and loads the people's code, a freeze of half a second)
+const PIC_KEY = "yutopia:outfitPics";
+const PIC_MAX = 12;
+function picsKept(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(PIC_KEY) ?? "{}") as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+function keepPic(key: string, url: string) {
+  try {
+    const all = picsKept();
+    delete all[key];
+    all[key] = url;
+    const keys = Object.keys(all);
+    for (const k of keys.slice(0, Math.max(0, keys.length - PIC_MAX))) delete all[k];
+    localStorage.setItem(PIC_KEY, JSON.stringify(all));
+  } catch {
+    // (no room or no storage: drawn again next time)
+  }
+}
+
+/** A few seconds into the game: the outfits fetched and pictured before the wheel's first asked for (or found kept). */
+export function warm(c: ThingsHost): void {
+  if (!mine.outfits && c.room) open(c);
+}
+
 /** Each outfit pictured on me, one a frame (a picture read back from the GPU stalls a frame — not all at once). */
 async function picture(c: ThingsHost) {
   const outfits = mine.outfits;
   if (!outfits?.length) return;
+  const worn = wornLook(c);
+  const looks = outfits.map((o) => wearOutfit(worn, o));
+  // (kept ones first: no drawing at all when they all are)
+  const kept = picsKept();
+  const had = looks.map((l, k) => mine.pics[k] ?? kept[JSON.stringify(l)] ?? null);
+  if (had.some((u, k) => u && !mine.pics[k])) set({ pics: had });
+  if (had.every(Boolean)) return;
   const C = await loadChars();
   const pics = C.pictures();
   await pics.ready();
-  const worn = wornLook(c);
   for (let k = 0; k < outfits.length; k++) {
     if (mine.outfits !== outfits || mine.pics[k]) continue;
-    const look = wearOutfit(worn, outfits[k]);
+    const look = looks[k];
     await pics.whenReady(look);
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
     const url = pics.thumb(look, "outfit", 112, 0.3);
@@ -138,6 +173,7 @@ async function picture(c: ThingsHost) {
     const next = [...mine.pics];
     next[k] = url;
     set({ pics: next });
+    keepPic(JSON.stringify(look), url);
   }
 }
 
