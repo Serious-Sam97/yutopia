@@ -4336,6 +4336,334 @@
     "bb_y": 0.27,
     "drop_y": 0.765
    }
+  },
+  "scooter": {
+   "file": "scooter.glb",
+   "mid": "scooter-mid.glb",
+   "body": "scooter",
+   "variant": "scooter",
+   "kind": "scooter",
+   "name": "Corriere 50",
+   "dims": {
+    "length": 1.897,
+    "width": 0.77,
+    "height": 1.31,
+    "front": 0.902,
+    "back": -0.995
+   },
+   "wheelbase": 1.24,
+   "wheel": {
+    "f": {
+     "r": 0.215,
+     "width": 0.09
+    },
+    "r": {
+     "r": 0.215,
+     "width": 0.09
+    }
+   },
+   "head_angle": 64.0,
+   "crank": 0,
+   "crank_zero": "no cranks: pedal_l/pedal_r are the rider's foot spots on the floorboard (plan 145)",
+   "points": {
+    "lamp_f": [
+     0.3271,
+     1.0,
+     -0.0
+    ],
+    "grip_l": [
+     0.1371,
+     1.0,
+     -0.33
+    ],
+    "grip_r": [
+     0.1371,
+     1.0,
+     0.33
+    ],
+    "saddle": [
+     -0.24,
+     0.82,
+     -0.0
+    ],
+    "lamp_r": [
+     -0.92,
+     0.64,
+     -0.0
+    ],
+    "stand_foot": [
+     -0.142,
+     0.0277,
+     -0.1989
+    ],
+    "bb": [
+     0.0,
+     0.26,
+     -0.0
+    ],
+    "hub_f": [
+     0.62,
+     0.215,
+     -0.0
+    ],
+    "hub_r": [
+     -0.62,
+     0.215,
+     -0.0
+    ],
+    "steer_top": [
+     0.1771,
+     1.0,
+     -0.0
+    ],
+    "steer_bottom": [
+     0.3966,
+     0.55,
+     -0.0
+    ]
+   },
+   "steer": {
+    "at": [
+     0.3966,
+     0.55,
+     -0.0
+    ],
+    "axis": [
+     -0.43837,
+     0.89879,
+     -0.0
+    ]
+   },
+   "levers": {},
+   "kickstand": {
+    "axis": "x",
+    "down": 1.4794,
+    "lean": 0.1396,
+    "lean_side": "left"
+   },
+   "has": {
+    "lamp": "battery",
+    "bell": false,
+    "basket": false,
+    "rack": true,
+    "carrier": false,
+    "pegs": false,
+    "gyro": false,
+    "studs": false,
+    "guards": true,
+    "gears": 1,
+    "hub_gears": 0,
+    "fixed": false,
+    "kickstand": true,
+    "chain_case": false,
+    "motor": true,
+    "box": true
+   },
+   "materials": [
+    "alloy",
+    "alloy_dark",
+    "cast",
+    "chrome",
+    "emit_head",
+    "emit_tail",
+    "lens",
+    "lens_amber",
+    "lens_red",
+    "nylon",
+    "paint",
+    "plate",
+    "reflector",
+    "rubber",
+    "steel",
+    "trim",
+    "tyre",
+    "vinyl"
+   ],
+   "tris": {
+    "near": 6154,
+    "mid": 2804
+   },
+   "bytes": {
+    "near": 141272,
+    "mid": 99476
+   },
+   "colours": [
+    "#b8282a",
+    "#2f4a6b",
+    "#e8e6df"
+   ],
+   "colour2": null,
+   "hull": [
+    [
+     0.835,
+     0.215,
+     -0.045
+    ],
+    [
+     0.835,
+     0.215,
+     0.045
+    ],
+    [
+     0.8062,
+     0.3225,
+     -0.045
+    ],
+    [
+     0.8062,
+     0.3225,
+     0.045
+    ],
+    [
+     0.62,
+     0.0,
+     -0.045
+    ],
+    [
+     0.62,
+     0.0,
+     0.045
+    ],
+    [
+     0.7275,
+     0.0288,
+     -0.045
+    ],
+    [
+     0.7275,
+     0.0288,
+     0.045
+    ],
+    [
+     0.8062,
+     0.1075,
+     -0.045
+    ],
+    [
+     0.8062,
+     0.1075,
+     0.045
+    ],
+    [
+     -0.835,
+     0.215,
+     -0.045
+    ],
+    [
+     -0.835,
+     0.215,
+     0.045
+    ],
+    [
+     -0.8062,
+     0.1075,
+     -0.045
+    ],
+    [
+     -0.8062,
+     0.1075,
+     0.045
+    ],
+    [
+     -0.7275,
+     0.0288,
+     -0.045
+    ],
+    [
+     -0.7275,
+     0.0288,
+     0.045
+    ],
+    [
+     -0.62,
+     0.0,
+     -0.045
+    ],
+    [
+     -0.62,
+     0.0,
+     0.045
+    ],
+    [
+     0.1371,
+     1.02,
+     -0.33
+    ],
+    [
+     0.1371,
+     0.98,
+     -0.33
+    ],
+    [
+     0.1371,
+     1.02,
+     0.33
+    ],
+    [
+     0.1371,
+     0.98,
+     0.33
+    ],
+    [
+     -0.3,
+     0.2,
+     -0.18
+    ],
+    [
+     -0.3,
+     0.2,
+     0.18
+    ],
+    [
+     0.25,
+     0.2,
+     -0.18
+    ],
+    [
+     0.25,
+     0.2,
+     0.18
+    ],
+    [
+     -0.98,
+     1.25,
+     -0.22
+    ],
+    [
+     -0.98,
+     1.25,
+     0.22
+    ],
+    [
+     -0.54,
+     1.25,
+     -0.22
+    ],
+    [
+     -0.54,
+     1.25,
+     0.22
+    ]
+   ],
+   "nodes": [
+    "collider",
+    "crank",
+    "frame",
+    "kickstand",
+    "pedal_l",
+    "pedal_r",
+    "spin_f",
+    "spin_r",
+    "steer",
+    "wheel_f",
+    "wheel_r"
+   ],
+   "measured": {
+    "saddle_y": 0.82,
+    "grip_y": 1.0,
+    "bb_y": 0.26,
+    "drop_y": null
+   }
   }
  },
  "far": {

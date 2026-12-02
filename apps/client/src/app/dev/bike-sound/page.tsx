@@ -20,6 +20,7 @@ const VARIANT: Record<BikeKind, string> = {
   bike_bmx: "bmx-free",
   bike_mtb: "mtb-trail",
   bike_road: "road-race",
+  scooter: "scooter",
 };
 const GROUNDS: Ground[] = ["asphalt", "snow", "deep", "slush", "path", "ice"];
 
@@ -99,7 +100,8 @@ export default function BikeSoundBench() {
     <main className="p-6 max-w-2xl" style={{ color: "var(--cream)" }}>
       <h1 className="text-xl mb-2">Bikes · the listening bench</h1>
       <p className="mono text-xs mb-4" style={{ color: "var(--muted)" }}>
-        A ride made up here, heard through the game's own mix. Each sound's recordings (its candidates below) or the one made in code; copy the picks into public/sfx/bikes/chosen.json.
+        A ride made up here, heard through the game's own mix. Each sound's recordings (its candidates below) or the one
+        made in code; copy the picks into public/sfx/bikes/chosen.json.
       </p>
       <div className={row}>
         {KINDS.map((k) => (

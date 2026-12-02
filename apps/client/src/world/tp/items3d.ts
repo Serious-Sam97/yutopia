@@ -1,3 +1,4 @@
+import { CARGO, type CargoKind, loadDrop } from "@yutopia/shared/transport";
 import {
   type Box3,
   BoxGeometry,
@@ -12,6 +13,7 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tinted } from "./campus";
+import { cargoModel } from "./cargo3d";
 import { gunLying } from "./guns3d";
 
 // What lies on the snow, as small models (docs/plan/30-the-dark.md D3, 31-the-day.md): the
@@ -427,9 +429,14 @@ const MODELS: Record<string, () => Part[]> = {
   // (plan 87) the torch dropped: as a cache's
   torch,
   ...Object.fromEntries(Object.entries(BOARDS).map(([id, b]) => [id, () => skateboard(b)])),
+  // (plan 145) Transport's loads set down, spilled, stolen: life size (tp/cargo3d.ts)
+  ...Object.fromEntries(
+    Object.keys(CARGO).map((c) => [loadDrop(c as CargoKind), () => [cargoModel(c as CargoKind).clone()]]),
+  ),
 };
 // (how much bigger than life, to read on the snow)
 const SCALE: Record<string, number> = {
+  ...Object.fromEntries(Object.keys(CARGO).map((c) => [loadDrop(c as CargoKind), 1])),
   revolver: 1.8,
   shotgun: 1, // (a life-size double-barrel is long enough to read)
   ak47: 1,

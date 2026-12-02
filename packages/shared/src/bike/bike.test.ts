@@ -246,3 +246,43 @@ test("S from a stop backs it up, slowly; going, S brakes", async () => {
   assert.ok(Math.hypot(d.s.v.x, d.s.v.z) < 1.4, "slowly");
   assert.equal(d.bk.fell, null);
 });
+
+test("(plan 145) the scooter: its throttle to its cruise and flat out, sat throughout; no cranks, no hop, no wheelie", async () => {
+  const { d, run } = await ride("scooter");
+  let stood = 0;
+  let crank = 0;
+  run({ ...idle, up: 1 }, 10, () => {
+    stood = Math.max(stood, d.bk.stand);
+    crank = Math.max(crank, Math.abs(d.bk.crank));
+  });
+  const cruise = kmh(d) / 3.6;
+  assert.ok(cruise > 12 && cruise < 13.6, `cruise ${cruise.toFixed(1)} m/s`);
+  assert.ok(d.s.rpm > 4000 && d.s.rpm < 8600, `its revs ${d.s.rpm.toFixed(0)}`);
+  run({ ...idle, up: 1, sprint: true }, 10, () => {
+    stood = Math.max(stood, d.bk.stand);
+  });
+  const top = kmh(d) / 3.6;
+  assert.ok(top > 15 && top < 16.6, `flat out ${top.toFixed(1)} m/s`);
+  assert.equal(stood, 0, "sat on it");
+  assert.equal(crank, 0, "no cranks to turn");
+  assert.equal(d.bk.effort > 0.9, true, "the throttle open");
+  // (the hop and the wheelie are a bicycle's)
+  const y0 = d.s.p.y;
+  let up = 0;
+  run({ ...idle, up: 1, hop: true }, 0.5);
+  run({ ...idle, up: 1, lean: 1 }, 1.5, () => {
+    up = Math.max(up, d.s.p.y - y0, d.bk.pitch);
+  });
+  assert.ok(up < 0.08, `stayed down: ${up.toFixed(2)}`);
+  // (braked from flat out: stopped inside 3 s — S held on after, it's walked back, as a bike is)
+  let stopT = 99;
+  let t = 0;
+  run({ ...idle, down: 1 }, 3, () => {
+    t += 1 / 60;
+    if (kmh(d) < 2 && stopT === 99) stopT = t;
+  });
+  assert.ok(stopT < 3, `stopped in ${stopT.toFixed(1)} s`);
+  run(idle, 1);
+  assert.equal(d.bk.fell, null);
+  assert.ok(d.s.rpm >= 1700 && d.s.rpm < 2600, `idling at ${d.s.rpm.toFixed(0)}`);
+});

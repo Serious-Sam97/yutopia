@@ -138,6 +138,7 @@ import { hud, lampBig, lampSay, type Person, toast } from "./store";
 import { strikeKeys } from "./strike/flag";
 import { setLandHoleUniforms } from "./tp/land-holes";
 import type { Body3, CamMode, ThirdPersonView } from "./tp/view";
+import { transportMessages, transportPutDown, transportTick } from "./transport";
 
 // map edits that act on a floor (the one I'm on, unless they say)
 const FLOOR_EDITS = new Set<string>([
@@ -591,6 +592,8 @@ export class WorldController {
     void this.media.connect(s.livekitUrl, s.livekitToken, s.iceServers);
     this.timers.push(setInterval(() => this.superviseMedia(), 1000));
     this.timers.push(setInterval(() => this.updateNight(), 1000));
+    // (plan 145) the back-in at a dock: my vehicle's back stopped there
+    this.timers.push(setInterval(() => transportTick(this), 400));
   }
 
   private async join(reconnectToken?: string) {
@@ -941,6 +944,8 @@ export class WorldController {
       const bonus = m.bonus ? ` · +${fmtMoney(m.bonus)}` : "";
       lampBig(pt ? "PROMOVIDO" : "PROMOTED", `${title} · ${JOBS[m.job].name[pt ? 1 : 0]}${bonus}`);
     });
+    // (plan 145) Transport: the board, my run (its leg the waypoint), a load done
+    transportMessages(room);
     room.onMessage("spawn:mine", (m: ServerMessages["spawn:mine"]) => {
       const was = hud.get().mySpawn;
       hud.set({ mySpawn: m.at });
@@ -1106,6 +1111,8 @@ export class WorldController {
 
   private heldShown = "";
   putDown() {
+    // (plan 145) a Transport load set down where I stand
+    if (transportPutDown(this)) return;
     this.send("item:drop", {});
   }
 

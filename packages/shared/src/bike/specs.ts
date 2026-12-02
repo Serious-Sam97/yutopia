@@ -9,9 +9,12 @@ import type { CarSpec } from "../car/specs.ts";
 // Units and axes as the cars': metres, kg, s, N; the bike's own x forward, y up, z to its right, from the centre of
 // gravity (the rider sat on it).
 
-export type BikeKind = "bike_town" | "bike_bmx" | "bike_mtb" | "bike_road";
-export const BIKE_KINDS: readonly BikeKind[] = ["bike_town", "bike_bmx", "bike_mtb", "bike_road"];
-export const isBikeKind = (k: unknown): k is BikeKind => typeof k === "string" && k.startsWith("bike_");
+// (plan 145 F6a) the depot's motor scooter rides as a bike does (two wheels on Jolt's motorcycle controller), its
+// engine's throttle in place of the legs (`motor`)
+export type BikeKind = "bike_town" | "bike_bmx" | "bike_mtb" | "bike_road" | "scooter";
+export const BIKE_KINDS: readonly BikeKind[] = ["bike_town", "bike_bmx", "bike_mtb", "bike_road", "scooter"];
+export const isBikeKind = (k: unknown): k is BikeKind =>
+  typeof k === "string" && (k.startsWith("bike_") || k === "scooter");
 
 /** A tyre's tread: how it takes each ground (× the car tyre's grip there, grip.ts). */
 export type Tread = "city" | "bmx" | "knobbly" | "slick" | "studded";
@@ -46,6 +49,10 @@ export interface BikeSpec {
   rider: number;
   /** sat upright (the town bike), crouched over the bars (the road racer): how far forward the rider bends, 0..1 */
   bend: number;
+  /** (plan 145) a motor scooter's engine: ridden by its throttle (W; Shift the most it'll do), never pedalled — no
+   *  cranks, no standing up, no sprint's stamina, no hop or tricks; its revs (the wire's `rpm`, the sound's) from idle
+   *  to the most a CVT holds at full throttle */
+  motor?: { idle: number; most: number };
 }
 
 const G = 9.81;
@@ -242,11 +249,62 @@ export const BIKE_ROAD = bike("bike_road", {
   },
 });
 
+/** (plan 145 F6a) The depot's motor scooter: an 80s 125 cc two-stroke step-through on 10" wheels — the food runs' (one
+ *  bag in the box behind its seat). Its rider sat upright, feet on the floorboard; 13 m/s held, 16 flat out. */
+export const SCOOTER: CarSpec = {
+  ...bike("scooter", {
+    bikeKg: 108,
+    wheelbase: 1.24,
+    front: 0.7,
+    cog: 0.62,
+    width: 0.72,
+    height: 1.5,
+    cda: 0.62,
+    b: {
+      cruise: 13,
+      sprint: 16,
+      force: 760,
+      tau: 3.0,
+      gears: [3.0],
+      crank: 0,
+      brakes: [260, 190],
+      maxLean: 0.72,
+      caster: 0.44,
+      hop: 0,
+      hopCharge: 1,
+      trick: 0,
+      wheels: [
+        [0.215, 0.09],
+        [0.215, 0.09],
+      ],
+      tread: "city",
+      rider: 75,
+      bend: 0.02,
+      motor: { idle: 1800, most: 7600 },
+    },
+  }),
+  clearance: 0.14,
+  // (its engine's numbers as a car's sound reads them: the snowmobile's two-stroke, smaller — drive.ts sets the revs)
+  engine: {
+    idle: 1800,
+    limit: 8600,
+    redline: 8000,
+    inertia: 0.04,
+    curve: [
+      [0, 8],
+      [8600, 8],
+    ],
+    drag: [0, 0],
+  },
+  fuel: { litres: 6, perKm: 0 },
+};
+
 export const BIKE_SPECS: Record<BikeKind, CarSpec> = {
   bike_town: BIKE_TOWN,
   bike_bmx: BIKE_BMX,
   bike_mtb: BIKE_MTB,
   bike_road: BIKE_ROAD,
+  scooter: SCOOTER,
 };
 
 /** Where its rider sits (the cars' SEATS_OF shape): the saddle from the centre of gravity, the hip's height; off
@@ -293,6 +351,18 @@ export const BIKE_SEATS: Record<BikeKind, { at: [number, number][]; hip: number[
         [-0.1, -0.7],
         [-0.1, 0.7],
         [-1.45, 0],
+      ],
+    ],
+  },
+  // (plan 145) the scooter: sat on its long seat, behind the middle
+  scooter: {
+    at: [[-0.16, 0]],
+    hip: [0.82],
+    out: [
+      [
+        [-0.1, -0.85],
+        [-0.1, 0.85],
+        [-1.6, 0],
       ],
     ],
   },
@@ -377,6 +447,8 @@ export const BIKE_VARIANTS: Record<string, BikeVariant> = {
   "road-race": { kind: "bike_road", lamp: "none" },
   "road-tour": { kind: "bike_road", lamp: "battery" },
   "road-fixed": { kind: "bike_road", lamp: "none", fixed: true },
+  // (plan 145) the scooter: one model, its headlamp on the bars
+  scooter: { kind: "scooter", lamp: "battery" },
 };
 /** A body's variants, the plainest first. */
 export const bikeVariantsOf = (kind: BikeKind): string[] =>

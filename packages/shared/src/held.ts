@@ -11,6 +11,8 @@ export interface HeldDef {
   linger: number; // ms it's kept once finished, before it's put away
   from: string[]; // the interactions that hand one out
   toy?: boolean; // a pet's toy (pets.ts): kept until it's thrown, dropped or put down
+  /** (plan 145) a load carried before the chest in both hands: a walk only, no gun drawn, no door handled */
+  carry?: boolean;
 }
 
 export const HELD = {
@@ -32,8 +34,61 @@ export const HELD = {
   knife: { label: "Combat knife", uses: 1, first: 0, every: 0, linger: 0, from: ["strike"], toy: true },
   // (plan 119) the Raiders' charge drawn (slot 5): in both hands, planted with the left button held
   charge: { label: "The charge", uses: 1, first: 0, every: 0, linger: 0, from: ["strike"], toy: true },
+  // (plan 145) Transport's loads (shared transport.ts CARGO), each its held kind: the food bag in the right hand, the
+  // rest before the chest in both; the hand trolley a stack of the load wheeled ahead
+  load_bag: { label: "Food bag", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true },
+  load_pizza: {
+    label: "Pizza boxes",
+    uses: 1,
+    first: 0,
+    every: 0,
+    linger: 0,
+    from: ["transport"],
+    toy: true,
+    carry: true,
+  },
+  load_parcel: { label: "Parcel", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true, carry: true },
+  load_crate: { label: "Crate", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true, carry: true },
+  load_milk: {
+    label: "Milk churn",
+    uses: 1,
+    first: 0,
+    every: 0,
+    linger: 0,
+    from: ["transport"],
+    toy: true,
+    carry: true,
+  },
+  load_hay: { label: "Hay bale", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true, carry: true },
+  load_timber: { label: "Timber", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true, carry: true },
+  load_tools: {
+    label: "Tool chest",
+    uses: 1,
+    first: 0,
+    every: 0,
+    linger: 0,
+    from: ["transport"],
+    toy: true,
+    carry: true,
+  },
+  trolley: {
+    label: "Hand trolley",
+    uses: 1,
+    first: 0,
+    every: 0,
+    linger: 0,
+    from: ["transport"],
+    toy: true,
+    carry: true,
+  },
 } as const satisfies Record<string, HeldDef>;
-export const isToyHeld = (k: unknown): boolean => isHeld(k) && !!(HELD[k] as HeldDef).toy;
+/** (plan 145) carried in both hands: walk only, no gun, no door */
+export const isCarryHeld = (k: unknown): boolean => isHeld(k) && !!(HELD[k] as HeldDef).carry;
+/** (plan 145) a Transport load (or its trolley) — the job's, never a pet's toy */
+export const isLoadHeld = (k: unknown): boolean =>
+  isHeld(k) && (HELD[k].from as readonly string[]).includes("transport");
+export const isToyHeld = (k: unknown): boolean =>
+  isHeld(k) && !!(HELD[k] as HeldDef).toy && !(HELD[k].from as readonly string[]).includes("transport");
 /** (plan 68) What a present put out (not wrapped by someone) has in it. */
 export const GIFTS = ["cocoa", "ball", "frisbee", "rope", "feather"] as const satisfies readonly HeldKind[];
 export const THROWN = ["ball", "frisbee"] as const; // what flies when you throw it

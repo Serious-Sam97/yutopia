@@ -391,6 +391,9 @@ const W = {
   kind_bike_bmx: ["BMX", "BMX"],
   kind_bike_mtb: ["Mountain bike", "Mountain bike"],
   kind_bike_road: ["Road bike", "Bike de estrada"],
+  kind_scooter: ["Scooter", "Scooter"],
+  kind_boxtruck: ["Box truck", "Caminhão baú"],
+  kind_lorry: ["Lorry", "Carreta"],
   // (the bridges: docs/plan/109)
   bridgeAdd: ["Add", "Adicionar"],
   bridgeEdit: ["Edit", "Editar"],

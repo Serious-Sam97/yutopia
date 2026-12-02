@@ -35,6 +35,8 @@ export interface RiderNow {
   walked?: number;
   /** how fast it goes (m/s) */
   speed?: number;
+  /** (plan 145) a motor scooter: her feet flat on its floorboard (its model's `pedal_l`/`pedal_r` are where they go) */
+  motor?: boolean;
 }
 
 /** The hip joint over the saddle's top, sat (m). */
@@ -175,7 +177,7 @@ export function riderAct(
     feet[i] = [p[0] + (i === 0 ? 0.015 : -0.015), p[1] + 0.012, p[2] - 0.04];
     // (the crank's angle for this side: the left half a turn round from the right)
     const a = r.crank + (i === 0 ? Math.PI : 0);
-    toe[i] = 0.18 + 0.14 * Math.sin(a + 0.6);
+    toe[i] = r.motor ? 0.03 : 0.18 + 0.14 * Math.sin(a + 0.6);
   }
   // a foot down at a stop: on the ground beside the bike, the other on its pedal; sat a little to that side
   let side = 0;

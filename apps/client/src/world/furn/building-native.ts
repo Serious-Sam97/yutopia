@@ -182,6 +182,32 @@ export function carModel(m: Model, props: Record<string, unknown>, pick: number)
     if (snowy) b(3.4, -0.05, 2.7, 2.0, 1.378, 0.051, SNOW);
     return;
   }
+  if (props.model === "boxtruck" || props.model === "lorry") {
+    // (plan 145) a box truck: a flat-fronted cab and its tall box, twin wheels behind — or a lorry's tractor unit, its
+    // fifth wheel bare behind the cab
+    const box = props.model === "boxtruck";
+    const len = box ? 7.6 : 5.8;
+    const fx = box ? 1.2 : 1.3;
+    const rx = box ? 5.2 : 4.9;
+    for (const x of [fx, rx]) for (const y of [-0.05, 2.2]) wheel(x, y + 0.15, box ? 0.46 : 0.52, 0.3);
+    b(0.1, 0.0, len - 0.2, 2.3, 0.45, 0.35, 0x2a2d30);
+    b(0.0, -0.05, 2.0, 2.4, 0.8, 1.5, body);
+    b(0.02, 0.05, 0.05, 2.2, 1.55, 0.75, GLASS);
+    for (const y of [0.15, 1.95]) b(-0.02, y, 0.05, 0.3, 0.95, 0.15, LAMP, true);
+    if (box) {
+      b(2.1, -0.08, 5.5, 2.46, 0.95, 2.5, 0xe8e6df);
+      b(7.55, 0.1, 0.06, 2.2, 1.0, 2.3, 0xbfbdb6);
+      if (snowy) b(2.2, 0.0, 5.3, 2.3, 3.45, 0.06, SNOW);
+    } else {
+      b(2.2, 0.15, 3.4, 2.0, 0.8, 0.14, 0x3a3d40);
+      b(3.6, 0.55, 1.1, 1.1, 0.94, 0.06, 0x5c6066);
+      for (const y of [0.2, 1.95]) b(1.85, y, 0.14, 0.14, 1.2, 2.0, ALUMINIUM);
+      if (snowy) b(0.1, 0.05, 1.8, 2.2, 2.3, 0.06, SNOW);
+    }
+    for (const y of [0.2, 1.95]) b(len - 0.05, y, 0.05, 0.25, 0.55, 0.12, RED);
+    b(0.0, -0.05, 2.0, 2.4, 2.3, 0.08, body);
+    return;
+  }
   if (props.model === "tractor") {
     for (const y of [-0.2, 1.65]) b(2.2, y, 1.5, 0.45, 0, 0.8676, TYRE);
     for (const y of [0.15, 1.45]) b(0.2, y, 0.8, 0.3, 0, 0.4593, TYRE);
@@ -191,6 +217,21 @@ export function carModel(m: Model, props: Record<string, unknown>, pick: number)
     b(2.95, 0.0, 0.08, 1.8, 0.6635, 1.0207, 0x3a3d40);
     b(1.0, 1.1, 0.1, 0.1, 0.8676, 0.5614, ALUMINIUM);
     if (snowy) b(0.1, 0.6, 1.6, 0.7, 0.8676, 0.051, SNOW);
+    return;
+  }
+  if (props.model === "scooter") {
+    // (plan 145) a motor scooter: small wheels, its apron and floorboard, the seat over the engine, the food box behind
+    const look = props.look as { colour?: number } | undefined;
+    const paint = typeof look?.colour === "number" ? look.colour : body;
+    const y = 1.0;
+    for (const x of [1.9, 3.14]) wheel(x, y + 0.045, 0.215, 0.09);
+    b(2.15, y - 0.17, 0.5, 0.34, 0.22, 0.08, paint);
+    b(1.95, y - 0.2, 0.18, 0.4, 0.2, 0.75, paint);
+    b(2.6, y - 0.2, 0.7, 0.4, 0.3, 0.42, paint);
+    b(2.55, y - 0.16, 0.6, 0.32, 0.72, 0.1, SEAT);
+    b(1.95, y - 0.32, 0.05, 0.64, 1.0, 0.04, 0x2b2b2b);
+    b(3.0, y - 0.22, 0.42, 0.44, 0.82, 0.42, 0xb8282a);
+    b(1.9, y - 0.06, 0.04, 0.12, 0.85, 0.08, LAMP, true);
     return;
   }
   if (typeof props.model === "string" && props.model.startsWith("bike_")) {

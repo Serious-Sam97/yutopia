@@ -97,6 +97,7 @@ import { BOARDS_MAX, rackNear } from "@yutopia/shared/skate/racks";
 import { BOARD_ITEMS, BOARD_VARIANTS, type BoardVariant, boardItem, isBoardItem } from "@yutopia/shared/skate/spec";
 import { STICKER_PAGE, stickerAt } from "@yutopia/shared/stickers";
 import { cellOf } from "@yutopia/shared/structure";
+import { isLoadDrop } from "@yutopia/shared/transport";
 import { api, type SurvivorRecord } from "../api.ts";
 import { config } from "../config.ts";
 import { Cache as CacheWire, Drop, type Player } from "../schema.ts";
@@ -482,7 +483,7 @@ registerFeature((room: WorldRoom) => {
     if (config.offline) return;
     // (plan 144: cash bundles never kept — their sums are the room's)
     loot.drops = [...room.state.drops.values()]
-      .filter((d) => d.item !== "cash")
+      .filter((d) => d.item !== "cash" && !isLoadDrop(d.item))
       .map((d) => ({
         id: d.id,
         item: d.item,
@@ -662,6 +663,11 @@ registerFeature((room: WorldRoom) => {
       room.money?.pick(client, r.p, d);
       return;
     }
+    // (plan 145: a Transport load set down, spilled — the job's, never the case's)
+    if (isLoadDrop(d.item)) {
+      room.transport?.pick(client, r.p, d);
+      return;
+    }
     if (!mayTake(d, r.p)) {
       room.send(client, "toast", { text: "It's theirs — for a minute.", tone: "warn" });
       return;
@@ -764,7 +770,10 @@ registerFeature((room: WorldRoom) => {
     const { p, s } = r;
     const reach = (d: Drop) => Math.hypot(p.x - d.x, p.y - d.y, room.upOff(p, d, 0.3));
     const lying = [...room.state.drops.values()]
-      .filter((d) => d.level === p.level && reach(d) <= LOOT_REACH && mayTake(d, p) && d.item !== "cash")
+      .filter(
+        (d) =>
+          d.level === p.level && reach(d) <= LOOT_REACH && mayTake(d, p) && d.item !== "cash" && !isLoadDrop(d.item),
+      )
       .sort((a, b) => reach(a) - reach(b));
     // (plan 144: cash lying here too — the money's)
     for (const d of [...room.state.drops.values()])

@@ -246,6 +246,9 @@ interface Life {
     seat: number;
     vid: string;
   } | null;
+  /** (plan 145) a taxi fare: to the kerb, waiting there for the cab, aboard it (its seat), till features/transport.ts
+   *  lets them off */
+  fare: { phase: "walk" | "wait" | "on"; at: Point; vid: string; seat: number; since: number } | null;
 }
 
 /** (plan 123) The point of a convex outline (its corners in order) nearest (x, y): (x, y) itself inside it. */
@@ -277,6 +280,8 @@ function nearestOn(c: readonly (readonly [number, number])[], x: number, y: numb
 
 registerFeature((room: WorldRoom) => {
   const lives = new Map<string, Life>();
+  /** (plan 145) the bus lines on a player's shift: the line's key → the player's uid */
+  const shifts = new Map<string, number>();
   /** (plan 123) bonds changed since they were last kept ("<npc>|u:<uid>", "<npc>|n:<key>") */
   const bondsDirty = new Set<string>();
   // every NPC's bonds, by their key (the API's, loaded once; an NPC placed later has theirs) — a Life's `bonds` is
@@ -468,7 +473,7 @@ registerFeature((room: WorldRoom) => {
   const goTo = (l: Life, level: number, to: Point, then: () => void = () => {}) => {
     if (l.finding) return;
     // (plan 143, F7b) a long way: by bus, if a line runs near here and near there
-    if (!l.bus && takeBus(l, level, to, then)) return;
+    if (!l.bus && !l.fare && takeBus(l, level, to, then)) return;
     l.finding = true;
     const from = { x: l.npc.x, y: l.npc.y };
     const gen = l.gen;
@@ -670,6 +675,7 @@ registerFeature((room: WorldRoom) => {
       angry: false,
       bus: null,
       busNoUntil: 0,
+      fare: null,
     };
     fit(l, d, place);
     room.state.npcs.set(npc.id, npc);
@@ -685,6 +691,7 @@ registerFeature((room: WorldRoom) => {
         // (plan 143: at a wheel, on a bus — out of it, the car left where it is)
         if (l.npc.car && drivers.has(l.npc.id)) drivers.leave(l.npc.id);
         if (l.bus?.vid) room.npcCars?.unseat(l.bus.vid, l.npc.id);
+        if (l.fare?.vid) room.npcCars?.unseat(l.fare.vid, l.npc.id);
         room.state.npcs.delete(l.npc.id);
         lives.delete(k);
       }
@@ -1615,6 +1622,24 @@ registerFeature((room: WorldRoom) => {
       const l = lives.get(key);
       return l ? { mode: l.mode, kind: l.plan?.kind ?? "", at: l.plan?.at ?? "", stage: l.stage } : null;
     },
+    // (plan 145) who has a home in town (a food order's door, a parcel's), and whether they're in it, hungry
+    homes: () =>
+      [...lives.values()]
+        .filter((l) => !!l.place.home)
+        .map((l) => ({
+          key: l.key,
+          name: l.def.name,
+          home: l.place.home ?? "",
+          inHome: l.inHome,
+          hunger: l.needs.hunger ?? 100,
+        })),
+    // (plan 145: a taxi fare's — fareApi below, put on once it's made)
+    fare: () => false,
+    board: () => false,
+    alight: () => {},
+    fareOf: () => null,
+    fareOff: () => {},
+    about: () => [],
   };
 
   // ── (plan 123) what's done with them: the menu (F4c) ──
@@ -1869,7 +1894,7 @@ registerFeature((room: WorldRoom) => {
     if (far < RIDE_DIST) return false;
     let best: { line: string; from: number; to: number; walk: number } | null = null;
     for (const d of lives.values()) {
-      if (d.type !== "bus" || !drivers.has(d.npc.id)) continue;
+      if (d.type !== "bus" || (!drivers.has(d.npc.id) && !shifts.has(d.key))) continue;
       const stops = d.place.stops ?? [];
       let a = -1;
       let b = -1;
@@ -1937,7 +1962,7 @@ registerFeature((room: WorldRoom) => {
         return;
       }
       // (nobody driving it any more — its driver taken off the map, given another car or type —: off where it is)
-      if (!drivers.has(`place:${b.line}`)) {
+      if (!drivers.has(`place:${b.line}`) && !shifts.has(b.line)) {
         offBus(l, v);
         return;
       }
@@ -1952,7 +1977,7 @@ registerFeature((room: WorldRoom) => {
       return;
     }
     // (the line stopped running — its driver home, gone —, or waited too long: walk)
-    if (!drivers.has(`place:${b.line}`) || now - b.since > WAIT_MS) {
+    if ((!drivers.has(`place:${b.line}`) && !shifts.has(b.line)) || now - b.since > WAIT_MS) {
       // (waited in vain: on foot, and on foot for a good while after)
       if (now - b.since > WAIT_MS) l.busNoUntil = now + BUS_NO_MS;
       busDone(l);
@@ -2000,6 +2025,153 @@ registerFeature((room: WorldRoom) => {
       }
     }
   };
+  // ── (plan 145) a taxi fare: hailing at the kerb, aboard a player's cab, let off where they were going ──
+  const fareSeatOf = (kind: string) => SEATS_OF[kind as keyof typeof SEATS_OF] ?? SEATS_OF.sedan;
+  const fareOut = (l: Life, v: { x: number; z: number; a: number; kind: string } | undefined) => {
+    const f = l.fare;
+    const n = l.npc;
+    l.fare = null;
+    if (!f) return;
+    if (f.vid) room.npcCars?.unseat(f.vid, n.id);
+    if (v && f.phase === "on") {
+      const [lx, lz] = fareSeatOf(v.kind).out[f.seat]?.[0] ?? [1.6, 0];
+      const c = Math.cos(v.a);
+      const s = Math.sin(v.a);
+      const x = v.x + c * lx - s * lz;
+      const y = v.z + s * lx + c * lz;
+      const open = room.gridFor(0, 0).nearestOpen(x, y, 3) ?? { x, y };
+      Object.assign(n, { x: open.x, y: open.y, z: 0, level: 0, a: ANIM.idle });
+    }
+    n.car = "";
+    n.seat = -1;
+    n.mood = "";
+    l.legs = [];
+    l.until = Date.now();
+  };
+  const fareStep = (l: Life, dt: number, now: number) => {
+    const f = l.fare;
+    const n = l.npc;
+    if (!f) return;
+    if (f.phase === "on") {
+      const v = room.state.vehicles.get(f.vid);
+      if (!v) {
+        fareOut(l, undefined);
+        return;
+      }
+      const [lx, lz] = fareSeatOf(v.kind).at[f.seat] ?? [0, 0];
+      const c = Math.cos(v.a);
+      const s = Math.sin(v.a);
+      n.x = v.x + c * lx - s * lz;
+      n.y = v.z + s * lx + c * lz;
+      n.level = 0;
+      n.a = ANIM.sit;
+      n.yaw = faceByte(c, s, n.yaw);
+      return;
+    }
+    if (l.legs.length) {
+      walk(l, dt, l.v);
+      return;
+    }
+    if (l.finding) return;
+    if (f.phase === "walk") {
+      f.phase = "wait";
+      f.since = now;
+    }
+    // waiting at the kerb, an arm up now and then (the wave)
+    n.a = ANIM.idle;
+    if (!n.mood && now - f.since > 1500 && Math.floor((now - f.since) / 6000) % 2 === 0) setMood(l, "wave", 2500);
+  };
+  const fareApi = {
+    fare(key: string, at: Point): boolean {
+      const l = lives.get(key);
+      if (!l || isDriver(l) || l.bus || l.fare || l.npc.car || l.npc.level !== 0 || l.mode !== "life" || l.inHome)
+        return false;
+      standUp(l);
+      if (l.plan) endPlan(l);
+      l.fare = { phase: "walk", at, vid: "", seat: -1, since: Date.now() };
+      l.legs = [];
+      goTo(l, 0, at);
+      return true;
+    },
+    board(key: string, vid: string): boolean {
+      const l = lives.get(key);
+      const hub = room.npcCars;
+      const v = room.state.vehicles.get(vid);
+      if (!l?.fare || l.fare.phase === "on" || !hub || !v) return false;
+      const seats = hub.seats(vid);
+      const n = fareSeatOf(v.kind).at.length;
+      // (behind the driver first — a cab's fare sits in the back —, else beside them)
+      const order = [...Array.from({ length: Math.max(0, n - 2) }, (_, i) => i + 2), 1].filter((i) => i < n);
+      const at = order.find((i) => !seats[i]);
+      if (at === undefined || !hub.seat(vid, at, l.npc.id)) return false;
+      l.legs = [];
+      l.fare.phase = "on";
+      l.fare.vid = vid;
+      l.fare.seat = at;
+      l.npc.car = vid;
+      l.npc.seat = at;
+      l.npc.mood = "";
+      standUp(l);
+      return true;
+    },
+    alight(key: string, to: Point | null) {
+      const l = lives.get(key);
+      if (!l?.fare) return;
+      const v = room.state.vehicles.get(l.fare.vid);
+      fareOut(l, v);
+      if (to) goTo(l, 0, to);
+    },
+    fareOf(key: string) {
+      const l = lives.get(key);
+      const f = l?.fare;
+      return l && f ? { phase: f.phase, vid: f.vid, x: l.npc.x, y: l.npc.y } : null;
+    },
+    fareOff(key: string) {
+      const l = lives.get(key);
+      if (!l?.fare) return;
+      fareOut(l, room.state.vehicles.get(l.fare.vid));
+    },
+    /** who's out and about now (not home, not at a wheel, not riding): a fare's choice */
+    about(): { key: string; name: string; x: number; y: number }[] {
+      return [...lives.values()]
+        .filter(
+          (l) => l.mode === "life" && !l.inHome && !l.bus && !l.fare && !isDriver(l) && !l.npc.car && l.npc.level === 0,
+        )
+        .map((l) => ({ key: l.key, name: l.def.name, x: l.npc.x, y: l.npc.y }));
+    },
+  };
+  if (room.npcMind) Object.assign(room.npcMind, fareApi);
+  // ── (plan 145) the bus line's shift: a player at its wheel, its NPC driver home ──
+  const firstLine = () =>
+    [...lives.values()].find((d) => d.type === "bus" && (d.place.stops?.length ?? 0) >= 2) ?? null;
+  const stopName = (st: BusStop, i: number) => {
+    let best = "";
+    let bd = 80;
+    for (const b of buildingsFor(editsNow())) {
+      const d = Math.hypot((b.x0 + b.x1) / 2 - st.x, (b.z0 + b.z1) / 2 - st.z);
+      if (d < bd) [best, bd] = [b.name, d];
+    }
+    return best ? `Stop · ${best}` : `Stop ${i + 1}`;
+  };
+  room.busStops = () => (firstLine()?.place.stops ?? []).map((st, i) => ({ x: st.x, z: st.z, name: stopName(st, i) }));
+  room.busTake = (p) => {
+    const d = firstLine();
+    if (!d || [...shifts.values()].includes(p.uid)) return false;
+    shifts.set(d.key, p.uid);
+    return true;
+  };
+  room.busGive = (who) => {
+    for (const [k, uid] of shifts) if (uid === who) shifts.delete(k);
+  };
+  room.busServe = (vid, i) => {
+    for (const k of shifts.keys()) busAt(k, vid, i);
+  };
+  room.busWhere = () => {
+    const d = firstLine();
+    const c = d?.place.car ? carNow(d.place.car) : null;
+    return c ? { x: c.x, z: c.z } : null;
+  };
+  /** The job for one getting in: cruising their roads, their line from the stop nearest. */
   /** The job for one getting in: cruising their roads, their line from the stop nearest. */
   const jobOf = (l: Life): DriveJob => {
     const p = l.place;
@@ -2050,7 +2222,8 @@ registerFeature((room: WorldRoom) => {
       if (storm > PLOUGH_OUT) l.ploughing = true;
       else if (storm < PLOUGH_ON) l.ploughing = false;
     }
-    const out = !!p.car && driving(p, hour) && (!plough || l.ploughing);
+    // (plan 145: a player's on the line's shift — the bus home, they stay off it till it's given back)
+    const out = !!p.car && driving(p, hour) && (!plough || l.ploughing) && !shifts.has(l.key);
     const w = drivers.where(n.id);
     if (w) {
       // at the wheel: sat in it, wherever it is
@@ -2132,6 +2305,11 @@ registerFeature((room: WorldRoom) => {
       n.seat = -1;
       l.legs = [];
       l.until = now;
+      // (plan 145: a taxi fare put out — transport.ts sees them gone from its seats)
+      if (l.fare) {
+        l.fare = null;
+        return;
+      }
       // (a rider put out: on foot from here)
       if (l.bus) {
         busDone(l);
@@ -2280,13 +2458,14 @@ registerFeature((room: WorldRoom) => {
           continue;
         }
         // (plan 123) their mind, a second at a time; their body's act over; an umbrella in rain (F9a)
-        if (now - l.mindAt >= MIND_MS) {
+        if (now - l.mindAt >= MIND_MS && !l.fare) {
           stepMind(l, now, night);
           umbrella(l, wet, now);
         }
         if (l.actUntil && now >= l.actUntil) setAct(l, "", 0);
         // (plan 143) riding the bus; a driver's life (their car, their hours)
-        if (l.bus) busStep(l, dt, now);
+        if (l.fare) fareStep(l, dt, now);
+        else if (l.bus) busStep(l, dt, now);
         else if (isDriver(l) || n.car) driveLife(l, dt, now, hour);
         else {
           // their work in their shift (F2a): there, whatever their hours say
@@ -2339,6 +2518,7 @@ registerFeature((room: WorldRoom) => {
       }
     },
     dispose() {
+      room.busStops = room.busTake = room.busGive = room.busServe = room.busWhere = null;
       offLaid();
       drivers.dispose();
       clearInterval(keeping);

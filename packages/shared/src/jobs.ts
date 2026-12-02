@@ -39,7 +39,8 @@ export const JOBS: Record<JobId, JobDef> = {
     name: ["Transport", "Transporte"],
     blurb: ["Food, parcels, cargo, taxi and the bus.", "Comida, encomendas, carga, táxi e o ônibus."],
     plan: 145,
-    place: null,
+    // (plan 145: the depot's dispatcher's window, out on the land — grounds.ts DEPOT.window; jobs.test checks)
+    place: { level: 0, x: 304, y: -430.6, r: 2.6, name: ["depot's window", "janela do depósito"] },
     ranks: [
       ["Courier", "Entregador"],
       ["Driver", "Motorista"],

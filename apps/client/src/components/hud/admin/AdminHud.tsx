@@ -46,6 +46,9 @@ const MODELS = [
   "bike_bmx",
   "bike_mtb",
   "bike_road",
+  "scooter",
+  "boxtruck",
+  "lorry",
 ];
 const ITEMS = [
   "mug",

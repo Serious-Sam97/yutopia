@@ -52,7 +52,8 @@ test("today's town: every chunk west of x 470 as it was before the long road", (
   // (2026-12-02: Church Street's mouth — Main's pavement and kerb cut where they ran across its road, the corner lamp a
   // metre west: its two chunks)
   // (2026-12-02, plan 144: the Market's ATM on Main's pavement — its chunk; the hotel's and the clinic's are east of 470)
-  const mouth = new Set(["12,-13", "13,-13", "11,-13"]);
+  // (2026-12-02, plan 145: the depot west on Main — its plot and yard levelled and cleared, a few metres round: its six)
+  const mouth = new Set(["12,-13", "13,-13", "11,-13", "9,-15", "10,-15", "8,-14", "9,-14", "10,-14", "9,-13"]);
   const strike = changed.filter((k) => {
     const [cx, cz] = k.split(",").map(Number) as [number, number];
     return !inStrikeWork(cx, cz) && !inLots(cx, cz) && !mouth.has(k);

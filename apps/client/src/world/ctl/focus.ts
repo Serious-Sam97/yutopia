@@ -20,6 +20,7 @@ import { atmNear, jobPlaceNear } from "../jobs-near";
 import { thingLabel } from "../labels";
 import { activePad } from "../pads";
 import { type ActTarget, hud } from "../store";
+import { transportAct, transportPrompt } from "../transport";
 import { INTERACT_RANGE } from "./common";
 
 /** What Focus reads of the WorldController (plan 72 phase 4: its dependencies, said). */
@@ -195,6 +196,13 @@ export class Focus {
       if (hud.get().prompt) hud.set({ prompt: null });
       return;
     }
+    // (plan 145) my Transport run: picked up, into a vehicle's back or out, handed over — before a car's own door
+    const load = transportPrompt(this.c);
+    if (load) {
+      const cur = hud.get().prompt;
+      if (cur?.objectId !== load.objectId || cur.label !== load.label) hud.set({ prompt: load });
+      return;
+    }
     if (this.c.cars?.prompt(hud)) return; // (a car: in by its door, or out — car/cars.ts)
     // (plan 103) by a skate park's rack, on foot: its nearest board to take
     const rack =
@@ -355,6 +363,7 @@ export class Focus {
     if (p?.kind === "skate:rack") return this.c.send("skate:take", { variant: p.objectId.split("|")[1] });
     if (p?.kind === "umbrella:stand") return this.c.send("umbrella:take", {});
     if (p?.kind === "lot:sign") return hud.set({ panel: { kind: "lot", objectId: p.objectId } });
+    if (p && transportAct(this.c, p.kind, p.objectId)) return;
     // (plan 144) the phone out at its Bank, its Jobs
     if (p?.kind === "atm" || p?.kind === "job:desk") {
       const app = p.kind === "atm" ? "bank" : "jobs";

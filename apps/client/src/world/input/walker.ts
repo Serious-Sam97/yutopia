@@ -1,4 +1,4 @@
-import { inArea, type JumpKind, type Point } from "@yutopia/shared";
+import { inArea, isCarryHeld, type JumpKind, type Point } from "@yutopia/shared";
 import {
   type Body,
   type FlowLook,
@@ -610,6 +610,15 @@ export class Walker {
       for (const p of [...presses]) if (p !== "inventory") presses.delete(p);
     }
     if (!frozen) this.dark?.steer(move);
+    // (plan 145 F7a) a load in both hands, or a trolley: a walk — no run, no jump, no roll, no aim
+    if (isCarryHeld(hud.get().held?.kind)) {
+      move.walk = true;
+      move.sprint = false;
+      move.aim = false;
+      move.jump = false;
+      move.jumpPressed = false;
+      move.dodgePressed = false;
+    }
     // (plan 115 phase 85) planting or defusing in the Strike Park: down on a knee, still (CS's: a move stops it)
     if (strikeKeys.holding) {
       move.crouch = true;

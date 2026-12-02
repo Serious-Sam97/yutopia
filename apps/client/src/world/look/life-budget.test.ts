@@ -463,7 +463,9 @@ for (const [id, car] of Object.entries(carManifest?.cars ?? {})) {
       }
       if (lod === "near") {
         const names = new Set(json.nodes.map((n) => n.name));
-        for (const n of work ? WORK_NODES : ROAD_NODES) assert.ok(names.has(n), `${file}: no node ${n}`);
+        // (plan 145: the lorry's trailer has no seat — no one rides it)
+        const want = work ? WORK_NODES.filter((n) => !(id === "lorry-trailer" && n === "seat_0")) : ROAD_NODES;
+        for (const n of want) assert.ok(names.has(n), `${file}: no node ${n}`);
         // (a door at least: the bus's are on its right only)
         if (!work)
           assert.ok(

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isBikeKind } from "./bike/specs.ts";
 import {
+  BOXTRUCK,
   bayFor,
   bladeCells,
   boxHits,
@@ -20,6 +21,7 @@ import {
   HOME_CARS,
   headingOf,
   headingQuat,
+  LORRY,
   OFFROAD,
   PICKUP,
   PLOUGHED_MS,
@@ -546,6 +548,27 @@ test("the plough truck heavy but quick on a road; the tractor slow and sure on s
   assert.ok(tractor.gear >= 2, `the tractor shifts up (gear ${tractor.gear})`);
   assert.equal(SEATS_OF.ploughtruck.at.length, 2);
   assert.equal(SEATS_OF.tractor.at.length, 1);
+});
+
+test("(plan 145) the box truck and the lorry: heavy, slow away, ~90–110 km/h on a road through their gears", async () => {
+  for (const spec of [BOXTRUCK, LORRY]) {
+    const { w, s } = await car(flatWorld("asphalt"), spec);
+    let gear = 0;
+    let at50 = 0;
+    let t = 0;
+    w.run(C({ up: 1 }), 50, HELPS, (c) => {
+      t += 1 / 60;
+      gear = Math.max(gear, c.gear);
+      if (!at50 && readout(c).kmh >= 50) at50 = t;
+      return false;
+    });
+    const kmh = readout(s).kmh;
+    w.dispose();
+    assert.ok(kmh > 85 && kmh < 112, `${spec.kind}: ${kmh.toFixed(0)} km/h`);
+    assert.ok(at50 > 6 && at50 < 25, `${spec.kind}: 0–50 in ${at50.toFixed(1)} s`);
+    assert.ok(gear >= spec.gears.length - 3, `${spec.kind} up to gear ${gear}`);
+    assert.equal(SEATS_OF[spec.kind].at.length, 2);
+  }
 });
 
 test("the toboggan: no engine — down a hill on its own; on the flat pushed at a walk", async () => {

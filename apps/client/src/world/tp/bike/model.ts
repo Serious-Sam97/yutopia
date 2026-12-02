@@ -80,7 +80,9 @@ export function loadBikeManifest(): Promise<BikeManifest | null> {
   return manifestP;
 }
 export const bikeEntry = (variant: string): BikeEntry | null => manifest?.bikes[variant] ?? null;
-export const isBikeVariant = (variant: string): boolean => /^(town|bmx|mtb|road)-/.test(variant);
+// (plan 145: the scooter rides as a bike does — its model's one of the bikes', public/life/bikes/scooter.glb)
+export const isBikeVariant = (variant: string): boolean =>
+  /^(town|bmx|mtb|road)-/.test(variant) || variant === "scooter";
 
 // ── the files ──
 interface Loaded {
@@ -144,8 +146,9 @@ function queueFor(r: WebGLRenderer): AssetQueue<Loaded> {
 /** A bike with no file yet: its kind's sizes, roughly (the rider and the physics have what they need). */
 function standIn(variant: string): BikeEntry {
   const bmx = variant.startsWith("bmx");
-  const r = bmx ? 0.255 : 0.34;
-  const wb = bmx ? 0.98 : 1.08;
+  const sc = variant === "scooter";
+  const r = bmx ? 0.255 : sc ? 0.215 : 0.34;
+  const wb = bmx ? 0.98 : sc ? 1.24 : 1.08;
   return {
     file: "",
     body: variant.split("-")[0],

@@ -170,12 +170,17 @@ export function voiceOf(kind: CarKind, variant?: string): EngineVoice | null {
     case "pickup":
       return "v8";
     case "snowmobile":
+    // (plan 145) the scooter: a two-stroke too, small (car/sound.ts plays it lighter and higher)
+    case "scooter":
       return "two";
     case "snowcat":
     case "ploughtruck":
     case "tractor":
     // (plan 143) the bus: its rear diesel the plough's recordings, deeper by its own rpm
     case "bus":
+    // (plan 145) the depot's box truck and lorry: big diesels
+    case "boxtruck":
+    case "lorry":
       return "diesel";
     default:
       return null;
@@ -192,21 +197,28 @@ export const startSlot = (v: EngineVoice): string =>
         : "start-four";
 /** The horn's slot for a kind. */
 export const hornSlot = (kind: CarKind): string =>
-  kind === "hatch" || kind === "snowmobile"
+  kind === "hatch" || kind === "snowmobile" || kind === "scooter"
     ? "horn-small"
     : kind === "pickup" ||
         kind === "van" ||
         kind === "ploughtruck" ||
         kind === "tractor" ||
         kind === "snowcat" ||
-        kind === "bus"
+        kind === "bus" ||
+        kind === "boxtruck" ||
+        kind === "lorry"
       ? "horn-truck"
       : "horn-saloon";
 /** A door's slots, opening and shutting, by kind (a van's slides; a truck's tin). */
 export const doorSlots = (kind: CarKind): [string, string] =>
   kind === "van" || kind === "bus"
     ? ["door-van", "door-van"]
-    : kind === "pickup" || kind === "ploughtruck" || kind === "tractor" || kind === "snowcat"
+    : kind === "pickup" ||
+        kind === "ploughtruck" ||
+        kind === "tractor" ||
+        kind === "snowcat" ||
+        kind === "boxtruck" ||
+        kind === "lorry"
       ? ["door-open", "door-truck"]
       : ["door-open", "door-shut"];
 /** Its own beds by kind: the snowcat's tracks, skis and runners on snow, the plough's blade. */
@@ -217,4 +229,6 @@ export const kindBeds = (kind: CarKind): string[] =>
       ? ["runners"]
       : kind === "ploughtruck"
         ? ["plough", "reverse-beep"]
-        : [];
+        : kind === "boxtruck" || kind === "lorry"
+          ? ["reverse-beep"]
+          : [];

@@ -78,6 +78,7 @@ addStrings(
     model_bike_bmx: ["BMX", "BMX"],
     model_bike_mtb: ["Mountain bike", "Mountain bike"],
     model_bike_road: ["Road bike", "Bicicleta de estrada"],
+    model_scooter: ["Scooter", "Scooter"],
     modelNote_sedan: [
       "4 seats · rear-wheel drive · the lot's own",
       "4 lugares · tração traseira · o do estacionamento",
@@ -96,6 +97,7 @@ addStrings(
     modelNote_bike_bmx: ["Small, quick · hops and tricks", "Pequena, ágil · pulos e manobras"],
     modelNote_bike_mtb: ["Knobbly tyres · snow and the woods", "Pneus cravados · neve e mata"],
     modelNote_bike_road: ["Fastest on a cleared road", "A mais rápida na estrada limpa"],
+    modelNote_scooter: ["1 seat · a 125 cc two-stroke · a box behind", "1 lugar · dois tempos 125 cc · um baú atrás"],
     // the variants (docs/plan/92's table): by their last word
     variant_base: ["Base", "Básico"],
     variant_gl: ["GL", "GL"],

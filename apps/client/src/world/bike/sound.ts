@@ -64,6 +64,8 @@ const TICKS: Record<BikeKind, [number, number]> = {
   bike_bmx: [36, 0.7],
   bike_mtb: [24, 0.55],
   bike_road: [24, 0.6],
+  // (plan 145: the scooter's sound is a car's engine — cars.ts soundOf —; never heard here)
+  scooter: [0, 0],
 };
 
 let noiseB: AudioBuffer | null = null;

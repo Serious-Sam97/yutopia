@@ -220,7 +220,17 @@ export const VARIANTS: Record<string, VariantDef> = {
 };
 
 /** The work vehicles: one model each, named for their kind (plan 143: the bus's is the Esker Shuttle's). */
-const OWN_MODEL = new Set<CarKind>(["snowmobile", "snowcat", "ploughtruck", "tractor", "toboggan", "bus"]);
+// (plan 145: the depot's box truck and lorry — the lorry's trailer a model of its own, `lorry-trailer`)
+const OWN_MODEL = new Set<CarKind>([
+  "snowmobile",
+  "snowcat",
+  "ploughtruck",
+  "tractor",
+  "toboggan",
+  "bus",
+  "boxtruck",
+  "lorry",
+]);
 const OWN_VARIANT: Partial<Record<CarKind, string>> = { bus: "shuttle-bus" };
 /** A work vehicle's one model's name. */
 export const ownVariant = (kind: CarKind): string => OWN_VARIANT[kind] ?? kind;

@@ -900,7 +900,13 @@ export class NpcDrivers {
 
 /** Its top speed for its job: a bus slower, the roads' own limits its lanes'. */
 function topOf(spec: CarSpec, job: DriveJob): number {
-  const base = spec.kind === "bus" ? 13 : spec.kind === "ploughtruck" ? 11 : 17;
+  // (plan 145: the box truck and the lorry slower too; the scooter its cruise)
+  const base =
+    spec.kind === "bus" || spec.kind === "boxtruck" || spec.kind === "scooter"
+      ? 13
+      : spec.kind === "ploughtruck" || spec.kind === "lorry"
+        ? 11
+        : 17;
   return job.k === "to" ? Math.min(base, 12) : base;
 }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

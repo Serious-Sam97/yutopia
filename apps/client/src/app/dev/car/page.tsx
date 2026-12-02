@@ -36,6 +36,8 @@ export default function CarDev() {
           "snowmobile",
           "snowcat",
           "ploughtruck",
+          "boxtruck",
+          "lorry",
           "tractor",
           "toboggan",
         ].includes(q.get("car") ?? "")

@@ -1,9 +1,11 @@
 import type { Structure } from "@yutopia/shared/structure";
+// (first: the fog chunks swapped before anything below makes a material — fog3d.ts; lights-off.ts, below, adds the
+// lights that are off skipped to its hook, there before any material is compiled: that's at the first render)
+import { cargoOfHeld } from "@yutopia/shared/transport";
 import { panOf, setEarYaw } from "../ear";
 import { hairLit } from "../look/hair-pass";
 import { setBoardRenderer } from "../skate/board3d";
-// (first: the fog chunks swapped before anything below makes a material — fog3d.ts; lights-off.ts, below, adds the
-// lights that are off skipped to its hook, there before any material is compiled: that's at the first render)
+import { cargoModel, trolleyModel } from "./cargo3d";
 import "./fog3d";
 import {
   across,
@@ -3628,6 +3630,15 @@ void main() {
         pball: (n) => heldPoolBall(n, (m) => this.light.patch(m)),
         gun: life ? (kind) => this.lifeGun(kind) : undefined,
         gear: (name) => this.lifeGear(name),
+        // (plan 145) a Transport load in the hands, or the hand trolley (a stack of parcels on it)
+        cargo: (kind) => {
+          const c = cargoOfHeld(kind);
+          const g = kind === "trolley" ? trolleyModel("parcel", 3) : c ? cargoModel(c) : null;
+          if (!g) return null;
+          const m = new Mesh(g, prop("vertex"));
+          m.castShadow = true;
+          return m;
+        },
       };
       const r = this.renderer.domElement.getBoundingClientRect();
       C.inkResolution(r.width || 1, r.height || 1);

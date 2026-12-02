@@ -20,6 +20,9 @@ export type CarKind =
   | "ploughtruck"
   // (plan 143) the town's bus: what an NPC bus driver drives its line in
   | "bus"
+  // (plan 145 F6a) the depot's: the 7.5 t box truck, the lorry (its tractor unit: the trailer's car/trailer.ts)
+  | "boxtruck"
+  | "lorry"
   | "tractor"
   | "toboggan"
   // (plan 101) the bicycles
@@ -511,6 +514,94 @@ export const BUS: CarSpec = {
   fuel: { litres: 250, perKm: 0.35 },
 };
 
+/** (plan 145 F6a) The depot's box truck: a 7.5 t cab-over with a tall box behind and a roll-up door at its back (the
+ *  cargo runs' ~18 boot places); a six-cylinder diesel on six speeds, twin wheels at the back. */
+export const BOXTRUCK: CarSpec = {
+  kind: "boxtruck",
+  mass: 7500,
+  inertia: [8000, 40000, 39000],
+  cog: 1.15,
+  wheelbase: 4.0,
+  front: 1.9,
+  track: 1.95,
+  clearance: 0.28,
+  body: CAR_BODY.boxtruck,
+  wheel: { r: 0.46, width: 0.24, inertia: 7 },
+  axles: [
+    { k: 260000, bump: 18000, rebound: 24000, travel: 0.13, droop: 0.09, arb: 90000, roll: 0.42, brake: 9500 },
+    { k: 300000, bump: 20000, rebound: 26000, travel: 0.13, droop: 0.09, arb: 80000, roll: 0.42, brake: 9500 },
+  ],
+  hand: 9000,
+  steer: { max: 0.62, ratio: 20 },
+  engine: {
+    idle: 650,
+    limit: 2800,
+    redline: 2600,
+    inertia: 1.0,
+    curve: [
+      [0, 500],
+      [800, 900],
+      [1300, 1150],
+      [1900, 1100],
+      [2500, 900],
+      [2900, 300],
+    ],
+    drag: [70, 0.035],
+  },
+  gears: [-6.2, 0, 6.4, 3.9, 2.5, 1.65, 1.24, 1.0],
+  final: 4.6,
+  efficiency: 0.86,
+  shift: 0.45,
+  clutch: 3000,
+  drive: "rear",
+  aero: { cda: 5.5 },
+  fuel: { litres: 150, perKm: 0.25 },
+};
+
+/** (plan 145 F6a) The depot's lorry: an 8 t cab-over tractor unit — a 12 L six on nine speeds, the fifth wheel over
+ *  its back axle; its trailer (11 m, box) follows the hitch kinematically (car/trailer.ts), not on Jolt. */
+export const LORRY: CarSpec = {
+  kind: "lorry",
+  mass: 8000,
+  inertia: [10000, 28000, 27000],
+  cog: 1.15,
+  wheelbase: 3.6,
+  front: 1.6,
+  track: 2.0,
+  clearance: 0.3,
+  body: CAR_BODY.lorry,
+  wheel: { r: 0.52, width: 0.3, inertia: 9 },
+  axles: [
+    { k: 320000, bump: 22000, rebound: 28000, travel: 0.12, droop: 0.08, arb: 110000, roll: 0.45, brake: 12000 },
+    { k: 340000, bump: 23000, rebound: 30000, travel: 0.12, droop: 0.08, arb: 100000, roll: 0.45, brake: 12000 },
+  ],
+  hand: 11000,
+  steer: { max: 0.6, ratio: 20 },
+  engine: {
+    idle: 600,
+    limit: 2300,
+    redline: 2100,
+    inertia: 2.0,
+    curve: [
+      [0, 1000],
+      [700, 1600],
+      [1100, 2300],
+      [1500, 2300],
+      [2100, 1900],
+      [2400, 600],
+    ],
+    drag: [120, 0.05],
+  },
+  gears: [-11, 0, 11.5, 7.8, 5.4, 3.8, 2.7, 1.9, 1.37, 1.0],
+  final: 4.1,
+  efficiency: 0.86,
+  shift: 0.55,
+  clutch: 5000,
+  drive: "rear",
+  aero: { cda: 6.5 },
+  fuel: { litres: 400, perKm: 0.35 },
+};
+
 /** The farm's tractor (wave 3): slow, big rear wheels, one seat in the open; a diesel four. */
 export const TRACTOR: CarSpec = {
   kind: "tractor",
@@ -611,6 +702,8 @@ export const SPECS: Record<CarKind, CarSpec> = {
   snowcat: SNOWCAT,
   ploughtruck: PLOUGHTRUCK,
   bus: BUS,
+  boxtruck: BOXTRUCK,
+  lorry: LORRY,
   tractor: TRACTOR,
   toboggan: TOBOGGAN,
   ...BIKE_SPECS,
@@ -764,6 +857,45 @@ export const SEATS_OF: Record<CarKind, { at: [number, number][]; hip: number[]; 
           [0.8, 2.0],
           [0.8, -2.0],
           [-3.6, 0],
+        ],
+      ],
+    },
+    // (plan 145) the box truck's and the lorry's cab-overs: two up over the front axle, a door each side
+    boxtruck: {
+      at: [
+        [1.95, -0.55],
+        [1.95, 0.55],
+      ],
+      hip: [1.72, 1.72],
+      out: [
+        [
+          [2.0, -2.0],
+          [2.0, 2.0],
+          [-5.2, 0],
+        ],
+        [
+          [2.0, 2.0],
+          [2.0, -2.0],
+          [-5.2, 0],
+        ],
+      ],
+    },
+    lorry: {
+      at: [
+        [1.65, -0.6],
+        [1.65, 0.6],
+      ],
+      hip: [1.85, 1.85],
+      out: [
+        [
+          [1.7, -2.05],
+          [1.7, 2.05],
+          [3.9, 0],
+        ],
+        [
+          [1.7, 2.05],
+          [1.7, -2.05],
+          [3.9, 0],
         ],
       ],
     },

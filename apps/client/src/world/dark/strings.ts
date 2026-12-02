@@ -1,6 +1,10 @@
+import { CARGO } from "@yutopia/shared/transport";
+
 // The dark's words (docs/plan/30-the-dark.md), English and Portuguese: added
 // to tr() when the chunk loads.
 export const STRINGS: Record<string, readonly [string, string]> = {
+  // (plan 145) Transport's loads lying about
+  ...Object.fromEntries(Object.entries(CARGO).map(([k, v]) => [`dark_item_load:${k}`, v.name])),
   dark_item_revolver: ["Revolver", "Revólver"],
   dark_item_shotgun: ["Shotgun", "Espingarda"],
   dark_item_ak47: ["AK-47", "AK-47"],

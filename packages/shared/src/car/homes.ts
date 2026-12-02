@@ -1,6 +1,7 @@
 import { RACKS, rackSpots } from "../bike/racks.ts";
-import { BUILDINGS, MOTORS, TOWN_CARS, TRACTOR } from "../grounds.ts";
+import { BUILDINGS, DEPOT, MOTORS, TOWN_CARS, TRACTOR } from "../grounds.ts";
 import type { GroundsEdits, VehicleDef } from "../grounds-edits.ts";
+import { CAR_COLOURS } from "../lot.ts";
 import { twoToneOf } from "./look.ts";
 import type { CarKind } from "./specs.ts";
 
@@ -12,7 +13,8 @@ import type { CarKind } from "./specs.ts";
 // Positions are the Grounds' (the building's coords), `a` its heading (atan2 of z, x).
 
 // (`show`: one of MOTORS' vehicles on its forecourt — docs/plan/43-the-spot.md — looked at, never driven)
-export type CarRole = "police" | "taxi" | "rental" | "show";
+// (plan 145 `depot`: the depot's, lent to Transport on duty — its livery)
+export type CarRole = "police" | "taxi" | "rental" | "show" | "depot";
 export interface HomeCar {
   id: string;
   x: number;
@@ -29,6 +31,27 @@ export interface HomeCar {
   plate?: string;
 }
 
+/** (plan 145) The depot's vehicles (`depot-<i>`), and their livery's paint (building.ts CAR_COLOURS). */
+export const DEPOT_FLEET: CarKind[] = ["van", "van", "pickup", "boxtruck", "lorry", "scooter", "scooter"];
+export const DEPOT_COLOUR = 8;
+/** (plan 145) Where each of the fleet lives in the yard (grounds.ts DEPOT.yard: x 290–324, z −431…−417), by
+ *  DEPOT_FLEET's order: the vans, the pickup, the scooters and the box truck nosed in to the shed along its north side
+ *  (the middle — before the dispatcher's window, x 300–308 — left clear to walk up to it); the lorry along the south
+ *  side heading east, its trailer straight behind to the yard's west end. */
+export const DEPOT_BAYS: { x: number; z: number; a: number }[] = (() => {
+  const nose = DEPOT.yard.z0 + 0.6; // (the noses this far off the shed's side of the yard)
+  const nosedIn = (x: number, ahead: number) => ({ x, z: nose + ahead, a: -Math.PI / 2 });
+  return [
+    nosedIn(292.0, 2.0),
+    nosedIn(295.2, 2.0),
+    nosedIn(298.4, 2.36),
+    nosedIn(316.0, 3.1),
+    // (its nose at x 305.5: the trailer's back at ~291.1 — trailer.ts)
+    { x: 302.6, z: DEPOT.yard.z1 - 2.3, a: 0 },
+    nosedIn(309.6, 0.92),
+    nosedIn(310.9, 0.92),
+  ];
+})();
 export const HOME_CARS: HomeCar[] = (() => {
   // (Main Street's, as they were drawn: nosed as the lot's are at rot 0 / 2)
   const out: HomeCar[] = TOWN_CARS.map((c, i) => ({
@@ -82,6 +105,17 @@ export const HOME_CARS: HomeCar[] = (() => {
     { id: "strike-car-3", x: -226, z: -592, a: -Math.PI / 2, model: "offroad", colour: 0 },
     { id: "strike-car-4", x: -247.5, z: -585, a: Math.PI / 2, model: "sedan", colour: 6 },
   );
+  // (plan 145) the depot's yard: its vehicles in their bays, in its livery — lent to Transport on duty (the scooters'
+  // paint the same orange, as a bike's look)
+  for (const [i, model] of DEPOT_FLEET.entries())
+    out.push({
+      id: `depot-${i}`,
+      ...DEPOT_BAYS[i],
+      model,
+      colour: DEPOT_COLOUR,
+      role: "depot",
+      ...(model === "scooter" && { look: { variant: "scooter", colour: CAR_COLOURS[DEPOT_COLOUR] } }),
+    });
   // (plan 101) the town's bikes, each in its rack
   for (const r of RACKS)
     rackSpots(r).forEach((p, i) => {
@@ -167,7 +201,20 @@ export function homesOf(e: GroundsEdits | null | undefined): HomeCar[] {
  *  (an older look, role or plate dropped — plan 102's rollbacks), and set down standing (a bike that lay where it fell
  *  stands at home). Its place is parkAt's. */
 export function homeProps(h: HomeCar, was: Record<string, unknown> = {}): Record<string, unknown> {
-  const { model: _m, wagon: _w, snowy: _s, role: _r, look: _l, plate: _p, down: _d, lie: _q, ly: _y, ...rest } = was;
+  // (plan 145: a lorry home again, its trailer straight behind it)
+  const {
+    model: _m,
+    wagon: _w,
+    snowy: _s,
+    role: _r,
+    look: _l,
+    plate: _p,
+    down: _d,
+    lie: _q,
+    ly: _y,
+    trailer: _t,
+    ...rest
+  } = was;
   const props: Record<string, unknown> = { ...rest, level: 0, variant: h.colour, home: 1 };
   if (h.model !== "sedan") props.model = h.model;
   if (h.wagon) props.wagon = 1;

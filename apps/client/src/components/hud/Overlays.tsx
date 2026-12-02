@@ -1,6 +1,6 @@
 "use client";
 
-import { HELD, heldState, isHeld, isToyHeld, originOf } from "@yutopia/shared";
+import { HELD, heldState, isHeld, isLoadHeld, isToyHeld, originOf } from "@yutopia/shared";
 import { cellOf, hWallOf, slabAt, vWallOf, wallPoints } from "@yutopia/shared/structure";
 import { useEffect, useRef, useState } from "react";
 import { type Key, trMaybe, useTr } from "@/lib/i18n";
@@ -310,6 +310,8 @@ export function HeldChip() {
   if (!held || !isHeld(held.kind)) return null;
   // (plan 119: the Strike Park's knife and charge are its weapons — its HUD's slots, not a held thing's card)
   if ((HELD[held.kind].from as readonly string[]).includes("strike")) return null;
+  // (plan 145: a Transport load — the objective's card top left says it, G sets it down)
+  if (isLoadHeld(held.kind)) return null;
   if (isToyHeld(held.kind)) {
     const kind = held.kind;
     const throws = kind === "ball" || kind === "frisbee";
@@ -798,7 +800,12 @@ export function Minimap() {
       const vy = Y(v.z);
       if (vx < -10 || vy < -10 || vx > c.width + 10 || vy > c.height + 10) return;
       const town = townCar(v);
-      const big = v.kind === "bus" || v.kind === "ploughtruck" || v.kind === "plough";
+      const big =
+        v.kind === "bus" ||
+        v.kind === "ploughtruck" ||
+        v.kind === "plough" ||
+        v.kind === "boxtruck" ||
+        v.kind === "lorry";
       x.save();
       x.translate(vx, vy);
       x.rotate(v.a);

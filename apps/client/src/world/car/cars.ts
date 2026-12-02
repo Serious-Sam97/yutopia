@@ -29,6 +29,7 @@ import {
   doorSlot,
   FLATS,
   faceOf,
+  followTrailer,
   GLASS_BITS,
   GRIP,
   type Ground,
@@ -70,7 +71,10 @@ import {
   steamOf,
   steerPull,
   storeOf,
+  TRAILER,
+  TRAILER_BACK,
   toWire,
+  trailerHitch,
   unpackWheels,
   variantSpec,
   WRECK,
@@ -80,6 +84,7 @@ import { feel92 } from "@yutopia/shared/car/assist";
 import { Drive, defOf } from "@yutopia/shared/car/drive";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import type { PulledCar } from "@yutopia/shared/physics";
+import { backPoint } from "@yutopia/shared/transport";
 import { stepVitals } from "@yutopia/shared/vitals";
 import type { WorldState } from "@yutopia/state";
 import {
@@ -173,6 +178,7 @@ import { probeLook, probeWarm } from "./probe-look";
 import { type CarExtras, CarSound, distanceGain, HEARD, preloadEngine } from "./sound";
 import { doorSlots, slotBuffers, voiceOf } from "./sound-bank";
 import { type SpotPrompt, Spots, spotNo } from "./spot";
+import { Trailers } from "./trailers";
 import { WarmModel } from "./warm-model";
 
 // MOTORS' panel, with the cars (the world page's panels are full): docs/plan/43-the-spot.md
@@ -260,6 +266,8 @@ addStrings(
     bikeWheelHold: ["hold: wheel it", "segure: empurrar"],
     bikeH_kWalk: ["walk it · ⇧ hurry", "empurrar · ⇧ apressar"],
     bikeH_kPedal: ["pedal · ⇧ sprint", "pedalar · ⇧ arrancar"],
+    bikeH_kThrottle: ["throttle · ⇧ flat out", "acelerar · ⇧ a fundo"],
+    bikeH_kLampHorn: ["lamp · H horn", "farol · H buzina"],
     bikeH_kBrake: ["brake", "frear"],
     bikeH_kSteer: ["lean into the turn", "inclinar na curva"],
     bikeH_kHop: ["hold · let go: hop", "segure · solte: pulo"],
@@ -354,6 +362,10 @@ addStrings(
     carStuck: ["Stuck? T · pull it out", "Preso? T · puxar para fora"],
     carNo_soon: ["Wait a moment", "Espere um pouco"],
     carNo_show: ["It's on show: pick yours at the door", "Está em exposição: escolha o seu na porta"],
+    carNo_depot: [
+      "The depot's: lent to Transport on duty (hired at its window)",
+      "Do depósito: emprestado ao Transporte em serviço (contrate na janela)",
+    ],
     carNo_model: ["MOTORS doesn't sell that", "A MOTORS não vende esse"],
     carNo_owned: ["It's {who}'s: get in beside", "É de {who}: entre ao lado"],
     carNo_nocar: ["You've no car: MOTORS on Main Street has them", "Você não tem carro: a MOTORS na Main Street tem"],
@@ -500,6 +512,13 @@ const hJ = new Vector3();
 
 interface LiveView {
   id: string;
+  /** (plan 145) a lorry's trailer: its angle as drawn (rad), the server's word it eases to; mine: where the tractor was
+   *  last frame (pulled from there), what I last said and when */
+  trailer?: number;
+  trailerTo?: number;
+  trailerAt?: { x: number; z: number; a: number };
+  trailerSaid?: number;
+  trailerSentAt?: number;
   /** the snow on it since it last moved (docs/plan/65), 0..1 — the world's when first seen */
   snowK?: number;
   kind: CarKind;
@@ -654,6 +673,8 @@ interface ShotHit {
 
 interface ParkedView {
   key: string;
+  /** (plan 145) a lorry's trailer, as it was left (rad) */
+  trailer?: number;
   /** (plan 93 S1) its damage and holes as last put on it (shot where it stands: again) */
   wearKey?: string;
   /** (plan 94 P3) its broken parts as last seen here: a pane gone since, its glass out */
@@ -744,7 +765,9 @@ const MID = 70;
  *  has no engine (the toboggan). */
 function soundOf(ctx: AudioContext, kind: CarKind, variant?: string): CarSound | null {
   // (plan 101: a bike's own — its tyres, its freewheel, its chain, its bell — where a car's goes)
-  if (isBikeKind(kind)) return new BikeSound(ctx, mixer.buses.effects, { kind, variant }) as unknown as CarSound;
+  // (plan 145: the scooter's is a car's — its engine — not a bicycle's)
+  if (isBikeKind(kind) && kind !== "scooter")
+    return new BikeSound(ctx, mixer.buses.effects, { kind, variant }) as unknown as CarSound;
   // (plan 98 phase 15: the toboggan has no engine but its runners on the snow, its knocks)
   return voiceOf(kind, variant) || kind === "toboggan"
     ? new CarSound(ctx, mixer.buses.effects, { kind, variant })
@@ -1177,6 +1200,37 @@ export class Cars {
     return !!this.mine || !!this.karts?.inKart();
   }
   // ── the Kart Park's karts (docs/plan/46-the-karts.md; kart/karts.ts, loaded near the park) ──
+  /** (plan 145) the lorries' trailers drawn behind them */
+  private trailers = new Trailers();
+  private trailersFrame(dt: number) {
+    const r = this.host.tp()?.renderer;
+    if (r) {
+      const lit = this.host.night() > 0.3;
+      for (const p of this.parked.values()) {
+        if (p.kind !== "lorry") continue;
+        for (const m of [p.full, p.old])
+          if (m)
+            this.trailers.show(m, p.trailer ?? 0, {
+              renderer: r,
+              look: p.look,
+              env: this.env,
+              level: p.level === "near" ? "near" : "mid",
+              lit,
+            });
+      }
+      for (const l of this.live.values()) {
+        if (l.kind !== "lorry") continue;
+        // (another's: eased to what its driver last said; mine is pulled in drive())
+        if (this.mine?.vid !== l.id || this.mine.seat !== 0) {
+          const to = l.trailerTo ?? 0;
+          l.trailer = (l.trailer ?? to) + (to - (l.trailer ?? to)) * Math.min(1, dt * 8);
+          l.trailerAt = undefined;
+        }
+        this.trailers.show(l.model, l.trailer ?? 0, { renderer: r, look: l.look, env: this.env, level: "near", lit });
+      }
+    }
+    this.trailers.sweep();
+  }
   private karts: import("../kart/karts").Karts | null = null;
   private kartsLoading = false;
   private kartsFrame(dt: number) {
@@ -1772,6 +1826,17 @@ export class Cars {
       const u = Math.abs(dx * Math.cos(a) + dz * Math.sin(a) - b.off) - b.hx;
       const w = Math.abs(-dx * Math.sin(a) + dz * Math.cos(a)) - b.hz;
       if (Math.hypot(Math.max(u, 0), Math.max(w, 0)) < BODY_R) return true;
+      // (plan 145) a lorry's trailer: its box, from the kingpin back along its own heading
+      if (l.kind === "lorry") {
+        const h = trailerHitch(l.pose.p.x, l.pose.p.z, a);
+        const ta = a + (l.trailer ?? 0);
+        const tx = bx - h.x;
+        const tz = bz - h.z;
+        const tu =
+          Math.abs(tx * Math.cos(ta) + tz * Math.sin(ta) - (TRAILER.front - TRAILER_BACK) / 2) - TRAILER.length / 2;
+        const tw = Math.abs(-tx * Math.sin(ta) + tz * Math.cos(ta)) - TRAILER.width / 2;
+        if (Math.hypot(Math.max(tu, 0), Math.max(tw, 0)) < BODY_R) return true;
+      }
     }
     // (and the Grounds' own: the Kart Park's plough)
     for (const v of this.host.ai()) {
@@ -1847,6 +1912,7 @@ export class Cars {
     this.syncParked(tp, dt);
     this.syncLive(room, dt, now);
     this.drive(room, dt, now);
+    this.trailersFrame(dt);
     if (!this.mine?.sim) this.headlamps(null, "off");
     this.findMine(room, now);
     this.effects(dt);
@@ -2581,6 +2647,7 @@ export class Cars {
     this.env = next;
     for (const p of this.parked.values()) p.full?.setEnv(next);
     for (const l of this.live.values()) l.model.setEnv(next);
+    this.trailers.setEnv(next);
     // (and the one made ahead: its shaders made again if it had none — a car with a sky in its paint is another
     // program than one without)
     if (this.spare) {
@@ -2700,6 +2767,7 @@ export class Cars {
       }
       // moved (knocked, by me or someone): slid there, not rebuilt
       const P = p.pose;
+      p.trailer = kind === "lorry" ? Number(o.props?.trailer) || 0 : 0;
       const dA = Math.atan2(Math.sin(a - P.a), Math.cos(a - P.a));
       if (Math.hypot(x - P.x, z - P.z) > 0.002 || Math.abs(dA) > 0.001) {
         // (God mode's held one, to place: where the pointer is, at once)
@@ -3235,6 +3303,11 @@ export class Cars {
         for (const sl of [...doorSlots(l.kind), "boot", "bonnet"]) this.warmBody(sl);
       }
       this.reveal(l);
+      // (plan 145) a lorry's trailer, as its driver says
+      if (l.kind === "lorry") {
+        l.trailerTo = Number(v.trailer) || 0;
+        l.trailer ??= l.trailerTo;
+      }
       // a new state from the server: a sample (or the server's put it somewhere: a jump)
       if (v.seq !== l.seq || (v.jump ?? 0) !== l.jump || !l.pb.buf.length) {
         l.seq = v.seq;
@@ -3717,6 +3790,7 @@ export class Cars {
         walk: k.walk,
         walked: k.walked,
         speed: Math.hypot(d.s.v.x, d.s.v.z),
+        motor: !!b.motor,
       };
     }
     const last = l.pb.buf[l.pb.buf.length - 1];
@@ -3733,9 +3807,11 @@ export class Cars {
       brake: 0,
       bend: b.bend,
       air: false,
+      motor: !!b.motor,
     });
     if (dt > 0) {
-      r.crank = (r.crank + ((last?.rpm ?? 0) / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
+      // (plan 145: a scooter's rpm is its engine's — no cranks)
+      if (!b.motor) r.crank = (r.crank + ((last?.rpm ?? 0) / 60) * Math.PI * 2 * dt) % (Math.PI * 2);
       const to = (x: number, y: number, k: number) => x + (y - x) * Math.min(1, dt * k);
       r.stand = to(r.stand, w.stand ? 1 : 0, 5);
       r.charge = to(r.charge, w.crouch ? 1 : 0, 8);
@@ -4478,17 +4554,35 @@ export class Cars {
   }
   /** (plan 93 S4) A parked car whose back I'm stood at (its middle, a step behind it: the server's own reach) —
    *  that one (`only`), or the nearest. */
+  /** (plan 145) The parked car whose back I'm stood at (a Transport load put in or taken out there): its object's id
+   *  and kind — not a bike, not one on show. */
+  loadBackNear(reach = 2.4): { id: string; kind: string } | null {
+    const me = this.host.me();
+    let best: { id: string; kind: string } | null = null;
+    let bd = reach;
+    for (const [id, p] of this.parked) {
+      if (p.spec.bike) continue;
+      const props = this.propsOf(id);
+      if (props?.role === "show" || props?.retire) continue;
+      // (a lorry's: its trailer's doors)
+      const b = backPoint(p.kind, p.pose.x, p.pose.z, p.pose.a, p.trailer ?? 0);
+      const d = Math.hypot(me.x - b.x, me.y - b.z);
+      if (d < bd) {
+        bd = d;
+        best = { id, kind: p.kind };
+      }
+    }
+    return best;
+  }
   private bootNear(only?: string): string | null {
     const me = this.host.me();
     let best: string | null = null;
     let bd = 1.5;
     for (const [id, p] of this.parked) {
       if (only && id !== only) continue;
-      const back = (p.spec.body.behind ?? 2.4) + 0.35;
-      const d = Math.hypot(
-        me.x - (p.pose.x - Math.cos(p.pose.a) * back),
-        me.y - (p.pose.z - Math.sin(p.pose.a) * back),
-      );
+      // (a lorry's: its trailer's doors)
+      const b = backPoint(p.kind, p.pose.x, p.pose.z, p.pose.a, p.trailer ?? 0);
+      const d = Math.hypot(me.x - b.x, me.y - b.z);
       if (d < bd) {
         bd = d;
         best = id;
@@ -4626,6 +4720,37 @@ export class Cars {
   /** (plan 95 F4a) the car I sit in (its live vehicle's id), if I do */
   myCarId(): string | null {
     return this.mine?.vid ?? null;
+  }
+  /** (plan 145) the car I drive as drawn here: its id, its object's id, its kind and numbers, its model's root (the
+   *  car's own frame: x ahead, y up, z to its right, from its centre of gravity), its pose and velocity (three's) */
+  myCarBody(): {
+    vid: string;
+    obj: string;
+    kind: CarKind;
+    spec: CarSpec;
+    root: Object3D;
+    p: Vector3;
+    q: Quaternion;
+    v: Vector3;
+    /** a lorry's trailer: its model (drawn) and its angle to the tractor */
+    trailer: { root: Object3D; rel: number } | null;
+  } | null {
+    const m = this.mine;
+    const l = m && m.seat === 0 ? this.live.get(m.vid) : undefined;
+    if (!m || !l) return null;
+    const obj = String((this.host.room()?.state.vehicles.get(m.vid) as VehWire | undefined)?.obj ?? "");
+    const tr = l.kind === "lorry" ? this.trailers.rootOf(l.model) : null;
+    return {
+      vid: m.vid,
+      obj,
+      kind: l.kind,
+      spec: l.spec,
+      root: l.model.root,
+      p: l.pose.p,
+      q: l.pose.q,
+      v: l.pose.v,
+      trailer: tr ? { root: tr, rel: l.trailer ?? 0 } : null,
+    };
   }
 
   /** (plan 95 F1a) A window's motor heard: by its car's sound (its door's side), mine or another's. */
@@ -5365,7 +5490,8 @@ export class Cars {
       c.hand = 0;
       // (out of breath: no sprint till it's back — the walker's own stamina, spent here as the server spends it)
       const br = this.host.breath();
-      c.sprint = (I.held("ShiftLeft", "ShiftRight") || I.padHeld(pad, 10)) && !br?.winded;
+      // (plan 145: a scooter's flat out is its engine's — no breath spent)
+      c.sprint = (I.held("ShiftLeft", "ShiftRight") || I.padHeld(pad, 10)) && (!br?.winded || !!l.spec.bike?.motor);
       const bd = this.mine?.drive;
       // (spent only: its getting back is the walker's own, or the server's word)
       if (br && bd instanceof BikeDrive && bikeSprinting(packBike(bd.bk), Math.round(bd.bk.effort * 100)))
@@ -5539,6 +5665,17 @@ export class Cars {
       if (now - m.sentAt >= 1000 / CAR_HZ) {
         m.sentAt = now;
         room.send("car:state", toWire(s, ++m.seq, this.flags(s), m.simMs));
+      }
+      // (plan 145) a lorry's trailer: pulled along by my tractor (shared car/trailer.ts), its angle said five times a second
+      if (l.kind === "lorry" && m.seat === 0) {
+        const at = { x: s.p.x, z: s.p.z, a: headingFromQ(s.q) };
+        l.trailer = l.trailerAt ? followTrailer(l.trailer ?? 0, l.trailerAt, at) : (l.trailerTo ?? 0);
+        l.trailerAt = at;
+        if (now - (l.trailerSentAt ?? 0) >= 200 && Math.abs(l.trailer - (l.trailerSaid ?? 0)) > 0.003) {
+          l.trailerSentAt = now;
+          l.trailerSaid = l.trailer;
+          room.send("car:trailer", { a: l.trailer });
+        }
       }
       // sound, the pad's rumble
       const rough = s.wheels.reduce((a, w) => a + GRIP[w.ground].rough, 0) / 4;
@@ -6955,6 +7092,16 @@ export class Cars {
         [["A", "D"], t("carH_kSteer")],
         [["X"], t("carH_kOff")],
       ];
+    // (plan 145) the scooter's: its throttle, no hop or tricks
+    if (m.sim?.spec.bike?.motor)
+      return [
+        [["W"], t("bikeH_kThrottle")],
+        [["S"], t("bikeH_kBrake")],
+        [["A", "D"], t("bikeH_kSteer")],
+        [["L"], t("bikeH_kLampHorn")],
+        [["C"], t("carH_kCamera")],
+        [["X"], t("carH_kOff")],
+      ];
     if (m.sim?.spec.bike)
       return [
         [["W"], t("bikeH_kPedal")],
@@ -7273,6 +7420,8 @@ export class Cars {
 
 interface VehWire {
   kind: string;
+  /** (plan 145) a lorry's trailer's angle to it (rad) */
+  trailer?: number;
   /** (plan 143) a bus at a stop: its number ("" not at one) */
   stop?: string;
   x: number;

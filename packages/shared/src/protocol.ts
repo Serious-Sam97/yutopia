@@ -16,6 +16,7 @@ import type { MediaItem } from "./media.ts";
 import type { VerbKind } from "./move/verbs.ts";
 import type { Command, Move, Needs, Species, Toy, Trick } from "./pets.ts";
 import type { CallEnd, CallInfo, GpsFriend } from "./phone.ts";
+import type { LoadDone, TransportView } from "./transport.ts";
 
 export const ROOM_NAME = "world";
 export const TICK_HZ = 20;
@@ -242,6 +243,19 @@ export interface ClientMessages {
   "jobs:duty": { job: JobId; on: boolean };
   "jobs:quit": { job: JobId };
   "jobs:get": Record<string, never>;
+  // (plan 145) Transport: the board, a load taken or given back; picked up, put in a vehicle (or the back-in at a dock),
+  // taken out, handed over at its stop, set down; my driver's client's spilled boxes and knocks; a player's order
+  "transport:board": Record<string, never>;
+  "transport:take": { id: string };
+  "transport:quit": Record<string, never>;
+  "transport:pick": { trolley?: boolean };
+  "transport:load": { car: string };
+  "transport:unload": { car: string; trolley?: boolean };
+  "transport:drop": Record<string, never>;
+  "transport:put": Record<string, never>;
+  "transport:spill": { car: string; n: number; x: number; y: number };
+  "transport:knock": { car: string; j: number };
+  "transport:order": { kind: "food" | "parcels" | "taxi"; to?: string };
   "obj:put": {
     id?: string;
     kind: string;
@@ -639,6 +653,9 @@ export interface ClientMessages {
   "car:swap": Record<string, never>;
   "car:hit": { other: string; j: number; vx: number; vz: number; m: number; x: number; z: number };
   "car:state": CarWire;
+  // (plan 145) the lorry's trailer: its driver's client pulls it (shared car/trailer.ts followTrailer) and says its angle to
+  // the tractor (rad, clamped ±80°) a few times a second — the Vehicle's `trailer`, kept on its object parked
+  "car:trailer": { a: number };
   // the Kart Park (docs/plan/46-the-karts.md): take a kart at the desk (its colour), give it back;
   // the next race's setup (anyone in a kart, between races); ready; start; my kart's state; an item
   "kart:take": { colour?: number };
@@ -980,6 +997,9 @@ export interface ServerMessages {
   // (plan 144) my jobs (their ranks' XP, hired, on duty); a rank reached, its bonus
   jobs: { jobs: JobState[] };
   "jobs:rank": { job: JobId; rank: number; bonus: number };
+  // (plan 145) the Transport board and my run; a load done (or failed)
+  transport: TransportView;
+  "transport:done": LoadDone;
   // whom I may listen to (session ids) and who may listen to me (user ids)
   hear: { ids: string[]; heardBy: string[] };
   knock: { from: string; fromName: string; area: string };

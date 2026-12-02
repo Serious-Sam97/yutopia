@@ -1,0 +1,256 @@
+import { CAR_BODY } from "@yutopia/shared/car";
+import type { PhysicsWorld } from "@yutopia/shared/physics";
+import { box3 } from "@yutopia/shared/shapes";
+import { CARGO, type CargoKind, LORRY_BACK } from "@yutopia/shared/transport";
+import { Group, Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from "three";
+import { cargoModel, cargoSize } from "./tp/cargo3d";
+
+// (plan 145 F2a) A load's boxes in the back of the vehicle I drive, on Jolt: a little world of their own — the back's
+// floor and walls (a pickup's bed open over its sides and tailgate; a van's, a boot's, a box truck's shut), the boxes
+// dynamic in it — whose gravity each step is the vehicle's as its load feels it: the world's, less the vehicle's own
+// acceleration, turned into the vehicle's frame. So they slide out in a hard turn, slam forward braking, jump on a bump;
+// one that goes over the side of an open bed has spilled (the server lays it on the road), one that hits hard is
+// knocked (the load's damage). Drawn in the vehicle's model, at their places in it — the body's frame (x ahead) is the
+// model's turned half round (every car model's nose is −x: cars.ts FLIP). A lorry's are in its trailer: its frame,
+// from the kingpin on the ground.
+
+const STEP = 1 / 60;
+const MAX_BOXES = 24;
+const G = 9.81;
+/** a hit this hard (m/s, a box's speed changed in one step) knocks it */
+const KNOCK_DV = 2.2;
+
+interface Bed {
+  /** the back's floor's length (from its tail forward), width, floor height over the ground, walls' height; open: a
+   *  pickup's bed (its load can go over its sides) */
+  x0: number;
+  x1: number;
+  w: number;
+  floor: number;
+  wall: number;
+  open: boolean;
+}
+/** The back of each kind, in its own frame from the ground under its centre of gravity (x ahead) — floors measured on
+ *  the models (2026-12-02: a pickup's bed 0.95 m, a van's 0.54, a box truck's 1.05). */
+function bedOf(kind: string): Bed {
+  const b =
+    (CAR_BODY as Record<string, { ahead: number; behind: number; width: number; height: number }>)[kind] ??
+    CAR_BODY.van;
+  const w = b.width - 0.3;
+  switch (kind) {
+    case "pickup":
+      return { x0: -b.behind + 0.15, x1: -b.behind + 1.85, w, floor: 0.95, wall: 0.45, open: true };
+    case "van":
+      return { x0: -b.behind + 0.2, x1: -b.behind + 2.7, w, floor: 0.55, wall: 1.25, open: false };
+    case "boxtruck":
+      return { x0: -b.behind + 0.15, x1: -b.behind + 5.0, w, floor: 1.05, wall: 2.3, open: false };
+    case "lorry":
+      // (its trailer's box, in the trailer's own frame: from the kingpin, x ahead — the doors LORRY_BACK behind it)
+      return { x0: -LORRY_BACK + 0.12, x1: 1.0, w: 2.3, floor: 1.25, wall: 2.55, open: false };
+    case "scooter":
+      return { x0: -b.behind + 0.05, x1: -b.behind + 0.5, w: 0.42, floor: 0.75, wall: 0.4, open: false };
+    default:
+      // (a car's boot)
+      return { x0: -b.behind + 0.2, x1: -b.behind + 1.15, w: w - 0.2, floor: 0.62, wall: 0.5, open: false };
+  }
+}
+
+interface Box {
+  id: number;
+  mesh: Object3D;
+  half: [number, number, number];
+  vel: [number, number, number];
+}
+
+export class CargoBed {
+  readonly key: string;
+  private world: PhysicsWorld | null = null;
+  private boxes: Box[] = [];
+  private readonly group = new Group();
+  private readonly bed: Bed;
+  private readonly cog: number;
+  private acc = 0;
+  private lastV = new Vector3();
+  private hasV = false;
+  private felt = new Vector3(0, -G, 0);
+  private readonly pose = new Float32Array(7);
+  private readonly tmpV: [number, number, number] = [0, 0, 0];
+  private readonly q = new Quaternion();
+  private readonly a = new Vector3();
+  private readonly down = new Vector3(0, -G, 0);
+  private readonly at = new Vector3();
+  /** a spill told the server: no box laid in again till its count's come back */
+  private holdUntil = 0;
+  private dead = false;
+  private static mat: MeshStandardMaterial | null = null;
+
+  constructor(
+    readonly vid: string,
+    key: string,
+    readonly kind: string,
+    readonly cargo: CargoKind,
+    cog: number,
+    private readonly out: {
+      spill: (n: number, x: number, y: number) => void;
+      knock: (j: number) => void;
+    },
+  ) {
+    this.key = key;
+    this.bed = bedOf(kind);
+    this.cog = cog;
+    this.group.name = "cargo-bed";
+    // (the body's frame in the model's: turned half round)
+    this.group.rotation.y = Math.PI;
+  }
+
+  async start(load: () => Promise<typeof import("@yutopia/shared/physics")>) {
+    const P = await load();
+    if (this.dead) return;
+    const w = await P.PhysicsWorld.create(P.loadJolt, P.sizesFor({ statics: 8, things: MAX_BOXES + 4 }), () => {});
+    if (this.dead) {
+      w.destroy();
+      return;
+    }
+    this.world = w;
+    const b = this.bed;
+    const hw = b.w / 2;
+    const t = 0.1;
+    // (the floor, the front wall, the sides, the tail; shut: a roof too. Open: the sides and tailgate a bed's height)
+    const solids = [
+      box3(b.x0 - 0.3, -hw - 0.3, b.x1 + 0.3, hw + 0.3, b.floor - t, b.floor),
+      box3(b.x1, -hw - t, b.x1 + t, hw + t, b.floor, b.floor + b.wall + (b.open ? 0.9 : 0)),
+      box3(b.x0 - t, -hw - t, b.x1, -hw, b.floor, b.floor + b.wall),
+      box3(b.x0 - t, hw, b.x1, hw + t, b.floor, b.floor + b.wall),
+      box3(b.x0 - t, -hw - t, b.x0, hw + t, b.floor, b.floor + b.wall),
+    ];
+    if (!b.open) solids.push(box3(b.x0 - t, -hw - t, b.x1 + t, hw + t, b.floor + b.wall, b.floor + b.wall + t));
+    w.setStatic("bed", solids);
+  }
+
+  /** As many boxes as the server says are aboard (up to MAX_BOXES drawn): more laid in from the front, fewer taken. */
+  setCount(n: number, root: Object3D) {
+    if (this.group.parent !== root) root.add(this.group);
+    const want = Math.min(MAX_BOXES, Math.max(0, n));
+    while (this.boxes.length > want) this.remove(this.boxes.length - 1);
+    if (!this.world || performance.now() < this.holdUntil) return;
+    while (this.boxes.length < want) if (!this.add()) break;
+  }
+
+  private add(): boolean {
+    const w = this.world;
+    if (!w) return false;
+    const [sx, sy, sz] = cargoSize(this.cargo);
+    // (laid lengthwise along the back: its depth along x)
+    const half: [number, number, number] = [sz / 2, sy / 2, sx / 2];
+    const b = this.bed;
+    // (a hand's width between them: each box its own, not one slab)
+    const GAP = 0.03;
+    const across = Math.max(1, Math.floor((b.w + GAP) / (sx + GAP)));
+    const along = Math.max(1, Math.floor((b.x1 - b.x0 + GAP) / (sz + GAP)));
+    const i = this.boxes.length;
+    const col = i % across;
+    const row = Math.floor(i / across) % along;
+    const tier = Math.floor(i / (across * along));
+    const x = b.x1 - half[0] - 0.02 - row * (sz + GAP);
+    const z = -b.w / 2 + half[2] + 0.02 + col * (sx + GAP);
+    const y = b.floor + half[1] + 0.01 + tier * (sy + 0.01);
+    const kg = Math.max(4, CARGO[this.cargo].size * 12);
+    const id = w.addBox(half[0], half[1], half[2], x, y, z, kg);
+    if (id === null) return false;
+    CargoBed.mat ??= new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+    const holder = new Group();
+    const m = new Mesh(cargoModel(this.cargo), CargoBed.mat);
+    // (the model's origin is its bottom's middle, its depth along z: turned to lie along x, dropped to the centre)
+    m.rotation.y = Math.PI / 2;
+    m.position.y = -half[1];
+    m.castShadow = true;
+    holder.add(m);
+    holder.position.set(x, y - this.cog, z);
+    this.group.add(holder);
+    this.boxes.push({ id, mesh: holder, half, vel: [0, 0, 0] });
+    return true;
+  }
+
+  private remove(i: number) {
+    const b = this.boxes[i];
+    if (!b) return;
+    this.world?.removeThing(b.id);
+    b.mesh.removeFromParent();
+    this.boxes.splice(i, 1);
+  }
+
+  /** A frame: the vehicle's (a lorry's: its trailer's) body orientation and velocity (three's, world; x ahead), the
+   *  model its boxes are drawn in, how long since the last. */
+  frame(dt: number, q: Quaternion, v: Vector3, root: Object3D) {
+    const w = this.world;
+    if (!w || this.dead) return;
+    if (this.group.parent !== root) root.add(this.group);
+    // the vehicle's acceleration (eased; a jump — the server put it somewhere — ignored)
+    if (this.hasV && dt > 0) {
+      this.a.copy(v).sub(this.lastV).divideScalar(dt);
+      // (a teleport's jump — the server put it somewhere — ignored; a crash's kept, short of absurd)
+      const m = this.a.length();
+      if (m > 600) this.a.set(0, 0, 0);
+      else if (m > 120) this.a.multiplyScalar(120 / m);
+    } else this.a.set(0, 0, 0);
+    this.lastV.copy(v);
+    this.hasV = true;
+    // felt: gravity less the acceleration, into the vehicle's frame
+    const k = 1 - Math.exp(-dt * 18);
+    const want = this.a.negate().add(this.down).applyQuaternion(this.q.copy(q).invert());
+    this.felt.lerp(want, k);
+    w.setGravity(this.felt.x, this.felt.y, this.felt.z);
+    this.acc = Math.min(this.acc + dt, STEP * 4);
+    while (this.acc >= STEP) {
+      w.step(STEP);
+      this.acc -= STEP;
+    }
+    const b = this.bed;
+    let spilled = 0;
+    let sx = 0;
+    let sz = 0;
+    for (let i = this.boxes.length - 1; i >= 0; i--) {
+      const bx = this.boxes[i];
+      if (!w.thingPose(bx.id, this.pose)) continue;
+      const [x, y, z] = this.pose;
+      // out over an open bed's side or tail, or fallen through: spilled
+      const out = y < b.floor - 0.6 || x < b.x0 - 0.35 || Math.abs(z) > b.w / 2 + 0.35;
+      if (out) {
+        spilled++;
+        sx += x;
+        sz += z;
+        this.remove(i);
+        continue;
+      }
+      bx.mesh.position.set(x, y - this.cog, z);
+      bx.mesh.quaternion.set(this.pose[3], this.pose[4], this.pose[5], this.pose[6]);
+      // a hard hit: its speed changed a lot in a frame
+      if (w.thingVel(bx.id, this.tmpV)) {
+        const dv = Math.hypot(this.tmpV[0] - bx.vel[0], this.tmpV[1] - bx.vel[1], this.tmpV[2] - bx.vel[2]);
+        bx.vel[0] = this.tmpV[0];
+        bx.vel[1] = this.tmpV[1];
+        bx.vel[2] = this.tmpV[2];
+        if (dv > KNOCK_DV) this.out.knock(Math.min(1, (dv - KNOCK_DV) / 6));
+      }
+    }
+    if (spilled) {
+      // (where they went over: the vehicle's frame → the world's ground)
+      this.group.updateWorldMatrix(true, false);
+      const at = this.group.localToWorld(this.at.set(sx / spilled, 0, sz / spilled));
+      this.holdUntil = performance.now() + 2500;
+      this.out.spill(spilled, at.x, at.z);
+    }
+  }
+
+  count(): number {
+    return this.boxes.length;
+  }
+
+  dispose() {
+    this.dead = true;
+    for (let i = this.boxes.length - 1; i >= 0; i--) this.remove(i);
+    this.group.removeFromParent();
+    this.world?.destroy();
+    this.world = null;
+  }
+}

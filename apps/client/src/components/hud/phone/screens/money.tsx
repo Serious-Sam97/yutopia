@@ -20,6 +20,7 @@ import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
 import { cx, Head, Ic, Wallpaper, when } from "../ui";
+import { TransportBoard, TransportOrders } from "./transport";
 
 // (plan 144) The Bank — what I have, the ATM's moves when I'm at one, my statement — and the Jobs: mine (rank, duty,
 // quit) and the town's (where each hires). The server decides every §; these only ask.
@@ -234,6 +235,9 @@ export function Jobs() {
               </div>
             </>
           )}
+          {/* (plan 145) Transport's board and my load, when I'm hired there; anyone's own orders */}
+          {held.includes("transport") && <TransportBoard />}
+          <TransportOrders />
           <div className={s.sec}>{t("jbOthers")}</div>
           <div className={cx(s.glass, s.list)}>
             {others.map((id) => {

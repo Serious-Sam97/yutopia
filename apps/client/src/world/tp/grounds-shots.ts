@@ -984,6 +984,9 @@ function motorsShow(): CarIn[] {
     snowcat: 0xd8661a,
     tractor: 0xa8231e,
     toboggan: 0x2f4a3b,
+    scooter: 0xb8282a,
+    boxtruck: 0xe8e6df,
+    lorry: 0x2f4a6b,
   };
   return MOTORS.show.map((v) => ({
     x: v.x,
@@ -1383,6 +1386,8 @@ function carShots(lamp: { x: number; z: number }): Record<string, Shot> {
     ["ploughtruck", 6.6, 3.0, 0xd8661a],
     ["tractor", 3.3, 2.5, 0xa8231e],
     ["toboggan", 1.8, 0.5, 0xa8231e],
+    ["boxtruck", 7.6, 3.45, 0xe8e6df],
+    ["lorry", 5.8, 3.3, 0x2f4a6b],
   ];
   const vehicles: Record<string, Shot> = {};
   for (const [kind, len, h, colour] of KINDS)

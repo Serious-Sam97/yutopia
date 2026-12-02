@@ -565,6 +565,62 @@ export class PhysicsWorld {
     return true;
   }
 
+  /** (plan 145) A box of half extents (hx, hy, hz) that falls and tumbles: a Transport load in a vehicle's back (the
+   *  driver's own little world of them, client side). `kg` its mass; null if refused. */
+  addBox(hx: number, hy: number, hz: number, x: number, y: number, z: number, kg = 20): number | null {
+    if (!this.room("a box")) return null;
+    const J = this.J;
+    this.v.Set(hx, hy, hz);
+    const shape = this.shape(new J.BoxShapeSettings(this.v, Math.min(0.03, Math.min(hx, hy, hz) * 0.4)));
+    if (!shape) return null;
+    const bcs = this.settings(shape, x, y, z, 0, J.EMotionType_Dynamic, MOVING);
+    bcs.mMotionQuality = J.EMotionQuality_LinearCast;
+    bcs.mOverrideMassProperties = J.EOverrideMassProperties_CalculateInertia;
+    bcs.mMassPropertiesOverride.mMass = kg;
+    bcs.mFriction = 0.55;
+    bcs.mRestitution = 0.08;
+    // (its world's pull changes every step — the vehicle's turns and stops: never asleep through one)
+    bcs.mAllowSleeping = false;
+    const id = this.nextThing++;
+    this.things.set(id, this.make(bcs, true));
+    this.letGo(shape);
+    return id;
+  }
+
+  /** (plan 145) A thing's place (x y z) and turn (qx qy qz qw); false if it's gone. */
+  thingPose(id: number, out: Float32Array): boolean {
+    const o = this.things.get(id);
+    if (!o) return false;
+    const p = this.bodies.GetPosition(o.id);
+    const q = this.bodies.GetRotation(o.id);
+    out[0] = p.GetX();
+    out[1] = p.GetY();
+    out[2] = p.GetZ();
+    out[3] = q.GetX();
+    out[4] = q.GetY();
+    out[5] = q.GetZ();
+    out[6] = q.GetW();
+    return true;
+  }
+
+  /** (plan 145) A thing's velocity (m/s); false if it's gone. */
+  thingVel(id: number, out: [number, number, number]): boolean {
+    const o = this.things.get(id);
+    if (!o) return false;
+    const v = this.bodies.GetLinearVelocity(o.id);
+    out[0] = v.GetX();
+    out[1] = v.GetY();
+    out[2] = v.GetZ();
+    return true;
+  }
+
+  /** (plan 145) The pull every body here feels (m/s²): a vehicle's back as its load feels it — gravity less the
+   *  vehicle's own acceleration, in the vehicle's frame. */
+  setGravity(x: number, y: number, z: number): void {
+    this.v.Set(x, y, z);
+    this.system.SetGravity(this.v);
+  }
+
   thingAsleep(id: number): boolean {
     const o = this.things.get(id);
     return !!o && !this.bodies.IsActive(o.id);

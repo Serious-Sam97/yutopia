@@ -113,4 +113,57 @@ pay, deadline. Take one; the gold line leads you. Five kinds, unlocked by rank:
 
 ## Progress
 
-Nothing built yet.
+**2026-12-02 — built straight through (F9a), uncommitted; the user tests at the end.**
+
+- **0 The depot** — `grounds.ts` `DEPOT` (warehouse x 296–318, z −446..−432; yard to −417; the window at
+  {304, −430.6}), hashes/chunks in grounds-edits/grounds-town tests; `jobs.ts` transport's place is the window (plan
+  144's hire). Its fleet: `car/homes.ts` role `depot`, `DEPOT_FLEET`, livery colour 8; `car:enter` refuses a depot
+  vehicle unless you're on transport duty. No dispatcher NPC stands at the window yet (the window is the hire).
+- **1 The board** — `shared/transport.ts` (kinds by rank food/parcels 1 · cargo 2 · taxi 3 · bus 4, cargo kinds and
+  sizes, `payFor`/`priceOf`/`warmth`/`meter`, places per vehicle, docks, kitchens); server
+  `features/transport.ts`: a board refilled every 12 s by share (food 3, parcels 3, cargo 3, taxi 2, the bus line's
+  shift 1), players' orders first; take / give back (pays the share handed over) / done → `room.jobs.done`.
+  Phone: Jobs → `TransportBoard` + `TransportOrders` (`screens/transport.tsx`); HUD: `LampErrand` (top-left card:
+  what next, clock, warmth, damage, meter); the run's leg is the waypoint.
+- **2 Carry** — held kinds `load_*` + `trolley` (`held.ts`, toy so never swept): both hands = walk only, no
+  sprint/aim/jump; G sets it down (a `load:<cargo>` Drop); anyone can pick a set-down load up — stolen (F8a, the
+  owner told, `onStolen` for plans 146/147). Trolley chosen by itself for 2+ small ones (≤ 6 places). Person3d
+  carry pose (box before the chest, the bag from the right hand, the trolley tipped on its wheels).
+- **3 Food** — kitchens (diner/bakery/bar) to an NPC's home (hungry first: fed on delivery) or a door; warmth
+  falls on the clock (F4a); late cuts, early tips. A player's food: a hot meal (`meat_cooked`) into their pack.
+- **4 Parcels** — the post office, 3–6 doors in nearest-next order, one handed over at a time.
+- **5 New vehicles** — `scooter` (a motor `BikeKind`: throttle only, no tricks, ~16 m/s top; a top box; the
+  snowmobile's two-stroke pitched up — no recordings of its own; buyable), `boxtruck` (7.5 t, 6 gears, roll-up door
+  swinging up as a boot) and `lorry` (8 t, 9 gears) + its trailer (`car/trailer.ts`: kinematic, not on Jolt — the
+  driver pulls it `followTrailer`, says its angle `car:trailer` ≤ 5/s, `Vehicle.trailer`, parked in
+  `props.trailer`; jack-knife held at 80°; drawn by `car/trailers.ts`). Blender in `tools/art/cars/work.py` +
+  `tools/art/bikes/scooter.py`. The depot fleet: 2 vans, a pickup, the box truck, the lorry, 2 scooters
+  (`DEPOT_BAYS`; its yard cleared of trees). `backPoint` (shared transport.ts): a lorry's load goes in at its
+  trailer's doors (prompts, the server's reach, the back-in), its bed boxes ride in the trailer's frame. Left: the
+  trailer has no collision and no far model.
+- **6 Cargo** — dock to dock (farm, barn, silo, hardware, market, motors, gas, hotel, diner, boathouse, rest hut…);
+  by hand into any vehicle's back (`BOOT_REACH` 2.4 m) if it fits (`carries`, `placesOf`: a sedan's boot 4 … a
+  lorry 40; own vehicle +15%, F3a); the back-in: stopped 1.2 s with the back at the dock loads/unloads at once.
+  F2a: the driver's `transport-bed.ts` — a private Jolt world per load, boxes in the bed under the vehicle's felt
+  gravity (g − a, in its frame): a hard turn throws a stack over a pickup's sides (spill → the server lays them on
+  the road), a hard hit knocks (damage cuts the pay); never-sleeping boxes. Drawn in the body's frame — the
+  models' noses are −x, so the bed's group is turned half round (it drew in the cab before; a test holds it).
+- **7 Taxi** — NPC fares: walk to the kerb, wave, board when you stop within 9 m (back seat first), let off at
+  their door; a player's call: the leg follows them, they ride in your car; the meter counts metres driven aboard.
+- **8 Bus** — the line's shift: its NPC driver gives way (parks, home), you drive stop to stop, each stop served
+  (stopped within reach) — paid at the end; given back, the driver takes it again.
+- **9 Orders** — food / send a parcel / call a taxi, free; on the board first; nobody takes it in 75 s: the town's
+  courier (food into the pack, the parcel taken, the cab moves you there if you're still where you called from).
+- **10 Checks** — `shared/transport.test.ts` (5), `world-server/transport.test.ts` (9: hire + rank lock, food run,
+  trolley round + theft, cargo by hand in a van, orders, a player's cab, an NPC's cab, the bus shift, the courier;
+  `YUTOPIA_COURIER_MS` shortens the courier), `client/transport-bed.test.ts` (6: gentle, hard turn spills hay not
+  parcels, a van knocked, cost — 24 boxes 0.13 ms a frame, drawn behind the cab, a lorry's trailer through a hard
+  stop); `cars.test.ts` a lorry + trailer; `trailer.test`, a scooter in `bike.test`.
+- **Live check (prod build :3109, as Bia; her state put back)** — the board in the phone's Jobs, a food bag in the
+  right hand, the trolley, parcels in the depot pickup's bed from the driving camera, the yard and its fleet. Fixed
+  on the way: the board never reached the HUD (`transportMessages` ran before `this.room` was set — now given the
+  room); runs gave up 3× their time from the take (a food run lost before its kitchen) — food now from its pick-up,
+  never under 5 min, food's time 90 s + 150 s/km; the errand card under the help box (`:has([data-lamp-help])`);
+  the bed's boxes drawn 0.6 m low (every model's origin is on the ground, not its centre of gravity) and floors
+  measured on the models; a gap between boxes in the bed and on the trolley. Not seen live: the bus, a cab fare,
+  the lorry's trailer bed, the scooter ridden, a spill on the road.

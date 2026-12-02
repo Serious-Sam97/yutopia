@@ -8,6 +8,7 @@ import { routeTo } from "@/world/lamp-route";
 import { STATIONS } from "@/world/sound";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "../ctx";
+import { LampErrand } from "./LampErrand";
 import { LampPrompt } from "./LampPrompt";
 import { LampWheel } from "./LampWheel";
 
@@ -64,6 +65,7 @@ export function LampHud() {
           <LampPrompt />
           <Radar />
           <TopRight />
+          <LampErrand />
           <Place />
           <Subtitle />
           <Feed />

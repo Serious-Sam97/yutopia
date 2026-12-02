@@ -13,4 +13,5 @@ export * from "./shot.ts";
 export * from "./specs.ts";
 export * from "./state.ts";
 export * from "./store.ts";
+export * from "./trailer.ts";
 export * from "./world.ts";

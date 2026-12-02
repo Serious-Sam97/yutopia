@@ -40,6 +40,8 @@ import "./animals.ts";
 // (plan 144: money, then jobs — after survival, whose down and pick hand cash over)
 import "./money.ts";
 import "./jobs.ts";
+// (plan 145) Transport — after jobs (its pay) and npc-life (fares, the bus shift)
+import "./transport.ts";
 import "./arms.ts";
 import "./perf.ts";
 import "./admin.ts";

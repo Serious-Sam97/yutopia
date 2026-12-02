@@ -545,6 +545,9 @@ export class Vehicle extends Schema {
   @type("string") plate = "";
   // (plan 98) its driver came in by this seat's door — the passenger's, across after; −1 their own
   @type("int8") via = -1;
+  // (plan 145) a lorry's trailer: its yaw less the tractor's (rad, ±80° at most — shared car/trailer.ts), as its driver's
+  // client pulls it; kept on its object parked (props.trailer)
+  @type("float32") trailer = 0;
 }
 
 // The Strike Park (docs/plan/114-the-strike-park.md, features/strike.ts): who's in the match, the match's

@@ -243,6 +243,9 @@ export class CarSound {
   private dead = false;
   private readonly voice: EngineVoice | null;
   private readonly kind: CarKind;
+  /** (plan 145) its engine's own: the scooter's two-stroke the snowmobile's recordings, smaller — higher and quieter */
+  private readonly pitchK: number;
+  private readonly levelK: number;
   private srcs: AudioScheduledSourceNode[] = [];
   private keep<T extends AudioScheduledSourceNode>(n: T): T {
     this.srcs.push(n);
@@ -258,6 +261,8 @@ export class CarSound {
     const c = ctx;
     this.kind = who.kind;
     this.voice = voiceOf(who.kind, who.variant);
+    this.pitchK = who.kind === "scooter" ? 1.22 : 1;
+    this.levelK = who.kind === "scooter" ? 0.5 : 1;
     this.out = c.createGain();
     this.out.gain.value = 0;
     this.air = c.createBiquadFilter();
@@ -1160,11 +1165,11 @@ export class CarSound {
         vs.forEach((v, i) => {
           const x = clamp(Math.log(v.at / R.lo) / span);
           v.g.gain.setTargetAtTime(ws[i] * lw * level(l, x), t, 0.03);
-          v.src.playbackRate.setTargetAtTime(clamp((rpm / v.at) * (h.doppler ?? 1), 0.3, 2.2), t, 0.02);
+          v.src.playbackRate.setTargetAtTime(clamp((rpm / v.at) * (h.doppler ?? 1) * this.pitchK, 0.3, 2.2), t, 0.02);
         });
       }
     }
-    let g = run ? 1.1 : 0;
+    let g = run ? 1.1 * this.levelK : 0;
     // the limiter's stutter; the loops come in under the starter clip's end — (plan 98 phase 14) its recording when it's
     // picked over the made one (`synth` in chosen.json without "limiter"): the take's own stutter over the loops
     const atLimit = run && s.rpm > s.spec.engine.limit - 80;

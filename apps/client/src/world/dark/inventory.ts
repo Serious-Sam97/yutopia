@@ -270,6 +270,7 @@ export class InventoryPanel {
           if (
             (d.level ?? 0) === this.ctl.level &&
             d.item !== "cash" &&
+            !d.item.startsWith("load:") &&
             Math.hypot(d.x - me.x, d.y - me.y) <= LOOT_REACH
           )
             lying.push({ id: d.id, item: d.item as ItemId, n: d.n, loaded: d.loaded });

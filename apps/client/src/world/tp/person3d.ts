@@ -297,6 +297,18 @@ const chT = new Quaternion();
 /** (plan 82) the long gun's hold eased in this frame: her root's turn, from her right shoulder */
 const lgFW = new Matrix4();
 /** (plan 81) the stock the right arm keeps out of, reloading and carried */
+/** (plan 145) a carried load's box (tp/cargo3d.ts CARGO_SIZE: width, height, depth, m) — copied, so this chunk needn't
+ *  load the models' */
+const CARRY_BOX: Record<string, [number, number, number]> = {
+  bag: [0.28, 0.32, 0.16],
+  pizza: [0.36, 0.15, 0.36],
+  parcel: [0.4, 0.3, 0.3],
+  crate: [0.6, 0.4, 0.42],
+  milk: [0.34, 0.6, 0.34],
+  hay: [0.8, 0.42, 0.45],
+  timber: [0.36, 0.15, 1.4],
+  tools: [0.6, 0.32, 0.3],
+};
 const sgAvoid = { a: new Vector3(), b: new Vector3(), r: 0.045 };
 /** (plan 81 phase 4) A shell's mesh, one for everyone */
 let SG_SHELL_GEO: BufferGeometry | null = null;
@@ -335,6 +347,8 @@ export interface Mats {
   gun?: (kind: string) => Object3D | null;
   /** (plan 119) the Strike Park's gear — a fresh copy of the knife, the charge or the pack, once the view has it */
   gear?: (name: "knife" | "charge" | "pack") => Object3D | null;
+  /** (plan 145) a Transport load in both hands (shared held.ts load_*), or the hand trolley: its model, life size */
+  cargo?: (kind: string) => Object3D | null;
   /** the shadowed, wrapped in the dark (docs/plan/30-the-dark.md D5) */
   shade?: Material;
   shadeInk?: Material;
@@ -1811,6 +1825,7 @@ export class Person3D {
     }
     this.gunHands(p, step);
     this.strikeHands(p, step);
+    this.carryFrame(p, step);
     this.akDropFrame(step);
     this.dbDropFrame(step);
     // (the springs — hair, a skirt, a scarf, a pack: near only, and not with reduced motion)
@@ -2012,6 +2027,9 @@ export class Person3D {
           this.C.inHand(prop.root, as, this.model.handFrame("R"));
           hand.add(prop.root);
           this.held = { key, kind, prop, toy: null };
+        } else if (kind.startsWith("load_") || kind === "trolley") {
+          // (plan 145: a Transport load — carryFrame draws it, in both hands)
+          this.held = { key, kind, prop: null, toy: null };
         } else {
           const toy = this.mats.toy?.(kind) ?? null;
           if (toy) {
@@ -2303,6 +2321,95 @@ export class Person3D {
       o = null;
     }
     return o;
+  }
+  // ── (plan 145 F7a) a Transport load before the chest in both hands; the food bag hung from the right; the hand
+  // trolley tipped back on its wheels ahead, a hand on each handle ──
+  private carryObj: Object3D | null = null;
+  private carryKind = "";
+  private carryW = 0;
+  private carryFrame(p: PersonIn, dt: number) {
+    const held = p.held ?? "";
+    const isLoad = held.startsWith("load_") || held === "trolley";
+    const up = isLoad && !p.down && p.fell === undefined && !this.limp?.on;
+    const kind = up ? held : "";
+    if (kind !== this.carryKind) {
+      this.carryObj?.removeFromParent();
+      this.carryObj = null;
+      this.carryKind = kind;
+      if (kind) {
+        const o = this.mats.cargo?.(kind) ?? null;
+        if (o) {
+          o.traverse((m) => {
+            m.frustumCulled = false;
+          });
+          this.root.add(o);
+          this.carryObj = o;
+        }
+      }
+    }
+    this.carryW += ((kind ? 1 : 0) - this.carryW) * (1 - Math.exp(-dt * 12));
+    const o = this.carryObj;
+    if (!o || this.carryW < 0.01) return;
+    const shR = this.model.bone("shoulderR");
+    const shL = this.model.bone("shoulderL");
+    if (!shR || !shL) return;
+    this.root.updateWorldMatrix(true, false);
+    const R = this.root.worldToLocal(shR.getWorldPosition(gV[0]));
+    const L = this.root.worldToLocal(shL.getWorldPosition(gV[1]));
+    const s = Math.max(0.7, Math.min(1.4, R.distanceTo(L) / 0.36));
+    const rx = Math.sign(R.x - L.x) || 1;
+    const inv = 1 / (this.root.getWorldScale(gV[2]).x || 1);
+    const mid = gV[3].copy(R).add(L).multiplyScalar(0.5);
+    const toW = (v: Vector3) => this.root.localToWorld(v);
+    const w = this.carryW;
+    o.scale.setScalar(inv);
+    if (kind === "trolley") {
+      // (its wheels 0.6 ahead on the ground, tipped back: the handles' bar at about 1.04 m, 0.1 ahead)
+      o.position.set(mid.x, 0, mid.z + 0.62);
+      o.rotation.set(-0.45, 0, 0);
+      for (const [S, k] of [
+        ["R", 1],
+        ["L", -1],
+      ] as const) {
+        const end = gV[5]
+          .set(rx * k * 0.2, 1.16, -0.02)
+          .applyEuler(o.rotation)
+          .multiplyScalar(inv)
+          .add(o.position);
+        this.model.reachTo(S, toW(end), w);
+        if (this.model.handFrame(S)) this.model.fingersTo(S, 0.85);
+      }
+      return;
+    }
+    const c = kind.slice(5);
+    const box = CARRY_BOX[c] ?? [0.4, 0.3, 0.3];
+    if (c === "bag") {
+      // (hung from the right fist at the side, its handle in it)
+      o.position.set(R.x + rx * 0.06 * s, R.y - 0.62 * s - box[1] * inv, R.z + 0.06 * s);
+      o.rotation.set(0, 0, 0);
+      const top = gV[5]
+        .set(0, box[1] + 0.03, 0)
+        .multiplyScalar(inv)
+        .add(o.position);
+      this.model.reachTo("R", toW(top), w);
+      if (this.model.handFrame("R")) this.model.fingersTo("R", 0.9);
+      return;
+    }
+    // (long timber turned across the chest; the rest square on, its near face a hand's breadth out)
+    const across = c === "timber";
+    const bw = across ? box[2] : box[0];
+    const bd = across ? box[0] : box[2];
+    o.rotation.set(0, across ? Math.PI / 2 : 0, 0);
+    o.position.set(mid.x, mid.y - 0.3 * s - box[1] * inv * 0.5, mid.z + 0.14 * s + (bd * inv) / 2);
+    const reach = Math.min(bw / 2, 0.26) * inv;
+    for (const [S, k] of [
+      ["R", 1],
+      ["L", -1],
+    ] as const) {
+      const side = gV[5].set(rx * k * (reach + 0.01), box[1] * inv * 0.45, 0).add(o.position);
+      this.model.reachTo(S, toW(side), w);
+      if (this.model.handFrame(S)) this.model.fingersTo(S, 0.55);
+    }
   }
   /** the knife's grip in the right wrist (its space: the torch's place), for holdFrame to close the fist round */
   private knifeGrip = { on: false, pos: new Vector3(), quat: new Quaternion() };

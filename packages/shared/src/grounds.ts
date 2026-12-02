@@ -752,6 +752,16 @@ const b = (
   extra: Partial<Building> = {},
 ): Building => ({ key, kind, name, x0, z0, x1, z1, floors, face, ...extra });
 
+/** (plan 145) The depot on the town's west edge, north of Main Street: its shed, its yard (the depot's vehicles,
+ *  nosed in to the shed), the dispatcher's window by its door. */
+export const DEPOT = {
+  x0: 296,
+  z0: -446,
+  x1: 318,
+  z1: -432,
+  yard: { x0: 290, z0: -431, x1: 324, z1: -417 },
+  window: { x: 304, z: -430.6 },
+} as const;
 const BASE_BUILDINGS: Building[] = [
   b("hq", "hq", "Headquarters", 0, 0, W, H, 5, "w", { enter: true }),
   // (their ground floors are the ground floor's own: shared building.ts BLOCKS)
@@ -802,6 +812,12 @@ const BASE_BUILDINGS: Building[] = [
     sign: "BAKERY",
     style: "brick",
     colours: { walls: "#c4a27a", trim: "#5a3a2a" },
+  }),
+  // (plan 145: the depot — Transport hires at its dispatcher's window; its yard before it, the depot's vehicles)
+  b("depot", "warehouse", "Depot", DEPOT.x0, DEPOT.z0, DEPOT.x1, DEPOT.z1, 1, "s", {
+    enter: true,
+    sign: "DEPOT",
+    style: "steel-warehouse",
   }),
   // (plan 144 F8a: the clinic — where anyone downed and not revived wakes, at its door)
   b("clinic", "clinic", "Clinic", 478, -432, 498, -414, 2, "s", { enter: true, sign: "CLINIC", style: "brick-clinic" }),
@@ -2388,6 +2404,8 @@ export function treeDensity(x: number, z: number): number {
     return 0;
   // the farm: cleared (the fields, the yard)
   if (x > FARM.x0 - 3 && x < FARM.x1 + 3 && z > FARM.z0 - 3 && z < FARM.z1 + 3) return 0;
+  // (plan 145) the depot's plot and its yard (its vehicles' bays, the lorry's trailer swung round in it): cleared
+  if (x > DEPOT.yard.x0 - 3 && x < DEPOT.yard.x1 + 3 && z > DEPOT.z0 - 3 && z < DEPOT.yard.z1 + 1) return 0;
   // the town: a yard tree here and there, none on the streets or the plaza
   if (x > TOWN.x0 && x < TOWN.x1 && z > TOWN.z0 && z < TOWN.z1)
     return x > PLAZA.x0 - 4 && x < PLAZA.x1 + 4 && z > PLAZA.z0 - 4 && z < PLAZA.z1 + 4 ? 0 : 0.04;
@@ -4445,6 +4463,7 @@ export const ANCHORED: Readonly<Record<string, string>> = {
   "building:gatehouse": "The gatehouse: its locker gives the first revolver; the night guard keeps it",
   "building:gas": "The gas station: its pumps and forecourt",
   "building:motors": "Motors, the car dealer: its forecourt, the collection bay",
+  "building:depot": "The depot: Transport hires at its window, its vehicles live in its yard",
   "building:hall": "The town hall: a town car's home",
   "building:hotel": "The hotel: a town car's home",
   "building:skatehall": "The skate hall: its ramps are laid out in it (skate/parks.ts)",
@@ -4473,6 +4492,7 @@ export const ANCHORED_AREAS: readonly { key: string; why: string; x0: number; z0
     z1: b.z1 + 2,
   })),
   { key: "area:forecourt", why: "Motors' forecourt", ...MOTORS.yard },
+  { key: "area:depot-yard", why: "The depot's yard: its vehicles' bays", ...DEPOT.yard },
   {
     key: "area:skatepark",
     why: "The outdoor skate park: its ramps are laid out on it (skate/parks.ts)",

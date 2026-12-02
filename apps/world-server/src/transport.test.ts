@@ -1,0 +1,504 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { ROOM_NAME } from "@yutopia/shared";
+import { buildLanes, nearestLane, pointOn } from "@yutopia/shared/car/lanes";
+import { heightAt, WAYS } from "@yutopia/shared/grounds";
+import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
+import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
+import { townCast } from "@yutopia/shared/npc/town";
+import { CARGO, type LoadDone, type TransportView } from "@yutopia/shared/transport";
+import { Client, type Room } from "colyseus.js";
+
+// Transport (docs/plan/145-transport.md): hired at the depot's window, the board by rank, a food run (picked up hot at
+// the kitchen, handed over at the door, paid), a parcel round on a trolley, a load set down and stolen (F8a), cargo
+// by hand into a depot van's back and out again, a player's order onto the board first.
+process.env.YUTOPIA_OFFLINE = "1";
+process.env.YUTOPIA_WORLD_SECRET = "test";
+process.env.YUTOPIA_INTERNAL_SECRET = "test";
+
+const PORT = 33600 + Math.floor(Math.random() * 100); // (its own hundred)
+let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
+let lay: (e: import("@yutopia/shared/grounds-edits").GroundsEdits) => unknown = () => {};
+const rooms: Room[] = [];
+before(async () => {
+  const { startWorldServer } = await import("./server.ts");
+  server = await startWorldServer(PORT);
+  lay = (await import("./land.ts")).landEdits;
+});
+after(async () => {
+  lay({ rev: 0 });
+  for (const r of rooms) await r.leave(true).catch(() => {});
+  await server.gracefullyShutdown(false);
+});
+async function waitFor(fn: () => boolean, ms = 8000) {
+  const t = Date.now();
+  while (!fn()) {
+    if (Date.now() - t > ms) throw new Error("timeout");
+    await sleep(20);
+  }
+}
+// biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+const me = (room: Room): any => room.state.players.get(room.sessionId);
+
+interface Person {
+  room: Room;
+  money: MoneyNote | null;
+  view: TransportView | null;
+  done: LoadDone[];
+  toasts: string[];
+}
+async function person(uid: number, sandbox: number): Promise<Person> {
+  const room = await new Client(`ws://localhost:${PORT}`).joinOrCreate(ROOM_NAME, {
+    sandbox,
+    token: `dev:${uid}:P${uid}:member,builder,admin`,
+  });
+  rooms.push(room);
+  const who: Person = { room, money: null, view: null, done: [], toasts: [] };
+  room.onMessage("money", (m: MoneyNote) => {
+    who.money = m;
+  });
+  room.onMessage("transport", (m: TransportView) => {
+    who.view = m;
+  });
+  room.onMessage("transport:done", (m: LoadDone) => who.done.push(m));
+  room.onMessage("toast", (m: { text: string }) => who.toasts.push(m.text));
+  room.onMessage("*", () => {});
+  await waitFor(() => !!room.state?.players?.get(room.sessionId));
+  room.send("mod:dark", { mode: "peaceful" });
+  room.send("dark:hello", {});
+  await waitFor(() => who.money !== null);
+  return who;
+}
+async function standAt(p: Person, x: number, z: number) {
+  p.room.send("teleport", { to: { x, y: z, level: 0 } });
+  // (landed there — or on the nearest open ground, if it's on a doorstep or under something)
+  await waitFor(() => me(p.room).level === 0 && Math.hypot(me(p.room).x - x, me(p.room).y - z) < 2.5).catch(() => {
+    throw new Error(`teleport to ${x},${z}: at ${me(p.room).x},${me(p.room).y} level ${me(p.room).level}`);
+  });
+  await sleep(150);
+  const at = { x: me(p.room).x as number, y: me(p.room).y as number };
+  p.room.send("pos", { x: at.x, y: at.y, z: heightAt(at.x, at.y), yaw: 96, a: 0, seq: 0, mv: 0 });
+  await sleep(120);
+}
+const roomOf = async (p: Person) => {
+  const { WorldRoom } = await import("./WorldRoom.ts");
+  const r = [...WorldRoom.live].find((q) => q.state.players.has(p.room.sessionId));
+  assert.ok(r);
+  return r;
+};
+/** the cast offline: the town's and these */
+async function sendCast(...extra: NpcDef[]) {
+  const { signInternal } = await import("./api.ts");
+  const raw = JSON.stringify({ npcs: [...townCast(), ...extra] });
+  const ts = String(Math.floor(Date.now() / 1000));
+  const res = await fetch(`http://localhost:${PORT}/internal/cast`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Yutopia-Timestamp": ts,
+      "X-Yutopia-Signature": signInternal(ts, "POST", "/internal/cast", raw),
+    },
+    body: raw,
+  });
+  assert.equal(res.status, 200);
+}
+async function hired(p: Person) {
+  const place = JOBS.transport.place;
+  assert.ok(place);
+  await standAt(p, place.x, place.y);
+  p.room.send("jobs:hire", { job: "transport" });
+  await waitFor(() => me(p.room).jobs === "transport");
+  p.room.send("transport:board", {});
+  await waitFor(() => !!p.view?.duty && (p.view?.board.length ?? 0) > 0);
+}
+
+/** Drive vehicle `vid` (I'm its driver) to `to` as the driver's sim would say, in 25 m hops; then stopped there till
+ *  `done` (or 3 s). */
+async function driveTo(p: Person, vid: string, to: { x: number; z: number }, done: () => boolean) {
+  const { headingQuat } = await import("@yutopia/shared/car");
+  const v = p.room.state.vehicles.get(vid);
+  assert.ok(v);
+  let x = v.x as number;
+  let z = v.z as number;
+  let seq = (v.seq as number) || 0;
+  const send = (vx: number, vz: number) => {
+    const q = headingQuat(Math.atan2(vz || 0.0001, vx || 1));
+    p.room.send("car:state", {
+      seq: ++seq,
+      x,
+      y: heightAt(x, z) + 0.52,
+      z,
+      qx: q.x,
+      qy: q.y,
+      qz: q.z,
+      qw: q.w,
+      vx,
+      vy: 0,
+      vz,
+      wy: 0,
+      steer: 0,
+      rpm: 2200,
+      gear: 1,
+      fl: 1024,
+      slip: 0,
+      fuel: 40,
+      st: seq * 50 + 1,
+    });
+  };
+  for (let i = 0; i < 400; i++) {
+    const d = Math.hypot(to.x - x, to.z - z);
+    if (d < 4) break;
+    const k = Math.min(25, d - 3) / d;
+    const dx = (to.x - x) * k;
+    const dz = (to.z - z) * k;
+    x += dx;
+    z += dz;
+    send(dx * 2, dz * 2);
+    await sleep(60);
+  }
+  for (let i = 0; i < 20 && !done(); i++) {
+    send(0, 0);
+    await sleep(150);
+  }
+}
+
+test("hired at the depot's window; the board shows food and parcels at rank 1, cargo refused", async () => {
+  const a = await person(1451, 71);
+  await hired(a);
+  assert.deepEqual(a.view?.kinds, ["food", "parcels"]);
+  await waitFor(
+    () => !!a.view?.board.some((l) => l.kind === "food") && !!a.view?.board.some((l) => l.kind === "cargo"),
+  );
+  const cargo = a.view?.board.find((l) => l.kind === "cargo");
+  assert.ok(cargo);
+  a.room.send("transport:take", { id: cargo.id });
+  await waitFor(() => a.toasts.some((t) => t.includes("opens at rank 2")));
+  assert.equal(a.view?.run, null);
+});
+
+test("a food run: picked up hot at the kitchen, handed over at the door, paid into the bank", async () => {
+  const a = await person(1452, 72);
+  await hired(a);
+  await waitFor(() => !!a.view?.board.some((l) => l.kind === "food"));
+  const food = a.view?.board.find((l) => l.kind === "food");
+  assert.ok(food);
+  a.room.send("transport:take", { id: food.id });
+  await waitFor(() => a.view?.run?.id === food.id);
+  assert.deepEqual(a.view?.run?.leg && [a.view.run.leg.x, a.view.run.leg.z], [food.from.x, food.from.z]);
+  // (not at the kitchen: nothing in hand)
+  a.room.send("transport:pick", {});
+  await waitFor(() => a.toasts.some((t) => t.startsWith("Pick it up at")));
+  await standAt(a, food.from.x, food.from.z);
+  a.room.send("transport:pick", {});
+  await waitFor(() => a.view?.run?.hand === 1);
+  await waitFor(() => /^load_(bag|pizza)$/.test(String(me(a.room).held)));
+  const to = food.to[0];
+  await standAt(a, to.x, to.z);
+  const bank = a.money?.bank ?? 0;
+  a.room.send("transport:drop", {});
+  await waitFor(() => a.done.length === 1);
+  assert.ok(a.done[0].pay > 0 && !a.done[0].failed, "paid");
+  assert.ok(a.done[0].tip > 0, "early: a tip");
+  await waitFor(() => (a.money?.bank ?? 0) === bank + a.done[0].pay);
+  await waitFor(() => a.view?.run === null);
+  await waitFor(() => me(a.room).held === "");
+});
+
+test("a parcel round on a trolley; a parcel set down is stolen by someone else (F8a)", async () => {
+  const a = await person(1453, 73);
+  const b = await person(1454, 73);
+  await hired(a);
+  await waitFor(() => !!a.view?.board.some((l) => l.kind === "parcels"));
+  const round = a.view?.board.find((l) => l.kind === "parcels");
+  assert.ok(round);
+  a.room.send("transport:take", { id: round.id });
+  await waitFor(() => a.view?.run?.id === round.id);
+  await standAt(a, round.from.x, round.from.z);
+  a.room.send("transport:pick", { trolley: true });
+  await waitFor(() => (a.view?.run?.hand ?? 0) > 1);
+  await waitFor(() => me(a.room).held === "trolley");
+  const many = a.view?.run?.hand ?? 0;
+  assert.equal(many, Math.min(round.n, Math.floor(6 / CARGO.parcel.size)));
+  // the first door, then set the rest down by it
+  const first = round.to[0];
+  await standAt(a, first.x, first.z);
+  a.room.send("transport:drop", {});
+  await waitFor(() => a.view?.run?.given === 1);
+  a.room.send("transport:put", {});
+  await waitFor(() => a.view?.run?.hand === 0 && me(a.room).held === "");
+  // someone else picks one up
+  const drop = [...b.room.state.drops.values()].find((d) => String(d.item) === "load:parcel");
+  assert.ok(drop, "the parcels lie as a Drop");
+  await standAt(b, drop.x, drop.y);
+  b.room.send("dark:pick", { id: drop.id });
+  await waitFor(() => me(b.room).held === "load_parcel");
+  await waitFor(() => a.toasts.some((t) => t.startsWith("Someone took")));
+  await waitFor(() => a.view?.run?.lost === 1);
+  // given back: what was handed over paid by its share
+  a.room.send("transport:quit", {});
+  await waitFor(() => a.done.length === 1);
+  assert.ok(a.done[0].pay > 0 && a.done[0].given === 1);
+  // the thief sets it down again: nobody's now
+  b.room.send("transport:put", {});
+  await waitFor(() => me(b.room).held === "");
+});
+
+test("cargo at rank 2: by hand into a depot van's back and out, the back-in refused away from the dock", async () => {
+  const a = await person(1455, 74);
+  await hired(a);
+  const room = await roomOf(a);
+  const p = room.state.players.get(a.room.sessionId);
+  assert.ok(p && room.jobs);
+  await room.jobs.done(p, "transport", 0, 120);
+  a.room.send("transport:board", {});
+  await waitFor(() => !!a.view?.kinds.includes("cargo") && !!a.view?.board.some((l) => l.kind === "cargo"));
+  const cargo = a.view?.board.find((l) => l.kind === "cargo");
+  assert.ok(cargo?.cargo);
+  a.room.send("transport:take", { id: cargo.id });
+  await waitFor(() => a.view?.run?.id === cargo.id);
+  await standAt(a, cargo.from.x, cargo.from.z);
+  a.room.send("transport:pick", {});
+  await waitFor(() => a.view?.run?.hand === 1);
+  // the depot's van in its yard: at its back
+  const van = [...room.state.objects.values()].find(
+    (o) => o.kind === "car" && String(o.props).includes('"role":"depot"') && String(o.props).includes('"van"'),
+  );
+  assert.ok(van, "a depot van");
+  const { carKindOf, parkedPose, SPECS } = await import("@yutopia/shared/car");
+  const { fromSchema } = await import("./WorldRoom.ts");
+  const def = fromSchema(van);
+  const pose = parkedPose(def);
+  const r = SPECS[carKindOf(def.props?.model)].body.behind + 0.35;
+  const back = { x: pose.x - Math.cos(pose.a) * (r + 0.4), z: pose.y - Math.sin(pose.a) * (r + 0.4) };
+  await standAt(a, back.x, back.z);
+  a.room.send("transport:load", { car: van.id });
+  await waitFor(() => a.view?.run?.hand === 0 && a.view.run.aboard.some((x) => x.car === van.id && x.n === 1));
+  a.room.send("transport:unload", { car: van.id });
+  await waitFor(() => a.view?.run?.hand === 1);
+  // the dock: handed over by hand
+  const to = cargo.to[0];
+  await standAt(a, to.x, to.z);
+  a.room.send("transport:drop", {});
+  await waitFor(() => a.view?.run?.given === 1 || a.done.length === 1);
+  if (cargo.n > 1) {
+    a.room.send("transport:quit", {});
+    await waitFor(() => a.done.length === 1);
+  }
+  assert.ok(a.done[0].pay > 0);
+});
+
+test("a player's food order: on the board first for whoever's on duty; nobody on duty — a courier", async () => {
+  const a = await person(1456, 75);
+  const b = await person(1457, 75);
+  await standAt(b, 420, -393);
+  b.room.send("transport:order", { kind: "food" });
+  await waitFor(() => b.toasts.some((t) => t.includes("a courier will see to it")));
+  await hired(a);
+  await waitFor(() => !!a.view?.board[0]?.player);
+  assert.equal(a.view?.board[0].kind, "food");
+  assert.equal(a.view?.board[0].who, "P1457");
+  b.room.send("transport:order", { kind: "taxi", to: "church" });
+  await waitFor(() => b.toasts.some((t) => t.includes("an order out already")));
+});
+
+test("a player's taxi: a rank-3 driver takes the call, the caller rides beside, let off at the church — paid", async () => {
+  const { parkedPose } = await import("@yutopia/shared/car");
+  const a = await person(1458, 76);
+  const b = await person(1459, 76);
+  await hired(a);
+  const room = await roomOf(a);
+  const p = room.state.players.get(a.room.sessionId);
+  assert.ok(p && room.jobs);
+  await room.jobs.done(p, "transport", 0, 320);
+  // a parked car (not the depot's: anyone's on duty may drive a lot car), the caller at its nose
+  const o = [...a.room.state.objects.values()].find(
+    // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+    (q: any) => q.kind === "car" && !String(q.props).includes('"role":"depot"') && !String(q.props).includes("ownerId"),
+    // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  ) as any;
+  assert.ok(o, "a lot car");
+  const pose = parkedPose({ x: o.x, y: o.y, yaw: o.yaw, props: JSON.parse(o.props) });
+  const door = { x: pose.x + Math.cos(pose.a) * 3.4, y: pose.y + Math.sin(pose.a) * 3.4 };
+  await standAt(b, door.x, door.y);
+  b.room.send("transport:order", { kind: "taxi", to: "church" });
+  await waitFor(() => !!a.view?.board.some((l) => l.kind === "taxi" && l.player));
+  assert.ok(a.view?.kinds.includes("taxi"), "taxi open at rank 3");
+  const call = a.view?.board.find((l) => l.kind === "taxi" && l.player);
+  assert.ok(call);
+  a.room.send("transport:take", { id: call.id });
+  await waitFor(() => a.view?.run?.id === call.id);
+  // the leg: where the caller stands
+  assert.ok(a.view?.run?.leg && Math.hypot(a.view.run.leg.x - door.x, a.view.run.leg.z - door.y) < 2);
+  await standAt(a, door.x, door.y);
+  a.room.send("car:enter", { id: o.id, seat: 0 });
+  const vid = `car:${o.id}`;
+  await waitFor(() => me(a.room).busy === `drive:${vid}`);
+  b.room.send("car:enter", { id: vid, seat: 1 });
+  await waitFor(() => me(b.room).busy === `ride:car:${vid}`);
+  // drive to the church, as the driver's sim would say, in 25 m hops; stop by its door
+  const to = call.to[0];
+  await driveTo(a, vid, to, () => a.done.length > 0);
+  await waitFor(() => a.done.length === 1);
+  assert.ok(!a.done[0].failed && a.done[0].pay > 0, "paid");
+  assert.equal(a.done[0].given, 1);
+  await waitFor(() => b.toasts.some((t) => t.startsWith("Here's")));
+  a.room.send("car:leave", {});
+  b.room.send("car:leave", {});
+});
+
+test("an NPC's taxi: they walk to the kerb and wave, get in when I stop by them, out at their door — paid", async (t) => {
+  const { parkedPose } = await import("@yutopia/shared/car");
+  const a = await person(1460, 77);
+  // (the afternoon; one of the cast out and about — offline there's no town cast but what's sent)
+  a.room.send("mod:hour", { h: 15 });
+  await sendCast(parseNpc({ key: "npc-cab", name: "Cabby", behaviour: { type: "stand", talk: "never" } }) as NpcDef);
+  lay({ rev: 1451, npcs: { add: [{ key: "npc-cab", x: 420, z: -500, a: 0, level: 0 }] } });
+  await waitFor(() => !!a.room.state.npcs.get("place:npc-cab"));
+  await hired(a);
+  const room = await roomOf(a);
+  const p = room.state.players.get(a.room.sessionId);
+  assert.ok(p && room.jobs);
+  await room.jobs.done(p, "transport", 0, 320);
+  a.room.send("transport:board", {});
+  try {
+    await waitFor(() => !!a.view?.board.some((l) => l.kind === "taxi" && !l.player), 30_000);
+  } catch {
+    t.skip("no NPC out and about to hail a cab");
+    return;
+  }
+  const call = a.view?.board.find((l) => l.kind === "taxi" && !l.player);
+  assert.ok(call);
+  a.room.send("transport:take", { id: call.id });
+  await waitFor(() => a.view?.run?.id === call.id);
+  // (the fare walks to the kerb by the pick-up, and waits there waving: my leg follows them)
+  await waitFor(() => a.view?.run?.fare === "wait", 60_000);
+  // a lot car, driven to them
+  const o = [...a.room.state.objects.values()].find(
+    // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+    (q: any) => q.kind === "car" && !String(q.props).includes('"role":"depot"') && !String(q.props).includes("ownerId"),
+    // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  ) as any;
+  const pose = parkedPose({ x: o.x, y: o.y, yaw: o.yaw, props: JSON.parse(o.props) });
+  await standAt(a, pose.x + Math.cos(pose.a) * 3.4, pose.y + Math.sin(pose.a) * 3.4);
+  a.room.send("car:enter", { id: o.id, seat: 0 });
+  const vid = `car:${o.id}`;
+  await waitFor(() => me(a.room).busy === `drive:${vid}`);
+  const leg = a.view?.run?.leg;
+  assert.ok(leg);
+  await driveTo(a, vid, { x: leg.x + 3, z: leg.z }, () => a.view?.run?.fare === "on");
+  await waitFor(() => a.view?.run?.fare === "on");
+  await waitFor(() => a.toasts.some((t) => t.includes("got in")));
+  await driveTo(a, vid, call.to[0], () => a.done.length > 0);
+  await waitFor(() => a.done.length === 1);
+  assert.ok(!a.done[0].failed && a.done[0].pay > 0, "paid");
+  // (let off: walking on, off the cab's seats)
+  await waitFor(() => ![...room.state.npcs.values()].some((n) => n.car === vid));
+  a.room.send("car:leave", {});
+});
+
+test("the bus shift at rank 4: the line's driver gives way, I drive it stop to stop — paid", async () => {
+  const a = await person(1461, 78);
+  a.room.send("mod:hour", { h: 15 });
+  // a line: two stops 120 m apart on the lane nearest the church; Bea its driver, the bus by stop A
+  const g = buildLanes(WAYS);
+  const at = nearestLane(g, 430, -440, 200);
+  assert.ok(at);
+  const L = g.lanes[at.lane];
+  const s0 = Math.min(L.r.len - 140, Math.max(10, at.s));
+  const A = pointOn(L.r, s0);
+  const B = pointOn(L.r, Math.min(L.r.len - 5, s0 + 120));
+  await sendCast(parseNpc({ key: "npc-bea", name: "Bea", behaviour: { type: "stand", talk: "never" } }) as NpcDef);
+  lay({
+    rev: 1452,
+    vehicles: {
+      add: [{ key: "god-car-1", model: "bus", x: A.x - Math.sin(A.a) * 6, z: A.z + Math.cos(A.a) * 6, a: A.a }],
+    },
+    npcs: {
+      add: [
+        {
+          key: "npc-bea",
+          x: A.x - Math.sin(A.a) * 9,
+          z: A.z + Math.cos(A.a) * 9,
+          a: 0,
+          level: 0,
+          type: "bus",
+          car: "god-car-1",
+          stops: [
+            { x: A.x, z: A.z, a: A.a },
+            { x: B.x, z: B.z, a: B.a },
+          ],
+        },
+      ],
+    },
+  });
+  await waitFor(() => !!a.room.state.npcs.get("place:npc-bea"));
+  await hired(a);
+  const room = await roomOf(a);
+  const p = room.state.players.get(a.room.sessionId);
+  assert.ok(p && room.jobs);
+  await room.jobs.done(p, "transport", 0, 720);
+  a.room.send("transport:board", {});
+  await waitFor(() => !!a.view?.kinds.includes("bus") && !!a.view?.board.some((l) => l.kind === "bus"), 20_000);
+  const shift = a.view?.board.find((l) => l.kind === "bus");
+  assert.ok(shift);
+  assert.equal(shift.to.length, 2);
+  a.room.send("transport:take", { id: shift.id });
+  await waitFor(() => a.view?.run?.id === shift.id);
+  // Bea gives way: nobody at the bus's wheel — I get in
+  const vid = "car:god-car-1";
+  const driven = () => [...a.room.state.npcs.values()].some((n) => n.car === vid);
+  await waitFor(() => !driven(), 60_000);
+  const v = a.room.state.vehicles.get(vid);
+  const o = a.room.state.objects.get("god-car-1");
+  const { parkedPose } = await import("@yutopia/shared/car");
+  const bp = v
+    ? { x: v.x, y: v.z, a: v.a }
+    : o
+      ? parkedPose({ x: o.x, y: o.y, yaw: o.yaw, props: JSON.parse(o.props) })
+      : { x: A.x, y: A.z, a: A.a };
+  // (beside it, kerb side or road side: wherever's open)
+  const side = (k: number) => ({ x: bp.x - Math.sin(bp.a) * k, z: bp.y + Math.cos(bp.a) * k });
+  const spot = room.gridFor(0, 0).nearestOpen(side(3.2).x, side(3.2).z, 4) ?? { x: side(-3.2).x, y: side(-3.2).z };
+  await standAt(a, spot.x, spot.y);
+  a.room.send("car:enter", { id: v ? vid : "god-car-1", seat: 0 });
+  await waitFor(() => me(a.room).busy === `drive:${vid}`, 10_000);
+  // stop to stop; the leg's the next stop
+  for (const st of shift.to) {
+    await driveTo(
+      a,
+      vid,
+      st,
+      () => !!a.view?.run?.to.find((q) => q.x === st.x && q.z === st.z)?.done || a.done.length > 0,
+    );
+    await waitFor(() => a.done.length > 0 || !!a.view?.run?.to.find((q) => q.x === st.x && q.z === st.z)?.done);
+  }
+  await waitFor(() => a.done.length === 1);
+  assert.ok(!a.done[0].failed && a.done[0].pay > 0, "paid");
+  a.room.send("car:leave", {});
+});
+
+test("nobody on duty: the town's courier brings my food, its cab takes me where I asked", async () => {
+  process.env.YUTOPIA_COURIER_MS = "300";
+  try {
+    const b = await person(1462, 79);
+    await standAt(b, 420, -393);
+    b.room.send("transport:order", { kind: "food" });
+    await waitFor(() => b.toasts.some((t) => t.includes("a courier will see to it")));
+    await waitFor(() => b.toasts.some((t) => t.startsWith("A courier brought your food")), 20_000);
+    b.room.send("transport:order", { kind: "taxi", to: "church" });
+    await waitFor(() => b.toasts.some((t) => t.startsWith("The town's cab took you to")), 20_000);
+    const { buildingsFor, editsNow } = await import("@yutopia/shared/grounds");
+    const church = buildingsFor(editsNow()).find((q) => q.key === "church");
+    assert.ok(church);
+    const far = () =>
+      Math.hypot(me(b.room).x - (church.x0 + church.x1) / 2, me(b.room).y - (church.z0 + church.z1) / 2);
+    await waitFor(() => far() < 60, 4000).catch(() => {
+      assert.fail(
+        `by the church: ${me(b.room).x},${me(b.room).y} vs ${church.x0}..${church.x1},${church.z0}..${church.z1}`,
+      );
+    });
+  } finally {
+    delete process.env.YUTOPIA_COURIER_MS;
+  }
+});

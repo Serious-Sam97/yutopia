@@ -26,6 +26,8 @@ export const BUYABLE: CarKind[] = [
   "bike_bmx",
   "bike_mtb",
   "bike_road",
+  // (plan 145) the motor scooter (the box truck and the lorry are the depot's: not sold)
+  "scooter",
 ];
 export const PLATE_MAX = 8;
 

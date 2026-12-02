@@ -352,7 +352,9 @@ export class BikeDrive {
     const direct = this.leanAsk * spec.steer.max;
     const steer = clamp(direct + (byLean - direct) * fast, -spec.steer.max, spec.steer.max);
     s.str = onGround ? steer : toward(s.str, 0, 2, 2, dt);
-    // ── the legs: pedalled (W), stood on the pedals sprinting (Shift + W), freewheeling ──
+    // ── the legs: pedalled (W), stood on the pedals sprinting (Shift + W), freewheeling — (plan 145) a scooter's
+    // throttle in their place: W its cruise, Shift + W flat out, no stamina spent ──
+    const motor = b.motor;
     const pedal = raw.up > 0.05 && back.contact && k.charge < 0.05;
     const sprint = pedal && !!raw.sprint;
     // (the ground's own pace for its tread: deep snow a crawl on a road bike, the mountain bike's knobblies keep going)
@@ -365,7 +367,7 @@ export class BikeDrive {
     if (pedal) {
       const aero = 0.5 * AIR * spec.aero.cda * vf * Math.abs(vf);
       const roll = 0.006 * spec.mass * G;
-      push = clamp((spec.mass * (want - vf)) / b.tau + aero + roll, 0, b.force * (sprint ? 1.2 : 1));
+      push = clamp((spec.mass * (want - vf)) / b.tau + aero + roll, 0, b.force * (sprint && !motor ? 1.2 : 1));
     }
     // (S from a stop: walked back by the feet, slowly — on the move S brakes)
     const backing = raw.down > 0.5 && raw.up < 0.05 && vf < 0.6 && back.contact && front.contact;
@@ -377,13 +379,9 @@ export class BikeDrive {
       k.spin = clamp((push - gripMost) / 60, 0, 6);
       push = gripMost;
     }
-    k.effort = toward(
-      k.effort,
-      pedal ? (sprint ? 1 : 0.55) * clamp(push / (b.force * 0.5) + 0.35, 0.35, 1) : 0,
-      4,
-      3,
-      dt,
-    );
+    k.effort = motor
+      ? toward(k.effort, pedal ? (raw.digital ? (sprint ? 1 : 0.7) : clamp(raw.up, 0, 1)) : 0, 5, 4, dt)
+      : toward(k.effort, pedal ? (sprint ? 1 : 0.55) * clamp(push / (b.force * 0.5) + 0.35, 0.35, 1) : 0, 4, 3, dt);
     s.thr = k.effort;
     // ── the brakes (S): both, the front the stronger — eased off as it starts to lock (a bike's front locked is a
     // fall: the arcade middle keeps it on the edge) ──
@@ -416,7 +414,7 @@ export class BikeDrive {
     let wheelie = 0;
     const h = spec.cog;
     const dR = spec.wheelbase - spec.front;
-    if (onGround && back.contact && leanIn > 0.2 && vf > 0.8) {
+    if (!motor && onGround && back.contact && leanIn > 0.2 && vf > 0.8) {
       // (about the back tyre's contact: its weight held over it as it comes up — past the natural balance (the centre
       // of gravity right over the contact) a touch, for a trick bike more)
       const balance = 0.36 + 0.14 * b.trick;
@@ -426,7 +424,7 @@ export class BikeDrive {
       const wn = 4 + 2.5 * ctl;
       tz += hold + Pe * (wn * wn * (balance - th) - 2 * wn * wz);
       wheelie = clamp(th / balance, 0, 1);
-    } else if (onGround && front.contact && leanIn < -0.2 && brake > 0.3 && vf > 2) {
+    } else if (!motor && onGround && front.contact && leanIn < -0.2 && brake > 0.3 && vf > 2) {
       // the stoppie: weight forward on the front brake — the back up, held there about the front's contact; the back
       // brake off
       const balance = -(0.26 + 0.12 * b.trick);
@@ -442,7 +440,8 @@ export class BikeDrive {
     }
     k.wheelie = toward(k.wheelie, wheelie, 6, 6, dt);
     // ── the hop: Space held, crouched, its charge built; let go, up it goes, the bars pulled ──
-    const hopNow = !!raw.hop;
+    // (a scooter: none — 110 kg on 10" wheels doesn't hop)
+    const hopNow = !!raw.hop && !motor;
     if (hopNow && onGround) k.charge = Math.min(1, k.charge + dt / b.hopCharge);
     if (!hopNow && this.hopWas && onGround && k.charge > 0.05) {
       const up = b.hop * (0.4 + 0.6 * k.charge);
@@ -472,7 +471,7 @@ export class BikeDrive {
       // (kept level side to side: it lands on its wheels)
       tx += R * (-10 * k.roll - 3 * wx);
       // a trick (E + a way): the tailwhip (E + A/D), the barspin (E), the superman (E + W), the no-hander (E + S)
-      const tk = !!raw.trick;
+      const tk = !!raw.trick && !motor;
       if (tk && !this.trickWas && k.air > 0.08 && !this.tricks.cur) {
         const id: TrickId =
           raw.up > 0.5
@@ -496,7 +495,8 @@ export class BikeDrive {
     k.trickT = this.tricks.cur ? this.tricks.cur.t / this.tricks.cur.len : 0;
     // ── stood or sat: the sprint, a climb, the air, a wheelie, the hop's crouch; a foot down at a stop ──
     const climb = k.pitch > 0.1 && pedal;
-    const standWant = sprint || climb || inAir || k.charge > 0.05 || Math.abs(k.wheelie) > 0.3 ? 1 : 0;
+    // (a scooter's rider stays sat, her feet on its floorboard)
+    const standWant = !motor && (sprint || climb || inAir || k.charge > 0.05 || Math.abs(k.wheelie) > 0.3) ? 1 : 0;
     k.stand = toward(k.stand, standWant, 3.5, 2.5, dt);
     k.foot = (speed < 0.7 || backing) && !pedal && onGround ? k.foot || (k.roll < 0 ? -1 : 1) : 0;
     // ── to Jolt: no throttle (the legs are a force), the steering, the brakes (the back's on the hand: Jolt's
@@ -669,7 +669,28 @@ export class BikeDrive {
       // (sideways past its grip: a locked back wheel skidding straight is no fall)
       if (w.contact) slid = Math.max(slid, w.slipLat / (g.alpha * FEEL.peak));
     }
-    // ── the cranks: turned by the legs (and the wheel, a fixed gear's); the gear picked by the cadence ──
+    // (plan 145) a scooter: no cranks — its engine's revs, a CVT's: up with the throttle, on with the speed
+    if (b.motor) {
+      const m = b.motor;
+      const want =
+        this.s.rpm > 0 || k.effort > 0.02
+          ? m.idle + (m.most - m.idle) * clamp(0.6 * k.effort + (0.45 * Math.max(0, vf)) / b.sprint, 0, 1.08)
+          : m.idle;
+      k.cadence = toward(k.cadence || m.idle, want, 9000, 5000, dt);
+      k.crank = 0;
+      s.gear = 1;
+      s.rpm = k.cadence;
+      s.fuel = spec.fuel.litres;
+    } else this.cranks(vf, dt);
+    this.judge(world, dt, X, Y, Z, vf, slid);
+  }
+
+  /** The cranks: turned by the legs (and the wheel, a fixed gear's); the gear picked by the cadence. */
+  private cranks(vf: number, dt: number) {
+    const s = this.s;
+    const k = this.bk;
+    const b = this.b;
+    const spec = s.spec;
     const gears = b.gears;
     const dev = gears[k.gear] ?? gears[0];
     const wheelCad = (60 * Math.max(0, vf)) / dev;
@@ -686,6 +707,15 @@ export class BikeDrive {
     s.gear = k.gear + 1;
     s.rpm = k.cadence;
     s.fuel = spec.fuel.litres;
+  }
+
+  /** A hard knock found; the landing judged; whether its rider stays on. */
+  private judge(world: CarWorld, dt: number, X: number[], Y: number[], Z: number[], vf: number, slid: number) {
+    const s = this.s;
+    const r = this.read;
+    const k = this.bk;
+    const spec = s.spec;
+    const b = this.b;
     // ── a hard knock: the velocity changed past what the tyres and brakes could do ──
     const dvx = s.v.x - this.prevV[0];
     const dvy = s.v.y - this.prevV[1];

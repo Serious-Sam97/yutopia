@@ -703,3 +703,51 @@ html.lamp-ui .auth button[type="submit"].deck-btn {
     transform: rotate(360deg);
   }
 }
+
+/* (plan 145) the Transport objective, top left */
+.lamp .l-errand-line {
+  font: 400 22px / 1.2 var(--f-num);
+  margin-top: 6px;
+}
+.lamp .l-errand-what {
+  font-size: 15px;
+  opacity: 0.85;
+  margin-top: 2px;
+}
+.lamp .l-errand-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  font: 400 26px / 1 var(--f-num);
+}
+.lamp .l-errand-row .soon {
+  color: #f3d78c;
+}
+.lamp .l-errand-row .late {
+  color: var(--l-red);
+}
+.lamp .l-errand-bar {
+  display: inline-block;
+  width: 90px;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.lamp .l-errand-bar i {
+  display: block;
+  height: 100%;
+}
+.lamp .l-errand-dmg {
+  font-size: 14px;
+  color: var(--l-red);
+}
+.lamp .l-errand-count {
+  font-size: 13px;
+  opacity: 0.8;
+  margin-top: 4px;
+}
+
+/* (plan 145) the help (out of play: the pointer free) sits top left too: the errand card below it */
+.lamp:has([data-lamp-help]) .l-errand {
+  top: 130px !important;
+}

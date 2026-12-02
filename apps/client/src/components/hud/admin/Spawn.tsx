@@ -7,6 +7,9 @@ import { Icon } from "../icons";
 import { BUYABLE, CAR_COLOURS, PLATE_MAX } from "./cars";
 import { Card, Note, Seg, useWords } from "./ui";
 
+// (plan 145) what MOTORS sells and the depot's box truck and lorry (an admin's to spawn, nobody's to buy)
+const SPAWNABLE = [...BUYABLE, "boxtruck", "lorry"];
+
 // Spawn (docs/plan/48-the-admin.md): something into the world near me — a vehicle in front of
 // me (anyone's to drive, gone when I clear what I spawned or at the day's end), a thing in my
 // hand, things in my pockets or on the ground for anyone, a shade or three. Nothing here is a
@@ -64,6 +67,9 @@ const W = {
   bike_bmx: ["BMX", "BMX"],
   bike_mtb: ["Mountain bike", "Mountain bike"],
   bike_road: ["Road bike", "Bicicleta de estrada"],
+  scooter: ["Scooter", "Scooter"],
+  boxtruck: ["Box truck", "Caminhão baú"],
+  lorry: ["Lorry", "Carreta"],
   mug: ["Coffee", "Café"],
   cup: ["Water", "Água"],
   soda: ["Soda", "Refri"],
@@ -135,7 +141,7 @@ export function Spawn() {
       <Card label={t("vehicle")}>
         <Note>{t("vehicleS")}</Note>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3">
-          {BUYABLE.map((k) => (
+          {SPAWNABLE.map((k) => (
             <button
               key={k}
               type="button"

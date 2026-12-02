@@ -703,6 +703,9 @@ export interface HudState {
   money: (import("@yutopia/shared/jobs").MoneyNote & { seq: number }) | null;
   /** (plan 144) my jobs: hired or once held (their XP kept), on duty or not */
   jobs: import("@yutopia/shared/jobs").JobState[];
+  /** (plan 145) Transport: the board and my run as the server last told it, and when that was (performance.now) */
+  transport: import("@yutopia/shared/transport").TransportView | null;
+  transportAt: number;
   pickArrival: boolean; // choosing it on the map: the next floor click sets it
   panel: { kind: PanelKind; objectId?: string };
   /** (plan 70) the chess table I'm at: what the HUD strip shows (world/chess) */
@@ -907,6 +910,8 @@ const initial: HudState = {
   mySpawn: null,
   money: null,
   jobs: [],
+  transport: null,
+  transportAt: 0,
   pickArrival: false,
   panel: { kind: null },
   chess: null,

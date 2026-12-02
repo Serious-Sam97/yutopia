@@ -23,6 +23,7 @@ import {
   chainSpot,
   chainsOf,
   claimShot,
+  clampTrailer,
   type Damage,
   damageString,
   FIRE,
@@ -306,6 +307,8 @@ registerFeature((room: WorldRoom) => {
     v.chains = chainsOf(def.props);
     v.towing = typeof def.props?.towing === "string" ? def.props.towing : "";
     v.towedBy = typeof def.props?.towedBy === "string" ? def.props.towedBy : "";
+    // (plan 145: a lorry's trailer as it was left)
+    v.trailer = kind === "lorry" ? clampTrailer(num(def.props?.trailer, 0)) : 0;
     v.role = typeof def.props?.role === "string" ? def.props.role : "";
     v.plate = typeof def.props?.plate === "string" ? def.props.plate : "";
     const l: Live = {
@@ -435,6 +438,9 @@ registerFeature((room: WorldRoom) => {
       // (MOTORS' vehicles on show are looked at; a car on its way out, gone soon: docs/plan/43)
       if (def.props?.role === "show") return no(client, "show");
       if (def.props?.retire) return no(client, "gone");
+      // (plan 145 F3a) the depot's vehicles: lent to Transport on duty
+      if (seat === 0 && def.props?.role === "depot" && !p.admin && !room.jobs?.onDuty(p, "transport"))
+        return no(client, "depot");
       if (seat === 0 && !mayDrive(def.props, p.uid, Date.now())) return notYours(client, def.props);
       const pose = parkedPose(def);
       // (gone down in the water: nobody gets in — it's towed in a minute or two)
@@ -598,6 +604,13 @@ registerFeature((room: WorldRoom) => {
     if (Math.hypot(v.vx, v.vz) > 0.4) return no(client, "moving");
     if (!pumped(l)) return no(client, "pump");
     v.filling = true;
+  });
+  // (plan 145) a lorry's trailer: its driver's client pulls it and says its angle to the tractor (clamped to the stop)
+  room.on("car:trailer", (client, m) => {
+    const l = driven(client.sessionId);
+    if (!l || l.veh.kind !== "lorry") return;
+    const a = Number(m?.a);
+    if (Number.isFinite(a)) l.veh.trailer = clampTrailer(a);
   });
   // (plan 93 S5) my seat's own window switch: down or up (everyone hears what it lets in and out)
   room.on("car:window", (client, m) => {
@@ -973,6 +986,9 @@ registerFeature((room: WorldRoom) => {
       }
     }
     if (!v.chains) delete props.chains;
+    // (plan 145: a lorry's trailer left at its angle)
+    if (v.kind === "lorry" && Math.abs(v.trailer) > 0.001) props.trailer = Math.round(v.trailer * 1000) / 1000;
+    else delete props.trailer;
     if (!v.towing) delete props.towing;
     if (!v.towedBy) delete props.towedBy;
     if (!v.grime) delete props.grime;

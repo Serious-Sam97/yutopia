@@ -1342,3 +1342,48 @@ test("(plan 98 phase 25) one driver's car into another's: the other's driver tol
   await sleep(300);
   assert.equal(toA.length, 0, "not told twice");
 });
+
+test("(plan 145) the depot's lorry: its driver says its trailer's angle (held at the stop); parked, it's kept", async () => {
+  const r = await new Client(`ws://localhost:${PORT}`).joinOrCreate(ROOM_NAME, {
+    sandbox: 9,
+    token: "dev:52:P52:member,builder,admin",
+  });
+  rooms.push(r);
+  await waitFor(() => r.state.players?.size > 0 && r.state.objects?.size > 0);
+  const id = HOME_CARS.find((h) => h.model === "lorry")?.id ?? "";
+  await waitFor(() => !!r.state.objects.get(id));
+  const o = r.state.objects.get(id);
+  const pose = parkedPose({ x: o.x, y: o.y, yaw: o.yaw, props: props(o) });
+  // (by its driver's door: on its left, ahead of its middle)
+  const door = {
+    x: pose.x + Math.cos(pose.a) * 1.7 + Math.sin(pose.a) * 2,
+    y: pose.y + Math.sin(pose.a) * 1.7 - Math.cos(pose.a) * 2,
+  };
+  r.send("teleport", { to: { ...door, level: 0 } });
+  await waitFor(() => me(r).level === 0 && Math.hypot(me(r).x - door.x, me(r).y - door.y) < 2.5);
+  r.send("car:enter", { id, seat: 0 });
+  const vid = `car:${id}`;
+  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles.get(vid));
+  // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  const v = (): any => r.state.vehicles.get(vid);
+  assert.equal(v().kind, "lorry");
+  assert.equal(v().trailer, 0, "left straight behind");
+  r.send("car:trailer", { a: 3 });
+  await waitFor(() => Math.abs(v().trailer - (80 * Math.PI) / 180) < 1e-3);
+  r.send("car:trailer", { a: Number.NaN });
+  r.send("car:trailer", { a: -0.4 });
+  await waitFor(() => Math.abs(v().trailer + 0.4) < 1e-3);
+  r.send("car:leave", {});
+  await waitFor(() => me(r).busy === "");
+  await waitFor(() => !r.state.vehicles.get(vid), 8000);
+  assert.equal(props(r.state.objects.get(id)).trailer, -0.4, "kept on its object");
+  // in again: as it was left
+  r.send("car:enter", { id, seat: 0 });
+  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles.get(vid));
+  assert.ok(Math.abs(v().trailer + 0.4) < 1e-3, "drawn as it was left");
+  r.send("car:leave", {});
+  await waitFor(() => me(r).busy === "");
+  // (home again: straight behind it)
+  r.send("mod:cars", {});
+  await waitFor(() => !r.state.vehicles.get(vid) && props(r.state.objects.get(id)).trailer === undefined, 8000);
+});

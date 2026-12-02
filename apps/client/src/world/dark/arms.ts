@@ -1,4 +1,4 @@
-import type { ServerMessages } from "@yutopia/shared";
+import { isLoadHeld, type ServerMessages } from "@yutopia/shared";
 import {
   AK_RELOAD,
   ARM,
@@ -235,6 +235,13 @@ export class Arms {
     const inv = this.inv();
     const q = QUICK_KEYS.indexOf(e.code);
     // (on foot: riding, driving, at an arcade the keys are theirs; an action menu's numbers pick)
+    // (plan 145 F7a) a load in my hands: no gun drawn, nothing swapped in — G sets it down
+    const carrying = isLoadHeld(hud.get().held?.kind);
+    if (carrying && e.code === "KeyG" && !e.repeat && !this.ctl.cars?.inCar()) {
+      this.ctl.putDown();
+      return true;
+    }
+    if (carrying && q >= 0) return true;
     if (q >= 0 && this.walker.stepping && !hud.get().menu && !(strikeKeys.playing && hud.get().panel.kind)) {
       this.quick(q);
       return true;

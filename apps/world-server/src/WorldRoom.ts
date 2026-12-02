@@ -317,7 +317,29 @@ export class WorldRoom extends Room<WorldState> {
     nudge(key: string, needs: Record<string, number>): void;
     /** what they're at: their mode, their plan's kind and where, its stage */
     doing(key: string): { mode: string; kind: string; at: string; stage: string } | null;
+    /** (plan 145) who has a home (a building's key), in it or not, their hunger (100 fed … 0 starving) */
+    homes(): { key: string; name: string; home: string; inHome: boolean; hunger: number }[];
+    /** (plan 145) a taxi fare: to the kerb at `at`, hailing (false: busy, a driver, home, gone) */
+    fare(key: string, at: { x: number; y: number }): boolean;
+    /** a fare into a free seat of vehicle `vid` (the back first) */
+    board(key: string, vid: string): boolean;
+    /** a fare out by their seat's door, on to `to` on foot */
+    alight(key: string, to: { x: number; y: number } | null): void;
+    fareOf(key: string): { phase: "walk" | "wait" | "on"; vid: string; x: number; y: number } | null;
+    /** a fare let go: back to their life (out of the cab if aboard) */
+    fareOff(key: string): void;
+    /** who's out and about (a fare's choice) */
+    about(): { key: string; name: string; x: number; y: number }[];
   } | null = null;
+  /** (plan 145) features/transport.ts: its load Drops picked up (survival's dark:pick hands them over) */
+  transport: import("./features/transport.ts").TransportHooks | null = null;
+  /** (plan 145) features/npc-life.ts: the bus line for a player's shift — its stops, the shift taken (its NPC driver
+   *  parks it at home and stays off), given back, a stop served (its riders off and on), where the bus is */
+  busStops: (() => { x: number; z: number; name: string }[]) | null = null;
+  busTake: ((p: Player) => boolean) | null = null;
+  busGive: ((uid: number) => void) | null = null;
+  busServe: ((vid: string, i: number) => void) | null = null;
+  busWhere: (() => { x: number; z: number } | null) | null = null;
   /** (plan 143) features/cars.ts: what the cast's drivers (features/npc-drive.ts) may do with the world's cars */
   npcCars: import("./npc-cars.ts").NpcCarHub | null = null;
   strike: StrikeHooks | null = null; // (plan 114) features/strike.ts: the match — its players' hits (features/arms.ts)
