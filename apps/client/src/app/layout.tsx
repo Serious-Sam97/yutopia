@@ -7,7 +7,6 @@ import {
   Inter,
   Inter_Tight,
   Nunito,
-  Oswald,
   Share_Tech_Mono,
   Special_Elite,
   VT323,
@@ -41,10 +40,18 @@ const interTight = Inter_Tight({
   subsets: ["latin"],
   variable: "--font-inter-tight",
 });
-const oswald = Oswald({ weight: ["300", "400", "500"], subsets: ["latin"], variable: "--font-oswald", preload: false });
 const plexMono = IBM_Plex_Mono({ weight: ["400", "500"], subsets: ["latin"], variable: "--font-plex-mono" });
 // (a hand for the notes, Caveat — OFL —: kept here, not fetched at build: Google served its files as /l/font?kit=…
 // links Turbopack can't read, and the prod build failed — 2026-11-26. The latin cut, variable: 500 and 700 from one file)
+// (Oswald too, the same way — 2026-12-02: the Docker build hit the same /l/font?kit=… links. Its latin cut, variable:
+// 300, 400 and 500 from one file)
+const oswald = localFont({
+  src: "./fonts/oswald-latin.woff2",
+  weight: "200 700",
+  variable: "--font-oswald",
+  preload: false,
+  fallback: ["Arial Narrow", "sans-serif"],
+});
 const caveat = localFont({
   src: "./fonts/caveat-latin.woff2",
   weight: "400 700",
