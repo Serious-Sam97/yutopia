@@ -10,6 +10,7 @@ import {
   lookTo,
   nearestColour,
   PALETTE,
+  POLICE_VARIANT,
   seededLook,
   startLook,
   VARIANTS,
@@ -39,7 +40,9 @@ test("the home cars: the police a GL in black and white, the taxis yellow, the f
     const l = lookFor(h.id, h.model, { variant: h.colour, wagon: h.wagon, role: h.role });
     assert.ok(variantsOf(h.model).includes(l.variant), `${h.id}: ${l.variant}`);
     if (h.wagon) assert.ok(l.variant.startsWith("estate"), `${h.id} a wagon: an estate`);
-    if (h.role === "police") assert.equal(l.variant, "saloon-gl");
+    // (plan 146: the station's sedan a GL, its SUV the long Ridge with a push bar, its van the panel van)
+    if (h.role === "police") assert.equal(l.variant, POLICE_VARIANT[h.model]);
+    if (h.role === "police") assert.equal(l.colour, 0x16181b);
     if (h.role === "taxi") assert.equal(l.colour, 0xe2b42a);
   }
   assert.equal(lookFor("farm-pickup", "pickup").variant, "pickup-flatbed");

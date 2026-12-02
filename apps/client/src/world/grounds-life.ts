@@ -328,6 +328,10 @@ export class GroundsLife {
       ...(act === "make" ? { busy: "coffee" } : {}),
       ...(n.dish ? { dish: dishOf(n.dish) } : {}),
       ...(mood === "duck" ? { mv: packMv("still", true) } : mood === "run" ? { mv: packMv("jog") } : {}),
+      // (plan 146) a witness phoning the police: the phone at the ear; down (hit, tased): on the ground, lying there
+      // till the act's over — thrown back from the way they face away from
+      ...(act === "phone" ? { phone: "call", phoneCase: "walnut" } : {}),
+      ...(act === "down" ? { fellAt: n.actAt || 1, fellYaw: byteFace(n.yaw), pinned: true } : {}),
     };
   }
   private folkLooks = new Map<string, ReturnType<typeof parseAvatar>>();

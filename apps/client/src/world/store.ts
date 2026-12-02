@@ -706,6 +706,12 @@ export interface HudState {
   /** (plan 145) Transport: the board and my run as the server last told it, and when that was (performance.now) */
   transport: import("@yutopia/shared/transport").TransportView | null;
   transportAt: number;
+  /** (plan 146) my own law as the server last told it (stars, circle, cuffs, the cell); the police board (everyone's);
+   *  a crime I saw (R reports it till its `until`, server ms); my cuffing someone (an officer: whom, done at — ms) */
+  law: import("@yutopia/shared/law").LawSelf | null;
+  lawBoard: import("@yutopia/shared/law").LawBoard | null;
+  lawSaw: import("@yutopia/shared/law").LawSaw | null;
+  lawCuffing: { sid: string; name: string; at: number; until: number } | null;
   pickArrival: boolean; // choosing it on the map: the next floor click sets it
   panel: { kind: PanelKind; objectId?: string };
   /** (plan 70) the chess table I'm at: what the HUD strip shows (world/chess) */
@@ -912,6 +918,10 @@ const initial: HudState = {
   jobs: [],
   transport: null,
   transportAt: 0,
+  law: null,
+  lawBoard: null,
+  lawSaw: null,
+  lawCuffing: null,
   pickArrival: false,
   panel: { kind: null },
   chess: null,

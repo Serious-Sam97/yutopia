@@ -9630,6 +9630,110 @@
      "side": -1,
      "kind": "hinge"
     },
+    "livery_police_door_fl": {
+     "at": [
+      0.91,
+      0.6,
+      -0.85
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_fl"
+    },
+    "livery_taxi_door_fl": {
+     "at": [
+      0.91,
+      0.6,
+      -0.85
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_fl"
+    },
+    "livery_police_door_fr": {
+     "at": [
+      0.91,
+      0.6,
+      0.85
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_fr"
+    },
+    "livery_taxi_door_fr": {
+     "at": [
+      0.91,
+      0.6,
+      0.85
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_fr"
+    },
+    "livery_police_door_rl": {
+     "at": [
+      -0.155,
+      0.6,
+      -0.85
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_rl"
+    },
+    "livery_taxi_door_rl": {
+     "at": [
+      -0.155,
+      0.6,
+      -0.85
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_rl"
+    },
+    "livery_police_door_rr": {
+     "at": [
+      -0.155,
+      0.6,
+      0.85
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_rr"
+    },
+    "livery_taxi_door_rr": {
+     "at": [
+      -0.155,
+      0.6,
+      0.85
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_rr"
+    },
     "wheel_fl": {
      "at": [
       1.4,
@@ -9821,12 +9925,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 82441,
-    "mid": 16451
+    "near": 83689,
+    "mid": 16819
    },
    "bytes": {
-    "near": 1439304,
-    "mid": 398844
+    "near": 1464212,
+    "mid": 417288
    },
    "materials": [
     "battery",
@@ -9858,6 +9962,8 @@
     "lens",
     "lens_amber",
     "lens_red",
+    "livery_police",
+    "livery_taxi",
     "needle",
     "paint",
     "plate",
@@ -13915,6 +14021,84 @@
      ],
      "parent": "body"
     },
+    "livery_police_door_fl": {
+     "at": [
+      1.07,
+      0.6,
+      -0.93
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_fl"
+    },
+    "livery_taxi_door_fl": {
+     "at": [
+      1.07,
+      0.6,
+      -0.93
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_fl"
+    },
+    "livery_police_door_fr": {
+     "at": [
+      1.07,
+      0.6,
+      0.93
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_fr"
+    },
+    "livery_taxi_door_fr": {
+     "at": [
+      1.07,
+      0.6,
+      0.93
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_fr"
+    },
+    "livery_police_door_sr": {
+     "at": [
+      0.1,
+      0.6,
+      0.93
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_sr"
+    },
+    "livery_taxi_door_sr": {
+     "at": [
+      0.1,
+      0.6,
+      0.93
+     ],
+     "axis": [
+      0,
+      1,
+      0
+     ],
+     "parent": "door_sr"
+    },
     "wheel_fl": {
      "at": [
       1.28,
@@ -14119,12 +14303,12 @@
     "door_sr"
    ],
    "tris": {
-    "near": 77021,
-    "mid": 13660
+    "near": 77957,
+    "mid": 13936
    },
    "bytes": {
-    "near": 1375160,
-    "mid": 348780
+    "near": 1396384,
+    "mid": 361372
    },
    "materials": [
     "battery",
@@ -14155,6 +14339,8 @@
     "lens",
     "lens_amber",
     "lens_red",
+    "livery_police",
+    "livery_taxi",
     "needle",
     "paint",
     "plate",

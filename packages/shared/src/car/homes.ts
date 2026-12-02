@@ -1,5 +1,5 @@
 import { RACKS, rackSpots } from "../bike/racks.ts";
-import { BUILDINGS, DEPOT, MOTORS, TOWN_CARS, TRACTOR } from "../grounds.ts";
+import { BUILDINGS, DEPOT, MOTORS, STATION, TOWN_CARS, TRACTOR } from "../grounds.ts";
 import type { GroundsEdits, VehicleDef } from "../grounds-edits.ts";
 import { CAR_COLOURS } from "../lot.ts";
 import { twoToneOf } from "./look.ts";
@@ -9,7 +9,7 @@ import type { CarKind } from "./specs.ts";
 // along Main Street, and one or two where people are — the farm's pickup, two on Church Street by
 // the townhouses, a 4x4 behind the boathouse, the gas station's rental. Each is a lot car like the
 // others (anyone takes any free one), but its home is here: the tow brings it back to this spot,
-// not to the lot. A few have a role: a police car by the town hall, two taxis by the hotel.
+// not to the lot. A few have a role: the police station's patrol cars in its lot (plan 146), two taxis by the hotel.
 // Positions are the Grounds' (the building's coords), `a` its heading (atan2 of z, x).
 
 // (`show`: one of MOTORS' vehicles on its forecourt — docs/plan/43-the-spot.md — looked at, never driven)
@@ -52,6 +52,20 @@ export const DEPOT_BAYS: { x: number; z: number; a: number }[] = (() => {
     nosedIn(310.9, 0.92),
   ];
 })();
+/** (plan 146 F9a) The police station's patrol fleet (`police-<i>`): the sedan, the SUV (on the 4×4), the van — each
+ *  in the black-and-white livery with a light bar (car/look.ts, by the role); driven only by Police on duty. */
+export const STATION_FLEET: CarKind[] = ["sedan", "offroad", "van"];
+/** (plan 146) Where each lives in the station's lot (grounds.ts STATION.lot: x 516–536, z −429…−415), by
+ *  STATION_FLEET's order: nosed in to the station, the sedan and the SUV west of its door, the van east of it (the
+ *  walk up to the door, x 524–528, kept clear; room for a fourth east of the van). Each one's nose 0.6 m off the lot's
+ *  back edge: its variant's `ahead` (saloon 2.32, Ridge 5 2.15, van 2.0) behind it. */
+export const STATION_BAYS: { x: number; z: number; a: number }[] = (() => {
+  const nose = STATION.lot.z0 + 0.6;
+  const nosedIn = (x: number, ahead: number) => ({ x, z: nose + ahead, a: -Math.PI / 2 });
+  return [nosedIn(519.6, 2.32), nosedIn(522.9, 2.15), nosedIn(529.4, 2.0)];
+})();
+/** (plan 146) The patrol cars' paint index (CAR_COLOURS; the livery is the look's whatever it is). */
+export const STATION_COLOUR = 4;
 export const HOME_CARS: HomeCar[] = (() => {
   // (Main Street's, as they were drawn: nosed as the lot's are at rot 0 / 2)
   const out: HomeCar[] = TOWN_CARS.map((c, i) => ({
@@ -64,17 +78,12 @@ export const HOME_CARS: HomeCar[] = (() => {
     wagon: c.wagon,
     snowy: c.snowy,
   }));
-  // the police car: on the town hall's side of the street, before it; the taxis: by the hotel
-  const hall = BUILDINGS.find((b) => b.key === "hall");
+  // the taxis: by the hotel (plan 146: the police car once at the town hall's kerb lives in the station's lot now)
   const hotel = BUILDINGS.find((b) => b.key === "hotel");
-  const near = (b: { x0: number; x1: number } | undefined, z: number) =>
-    b ? out.filter((c) => !c.wagon && c.z < z && c.x > b.x0 - 6 && c.x < b.x1 + 6) : [];
-  const police = near(hall, -405)[0];
-  if (police) Object.assign(police, { role: "police", colour: 4 });
   // (the two nearest the hotel's door: the square takes its side of the street)
   const door = hotel ? (hotel.x0 + hotel.x1) / 2 : 440;
   for (const c of out
-    .filter((c) => c !== police && !c.wagon)
+    .filter((c) => !c.wagon)
     .sort((p, q) => Math.abs(p.x - door) - Math.abs(q.x - door))
     .slice(0, 2))
     Object.assign(c, { role: "taxi" });
@@ -116,6 +125,9 @@ export const HOME_CARS: HomeCar[] = (() => {
       role: "depot",
       ...(model === "scooter" && { look: { variant: "scooter", colour: CAR_COLOURS[DEPOT_COLOUR] } }),
     });
+  // (plan 146) the police station's lot: its patrol cars in their bays — lent to Police on duty
+  for (const [i, model] of STATION_FLEET.entries())
+    out.push({ id: `police-${i}`, ...STATION_BAYS[i], model, colour: STATION_COLOUR, role: "police" });
   // (plan 101) the town's bikes, each in its rack
   for (const r of RACKS)
     rackSpots(r).forEach((p, i) => {

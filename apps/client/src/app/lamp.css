@@ -751,3 +751,72 @@ html.lamp-ui .auth button[type="submit"].deck-btn {
 .lamp:has([data-lamp-help]) .l-errand {
   top: 130px !important;
 }
+
+/* (plan 146) the law: GTA's stars under the clock, the cards top middle, the taser's darts and crosshair */
+.lamp .l-law-stars {
+  display: flex;
+  gap: 4px;
+  justify-content: flex-end;
+  margin-top: 8px;
+  font: 400 30px / 1 var(--f-sans);
+}
+.lamp .l-law-stars b {
+  color: #f2f2f2;
+  text-shadow:
+    0 0 2px #000,
+    0 2px 4px rgba(0, 0, 0, 0.8);
+}
+.lamp .l-law-stars b.o {
+  color: rgba(239, 233, 220, 0.18);
+}
+.lamp .l-law-stars.flash b:not(.o) {
+  animation: l-law-flash 0.5s steps(1, end) infinite;
+}
+@keyframes l-law-flash {
+  50% {
+    color: rgba(239, 233, 220, 0.18);
+  }
+}
+.lamp .l-law-cards {
+  left: 50%;
+  top: 30px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.lamp .l-law-card {
+  gap: 14px;
+}
+.lamp .l-law-clock {
+  font: 400 30px / 1 var(--f-num);
+}
+.lamp .l-law-darts {
+  right: 44px;
+  top: 230px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.lamp .l-law-darts b {
+  width: 22px;
+  height: 10px;
+  background: #f3d27a;
+  box-shadow: 0 0 10px rgba(243, 223, 162, 0.6);
+}
+.lamp .l-law-darts b.o {
+  background: rgba(239, 233, 220, 0.15);
+  box-shadow: none;
+}
+.lamp .l-law-aim {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid #f3d27a;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+}

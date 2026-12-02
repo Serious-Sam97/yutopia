@@ -3,8 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { layoutOf } from "../building-styles.ts";
+import { furnishingsOf, STATION } from "../grounds.ts";
 import { hearingGain } from "../hearing.ts";
-import { aboveOf, belowOf, elevOf, riseOf, setSpaceFloors, spaceGroundAt } from "../levels.ts";
+import { aboveOf, belowOf, elevOf, riseOf, setSpaceFloors, spaceGroundAt, spaceGroundOf } from "../levels.ts";
 import { kindSolids } from "../shapes/index.ts";
 import { floorAt, stairsRamps, stairsRise } from "../stairs.ts";
 import { WALL_H } from "../units.ts";
@@ -605,4 +606,64 @@ test("layouts' additions: put into spaces laid before them, once; laid with a sp
   const laidWhole = applyOps(old, fix.ops);
   assert.equal(ground(laidWhole, "bar")?.added, 1);
   assert.ok(!layoutAdditions(laidWhole).keys.includes("bar"));
+});
+
+test("(plan 146) the police station: one storey walked into by its door; the desk, booking, cell and lockers as its fits stand", () => {
+  const b = spaceBuildings().find((x) => x.key === STATION.key);
+  assert.ok(b, "the station a space");
+  assert.equal(b.kind, "police");
+  const L = layoutOf(b);
+  assert.ok(L);
+  assert.ok(Math.abs(L.door.x - STATION.door.x) < 0.01 && Math.abs(L.door.z - STATION.door.z) < 1, "its door");
+  assert.equal(storeysOf(b).length, 1, "one storey: no stairs over the counters");
+  const st = fresh();
+  const s = laySpace(st, b);
+  assert.ok(s);
+  setSpaceFloors([...st.floors, ...s.floors]);
+  const g = spaceGroundOf(STATION.key);
+  assert.ok(g && g.index >= 32, "its ground storey by its key");
+  assert.equal(spaceGroundAt(STATION.desk.x, STATION.desk.z)?.index, g.index, "the desk inside it");
+  setSpaceFloors([]);
+  const fits = furnishingsOf(b);
+  const one = (kind: string) => fits.filter((f) => f.kind === kind);
+  const [cell] = one("cell");
+  assert.deepEqual(
+    [cell.x, cell.z, cell.x + cell.w, cell.z + cell.d].map((v) => Math.round(v * 10) / 10),
+    [STATION.cell.x0, STATION.cell.z0, STATION.cell.x1, STATION.cell.z1],
+  );
+  // (the desk and booking before the two halves of the front counter, on the lobby's side; the lockers by the wall)
+  for (const p of [STATION.desk, STATION.booking]) {
+    const c = one("counter").find((f) => p.x > f.x && p.x < f.x + f.w);
+    assert.ok(c, `a counter at x ${p.x}`);
+    assert.ok(Math.abs(p.x - (c.x + c.w / 2)) < 0.05 && p.z > c.z + c.d && p.z - (c.z + c.d) < 1, "before its middle");
+  }
+  const [lk] = one("locker");
+  assert.ok(Math.abs(STATION.locker.z - (lk.z + lk.d / 2)) < 0.05 && lk.x - STATION.locker.x < 1, "before the lockers");
+  // (its furniture by hand, 2026-12-02: the front counter's four reception desks — the desk and booking spots on the
+  // lobby's side of them, within a metre —, the lockers by the locker spot, nothing in the cell but its bench)
+  const things = furnitureOf(
+    b,
+    layoutFor(b),
+    s.floors.map((f) => f.index),
+  );
+  const rec = things.filter((t) => t.kind === "reception");
+  assert.equal(rec.length, 4);
+  for (const p of [STATION.desk, STATION.booking])
+    assert.ok(
+      rec.some((t) => Math.abs(t.x - p.x) <= 1.6 && t.y - p.z < 0 && p.z - t.y < 1.2),
+      `a reception desk before ${p.x}`,
+    );
+  const lockers = things.filter((t) => t.kind === "locker");
+  assert.equal(lockers.length, 2);
+  assert.ok(
+    lockers.some((t) => Math.hypot(t.x - STATION.locker.x, t.y - STATION.locker.z) < 1.2),
+    "a locker by its spot",
+  );
+  const inCell = things.filter(
+    (t) => t.x > STATION.cell.x0 && t.x < STATION.cell.x1 && t.y > STATION.cell.z0 && t.y < STATION.cell.z1,
+  );
+  assert.deepEqual(
+    inCell.map((t) => t.kind),
+    ["bench"],
+  );
 });

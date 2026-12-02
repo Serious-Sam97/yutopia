@@ -28,6 +28,7 @@ import type { Place } from "@yutopia/shared/physics/place";
 import { FULL_VITALS, freshClock, spendRoll, stepVitals } from "@yutopia/shared/vitals";
 import { anim137, root137, speeds137 } from "../chars/anim/switch";
 import type { WorldController } from "../controller";
+import { lawKeys } from "../law-keys";
 import type { SkateRide } from "../skate/ride";
 import { hud } from "../store";
 import { strikeKeys } from "../strike/flag";
@@ -618,6 +619,22 @@ export class Walker {
       move.jump = false;
       move.jumpPressed = false;
       move.dodgePressed = false;
+    }
+    // (plan 146) cuffed or with my hands up: a walk — no run, jump, roll or aim; led behind an officer (or walked to a
+    // car's back door): the law's stick, my own ignored
+    if (lawKeys.slow || lawKeys.steer) {
+      move.walk = true;
+      move.sprint = false;
+      move.aim = false;
+      move.jump = false;
+      move.jumpPressed = false;
+      move.dodgePressed = false;
+    }
+    const lawStick = !frozen && lawKeys.steer ? lawKeys.steer(this.body) : null;
+    if (lawStick) {
+      move.x = lawStick.x;
+      move.y = lawStick.y;
+      move.walk = !lawStick.run;
     }
     // (plan 115 phase 85) planting or defusing in the Strike Park: down on a knee, still (CS's: a move stops it)
     if (strikeKeys.holding) {

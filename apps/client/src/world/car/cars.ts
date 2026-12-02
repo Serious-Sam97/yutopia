@@ -366,6 +366,10 @@ addStrings(
       "The depot's: lent to Transport on duty (hired at its window)",
       "Do depósito: emprestado ao Transporte em serviço (contrate na janela)",
     ],
+    carNo_police: [
+      "A patrol car: lent to Police on duty (hired at the station's desk)",
+      "Uma viatura: emprestada à Polícia em serviço (contrate no balcão da delegacia)",
+    ],
     carNo_model: ["MOTORS doesn't sell that", "A MOTORS não vende esse"],
     carNo_owned: ["It's {who}'s: get in beside", "É de {who}: entre ao lado"],
     carNo_nocar: ["You've no car: MOTORS on Main Street has them", "Você não tem carro: a MOTORS na Main Street tem"],

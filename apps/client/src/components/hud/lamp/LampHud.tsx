@@ -9,6 +9,7 @@ import { STATIONS } from "@/world/sound";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "../ctx";
 import { LampErrand } from "./LampErrand";
+import { LampLaw, LawStars } from "./LampLaw";
 import { LampPrompt } from "./LampPrompt";
 import { LampWheel } from "./LampWheel";
 
@@ -66,6 +67,7 @@ export function LampHud() {
           <Radar />
           <TopRight />
           <LampErrand />
+          <LampLaw />
           <Place />
           <Subtitle />
           <Feed />
@@ -218,6 +220,18 @@ function Radar() {
         g.stroke();
         g.strokeStyle = "#f3d27a";
         g.lineWidth = 4 / PX_M;
+        g.stroke();
+      }
+      // (plan 146) the search circle: where the police look for me — translucent red, flashing while I'm being lost
+      const lc = hud.get().law?.circle;
+      if (lc && Math.hypot(lc.x - me.x, lc.y - me.y) < reach + lc.r) {
+        const on = !hud.get().law?.flash || Math.floor(now / 400) % 2 === 0;
+        g.beginPath();
+        g.arc(lc.x, lc.y, lc.r, 0, Math.PI * 2);
+        g.fillStyle = on ? "rgba(214,52,44,.24)" : "rgba(214,52,44,.08)";
+        g.fill();
+        g.strokeStyle = "rgba(240,86,74,.75)";
+        g.lineWidth = 2 / PX_M;
         g.stroke();
       }
       // where each blip falls on the map, upright
@@ -399,6 +413,7 @@ function TopRight() {
         {now ? now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : "--:--"}
       </div>
       <MoneyLine />
+      <LawStars />
       {!skating && gun && (
         <>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 14, marginTop: 10 }}>

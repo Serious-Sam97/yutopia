@@ -2,7 +2,7 @@
 
 Asked 2026-12-02 (with plan 144): "Policia".
 
-Status: **planned 2026-12-02; forks decided 2026-12-02, one by one, all as recommended.** Needs plan 144. Plan 147
+Status: **planned 2026-12-02; forks decided 2026-12-02, one by one, all as recommended; built 2026-12-02 (Progress).** Needs plan 144. Plan 147
 (Criminoso) builds on this plan's law.
 - **F1a** the serious crimes (hurting/downing, jacking, car theft, break-ins, hold-ups, robberies, shots in town);
 - **F2a** witnesses report; no witness, no star;
@@ -123,4 +123,55 @@ job** on top of it. Plan 147 adds the criminal's jobs that break it.
 
 ## Progress
 
-Nothing built yet.
+**Built 2026-12-02, straight through (F10a); not committed.** What's where:
+
+- **The law in shared** (`packages/shared/src/law.ts`, subpath `@yutopia/shared/law`): CRIMES and their stars (hurt 1,
+  down 2, attacking an officer 3, shots 1, jack 2, theft 2, break-in 1, hold-up 3 and robbery 4 for plan 147, a load
+  stolen 1), `starsAfter`, witness reach (40 m by day, 22 at night; shots heard 55 m), the call (5–7 s), the circle
+  (60 + 30·★ m), `lostAfter`/`searchAfter`, cuffs/lead/seat/book reaches, jail 30 s a star, the TASER, the badge's
+  strikes, NPC officers, `Player.law`'s bits (`LAW`, `packLaw`) and the wire views (`LawSelf`, `LawBoard`, `LawCall`,
+  `LawSaw`). Protocol: `law:*` both ways. `Player.law` is the 64th (last) schema field.
+- **The server** (`apps/world-server/src/features/law.ts`): crimes are only what the server saw — arms.ts's hits
+  (players, and NPCs: F8a), shots (by day only: at night shots are the dark's fight), cars.ts's jack, a cast NPC's car
+  driven off (theft), someone else's boot opened or a locked one tried (break-in), Transport's stolen loads. Witnesses:
+  an officer in sight reports at once; players in sight get `law:saw` and R reports it; up to two NPCs phone it in
+  (`act: "phone"`, stopped if they're downed or the suspect gets within 3 m). Stars + circle; an officer (player on
+  duty or NPC officer) seeing them moves it; out of it and unseen 12 s + 4 s/★ (in it, 90 s + 30 s/★) — gone. Wasted
+  (woken at the clinic) clears them. Hands up (H), cuffs (2 s, the suspect down/tased/hands up, with stars), the lead,
+  `into` a car's back (the suspect's client gets in; cuffed: no wheel), booked at the desk (or brought in a car's back
+  to the door): the cell, 30 s a star, kept in, out at the door; the officer paid `60 × ★` (jobs.done, by rank). No fine
+  (nothing costs yet). The taser: from the locker (`law:kit` → held "taser"), 10 m, two darts, a 2.5 s cartridge, 5 s
+  stiff. Badge (F7a): downing or tasing someone with no stars, or hurting/tasing an NPC → a rank lost (jobs.demote);
+  three a day → fired for a day (jobs.fire; the room's memory). NPC officers (`cop:0`, `cop:1`, the law's own Npcs)
+  while fewer than two players are on duty: at the station's door, they run to the nearest wanted (dropped 35 m off
+  when far — the drive skipped), tase, cuff and take them in.
+- **NPCs hittable** (F8a, `npc-life.ts`): `room.npcShots` lets features say which NPCs a shot or taser hits; placed cast
+  NPCs take hits (100 hp), flee hurt, go `down` 30 s and wake at their own place; tased, down where they stand.
+- **The station** (`grounds.ts` STATION; a background agent): on Main Street's north side east of the clinic, one storey
+  furnished by hand (`furnish-layouts.ts` STATION_LAYOUT: the front counter's four reception desks split round the door,
+  two banks of desks, the watch desk and monitors at the back, two lockers by the locker spot, the cell's bench), its lot with the fleet nosed in — sedan, SUV (4x4-long + bullbar) and van
+  (van-panel), role "police", light bars and the POLÍCIA livery; their wheel only on police duty. `JOBS.police.place` is
+  the front desk inside (`level: "space:station"`, `jobLevel`).
+- Tests: `apps/world-server/src/law.test.ts` (`YUTOPIA_LAW_SCALE=0.1` shortens the clocks; `YUTOPIA_LAW_COPS=0`).
+- **The client** (a background agent, then fixes): `world/law.ts` (the law's messages into the HUD, E's prompt at the
+  station — the locker's taser, cuffs, lead, seat, book — and H/R), `law-math.ts` (+ test), `law-keys.ts`; the taser in
+  the hand (`tp/taser3d.ts`: darts and wires), the cell's bars (`tp/cell3d.ts`), poses (`tp/person3d.ts` lawFrame: hands
+  up, cuffed, led, tased); `LampLaw.tsx` (stars, the circle on the radar, the cuff ring, the cell's clock, the badge);
+  the MDT on the phone's Jobs screen (`screens/police.tsx`: calls, wanted, stolen plates; "Police · out: N + M NPC");
+  NPCs on the phone / down in `grounds-life.ts`. Keys: H hands up (the dark's first aid keeps H while I'm hurt with
+  one), R reports what I saw (or a fresh cartridge holding the taser).
+- **Fixes from the live check (2026-12-02):** E at the station's locker opened the dark's supply locker — the law's
+  prompt now goes first in `dark/index.ts` `use()`, and the station's own lockers (`sp-station-*`) are no supply
+  lockers at all (client tag and server `KIT_SPOT`). The inside was laid from the plan-112 fits (kitchen counters and
+  dining tables) — now the hand layout above; the dev world was relaid by a publish (Furnished off, then back).
+- **Checked live as Bia (prod build :3109):** the hire at the desk; the taser from the locker (held, two darts, its
+  hint); hands up (H: `law` 8, the pose) and down; the MDT; the inside; NPC officers Reis and Lima posted at the door.
+  Not seen live: a chase, the cuffs/lead/cell with two people, the darts' wires — those are the server tests'.
+- **Known limits:** fired-for-a-day is the room's memory (a restart forgives); NPC officers hop rather than drive;
+  shots at night aren't a crime (the dark's fight); the cell's bars are drawn, the server keeps prisoners in; where a
+  call is (`whereIs`) is English but for "by the police station"; the Player schema is full (64/64) — the next field
+  needs a fold.
+- **Tests:** `law.test.ts` 6 (no witness/no star, NPC calls, the arrest to the cell, the taser and strikes, fired,
+  townsperson down + NPC officers); the last flakes now and then under load (the NPC officers' run is real time).
+  Shared layout checks (`furnishings.test.ts`, `spaces.test.ts` — the station's furniture by hand) pass; shared's
+  `avatar.test.ts` "City-pop looks" fails on main already (untouched here).

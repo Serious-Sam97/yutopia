@@ -20,6 +20,7 @@ import { sprayAt, sprayReset } from "@yutopia/shared/strike/spray";
 import type { WorldController } from "../controller";
 import type { Press } from "../input/controls";
 import type { Walker } from "../input/walker";
+import { lawKeys } from "../law-keys";
 import { hud } from "../store";
 import { strikeKeys } from "../strike/flag";
 import type { Shades } from "./shades";
@@ -242,6 +243,8 @@ export class Arms {
       return true;
     }
     if (carrying && q >= 0) return true;
+    // (plan 146) cuffed or hands up: nothing drawn (the server refuses it too)
+    if (lawKeys.slow && q >= 0) return true;
     if (q >= 0 && this.walker.stepping && !hud.get().menu && !(strikeKeys.playing && hud.get().panel.kind)) {
       this.quick(q);
       return true;

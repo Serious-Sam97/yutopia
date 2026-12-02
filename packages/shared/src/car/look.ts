@@ -288,6 +288,14 @@ export interface LookProps {
   look?: unknown;
 }
 
+/** (plan 146 F9a) The police's variant of each kind it drives (a sedan, an SUV, a van), and what it wears beyond
+ *  its light bar (the client's, by the role): the SUV's push bar. */
+export const POLICE_VARIANT: Partial<Record<CarKind, string>> = {
+  sedan: "saloon-gl",
+  offroad: "4x4-long",
+  van: "van-panel",
+};
+const POLICE_EXTRAS: Partial<Record<CarKind, string[]>> = { offroad: ["bullbar"] };
 /** The look a car has when nobody chose one: by its id, the variant its home and role suit. */
 export function seededLook(id: string, kind: CarKind, p: LookProps = {}): CarLook {
   const r = rngOf(hashOf(id));
@@ -314,7 +322,8 @@ export function seededLook(id: string, kind: CarKind, p: LookProps = {}): CarLoo
   let pool = variantsOf(kind);
   if (kind === "sedan") pool = pool.filter((v) => (p.wagon ? v.startsWith("estate") : v.startsWith("saloon")));
   let variant: string;
-  if (role === "police") variant = "saloon-gl";
+  // (plan 146: the patrol SUV the long Ridge, the van the panel van — a sedan the GL)
+  if (role === "police") variant = POLICE_VARIANT[kind] ?? pool[0];
   else if (role === "taxi") variant = "saloon-base";
   else if (role === "rental") variant = "saloon-base";
   else if (id === "farm-pickup") variant = "pickup-flatbed";
@@ -341,7 +350,10 @@ export function seededLook(id: string, kind: CarKind, p: LookProps = {}): CarLoo
   // (a second colour on some of those that have the line for it)
   if (def?.twoTone && r() < 0.45) look.colour2 = PALETTE[Math.floor(r() * PALETTE.length)];
   // the police's black and white, the taxi's yellow (their roof parts: the client, by the role)
-  if (role === "police") Object.assign(look, { colour: 0x16181b, colour2: 0xf2f2ee, extras: [], wheels: "steel" });
+  if (role === "police") {
+    Object.assign(look, { colour: 0x16181b, colour2: 0xf2f2ee, extras: POLICE_EXTRAS[kind] ?? [], wheels: "steel" });
+    if (!def?.twoTone) delete look.colour2;
+  }
   if (role === "taxi") {
     Object.assign(look, { colour: 0xe2b42a, extras: [], wheels: "steel" });
     delete look.colour2;

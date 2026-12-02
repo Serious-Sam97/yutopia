@@ -88,7 +88,7 @@ import {
   WEAPONS,
 } from "@yutopia/shared/dark";
 import { keptClear, nestPlacesOf } from "@yutopia/shared/dark/nests";
-import { bankNear, editsNow, heightAt, INSIDES, iceAt, inDeepWater, waterAt } from "@yutopia/shared/grounds";
+import { bankNear, editsNow, heightAt, INSIDES, iceAt, inDeepWater, STATION, waterAt } from "@yutopia/shared/grounds";
 import { grownTemp } from "@yutopia/shared/grow";
 import { GAITS, KH_MOVE, MV_AIM } from "@yutopia/shared/move";
 import { between } from "@yutopia/shared/reach";
@@ -196,6 +196,8 @@ export interface SurvivalHooks {
   /** an admin's: something into their pockets (or, `drop`, on the ground where they stand);
    *  false: nothing went (unknown, or no room) */
   give(sid: string, item: string, n: number, drop?: boolean): boolean;
+  /** (plan 146) got up where they lie with `hp` (cuffed while down: stood up by the officer) */
+  lift?(sid: string, hp: number): void;
 }
 
 /** (plan 103) A board put in the left hand: what was there moved to a free pocket (or quick slot) first — false: no
@@ -573,6 +575,8 @@ registerFeature((room: WorldRoom) => {
     if (id.startsWith(KIT_SPOT)) {
       const o = room.state.objects.get(id.slice(KIT_SPOT.length));
       if (o?.kind !== "locker" || objLevel(fromSchema(o), room.map) !== p.level) return;
+      // (plan 146: the police station's own lockers hold the taser, not the dark's kit)
+      if (o.id.startsWith(`sp-${STATION.key}-`)) return;
       const f = lockerFront(o);
       if (room.reach3(p, fromSchema(o), Math.hypot(p.x - f.x, p.y - f.y), f) > LOOT_REACH) return;
       const day = dayOf(now + kitClock.shift);
@@ -887,6 +891,7 @@ registerFeature((room: WorldRoom) => {
     s.dirty = true;
     // (plan 144 F3a) a share of the cash on them falls where they lie
     room.money?.down(p);
+    room.law?.downed(p);
   }
   function stopRevive(p: Player) {
     p.revBy = "";
@@ -913,6 +918,7 @@ registerFeature((room: WorldRoom) => {
       room.send(c, "dark:awake", {}); // (first: the move's snap that follows is no put-back)
       room.moveTo(c, p, room.clinicSpot(p));
     }
+    room.law?.woke(p);
     const fee = room.economy.costs.clinic;
     if (fee.on && fee.fee > 0 && !p.bot) void room.money?.charge(p.uid, fee.fee, "clinic");
   }
@@ -1053,6 +1059,11 @@ registerFeature((room: WorldRoom) => {
   });
 
   room.survival = {
+    lift(sid, hp) {
+      const p = room.state.players.get(sid);
+      const s = p && people.get(p.uid);
+      if (p && s && p.downAt) getUp(p, s, Math.max(1, Math.min(100, hp)));
+    },
     heal(sid) {
       const p = room.state.players.get(sid);
       const s = p && people.get(p.uid);

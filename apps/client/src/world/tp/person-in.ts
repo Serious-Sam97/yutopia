@@ -75,6 +75,7 @@ export interface PersonIn {
   st?: number;
   heard?: { t: number; x: number; y: number; loud: boolean };
   pinned?: boolean; // held down by a dog (docs/plan/52-the-pet-two.md D8): lying, not getting up
+  law?: number; // (plan 146) Player.law: hands up, cuffed (shared law.ts LAW) — the arms drawn so
   jump?: JumpNow; // jumping (shared/jump.ts): its stage
   z?: number; // feet off the floor (up on something, in a jump), tiles
   ground?: number; // the top under them, tiles

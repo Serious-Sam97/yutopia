@@ -366,18 +366,20 @@ test("the cars that live away from the lot: made where they live; the pickup's b
   };
   const a = await join(46);
   const b = await join(47);
-  await waitFor(() => !!a.state.objects.get("farm-pickup") && !!a.state.objects.get("town-car-3"));
+  await waitFor(() => !!a.state.objects.get("farm-pickup") && !!a.state.objects.get("police-1"));
   const home = (id: string) => HOME_CARS.find((h) => h.id === id) as (typeof HOME_CARS)[number];
   const poseOf = (id: string) => {
     const o = a.state.objects.get(id);
     return parkedPose({ x: o.x, y: o.y, yaw: o.yaw, props: props(o) });
   };
   // where they live, with their roles
-  for (const id of ["farm-pickup", "town-car-3", "gas-rental"]) {
+  // (plan 146: the police's in the station's lot, the SUV of its three)
+  for (const id of ["farm-pickup", "police-1", "gas-rental"]) {
     const p = poseOf(id);
     assert.ok(Math.hypot(p.x - home(id).x, p.y - home(id).z) < 0.05, `${id} at home`);
   }
-  assert.equal(props(a.state.objects.get("town-car-3")).role, "police");
+  assert.equal(props(a.state.objects.get("police-1")).role, "police");
+  assert.equal(props(a.state.objects.get("police-1")).model, "offroad");
   assert.equal(props(a.state.objects.get("farm-pickup")).model, "pickup");
   // into the pickup: the driver in the cab, someone in the bed (higher, further back)
   await a.send("mod:cars", {});
@@ -1386,4 +1388,47 @@ test("(plan 145) the depot's lorry: its driver says its trailer's angle (held at
   // (home again: straight behind it)
   r.send("mod:cars", {});
   await waitFor(() => !r.state.vehicles.get(vid) && props(r.state.objects.get(id)).trailer === undefined, 8000);
+});
+
+test("(plan 146) the station's patrol cars: a member off duty refused the wheel, a passenger seat not; an admin drives", async () => {
+  const join = async (uid: number, roles: string) => {
+    const r = await new Client(`ws://localhost:${PORT}`).joinOrCreate(ROOM_NAME, {
+      sandbox: 9,
+      token: `dev:${uid}:P${uid}:${roles}`,
+    });
+    rooms.push(r);
+    await waitFor(() => r.state.players?.size > 0 && r.state.objects?.size > 0);
+    return r;
+  };
+  const r = await join(53, "member,builder");
+  const id = "police-2";
+  await waitFor(() => !!r.state.objects.get(id));
+  assert.equal(props(r.state.objects.get(id)).model, "van");
+  const o = r.state.objects.get(id);
+  const pose = parkedPose({ x: o.x, y: o.y, yaw: o.yaw, props: props(o) });
+  const door = {
+    x: pose.x + Math.cos(pose.a) * 0.5 + Math.sin(pose.a) * 1.6,
+    y: pose.y + Math.sin(pose.a) * 0.5 - Math.cos(pose.a) * 1.6,
+  };
+  const no: string[] = [];
+  r.onMessage("car:no", (m: { why: string }) => no.push(m.why));
+  r.send("teleport", { to: { ...door, level: 0 } });
+  await waitFor(() => me(r).level === 0 && Math.hypot(me(r).x - door.x, me(r).y - door.y) < 2.5);
+  r.send("car:enter", { id, seat: 0 });
+  await waitFor(() => no.includes("police"));
+  assert.equal(me(r).busy, "", "not at its wheel");
+  const vid = `car:${id}`;
+  r.send("car:enter", { id, seat: 1 });
+  await waitFor(() => me(r).busy === `ride:${vid}` || me(r).busy.endsWith(vid));
+  r.send("car:leave", {});
+  await waitFor(() => me(r).busy === "");
+  await waitFor(() => !r.state.vehicles.get(vid), 8000);
+  const a = await join(54, "member,builder,admin");
+  a.send("teleport", { to: { ...door, level: 0 } });
+  await waitFor(() => me(a).level === 0 && Math.hypot(me(a).x - door.x, me(a).y - door.y) < 2.5);
+  a.send("car:enter", { id, seat: 0 });
+  await waitFor(() => me(a).busy === `drive:${vid}`);
+  a.send("car:leave", {});
+  await waitFor(() => me(a).busy === "");
+  a.send("mod:cars", {});
 });

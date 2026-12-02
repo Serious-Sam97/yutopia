@@ -1,6 +1,7 @@
 import { lampWanted } from "@/lib/lamp";
 import { mixer } from "../audio";
 import type { WorldController } from "../controller";
+import { lawHandsKey, lawKey, lawMouse } from "../law";
 import { hud } from "../store";
 import { strikeKeys } from "../strike/flag";
 
@@ -9,6 +10,8 @@ export type InputHost = Pick<
   WorldController,
   | "skateRide"
   | "activeAt"
+  | "me"
+  | "level"
   | "arrival"
   | "build"
   | "buildKey"
@@ -214,6 +217,16 @@ export class Input {
       else if (key === "b") hud.set((s) => ({ build: { ...s.build, on: false, mode: "hand", props: null } }));
       return;
     }
+    // (plan 146) R: a crime I saw reported (its card up, no gun out), or the taser's fresh cartridge — before R's
+    // camera-behind-me; H: hands up (the dark's first aid takes it first while I'm hurt with one: dark/index.ts)
+    if (!e.metaKey && !e.ctrlKey && lawKey(this.c, e)) {
+      e.preventDefault();
+      return;
+    }
+    if (e.code === "KeyH" && !e.repeat && !e.metaKey && !e.ctrlKey && lawHandsKey(this.c)) {
+      e.preventDefault();
+      return;
+    }
     // moving and jumping: the keys by where they are on the keyboard (input/bindings.ts)
     if (this.c.walker?.controls.world(e.code)) {
       if (e.code !== "ShiftLeft" && e.code !== "ShiftRight") e.preventDefault();
@@ -294,10 +307,19 @@ export class Input {
 
   onFirstGesture = () => void mixer.resume();
 
+  /** (plan 146) the left button with the taser aimed: its pull (before the dark's own mousedown — a gun's) */
+  onLawMouse = (e: MouseEvent) => {
+    if (lawMouse(this.c, e)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  };
+
   bindInput() {
     this.c.loadPlay();
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
+    window.addEventListener("mousedown", this.onLawMouse, true);
     window.addEventListener("blur", this.onBlur);
     window.addEventListener("pointerdown", this.onFirstGesture);
     window.addEventListener("focus", this.onFocus);
@@ -323,6 +345,7 @@ export class Input {
   unbindInput() {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
+    window.removeEventListener("mousedown", this.onLawMouse, true);
     window.removeEventListener("blur", this.onBlur);
     window.removeEventListener("pointerdown", this.onFirstGesture);
     window.removeEventListener("focus", this.onFocus);

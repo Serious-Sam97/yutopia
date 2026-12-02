@@ -61,6 +61,9 @@ export interface Tag {
   /** (plan 125) the plumbob over the head: away or busy only */
   bob: HTMLDivElement;
   bobKey: string;
+  /** (plan 146) their stars over the name, for the police on duty */
+  stars: HTMLDivElement;
+  starsKey: number;
   dotKey: string;
   emoteKey: string;
   bubbleUntil: number;

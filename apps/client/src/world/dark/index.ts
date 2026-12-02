@@ -9,7 +9,7 @@ import {
   lootNow,
   SEARCH_MS,
 } from "@yutopia/shared/dark";
-import { heightAt } from "@yutopia/shared/grounds";
+import { heightAt, STATION } from "@yutopia/shared/grounds";
 import {
   count,
   findStack,
@@ -33,6 +33,7 @@ import { eyesOf, glareOf, stepEyes } from "../eyes";
 import { actionOf } from "../input/bindings";
 import type { Press } from "../input/controls";
 import type { DarkHooks, Walker } from "../input/walker";
+import { lawHandsKey, lawPrompt } from "../law";
 import { hud, lampBig, lampFeed } from "../store";
 import { strikeKeys } from "../strike/flag";
 import { ARMS_CSS, Arms } from "./arms";
@@ -180,7 +181,8 @@ class Dark implements DarkHooks {
     const out: typeof this.lockers = [];
     ctl.room?.state.objects?.forEach(
       (o: { id: string; kind: string; x: number; y: number; yaw: number; props: string }) => {
-        if (o.kind !== "locker") return;
+        // (plan 146: the police station's own lockers are the law's — the taser — not a supply locker)
+        if (o.kind !== "locker" || o.id.startsWith(`sp-${STATION.key}-`)) return;
         let level = home;
         try {
           const l = JSON.parse(o.props || "{}").level;
@@ -443,6 +445,12 @@ class Dark implements DarkHooks {
         e.stopImmediatePropagation();
         return;
       }
+      // (plan 146) H: hands up — wanted, or up already, or not hurt with a first aid on me (then it's the aid's)
+      if (!e.repeat && e.code === "KeyH" && !strikeKeys.playing && lawHandsKey(this.ctl)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
       // (plan 86) H a first aid, N a battery — from the quick slots or the pack, on foot (B builds now: plan 124)
       if (
         !e.repeat &&
@@ -540,6 +548,8 @@ class Dark implements DarkHooks {
     if (this.downs.use()) return true;
     if (this.vxf.use()) return true;
     if (!this.target || this.walker.down) return false;
+    // (plan 146: the law's own prompt here — the station's locker's taser, cuffs — before a search of the spot)
+    if (lawPrompt(this.ctl)) return false;
     if (this.search?.target.id !== this.target.id) this.search = { target: this.target, at: performance.now() };
     return true;
   }

@@ -1,5 +1,6 @@
 import { drinkAs, faceOf, type HeldKind, heldState, isDrink, isHeld, isSocial, SOCIAL_MS } from "@yutopia/shared";
 import { AIM_BLADE, BEAM } from "@yutopia/shared/beam";
+import { LAW } from "@yutopia/shared/law";
 import { flowOfCode, KH_FEEL, KH_MOVE, unpackMv } from "@yutopia/shared/move";
 import type { PhysicsWorld } from "@yutopia/shared/physics";
 import {
@@ -791,6 +792,10 @@ const umbAt = new Vector3();
  *  movement: m, or m/s at the frame's length — a real fall's fastest (~25 m/s) never goes this far at even 10 fps */
 const SNAP_M = 1.2;
 const SNAP_MPS = 30;
+
+/** (plan 146) Player.law's bits drawn on the body: hands up, cuffed */
+const LAW_HANDS = LAW.hands;
+const LAW_CUFFED = LAW.cuffed;
 
 export class Person3D {
   readonly root = new Group();
@@ -1856,6 +1861,7 @@ export class Person3D {
     this.trayFrame(p, d > 25);
     this.dishFrame(p);
     this.props(p, held, mo.sip);
+    this.lawFrame(p, step, d > 25);
     // away: faded
     const away = p.status === "away";
     // (the shadowed: dark while their shield holds; bare — their office clothes — exposed)
@@ -1881,6 +1887,61 @@ export class Person3D {
       (this.ring.material as MeshBasicMaterial).opacity = p.reduced
         ? 0.7
         : 0.55 + Math.sin(performance.now() / 83) * 0.25;
+  }
+
+  // (plan 146) the law on a body (Player.law's bits, shared law.ts LAW): hands up — both raised by the head, the elbows
+  // out; cuffed — the hands behind the back at the belt; the taser aimed — out before the chest along the look. The
+  // arms reached there by IK over whatever the pose is, eased in and out; nothing made per frame.
+  private lawW = 0;
+  private lawWas: "" | "hands" | "cuffs" | "taser" = "";
+  private readonly lawPut = {
+    L: { at: [0, 0, 0] as [number, number, number], w: 0, pole: [0, 0, 0] as [number, number, number] },
+    R: { at: [0, 0, 0] as [number, number, number], w: 0, pole: [0, 0, 0] as [number, number, number] },
+  };
+  private lawFrame(p: PersonIn, step: number, far: boolean) {
+    const b = p.law ?? 0;
+    const free = !p.down && p.fell === undefined && p.a !== 2 && !this.limp?.on && !this.skW;
+    const kind: "" | "hands" | "cuffs" | "taser" = !free
+      ? ""
+      : b & LAW_CUFFED
+        ? "cuffs"
+        : b & LAW_HANDS
+          ? "hands"
+          : p.held === "taser" && ((p.mv ?? 0) & 16) !== 0
+            ? "taser"
+            : "";
+    if (kind) this.lawWas = kind;
+    this.lawW += ((kind ? 1 : 0) - this.lawW) * (1 - Math.exp(-step * 9));
+    if (this.lawW < 0.02 || far || !this.lawWas) return;
+    const { L, R } = this.lawPut;
+    const set = (h: typeof L, x: number, y: number, z: number, px: number, py: number, pz: number) => {
+      h.at[0] = x;
+      h.at[1] = y;
+      h.at[2] = z;
+      h.pole[0] = px;
+      h.pole[1] = py;
+      h.pole[2] = pz;
+      h.w = this.lawW;
+    };
+    if (this.lawWas === "hands") {
+      // (a little sway in them: held up, not stuck there)
+      const t = performance.now() / 1000 + this.model.seed * 7;
+      const s = Math.sin(t * 1.3) * 0.015;
+      set(L, 0.27, 1.71 + s, 0.07, -1, -0.45, -0.1);
+      set(R, -0.27, 1.71 - s, 0.07, -1, -0.45, -0.1);
+    } else if (this.lawWas === "cuffs") {
+      set(L, 0.06, 0.97, -0.19, -0.75, -0.25, -0.9);
+      set(R, -0.06, 0.97, -0.19, -0.75, -0.25, -0.9);
+    } else {
+      // (the taser: the right hand out along the look, the left cupped under it)
+      const pi = Math.max(-1, Math.min(1, p.pitch ?? 0));
+      const c = Math.cos(pi);
+      const sn = Math.sin(pi);
+      set(R, -0.08, 1.36 + sn * 0.52, c * 0.52, -0.6, -1, -0.4);
+      set(L, -0.03, 1.31 + sn * 0.45, c * 0.45, -0.6, -1, -0.2);
+    }
+    this.model.handsTo(this.lawPut);
+    if (!kind && this.lawW < 0.05) this.lawWas = "";
   }
 
   // dying: white-hot as the shot goes through, dark again as it staggers, then lit from

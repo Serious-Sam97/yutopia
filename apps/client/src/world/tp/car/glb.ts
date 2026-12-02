@@ -1152,8 +1152,9 @@ class GlbCar implements Sedan {
       if (!mat || Array.isArray(mat)) return;
       const n = mat.name;
       if (n === "paint" || n === "paint2") {
-        // (the police's doors white; a second colour on the line of those that have one)
-        const door = n === "paint" && role === "police" && underDoor(m);
+        // (the police's doors white; a second colour on the line of those that have one — plan 146: not a van's
+        // sliding door, its cargo side's, the livery's stripe alone on it)
+        const door = n === "paint" && role === "police" && underDoor(m) && !within(m, "door_s");
         const want = door ? 0xf2f2ee : n === "paint2" ? (look?.colour2 ?? darker(colour)) : colour;
         let p = this.paint.find((q) => q.userData.colour === want && q.userData.kind === n);
         if (!p) {

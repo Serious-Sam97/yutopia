@@ -42,6 +42,8 @@ import "./money.ts";
 import "./jobs.ts";
 // (plan 145) Transport — after jobs (its pay) and npc-life (fares, the bus shift)
 import "./transport.ts";
+// (plan 146) the law and the police — after jobs (the badge, the pay), npc-life (witnesses, NPCs hit), transport
+import "./law.ts";
 import "./arms.ts";
 import "./perf.ts";
 import "./admin.ts";

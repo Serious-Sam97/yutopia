@@ -2,6 +2,7 @@ import { EMOTES, type Emote, WANTS, type Want } from "@yutopia/shared";
 import { tr } from "@/lib/i18n";
 import { lampWanted } from "@/lib/lamp";
 import { emoteUrl } from "../../art/emotes";
+import { lawKeys } from "../../law-keys";
 import type { Body3, ThirdPersonView } from "../view";
 import type { Tag } from "./common";
 
@@ -82,6 +83,14 @@ export class Tags {
         t.bobKey = bobSt;
         if (bobSt) t.bob.innerHTML = bobSvg(BOB[bobSt]);
         t.bob.style.display = bobSt ? "" : "none";
+      }
+      // (plan 146) their stars (shared law.ts LAW.stars: Player.law's low bits) over the name for the police on duty:
+      // not mine, not in the dark; flashing (the GTA way) — a class's animation, nothing set per frame
+      const stars = lawKeys.police && !dark && b.id !== this.c.meId && !b.npc && !b.pet ? (b.law ?? 0) & 7 : 0;
+      if (t.starsKey !== stars) {
+        t.starsKey = stars;
+        t.stars.textContent = stars ? "★".repeat(stars) : "";
+        t.stars.style.display = stars ? "" : "none";
       }
       // (out in the dark, unseen: no name, no emote — the bubble still: they're heard)
       const showEmote = emote && !dark ? "" : "none";
@@ -171,9 +180,28 @@ function makeTag(): Tag {
   pill.append(dot, name);
   const bob = document.createElement("div");
   bob.style.cssText = "display:none;width:22px;height:40px;margin-bottom:2px;pointer-events:none";
-  stack.append(bubble, emote, bob, pill);
+  const stars = document.createElement("div");
+  stars.className = "law-stars";
+  stars.style.cssText =
+    "display:none;color:#f3c64a;font:15px/16px ui-sans-serif,system-ui,sans-serif;letter-spacing:1px;text-shadow:0 0 3px #000,0 1px 2px #000;white-space:nowrap;animation:law-stars 1s ease-in-out infinite";
+  starsStyle();
+  stack.append(bubble, emote, bob, stars, pill);
   root.appendChild(stack);
-  return { root, name, dot, slash, emote, bubble, bob, bobKey: "", dotKey: "", emoteKey: "", bubbleUntil: 0 };
+  return {
+    root,
+    name,
+    dot,
+    slash,
+    emote,
+    bubble,
+    bob,
+    bobKey: "",
+    stars,
+    starsKey: 0,
+    dotKey: "",
+    emoteKey: "",
+    bubbleUntil: 0,
+  };
 }
 
 // (plan 125) the plumbob's colours by status: its face, its shade, its light, its glow
@@ -183,4 +211,14 @@ const BOB = {
 } as const;
 function bobSvg(c: readonly string[]): string {
   return `<svg width="22" height="40" viewBox="0 0 34 62" style="filter:drop-shadow(0 0 8px ${c[3]}) drop-shadow(0 0 18px ${c[3]});opacity:.92" aria-hidden="true"><path d="M17 0 L34 24 L17 62 L0 24Z" fill="${c[0]}"/><path d="M17 0 L34 24 L17 30Z" fill="${c[2]}"/><path d="M0 24 L17 30 L17 62Z" fill="${c[1]}"/><path d="M17 4 L9 18 L17 12Z" fill="#fff" opacity=".6"/></svg>`;
+}
+
+// (plan 146) the stars' blink: once, for every tag
+let starsCss = false;
+function starsStyle() {
+  if (starsCss) return;
+  starsCss = true;
+  const st = document.createElement("style");
+  st.textContent = "@keyframes law-stars{0%{opacity:1}50%{opacity:.35}100%{opacity:1}}";
+  document.head.appendChild(st);
 }

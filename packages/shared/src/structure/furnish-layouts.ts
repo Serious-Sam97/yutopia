@@ -347,6 +347,44 @@ const STRIKE_WAR: Layout = {
   ],
 };
 
+// ── (plan 146) the police station (18 × 16, its door mid-front; one storey) ──
+// The lobby by the door — a bench each side of it under the windows —, the front counter across the room behind it:
+// booking on the left (grounds.ts STATION.booking before it), the front desk on the right (STATION.desk: hiring);
+// the officers' desks in two rows behind, the way down the middle kept clear to the back; the holding cell in the
+// back left corner (its bars the client's: tp/cell3d.ts) with its bench; the lockers on the right-hand wall
+// (STATION.locker: the taser); the duty sergeant's desk and its monitors at the back.
+const STATION_LAYOUT: Layout = {
+  pieces: [
+    { kind: "bench", u: 3.6, v: 0.55, face: "in" },
+    { kind: "bench", u: 14.4, v: 0.55, face: "in" },
+    { kind: "plant", u: 0.6, v: 0.6, face: "in" },
+    { kind: "water_cooler", u: 17.4, v: 0.6, face: "in" },
+    // the front counter (its lobby side at v 2.9), the clerks' chairs behind it
+    ...rowU("reception", 3.4, 2.8, 3, 2, "out"),
+    ...rowU("reception", 3.4, 12.2, 3, 2, "out"),
+    ...rowU("chair", 4.5, 2.8, 3, 2, "out"),
+    ...rowU("chair", 4.5, 12.2, 3, 2, "out"),
+    // the officers' desks, two rows of four, a chair behind each
+    ...[2.4, 5.6, 12.4, 15.6].flatMap((u) => [
+      { kind: "desk", u, v: 6.6, face: "out" as const },
+      { kind: "chair", u, v: 7.5, face: "out" as const },
+      { kind: "desk", u, v: 9.4, face: "out" as const },
+      { kind: "chair", u, v: 10.3, face: "out" as const },
+    ]),
+    // the cell's bench along its back wall
+    { kind: "bench", u: 16.1, v: 15.35, face: "out" },
+    // the lockers on the right-hand wall
+    ...rowV("locker", 0.54, 14.0, 0.95, 2, "right"),
+    { kind: "first_aid_cabinet", u: 17.6, v: 7.9, face: "left" },
+    // the sergeant's desk and the monitors behind
+    { kind: "security_desk", u: 9.0, v: 13.0, face: "out" },
+    { kind: "chair", u: 9.0, v: 13.9, face: "out" },
+    { kind: "security_monitors", u: 9.0, v: 15.4, face: "out" },
+    ...rowV("filing_cabinet", 17.4, 10.7, 0.9, 2, "left"),
+    { kind: "mobile_whiteboard", u: 13.2, v: 15.3, face: "out" },
+  ],
+};
+
 export const FURNISHED: Record<string, Layout> = {
   "strike-armory": STRIKE_ARMORY,
   "strike-hall": STRIKE_HALL,
@@ -358,6 +396,7 @@ export const FURNISHED: Record<string, Layout> = {
   farmhouse: FARMHOUSE,
   barn: BARN,
   gatehouse: GATEHOUSE,
+  station: STATION_LAYOUT,
 };
 
 /** The stairs of the buildings with storeys and no furniture of theirs: by hand, clear of the door and its way in.

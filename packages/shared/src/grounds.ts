@@ -762,6 +762,27 @@ export const DEPOT = {
   yard: { x0: 290, z0: -431, x1: 324, z1: -417 },
   window: { x: 304, z: -430.6 },
 } as const;
+/** (plan 146) The police station on Main Street's north side, east of the clinic, set back behind its lot (the
+ *  patrol cars' bays, nosed in to it — car/homes.ts STATION_BAYS). `door`: its doorstep, out on the land (level 0).
+ *  Inside is its ground storey — a town storey, its floor index the live structure's (levels.ts
+ *  spaceGroundOf(STATION.key)), never a fixed number — where its fits stand (fitsOf, the police's: plan 110/112):
+ *  `desk` before the front counter's east half (where an officer is hired: the lobby's side, in from the door),
+ *  `booking` before its west half (who's brought in), `cell` the holding cell's floor in the back west corner (the
+ *  police fit's; a space draws no bars for it yet — structure/spaces.ts AS), `locker` before the uniform lockers on
+ *  the east wall. One storey: no stairs to take the counters. structure/spaces.test checks them against the fits. */
+export const STATION = {
+  key: "station",
+  x0: 517,
+  z0: -446,
+  x1: 535,
+  z1: -430,
+  lot: { x0: 516, z0: -429, x1: 536, z1: -415 },
+  door: { x: 526, z: -429.4, level: 0 },
+  desk: { x: 530.7, z: -432.4, level: "inside" },
+  booking: { x: 521.3, z: -432.4, level: "inside" },
+  cell: { x0: 517.2, z0: -445.8, x1: 520.6, z1: -442.4, level: "inside" },
+  locker: { x: 533.7, z: -443.8, level: "inside" },
+} as const;
 const BASE_BUILDINGS: Building[] = [
   b("hq", "hq", "Headquarters", 0, 0, W, H, 5, "w", { enter: true }),
   // (their ground floors are the ground floor's own: shared building.ts BLOCKS)
@@ -818,6 +839,12 @@ const BASE_BUILDINGS: Building[] = [
     enter: true,
     sign: "DEPOT",
     style: "steel-warehouse",
+  }),
+  // (plan 146: the police station — its lot before it, the patrol cars; hired at its front desk, inside)
+  b(STATION.key, "police", "Police station", STATION.x0, STATION.z0, STATION.x1, STATION.z1, 1, "s", {
+    enter: true,
+    sign: "POLICE",
+    style: "brick-civic",
   }),
   // (plan 144 F8a: the clinic — where anyone downed and not revived wakes, at its door)
   b("clinic", "clinic", "Clinic", 478, -432, 498, -414, 2, "s", { enter: true, sign: "CLINIC", style: "brick-clinic" }),
@@ -2406,6 +2433,8 @@ export function treeDensity(x: number, z: number): number {
   if (x > FARM.x0 - 3 && x < FARM.x1 + 3 && z > FARM.z0 - 3 && z < FARM.z1 + 3) return 0;
   // (plan 145) the depot's plot and its yard (its vehicles' bays, the lorry's trailer swung round in it): cleared
   if (x > DEPOT.yard.x0 - 3 && x < DEPOT.yard.x1 + 3 && z > DEPOT.z0 - 3 && z < DEPOT.yard.z1 + 1) return 0;
+  // (plan 146) the police station's plot and its lot (the patrol cars' bays): cleared
+  if (x > STATION.lot.x0 - 2 && x < STATION.lot.x1 + 2 && z > STATION.z0 - 3 && z < STATION.lot.z1 + 1) return 0;
   // the town: a yard tree here and there, none on the streets or the plaza
   if (x > TOWN.x0 && x < TOWN.x1 && z > TOWN.z0 && z < TOWN.z1)
     return x > PLAZA.x0 - 4 && x < PLAZA.x1 + 4 && z > PLAZA.z0 - 4 && z < PLAZA.z1 + 4 ? 0 : 0.04;
@@ -4464,6 +4493,7 @@ export const ANCHORED: Readonly<Record<string, string>> = {
   "building:gas": "The gas station: its pumps and forecourt",
   "building:motors": "Motors, the car dealer: its forecourt, the collection bay",
   "building:depot": "The depot: Transport hires at its window, its vehicles live in its yard",
+  "building:station": "The police station: Police hires at its desk, the cell, its patrol cars live in its lot",
   "building:hall": "The town hall: a town car's home",
   "building:hotel": "The hotel: a town car's home",
   "building:skatehall": "The skate hall: its ramps are laid out in it (skate/parks.ts)",
@@ -4493,6 +4523,7 @@ export const ANCHORED_AREAS: readonly { key: string; why: string; x0: number; z0
   })),
   { key: "area:forecourt", why: "Motors' forecourt", ...MOTORS.yard },
   { key: "area:depot-yard", why: "The depot's yard: its vehicles' bays", ...DEPOT.yard },
+  { key: "area:station-lot", why: "The police station's lot: its patrol cars' bays", ...STATION.lot },
   {
     key: "area:skatepark",
     why: "The outdoor skate park: its ramps are laid out on it (skate/parks.ts)",

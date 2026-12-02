@@ -8,7 +8,7 @@ import type { WorldController } from "@/world/controller";
 import { layings, loadGrounds } from "@/world/grounds-load";
 import type { PlanData } from "@/world/grounds-plan-data";
 import { phone, usePhone } from "@/world/phone/store";
-import { useHud } from "@/world/store";
+import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
 import { cx, Ic, PFace } from "../ui";
@@ -355,6 +355,18 @@ function MapCanvas({ w, follow, setFollow, center, small, friends, onFriend, car
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       paint(ctx, W, H, v, img, me, gps.route, gps.at, gps.target?.p ?? null);
+      // (plan 146) the search circle: where the police look for me — translucent red
+      const lc = hud.get().law?.circle;
+      if (lc) {
+        const [sx, sy] = toScreen(v, W, H, lc.x, lc.y);
+        ctx.beginPath();
+        ctx.arc(sx, sy, lc.r * v.zoom, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(214,52,44,.2)";
+        ctx.fill();
+        ctx.strokeStyle = "rgba(214,52,44,.8)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
       // the friends' faces (DOM, over the map), a few times a second
       if ((friends || cars) && now - lastFriends > 120) {
         lastFriends = now;

@@ -20,6 +20,7 @@ import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
 import { cx, Head, Ic, Wallpaper, when } from "../ui";
+import { PoliceBoard } from "./police";
 import { TransportBoard, TransportOrders } from "./transport";
 
 // (plan 144) The Bank — what I have, the ATM's moves when I'm at one, my statement — and the Jobs: mine (rank, duty,
@@ -155,7 +156,8 @@ export function Jobs() {
   };
   const way = (id: JobId) => {
     const pl = JOBS[id].place;
-    if (!pl || pl.level !== 0) return null;
+    // (out on the land, or in a town building — plan 146's station: its spot's on the map)
+    if (!pl || pl.level === "home" || (typeof pl.level === "number" && pl.level !== 0)) return null;
     return (
       <button
         type="button"
@@ -238,6 +240,8 @@ export function Jobs() {
           {/* (plan 145) Transport's board and my load, when I'm hired there; anyone's own orders */}
           {held.includes("transport") && <TransportBoard />}
           <TransportOrders />
+          {/* (plan 146) the police's board (the MDT): everyone's, more on duty */}
+          <PoliceBoard />
           <div className={s.sec}>{t("jbOthers")}</div>
           <div className={cx(s.glass, s.list)}>
             {others.map((id) => {

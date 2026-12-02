@@ -221,7 +221,7 @@ registerFeature((room: WorldRoom) => {
   const makeParcels = (): Load | null => {
     const post = bOf("post");
     if (!post) return null;
-    const doors = townDoors().filter((b) => b.key !== "post" && b.key !== "depot");
+    const doors = townDoors().filter((b) => b.key !== "post" && b.key !== "depot" && b.key !== "station");
     const n = 3 + Math.floor(Math.random() * 4);
     const pickd: Building[] = [];
     while (pickd.length < n && doors.length) pickd.push(doors.splice(Math.floor(Math.random() * doors.length), 1)[0]);

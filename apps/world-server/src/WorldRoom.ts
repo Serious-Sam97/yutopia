@@ -330,6 +330,20 @@ export class WorldRoom extends Room<WorldState> {
     fareOff(key: string): void;
     /** who's out and about (a fare's choice) */
     about(): { key: string; name: string; x: number; y: number }[];
+    /** (plan 146) who could see something at (x, y) on `level` within `r`: out, awake, on their feet, not in a car */
+    lookers(
+      level: number,
+      x: number,
+      y: number,
+      r: number,
+    ): { key: string; id: string; name: string; x: number; y: number }[];
+    /** (plan 146) a call to the police: the phone at their ear, still, for `ms` (false: they can't now) — and let go */
+    phone(key: string, ms: number): boolean;
+    phoneOff(key: string): void;
+    /** (plan 146) where they are, and whether they're down */
+    where(key: string): { level: number; x: number; y: number; down: boolean } | null;
+    /** (plan 146) whose car (a cast driver's key) a parked car object is; null: nobody's */
+    carOwner(objId: string): string | null;
   } | null = null;
   /** (plan 145) features/transport.ts: its load Drops picked up (survival's dark:pick hands them over) */
   transport: import("./features/transport.ts").TransportHooks | null = null;
@@ -342,6 +356,16 @@ export class WorldRoom extends Room<WorldState> {
   busWhere: (() => { x: number; z: number } | null) | null = null;
   /** (plan 143) features/cars.ts: what the cast's drivers (features/npc-drive.ts) may do with the world's cars */
   npcCars: import("./npc-cars.ts").NpcCarHub | null = null;
+  /** (plan 146) features/law.ts: crimes the server saw, the arrest, the cell */
+  law: import("./features/law.ts").LawHooks | null = null;
+  /** (plan 146 F8a) NPCs a shot or a taser can hit: each feature that plays some says which, and takes the hit */
+  readonly npcShots: {
+    hittable(id: string): boolean;
+    hurt(id: string, n: number, by: Player): void;
+    stun?(id: string, ms: number, fromX: number, fromY: number): void;
+  }[] = [];
+  /** (plan 146) features/cars.ts: a cuffed suspect put into a car's back seat, or out of whatever they sit in */
+  carSeat: { out(sid: string): void } | null = null;
   strike: StrikeHooks | null = null; // (plan 114) features/strike.ts: the match — its players' hits (features/arms.ts)
   /** (plan 97) features/cars.ts: the size of each of its maps, for the memory checker */
   carMaps: (() => Record<string, number>) | null = null;

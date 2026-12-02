@@ -861,7 +861,8 @@ def dress(spec, v, lod="near"):
     ap(detail.outside(car, skin, near))
     ap(detail.arch_lips(car, skin, near))
     ap(detail.inside(car, near))
-    if b.id == "saloon":
+    # (plan 146 F9a: the police's SUV and van wear the livery too — the 4×4's and the van's doors)
+    if b.id in ("saloon", "4x4", "van"):
         ap(detail.liveries(car, skin))
 
     # ── the wheels ──

@@ -122,7 +122,14 @@ registerFeature((room: WorldRoom) => {
   const trails = new Map<string, Was[]>();
   // (plan 88: taped up by Vortex — not till a friend cuts them free)
   const free = (p: Player) =>
-    !p.busy && !p.act && p.a !== ANIM.sit && p.hp > 0 && !p.fellAt && !room.vortex?.bound(p.sid);
+    !p.busy &&
+    !p.act &&
+    p.a !== ANIM.sit &&
+    p.hp > 0 &&
+    !p.fellAt &&
+    !room.vortex?.bound(p.sid) &&
+    // (plan 146: hands up, cuffed, tased, in the cell)
+    !room.law?.bound(p.sid);
   // the weapon in the hand: its slot in what they carry
   const inHand = (sid: string, p: Player) => {
     const inv = room.survival?.inventory(sid);
@@ -174,6 +181,25 @@ registerFeature((room: WorldRoom) => {
     }
     return best;
   };
+
+  // (plan 146 F8a) the nearest NPC along a ray a shot can hit (features that play them say which: room.npcShots)
+  const npcAlong = (p: Player, ray: Ray, range: number) => {
+    let best: { id: string; t: number; head: boolean; hurt: (id: string, n: number, by: Player) => void } | null = null;
+    for (const n of room.state.npcs.values()) {
+      if (n.car || !sameStreet(n.level, p.level)) continue;
+      const s = room.npcShots.find((q) => q.hittable(n.id));
+      if (!s) continue;
+      const g = room.gridFor(0, n.level);
+      const wz =
+        (g.onLand(n.x, n.y) ? room.groundOf(0, n.level, n.x, n.y) : 0) + n.z + elevOf(n.level) - elevOf(p.level);
+      const t = rayMeets(ray, n.x, n.y, wz, range, 0.15, BODY.h);
+      if (t !== null && (!best || t < best.t)) best = { id: n.id, t, head: atHead(ray, t, wz, BODY.h), hurt: s.hurt };
+    }
+    return best;
+  };
+  /** (plan 146) a crime the server saw: someone hurt, or downed by it */
+  const assault = (p: Player, q: Player, wasUp: boolean) =>
+    room.law?.crime(wasUp && q.downAt ? "down" : "hurt", p, { sid: q.sid });
 
   // how fast they've gone, the last fifth of a second (tiles / s)
   const speedOf = (sid: string, now: number) => {
@@ -257,6 +283,8 @@ registerFeature((room: WorldRoom) => {
     if (!h) return;
     // (plan 121: heard by the placed NPCs near — they duck or run, as the cast says)
     room.hook("shot", p);
+    // (plan 146) shots fired, heard by whoever's near
+    room.law?.crime("shots", p);
     if (seat) {
       // (the driver: the revolver alone, one-handed, slower than 30 km/h — F7)
       if (seat.seat === 0 && (h.w.id !== "revolver" || seat.speed > CAR_DRIVER_SHOT_V)) return;
@@ -413,7 +441,9 @@ registerFeature((room: WorldRoom) => {
         if (sat && q && q.uid !== p.uid && q.hp > 0 && !q.downAt) {
           const k = car.struck === "glass" ? 0.85 : 0.6;
           const n = Math.max(1, Math.round(damageAt(id, pvpDamage(id), sat.t, sat.head) * k));
+          const up = !q.downAt;
           room.survival?.hurt(q.sid, n);
+          assault(p, q, up);
           q.hitAt = now;
           q.hitYaw = Math.atan2(oy - q.y, ox - q.x);
           const at = { x: ox + d0.x * sat.t, y: oy + d0.y * sat.t, z: oz + d0.z * sat.t };
@@ -484,6 +514,16 @@ registerFeature((room: WorldRoom) => {
           continue;
         }
       }
+      // (plan 146 F8a) one of the town's people before whoever's along it: they take it — down, never dead
+      const npc = npcAlong(p, ray, who ? who.t : cap);
+      if (npc) {
+        const d = rayDir(ray.yaw, ray.pitch);
+        const at = { x: ox + d.x * npc.t, y: oy + d.y * npc.t, z: oz + d.z * npc.t };
+        if (!(room.sight?.(p.level, from, at) ?? true)) continue;
+        npc.hurt(npc.id, damageAt(id, pvpDamage(id), npc.t, npc.head), p);
+        room.send(client, "arms:hit", { id: npc.id, kind: "npc", head: npc.head, ...at });
+        continue;
+      }
       if (!who) continue;
       const d = rayDir(ray.yaw, ray.pitch);
       const at = { x: ox + d.x * who.t, y: oy + d.y * who.t, z: oz + d.z * who.t };
@@ -491,7 +531,9 @@ registerFeature((room: WorldRoom) => {
       if (!(room.sight?.(p.level, from, at) ?? true)) continue;
       const q = who.q;
       const n = damageAt(id, pvpDamage(id), who.t, who.head);
+      const up = !q.downAt;
       room.survival?.hurt(q.sid, n);
+      assault(p, q, up);
       // (the body thrown from the shot, as everyone sees it: plan 58 7)
       const qp = room.state.players.get(q.sid);
       if (qp) {
@@ -583,7 +625,9 @@ registerFeature((room: WorldRoom) => {
       const n = burstAt(pvpDamage("daybreak"), d);
       if (n <= 0) continue;
       if (!(room.sight?.(o.level, { x, y, z: z + 0.3 }, { x: q.x, y: q.y, z: qz + 1.2 }) ?? true)) continue;
+      const up = !q.downAt;
       room.survival?.hurt(q.sid, n);
+      if (shooter) assault(shooter, q, up);
       q.hitAt = now;
       q.hitYaw = Math.atan2(y - q.y, x - q.x);
       if (sc)

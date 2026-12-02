@@ -18,6 +18,7 @@ import { prefs, setPrefs } from "@/lib/prefs";
 import type { WorldController } from "../controller";
 import { atmNear, jobPlaceNear } from "../jobs-near";
 import { thingLabel } from "../labels";
+import { lawAct, lawHold, lawPrompt } from "../law";
 import { activePad } from "../pads";
 import { type ActTarget, hud } from "../store";
 import { transportAct, transportPrompt } from "../transport";
@@ -196,6 +197,13 @@ export class Focus {
       if (hud.get().prompt) hud.set({ prompt: null });
       return;
     }
+    // (plan 146) an officer on duty: the locker's taser, cuffs, the lead, a car's back, booking — before a car's door
+    const law = lawPrompt(this.c);
+    if (law) {
+      const cur = hud.get().prompt;
+      if (cur?.objectId !== law.objectId || cur.label !== law.label) hud.set({ prompt: law });
+      return;
+    }
     // (plan 145) my Transport run: picked up, into a vehicle's back or out, handed over — before a car's own door
     const load = transportPrompt(this.c);
     if (load) {
@@ -364,6 +372,7 @@ export class Focus {
     if (p?.kind === "umbrella:stand") return this.c.send("umbrella:take", {});
     if (p?.kind === "lot:sign") return hud.set({ panel: { kind: "lot", objectId: p.objectId } });
     if (p && transportAct(this.c, p.kind, p.objectId)) return;
+    if (p && lawAct(this.c, p.kind, p.objectId)) return;
     // (plan 144) the phone out at its Bank, its Jobs
     if (p?.kind === "atm" || p?.kind === "job:desk") {
       const app = p.kind === "atm" ? "bank" : "jobs";
@@ -407,6 +416,8 @@ export class Focus {
     const p = hud.get().prompt;
     // (my own car, parked at home: held, its "Repaint" — docs/plan/92-the-cars.md F13b)
     if (p && this.c.cars?.hold(p.kind, p.objectId)) return;
+    // (plan 146: the lead's prompt held — the cuffs off)
+    if (p && lawHold(this.c, p.kind, p.objectId)) return;
     if (p?.kind.startsWith("car") || p?.kind.startsWith("ride")) return this.interact();
     const f = this.lock ?? this.c.walker?.targets?.focus;
     if (f && !f.menu) return this.interact();

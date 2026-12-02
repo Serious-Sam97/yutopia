@@ -428,6 +428,8 @@ registerFeature((room: WorldRoom) => {
     // (plan 143: the bus's eighteen)
     if (!p || !has() || p.level !== 0 || !Number.isInteger(seat) || seat < 0 || seat > 31) return;
     if (bySid.has(client.sessionId) || p.busy.startsWith("ride:")) return no(client, "busy");
+    // (plan 146) cuffed or in the cell: no wheel (a back seat, put there)
+    if (seat === 0 && room.law?.noDrive(client.sessionId)) return no(client, "busy");
     const id = String(m?.id ?? "");
     let l = live.get(id) ?? live.get(`car:${id}`);
     if (!l) {
@@ -441,6 +443,9 @@ registerFeature((room: WorldRoom) => {
       // (plan 145 F3a) the depot's vehicles: lent to Transport on duty
       if (seat === 0 && def.props?.role === "depot" && !p.admin && !room.jobs?.onDuty(p, "transport"))
         return no(client, "depot");
+      // (plan 146 F9a) the station's patrol cars: lent to Police on duty
+      if (seat === 0 && def.props?.role === "police" && !p.admin && !room.jobs?.onDuty(p, "police"))
+        return no(client, "police");
       if (seat === 0 && !mayDrive(def.props, p.uid, Date.now())) return notYours(client, def.props);
       const pose = parkedPose(def);
       // (gone down in the water: nobody gets in — it's towed in a minute or two)
@@ -450,12 +455,15 @@ registerFeature((room: WorldRoom) => {
       const reach = carKindOf(def.props?.model) === "bus" ? BUS_REACH : REACH;
       if (Math.hypot(p.x - pose.x, p.y - pose.y, room.upOff(p, pose, CAR_H)) > reach) return no(client, "far");
       // (plan 93 S9: locked — its doors don't open but to its keys; a stranger's try sets its alarm off)
-      if (def.props?.locked && !mayDrive(def.props, p.uid, Date.now())) {
+      // (plan 146: a cuffed suspect put in the back — the officer's to open, theirs to sit in)
+      if (def.props?.locked && !mayDrive(def.props, p.uid, Date.now()) && !(seat > 0 && room.law?.noDrive(p.sid))) {
         alarm(o.id, "door");
         return no(client, "locked");
       }
       l = outOf(o.id) ?? undefined;
       if (!l) return no(client, "gone");
+      // (plan 146) one of the town's people's own car driven off: car theft
+      if (seat === 0 && room.npcMind?.carOwner(o.id)) room.law?.crime("theft", p, { car: l.veh.id });
     } else {
       const at = { x: l.veh.x, y: l.veh.z };
       // (plan 143: a bus's doors are along its side — reached from its middle as far as its length)
@@ -473,11 +481,20 @@ registerFeature((room: WorldRoom) => {
         l.veh.seats = seatsStr(l);
         jacked = true;
         hub.onJack?.(l.veh.id, who, client.sessionId);
+        // (plan 146) a crime the server saw: the driver pulled out
+        room.law?.crime("jack", p, { car: l.veh.id });
       } else if (Math.hypot(l.veh.vx, l.veh.vz) > OUT_V) return no(client, "moving");
       // (plan 94 G6, F10b: locked by its driver — its doors open to its keys alone)
       const od = room.state.objects.get(l.veh.obj);
       const op = od ? fromSchema(od).props : undefined;
-      if (!jacked && !npcAtWheel && op?.locked && !mayDrive(op, p.uid, Date.now())) return no(client, "locked");
+      if (
+        !jacked &&
+        !npcAtWheel &&
+        op?.locked &&
+        !mayDrive(op, p.uid, Date.now()) &&
+        !(seat > 0 && room.law?.noDrive(p.sid))
+      )
+        return no(client, "locked");
       if (seat === 0 && !jacked) {
         const od = room.state.objects.get(l.veh.obj);
         const props = od ? fromSchema(od).props : undefined;
@@ -1650,6 +1667,8 @@ registerFeature((room: WorldRoom) => {
     // (plan 93 S9: a locked boot opens to its keys; a stranger's try sets the alarm off)
     if (def.props?.locked && !mayDrive(def.props, p.uid, Date.now())) {
       alarm(id, "boot");
+      // (plan 146) someone else's boot tried: a break-in, if anyone saw
+      room.law?.crime("breakin", p);
       return null;
     }
     const rx = pose.x - Math.cos(pose.a) * (back + 0.35);
@@ -1673,8 +1692,11 @@ registerFeature((room: WorldRoom) => {
       return;
     }
     if (p.busy && !p.busy.startsWith("boot:")) return;
-    if (!storeObj(client.sessionId, p, "boot", id)) return;
+    const def = storeObj(client.sessionId, p, "boot", id);
+    if (!def) return;
     p.busy = `boot:${id}`;
+    // (plan 146) someone else's own car's boot opened: a break-in, if anyone saw
+    if (Number(def.props?.ownerId) && !mayDrive(def.props, p.uid, Date.now())) room.law?.crime("breakin", p);
   });
   // (plan 94 G4, F9b) the ruts pressed lately, for whoever joins: each driver's client says its own (its front
   // wheels' in deep snow and mud, a stretch at a time); kept RUTS_KEEP_MS, RUTS_MAX of them
@@ -2104,6 +2126,8 @@ registerFeature((room: WorldRoom) => {
     }
   };
 
+  // (plan 146) the law's: someone out of whatever seat they're in (booked from a car's back)
+  room.carSeat = { out: (sid) => leaveSeat(sid, false) };
   room.carShot = {
     seatOf(sid) {
       const vid = bySid.get(sid);
@@ -2231,6 +2255,7 @@ registerFeature((room: WorldRoom) => {
       offLand();
       offLaid();
       room.carShot = null;
+      room.carSeat = null;
       room.carMaps = null;
       for (const t of saveSoon.values()) clearTimeout(t);
     },

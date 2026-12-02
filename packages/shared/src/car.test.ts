@@ -710,7 +710,12 @@ test("the server takes any state that is all numbers (no put-back), not one that
 test("the cars that live away from the lot: each home clear of everything, level, on ground it can drive off", () => {
   const w = groundsWorld();
   assert.ok(HOME_CARS.length >= 20, `${HOME_CARS.length} homes`);
-  assert.equal(HOME_CARS.filter((h) => h.role === "police").length, 1, "one police car");
+  // (plan 146: the station's patrol fleet — a sedan, an SUV, a van — in its lot)
+  assert.deepEqual(
+    HOME_CARS.filter((h) => h.role === "police").map((h) => h.model),
+    ["sedan", "offroad", "van"],
+    "the police's three",
+  );
   assert.equal(HOME_CARS.filter((h) => h.role === "taxi").length, 2, "two taxis");
   assert.ok(
     HOME_CARS.some((h) => h.model === "pickup"),

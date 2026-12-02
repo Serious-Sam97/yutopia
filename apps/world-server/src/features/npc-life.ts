@@ -146,7 +146,8 @@ interface Leg {
   level: number;
   pts: Point[];
 }
-type Mode = "life" | "home" | "duck" | "flee" | "work";
+// (plan 146 F8a) "down": hit — on the ground a while, never dead
+type Mode = "life" | "home" | "duck" | "flee" | "work" | "down";
 /** Where a plan's at (plan 123): on the way, waiting in line, served (to a seat with it), at it. */
 type Stage = "" | "going" | "queue" | "served" | "at";
 
@@ -1640,6 +1641,12 @@ registerFeature((room: WorldRoom) => {
     fareOf: () => null,
     fareOff: () => {},
     about: () => [],
+    // (plan 146: the law's — lawApi below)
+    lookers: () => [],
+    phone: () => false,
+    phoneOff: () => {},
+    where: () => null,
+    carOwner: () => null,
   };
 
   // ── (plan 123) what's done with them: the menu (F4c) ──
@@ -1729,7 +1736,7 @@ registerFeature((room: WorldRoom) => {
     const act = typeof m?.act === "string" ? (m.act as NpcAct) : null;
     const l = id.startsWith("place:") ? lives.get(id.slice(6)) : undefined;
     if (!p || !l || !act || !(NPC_ACTS as readonly string[]).includes(act)) return;
-    if (l.mode === "flee" || l.mode === "duck" || l.inHome || !reachOk(l, p, act)) return;
+    if (l.mode === "flee" || l.mode === "duck" || l.mode === "down" || l.inHome || !reachOk(l, p, act)) return;
     const now = Date.now();
     const rk = `${l.key}|${p.uid}`;
     const mine = (recent.get(rk) ?? []).filter((r) => now - r.at < RECENT_MS);
@@ -1840,7 +1847,7 @@ registerFeature((room: WorldRoom) => {
     const p = room.state.players.get(client.sessionId);
     const id = typeof m?.id === "string" ? m.id : "";
     const l = id.startsWith("place:") ? lives.get(id.slice(6)) : undefined;
-    if (!p || !l || !l.def.behaviour.answer || l.mode === "flee") return;
+    if (!p || !l || !l.def.behaviour.answer || l.mode === "flee" || l.mode === "down") return;
     if (p.level !== l.npc.level || Math.hypot(p.x - l.npc.x, p.y - l.npc.y) > TALK_REACH) return;
     const now = Date.now();
     if (now - (l.answeredAt.get(p.uid) ?? 0) < 3000) return;
@@ -2141,6 +2148,106 @@ registerFeature((room: WorldRoom) => {
     },
   };
   if (room.npcMind) Object.assign(room.npcMind, fareApi);
+
+  // ── (plan 146) the law's (lawApi): witnesses phoning it in; hit (F8a: down a while, never dead — then back at their place);
+  // tased (down where they stand, up again); whose car a parked one is ──
+  const NPC_DOWN_MS = 30_000;
+  const npcHp = new Map<string, number>();
+  /** down: to wake where they lie (a taser's), or back at their place (hurt) */
+  const downHome = new Map<string, boolean>();
+  const busyForLaw = (l: Life) => l.inHome || !!l.npc.car || !!l.fare || !!l.bus || l.mode === "down";
+  const fallDown = (l: Life, ms: number, fromX: number, fromY: number, home: boolean) => {
+    if (l.plan) endPlan(l);
+    standUp(l);
+    l.legs = [];
+    l.mode = "down";
+    l.until = Date.now() + ms;
+    l.npc.mood = "";
+    l.moodUntil = 0;
+    l.npc.a = ANIM.idle;
+    l.npc.held = "";
+    l.npc.yaw = faceByte(l.npc.x - fromX, l.npc.y - fromY, l.npc.yaw);
+    setAct(l, "down", 0);
+    downHome.set(l.key, home);
+  };
+  const wakeUp = (l: Life, now: number) => {
+    setAct(l, "", 0);
+    l.mode = "life";
+    l.until = now;
+    l.legs = [];
+    npcHp.delete(l.key);
+    if (downHome.get(l.key)) {
+      // (hurt: back at their own place in town, a while later — their home's door or their spot)
+      Object.assign(l.npc, { x: l.place.x, y: l.place.z, z: 0, level: l.place.level });
+      face(l.npc, l.place.a);
+    }
+    downHome.delete(l.key);
+  };
+  if (room.npcMind)
+    Object.assign(room.npcMind, {
+      lookers: (level: number, x: number, y: number, r: number) =>
+        [...lives.values()]
+          .filter((l) => !busyForLaw(l) && l.npc.level === level && Math.hypot(l.npc.x - x, l.npc.y - y) <= r)
+          .map((l) => ({ key: l.key, id: l.npc.id, name: l.def.name, x: l.npc.x, y: l.npc.y })),
+      phone: (key: string, ms: number) => {
+        const l = lives.get(key);
+        // (ducking or running from it: no call — those who stood their ground make it)
+        if (!l || busyForLaw(l) || l.mode === "flee" || l.mode === "duck") return false;
+        standUp(l);
+        l.legs = [];
+        l.mode = "duck";
+        l.moodUntil = Date.now() + ms;
+        l.npc.mood = "";
+        setAct(l, "phone", ms);
+        return true;
+      },
+      phoneOff: (key: string) => {
+        const l = lives.get(key);
+        if (!l || l.npc.act !== "phone") return;
+        setAct(l, "", 0);
+        if (l.mode === "duck") l.moodUntil = Date.now();
+      },
+      where: (key: string) => {
+        const l = lives.get(key);
+        return l ? { level: l.npc.level, x: l.npc.x, y: l.npc.y, down: l.mode === "down" } : null;
+      },
+      carOwner: (objId: string) => [...lives.values()].find((l) => l.place.car === objId)?.key ?? null,
+    });
+  room.npcShots.push({
+    hittable: (id) => {
+      const l = id.startsWith("place:") ? lives.get(id.slice(6)) : undefined;
+      return !!l && !busyForLaw(l);
+    },
+    hurt: (id, n, by) => {
+      const l = lives.get(id.slice(6));
+      if (!l || busyForLaw(l)) return;
+      const hp = (npcHp.get(l.key) ?? 100) - n;
+      npcHp.set(l.key, hp);
+      if (hp <= 0) {
+        fallDown(l, NPC_DOWN_MS, by.x, by.y, true);
+        room.law?.crime("down", by, { npc: id });
+        return;
+      }
+      room.law?.crime("hurt", by, { npc: id });
+      // (hurt, not down: away from whoever did it, shouting)
+      if (l.mode !== "flee") {
+        standUp(l);
+        l.mode = "flee";
+        l.legs = [];
+        const d = Math.hypot(l.npc.x - by.x, l.npc.y - by.y) || 1;
+        const to = room
+          .gridFor(0, l.npc.level)
+          .nearestOpen(l.npc.x + ((l.npc.x - by.x) / d) * FLEE_M, l.npc.y + ((l.npc.y - by.y) / d) * FLEE_M, 6);
+        if (to) goTo(l, l.npc.level, to);
+        setMood(l, "run", 0);
+        l.until = Date.now() + FLEE_BACK_MS;
+      }
+    },
+    stun: (id, ms, fromX, fromY) => {
+      const l = id.startsWith("place:") ? lives.get(id.slice(6)) : undefined;
+      if (l && !busyForLaw(l)) fallDown(l, ms, fromX, fromY, false);
+    },
+  });
   // ── (plan 145) the bus line's shift: a player at its wheel, its NPC driver home ──
   const firstLine = () =>
     [...lives.values()].find((d) => d.type === "bus" && (d.place.stops?.length ?? 0) >= 2) ?? null;
@@ -2396,7 +2503,8 @@ registerFeature((room: WorldRoom) => {
       const now = Date.now();
       for (const l of lives.values()) {
         const n = l.npc;
-        if (l.inHome || n.level !== p.level || Math.hypot(n.x - p.x, n.y - p.y) > SHOT_HEARD) continue;
+        if (l.inHome || l.mode === "down" || n.level !== p.level || Math.hypot(n.x - p.x, n.y - p.y) > SHOT_HEARD)
+          continue;
         // (plan 143, F10a) at a wheel: floored away, rules aside; riding: sat tight
         if (n.car) {
           if (drivers.has(n.id) && l.def.behaviour.shots !== "ignore") {
@@ -2445,6 +2553,11 @@ registerFeature((room: WorldRoom) => {
           n.mood = "";
           l.moodUntil = 0;
           if (l.mode === "duck") l.mode = "life";
+        }
+        // (plan 146) down: on the ground till it's over
+        if (l.mode === "down") {
+          if (now >= l.until) wakeUp(l, now);
+          continue;
         }
         // ducking: still till it's over; fleeing: away, then back to their life after a while
         if (l.mode === "duck") continue;

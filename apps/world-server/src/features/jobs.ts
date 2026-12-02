@@ -8,8 +8,10 @@ import {
   type JobId,
   type JobPlace,
   type JobState,
+  jobLevel,
   payAt,
   RANK_BONUS,
+  RANK_XP,
   rankOf,
 } from "@yutopia/shared/jobs";
 import { api } from "../api.ts";
@@ -33,11 +35,15 @@ export interface JobsHooks {
   onDuty(p: Player, job: JobId): boolean;
   /** a task of `job` done: paid `base` (by rank, the Economy's scale) into the bank and `xp` counted; the pay */
   done(p: Player, job: JobId, base: number, xp: number, detail?: string): Promise<number>;
+  /** (plan 146 F7a) a rank lost: back to the start of the one below */
+  demote?(p: Player, job: JobId): void;
+  /** (plan 146 F7a) fired: off the job, not hired again there till `until` (ms) */
+  fire?(p: Player, job: JobId, until: number): void;
 }
 
 /** Where a job's place is on this world (its floor resolved). */
 export function placeOf(room: WorldRoom, place: JobPlace): { level: number; x: number; y: number; r: number } {
-  return { level: place.level === "home" ? room.home : place.level, x: place.x, y: place.y, r: place.r };
+  return { level: jobLevel(place, room.home), x: place.x, y: place.y, r: place.r };
 }
 const atPlace = (room: WorldRoom, p: Player, job: JobId): boolean => {
   const pl = JOBS[job].place;
@@ -119,6 +125,25 @@ registerFeature((room: WorldRoom) => {
       return pay;
     },
   };
+  // (plan 146 F7a) fired from a job till then: "<uid>|<job>" → ms (the room's memory: a restart forgives)
+  const firedTill = new Map<string, number>();
+  hooks.demote = (p, job) => {
+    const j = jobs.get(p.uid)?.find((q) => q.job === job);
+    if (!j) return;
+    const r = rankOf(j.xp);
+    j.xp = r > 1 ? RANK_XP[r - 2] : 0;
+    save(p.uid);
+    send(p.uid);
+  };
+  hooks.fire = (p, job, until) => {
+    firedTill.set(`${p.uid}|${job}`, until);
+    const j = jobs.get(p.uid)?.find((q) => q.job === job);
+    if (!j) return;
+    j.hired = false;
+    j.onDuty = false;
+    save(p.uid);
+    send(p.uid);
+  };
   room.jobs = hooks;
 
   // hired, at the job's place: on duty at once
@@ -128,6 +153,8 @@ registerFeature((room: WorldRoom) => {
     if (!p || !isJob(job)) return;
     if (!JOBS[job].place) return say(client, `${JOBS[job].name[0]} isn't hiring yet.`, "warn");
     if (!atPlace(room, p, job)) return say(client, `Go to the ${JOBS[job].place?.name[0]} to be hired.`, "warn");
+    if ((firedTill.get(`${p.uid}|${job}`) ?? 0) > Date.now())
+      return say(client, `You were fired from ${JOBS[job].name[0]}: come back tomorrow.`, "warn");
     const why = hireWhy(held(p.uid), job);
     if (why === "held") return;
     if (why === "apart") return say(client, "Nobody's both police and a criminal: quit the other one first.", "warn");

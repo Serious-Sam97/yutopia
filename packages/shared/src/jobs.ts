@@ -1,3 +1,4 @@
+import { spaceGroundOf } from "./levels.ts";
 // The jobs' ground (docs/plan/144-the-jobs.md): the five jobs, their ranks, the money's look, and the economy's
 // settings — each job's pay, the ranks' bonuses, the drop when someone goes down, and every cost, all costs off till an
 // admin turns them on (the user: "all these options about costs and money on the admin panel so I have control").
@@ -11,14 +12,22 @@ export const isJob = (j: unknown): j is JobId => typeof j === "string" && (JOB_I
 /** Where a job hires you and puts you on duty (F5a): a spot on a floor, within `r` metres — by a thing in the world
  *  when it's there (`objectId`: its middle), else the spot itself. Null: its place isn't built yet (its plan's). */
 export interface JobPlace {
-  /** the floor ("home": the HQ's — the world's home floor) */
-  level: number | "home";
+  /** the floor ("home": the HQ's — the world's home floor; "space:<key>": a town building's ground storey, plan 146) */
+  level: number | "home" | `space:${string}`;
   x: number;
   y: number;
   r: number;
   objectId?: string;
   /** what the place is called (en, pt) */
   name: readonly [string, string];
+}
+
+/** (plan 146) A job place's floor on this world: the HQ's (`home`), a town building's ground storey (its index as
+ *  laid: spaceGroundOf), else as given. */
+export function jobLevel(pl: JobPlace, home: number): number {
+  if (pl.level === "home") return home;
+  if (typeof pl.level === "string") return spaceGroundOf(pl.level.slice(6))?.index ?? -999;
+  return pl.level;
 }
 
 export interface JobDef {
@@ -54,7 +63,8 @@ export const JOBS: Record<JobId, JobDef> = {
     name: ["Police", "Polícia"],
     blurb: ["Keep the law: answer calls, chase, arrest.", "Mantenha a lei: atenda chamados, persiga, prenda."],
     plan: 146,
-    place: null,
+    // (plan 146: the station's front counter, inside on Main Street — grounds.ts STATION.desk)
+    place: { level: "space:station", x: 530.7, y: -432.4, r: 2.6, name: ["station's front desk", "balcão da delegacia"] },
     ranks: [
       ["Cadet", "Cadete"],
       ["Officer", "Policial"],

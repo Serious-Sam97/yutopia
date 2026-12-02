@@ -1,0 +1,115 @@
+"use client";
+
+import { REPORT_MS, TASER } from "@yutopia/shared/law";
+import { useEffect, useState } from "react";
+import { lang } from "@/lib/i18n";
+import { clock, crimeName } from "@/world/law-math";
+import { useHud } from "@/world/store";
+import { useWorld } from "../ctx";
+
+// (plan 146) The law on the lamp HUD: GTA's stars under the clock (flashing while I'm being lost), and the cards in the
+// top middle — a crime I saw (R reports it), my cuffing's progress, the cell's clock — the taser's darts by what's in
+// hand and its crosshair while aimed.
+
+/** the five stars under the clock, lit as many as I have; none: nothing */
+export function LawStars() {
+  const stars = useHud((s) => s.law?.stars ?? 0);
+  const flash = useHud((s) => !!s.law?.flash);
+  if (!stars) return null;
+  return (
+    <div className={`l-law-stars${flash ? " flash" : ""}`} data-lamp-stars={stars}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <b key={i} className={i < stars ? "" : "o"}>
+          ★
+        </b>
+      ))}
+    </div>
+  );
+}
+
+export function LampLaw() {
+  const saw = useHud((s) => s.lawSaw);
+  const jail = useHud((s) => s.law?.jail ?? 0);
+  const cuffing = useHud((s) => s.lawCuffing);
+  const taser = useHud((s) => s.held?.kind === "taser");
+  const darts = useHud((s) => s.law?.darts ?? 0);
+  const w = useWorld();
+  const [, tick] = useState(0);
+  const [aim, setAim] = useState(false);
+  // (the clocks: a cuffing's bar, the cell's seconds, the card's time)
+  const ticking = !!saw || jail > 0 || !!cuffing;
+  useEffect(() => {
+    if (!ticking) return;
+    const id = setInterval(() => tick((n) => n + 1), cuffing ? 80 : 500);
+    return () => clearInterval(id);
+  }, [ticking, cuffing]);
+  // (the crosshair: the walker's aim, read a few times a second while the taser's in hand)
+  useEffect(() => {
+    if (!taser || !w) {
+      setAim(false);
+      return;
+    }
+    const id = setInterval(() => setAim(!!w.walker?.aiming), 80);
+    return () => clearInterval(id);
+  }, [taser, w]);
+  const pt = lang() === "pt";
+  const now = Date.now();
+  // the cell: the server's clock, near enough ours (the server sends `jail` as its Date.now())
+  const cellLeft = jail > 0 ? jail - now : 0;
+  return (
+    <>
+      <div className="absolute l-law-cards" data-lamp-law="">
+        {cellLeft > 0 && (
+          <div className="l-feed warn l-law-card" data-law-cell="">
+            <span className="l-cap">{pt ? "Na cela" : "In the cell"}</span>
+            <span className="l-law-clock">{clock(cellLeft)}</span>
+          </div>
+        )}
+        {cuffing && (
+          <div className="l-feed gold l-law-card" data-law-cuffing="">
+            <span>
+              {pt ? "Algemando" : "Cuffing"} {cuffing.name}
+            </span>
+            <span className="l-errand-bar">
+              <i
+                style={{
+                  width: `${Math.round(Math.min(1, (performance.now() - cuffing.at) / (cuffing.until - cuffing.at)) * 100)}%`,
+                  background: "#f3d27a",
+                }}
+              />
+            </span>
+          </div>
+        )}
+        {saw && now < saw.until && (
+          <div className="l-feed warn l-law-card" data-law-saw="">
+            <span>
+              {pt ? "Você viu" : "You saw"}: <b>{crimeName(saw.kind, pt)}</b> — {saw.name}
+            </span>
+            <span>
+              <span className="l-key sm">R</span> {pt ? "denunciar" : "report"}
+            </span>
+            <span className="l-errand-bar">
+              <i
+                style={{
+                  width: `${Math.round(Math.max(0, Math.min(1, (saw.until - now) / REPORT_MS)) * 100)}%`,
+                  background: "var(--l-red)",
+                }}
+              />
+            </span>
+          </div>
+        )}
+      </div>
+      {taser && (
+        <div className="absolute l-glow l-law-darts" data-law-darts={darts}>
+          <span className="l-cap">taser</span>
+          {Array.from({ length: TASER.darts }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: cartridges are only a count
+            <b key={i} className={i < darts ? "" : "o"} />
+          ))}
+          {darts < TASER.darts && <span className="l-key sm">R</span>}
+        </div>
+      )}
+      {taser && aim && <div className="l-law-aim" data-law-aim="" />}
+    </>
+  );
+}

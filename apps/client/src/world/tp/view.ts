@@ -6,6 +6,8 @@ import { panOf, setEarYaw } from "../ear";
 import { hairLit } from "../look/hair-pass";
 import { setBoardRenderer } from "../skate/board3d";
 import { cargoModel, trolleyModel } from "./cargo3d";
+import { cellBars } from "./cell3d";
+import { taserModel } from "./taser3d";
 import "./fog3d";
 import {
   across,
@@ -40,6 +42,7 @@ import {
   STOREY,
   spaceFloor,
   spaceFloors,
+  spaceGroundOf,
   stationOf,
   stopOver,
   surfaceAt,
@@ -1694,6 +1697,23 @@ void main() {
     }
     return (performance.now() - f.t0) / 1000;
   }
+  // (plan 146) the police station's holding cell: its bars (tp/cell3d.ts) drawn with the station's ground storey —
+  // mine, or near and shown — up or down from mine as that storey is
+  private cell: Mesh | null = null;
+  private cellFrame() {
+    const L = spaceGroundOf("station")?.index;
+    const on = L !== undefined && (L === this.level || (this.floorShown(L) && !!this.floors.get(L)?.world.root.parent));
+    if (!on || L === undefined) {
+      if (this.cell) this.cell.visible = false;
+      return;
+    }
+    if (!this.cell) {
+      this.cell = cellBars();
+      this.scene.add(this.cell);
+    }
+    this.cell.visible = true;
+    this.cell.position.y = this.upTo(L);
+  }
   /** God mode (world/god, docs/plan/53-the-god-mode.md): the ground point its camera looks at, my
    *  floor's frame (the land, the lamps and the sun round it, not round me), how far the camera
    *  is from it (the fog drawn back that far), and its pointer and wheel; null: the usual. The
@@ -2880,6 +2900,7 @@ void main() {
     }
     this.warmUp(performance.now());
     this.syncLifts(performance.now());
+    this.cellFrame();
     // everyone where they are (the world's frame): the floors below down where they are, above not drawn
     bodies = bodies.flatMap((b) => {
       // (on the earbud — on a call, the phone put away: no phone in the hand, a bud in the ear)
@@ -3624,6 +3645,8 @@ void main() {
         toy: (kind) => {
           // (plan 119: the Strike Park's knife and charge are the body's own gear — person3d strikeHands — not a toy)
           if (kind === "knife" || kind === "charge") return null;
+          // (plan 146: the police taser)
+          if (kind === "taser") return taserModel(prop);
           const P = petsArt();
           return P ? P.toyMesh(kind, (c) => prop(`#${new Color(c).getHexString()}`)) : null;
         },
@@ -4347,6 +4370,7 @@ void main() {
     this.gone = true;
     this.shroud?.dispose();
     this.arms3?.dispose();
+    this.cell?.geometry.dispose();
     const c = this.renderer.domElement;
     c.removeEventListener("pointerdown", this.pointerPart.onDown);
     c.removeEventListener("pointermove", this.pointerPart.onMove);

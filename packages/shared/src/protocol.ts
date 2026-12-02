@@ -16,6 +16,7 @@ import type { MediaItem } from "./media.ts";
 import type { VerbKind } from "./move/verbs.ts";
 import type { Command, Move, Needs, Species, Toy, Trick } from "./pets.ts";
 import type { CallEnd, CallInfo, GpsFriend } from "./phone.ts";
+import type { LawBoard, LawCall, LawSaw, LawSelf } from "./law.ts";
 import type { LoadDone, TransportView } from "./transport.ts";
 
 export const ROOM_NAME = "world";
@@ -256,6 +257,20 @@ export interface ClientMessages {
   "transport:spill": { car: string; n: number; x: number; y: number };
   "transport:knock": { car: string; j: number };
   "transport:order": { kind: "food" | "parcels" | "taxi"; to?: string };
+  // (plan 146) the law: a crime I saw reported (R); hands up (H) and down; an officer's cuffs (held), the lead, the back
+  // seat, booking at the desk, the cuffs off; the taser's pull (its aim, as arms:fire's) and its fresh cartridge; the
+  // board asked for
+  "law:report": { id: string };
+  "law:hands": { up: boolean };
+  "law:cuff": { sid: string };
+  "law:uncuff": { sid: string };
+  "law:lead": { sid: string };
+  "law:seat": { sid: string; car: string };
+  "law:book": { sid: string };
+  "law:tase": { ox: number; oy: number; oz: number; yaw: number; pitch: number };
+  "law:reload": Record<string, never>;
+  "law:kit": Record<string, never>;
+  "law:board": Record<string, never>;
   "obj:put": {
     id?: string;
     kind: string;
@@ -1000,6 +1015,13 @@ export interface ServerMessages {
   // (plan 145) the Transport board and my run; a load done (or failed)
   transport: TransportView;
   "transport:done": LoadDone;
+  // (plan 146) my own law (stars, circle, cuffs, the cell); the police board (calls, wanted, plates); a crime I saw (R
+  // to report it); a call on the radio (officers on duty); a taser's darts flown (everyone near: the wires)
+  law: LawSelf;
+  "law:board": LawBoard;
+  "law:saw": LawSaw;
+  "law:call": LawCall;
+  "law:dart": { sid: string; ox: number; oy: number; oz: number; x: number; y: number; z: number; hit: string };
   // whom I may listen to (session ids) and who may listen to me (user ids)
   hear: { ids: string[]; heardBy: string[] };
   knock: { from: string; fromName: string; area: string };
@@ -1127,7 +1149,7 @@ export interface ServerMessages {
   // (head: it went in at the head — docs/plan/32-the-arms.md)
   "arms:hit": {
     id: string;
-    kind: "spark" | "hurt" | "killed" | "person" | "downed" | "vortex"; // (plan 88: Vortex hit)
+    kind: "spark" | "hurt" | "killed" | "person" | "downed" | "vortex" | "npc"; // (plan 88: Vortex hit; 146: a townsperson)
     x: number;
     y: number;
     z: number;

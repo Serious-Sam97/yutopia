@@ -99,6 +99,9 @@ export class Player extends Schema {
   // (plan 144) the jobs they're on duty in, comma-joined (shared jobs.ts dutyWire): what others see — a uniform, a
   // badge, the police's own (plans 145–149). The 63rd field: one left (schema.test.ts)
   @type("string") jobs = "";
+  // (plan 146) the law, for everyone to draw: stars (police see them over a head), hands up, cuffed, tased, in the cell,
+  // led (shared law.ts LAW's bits). The 64th field: the last (schema.test.ts)
+  @type("uint8") law = 0;
 }
 
 // Something dropped (docs/plan/30-the-dark.md, phase 2): anyone on its floor may

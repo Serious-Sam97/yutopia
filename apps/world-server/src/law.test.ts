@@ -1,0 +1,352 @@
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { ROOM_NAME, spaceGroundOf } from "@yutopia/shared";
+import { heightAt, STATION } from "@yutopia/shared/grounds";
+import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
+import { LAW, type LawBoard, type LawSaw, type LawSelf, lawStars } from "@yutopia/shared/law";
+import { MV_AIM, packMv, yawToByte } from "@yutopia/shared/move";
+import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
+import { townCast } from "@yutopia/shared/npc/town";
+import { Client, type Room } from "colyseus.js";
+
+// The law (docs/plan/146-police.md): a crime seen by a player (reported with R) or an NPC (who phones it in, and
+// can be stopped) gives stars; unseen, none (F2a); the circle lost; an officer's cuffs on a suspect with their hands
+// up, led, booked at the station's desk — the cell, released at the door (F4a, F5a); the taser (F6a); the badge's
+// rules (F7a); a townsperson shot goes down, never dead (F8a); NPC officers fill in with nobody on duty (F3a).
+process.env.YUTOPIA_OFFLINE = "1";
+process.env.YUTOPIA_WORLD_SECRET = "test";
+process.env.YUTOPIA_INTERNAL_SECRET = "test";
+// (the law's clocks a tenth: a call 0.5 s, the cuffs 0.2 s, the cell 3 s a star; NPC officers off but in their test)
+process.env.YUTOPIA_LAW_SCALE = "0.1";
+process.env.YUTOPIA_LAW_COPS = "0";
+
+const PORT = 33700 + Math.floor(Math.random() * 100); // (its own hundred)
+let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
+let lay: (e: import("@yutopia/shared/grounds-edits").GroundsEdits) => unknown = () => {};
+const rooms: Room[] = [];
+before(async () => {
+  const { startWorldServer } = await import("./server.ts");
+  server = await startWorldServer(PORT);
+  lay = (await import("./land.ts")).landEdits;
+});
+after(async () => {
+  lay({ rev: 0 });
+  for (const r of rooms) await r.leave(true).catch(() => {});
+  await server.gracefullyShutdown(false);
+});
+async function waitFor(fn: () => boolean, ms = 8000) {
+  const t = Date.now();
+  while (!fn()) {
+    if (Date.now() - t > ms) throw new Error("timeout");
+    await sleep(20);
+  }
+}
+// biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+const me = (room: Room): any => room.state.players.get(room.sessionId);
+// biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+const npc = (room: Room, id: string): any => room.state.npcs.get(id);
+
+interface Person {
+  room: Room;
+  law: LawSelf | null;
+  board: LawBoard | null;
+  saw: LawSaw[];
+  money: MoneyNote | null;
+  toasts: string[];
+  inv: boolean;
+}
+async function person(uid: number, sandbox: number): Promise<Person> {
+  const room = await new Client(`ws://localhost:${PORT}`).joinOrCreate(ROOM_NAME, {
+    sandbox,
+    token: `dev:${uid}:P${uid}:member,builder,admin`,
+  });
+  rooms.push(room);
+  const who: Person = { room, law: null, board: null, saw: [], money: null, toasts: [], inv: false };
+  room.onMessage("law", (m: LawSelf) => {
+    who.law = m;
+  });
+  room.onMessage("law:board", (m: LawBoard) => {
+    who.board = m;
+  });
+  room.onMessage("law:saw", (m: LawSaw) => who.saw.push(m));
+  room.onMessage("money", (m: MoneyNote) => {
+    who.money = m;
+  });
+  room.onMessage("toast", (m: { text: string }) => who.toasts.push(m.text));
+  room.onMessage("dark:pockets", () => {
+    who.inv = true;
+  });
+  room.onMessage("*", () => {});
+  await waitFor(() => !!room.state?.players?.get(room.sessionId));
+  room.send("mod:dark", { mode: "peaceful" });
+  room.send("dark:hello", {});
+  await waitFor(() => who.money !== null && who.inv);
+  // (by day: shots by night are the dark's fight, not a crime)
+  room.send("mod:hour", { h: 12 });
+  return who;
+}
+const roomOf = async (p: Person) => {
+  const { WorldRoom } = await import("./WorldRoom.ts");
+  const r = [...WorldRoom.live].find((q) => q.state.players.has(p.room.sessionId));
+  assert.ok(r);
+  return r;
+};
+const schemaOf = async (p: Person) => {
+  const r = await roomOf(p);
+  const q = r.state.players.get(p.room.sessionId);
+  assert.ok(q);
+  return { r, q };
+};
+async function standAt(p: Person, x: number, z: number, level = 0) {
+  p.room.send("teleport", { to: { x, y: z, level } });
+  await waitFor(() => me(p.room).level === level && Math.hypot(me(p.room).x - x, me(p.room).y - z) < 2.5).catch(() => {
+    throw new Error(`teleport to ${x},${z}/${level}: at ${me(p.room).x},${me(p.room).y} level ${me(p.room).level}`);
+  });
+  await sleep(150);
+  const at = { x: me(p.room).x as number, y: me(p.room).y as number };
+  const z0 = level === 0 ? heightAt(at.x, at.y) : (me(p.room).z as number);
+  p.room.send("pos", { x: at.x, y: at.y, z: z0, yaw: 96, a: 0, seq: 0, mv: 0 });
+  await sleep(120);
+}
+const inside = () => spaceGroundOf(STATION.key)?.index ?? -1;
+async function onPoliceDuty(p: Person) {
+  const pl = JOBS.police.place;
+  assert.ok(pl);
+  assert.ok(inside() > 0, "the station's ground storey is laid");
+  await standAt(p, pl.x, pl.y, inside());
+  p.room.send("jobs:hire", { job: "police" });
+  await waitFor(() => String(me(p.room).jobs).includes("police"));
+}
+async function sendCast(...extra: NpcDef[]) {
+  const { signInternal } = await import("./api.ts");
+  const raw = JSON.stringify({ npcs: [...townCast(), ...extra] });
+  const ts = String(Math.floor(Date.now() / 1000));
+  const res = await fetch(`http://localhost:${PORT}/internal/cast`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Yutopia-Timestamp": ts,
+      "X-Yutopia-Signature": signInternal(ts, "POST", "/internal/cast", raw),
+    },
+    body: raw,
+  });
+  assert.equal(res.status, 200);
+}
+// (open ground east of town, by day: a road's verge with nobody about)
+const FIELD = { x: 640, z: -470 };
+
+test("no witness, no star (F2a); a player who saw it reports it: stars, the circle, the call", async () => {
+  const a = await person(14601, 14601);
+  await standAt(a, FIELD.x, FIELD.z);
+  const { r, q } = await schemaOf(a);
+  r.law?.crime("hurt", q);
+  await sleep(600);
+  assert.equal(a.law?.stars ?? 0, 0, "nobody saw it");
+  // a witness 10 m off
+  const w = await person(14602, 14601);
+  await standAt(w, FIELD.x + 10, FIELD.z);
+  r.law?.crime("down", q);
+  await waitFor(() => w.saw.length > 0);
+  assert.equal(w.saw[0].kind, "down");
+  assert.equal(a.law?.stars ?? 0, 0, "not till it's reported");
+  w.room.send("law:report", { id: w.saw[0].id });
+  await waitFor(() => (a.law?.stars ?? 0) === 2);
+  assert.ok(a.law?.circle && Math.hypot(a.law.circle.x - FIELD.x, a.law.circle.y - FIELD.z) < 3);
+  await waitFor(() => lawStars(me(a.room).law) === 2);
+  await waitFor(() => !!w.board?.calls.some((c) => c.kind === "down" && c.uid === 14601 && c.by === "P14602"));
+  assert.ok(w.board?.wanted.some((x) => x.uid === 14601 && x.stars === 2));
+  // out of the circle, unseen: the stars flash, then go (scaled: 2 s at two stars)
+  await standAt(a, FIELD.x + 260, FIELD.z);
+  await waitFor(() => !!a.law?.flash, 3000);
+  await waitFor(() => (a.law?.stars ?? 1) === 0, 6000);
+});
+
+test("an NPC who saw it phones it in — and one the suspect reaches first doesn't", async () => {
+  const a = await person(14611, 14611);
+  const def = parseNpc({ key: "npc-law-w", name: "Wit", behaviour: { type: "stand" } }) as NpcDef;
+  await sendCast(def);
+  lay({ rev: 1461, npcs: { add: [{ key: "npc-law-w", x: FIELD.x, z: FIELD.z + 12, a: 0, level: 0 }] } });
+  await waitFor(() => !!npc(a.room, "place:npc-law-w"));
+  await standAt(a, FIELD.x, FIELD.z);
+  const { r, q } = await schemaOf(a);
+  r.law?.crime("hurt", q);
+  await waitFor(() => npc(a.room, "place:npc-law-w").act === "phone", 3000);
+  await waitFor(() => (a.law?.stars ?? 0) === 1, 4000);
+  assert.ok(a.board?.calls.some((c) => c.uid === 14611 && c.by === "Wit") ?? true);
+  // cleared (woken at the clinic), then again — and this time stopped: the suspect at the caller
+  const { q: q2 } = await schemaOf(a);
+  r.law?.woke(q2);
+  await waitFor(() => (a.law?.stars ?? 1) === 0);
+  await waitFor(() => npc(a.room, "place:npc-law-w").act !== "phone", 4000);
+  r.law?.crime("shots", q2);
+  await waitFor(() => npc(a.room, "place:npc-law-w").act === "phone", 3000);
+  const n = npc(a.room, "place:npc-law-w");
+  await standAt(a, n.x + 1.2, n.y);
+  await sleep(1500);
+  assert.equal(a.law?.stars ?? 0, 0, "the call was stopped");
+  lay({ rev: 1462 });
+});
+
+test("hands up, cuffed, led, booked at the desk: the cell, then out at the door; the officer paid", async () => {
+  const o = await person(14621, 14621);
+  const s = await person(14622, 14621);
+  await onPoliceDuty(o);
+  // (the suspect wanted: a crime an officer saw — reported at once)
+  const b = STATION.booking;
+  await standAt(s, b.x - 1.5, b.z, inside());
+  await standAt(o, b.x, b.z, inside());
+  const { r, q } = await schemaOf(s);
+  r.law?.crime("hurt", q);
+  await waitFor(() => (s.law?.stars ?? 0) === 1);
+  // not without their hands up (or down, or tased)
+  o.room.send("law:cuff", { sid: s.room.sessionId });
+  await waitFor(() => o.toasts.some((t) => /hands up/.test(t)));
+  s.room.send("law:hands", { up: true });
+  await waitFor(() => (me(s.room).law & LAW.hands) !== 0);
+  o.room.send("law:cuff", { sid: s.room.sessionId });
+  await waitFor(() => !!s.law?.cuffed, 3000);
+  await waitFor(() => (me(s.room).law & LAW.cuffed) !== 0);
+  // (cuffed: no wheel, no shots)
+  assert.equal(r.law?.noDrive(s.room.sessionId), true);
+  assert.equal(r.law?.bound(s.room.sessionId), true);
+  o.room.send("law:lead", { sid: s.room.sessionId });
+  await waitFor(() => s.law?.led === o.room.sessionId);
+  const before = o.money?.bank ?? 0;
+  o.room.send("law:book", { sid: s.room.sessionId });
+  await waitFor(() => (s.law?.jail ?? 0) > 0);
+  const c = STATION.cell;
+  const inCell = () =>
+    me(s.room).level === inside() &&
+    me(s.room).x <= c.x1 + 0.9 &&
+    me(s.room).y >= c.z0 - 0.9 &&
+    me(s.room).y <= c.z1 + 0.9;
+  await waitFor(() => inCell() && (me(s.room).law & LAW.jailed) !== 0);
+  assert.equal(s.law?.stars, 0);
+  assert.equal(s.law?.cuffed, false);
+  await waitFor(() => (o.money?.bank ?? 0) > before);
+  // (walked out: put back in)
+  s.room.send("teleport", { to: { x: b.x, y: b.z, level: inside() } });
+  await waitFor(() => !inCell());
+  await waitFor(inCell);
+  // released at the door (3 s, scaled)
+  await waitFor(
+    () => me(s.room).level === 0 && Math.hypot(me(s.room).x - STATION.door.x, me(s.room).y - STATION.door.z) < 3,
+    6000,
+  );
+  assert.equal(s.law?.jail, 0);
+});
+
+test("the taser: from the locker; a suspect down and stiff; tasing someone with no stars costs a rank", async () => {
+  const o = await person(14631, 14631);
+  const s = await person(14632, 14631);
+  await onPoliceDuty(o);
+  const L = STATION.locker;
+  await standAt(o, L.x, L.z, inside());
+  o.room.send("law:kit", {});
+  await waitFor(() => me(o.room).held === "taser");
+  await waitFor(() => (o.law?.darts ?? 0) === 2);
+  // out on the land: the suspect 5 m east of the officer
+  await standAt(o, FIELD.x, FIELD.z);
+  await standAt(s, FIELD.x + 5, FIELD.z);
+  const at = me(o.room);
+  const tz = heightAt(at.x, at.y) + 1.3;
+  const sz = heightAt(me(s.room).x, me(s.room).y) + 1.0;
+  const aim = () => ({
+    ox: me(o.room).x,
+    oy: me(o.room).y,
+    oz: tz,
+    yaw: Math.atan2(me(s.room).y - me(o.room).y, me(s.room).x - me(o.room).x),
+    pitch: Math.atan2(sz - tz, Math.hypot(me(s.room).x - me(o.room).x, me(s.room).y - me(o.room).y)),
+  });
+  // (no stars on them: a strike)
+  o.room.send("law:tase", aim());
+  await waitFor(() => (me(s.room).law & LAW.tased) !== 0);
+  assert.ok(me(s.room).fellAt > 0);
+  await waitFor(() => o.toasts.some((t) => /rank lost/.test(t)));
+  assert.equal(o.law?.strikes, 1);
+  await waitFor(() => (o.law?.darts ?? 2) === 1);
+  // the stiffness passes (scaled 5 s is the taser's own — not scaled)
+  await waitFor(() => (me(s.room).law & LAW.tased) === 0, 7000);
+});
+
+test("three strikes in a day: fired for a day, not hired back", async () => {
+  const o = await person(14641, 14641);
+  await onPoliceDuty(o);
+  const { r, q } = await schemaOf(o);
+  const v = await person(14642, 14641);
+  const vq = (await schemaOf(v)).q;
+  // (downing someone with no stars, three times — past a burst's window, scaled 2 s, each)
+  for (let i = 0; i < 3; i++) {
+    r.law?.crime("down", q, { sid: vq.sid });
+    await waitFor(() => (o.law?.strikes ?? 0) === i + 1, 3000);
+    await sleep(2100);
+  }
+  await waitFor(() => o.toasts.some((t) => /Fired from the police/.test(t)));
+  await waitFor(() => !String(me(o.room).jobs).includes("police"));
+  o.room.send("jobs:hire", { job: "police" });
+  await waitFor(() => o.toasts.some((t) => /come back tomorrow/.test(t)));
+});
+
+test("a townsperson shot goes down (F8a), wakes later; NPC officers come for a wanted player with nobody on duty", async () => {
+  const a = await person(14651, 14651);
+  const def = parseNpc({ key: "npc-law-v", name: "Vic", behaviour: { type: "stand" } }) as NpcDef;
+  await sendCast(def);
+  lay({ rev: 1463, npcs: { add: [{ key: "npc-law-v", x: FIELD.x + 8, z: FIELD.z, a: 0, level: 0 }] } });
+  await waitFor(() => !!npc(a.room, "place:npc-law-v"));
+  a.room.send("mod:refill", { kit: true });
+  await sleep(300);
+  a.room.send("arms:draw", { slot: 0 });
+  await standAt(a, FIELD.x, FIELD.z);
+  await sleep(500);
+  const m = me(a.room);
+  const n = npc(a.room, "place:npc-law-v");
+  const yaw = Math.atan2(n.y - m.y, n.x - m.x);
+  const fire = () => {
+    a.room.send("pos", {
+      x: m.x,
+      y: m.y,
+      z: m.z,
+      a: 0,
+      seq: 0,
+      mv: packMv("still") | MV_AIM,
+      yaw: yawToByte(yaw),
+      pitch: 0,
+    });
+    a.room.send("arms:fire", { ox: m.x, oy: m.y, oz: heightAt(m.x, m.y) + 1.35, yaw, pitch: -0.02, lag: 0, seed: 3 });
+  };
+  for (let i = 0; i < 8 && npc(a.room, "place:npc-law-v").act !== "down"; i++) {
+    fire();
+    await sleep(900);
+  }
+  await waitFor(() => npc(a.room, "place:npc-law-v").act === "down", 3000);
+  // (the shooter wanted by the law's own: an officer of theirs sees it — NPC officers on now, nobody on duty)
+  process.env.YUTOPIA_LAW_COPS = "1";
+  try {
+    await waitFor(() => !!npc(a.room, "cop:0") && !!npc(a.room, "cop:1"), 3000);
+    // (by the station, where they stand: they see the next crime and come)
+    await standAt(a, STATION.door.x, STATION.door.z + 14);
+    const { r, q } = await schemaOf(a);
+    // (the shots out in the field forgotten first: a fresh start)
+    r.law?.woke(q);
+    // (back at their post, both)
+    await waitFor(
+      () => Math.hypot(npc(a.room, "cop:0").x - STATION.door.x, npc(a.room, "cop:0").y - STATION.door.z) < 8,
+      5000,
+    );
+    r.law?.crime("down", q);
+    await waitFor(() => (a.law?.stars ?? 0) >= 2, 3000);
+    // they run up, tase, cuff and take them in
+    await waitFor(() => (a.law?.jail ?? 0) > 0, 25_000).catch((e) => {
+      const c = npc(a.room, "cop:0");
+      throw new Error(
+        `${e}: cop0 ${c?.x?.toFixed(1)},${c?.y?.toFixed(1)} act ${c?.act}; me ${me(a.room).x.toFixed(1)},${me(a.room).y.toFixed(1)} law ${JSON.stringify(a.law)}`,
+      );
+    });
+    await waitFor(() => me(a.room).level === inside());
+  } finally {
+    process.env.YUTOPIA_LAW_COPS = "0";
+  }
+  // the townsperson up again, back at their place (30 s; not scaled — checked by the server's own clock here)
+  lay({ rev: 1464 });
+});

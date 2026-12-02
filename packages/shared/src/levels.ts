@@ -111,6 +111,8 @@ export function spaceGroundAt(x: number, y: number): SpaceFloor | null {
   }
   return null;
 }
+/** (plan 146) A town building's ground storey by its key (its space), or null: not laid in this world. */
+export const spaceGroundOf = (key: string): SpaceFloor | null => SPACE_GROUNDS.find((g) => g.space === key) ?? null;
 /** Out on the land, or on a town building's ground storey — its door and windows on the street (plan 113 review):
  *  what's seen and shot across. */
 export const onStreet = (level: number): boolean => level === 0 || SPACE_FLOORS.get(level)?.storey === 0;

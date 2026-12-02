@@ -34,6 +34,8 @@ export const HELD = {
   knife: { label: "Combat knife", uses: 1, first: 0, every: 0, linger: 0, from: ["strike"], toy: true },
   // (plan 119) the Raiders' charge drawn (slot 5): in both hands, planted with the left button held
   charge: { label: "The charge", uses: 1, first: 0, every: 0, linger: 0, from: ["strike"], toy: true },
+  // (plan 146 F6a) the police taser: from the station's locker, on duty; aimed and pulled as a gun is
+  taser: { label: "Taser", uses: 1, first: 0, every: 0, linger: 0, from: ["police"], toy: true },
   // (plan 145) Transport's loads (shared transport.ts CARGO), each its held kind: the food bag in the right hand, the
   // rest before the chest in both; the hand trolley a stack of the load wheeled ahead
   load_bag: { label: "Food bag", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true },

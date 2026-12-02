@@ -66,6 +66,7 @@ import {
 } from "@yutopia/shared";
 import { isGameTv } from "@yutopia/shared/games";
 import { fmtMoney, JOBS } from "@yutopia/shared/jobs";
+import { LAW } from "@yutopia/shared/law";
 import { isRadio, type RadioState, radioOf } from "@yutopia/shared/media";
 import { type Species, toyAt } from "@yutopia/shared/pets";
 import { Place } from "@yutopia/shared/physics/place";
@@ -122,6 +123,7 @@ import type { GameRoom } from "./games/room";
 import type { GodController } from "./god/controller";
 import { layEdits, loadGrounds, wantEdits } from "./grounds-load";
 import { loadJumps } from "./jumps-load";
+import { lawMessages, lawTick } from "./law";
 import { liftSound } from "./lift-sound";
 import { Media } from "./media";
 import type { MediaRoom } from "./media/room";
@@ -594,6 +596,8 @@ export class WorldController {
     this.timers.push(setInterval(() => this.updateNight(), 1000));
     // (plan 145) the back-in at a dock: my vehicle's back stopped there
     this.timers.push(setInterval(() => transportTick(this), 400));
+    // (plan 146) the law's walk: cuffed or hands up slow, led, into a car's back
+    this.timers.push(setInterval(() => lawTick(this), 150));
   }
 
   private async join(reconnectToken?: string) {
@@ -946,6 +950,8 @@ export class WorldController {
     });
     // (plan 145) Transport: the board, my run (its leg the waypoint), a load done
     transportMessages(room);
+    // (plan 146) the law: my stars and circle, the board, a crime I saw, the radio's calls, a taser's wires
+    lawMessages(room, this);
     room.onMessage("spawn:mine", (m: ServerMessages["spawn:mine"]) => {
       const was = hud.get().mySpawn;
       hud.set({ mySpawn: m.at });
@@ -3270,7 +3276,9 @@ export class WorldController {
       hp: p.hp,
       wm: p.wm,
       st: p.st,
-      pinned: !!p.bitBy || !!downAt || undefined,
+      // (plan 146: tased — down, stiff, for as long as the law says: shared law.ts LAW)
+      pinned: !!p.bitBy || !!downAt || (p.law & LAW.tased) !== 0 || undefined,
+      law: p.law || undefined,
     };
   }
 

@@ -44,6 +44,9 @@ const MAX_BRASS = 24;
 const TRACER_V = 170; // m/s: how fast a tracer's streak flies
 const STREAK = 3; // m: its length
 const BRASS_S = 8; // s: spent brass lies this long
+const MAX_DARTS = 4; // (plan 146) a taser's darts at once
+const DART_SEGS = 4; // …each wire in this many pieces (its sag)
+const DART_S = 1.1; // …shown this long (s)
 
 interface Tracer {
   a: [number, number, number];
@@ -301,6 +304,8 @@ export class Arms3 {
       ...this.brass.map((b) => b.m),
     ])
       o.removeFromParent();
+    this.wires?.removeFromParent();
+    this.wires?.geometry.dispose();
     this.lines.geometry.dispose();
     this.dots.geometry.dispose();
     this.dustPts.geometry.dispose();
@@ -515,6 +520,50 @@ export class Arms3 {
     while (this.dust.length > MAX_DUST) this.dust.shift();
   }
 
+  // (plan 146 F6a) a taser's darts: two thin wires from its muzzle to where they struck (or fell short), sagging a
+  // little, a second; sparks where they bit
+  private wires: LineSegments | null = null;
+  private darts: { a: [number, number, number]; b: [number, number, number]; born: number }[] = [];
+  /** A taser's darts flown: from (ox, oy, oz) to (x, y, z) — the floor's x, y; z up — `hit`: they bit someone. */
+  dart(ox: number, oy: number, oz: number, x: number, y: number, z: number, hit: boolean): void {
+    if (!this.wires) {
+      const g = new BufferGeometry();
+      g.setAttribute("position", new BufferAttribute(new Float32Array(MAX_DARTS * DART_SEGS * 2 * 2 * 3), 3));
+      this.wires = new LineSegments(
+        g,
+        new LineBasicMaterial({ color: 0xcfe6ff, transparent: true, opacity: 0.85, depthWrite: false }),
+      );
+      this.wires.frustumCulled = false;
+      this.scene.add(this.wires);
+    }
+    this.darts.push({ a: [ox, oz, oy], b: [x, z, y], born: this.time });
+    while (this.darts.length > MAX_DARTS) this.darts.shift();
+    if (hit) for (let k = 0; k < 8; k++) this.spark(x, y, z, Math.random() * Math.PI * 2, 1 + Math.random() * 2, true);
+  }
+  private dartsFrame(now: number) {
+    const w = this.wires;
+    if (!w) return;
+    this.darts = this.darts.filter((d) => now - d.born < DART_S);
+    const p = w.geometry.attributes.position.array as Float32Array;
+    p.fill(0);
+    let i = 0;
+    for (const d of this.darts) {
+      const len = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1], d.b[2] - d.a[2]);
+      // (the second wire's dart a hand lower; both sag by a sixtieth of their length at the middle)
+      for (const lo of [0, 0.22]) {
+        for (let s = 0; s < DART_SEGS; s++)
+          for (const u of [s / DART_SEGS, (s + 1) / DART_SEGS]) {
+            const sag = 4 * u * (1 - u) * len * 0.016 + lo * u;
+            p[i++] = d.a[0] + (d.b[0] - d.a[0]) * u;
+            p[i++] = d.a[1] + (d.b[1] - d.a[1]) * u - sag;
+            p[i++] = d.a[2] + (d.b[2] - d.a[2]) * u;
+          }
+      }
+    }
+    w.visible = this.darts.length > 0;
+    w.geometry.attributes.position.needsUpdate = true;
+  }
+
   /** Where a shot met one of them: sparks off a shield (white), a wound (dark). */
   hit(x: number, y: number, z: number, kind: string): void {
     const n = kind === "spark" ? 14 : 6;
@@ -607,6 +656,7 @@ export class Arms3 {
     const dt = step * this.slow;
     this.time += dt;
     const now = this.time;
+    this.dartsFrame(now);
     // tracers: a streak flying out, gone past its end (a puff there, if something stopped it)
     const lp = this.lines.geometry.attributes.position.array as Float32Array;
     const lc = this.lines.geometry.attributes.color.array as Float32Array;
