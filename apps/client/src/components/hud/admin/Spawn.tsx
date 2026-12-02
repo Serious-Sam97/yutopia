@@ -58,6 +58,7 @@ const W = {
   snowcat: ["Snowcat", "Snowcat"],
   tractor: ["Tractor", "Trator"],
   ploughtruck: ["Plough truck", "Limpa-neve"],
+  bus: ["Bus", "Ônibus"],
   toboggan: ["Toboggan", "Trenó"],
   bike_town: ["Town bike", "Bicicleta urbana"],
   bike_bmx: ["BMX", "BMX"],

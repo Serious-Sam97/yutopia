@@ -174,6 +174,8 @@ export function voiceOf(kind: CarKind, variant?: string): EngineVoice | null {
     case "snowcat":
     case "ploughtruck":
     case "tractor":
+    // (plan 143) the bus: its rear diesel the plough's recordings, deeper by its own rpm
+    case "bus":
       return "diesel";
     default:
       return null;
@@ -192,12 +194,17 @@ export const startSlot = (v: EngineVoice): string =>
 export const hornSlot = (kind: CarKind): string =>
   kind === "hatch" || kind === "snowmobile"
     ? "horn-small"
-    : kind === "pickup" || kind === "van" || kind === "ploughtruck" || kind === "tractor" || kind === "snowcat"
+    : kind === "pickup" ||
+        kind === "van" ||
+        kind === "ploughtruck" ||
+        kind === "tractor" ||
+        kind === "snowcat" ||
+        kind === "bus"
       ? "horn-truck"
       : "horn-saloon";
 /** A door's slots, opening and shutting, by kind (a van's slides; a truck's tin). */
 export const doorSlots = (kind: CarKind): [string, string] =>
-  kind === "van"
+  kind === "van" || kind === "bus"
     ? ["door-van", "door-van"]
     : kind === "pickup" || kind === "ploughtruck" || kind === "tractor" || kind === "snowcat"
       ? ["door-open", "door-truck"]

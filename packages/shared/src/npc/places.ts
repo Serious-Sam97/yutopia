@@ -54,13 +54,32 @@ export interface NpcPlaceDef {
   home?: string;
   /** where they work (plan 123, F2a) */
   work?: NpcWork;
+  // ── (plan 143) a driver: drive (cruising, F5a) or bus (its line, F6a) ──
+  /** their car: a vehicle home's id (God mode's or the town's) — theirs, parked there off duty (F2a) */
+  car?: string;
+  /** drive: the roads they keep to (the ways' keys); none or empty: all roads (F4a) */
+  roads?: string[];
+  /** bus: its stops in order, out on the land; round and round them (F6a) */
+  stops?: BusStop[];
+  /** home at / out at (the world's hours, 0–24): out of them parked at the car's home, and home to sleep (the user's
+   *  detail, 2026-12-02); either missing: on the road day and night */
+  homeAt?: number;
+  outAt?: number;
+}
+/** (plan 143) A bus stop: where, which way the bus faces there (the kerb on its right). */
+export interface BusStop {
+  x: number;
+  z: number;
+  a: number;
 }
 
 /** What a placed NPC can do. */
-export const PLACED_TYPES = ["stand", "wander", "route", "counter", "sit"] as const;
+export const PLACED_TYPES = ["stand", "wander", "route", "counter", "sit", "drive", "bus"] as const;
+/** (plan 143) the drivers' types */
+export const DRIVING_TYPES: readonly PlacedType[] = ["drive", "bus"];
 export type PlacedType = (typeof PLACED_TYPES)[number];
 
-export const PLACE_LIMITS = { r: [1, 40], route: 40, pause: [0, 120], count: 2000 } as const;
+export const PLACE_LIMITS = { r: [1, 40], route: 40, pause: [0, 120], count: 2000, roads: 60, stops: 30 } as const;
 const KEY = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** Every NPC placed, as these edits have them (the section's entries with their changes; those taken away gone). */
@@ -85,6 +104,9 @@ export function placeOf(e: GroundsEdits | null | undefined, key: string): NpcPla
 
 /** The draft's NPCs, put right: each one a cast NPC (not Vortex), numbers that are numbers, their type's needs within
  *  bounds, a home that's a town building. Problems, said for the admin. */
+/** (plan 143) A vehicle an NPC can drive round the roads: an engine and four wheels (not a bike, not a toboggan). */
+export const npcDrivable = (kind: string): boolean => kind !== "toboggan" && !kind.startsWith("bike_");
+
 export function checkNpcPlaces(
   e: GroundsEdits,
   ok: {
@@ -98,6 +120,10 @@ export function checkNpcPlaces(
     storeyOf?: (building: string, level: number) => boolean;
     /** (plan 123) a spot inside that floor (its outline); unasked, anywhere */
     within?: (level: number, x: number, z: number) => boolean;
+    /** (plan 143) a vehicle home's id, and its kind ("bus", "sedan"…); unasked, any */
+    car?: (id: string) => string | undefined;
+    /** (plan 143) a drivable way's key; unasked, any */
+    road?: (key: string) => boolean;
   },
 ): string[] {
   const out: string[] = [];
@@ -106,6 +132,8 @@ export function checkNpcPlaces(
   if (!s) return out;
   if ((s.add?.length ?? 0) > PLACE_LIMITS.count) no(`Too many NPCs placed: at most ${PLACE_LIMITS.count}`);
   const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+  // (plan 143: one driver a car)
+  const carTaken = new Map<string, string>();
   for (const d of placesOf(e)) {
     const who = ok.npc(d.key);
     const name = who?.name || who?.role.en || d.key;
@@ -137,6 +165,33 @@ export function checkNpcPlaces(
     if (d.pause !== undefined && (!num(d.pause) || d.pause < PLACE_LIMITS.pause[0] || d.pause > PLACE_LIMITS.pause[1]))
       no(`${name}: a pause is ${PLACE_LIMITS.pause[0]}–${PLACE_LIMITS.pause[1]} s`);
     if (d.home !== undefined && !ok.home(d.home)) no(`${name}: their home isn't a town building (${d.home})`);
+    // (plan 143) a driver: their car, their roads, a bus's stops, their hours
+    const driving = d.type === "drive" || d.type === "bus";
+    if (driving) {
+      const kind = typeof d.car === "string" && d.car ? (ok.car ? ok.car(d.car) : "car") : undefined;
+      if (!kind) no(`${name}: a driver needs a car (a vehicle placed in God mode)`);
+      else if (!npcDrivable(kind)) no(`${name}: a ${kind} isn't driven round the roads`);
+      else if (d.type === "bus" && ok.car && kind !== "bus") no(`${name}: a bus driver's vehicle is a bus`);
+      else if (d.type === "drive" && ok.car && kind === "bus") no(`${name}: a bus goes to a bus driver`);
+      else if (carTaken.has(d.car as string)) no(`${name}: ${carTaken.get(d.car as string)} drives that one`);
+      if (kind) carTaken.set(d.car as string, name);
+    }
+    if (d.roads !== undefined) {
+      if (!Array.isArray(d.roads) || d.roads.length > PLACE_LIMITS.roads)
+        no(`${name}: at most ${PLACE_LIMITS.roads} roads`);
+      else if (d.roads.some((k) => typeof k !== "string" || (ok.road && !ok.road(k))))
+        no(`${name}: one of their roads isn't a road`);
+    }
+    if (d.stops !== undefined) {
+      if (!Array.isArray(d.stops) || d.stops.length > PLACE_LIMITS.stops)
+        no(`${name}: a bus line has ${PLACE_LIMITS.stops} stops at most`);
+      else if (d.stops.some((p) => !p || !num(p.x) || !num(p.z) || !num(p.a))) no(`${name}: a bus stop isn't a place`);
+    }
+    if (d.type === "bus" && (!Array.isArray(d.stops) || d.stops.length < 2)) no(`${name}: a bus line needs two stops`);
+    for (const h of [d.homeAt, d.outAt])
+      if (h !== undefined && (!num(h) || h < 0 || h > 24)) no(`${name}: a driver's hours are 0–24`);
+    if (d.homeAt !== undefined && d.outAt !== undefined && d.homeAt === d.outAt)
+      no(`${name}: home at and out at are two hours of the day`);
     if (d.work !== undefined) {
       const w = d.work;
       const hour = (v: unknown) => num(v) && (v as number) >= 0 && (v as number) <= 24;
@@ -170,6 +225,12 @@ export function onDuty(b: Pick<NpcDef["behaviour"], "hours" | "from" | "to">, ho
   if (b.hours === "day") return night < 0.5;
   if (b.hours === "night") return night >= 0.5;
   return b.from <= b.to ? hour >= b.from && hour < b.to : hour >= b.from || hour < b.to;
+}
+
+/** (plan 143) A driver out on the road now (their hours; none: always). */
+export function driving(p: Pick<NpcPlaceDef, "homeAt" | "outAt">, hour: number): boolean {
+  if (p.homeAt === undefined || p.outAt === undefined) return true;
+  return inShift({ from: p.outAt, to: p.homeAt }, hour);
 }
 
 /** Whether the world's hour is in their shift. */

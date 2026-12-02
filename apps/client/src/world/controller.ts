@@ -1621,7 +1621,10 @@ export class WorldController {
       if (
         n.kind === "vshade" ||
         ((n.kind === "guard" || n.kind === "folk") && !guard) ||
-        (this.god?.on && this.god.npcsHidden().has(id))
+        (this.god?.on && this.god.npcsHidden().has(id)) ||
+        // (plan 143: in a car — drawn in its seat by the car, getting in and out too)
+        !!n.car ||
+        !!this.cars?.seatedIds().has(id)
       ) {
         if (model.hasAvatar(`npc:${id}`)) model.removeAvatar(`npc:${id}`);
         return;
@@ -1905,16 +1908,6 @@ export class WorldController {
   private moveLocal(dt: number) {
     // in a car: in my seat (the server says so too: world-server features/cars.ts)
     if (this.cars?.carry(this)) return;
-    // on the shuttle: it carries me (the server says where: world-server grounds-life.ts)
-    const ride = this.life?.seat(this.room?.state.players.get(this.room.sessionId));
-    if (ride) {
-      this.path = null;
-      this.actions.clear();
-      Object.assign(this.me, ride.me);
-      this.height.z = ride.z;
-      this.meAngle = ride.angle ?? this.meAngle;
-      return;
-    }
     // in a lift's car on the move: it carries me — its floor under me in Jolt (the server holds me
     // in it too: world-server features/lifts.ts)
     const phys = this.tp?.body.physics;
@@ -2230,7 +2223,7 @@ export class WorldController {
     if (!this.life || !this.room) return;
     const list = this.life.drive(dt, this.room.state.vehicles, this.me, this.level === 0);
     // (the Grounds' own: the drivable ones are the car module's)
-    this.lifeCars = list.filter((v) => /^(shuttle|plough|visitor)$/.test(v.kind));
+    this.lifeCars = list.filter((v) => v.kind === "plough");
     this.tp?.vehicles.setVehicles(this.lifeCars);
   }
 

@@ -65,6 +65,7 @@ export const LOG_KINDS = [
   "give",
   "cars",
   "shuttle",
+  "drivers",
   "dark",
   "invite",
   // god mode (docs/plan/53-the-god-mode.md): a publish, a roll back, in and out

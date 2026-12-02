@@ -30,6 +30,24 @@ export const DEFAULT_LINES: Record<string, Words[]> = {
     w("That's kind of you.", "Que gentil."),
     w("You made my day.", "Você ganhou meu dia."),
   ],
+  // (plan 143) at the wheel, GTA San Andreas's way (F10a): held up, run into, pulled out
+  "drive:honk": [
+    w("Come on, move it!", "Anda, sai da frente!"),
+    w("Out of the way!", "Sai do caminho!"),
+    w("Today, please!", "Hoje, por favor!"),
+  ],
+  "drive:hit": [
+    w("Hey! Watch it!", "Ei! Olha por onde anda!"),
+    w("My car!", "Meu carro!"),
+    w("Are you blind?", "Tá cego?"),
+  ],
+  "drive:jacked": [
+    w("Hey, that's my car!", "Ei, esse carro é meu!"),
+    w("Help! Thief!", "Socorro! Ladrão!"),
+    w("Not my car!", "Meu carro não!"),
+  ],
+  "drive:shot": [w("I'm getting out of here!", "Tô saindo daqui!"), w("Don't shoot!", "Não atira!")],
+  "bus:stop": [w("All aboard.", "Podem subir."), w("Mind the doors.", "Cuidado com as portas.")],
   "day:happy": [w("Great, honestly!", "Ótimo, sério!"), w("Couldn't be better.", "Não podia estar melhor.")],
   "day:fine": [w("Not bad, you?", "Nada mal, e você?"), w("Same as ever.", "O de sempre.")],
   "day:uneasy": [w("Could be better.", "Podia ser melhor."), w("Long day.", "Dia longo.")],

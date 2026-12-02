@@ -610,9 +610,6 @@ export interface ClientMessages {
   "phone:state": { state: string };
   "phone:prefs": { case: string; ringtone: string };
   "phone:torch": { on: boolean };
-  // the shuttle (docs/plan/27, phase 6): on at a stop, off at a stop
-  "ride:board": Record<string, never>;
-  "ride:leave": Record<string, never>;
   // the car (docs/plan/28-the-car.md): into a seat (0 the driver's, 1 beside, 2 · 3 behind) of
   // a parked car (its object's id) or a live one (its vehicle's id); its driver's state; out
   // someone's own bay of the lot (docs/plan/43-the-spot.md): claimed standing in it, given up
@@ -719,8 +716,7 @@ export interface ClientMessages {
   "car:radio": Record<string, never>;
   // my car stuck (stopped): pulled out to the nearest clear spot (features/cars.ts; shared freeSpot)
   "car:unstick": Record<string, never>;
-  "mod:shuttle": Record<string, never>; // an admin: the shuttle to the headquarters' stop
-  "mod:bus": Record<string, never>; // an admin: the long road's bus to the town's stop (docs/plan/69)
+  "mod:drivers": Record<string, never>; // an admin: every NPC driver parked back at their car's home (plan 143)
   "mod:cars": Record<string, never>; // an admin: every car back in its bay in the lot
   "phone:shot": Record<string, never>;
   "phone:pose": { pose: string }; // a pose for the photo (shared PHOTO_POSES)

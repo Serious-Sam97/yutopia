@@ -112,7 +112,7 @@ import {
 import { DealerPanel } from "@/components/hud/DealerPanel";
 import { extraPanels } from "@/components/hud/panels";
 import { gfxNow } from "@/lib/graphics";
-import { addStrings, trMaybe } from "@/lib/i18n";
+import { addStrings, lang, trMaybe } from "@/lib/i18n";
 import { prefs, type Quality } from "@/lib/prefs";
 import { chars as charsMod } from "../art/chars-load";
 import { pets as petsMod } from "../art/pets-load";
@@ -120,6 +120,7 @@ import { mixer } from "../audio";
 import { poseBike, type RiderNow, riderAct, riderHands, riderPitch, riderRoot } from "../bike/pose";
 import { BikeSound } from "../bike/sound";
 import { litMaterial } from "../look/lit";
+import { biIn, npcLabel } from "../npc-words";
 import { activePad } from "../pads";
 import { Radio } from "../sound";
 import { hud, toast } from "../store";
@@ -195,6 +196,8 @@ addStrings(
   {
     carIn: ["Get in", "Entrar no carro"],
     carDrive: ["Drive", "Dirigir"],
+    carJack: ["Pull the driver out", "Tirar o motorista"],
+    carBus: ["Board the bus", "Entrar no ônibus"],
     carOut: ["Get out", "Sair do carro"],
     carMoving: ["Stop first", "Pare primeiro"],
     carHints: [
@@ -388,6 +391,11 @@ addStrings(
 );
 const t = (k: string) => trMaybe(k) ?? k;
 
+/** (plan 143) The NPC in seat `i` of a vehicle ("" none). */
+function npcIn(room: RoomLike, vid: string, i: number): string {
+  for (const n of room.state.npcs.values()) if (n.car === vid && n.seat === i) return n.id;
+  return "";
+}
 interface RoomLike {
   sessionId: string;
   state: WorldState;
@@ -691,9 +699,9 @@ const boxOf = (spec: CarSpec) => ({
   off: (spec.body.ahead - spec.body.behind) / 2,
 });
 const SHOVE_MAX = 6; // m: as far as the server lets a knocked car go
-/** The Grounds' own vehicles' boxes (half length, half width; their middles where they are). */
-const aiBox = (kind: string) =>
-  kind === "shuttle" ? { hx: 5, hz: 1.2 } : kind === "plough" ? { hx: 4.3, hz: 1.35 } : { hx: 2.5, hz: 1 };
+/** The Grounds' own vehicles' boxes (half length, half width; their middles where they are) — plan 143: the Kart Park's
+ *  plough alone now. */
+const aiBox = (kind: string) => (kind === "plough" ? { hx: 4.3, hz: 1.35 } : { hx: 2.5, hz: 1 });
 /** A car's damage from its wire ("front,rear,left,right[,roof][|parts]": shared car/damage.ts). */
 const dmgOf = (s: unknown): Damage => parseDamage(s);
 // how much dirt a second's driving at 10 m/s puts on, by the ground (the rest: none)
@@ -1414,9 +1422,13 @@ export class Cars {
     this.nearD = hit.d;
     const label = this.parked.get(hit.id)?.spec.bike
       ? `${t("bikeRide")} · ${t("bikeWheelHold")}`
-      : hit.seat === 0
-        ? t("carDrive")
-        : t("carIn");
+      : hit.jack
+        ? t("carJack")
+        : hit.seat === 0
+          ? t("carDrive")
+          : hit.kind === "bus"
+            ? t("carBus")
+            : t("carIn");
     // (my own at home: held, repainted — docs/plan/92 F13b)
     if (!hit.owner && hit.seat === 0 && this.repaintable(hit.id))
       return { objectId: hit.id, kind: "car", label: `${label} · ${t("carRepaintHold")}` };
@@ -1730,7 +1742,8 @@ export class Cars {
     // walking to its spot first could find it blocked and give up)
     // (parked or still settling — a live one, just fallen off —: by its kind)
     const bikeNear = isBikeKind(hit.kind) && Math.hypot(spot.x - me.x, spot.y - me.y) < 2.5;
-    if (!bikeNear && Math.hypot(spot.x - me.x, spot.y - me.y) > 0.6 && this.host.walk(spot)) {
+    // (plan 143 F3a: a jack — the car maybe still rolling — from where I stand: its door's spot would have moved on)
+    if (!bikeNear && !hit.jack && Math.hypot(spot.x - me.x, spot.y - me.y) > 0.6 && this.host.walk(spot)) {
       this.walkIn = { id, seat: hit.seat, spot, at: performance.now(), via: hit.via };
       return true;
     }
@@ -1760,7 +1773,7 @@ export class Cars {
       const w = Math.abs(-dx * Math.sin(a) + dz * Math.cos(a)) - b.hz;
       if (Math.hypot(Math.max(u, 0), Math.max(w, 0)) < BODY_R) return true;
     }
-    // (and the Grounds' own: the shuttle, the plough, the visitor's car)
+    // (and the Grounds' own: the Kart Park's plough)
     for (const v of this.host.ai()) {
       if (!v.shown || this.aiPulled.has(`ai:${v.kind}:${v.id ?? ""}`)) continue;
       const b = aiBox(v.kind);
@@ -2020,8 +2033,10 @@ export class Cars {
         wt.r += wt.rv * h;
       }
       m.setWeight?.(wt.p, wt.r);
+      // (plan 143: a bus at its stop — its fold doors open till it goes)
+      const atStop = l.kind === "bus" && !!(this.host.room()?.state.vehicles.get(l.id) as VehWire | undefined)?.stop;
       for (let d = 0; d < m.doors.length; d++) {
-        let open = false;
+        let open = atStop;
         // (a door held by a hand getting in or out: the timer opens nothing beside it)
         const held = l.doorBy?.some((v) => v >= 0);
         for (let i = 0; i < l.doorUntil.length && !held; i++)
@@ -2297,12 +2312,7 @@ export class Cars {
     const keep = new Set<string>();
     if (ctx && ctx.state === "running")
       for (const v of this.host.ai()) {
-        const kind: CarKind | null =
-          v.kind === "visitor"
-            ? "sedan"
-            : v.kind === "plough" || v.kind === "shuttle" || v.kind === "bus"
-              ? "ploughtruck"
-              : null;
+        const kind: CarKind | null = v.kind === "plough" ? "ploughtruck" : null;
         // (near only: an engine's recordings are tens of MB decoded — loaded when one's in earshot, let go after)
         if (!kind || !v.shown || Math.hypot(v.x - me.x, v.z - me.y) > AI_HEARD) continue;
         const key = `${v.kind}:${v.id ?? ""}`;
@@ -3278,7 +3288,10 @@ export class Cars {
       seats.forEach((sid, i) => {
         if ((sid || "") !== (l.prevSeats[i] || "")) {
           // (plan 98 phase 24: someone across inside it — the seat they left, the one they took —: no door)
-          const moved = (sid && l.prevSeats.includes(sid)) || (!!l.prevSeats[i] && seats.includes(l.prevSeats[i]));
+          // (plan 143: an NPC's "*" is anyone — never "the same one" moved across)
+          const moved =
+            (sid && sid !== "*" && l.prevSeats.includes(sid)) ||
+            (!!l.prevSeats[i] && l.prevSeats[i] !== "*" && seats.includes(l.prevSeats[i]));
           if (moved) return;
           l.doorUntil[i] = this.time + 1.1;
           this.clunk(l, true, l.model.doorOf ? l.model.doorOf(i) : -1);
@@ -3392,13 +3405,20 @@ export class Cars {
   }
 
   /** The people in a car's seats: their models, sitting. */
-  private seatPeople(room: RoomLike, l: LiveView, seats: string[]) {
+  private seatPeople(room: RoomLike, l: LiveView, seats0: string[]) {
     const C = this.host.chars();
     if (!C || !this.factory) return;
     const keep = new Set<string>();
+    // (plan 143: an NPC's seat says "*" — who, the NPC whose `car` and `seat` are it; drawn as a person in it like anyone)
+    const seats = seats0.includes("*") ? seats0.map((sid, i) => (sid === "*" ? npcIn(room, l.id, i) : sid)) : seats0;
     seats.forEach((sid, i) => {
       if (!sid) return;
-      const p = room.state.players.get(sid);
+      const n = sid.startsWith("place:") ? room.state.npcs.get(sid) : undefined;
+      if (n) this.seated.add(sid);
+      // (their look's seed their label, as their walking body's — the same person in the car as out of it)
+      const p = n
+        ? { avatar: n.look || "{}", name: npcLabel((n.name ?? "").trim(), biIn(n.role ?? "", lang() === "pt").trim()) }
+        : room.state.players.get(sid);
       if (!p) return;
       // (me, in my own eyes: just my arms — my head would be in the way)
       const cockpit = sid === room.sessionId && this.cam.mode === "cockpit";
@@ -7101,6 +7121,7 @@ export class Cars {
     a: number;
     kind: CarKind;
     via?: number;
+    jack?: boolean;
   } | null {
     const me = this.host.me();
     const bx = me.x;
@@ -7115,6 +7136,7 @@ export class Cars {
       a: number;
       kind: CarKind;
       via?: number;
+      jack?: boolean;
     } | null = null;
     // (someone's own: whose, and whether its wheel's mine — theirs, or their keys lent me today)
     const uid = this.host.uid();
@@ -7135,7 +7157,17 @@ export class Cars {
       const dx = bx - x;
       const dz = bz - z;
       const d = Math.hypot(dx, dz);
-      if (d > 3.6 || (best && d > best.d)) return;
+      // (plan 143: a bus's doors along its long side — reached from its middle further off)
+      if (d > (kind === "bus" ? 6 : 3.6) || (best && d > best.d)) return;
+      // (plan 143) an NPC at its wheel ("*"): a bus — on as a rider, a seat behind —; a car — pulled out, its wheel mine
+      // (F3a, GTA's jacking)
+      if (taken[0] === "*") {
+        const n = SEATS_OF[kind].at.length;
+        const seat = kind === "bus" ? Array.from({ length: n - 1 }, (_, i) => i + 1).find((s) => !taken[s]) : 0;
+        if (seat === undefined) return;
+        best = { id, seat, d, owner: "", x, z, a, kind, jack: kind !== "bus" };
+        return;
+      }
       // which door: in front of the B-pillar the front seats, behind it the back; left or right
       const u = dx * Math.cos(a) + dz * Math.sin(a);
       const w = -dx * Math.sin(a) + dz * Math.cos(a);
@@ -7167,8 +7199,10 @@ export class Cars {
     }
     const room = this.host.room();
     for (const [id, l] of this.live) {
-      if (Math.hypot(l.pose.v.x, l.pose.v.z) > 2) continue;
       const v = room?.state.vehicles.get(id) as VehWire | undefined;
+      // (plan 143: an NPC's slow enough to be pulled out of — the server's 4 m/s —; anyone else's, and a bus to board, stopped)
+      const jackable = String(v?.seats ?? "").startsWith("*") && l.kind !== "bus";
+      if (Math.hypot(l.pose.v.x, l.pose.v.z) > (jackable ? 3.6 : 2)) continue;
       consider(
         id,
         l.pose.p.x,
@@ -7239,6 +7273,8 @@ export class Cars {
 
 interface VehWire {
   kind: string;
+  /** (plan 143) a bus at a stop: its number ("" not at one) */
+  stop?: string;
   x: number;
   y: number;
   z: number;

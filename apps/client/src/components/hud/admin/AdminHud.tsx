@@ -40,6 +40,7 @@ const MODELS = [
   "snowcat",
   "tractor",
   "ploughtruck",
+  "bus",
   "toboggan",
   "bike_town",
   "bike_bmx",
@@ -105,7 +106,7 @@ const COMMANDS: { c: string; arg?: string; does: string }[] = [
   { c: "fog", arg: "[mist | fog | thick | off | auto]", does: "the morning fog" },
   { c: "notice", arg: "<text>", does: "a toast to everyone in" },
   { c: "cars", does: "every car back home" },
-  { c: "shuttle", does: "the shuttle to HQ" },
+  { c: "drivers", does: "every NPC driver parked home" },
   { c: "panel", does: "open Run the place" },
 ];
 const POWER_OF: Record<string, string> = { fly: "fly", clip: "clip", fast: "fast", hide: "hidden", unhurt: "unhurt" };
@@ -280,7 +281,7 @@ function QuickBox({ powers, onClose }: { powers: number; onClose: () => void }) 
       send("mod:fog", { fog: k === "off" ? "clear" : k === "auto" ? null : (k as "mist" | "fog" | "thick") });
     } else if (c === "notice" && rest) send("mod:notice", { text: rest });
     else if (c === "cars") send("mod:cars", {});
-    else if (c === "shuttle") send("mod:shuttle", {});
+    else if (c === "drivers") send("mod:drivers", {});
     else if (c === "panel") hud.set({ panel: { kind: "admin" } });
     else return void toast(t("unknown"), "warn");
     onClose();

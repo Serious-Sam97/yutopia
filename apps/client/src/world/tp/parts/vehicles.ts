@@ -73,7 +73,7 @@ export class Vehicles {
         m = car.root;
         // (its headlamps, for car/cars.ts's real light: the model's own; how big it is, for the camera)
         m.userData.heads = car.lamps.head;
-        m.userData.big = v.kind !== "visitor";
+        m.userData.big = true;
         this.veh3.set(v.id, m);
         this.models.set(v.id, car);
         this.c.scene.add(m);
@@ -135,18 +135,19 @@ export class Vehicles {
    *  visitor's car (a saloon GL in one of the town's colours, by its id). */
   private model(kind: string, id: string): Sedan {
     const G = this.glb as typeof import("../car/glb");
+    // (plan 143: the Kart Park's plough — the visitor's car and the shuttle that drove themselves gone)
     let h = 0;
     for (const c of id) h = (h * 31 + c.charCodeAt(0)) | 0;
     const colours = [0x4a5a73, 0x6b2430, 0x2f4a3b, 0xcbbd98, 0x1f2124, 0x6a4a35];
-    const variant = kind === "shuttle" ? "shuttle-bus" : kind === "plough" ? "ploughtruck" : "saloon-gl";
-    const colour = kind === "shuttle" ? 0xe8e6df : kind === "plough" ? 0xd9a21b : colours[Math.abs(h) % colours.length];
+    const variant = kind === "plough" ? "ploughtruck" : "saloon-gl";
+    const colour = kind === "plough" ? 0xd9a21b : colours[Math.abs(h) % colours.length];
     const car = G.buildCar({
       variant,
-      look: { variant, colour, colour2: kind === "shuttle" ? 0x8e1c1c : undefined, extras: [], wheels: "steel" },
+      look: { variant, colour, extras: [], wheels: "steel" },
       level: "near",
       renderer: this.c.renderer,
     });
-    car.setSnow(kind === "visitor" ? 0.6 : 0.2);
+    car.setSnow(0.2);
     car.setWear(0.3, [0, 0, 0, 0]);
     return car;
   }
@@ -193,14 +194,7 @@ export class Vehicles {
     const now = this.c.time;
     const cam = this.c.camera.position;
     for (const b of bodies) {
-      if (
-        b.npc ||
-        b.pet ||
-        b.busy === "ride:shuttle" ||
-        !this.c.mood.onLand(b.x, b.y) ||
-        Math.hypot(cam.x - b.x, cam.z - b.y) > 16
-      )
-        continue;
+      if (b.npc || b.pet || !this.c.mood.onLand(b.x, b.y) || Math.hypot(cam.x - b.x, cam.z - b.y) > 16) continue;
       const next = this.c.breathAt.get(b.id) ?? now + (hashId(b.id) % 100) / 40;
       if (now < next) {
         this.c.breathAt.set(b.id, next);

@@ -226,17 +226,6 @@ export class Focus {
         hud.set({ prompt: { objectId: stand.id, kind: "umbrella:stand", label: tr("takeUmbrella") } });
       return;
     }
-    // the shuttle at its stop, near: on (or off, riding)
-    const lp = this.c.room?.state.players.get(this.c.room.sessionId);
-    const ride =
-      this.c.level === 0
-        ? (this.c.life?.prompt(this.c.room?.state.vehicles, lp?.busy === RIDING, this.c.me) ?? null)
-        : null;
-    if (ride) {
-      const cur = hud.get().prompt;
-      if (cur?.objectId !== ride.objectId || cur.label !== ride.label) hud.set({ prompt: ride });
-      return;
-    }
     // what's in front of me (docs/plan/56-the-controls.md C: the walker's focus, a few times a
     // second); in first person, what the crosshair's on first
     const tg = this.c.walker?.targets;
@@ -337,7 +326,7 @@ export class Focus {
     return null;
   }
 
-  /** Use, tapped: a car's door, the shuttle, else the focus's main action (docs/plan/56 C). */
+  /** Use, tapped: a car's door (a bus's too), else the focus's main action (docs/plan/56 C). */
   interact() {
     const p = hud.get().prompt;
     // (plan 103) a rack's board: into the left hand (if it's free), key 1 rides it
@@ -345,8 +334,6 @@ export class Focus {
     if (p?.kind === "umbrella:stand") return this.c.send("umbrella:take", {});
     if (p?.kind === "lot:sign") return hud.set({ panel: { kind: "lot", objectId: p.objectId } });
     if (p && this.c.cars?.act(p.kind, p.objectId)) return;
-    if (p?.kind === "ride" || p?.kind === "ride:leave")
-      return this.c.send(p.kind === "ride" ? "ride:board" : "ride:leave", {});
     const f = this.lock ?? this.c.walker?.targets?.focus;
     if (p && (!f || this.aimedObject())) return this.c.menu.activateObject(p.objectId, false);
     if (!f) return;
@@ -471,6 +458,3 @@ const LOCK_LOST_MS = 1500;
 
 /** Use held this long: the focus's menu, not its main action (ms; docs/plan/56-the-controls.md C) */
 const USE_HOLD = 350;
-
-// riding the shuttle (docs/plan/27, phase 6: grounds-life.ts)
-const RIDING = "ride:shuttle";

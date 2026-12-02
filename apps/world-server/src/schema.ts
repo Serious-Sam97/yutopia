@@ -225,6 +225,9 @@ export class Npc extends Schema {
   @type("string") want = "";
   // (plan 123) their meal set down before them while they eat: on the table's top, "x,y,h" (their floor's; "" none)
   @type("string") dish = "";
+  // (plan 143) in a car: which (its Vehicle's id) and which seat (0 at the wheel) — its seats say "*" for them; "" none
+  @type("string") car = "";
+  @type("int8") seat = -1;
 }
 
 export class Standup extends Schema {
@@ -480,13 +483,13 @@ export class Toy extends Schema {
 // SHUTTLE): where it is in the building's coords, its heading, its speed.
 export class Vehicle extends Schema {
   @type("string") id = "";
-  @type("string") kind = ""; // "visitor" | "shuttle"
+  @type("string") kind = ""; // a CarKind (plan 143: the visitor and the shuttle that drove themselves are gone)
   @type("float32") x = 0;
   @type("float32") z = 0;
   @type("float32") a = 0; // heading (radians, atan2 of z, x)
   @type("float32") v = 0; // tiles a second (backing: below 0)
   @type("boolean") shown = false;
-  @type("string") stop = ""; // at a stop (the shuttle): which
+  @type("string") stop = ""; // (plan 143) a bus at a stop, its doors open: the stop's number ("" not at one)
   @type("float64") honkAt = 0; // when it last honked (server ms)
   @type("uint8") riders = 0;
   // a car someone drives (docs/plan/28-the-car.md; kind "sedan" | "offroad" | "pickup"): its centre of

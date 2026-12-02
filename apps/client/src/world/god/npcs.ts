@@ -1,11 +1,26 @@
 import { byteFace, faceByte, parseAvatar } from "@yutopia/shared";
-import { BUILDINGS, inLandBounds, terrainAt, waterAt } from "@yutopia/shared/grounds";
+import { homesOf } from "@yutopia/shared/car";
+import { buildLanes, type LaneGraph, nearestLane, pointOn } from "@yutopia/shared/car/lanes";
+import {
+  BUILDINGS,
+  editsVersion,
+  inLandBounds,
+  SHELTER_IN,
+  STREET,
+  terrainAt,
+  WAYS,
+  waterAt,
+  wayAt,
+} from "@yutopia/shared/grounds";
 import { buildingAt } from "@yutopia/shared/grounds-buildings";
 import type { GroundsEdits } from "@yutopia/shared/grounds-edits";
 import {
+  type BusStop,
+  DRIVING_TYPES,
   jobFor,
   type NpcPlaceDef,
   type NpcWork,
+  npcDrivable,
   PLACE_LIMITS,
   type PlacedType,
   placeOf,
@@ -28,6 +43,9 @@ import { cast } from "@/lib/admin";
 import { tr } from "@/lib/i18n";
 import { type GodFloor, type GodHud, type GodNpcRow, hud, toast } from "../store";
 import type { Body3, ThirdPersonView } from "../tp/view";
+
+/** (plan 143) A type that drives: a drive-by or a bus driver. */
+const isDriving = (t: string | undefined): boolean => !!t && (DRIVING_TYPES as readonly string[]).includes(t);
 
 // God mode's NPCs (docs/plan/121-npcs-on-the-map.md, phases 7–9): the cast listed (the API's: the made ones and the
 // town's, not Vortex — F3.2a), one held under the pointer as themselves and put down with a click (R turns them), then
@@ -244,7 +262,80 @@ export class NpcsTool {
     if (o.sel && o.step === "route") return this.addStop(at);
     if (o.sel && o.step === "home") return this.setHome(at);
     if (o.sel && o.step === "work") return this.setWork(at);
+    if (o.sel && o.step === "car") return this.setCar(at);
+    if (o.sel && o.step === "roads") return this.toggleRoad(at);
+    if (o.sel && o.step === "stops") return this.addBusStop(at);
     this.pick(this.hits(at));
+  }
+  // ── (plan 143) a driver's: their car, their roads, a bus's stops ──
+  private lanes: { g: LaneGraph; n: number } | null = null;
+  /** The lanes as the roads are now (made again when the edits laid change: WAYS is remade in place). */
+  private laneGraph(): LaneGraph {
+    if (!this.lanes || this.lanes.n !== editsVersion) this.lanes = { g: buildLanes(WAYS), n: editsVersion };
+    return this.lanes.g;
+  }
+  /** Their car: the vehicle (God mode's or the town's) clicked — a bus for a bus driver. */
+  private setCar(at: NonNullable<Spot>) {
+    const key = this.o.sel;
+    const p = key ? placeOf(this.host.draft(), key) : undefined;
+    if (!p || at.level !== 0) return;
+    let best: { id: string; model: string; d: number; x: number; z: number } | null = null;
+    for (const h of homesOf(this.host.draft())) {
+      const d = Math.hypot(h.x - at.x, h.z - at.z);
+      if (d < 6 && npcDrivable(h.model) && (!best || d < best.d))
+        best = { id: h.id, model: h.model, d, x: h.x, z: h.z };
+    }
+    if (!best) return void toast(tr("godNpcNoCar"), "warn");
+    // (parked where no road comes near: nowhere to drive it — the server wouldn't take it out)
+    if (!nearestLane(this.laneGraph(), best.x, best.z, 400)) return void toast(tr("godNpcNoRoad"), "warn");
+    const id = best.id;
+    // (one driver a car)
+    const other = placesOf(this.host.draft()).find((q) => q.key !== p.key && q.car === id && isDriving(q.type));
+    if (other) return void toast(tr("godNpcCarTaken").replace("{name}", this.label(other.key)), "warn");
+    if ((p.type === "bus") !== (best.model === "bus"))
+      return void toast(tr(p.type === "bus" ? "godNpcNeedBus" : "godNpcNoBus"), "warn");
+    this.host.change(putPlace(this.host.draft(), { ...p, car: best.id }));
+    toast(tr("godNpcCar").replace("{name}", this.label(p.key)).replace("{car}", best.id), "info");
+    this.setO({ step: "" });
+  }
+  /** A road clicked: one of theirs now, or not (F4a); none of theirs: all roads. */
+  private toggleRoad(at: NonNullable<Spot>) {
+    const key = this.o.sel;
+    const p = key ? placeOf(this.host.draft(), key) : undefined;
+    if (!p || at.level !== 0) return;
+    const w = wayAt(at.x, at.z, 2);
+    if (!w || !(w.w.kind === "road" || w.w.kind === "street" || w.w.kind === "driveway"))
+      return void toast(tr("godNpcNoRoad"), "warn");
+    const had = p.roads ?? [];
+    const roads = had.includes(w.w.key)
+      ? had.filter((k) => k !== w.w.key)
+      : [...had, w.w.key].slice(0, PLACE_LIMITS.roads);
+    this.host.change(putPlace(this.host.draft(), { ...p, roads: roads.length ? roads : undefined }));
+  }
+  /** A bus stop clicked: on the lane nearest it (the kerb side it's clicked on), facing its way. */
+  private addBusStop(at: NonNullable<Spot>) {
+    const key = this.o.sel;
+    const p = key ? placeOf(this.host.draft(), key) : undefined;
+    if (!p || at.level !== 0) return;
+    const g = this.laneGraph();
+    // (on or by a shelter — one put down by hand —: the lane in front of it, so the bus pulls up there and the stop
+    // takes it for its own, grounds.ts busShelterAt)
+    let sh: (typeof STREET)[number] | null = null;
+    for (const t of STREET)
+      if (
+        t.kind === "shelter" &&
+        Math.hypot(t.x - at.x, t.z - at.z) < (sh ? Math.hypot(sh.x - at.x, sh.z - at.z) : 3.5)
+      )
+        sh = t;
+    const ask = sh
+      ? { x: sh.x + Math.sin(sh.ry) * (SHELTER_IN + 2), z: sh.z + Math.cos(sh.ry) * (SHELTER_IN + 2) }
+      : { x: at.x, z: at.z };
+    const e = nearestLane(g, ask.x, ask.z, 15);
+    if (!e) return void toast(tr("godNpcNoRoad"), "warn");
+    const q = pointOn(g.lanes[e.lane].r, e.s);
+    const stop: BusStop = { x: r2(q.x), z: r2(q.z), a: r3(q.a) };
+    const stops = [...(p.stops ?? []), stop].slice(0, PLACE_LIMITS.stops);
+    this.host.change(putPlace(this.host.draft(), { ...p, stops }));
   }
   private place(at: NonNullable<Spot>) {
     const key = this.o.held;
@@ -274,7 +365,14 @@ export class NpcsTool {
   backStop() {
     const key = this.o.sel;
     const p = key ? placeOf(this.host.draft(), key) : undefined;
-    if (!p?.route?.length) return;
+    // (plan 143: drawing a bus's stops — its last one taken back; picking roads — nothing)
+    if (this.o.step === "stops") {
+      if (!p?.stops?.length) return;
+      const stops = p.stops.slice(0, -1);
+      this.host.change(putPlace(this.host.draft(), { ...p, stops: stops.length ? stops : undefined }));
+      return;
+    }
+    if (this.o.step !== "route" || !p?.route?.length) return;
     this.host.change(putPlace(this.host.draft(), { ...p, route: p.route.slice(0, -1) }));
   }
   private setHome(at: NonNullable<Spot>) {
@@ -375,7 +473,20 @@ export class NpcsTool {
     else this.setO({ step });
   }
   setType(type: PlacedType | "") {
-    this.setPicked({ type: type || undefined });
+    const key = this.o.sel;
+    const p = key ? placeOf(this.host.draft(), key) : undefined;
+    if (!p || (p.type ?? "") === type) return;
+    // (plan 143: a driver's car, roads, stops and hours go with the type they were for; a step under way let go)
+    const was = p.type;
+    const keepCar = isDriving(type) && isDriving(was) && (type === "bus") === (was === "bus");
+    this.setPicked({
+      type: type || undefined,
+      ...(!keepCar && { car: undefined }),
+      ...(type !== "drive" && { roads: undefined }),
+      ...(type !== "bus" && { stops: undefined }),
+      ...(!isDriving(type) && { homeAt: undefined, outAt: undefined }),
+    });
+    this.setO({ step: "" });
   }
   /** R: the held one (or the picked one) turned 15° (Shift: back) — picking their work spot: that spot. */
   turn(by: number) {
@@ -545,6 +656,49 @@ export class NpcsTool {
           if (p.loop) pts.push(pts[0]);
           line(pts, AMBER, false);
           for (const s of p.route) circle(s.x, s.z, s.level, 0.3, AMBER);
+        }
+      }
+    }
+    // (plan 143) the picked driver's: their car (green, its nose), their roads, a bus's stops round and round
+    const sp = o.sel ? placeOf(this.host.draft(), o.sel) : undefined;
+    if (sp && view === 0 && (sp.type === "drive" || sp.type === "bus")) {
+      const h = sp.car ? homesOf(this.host.draft()).find((c) => c.id === sp.car) : undefined;
+      if (h) {
+        circle(h.x, h.z, 0, 2.6, GREEN);
+        const y = yOf(h.x, h.z, 0);
+        line(
+          [
+            [h.x, y, h.z],
+            [h.x + Math.cos(h.a) * 3.5, y, h.z + Math.sin(h.a) * 3.5],
+          ],
+          GREEN,
+          false,
+        );
+      }
+      for (const k of sp.roads ?? []) {
+        const wy = WAYS.find((x) => x.key === k);
+        if (!wy) continue;
+        const step = Math.max(1, Math.floor(wy.line.length / 120));
+        const pts: [number, number, number][] = [];
+        for (let i = 0; i < wy.line.length; i += step)
+          pts.push([wy.line[i][0], yOf(wy.line[i][0], wy.line[i][1], 0) + 0.3, wy.line[i][1]]);
+        line(pts, AMBER, false);
+      }
+      if (sp.stops?.length) {
+        const pts = sp.stops.map((st): [number, number, number] => [st.x, yOf(st.x, st.z, 0) + 0.3, st.z]);
+        if (pts.length > 2) pts.push(pts[0]);
+        line(pts, AMBER, false);
+        for (const st of sp.stops) {
+          circle(st.x, st.z, 0, 1.2, AMBER);
+          const y = yOf(st.x, st.z, 0) + 0.3;
+          line(
+            [
+              [st.x, y, st.z],
+              [st.x + Math.cos(st.a) * 2.5, y, st.z + Math.sin(st.a) * 2.5],
+            ],
+            AMBER,
+            false,
+          );
         }
       }
     }

@@ -297,6 +297,35 @@ const W = {
   npc_sit: ["Sits", "Sentado"],
   npc_wander: ["Wanders", "Passeia"],
   npc_route: ["Route", "Rota"],
+  // (plan 143) drivers
+  npc_drive: ["Drives", "Dirige"],
+  npc_bus: ["Bus driver", "Motorista de ônibus"],
+  npcCar: ["Their car", "Carro dele"],
+  npcNoCar: ["None yet: pick one", "Nenhum ainda: escolha um"],
+  npcPickCar: ["Pick their car", "Escolher o carro"],
+  npcCarOn: [
+    "Click a vehicle placed in God mode (a bus for a bus driver)",
+    "Clique num veículo colocado no Modo Deus (ônibus para motorista de ônibus)",
+  ],
+  npcRoads: ["Roads", "Ruas"],
+  npcAllRoads: ["All roads", "Todas as ruas"],
+  npcTheirRoads: ["{n} roads of theirs", "{n} ruas dele"],
+  npcPickRoads: ["Pick their roads", "Escolher as ruas"],
+  npcRoadsOn: [
+    "Click roads to add or take them away · Enter ends",
+    "Clique nas ruas para pôr ou tirar · Enter termina",
+  ],
+  npcBusStops: ["{n} bus stops, round and round", "{n} pontos de ônibus, em círculo"],
+  npcDrawStops: ["Place the stops", "Colocar os pontos"],
+  npcStopsOn: [
+    "Click each stop on the road, in order (the side of the road is the kerb) · Enter ends · Backspace takes one back",
+    "Clique cada ponto na rua, em ordem (o lado da rua é o meio-fio) · Enter termina · Backspace volta um",
+  ],
+  npcHours: ["Hours on the road", "Horário na rua"],
+  npcAlways: ["Day and night", "Dia e noite"],
+  npcSetHours: ["Goes home to sleep", "Vai dormir em casa"],
+  npcOutAt: ["Out at", "Sai às"],
+  npcHomeAt: ["Home at", "Volta às"],
   npcSitHint: [
     "Put them on a seat or by a street bench: they sit on it.",
     "Coloque num assento ou junto a um banco da rua: ele senta nele.",
@@ -355,6 +384,7 @@ const W = {
   kind_snowmobile: ["Snowmobile", "Moto de neve"],
   kind_snowcat: ["Snowcat", "Snowcat"],
   kind_ploughtruck: ["Plough truck", "Caminhão limpa-neve"],
+  kind_bus: ["Bus", "Ônibus"],
   kind_tractor: ["Tractor", "Trator"],
   kind_toboggan: ["Toboggan", "Tobogã"],
   kind_bike_town: ["Town bike", "Bike urbana"],
@@ -1064,6 +1094,7 @@ const THING_ICONS: Partial<Record<ThingKind, IconName>> = {
   planter: "leaf",
   pole: "stairs",
   stop: "close",
+  shelter: "home",
   streetsign: "tag",
   pk_rail: "desk",
   pk_rail_long: "desk",
@@ -1088,7 +1119,8 @@ const THING_WORDS: Partial<Record<ThingKind, string>> = {
   boulder: "Pedra",
   planter: "Floreira",
   pole: "Poste de luz",
-  stop: "Ponto de ônibus",
+  stop: "Placa de pare",
+  shelter: "Abrigo de ônibus",
   streetsign: "Placa de rua",
   pk_rail: "Corrimão de grind",
   pk_rail_long: "Corrimão longo",
@@ -1552,6 +1584,8 @@ function VehiclesOptions({ g }: { g: GodState }) {
  *  one picked (Select's), its own — and "send home" for one of the town's left away. A player's own: moved only. */
 /** (plan 121) The NPCs tool's panel: where (the land, or an inside), the cast to pick from, the one held; the picked
  *  one's — what they do, their circle or route, their home, off the map. */
+/** (plan 143) a driver's hours, whole */
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
 function NpcsPanel({ g }: { g: GodState }) {
   const t = useW();
   const pt = useLang() === "pt";
@@ -1750,6 +1784,153 @@ function NpcsPanel({ g }: { g: GodState }) {
                   onChange={(e) => tool()?.setPicked({ pause: Number(e.target.value) })}
                 />
               </label>
+            </div>
+          )}
+          {(type === "drive" || type === "bus") && (
+            <div className="space-y-2" data-god-npc-driver>
+              <div>
+                <p className="grp">{t("npcCar")}</p>
+                <p className="text-[12px] mt-1" data-god-npc-car={sel.car ?? ""}>
+                  {sel.car ?? t("npcNoCar")}
+                </p>
+                {o.step === "car" ? (
+                  <p className="text-[11.5px] mt-1" style={{ color: "var(--amber)" }}>
+                    {t("npcCarOn")}
+                  </p>
+                ) : (
+                  <button
+                    type="button"
+                    className="deck-btn w-full mt-1"
+                    onClick={() => tool()?.setStep("car")}
+                    data-god-npc-pick-car
+                  >
+                    {t("npcPickCar")}
+                  </button>
+                )}
+              </div>
+              {type === "drive" && (
+                <div>
+                  <p className="grp">{t("npcRoads")}</p>
+                  <div className="seg mt-1">
+                    <button
+                      type="button"
+                      aria-pressed={!sel.roads?.length}
+                      onClick={() => tool()?.setPicked({ roads: undefined })}
+                      data-god-npc-all-roads
+                    >
+                      {t("npcAllRoads")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={!!sel.roads?.length || o.step === "roads"}
+                      onClick={() => tool()?.setStep("roads")}
+                      data-god-npc-pick-roads
+                    >
+                      {sel.roads?.length ? t("npcTheirRoads", sel.roads.length) : t("npcPickRoads")}
+                    </button>
+                  </div>
+                  {o.step === "roads" && (
+                    <>
+                      <p className="text-[11.5px] mt-1" style={{ color: "var(--amber)" }}>
+                        {t("npcRoadsOn")}
+                      </p>
+                      <button type="button" className="deck-btn lit w-full mt-1" onClick={() => tool()?.setStep("")}>
+                        {t("npcDone")}
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+              {type === "bus" && (
+                <div className="space-y-1.5">
+                  <p className="text-[12px]">{t("npcBusStops", sel.stops?.length ?? 0)}</p>
+                  {o.step === "stops" ? (
+                    <>
+                      <p className="text-[11.5px]" style={{ color: "var(--amber)" }}>
+                        {t("npcStopsOn")}
+                      </p>
+                      <button type="button" className="deck-btn lit w-full" onClick={() => tool()?.setStep("")}>
+                        {t("npcDone")}
+                      </button>
+                    </>
+                  ) : (
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        className="deck-btn flex-1"
+                        onClick={() => tool()?.setStep("stops")}
+                        data-god-npc-stops
+                      >
+                        {t("npcDrawStops")}
+                      </button>
+                      {!!sel.stops?.length && (
+                        <button
+                          type="button"
+                          className="deck-btn"
+                          onClick={() => tool()?.setPicked({ stops: undefined })}
+                        >
+                          {t("npcClear")}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div>
+                <p className="grp">{t("npcHours")}</p>
+                <div className="seg mt-1">
+                  <button
+                    type="button"
+                    aria-pressed={sel.homeAt === undefined}
+                    onClick={() => tool()?.setPicked({ homeAt: undefined, outAt: undefined })}
+                    data-god-npc-always
+                  >
+                    {t("npcAlways")}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={sel.homeAt !== undefined}
+                    onClick={() => sel.homeAt === undefined && tool()?.setPicked({ homeAt: 22, outAt: 7 })}
+                    data-god-npc-hours
+                  >
+                    {t("npcSetHours")}
+                  </button>
+                </div>
+                {sel.homeAt !== undefined && (
+                  <div className="flex gap-2 mt-1.5 text-[12px]">
+                    <label className="flex-1">
+                      {t("npcOutAt")}
+                      <select
+                        className="w-full mt-0.5"
+                        value={sel.outAt ?? 7}
+                        onChange={(e) => tool()?.setPicked({ outAt: Number(e.target.value) })}
+                        data-god-npc-out-at
+                      >
+                        {HOURS.map((h) => (
+                          <option key={h} value={h} disabled={h === sel.homeAt}>
+                            {`${String(h).padStart(2, "0")}:00`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="flex-1">
+                      {t("npcHomeAt")}
+                      <select
+                        className="w-full mt-0.5"
+                        value={sel.homeAt}
+                        onChange={(e) => tool()?.setPicked({ homeAt: Number(e.target.value) })}
+                        data-god-npc-home-at
+                      >
+                        {HOURS.map((h) => (
+                          <option key={h} value={h} disabled={h === sel.outAt}>
+                            {`${String(h).padStart(2, "0")}:00`}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+              </div>
             </div>
           )}
           <div>

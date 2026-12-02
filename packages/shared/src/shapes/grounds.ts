@@ -400,7 +400,7 @@ function fit(out: GroundSolid[], f: Inside["fits"][number], y0: number) {
 
 // ── the streets' pavements and kerbs (tp/roads3d.ts draws them: 0.18 over the road from its edge
 // out, the kerb's top 0.28 of it; less as a flared start's pavement opens; none where another way
-// crosses, nor on a bridge — grounds.ts paveSlabs, the rule `pavedAt` lifts what stands on them by):
+// crosses, nor on a bridge, nor on the side a street's mouth opens from (paveCut) — grounds.ts paveSlabs, the rule `pavedAt` lifts what stands on them by):
 // a slab a sample long each side, its top the drawn one where the ground's lowest under it
 // (stepped onto: under the step-up) ──
 function* pavements(out: GroundSolid[]): Generator<void> {
@@ -414,11 +414,11 @@ function* pavements(out: GroundSolid[]): Generator<void> {
 function pavementsOf(out: GroundSolid[], w: (typeof WAYS)[number]) {
   for (const p of paveSlabs(w)) {
     if (!p) continue;
-    const { ax, az, bx, bz, hw, wide, kerb } = p;
+    const { ax, az, bx, bz, hw, wide, kerb, sides } = p;
     const len = Math.hypot(bx - ax, bz - az);
     const nx = -(bz - az) / len;
     const nz = (bx - ax) / len;
-    for (const sd of [1, -1]) {
+    for (const sd of sides) {
       // (its lowest ground under it, at its four corners)
       let g = Number.POSITIVE_INFINITY;
       for (const [px, pz] of [
@@ -898,6 +898,16 @@ function* rest(out: GroundSolid[]): Generator<void> {
       case "stop":
         out.push({ what: "street", s: cyl(t.x, t.z, 0.05, y, y + 2.66) });
         b(-0.38, 0.03, 0.38, 0.1, 1.87, 2.63);
+        break;
+      case "shelter":
+        // (plan 143, tp/town3d.ts: its back and sides to 2.35, the roof over heads, the bench along its back, the plate's
+        // post at its front right; its front open)
+        b(-1.6, -0.66, 1.6, -0.58, 0, 2.35);
+        b(-1.6, -0.62, -1.5, 0.56, 0, 2.35);
+        b(1.48, -0.62, 1.62, 0.56, 0, 2.35);
+        b(-1.7, -0.8, 1.7, 0.8, 2.35, 2.52);
+        out.push({ what: "street", s: turned(t.x, t.z, t.ry, -1.15, -0.58, 1.15, -0.22, y, y + 0.5), blocks: "seat" });
+        b(1.9, 0.7, 2.0, 0.8, 0, 2.65);
         break;
       case "streetsign":
         out.push({ what: "street", s: cyl(t.x, t.z, 0.05, y, y + 3.06) });

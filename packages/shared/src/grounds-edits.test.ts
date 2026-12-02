@@ -68,7 +68,8 @@ const TODAY = {
   land: "5aae9b00",
   // (2026-11-01: the road closed's barricades and drift shut, as their solids)
   // (2026-11-20, plan 111: every building walked into — its inside walkable, through its door)
-  walk: "3a9d12d8",
+  // (2026-12-02: Church Street's mouth — Main's pavement and kerb no longer run across it; its corner lamp a metre west)
+  walk: "a83c7748",
   // (2026-11-21, plan 113 review: a tree by a building grown no bigger than its crown keeps outside the wall — a
   // pine's boughs were through the church's nave; their trunks with them, in the solids)
   trees: "b5ace70f",
@@ -86,9 +87,12 @@ const TODAY = {
   // building-styles.ts — its solids its layout's: the town re-dressed, its walking as it was)
   // (2026-11-20, plan 111: every building walked into — walls round it, its floor a slab at its sill, its door open;
   // a door's steps on down to the land where it falls away; the meetinghouse's tower a porch through to its nave)
-  solids: "d3db565d",
+  // (2026-12-02: Main's pavement and kerb cut at Church Street's mouth — they ran on across its road — grounds.ts
+  // paveCut; the corner lamp off its road)
+  solids: "bb51cd57",
   // (2026-11-22, plan 116's check: the Strike Park's yard a walk from its gate — a way, its ground the yard's own)
-  things: "9bc555bd",
+  // (2026-12-02: the lamp at Church Street's corner, lamp:main:116r, a metre west — it stood on its road's edge)
+  things: "aec5947d",
 };
 
 // the farm's open field south of the farmhouse: chunk (13, −8)

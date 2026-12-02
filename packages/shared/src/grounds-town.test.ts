@@ -49,9 +49,12 @@ test("today's town: every chunk west of x 470 as it was before the long road", (
   // (2026-11-21, plan 114: the Strike Park — its ground, its clearing and the road in from the county
   // road's bend changed the chunks they're on, and only those)
   // (2026-11-26, plan 130: Pine Meadow's home lots — their pads levelled, their trees cleared, a few metres round)
+  // (2026-12-02: Church Street's mouth — Main's pavement and kerb cut where they ran across its road, the corner lamp a
+  // metre west: its two chunks)
+  const mouth = new Set(["12,-13", "13,-13"]);
   const strike = changed.filter((k) => {
     const [cx, cz] = k.split(",").map(Number) as [number, number];
-    return !inStrikeWork(cx, cz) && !inLots(cx, cz);
+    return !inStrikeWork(cx, cz) && !inLots(cx, cz) && !mouth.has(k);
   });
   assert.deepEqual(strike, [], `${strike.length} chunks changed outside the Strike Park's work`);
 });

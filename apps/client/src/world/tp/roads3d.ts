@@ -3,6 +3,7 @@ import {
   groundsRng,
   KART_LAND,
   KART_TURN,
+  paveCut,
   SNOW_POLES,
   TOWN_CARS,
   WAYS,
@@ -386,6 +387,9 @@ export function wayDressing(
   // ── a street: slush in the gutters, the kerbs (a face and a top), the pavements, snow along
   // the buildings' feet; all open where another street meets it ──
   const keep = (i: number) => open(i) && notBridge(i);
+  // (and per side: a side street's mouth cuts the kerb and pavement it opens from — shared paveCut, as the solids)
+  const cut = paveCut(w);
+  const kept = (s: number) => (i: number) => keep(i) && !cut[s > 0 ? 0 : 1][i];
   // (the gutters' slush: grey-brown — the weather's, under the road when there's no snow lying)
   paint.color(0xa9a59d).snow(
     (p) => smoothAt(p[0], p[2], AT.bank[0], AT.bank[1]) + BURIED,
@@ -400,7 +404,7 @@ export function wayDressing(
       (t, i) => (s > 0 ? inner(t, i) : s * hw(i)),
       (t, i) => (s > 0 ? s * hw(i) : inner(t, i)),
       0.07,
-      keep,
+      kept(s),
     );
   }
   paint.snow(null);
@@ -412,7 +416,7 @@ export function wayDressing(
     const L = w.line;
     paint.color(0x8d8f93);
     for (let i = 0; i + 1 < L.length; i++) {
-      if (!ctx.near(L[i][0], L[i][1], 20) || !keep(i) || !keep(i + 1)) continue;
+      if (!ctx.near(L[i][0], L[i][1], 20) || !kept(s)(i) || !kept(s)(i + 1)) continue;
       const [anx, anz] = normal(w, i);
       const [bnx, bnz] = normal(w, i + 1);
       const ax = L[i][0] + anx * s * hw(i);
@@ -439,7 +443,7 @@ export function wayDressing(
       (_t, i) => s * hw(i),
       (_t, i) => s * (hw(i) + 0.28),
       (i) => kerbH(i) + 0.02,
-      keep,
+      kept(s),
     );
     // the pavement's slabs
     strip(
@@ -449,7 +453,7 @@ export function wayDressing(
       (_t, i) => s * (hw(i) + 0.28),
       (_t, i) => s * (hw(i) + Math.max(0.28, pv(i))),
       kerbH,
-      keep,
+      kept(s),
     );
     // snow banked along the buildings' side of it, ragged (the weather's)
     paint.color(0xf1f4f7).snow(
@@ -469,7 +473,7 @@ export function wayDressing(
       (t, i) => (s > 0 ? inner(t, i) : s * (hw(i) + Math.max(0.28, pv(i)))),
       (t, i) => (s > 0 ? s * (hw(i) + Math.max(0.28, pv(i))) : inner(t, i)),
       (i) => kerbH(i) + 0.025,
-      keep,
+      kept(s),
     );
     paint.snow(null);
   }
@@ -722,6 +726,7 @@ export function streetCorners(w: Way, ctx: Ctx, nearLine: (u: Way, x: number, z:
   if (w.kind !== "street") return;
   const lanes = lanesOf(w);
   const crossedAt = crossedAll(w, 0.5, nearLine);
+  const cut = paveCut(w);
   const L = w.line;
   const r = groundsRng(w.key.length * 977 + 5);
   const lump = wobble(r, 1.7);
@@ -739,7 +744,7 @@ export function streetCorners(w: Way, ctx: Ctx, nearLine: (u: Way, x: number, z:
       const [nx, nz] = normal(w, i);
       const x = L[i][0] + nx * s * (wayHalf(w, i) + 0.02);
       const z = L[i][1] + nz * s * (wayHalf(w, i) + 0.02);
-      const open = !crossedAt[i] && ctx.near(x, z, 20);
+      const open = !crossedAt[i] && !cut[s > 0 ? 0 : 1][i] && ctx.near(x, z, 20);
       // inward, off the kerb
       // (lower where a car's parked against it: it was dug out)
       const dug = lanes.parking.length > 0 && carAt(L[i][0], z, s) ? 0.55 : 1;

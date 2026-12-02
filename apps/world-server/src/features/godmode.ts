@@ -6,7 +6,7 @@ import {
   checkDefaultChange,
   isGeneratedKey,
 } from "@yutopia/shared/animals/habitat";
-import { checkVehicles, isCarKind, validLook } from "@yutopia/shared/car";
+import { checkVehicles, homesOf, isCarKind, validLook } from "@yutopia/shared/car";
 import { checkNestPlace, nestPlacesOf } from "@yutopia/shared/dark/nests";
 import {
   BUILDINGS,
@@ -93,6 +93,8 @@ registerFeature((room: WorldRoom) => {
       npc: (k) => room.cast.get(k),
       home: (k) => floors.some((f) => f.space === k && (f.storey ?? 0) === 0),
       level: (l) => l === 0 || floors.some((f) => f.index === l),
+      // (plan 143) a driver's car: a vehicle home these edits have (God mode's or the town's), its kind
+      car: (id) => homesOf(e).find((h) => h.id === id)?.model,
       storeyOf: (b, l) => floors.some((f) => f.space === b && f.index === l),
       within: (l, x, z) =>
         floors.some(

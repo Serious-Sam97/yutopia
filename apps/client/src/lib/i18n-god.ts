@@ -86,6 +86,19 @@ export const GOD_STRINGS = {
   godNpcWork: ["{name} works at {work} now ({job})", "{name} agora trabalha em {work} ({job})"],
   godNpcVortex: ["Vortex keeps his own ways: he isn't placed", "O Vortex continua com o jeito dele: não é colocado"],
   godNpcCastFailed: ["The cast couldn't be loaded", "Não deu para carregar o elenco"],
+  // (plan 143) drivers
+  godNpcNoCar: [
+    "Not a vehicle: click a car placed in God mode (or one of the town's)",
+    "Não é um veículo: clique num carro colocado no Modo Deus (ou num da cidade)",
+  ],
+  godNpcNeedBus: [
+    "A bus driver drives a bus: place one with Vehicles first",
+    "Motorista de ônibus dirige ônibus: coloque um em Veículos antes",
+  ],
+  godNpcNoBus: ["A bus goes to a bus driver", "Ônibus é para motorista de ônibus"],
+  godNpcCarTaken: ["{name} drives that one", "{name} já dirige esse"],
+  godNpcCar: ["{name} drives {car} now", "{name} agora dirige {car}"],
+  godNpcNoRoad: ["Not a road: click a road or street", "Não é uma rua: clique numa estrada ou rua"],
 } as const;
 
 export type GodKey = keyof typeof GOD_STRINGS;

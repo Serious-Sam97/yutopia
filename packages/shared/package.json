@@ -63,6 +63,8 @@
     "./car": "./src/car/index.ts",
     "./car/jolt-world": "./src/car/jolt-world.ts",
     "./car/ai": "./src/car/ai.ts",
+    "./car/lanes": "./src/car/lanes.ts",
+    "./car/driver": "./src/car/driver.ts",
     "./car/drive": "./src/car/drive.ts",
     "./car/assist": "./src/car/assist.ts",
     "./bike": "./src/bike/index.ts",

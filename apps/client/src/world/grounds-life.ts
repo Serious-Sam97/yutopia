@@ -12,29 +12,18 @@ import type { AvatarState } from "./model";
 import { biIn, npcLabel } from "./npc-words";
 
 // Life on the Grounds, the client's side (docs/plan/27-the-grounds.md, phase
-// 6; the server drives it: world-server features/grounds-life.ts): the
-// visitor's car and the shuttle eased between the server's ticks, their horns,
-// the shuttle's "get on" / "get off", the night guard's look. Loaded with the
+// 6; the server drives it: world-server features/grounds-life.ts): what the server moves on its own eased between its
+// ticks (the Kart Park's ploughs), their horns, the night guard's look, the placed NPCs'. (Plan 143: the shuttle's ride
+// is gone — a bus is a car now, boarded by its door: car/cars.ts.) Loaded with the
 // Grounds (with their sound), so the world page doesn't carry it.
 
 addStrings(
   {
-    rideToTown: ["Shuttle · to the town", "Ônibus · para a cidade"],
-    rideToHq: ["Shuttle · to HQ", "Ônibus · para a sede"],
-    rideLeave: ["Get off the shuttle", "Descer do ônibus"],
-    rideToLake: ["Bus · to Silver Lake", "Ônibus · para o Silver Lake"],
-    rideToTownBus: ["Bus · to the town", "Ônibus · para a cidade"],
-    rideLeaveBus: ["Get off the bus", "Descer do ônibus"],
     nightGuard: ["Night guard", "Vigia"],
   },
   "yutopia-grounds-life",
 );
 const t = (k: string) => trMaybe(k) ?? k;
-
-export const SHUTTLE_ID = "shuttle";
-/** The long road's bus (docs/plan/69, L7): ridden as the shuttle is. */
-export const BUS_ID = "bus";
-export const RIDING = "ride:shuttle";
 
 export interface Car {
   id: string;
@@ -150,7 +139,7 @@ export class GroundsLife {
       this.honks.set(id, v.honkAt);
       if (v.honkAt !== was && v.shown && here) {
         const d = Math.hypot(c.x - me.x, c.z - me.y);
-        if (d < 60) this.sound.horn(1 - d / 60, v.kind === "shuttle");
+        if (d < 60) this.sound.horn(1 - d / 60, false);
       }
     });
     return [...this.cars.values()];
@@ -234,48 +223,6 @@ export class GroundsLife {
     if (this.storm < 0) this.storm = want;
     this.storm += (want - this.storm) * (1 - Math.exp(-dt * 2));
     return [this.storm, Number(wind ?? 0)];
-  }
-
-  /** Riding the shuttle (or the bus): where it carries me (the server says), seated, facing its way. */
-  seat(p: { busy?: string; x: number; y: number; yaw: number; z?: number } | undefined) {
-    if (p?.busy !== RIDING) return null;
-    return { me: { x: p.x, y: p.y, yaw: byteFace(p.yaw), a: 2 }, z: p.z ?? 0, angle: this.heading(p) };
-  }
-
-  /** The heading of what I'm riding (the shuttle, or the bus — the nearer: I face its way). */
-  heading(p?: { x: number; y: number }): number | undefined {
-    const s = this.cars.get(SHUTTLE_ID);
-    const b = this.cars.get(BUS_ID);
-    if (!b || !p) return s?.a;
-    if (!s) return b.a;
-    const d = (c: Car) => Math.hypot(c.x - p.x, c.z - p.y);
-    return d(b) < d(s) ? b.a : s.a;
-  }
-
-  /** At its stop, near it: on; riding: off. */
-  prompt(
-    vehicles: Vehicles | undefined,
-    riding: boolean,
-    me: { x: number; y: number },
-  ): { objectId: string; kind: string; label: string } | null {
-    // (the shuttle, or the long road's bus: the nearer at its stop)
-    const near = (id: string) => {
-      const v = vehicles?.get(id);
-      return v?.shown && v.stop ? { id, v, d: Math.hypot(v.x - me.x, v.z - me.y) } : null;
-    };
-    const at = [near(SHUTTLE_ID), near(BUS_ID)].filter((x) => !!x).sort((a, b) => a.d - b.d)[0];
-    if (!at) return null;
-    const isBus = at.id === BUS_ID;
-    if (riding) return { objectId: at.id, kind: "ride:leave", label: t(isBus ? "rideLeaveBus" : "rideLeave") };
-    if (at.d > 5.5) return null;
-    const label = isBus
-      ? at.v.stop === "town"
-        ? "rideToLake"
-        : "rideToTownBus"
-      : at.v.stop === "hq"
-        ? "rideToTown"
-        : "rideToHq";
-    return { objectId: at.id, kind: "ride", label: t(label) };
   }
 
   /** The Kart Park's folk and the Strike Park's (world-server park-life.ts, strike-life.ts walk them): as the world's

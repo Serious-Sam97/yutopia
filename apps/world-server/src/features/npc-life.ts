@@ -16,8 +16,9 @@ import {
   thingMiddle,
 } from "@yutopia/shared";
 import { layoutOf } from "@yutopia/shared/building-styles";
+import { homesOf, SEATS_OF } from "@yutopia/shared/car";
 import { nightness } from "@yutopia/shared/dark";
-import { buildingsFor, editsNow, groundAt, pavedAt, STREET } from "@yutopia/shared/grounds";
+import { buildingsFor, busKerbAt, busShelterAt, editsNow, groundAt, pavedAt, STREET } from "@yutopia/shared/grounds";
 import { thingAtOf } from "@yutopia/shared/grounds-things";
 import { SIT_HIP } from "@yutopia/shared/kart";
 import { biOf, linesFor, type NpcDef, paceOf, TALK_EVERY } from "@yutopia/shared/npc";
@@ -50,11 +51,21 @@ import {
   topWant,
   traitsOf,
 } from "@yutopia/shared/npc/mind";
-import { inShift, type NpcPlaceDef, onDuty, type PlacedType, placedType, placesOf } from "@yutopia/shared/npc/places";
+import {
+  type BusStop,
+  driving,
+  inShift,
+  type NpcPlaceDef,
+  onDuty,
+  type PlacedType,
+  placedType,
+  placesOf,
+} from "@yutopia/shared/npc/places";
 import { api } from "../api.ts";
 import { type Cast, dress, placedKeys, wire } from "../cast.ts";
 import { config } from "../config.ts";
 import { onEditsLaid } from "../land.ts";
+import { type DriveJob, NpcDrivers } from "../npc-drive.ts";
 import { Npc, type Player } from "../schema.ts";
 import { fromSchema, seatFacing, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
@@ -208,6 +219,33 @@ interface Life {
   dishTried: boolean;
   /** (a waiter) the order they're on: whose, and where it's at — taken at the table, to the pass, made, carried */
   tray: { who: string; stage: "take" | "kitchen" | "making" | "serve"; until: number; since: number } | null;
+  // ── (plan 143) at a wheel ──
+  /** their car not tried again before this (ms): in use, gone, just pulled out of it */
+  wheelAt: number;
+  /** on their way home in it (parked at its home, then home) */
+  homeward: boolean;
+  /** floored away from shots till then (ms; F10a) */
+  rushUntil: number;
+  /** waited in vain for the bus: not by bus again till then (ms) */
+  busNoUntil: number;
+  /** a plough driver out in the snow (F1a) */
+  ploughing: boolean;
+  /** pulled up after a crash, to get out and have a word (F10a) */
+  angry: boolean;
+  /** a bus ride (F7b, by distance — F7.1a): which line (its driver's key), from stop to stop, then on to where they
+   *  were going; walking to the stop, waiting at it, on board (which seat) */
+  bus: {
+    line: string;
+    from: number;
+    to: number;
+    level: number;
+    target: Point;
+    then: () => void;
+    phase: "walk" | "wait" | "on";
+    since: number;
+    seat: number;
+    vid: string;
+  } | null;
 }
 
 /** (plan 123) The point of a convex outline (its corners in order) nearest (x, y): (x, y) itself inside it. */
@@ -429,6 +467,8 @@ registerFeature((room: WorldRoom) => {
   };
   const goTo = (l: Life, level: number, to: Point, then: () => void = () => {}) => {
     if (l.finding) return;
+    // (plan 143, F7b) a long way: by bus, if a line runs near here and near there
+    if (!l.bus && takeBus(l, level, to, then)) return;
     l.finding = true;
     const from = { x: l.npc.x, y: l.npc.y };
     const gen = l.gen;
@@ -524,8 +564,29 @@ registerFeature((room: WorldRoom) => {
           wasWork.level !== nowWork.level));
     if ((moved || workMoved) && l.mode === "work") leaveWork(l, Date.now());
     l.def = d;
+    // (plan 143: no longer a driver, or their car changed — out of the one they're in, where it is; (at the first fit
+    // nobody's in a car yet: `drivers` isn't made then))
+    const nowType = placedType(d, place);
+    if (l.npc.car && l.npc.seat === 0 && (nowType !== l.type || place.car !== l.place.car || moved)) {
+      drivers.leave(l.npc.id);
+      l.npc.car = "";
+      l.npc.seat = -1;
+    }
+    // (plan 143: their line's stops or their roads changed while they drive: on with the new — a line's riders off, as
+    // their stops' numbers are the old line's)
+    const wasPlace = l.place;
     l.place = place;
-    l.type = placedType(d, place);
+    l.type = nowType;
+    // (only one at a wheel — `n.car` set —: at the first fits, as the room's made, `drivers` isn't yet, and reading it
+    // would throw)
+    if (l.npc.car && l.npc.seat === 0 && drivers.has(l.npc.id)) {
+      const same = (x: unknown, y: unknown) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+      if (nowType === "bus" && !same(wasPlace.stops, place.stops)) {
+        ridersOff(l.key);
+        drivers.setJob(l.npc.id, jobOf(l));
+      } else if (nowType === "drive" && !l.homeward && !same(wasPlace.roads, place.roads))
+        drivers.setJob(l.npc.id, jobOf(l));
+    }
     l.v = V * paceOf(d);
     l.lines = linesFor(d, "ambient");
     l.greets = linesFor(d, "greet");
@@ -602,6 +663,13 @@ registerFeature((room: WorldRoom) => {
       table: null,
       dishTried: false,
       tray: null,
+      wheelAt: 0,
+      homeward: false,
+      rushUntil: 0,
+      ploughing: false,
+      angry: false,
+      bus: null,
+      busNoUntil: 0,
     };
     fit(l, d, place);
     room.state.npcs.set(npc.id, npc);
@@ -614,6 +682,9 @@ registerFeature((room: WorldRoom) => {
     const places = new Map(placesOf(e).map((p) => [p.key, p]));
     for (const [k, l] of lives)
       if (!keys.has(k)) {
+        // (plan 143: at a wheel, on a bus — out of it, the car left where it is)
+        if (l.npc.car && drivers.has(l.npc.id)) drivers.leave(l.npc.id);
+        if (l.bus?.vid) room.npcCars?.unseat(l.bus.vid, l.npc.id);
         room.state.npcs.delete(l.npc.id);
         lives.delete(k);
       }
@@ -736,11 +807,17 @@ registerFeature((room: WorldRoom) => {
     if (l.finding) return;
     // away from their place (back from home, from fleeing, a route's or a wander's walk aside): stand/counter/sit go
     // back to it first
-    if ((l.type === "stand" || l.type === "counter" || l.type === "sit") && !atPlace(l) && !l.seated) {
+    if (
+      (l.type === "stand" || l.type === "counter" || l.type === "sit" || l.type === "drive" || l.type === "bus") &&
+      !atPlace(l) &&
+      !l.seated
+    ) {
       if (now >= l.until) goTo(l, p.level, { x: p.x, y: p.z });
       return;
     }
     switch (l.type) {
+      case "drive":
+      case "bus":
       case "stand":
         if (now >= l.until) {
           l.until = now + 6000 + Math.random() * 9000;
@@ -1582,6 +1659,19 @@ registerFeature((room: WorldRoom) => {
   };
   const reachOk = (l: Life, p: Player, act: string) =>
     p.level === l.npc.level && Math.hypot(p.x - l.npc.x, p.y - l.npc.y) <= (act === "wave" ? 7 : ACT_REACH);
+  // (plan 143) an admin's "every NPC driver parked home": out of their cars, the cars back at their homes; a while
+  // before they take the wheel again
+  room.on("mod:drivers", (client: WorldClient) => {
+    const p = room.state.players.get(client.sessionId);
+    if (!p?.admin && !config.offline) return;
+    if (p?.admin) room.adminLog(p, "drivers", null, "every NPC driver parked home");
+    const now = Date.now();
+    for (const l of lives.values()) {
+      if (!drivers.has(l.npc.id)) continue;
+      drivers.sendHome(l.npc.id);
+      l.wheelAt = now + DRIVERS_HOME_MS;
+    }
+  });
   room.on("npc:about", (client: WorldClient, m: { id?: unknown }) => {
     const p = room.state.players.get(client.sessionId);
     const id = typeof m?.id === "string" ? m.id : "";
@@ -1737,6 +1827,389 @@ registerFeature((room: WorldRoom) => {
     else setMood(l, "wave", WAVE_MS);
   });
 
+  // ── (plan 143) the cast at the wheel: drive (cruising, F5a), bus (its line, F6a); and anyone riding the bus (F7b) ──
+  const DRIVERS_HOME_MS = 5 * 60_000; // sent home by an admin: off the road this long
+  const RUSH_S = 25; // s floored away from shots
+  const PLOUGH_OUT = 0.45; // the snow coming down this hard (or a snowstorm): the plough comes out
+  const PLOUGH_ON = 0.25; // …and keeps going round while it's still this strong
+  const PLOUGH_LYING = 0.15; // …once there's this much on the ground
+  const RIDE_DIST = 220; // m: a walk this long (straight), and a bus would save most of it: by bus (F7.1a)
+  const STOP_NEAR = 90; // m: a stop this near where they are, and where they're going
+  const BOARD_REACH = 14; // m: the bus this near them at their stop — on
+  const WAIT_MS = 6 * 60_000; // waited this long at a stop: they walk
+  const BUS_NO_MS = 20 * 60_000; // …and walk anywhere for this long after
+  const isDriver = (l: Life) => l.type === "drive" || l.type === "bus";
+  const lineOf = (key: string): readonly BusStop[] => {
+    const d = lives.get(key);
+    return d?.type === "bus" ? (d.place.stops ?? []) : [];
+  };
+  /** Where they wait for the bus at a stop: in its shelter (grounds.ts busShelterAt), somewhere along it, in front of
+   *  its bench — out of the snow, out of the way; by the stop on the pavement if there's no room for one there. */
+  const waitAt = (st: BusStop): Point => {
+    const s = busShelterAt(st);
+    // (no room for a shelter by it: on the pavement by the stop)
+    if (!s) {
+      const k = busKerbAt(st);
+      return room.gridFor(0, 0).nearestOpen(k.x, k.z, 3) ?? { x: k.x, y: k.z };
+    }
+    // (in its own terms: along it −1…1 m, 0.15 m in front of its middle)
+    const lx = (Math.random() * 2 - 1) * 1.0;
+    const lz = 0.15;
+    const c = Math.cos(s.ry);
+    const n = Math.sin(s.ry);
+    const x = s.x + lx * c + lz * n;
+    const y = s.z - lx * n + lz * c;
+    return room.gridFor(0, 0).nearestOpen(x, y, 3) ?? { x, y };
+  };
+  /** (F7.1a) A long walk: by bus instead, when a running line has a stop near them and one near where they're going. */
+  const takeBus = (l: Life, level: number, to: Point, then: () => void): boolean => {
+    const n = l.npc;
+    if (isDriver(l) || n.level !== 0 || n.car || Date.now() < l.busNoUntil) return false;
+    const far = Math.hypot(to.x - n.x, to.y - n.y);
+    if (far < RIDE_DIST) return false;
+    let best: { line: string; from: number; to: number; walk: number } | null = null;
+    for (const d of lives.values()) {
+      if (d.type !== "bus" || !drivers.has(d.npc.id)) continue;
+      const stops = d.place.stops ?? [];
+      let a = -1;
+      let b = -1;
+      let da = STOP_NEAR;
+      let db = STOP_NEAR;
+      stops.forEach((st, i) => {
+        const x = Math.hypot(st.x - n.x, st.z - n.y);
+        const y = Math.hypot(st.x - to.x, st.z - to.y);
+        if (x < da) [a, da] = [i, x];
+        if (y < db) [b, db] = [i, y];
+      });
+      if (a < 0 || b < 0 || a === b) continue;
+      const walk = da + db;
+      if (walk < far * 0.55 && (!best || walk < best.walk)) best = { line: d.key, from: a, to: b, walk };
+    }
+    if (!best) return false;
+    const st = lineOf(best.line)[best.from];
+    l.bus = { ...best, level, target: to, then, phase: "walk", since: Date.now(), seat: -1, vid: "" };
+    l.legs = [];
+    // (to the stop on foot — the walk itself not by bus again)
+    goTo(l, 0, waitAt(st));
+    return true;
+  };
+  /** Off the bus (or never on it): on to where they were going, on foot. */
+  const busDone = (l: Life) => {
+    const b = l.bus;
+    l.bus = null;
+    l.until = Date.now();
+    if (b) goTo(l, b.level, b.target, b.then);
+  };
+  /** A rider off the bus by their seat's door, on foot from there. */
+  const offBus = (l: Life, v: { x: number; z: number; a: number }) => {
+    const b = l.bus;
+    if (!b) return;
+    if (b.vid) room.npcCars?.unseat(b.vid, l.npc.id);
+    const [lx, lz] = SEATS_OF.bus.out[b.seat]?.[0] ?? [0, 2.4];
+    const c = Math.cos(v.a);
+    const s = Math.sin(v.a);
+    Object.assign(l.npc, { x: v.x + c * lx - s * lz, y: v.z + s * lx + c * lz, z: 0, level: 0, a: ANIM.idle });
+    l.npc.car = "";
+    l.npc.seat = -1;
+    busDone(l);
+  };
+  /** A line's riders (on it, waiting for it) off it: its driver out, its stops changed. */
+  const ridersOff = (line: string) => {
+    for (const o of lives.values()) {
+      if (o.bus?.line !== line) continue;
+      const v = o.bus.phase === "on" ? room.state.vehicles.get(o.bus.vid) : undefined;
+      if (v) offBus(o, v);
+      else busDone(o);
+    }
+  };
+  /** A rider's step: to the stop, waiting there, aboard (sat in their seat as it goes). */
+  const busStep = (l: Life, dt: number, now: number) => {
+    const b = l.bus;
+    const n = l.npc;
+    if (!b) return;
+    if (b.phase === "on") {
+      const v = room.state.vehicles.get(b.vid);
+      if (!v) {
+        // (the bus gone from under them)
+        n.car = "";
+        n.seat = -1;
+        busDone(l);
+        return;
+      }
+      // (nobody driving it any more — its driver taken off the map, given another car or type —: off where it is)
+      if (!drivers.has(`place:${b.line}`)) {
+        offBus(l, v);
+        return;
+      }
+      const [lx, lz] = SEATS_OF.bus.at[b.seat] ?? [0, 0];
+      const c = Math.cos(v.a);
+      const s = Math.sin(v.a);
+      n.x = v.x + c * lx - s * lz;
+      n.y = v.z + s * lx + c * lz;
+      n.level = 0;
+      n.a = ANIM.sit;
+      n.yaw = faceByte(c, s, n.yaw);
+      return;
+    }
+    // (the line stopped running — its driver home, gone —, or waited too long: walk)
+    if (!drivers.has(`place:${b.line}`) || now - b.since > WAIT_MS) {
+      // (waited in vain: on foot, and on foot for a good while after)
+      if (now - b.since > WAIT_MS) l.busNoUntil = now + BUS_NO_MS;
+      busDone(l);
+      return;
+    }
+    if (l.legs.length) {
+      walk(l, dt, l.v);
+      return;
+    }
+    if (l.finding) return;
+    if (b.phase === "walk") {
+      b.phase = "wait";
+      b.since = now;
+    }
+    // waiting: turned to the road
+    const st = lineOf(b.line)[b.from];
+    if (st) n.yaw = faceByte(st.x - n.x, st.z - n.y, n.yaw);
+    n.a = ANIM.idle;
+  };
+  /** A bus at stop `i` of its line: who's to get off gets off; who's waiting there, near enough, gets on. */
+  const busAt = (line: string, vid: string, i: number) => {
+    const hub = room.npcCars;
+    const v = room.state.vehicles.get(vid);
+    if (!hub || !v) return;
+    for (const l of lives.values()) {
+      const b = l.bus;
+      if (!b || b.line !== line) continue;
+      if (b.phase === "on" && b.vid === vid && b.to === i) offBus(l, v);
+      else if (b.phase === "wait" && b.from === i && Math.hypot(l.npc.x - v.x, l.npc.y - v.z) < BOARD_REACH) {
+        const seats = hub.seats(vid);
+        // (the seats behind the driver's first, front to back)
+        let at = -1;
+        for (let k = 1; k < SEATS_OF.bus.at.length; k++)
+          if (!seats[k]) {
+            at = k;
+            break;
+          }
+        if (at < 0 || !hub.seat(vid, at, l.npc.id)) continue;
+        b.phase = "on";
+        b.vid = vid;
+        b.seat = at;
+        l.npc.car = vid;
+        l.npc.seat = at;
+        standUp(l);
+      }
+    }
+  };
+  /** The job for one getting in: cruising their roads, their line from the stop nearest. */
+  const jobOf = (l: Life): DriveJob => {
+    const p = l.place;
+    if (l.type === "bus") {
+      const stops = p.stops ?? [];
+      let next = 0;
+      let bd = Number.POSITIVE_INFINITY;
+      stops.forEach((st, i) => {
+        const d = Math.hypot(st.x - l.npc.x, st.z - l.npc.y);
+        if (d < bd) [next, bd] = [i, d];
+      });
+      return stops.length >= 2 ? { k: "line", stops, next } : { k: "cruise", roads: null };
+    }
+    return { k: "cruise", roads: p.roads?.length ? new Set(p.roads) : null };
+  };
+  /** Their car's home (God mode's vehicle home): where it's parked off duty. */
+  const homeOfCar = (id: string) => homesOf(editsNow()).find((h) => h.id === id) ?? null;
+  /** Their car, where it is now and its driver's door — parked, or out with nobody at its wheel. */
+  const carNow = (id: string): { x: number; z: number; a: number; door: Point } | null => {
+    const hub = room.npcCars;
+    if (!hub) return null;
+    const p = hub.parked(id);
+    const live = p ? null : hub.liveOf(id);
+    if (live && hub.seats(live.id)[0]) return null;
+    const at = p
+      ? { x: p.x, z: p.z, a: p.a, kind: p.kind }
+      : live
+        ? { x: live.x, z: live.z, a: live.a, kind: live.kind }
+        : null;
+    if (!at) return null;
+    const seats = SEATS_OF[at.kind as keyof typeof SEATS_OF] ?? SEATS_OF.sedan;
+    const [lx, lz] = seats.out[0]?.[0] ?? [0, -2];
+    const c = Math.cos(at.a);
+    const s = Math.sin(at.a);
+    return { x: at.x, z: at.z, a: at.a, door: { x: at.x + c * lx - s * lz, y: at.z + s * lx + c * lz } };
+  };
+  /** A driver's life: on the road in their hours (to their car, in, off), home out of them (parked at its home, then
+   *  home to sleep — the user's detail); with no hours, always on the road. */
+  const driveLife = (l: Life, dt: number, now: number, hour: number) => {
+    const n = l.npc;
+    const p = l.place;
+    // (F1a: given the plough truck, a plough driver — out in a snowstorm with some lying, round till it eases; its blade
+    // clears the road behind it: features/cars.ts)
+    const plough = !!p.car && homeOfCar(p.car)?.model === "ploughtruck";
+    if (plough) {
+      const w = room.state.weather;
+      const storm = w.kind === "snow" && w.snow > PLOUGH_LYING ? Math.max(Number(room.state.storm) || 0, w.fall) : 0;
+      if (storm > PLOUGH_OUT) l.ploughing = true;
+      else if (storm < PLOUGH_ON) l.ploughing = false;
+    }
+    const out = !!p.car && driving(p, hour) && (!plough || l.ploughing);
+    const w = drivers.where(n.id);
+    if (w) {
+      // at the wheel: sat in it, wherever it is
+      n.x = w.x;
+      n.y = w.z;
+      n.z = 0;
+      n.level = 0;
+      n.a = ANIM.sit;
+      n.yaw = faceByte(Math.cos(w.a), Math.sin(w.a), n.yaw);
+      if (!out && !l.homeward && p.car) {
+        l.homeward = true;
+        const h = homeOfCar(p.car);
+        drivers.setJob(n.id, h ? { k: "to", x: h.x, z: h.z, a: h.a } : { k: "halt" });
+      }
+      return;
+    }
+    if (out) {
+      if (l.mode === "home") {
+        l.mode = "life";
+        l.inHome = false;
+        standUp(l);
+        l.legs = [];
+        l.until = now;
+      }
+      if (l.legs.length) {
+        walk(l, dt, l.v);
+        return;
+      }
+      if (l.finding) return;
+      if (now < l.wheelAt) return live(l, dt, now);
+      const c = p.car ? carNow(p.car) : null;
+      if (!c) {
+        l.wheelAt = now + 20_000;
+        return;
+      }
+      if (n.level === 0 && Math.hypot(n.x - c.door.x, n.y - c.door.y) < 1.8) {
+        standUp(l);
+        const v = p.car ? drivers.start(n.id, p.car, jobOf(l)) : null;
+        if (!v) {
+          l.wheelAt = now + 15_000;
+          return;
+        }
+        n.car = v.id;
+        n.seat = 0;
+        n.mood = "";
+        l.homeward = false;
+        if (l.plan) endPlan(l);
+        return;
+      }
+      if (now >= l.until) {
+        goTo(l, 0, c.door);
+        l.until = now + 4000;
+      }
+      return;
+    }
+    // off the road: home if they've one (asleep at night), else by their place
+    if (p.home) {
+      if (l.mode !== "home") {
+        l.mode = "home";
+        l.legs = [];
+        l.until = now;
+      }
+      if (l.legs.length) walk(l, dt, l.v);
+      else goHome(l, now);
+      return;
+    }
+    if (l.mode === "home") l.mode = "life";
+    live(l, dt, now);
+  };
+  const keyOf = (who: string) => (who.startsWith("place:") ? who.slice(6) : who);
+  const drivers = new NpcDrivers(room, {
+    out(who, x, z, why) {
+      const l = lives.get(keyOf(who));
+      if (!l) return;
+      const n = l.npc;
+      const now = Date.now();
+      Object.assign(n, { x, y: z, z: 0, level: 0, a: ANIM.idle });
+      n.car = "";
+      n.seat = -1;
+      l.legs = [];
+      l.until = now;
+      // (a rider put out: on foot from here)
+      if (l.bus) {
+        busDone(l);
+        return;
+      }
+      // (a bus's riders out with it, those waiting for it walking: their line's done for now)
+      ridersOff(l.key);
+      l.wheelAt = now + (why === "jacked" ? 60_000 : why === "parked" ? 5000 : 20_000);
+      if (l.angry) {
+        // (out to have a word: a while by their car, then back in)
+        l.angry = false;
+        l.wheelAt = now + 9000;
+        const line = lineFor(l.def, "drive:hit", Math.random);
+        if (line) say(l, line);
+      }
+      if (why === "jacked") {
+        // (F10a: pulled out — away from there, shouting)
+        l.mode = "flee";
+        const a = Math.random() * Math.PI * 2;
+        const to = room.gridFor(0, 0).nearestOpen(x + Math.cos(a) * FLEE_M, z + Math.sin(a) * FLEE_M, 6);
+        if (to) goTo(l, 0, to);
+        setMood(l, "run", 0);
+        l.until = now + FLEE_BACK_MS;
+      }
+    },
+    jacked(who) {
+      const l = lives.get(keyOf(who));
+      const line = l ? lineFor(l.def, "drive:jacked", Math.random) : "";
+      if (l && line) say(l, line);
+    },
+    honked(who) {
+      const l = lives.get(keyOf(who));
+      if (!l) return;
+      // (F10a: a walker in the way, honked at — a step aside, off its line)
+      const w = drivers.where(who);
+      if (w)
+        for (const o of lives.values()) {
+          const q = o.npc;
+          if (o === l || q.car || q.level !== 0 || o.mode === "home") continue;
+          const dx = q.x - w.x;
+          const dz = q.y - w.z;
+          const ahead = dx * Math.cos(w.a) + dz * Math.sin(w.a);
+          const side = -dx * Math.sin(w.a) + dz * Math.cos(w.a);
+          if (ahead < 0 || ahead > 14 || Math.abs(side) > 3) continue;
+          const s = side >= 0 ? 1 : -1;
+          const to = room.gridFor(0, 0).nearestOpen(q.x - Math.sin(w.a) * s * 3.5, q.y + Math.cos(w.a) * s * 3.5, 3);
+          if (!to) continue;
+          o.legs = [{ level: 0, pts: [to] }];
+          o.until = Date.now() + 3000;
+        }
+      if (Date.now() - l.npc.sayAt < 8000 || Math.random() > 0.35) return;
+      const line = lineFor(l.def, "drive:honk", Math.random);
+      if (line) say(l, line);
+    },
+    struck(who, j) {
+      const l = lives.get(keyOf(who));
+      if (!l || j < 2500) return;
+      // (F10a: hit hard — pulled up and out, cross with whoever did it; then back in and on)
+      // (floored away from shots, they don't stop to argue)
+      if (j > 12_000 && !(l.rushUntil > Date.now()) && !l.angry && Math.random() < 0.6) {
+        l.angry = true;
+        drivers.setJob(who, { k: "halt" });
+      }
+      if (Date.now() - l.npc.sayAt < 4000) return;
+      const line = lineFor(l.def, "drive:hit", Math.random);
+      if (line) say(l, line);
+    },
+    atStop(who, vid, i) {
+      const k = keyOf(who);
+      busAt(k, vid, i);
+      const l = lives.get(k);
+      if (l && Math.random() < 0.15 && nearBy(l, NEAR_TALK).length) {
+        const line = lineFor(l.def, "bus:stop", Math.random);
+        if (line) say(l, line);
+      }
+    },
+  });
+
   return {
     cast(c) {
       reconcile(c);
@@ -1746,6 +2219,17 @@ registerFeature((room: WorldRoom) => {
       for (const l of lives.values()) {
         const n = l.npc;
         if (l.inHome || n.level !== p.level || Math.hypot(n.x - p.x, n.y - p.y) > SHOT_HEARD) continue;
+        // (plan 143, F10a) at a wheel: floored away, rules aside; riding: sat tight
+        if (n.car) {
+          if (drivers.has(n.id) && l.def.behaviour.shots !== "ignore") {
+            const fresh = !(l.rushUntil > now);
+            l.rushUntil = now + RUSH_S * 1000;
+            drivers.rush(n.id, RUSH_S);
+            const line = fresh ? lineFor(l.def, "drive:shot", Math.random) : "";
+            if (line) say(l, line);
+          }
+          continue;
+        }
         const how = l.def.behaviour.shots;
         if (how === "duck") {
           if (l.mode === "duck") {
@@ -1772,6 +2256,7 @@ registerFeature((room: WorldRoom) => {
       }
     },
     tick(dt, now) {
+      drivers.tick(dt, now);
       const hour = room.state.hour;
       const night = nightness(hour);
       const w = room.state.weather;
@@ -1800,34 +2285,39 @@ registerFeature((room: WorldRoom) => {
           umbrella(l, wet, now);
         }
         if (l.actUntil && now >= l.actUntil) setAct(l, "", 0);
-        // their work in their shift (F2a): there, whatever their hours say
-        const shift = !!l.place.work && inShift(l.place.work, hour);
-        if (shift && l.mode !== "work") enterWork(l, now);
-        else if (!shift && l.mode === "work") leaveWork(l, now);
-        if (l.mode === "work") doWork(l, dt, now);
+        // (plan 143) riding the bus; a driver's life (their car, their hours)
+        if (l.bus) busStep(l, dt, now);
+        else if (isDriver(l) || n.car) driveLife(l, dt, now, hour);
         else {
-          // their hours, with a home (F8; without one they don't matter, F8.2) — or a plan of their mind's there
-          const away = (!!l.place.home && !onDuty(l.def.behaviour, hour, night)) || now < l.homeUntil;
-          if (away && l.mode !== "home") {
-            if (l.plan) endPlan(l);
-            l.mode = "home";
-            l.legs = [];
-            l.until = now;
-          } else if (!away && l.mode === "home") {
-            // (time to come out: their mind's next)
-            l.mode = "life";
-            l.inHome = false;
-            l.homeUntil = 0;
-            l.plan = null;
-            l.stage = "";
-            standUp(l);
-            l.legs = [];
-            l.until = now;
+          // their work in their shift (F2a): there, whatever their hours say
+          const shift = !!l.place.work && inShift(l.place.work, hour);
+          if (shift && l.mode !== "work") enterWork(l, now);
+          else if (!shift && l.mode === "work") leaveWork(l, now);
+          if (l.mode === "work") doWork(l, dt, now);
+          else {
+            // their hours, with a home (F8; without one they don't matter, F8.2) — or a plan of their mind's there
+            const away = (!!l.place.home && !onDuty(l.def.behaviour, hour, night)) || now < l.homeUntil;
+            if (away && l.mode !== "home") {
+              if (l.plan) endPlan(l);
+              l.mode = "home";
+              l.legs = [];
+              l.until = now;
+            } else if (!away && l.mode === "home") {
+              // (time to come out: their mind's next)
+              l.mode = "life";
+              l.inHome = false;
+              l.homeUntil = 0;
+              l.plan = null;
+              l.stage = "";
+              standUp(l);
+              l.legs = [];
+              l.until = now;
+            }
+            if (l.mode === "home") {
+              if (l.legs.length) walk(l, dt, l.v);
+              else goHome(l, now);
+            } else follow(l, dt, now, night);
           }
-          if (l.mode === "home") {
-            if (l.legs.length) walk(l, dt, l.v);
-            else goHome(l, now);
-          } else follow(l, dt, now, night);
         }
         // a line now and then with someone near (as often as they talk); a hello to someone come near
         if (now >= l.sayAt) {
@@ -1837,7 +2327,7 @@ registerFeature((room: WorldRoom) => {
             if (nearBy(l, NEAR_TALK).length && !l.inHome) say(l, pick(l.lines));
           }
         }
-        if (l.def.behaviour.greet && !l.inHome)
+        if (l.def.behaviour.greet && !l.inHome && !n.car)
           for (const q of nearBy(l, NEAR_GREET)) {
             if (now - (l.greeted.get(q.uid) ?? 0) < GREET_AGAIN) continue;
             l.greeted.set(q.uid, now);
@@ -1850,6 +2340,7 @@ registerFeature((room: WorldRoom) => {
     },
     dispose() {
       offLaid();
+      drivers.dispose();
       clearInterval(keeping);
       void keepBonds();
       room.npcMind = null;

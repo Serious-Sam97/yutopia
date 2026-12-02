@@ -219,12 +219,17 @@ export const VARIANTS: Record<string, VariantDef> = {
   },
 };
 
-/** The work vehicles: one model each, named for their kind. */
-const OWN_MODEL = new Set<CarKind>(["snowmobile", "snowcat", "ploughtruck", "tractor", "toboggan"]);
+/** The work vehicles: one model each, named for their kind (plan 143: the bus's is the Esker Shuttle's). */
+const OWN_MODEL = new Set<CarKind>(["snowmobile", "snowcat", "ploughtruck", "tractor", "toboggan", "bus"]);
+const OWN_VARIANT: Partial<Record<CarKind, string>> = { bus: "shuttle-bus" };
+/** A work vehicle's one model's name. */
+export const ownVariant = (kind: CarKind): string => OWN_VARIANT[kind] ?? kind;
+/** (plan 143) The bus's livery when nobody chose one: the shuttle's cream over its red band. */
+const BUS_LOOK = { colour: 0xe8e6df, colour2: 0x8e1c1c };
 
 /** The variants a kind may be (a saloon's chassis takes the estate's body too: the town's wagons). */
 export function variantsOf(kind: CarKind): string[] {
-  if (OWN_MODEL.has(kind)) return [kind];
+  if (OWN_MODEL.has(kind)) return [ownVariant(kind)];
   if (isBikeKind(kind)) return bikeVariantsOf(kind as BikeKind);
   return Object.keys(VARIANTS).filter(
     (v) => VARIANTS[v].kind === kind || (kind === "sedan" && VARIANTS[v].kind === "estate"),
@@ -280,7 +285,15 @@ export function seededLook(id: string, kind: CarKind, p: LookProps = {}): CarLoo
   const ci = Number.isInteger(p.variant) ? Number(p.variant) : -1;
   // (its colour: the one the server knows it by — the lot's nine —, so parked and driven agree)
   const colour = ci >= 0 ? CAR_COLOURS[ci % CAR_COLOURS.length] : PALETTE[Math.floor(r() * PALETTE.length)];
-  if (OWN_MODEL.has(kind)) return { variant: kind, colour, extras: [], wheels: "steel" };
+  if (kind === "bus")
+    return {
+      variant: ownVariant(kind),
+      colour: ci >= 0 ? colour : BUS_LOOK.colour,
+      colour2: BUS_LOOK.colour2,
+      extras: [],
+      wheels: "steel",
+    };
+  if (OWN_MODEL.has(kind)) return { variant: ownVariant(kind), colour, extras: [], wheels: "steel" };
   if (isBikeKind(kind)) {
     // (plan 101: a bike's own variants, the plainer commoner; its paint the bikes' palette)
     const pool = bikeVariantsOf(kind as BikeKind);
@@ -335,6 +348,11 @@ export function validLook(kind: CarKind, x: unknown): CarLook | null {
   const colour = Number(o.colour);
   if (!Number.isInteger(colour) || colour < 0 || colour > 0xffffff) return null;
   const look: CarLook = { variant, colour, extras: [], wheels: "steel" };
+  // (plan 143: the bus's second colour, its band)
+  if (kind === "bus" && o.colour2 !== undefined && o.colour2 !== null) {
+    const c2 = Number(o.colour2);
+    if (Number.isInteger(c2) && c2 >= 0 && c2 <= 0xffffff) look.colour2 = c2;
+  }
   if (OWN_MODEL.has(kind) || isBikeKind(kind)) return look;
   if (o.colour2 !== undefined && o.colour2 !== null) {
     const c2 = Number(o.colour2);
@@ -356,7 +374,7 @@ export function validLook(kind: CarKind, x: unknown): CarLook | null {
 /** The variants offered for a kind at MOTORS: its own body's three (a saloon's estate is the estate's);
  *  a work vehicle its one model. */
 export function bodyVariants(kind: CarKind): string[] {
-  if (OWN_MODEL.has(kind)) return [kind];
+  if (OWN_MODEL.has(kind)) return [ownVariant(kind)];
   if (isBikeKind(kind)) return bikeVariantsOf(kind as BikeKind);
   return Object.keys(VARIANTS).filter((v) => VARIANTS[v].kind === kind);
 }

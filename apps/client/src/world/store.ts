@@ -513,7 +513,7 @@ export interface GodHud {
     a: number;
     sel: string | null;
     /** the picked one's: drawing their route, picking their home */
-    step: "" | "route" | "home" | "work";
+    step: "" | "route" | "home" | "work" | "car" | "roads" | "stops";
     floor: GodFloor | null;
     blocked: string | null;
   };

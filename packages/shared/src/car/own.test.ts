@@ -7,7 +7,8 @@ import { SPECS } from "./specs.ts";
 // wheel — the owner, and whoever holds its keys today.
 
 test("MOTORS sells every drivable vehicle; a plate keeps 8 of A–Z 0–9 · -", () => {
-  assert.deepEqual([...BUYABLE].sort(), Object.keys(SPECS).sort());
+  // (plan 143: all but the bus — God mode's, for a bus driver)
+  assert.deepEqual([...BUYABLE].sort(), Object.keys(SPECS).filter((k) => k !== "bus").sort());
   assert.equal(cleanPlate("ana.86!"), "ANA·86");
   assert.equal(cleanPlate("Tomás-1 two"), "TOMAS-1T");
   assert.equal(plateOf("", "Bia Souza"), "BIA");

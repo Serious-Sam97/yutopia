@@ -1,5 +1,6 @@
 import {
   BUILDINGS,
+  busLinesOf,
   CHUNK,
   chunkCount,
   editsNow,
@@ -47,7 +48,6 @@ import { afterFrame } from "../after-frame";
 import { litMaterial } from "../look/lit";
 import { BARE_LEAVES, BIRCH_LEAVES, bareTree3, crowned, snowCanvas, tinted } from "./campus";
 import { FarLand } from "./far3d";
-import { patchLandHoles } from "./land-holes";
 import {
   birchGeometry,
   farBareGeometry,
@@ -59,6 +59,7 @@ import {
   pineGeometry,
 } from "./grounds3d";
 import { type BlockData, blockData, TREE_KINDS } from "./land-block";
+import { patchLandHoles } from "./land-holes";
 import { landPool } from "./land-pool";
 import { lifeDress } from "./life-dress";
 import {
@@ -1320,7 +1321,8 @@ function distTo(k: string, x: number, z: number): number {
 function staticsOf() {
   const e = editsNow();
   return {
-    lists: JSON.stringify([e.ways ?? null, e.buildings ?? null, e.things ?? null, e.bridges ?? null]),
+    // (plan 143: and the bus lines' stops — a shelter stands by each)
+    lists: JSON.stringify([e.ways ?? null, e.buildings ?? null, e.things ?? null, e.bridges ?? null, busLinesOf(e)]),
     height: e.height ?? {},
   };
 }

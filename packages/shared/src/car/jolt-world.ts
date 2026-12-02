@@ -35,8 +35,12 @@ export class JoltCarWorld {
     readonly cw: CarWorld,
   ) {}
 
-  static async create(cw: CarWorld): Promise<JoltCarWorld> {
-    const world = await PhysicsWorld.create(loadJolt, sizesFor({ statics: 600, things: 16, vehicles: 16 }), () => {});
+  /** (plan 143: the server's NPC drivers — more cars, more land, kinematic boxes for the cars it doesn't drive) */
+  static async create(
+    cw: CarWorld,
+    n: { statics: number; things?: number; vehicles?: number } = { statics: 600, things: 16, vehicles: 16 },
+  ): Promise<JoltCarWorld> {
+    const world = await PhysicsWorld.create(loadJolt, sizesFor(n), () => {});
     return new JoltCarWorld(world, cw);
   }
 
@@ -114,6 +118,33 @@ export class JoltCarWorld {
     for (const d of this.drives) {
       d.post(this.cw, dt);
       this.around(d.s.p.x, d.s.p.z, 2);
+    }
+  }
+
+  /** (plan 143) A car taken off it. */
+  remove(d: Drive | BikeDrive): void {
+    const i = this.drives.indexOf(d);
+    if (i < 0) return;
+    this.drives.splice(i, 1);
+    this.world.removeCar(d.car);
+  }
+  /** (plan 143) The land and its solids no car's near (more than `ring` chunks off every one): let go — a server's
+   *  cars cross the whole map in an hour. */
+  trim(ring = RING + 1): void {
+    const at = this.drives.map((d) => [Math.floor(d.s.p.x / CHUNK), Math.floor(d.s.p.z / CHUNK)]);
+    for (const k of [...this.built]) {
+      const [cx, cz] = k.split(",").map(Number);
+      if (at.some(([x, z]) => Math.abs(x - cx) <= ring && Math.abs(z - cz) <= ring)) continue;
+      this.built.delete(k);
+      this.world.remove(`land:${k}`);
+      this.world.remove(`solids:${k}`);
+      for (const sk of [...this.solidsBuilt]) {
+        const [sx, sz] = sk
+          .slice(sk.indexOf(":") + 1)
+          .split(",")
+          .map(Number);
+        if (Math.floor(sx / CHUNK) === cx && Math.floor(sz / CHUNK) === cz) this.solidsBuilt.delete(sk);
+      }
     }
   }
 

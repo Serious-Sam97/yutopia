@@ -39,7 +39,10 @@ export const THINGS: CatalogThing[] = [
   { kind: "boulder", name: "Boulder", foot: [-0.72, -0.72, 0.72, 0.72, 1.05], sized: true },
   { kind: "planter", name: "Planter", foot: [-0.6, -0.6, 0.6, 0.6, 2.3], sized: true },
   { kind: "pole", name: "Utility pole", foot: [-0.16, -1.2, 0.16, 1.2, 8.6] },
-  { kind: "stop", name: "Bus stop sign", foot: [-0.38, -0.05, 0.38, 0.1, 2.66] },
+  // (it's a STOP sign — the octagon at a junction; a bus stop's the shelter)
+  { kind: "stop", name: "Stop sign", foot: [-0.38, -0.05, 0.38, 0.1, 2.66] },
+  // (plan 143: a bus line's stops lay their own; one may be put down anywhere too)
+  { kind: "shelter", name: "Bus shelter", foot: [-1.7, -0.8, 2.0, 0.8, 2.65] },
   { kind: "streetsign", name: "Street sign", foot: [-0.2, -0.2, 1.1, 1.1, 3.06] },
   // parkour (Flowmotion's: a rail to grind, a wall to run, a pole to swing round)
   { kind: "pk_rail", name: "Grind rail", foot: [-2, -0.05, 2, 0.05, 0.9] },

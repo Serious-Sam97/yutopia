@@ -309,6 +309,8 @@ export class WorldRoom extends Room<WorldState> {
     /** what they're at: their mode, their plan's kind and where, its stage */
     doing(key: string): { mode: string; kind: string; at: string; stage: string } | null;
   } | null = null;
+  /** (plan 143) features/cars.ts: what the cast's drivers (features/npc-drive.ts) may do with the world's cars */
+  npcCars: import("./npc-cars.ts").NpcCarHub | null = null;
   strike: StrikeHooks | null = null; // (plan 114) features/strike.ts: the match — its players' hits (features/arms.ts)
   /** (plan 97) features/cars.ts: the size of each of its maps, for the memory checker */
   carMaps: (() => Record<string, number>) | null = null;

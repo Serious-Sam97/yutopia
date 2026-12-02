@@ -135,7 +135,6 @@ import {
   type WayDef,
 } from "./grounds-edits.ts";
 import { BASE_HOME_LOTS, type HomeLotDef, inLot, lotFault } from "./homes.ts";
-import type { LotLayout } from "./lot.ts";
 import { type AreaDef, type MapDef, worldShift } from "./map.ts";
 import type { GroundWhat } from "./shapes/grounds.ts";
 import { inSkateYard, SKATE_HALL, SKATE_SHOP, SKATE_YARD } from "./skate/parks.ts";
@@ -1259,6 +1258,83 @@ export interface PaveSlab {
   hw: number;
   wide: number;
   kerb: number;
+  /** the sides it's laid on (1: its line's left as it runs, the normal (−dz, dx); −1 the other) — a side street's
+   *  mouth cuts only the side it opens from */
+  sides: (1 | -1)[];
+}
+let cuts: { v: number; by: WeakMap<Way, [boolean[], boolean[]]> } | null = null;
+/** Per sample of a street, each side ([0]: side 1, the normal (−dz, dx); [1]: side −1): is its pavement cut there —
+ *  another way's carriageway on it, from its kerb out (a side street's mouth: Church Street's into Main's, which ran
+ *  on across it). Not a way that carries it on, end to end, nor a trail or a walk. tp/roads3d.ts and the solids both. */
+export function paveCut(w: Way): [boolean[], boolean[]] {
+  if (cuts?.v !== editsVersion) cuts = { v: editsVersion, by: new WeakMap() };
+  const had = cuts.by.get(w);
+  if (had) return had;
+  const L = w.line;
+  const out: [boolean[], boolean[]] = [L.map(() => false), L.map(() => false)];
+  if (w.kind === "street" && w.pave && L.length > 1) {
+    const ends = (u: Way) => [u.line[0], u.line[u.line.length - 1]];
+    const joined = (u: Way) => ends(u).some((p) => ends(w).some((q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1.5));
+    const box = (l: P[], pad: number) => {
+      let x0 = Number.POSITIVE_INFINITY;
+      let x1 = Number.NEGATIVE_INFINITY;
+      let z0 = Number.POSITIVE_INFINITY;
+      let z1 = Number.NEGATIVE_INFINITY;
+      for (const [x, z] of l) {
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        z0 = Math.min(z0, z);
+        z1 = Math.max(z1, z);
+      }
+      return { x0: x0 - pad, x1: x1 + pad, z0: z0 - pad, z1: z1 + pad };
+    };
+    const reach = w.w / 2 + w.pave + 1;
+    const wb = box(L, reach);
+    const them = WAYS.filter((u) => {
+      if (u === w || u.kind === "trail" || u.kind === "walk" || joined(u)) return false;
+      const ub = box(u.line, u.w / 2);
+      return ub.x0 < wb.x1 && ub.x1 > wb.x0 && ub.z0 < wb.z1 && ub.z1 > wb.z0;
+    });
+    // (how far (x, z) is from u's line, its segments)
+    const off = (u: Way, x: number, z: number) => {
+      let best = Number.POSITIVE_INFINITY;
+      const U = u.line;
+      for (let i = 0; i + 1 < U.length; i++) {
+        const [ax, az] = U[i];
+        const dx = U[i + 1][0] - ax;
+        const dz = U[i + 1][1] - az;
+        const l2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+        best = Math.min(best, Math.hypot(ax + dx * t - x, az + dz * t - z));
+      }
+      return best;
+    };
+    if (them.length)
+      for (let i = 0; i < L.length; i++) {
+        const [px, pz] = L[Math.max(0, i - 1)];
+        const [qx, qz] = L[Math.min(L.length - 1, i + 1)];
+        const l = Math.hypot(qx - px, qz - pz) || 1;
+        const nx = -(qz - pz) / l;
+        const nz = (qx - px) / l;
+        const hw = wayHalf(w, i);
+        const pv = Math.max(0.28, wayPave(w, i));
+        for (const [k, sd] of [
+          [0, 1],
+          [1, -1],
+        ] as const)
+          for (const o of [hw + 0.05, hw + pv / 2, hw + pv]) {
+            const x = L[i][0] + nx * sd * o;
+            const z = L[i][1] + nz * sd * o;
+            // (on its carriageway, a hand's width in: the pavement ends at the other's road edge)
+            if (them.some((u) => off(u, x, z) < u.w / 2 + 0.1)) {
+              out[k][i] = true;
+              break;
+            }
+          }
+      }
+  }
+  cuts.by.set(w, out);
+  return out;
 }
 let paved: { v: number; by: WeakMap<Way, (PaveSlab | null)[]> } | null = null;
 /** A street's pavement slabs, per sample (null: none from it to the next). */
@@ -1290,8 +1366,11 @@ export function paveSlabs(w: Way): (PaveSlab | null)[] {
       return best;
     };
     const crossed = L.map(([x, z]) => them.some((u) => near(u, x, z) < u.w / 2 + u.pave + 0.5));
+    const cut = paveCut(w);
     for (let i = 0; i + 1 < L.length; i++) {
       if (crossed[i] || crossed[i + 1] || w.bridged[i] || w.bridged[i + 1]) continue;
+      const sides = ([1, -1] as const).filter((_, k) => !cut[k][i] && !cut[k][i + 1]);
+      if (!sides.length) continue;
       const pv = (wayPave(w, i) + wayPave(w, i + 1)) / 2;
       const kerb = KERB * Math.min(1, pv / 0.8);
       if (kerb < 0.03 || Math.hypot(L[i + 1][0] - L[i][0], L[i + 1][1] - L[i][1]) < 1e-6) continue;
@@ -1303,6 +1382,7 @@ export function paveSlabs(w: Way): (PaveSlab | null)[] {
         hw: (wayHalf(w, i) + wayHalf(w, i + 1)) / 2,
         wide: Math.max(0.28, pv),
         kerb,
+        sides,
       };
     }
   }
@@ -1325,7 +1405,9 @@ export function pavedAt(x: number, z: number): number {
       const tx = (s.bx - s.ax) / len;
       const tz = (s.bz - s.az) / len;
       const along = (x - s.ax) * tx + (z - s.az) * tz;
-      const off = Math.abs(-(x - s.ax) * tz + (z - s.az) * tx);
+      const signed = -(x - s.ax) * tz + (z - s.az) * tx;
+      const off = Math.abs(signed);
+      if (!s.sides.includes(signed >= 0 ? 1 : -1)) continue;
       if (along >= -1e-6 && along <= len + 1e-6 && off >= s.hw - 1e-6 && off <= s.hw + s.wide + 1e-6) best = s.kerb;
     }
   }
@@ -2404,19 +2486,32 @@ function layLamps() {
   const along = (w: Way | undefined, every: number, both: boolean, kind: Lamp["kind"], from = 0) => {
     if (!w || w.lamps === false) return;
     let side = 1;
+    // (on another way's carriageway — a side street's mouth: Main's at Church Street's kerb —: not there)
+    const onOther = (x: number, z: number) =>
+      [...nearLines(x, z)].some(([f, n]) => {
+        const u = WAYS[f];
+        return !!u && u !== w && u.kind !== "trail" && u.kind !== "walk" && n.d < u.w / 2 + 0.8;
+      });
     for (let i = from; i < w.line.length - 2; i += every) {
-      const [x, z] = w.line[i];
-      const [x2, z2] = w.line[i + 1];
-      const len = Math.hypot(x2 - x, z2 - z) || 1;
-      const tx = (x2 - x) / len;
-      const tz = (z2 - z) / len;
       for (const s of both ? [1, -1] : [side]) {
-        // (the post on the verge; its arm reaches back over the road)
-        const nx = -tz * s;
-        const nz = tx * s;
-        const off = w.w / 2 + (kind === "town" ? 1.6 : 1.4);
         const key = `lamp:${w.key}:${i}${both ? (s > 0 ? "l" : "r") : ""}`;
-        LAMPS.push({ key, x: x + nx * off, z: z + nz * off, ry: Math.atan2(nz, -nx), kind });
+        // (its own key, a sample or a few along where it's clear)
+        for (const j of [i, i - 1, i + 1, i - 2, i + 2, i - 3, i + 3]) {
+          if (j < 0 || j > w.line.length - 2) continue;
+          const [x, z] = w.line[j];
+          const [x2, z2] = w.line[j + 1];
+          const len = Math.hypot(x2 - x, z2 - z) || 1;
+          const tx = (x2 - x) / len;
+          const tz = (z2 - z) / len;
+          // (the post on the verge; its arm reaches back over the road)
+          const nx = -tz * s;
+          const nz = tx * s;
+          const off = w.w / 2 + (kind === "town" ? 1.6 : 1.4);
+          const at = { x: x + nx * off, z: z + nz * off };
+          if (onOther(at.x, at.z)) continue;
+          LAMPS.push({ key, ...at, ry: Math.atan2(nz, -nx), kind });
+          break;
+        }
       }
       side = -side;
     }
@@ -2494,6 +2589,8 @@ export interface StreetThing {
     | "stop"
     | "streetsign"
     | "postbox"
+    // (plan 143) a bus shelter: a bench under a roof, glass behind, its bus plate on a post; its front (+z) to the road
+    | "shelter"
     // god mode's own (docs/plan/53-the-god-mode.md, phase 8)
     | "boulder"
     | "planter"
@@ -2543,6 +2640,160 @@ export function thingEnds(t: { kind: string; x: number; z: number; ry: number })
     [t.x + dx, t.z + dz],
   ];
 }
+/** (plan 143) The shelter by a bus stop (a stop: on its lane, `a` its way; its right (−sin a, cos a), the kerb's):
+ *  one already standing on its right within 10 m — God mode's own put there by hand, or the one laid for another line's
+ *  stop —, else where one is laid (`busShelterSpot`); null: no room for one near it. Its front (+z) to the road. Riders
+ *  wait inside it (features/npc-life.ts). */
+export function busShelterAt(st: { x: number; z: number; a: number }): { x: number; z: number; ry: number } | null {
+  return shelterBy(st) ?? busShelterSpot(st);
+}
+/** (plan 143) A shelter standing by a stop: on its right (half a metre past its line at least), the nearest within 10 m. */
+function shelterBy(st: { x: number; z: number; a: number }): { x: number; z: number; ry: number } | null {
+  const rx = -Math.sin(st.a);
+  const rz = Math.cos(st.a);
+  let best: StreetThing | null = null;
+  let bd = 10;
+  for (const t of STREET) {
+    if (t.kind !== "shelter") continue;
+    const dx = t.x - st.x;
+    const dz = t.z - st.z;
+    const d = Math.hypot(dx, dz);
+    if (d < bd && dx * rx + dz * rz > 0.5) {
+      best = t;
+      bd = d;
+    }
+  }
+  return best && { x: best.x, z: best.z, ry: best.ry };
+}
+/** (plan 143) A shelter's footprint in its own terms (shapes/grounds.ts' solids: its roof x ±1.7, z ±0.8; the plate's
+ *  post at x 1.95). */
+/** (plan 143) A shelter's roof's top (an awning above it is no matter). */
+const SHELTER_TOP = 2.55;
+const SHELTER_FOOT = { x0: -1.75, x1: 2.05, z0: -0.85, z1: 0.85 };
+/** (plan 143) Where a stop's shelter is laid: past the kerb on its right, `SHELTER_IN` in, its front to the road — slid
+ *  along the way up to 10 m to where it's clear (off every way's carriageway and a side street's mouth, a building's
+ *  porch and steps, a home's lot, the lamps, the street things, the water; not on a bridge); null: nowhere near. */
+export function busShelterSpot(st: { x: number; z: number; a: number }): { x: number; z: number; ry: number } | null {
+  const fx = Math.cos(st.a);
+  const fz = Math.sin(st.a);
+  const rx = -fz;
+  const rz = fx;
+  for (const d of [0, 1.5, -1.5, 3, -3, 4.5, -4.5, 6, -6, 8, -8, 10, -10]) {
+    const on = wayAt(st.x + fx * d, st.z + fz * d, 3);
+    if (!on || on.w.bridged[on.i]) continue;
+    const { w, i } = on;
+    const [ax, az] = w.line[Math.max(0, i - 1)];
+    const [bx, bz] = w.line[Math.min(w.line.length - 1, i + 1)];
+    const l = Math.hypot(bx - ax, bz - az) || 1;
+    // (the way it's by, not one crossing it there)
+    if (Math.abs(((bx - ax) * fx + (bz - az) * fz) / l) < 0.7) continue;
+    let nx = -(bz - az) / l;
+    let nz = (bx - ax) / l;
+    if (nx * rx + nz * rz < 0) {
+      nx = -nx;
+      nz = -nz;
+    }
+    // (on a pavement: its own inset, then nearer the kerb as the shops' fronts allow — on Main's south side they stand 2 m
+    // from it —, its front 0.15 off it at the nearest)
+    const insets = wayPave(w, i) > 0 ? [SHELTER_IN, 1.35, 1.0] : [SHELTER_IN];
+    for (const inset of insets) {
+      const off = wayHalf(w, i) + inset;
+      const at = { x: w.line[i][0] + nx * off, z: w.line[i][1] + nz * off, ry: Math.atan2(-nx, -nz) };
+      if (shelterRoom(at, w)) return at;
+    }
+  }
+  return null;
+}
+function shelterRoom(at: { x: number; z: number; ry: number }, by: Way): boolean {
+  const c = Math.cos(at.ry);
+  const s = Math.sin(at.ry);
+  const F = SHELTER_FOOT;
+  // (something standing in it, `pad` round)
+  const inIt = (x: number, z: number, pad: number) => {
+    const dx = x - at.x;
+    const dz = z - at.z;
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    return lx > F.x0 - pad && lx < F.x1 + pad && lz > F.z0 - pad && lz < F.z1 + pad;
+  };
+  for (const lx of [F.x0, 0, F.x1])
+    for (const lz of [F.z0, 0, F.z1]) {
+      const x = at.x + lx * c + lz * s;
+      const z = at.z - lx * s + lz * c;
+      for (const [f, n] of nearLines(x, z)) {
+        if (f === RAVINE_F) {
+          if (n.d < RAVINE.w / 2) return false;
+          continue;
+        }
+        if (f === RIVER_F) {
+          if (n.d < RIVER.w / 2 + 1) return false;
+          continue;
+        }
+        const u = WAYS[f];
+        if (u && n.d < u.w / 2 + (u === by ? 0.1 : 0.6)) return false;
+      }
+      for (const bd of nearBuildings(x, z)) if (rectDist(bd, x, z) < (layoutOf(bd) ? 0.1 : 2.2)) return false;
+      if (homeLotAt(x, z, 0.3)) return false;
+      if (inSkateYard(x, z, 0.5)) return false;
+      if (((x - POND.cx) / POND.rx) ** 2 + ((z - POND.cz) / POND.rz) ** 2 < 1.1) return false;
+    }
+  // (a building's porch, steps, stoop, columns, an awning down below its roof — its kit's solids —; its door and
+  // the 2.5 m before it; one with no kit: 2.2 m off it all round, above)
+  const R = Math.hypot(F.x1 - F.x0, F.z1 - F.z0) / 2 + 3;
+  const rectIn = (x0: number, z0: number, x1: number, z1: number, pad: number) => {
+    for (let i = 0; i <= 4; i++)
+      for (let j = 0; j <= 4; j++) if (inIt(x0 + ((x1 - x0) * i) / 4, z0 + ((z1 - z0) * j) / 4, pad)) return true;
+    return false;
+  };
+  for (const bd of nearBuildings(at.x, at.z)) {
+    if (rectDist(bd, at.x, at.z) > R) continue;
+    const L = layoutOf(bd);
+    if (!L) continue;
+    for (const so of L.solids) {
+      if ("box" in so) {
+        if (so.what !== "mass" && so.box[4] < SHELTER_TOP && rectIn(so.box[0], so.box[1], so.box[2], so.box[3], 0.15))
+          return false;
+      } else if ("cyl" in so) {
+        if (so.cyl[3] < SHELTER_TOP && inIt(so.cyl[0], so.cyl[1], so.cyl[2] + 0.3)) return false;
+      } else if ("steps" in so && rectIn(so.steps.x0, so.steps.z0, so.steps.x1, so.steps.z1, 0.3)) return false;
+    }
+    const d = L.door;
+    for (const o of [0.3, 1.3, 2.3])
+      if (inIt(d.x + d.ox * o, d.z + d.oz * o, Math.max(0.6, d.w / 2 + 0.3))) return false;
+  }
+  for (const m of LAMPS) if (inIt(m.x, m.z, 0.35)) return false;
+  for (const t of STREET) if (inIt(t.x, t.z, t.kind === "shelter" ? 2 : 0.45)) return false;
+  for (const p of SNOW_POLES) if (inIt(p.x, p.z, 0.2)) return false;
+  return true;
+}
+/** (plan 143) Where riders wait at a stop with no shelter: on the pavement by it, a metre past the kerb on its right. */
+export function busKerbAt(st: { x: number; z: number; a: number }): { x: number; z: number } {
+  const w = wayAt(st.x, st.z, 3);
+  const kerb = Math.max(1.6, (w?.w.w ?? 8) / 2 - Math.max(0, w?.d ?? 0));
+  return { x: st.x - Math.sin(st.a) * (kerb + 1), z: st.z + Math.cos(st.a) * (kerb + 1) };
+}
+/** (plan 143) The bus lines God mode placed (a bus driver's stops — the shelters laid by them, the client's street drawn
+ *  again when they change): each driver's key and their stops, the ones that are places. */
+export function busLinesOf(e: GroundsEdits): { key: string; stops: { x: number; z: number; a: number }[] }[] {
+  const npcs = e.npcs;
+  if (!npcs?.add?.length) return [];
+  const gone = new Set(npcs.remove ?? []);
+  const out: { key: string; stops: { x: number; z: number; a: number }[] }[] = [];
+  for (const d0 of npcs.add) {
+    const d = { ...d0, ...(npcs.change?.[d0.key] ?? {}) } as {
+      key: string;
+      type?: string;
+      stops?: { x: number; z: number; a: number }[];
+    };
+    if (gone.has(d.key) || d.type !== "bus" || !Array.isArray(d.stops)) continue;
+    const stops = d.stops.filter((st) => Number.isFinite(st?.x) && Number.isFinite(st?.z) && Number.isFinite(st?.a));
+    out.push({ key: d.key, stops });
+  }
+  return out;
+}
+/** (plan 143) A bus shelter's middle this far in from the kerb (it's 1.6 deep: its front 0.8 m in). */
+export const SHELTER_IN = 1.6;
+
 function layStreet() {
   STREET.length = 0;
   const MZ = -405;
@@ -2726,6 +2977,18 @@ function layThings() {
         ...(t.h !== undefined && { h: t.h }),
       });
   }
+  // (plan 143) the bus lines God mode placed: a shelter by each stop that has none on its side (one put there by hand
+  // in God mode, another line's) — laid last, clear of all the rest (the things put down above too); moved or taken
+  // away in God mode as any street thing is
+  for (const d of busLinesOf(EDITS))
+    d.stops.forEach((st, i) => {
+      const key = `street:bus:${d.key}:${i}`;
+      if (e.gone.has(key) || shelterBy(st)) return;
+      const at = busShelterSpot(st);
+      if (!at) return;
+      const c = place(e.change[key]);
+      STREET.push({ key, kind: "shelter", ...at, ...(c ?? {}) });
+    });
 }
 layThings();
 
@@ -4040,18 +4303,17 @@ export function groundsAreaAt(map: MapDef, x: number, y: number): AreaDef | null
 }
 
 // ── life (phase 6): what moves on the Grounds, driven by the server ──────────
-// A route is a line of points a tile apart; whatever drives it keeps to its
-// right of the way's middle. The visitor's car comes in at the gate, down the
-// driveway and into its bay on the lot; the shuttle runs the driveway, the
-// county road and Main Street between the headquarters and the town square;
-// the night guard walks the fence, inside it.
+// A route is a line of points a tile apart. The night guard walks the fence, inside it. (Plan 143: the visitor's
+// car, the shuttle and the long road's bus and traffic, which drove themselves along routes made here, are gone: cast
+// NPCs drive the roads' lanes now — car/lanes.ts.)
 
 export interface Route {
   pts: P[];
   s: number[]; // the distance along it to each point
   len: number;
 }
-function routeOf(pts: P[]): Route {
+/** A route through `pts` (each one's distance along it counted). */
+export function routeOf(pts: P[]): Route {
   const s = [0];
   for (let i = 1; i < pts.length; i++)
     s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -4075,16 +4337,6 @@ export function along(r: Route, s: number): { x: number; z: number; a: number } 
   const f = r.pts[Math.min(r.pts.length - 1, hi + 2)];
   return { x: ax + (bx - ax) * k, z: az + (bz - az) * k, a: Math.atan2(f[1] - b[1], f[0] - b[0]) };
 }
-// a way's line, kept to the right of its middle (going the way the points run)
-function keepRight(pts: P[], by: number): P[] {
-  return pts.map((p, i) => {
-    const a = pts[Math.max(0, i - 1)];
-    const b = pts[Math.min(pts.length - 1, i + 1)];
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    // (x east, z south: the right of a heading (dx, dz) is (−dz, dx))
-    return [p[0] - ((b[1] - a[1]) / l) * by, p[1] + ((b[0] - a[0]) / l) * by] as P;
-  });
-}
 // straight between points, a tile apart
 function straight(pts: P[]): P[] {
   const out: P[] = [];
@@ -4097,110 +4349,6 @@ function straight(pts: P[]): P[] {
   out.push(pts[pts.length - 1]);
   return out;
 }
-const wayLine = (key: string) => (WAYS.find((w) => w.key === key) as Way).line;
-const LANE = 1.8;
-const nearestOn = (line: P[], x: number, z: number) => {
-  let best = 0;
-  for (let i = 1; i < line.length; i++)
-    if (Math.hypot(line[i][0] - x, line[i][1] - z) < Math.hypot(line[best][0] - x, line[best][1] - z)) best = i;
-  return best;
-};
-
-/** The visitor's car (`l`: the lot, its visitors' bay by the doors — lot.ts lotLayout; the
- *  server's, by its own doors): in from
- *  the county road, through the gate and down the driveway, keeping right round the lot's loop
- *  (along the north cross aisle, down aisle E) into its bay nosed east; backed out into the aisle,
- *  then on round (aisle E, the south cross aisle, up aisle W) and away the way it came. */
-export function visitorRoute(l: LotLayout) {
-  const road = wayLine("road");
-  const from = nearestOn(road, -26, -404);
-  const down = [...road.slice(0, from + 1).reverse(), ...wayLine("driveway").slice().reverse()];
-  const b = l.bays[l.visitorBay];
-  const bay = { x: b.x, z: b.z };
-  const [aw, ae] = l.aisles;
-  const zN = (l.cross[0].z0 + l.cross[0].z1) / 2;
-  const zS = (l.cross[1].z0 + l.cross[1].z1) / 2;
-  // (in the aisles, on the right as on the roads: half a lane over)
-  const inn = routeOf([
-    ...keepRight(down, LANE),
-    ...straight([
-      [aw - LANE, l.z0 + 1],
-      [aw - LANE, zN + LANE],
-      [ae - LANE, zN + LANE],
-      [ae - LANE, bay.z],
-      [bay.x, bay.z],
-    ]).slice(1),
-  ]);
-  // out: backed into aisle E (its middle: clear of the bays across it), then round
-  const back = routeOf(
-    straight([
-      [bay.x, bay.z],
-      [ae + 0.2, bay.z],
-    ]),
-  );
-  const up = [
-    ...straight([
-      [ae + 0.2, bay.z],
-      [ae - LANE, bay.z + 4],
-      [ae - LANE, zS - LANE],
-      [aw + LANE, zS - LANE],
-      [aw + LANE, l.z0 + 1],
-    ]),
-    ...keepRight([...wayLine("driveway"), ...road.slice(1, from + 1)], LANE).slice(1),
-  ];
-  return { in: inn, back, out: routeOf(up), bay };
-}
-/** The shuttle: the headquarters' stop (the lot's mouth) to the town square's
- *  (Main Street, by the statue) and back; `stops` are how far along each way. */
-/** The long road's bus (docs/plan/69, L7): from Main Street's stop by its end, up Long Pine Road to
- *  the lake's stop by the lookout — and back; the traffic's ways the same, its lanes. Null: no road. */
-export const LONG_BUS = LONG_ROAD
-  ? (() => {
-      const main = wayLine("main");
-      const from = nearestOn(main, BUS_STOPS.town.x, BUS_STOPS.town.z);
-      const long = wayLine("long-road");
-      const to = nearestOn(long, BUS_STOPS.lake.x, BUS_STOPS.lake.z);
-      const pieces: [P[], number][] = [
-        [main.slice(from), LANE],
-        [long.slice(1, to + 1), LANE],
-      ];
-      const there = routeOf(pieces.flatMap(([l, by]) => keepRight(l, by)));
-      const back = routeOf(
-        pieces
-          .slice()
-          .reverse()
-          .flatMap(([l, by]) => keepRight(l.slice().reverse(), by)),
-      );
-      return { there, back };
-    })()
-  : null;
-export const SHUTTLE = (() => {
-  const main = wayLine("main");
-  const to = nearestOn(main, 412, -405);
-  // (on Main Street closer in: the cars parked along its kerbs)
-  // (the headquarters' stop a bus length up the driveway: clear of the lot's cars)
-  const pieces: [P[], number][] = [
-    [wayLine("driveway").slice(14), LANE],
-    [wayLine("road").slice(1), LANE],
-    [main.slice(1, to + 1), 1.75], // (its lane's middle: clear of the parked cars)
-  ];
-  const there = routeOf(pieces.flatMap(([l, by]) => keepRight(l, by)));
-  const back = routeOf(
-    pieces
-      .slice()
-      .reverse()
-      .flatMap(([l, by]) => keepRight(l.slice().reverse(), by)),
-  );
-  return {
-    there,
-    back,
-    stops: [
-      { key: "hq", name: "Headquarters" },
-      { key: "town", name: "Town square" },
-    ],
-  };
-})();
-
 /** The night guard's round: the fence, three tiles inside it. */
 export const GUARD_ROUND: Route = (() => {
   const [x0, z0, x1, z1] = [-397, -357, 217, 167];
@@ -4569,6 +4717,7 @@ const THING_KINDS = new Set<string>([
   "stop",
   "streetsign",
   "postbox",
+  "shelter",
   "snowpole",
   "boulder",
   "planter",

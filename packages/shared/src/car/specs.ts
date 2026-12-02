@@ -18,6 +18,8 @@ export type CarKind =
   | "snowmobile"
   | "snowcat"
   | "ploughtruck"
+  // (plan 143) the town's bus: what an NPC bus driver drives its line in
+  | "bus"
   | "tractor"
   | "toboggan"
   // (plan 101) the bicycles
@@ -463,6 +465,52 @@ export const PLOUGHTRUCK: CarSpec = {
   fuel: { litres: 200, perKm: 0.4 },
 };
 
+/** (plan 143) The town's bus — the Esker Shuttle's model (tools/art/cars, plan 27's, once the shuttle that drove itself):
+ *  10 m, 11 t on a rear diesel, an automatic's six speeds, two folding doors on its right; an NPC drives its line
+ *  (features/npc-drive.ts), and anyone may take its wheel. Seats as the model has them: the driver's, a front bench,
+ *  sixteen behind. */
+export const BUS: CarSpec = {
+  kind: "bus",
+  mass: 11000,
+  inertia: [12800, 97000, 99000],
+  cog: 1.1,
+  wheelbase: 5.7,
+  front: 2.9,
+  track: 2.0,
+  clearance: 0.32,
+  body: CAR_BODY.bus,
+  wheel: { r: 0.48, width: 0.26, inertia: 10 },
+  axles: [
+    { k: 380000, bump: 26000, rebound: 34000, travel: 0.14, droop: 0.1, arb: 120000, roll: 0.5, brake: 15000 },
+    { k: 420000, bump: 28000, rebound: 36000, travel: 0.14, droop: 0.1, arb: 90000, roll: 0.5, brake: 15000 },
+  ],
+  hand: 12000,
+  steer: { max: 0.62, ratio: 20 },
+  engine: {
+    idle: 600,
+    limit: 2500,
+    redline: 2300,
+    inertia: 1.6,
+    curve: [
+      [0, 900],
+      [800, 1700],
+      [1200, 2300],
+      [1700, 2250],
+      [2300, 1800],
+      [2700, 600],
+    ],
+    drag: [110, 0.05],
+  },
+  gears: [-5.8, 0, 5.4, 3.3, 2.1, 1.45, 1.1, 0.85],
+  final: 5.1,
+  efficiency: 0.85,
+  shift: 0.6,
+  clutch: 4500,
+  drive: "rear",
+  aero: { cda: 7 },
+  fuel: { litres: 250, perKm: 0.35 },
+};
+
 /** The farm's tractor (wave 3): slow, big rear wheels, one seat in the open; a diesel four. */
 export const TRACTOR: CarSpec = {
   kind: "tractor",
@@ -562,6 +610,7 @@ export const SPECS: Record<CarKind, CarSpec> = {
   snowmobile: SNOWMOBILE,
   snowcat: SNOWCAT,
   ploughtruck: PLOUGHTRUCK,
+  bus: BUS,
   tractor: TRACTOR,
   toboggan: TOBOGGAN,
   ...BIKE_SPECS,
@@ -788,6 +837,30 @@ export const SEATS_OF: Record<CarKind, { at: [number, number][]; hip: number[]; 
         ],
       ],
     },
+    // (plan 143) the bus: the driver's seat, the front bench by the door, four rows of four behind (the model's own
+    // seats); out by its two folding doors on its right — the front one for the first rows, the middle one for the rest
+    bus: (() => {
+      const at: [number, number][] = [
+        [3.95, -0.42],
+        [3.95, 0.42],
+        ...[2.6, 1.35, -1.15, -2.4].flatMap((x) => [-0.8, -0.3, 0.3, 0.8].map((z) => [x, z] as [number, number])),
+      ];
+      const front: [number, number][] = [
+        [3.9, 2.1],
+        [-0.5, 2.1],
+        [6.6, 0],
+      ];
+      const mid: [number, number][] = [
+        [-0.5, 2.1],
+        [3.9, 2.1],
+        [-6.4, 0],
+      ];
+      return {
+        at,
+        hip: [0.85, 0.85, ...new Array(16).fill(0.83)],
+        out: at.map(([x]) => (x > 2 ? front : mid)),
+      };
+    })(),
     ...BIKE_SEATS,
   };
 })();

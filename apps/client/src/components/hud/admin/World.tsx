@@ -10,7 +10,7 @@ import { ago, Card, Note, Row, Seg, Tag, useLive, useWords } from "./ui";
 
 // The world (docs/plan/48-the-admin.md): what the whole town feels, live — the hour, the
 // weather and what lies on the ground (docs/plan/65-the-weather.md), the morning fog (docs/plan/64-the-fog.md), the steps' volume (docs/plan/63-the-steps.md), every lock with its unlock from anywhere,
-// the cars and the shuttle, the Kart Park's layout, a notice to everyone in. Admins only; the world server says who set what and when.
+// the cars and the NPC drivers, the Kart Park's layout, a notice to everyone in. Admins only; the world server says who set what and when.
 const W = {
   hour: ["The hour", "A hora"],
   inWorld: ["in the world", "no mundo"],
@@ -80,7 +80,7 @@ const W = {
   unlock: ["Unlock", "Destrancar"],
   vehicles: ["Vehicles", "Veículos"],
   carsHome: ["Park every car home", "Todos os carros para casa"],
-  shuttle: ["Shuttle to HQ", "Ônibus para a sede"],
+  drivers: ["NPC drivers home", "Motoristas NPC para casa"],
   vehiclesS: ["Anyone driving is set down where they are.", "Quem estiver dirigindo desce onde está."],
   karts: ["The Kart Park", "O Kart Park"],
   reversed: ["Reversed", "Ao contrário"],
@@ -567,9 +567,9 @@ export function World() {
               <Icon name="bay" size={15} />
               {t("carsHome")}
             </button>
-            <button type="button" className="deck-btn" onClick={() => w.send("mod:shuttle", {})}>
+            <button type="button" className="deck-btn" onClick={() => w.send("mod:drivers", {})}>
               <Icon name="home" size={15} />
-              {t("shuttle")}
+              {t("drivers")}
             </button>
           </div>
           <div className="mt-2">

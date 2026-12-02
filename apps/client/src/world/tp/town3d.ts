@@ -113,6 +113,40 @@ function stop(): BufferGeometry[] {
     box(0.5, 0.05, 0.06, 0, 2.62, 0.04, SNOW),
   ];
 }
+/** (plan 143) A bus shelter by a placed stop: 3.2 wide (x), 1.6 deep, its front (+z) open to the road — steel posts, a
+ *  frosted back and one side, an ad board the other, a slatted bench inside, a roof with snow on it; its bus plate on a
+ *  post at its front corner, turned to the traffic coming. */
+function shelter(): BufferGeometry[] {
+  const steel = 0x3c4248;
+  const glass = 0xb4c3cc; // (frosted: drawn opaque, merged with the rest)
+  const wood = 0x6a4b35;
+  const out: BufferGeometry[] = [];
+  for (const x of [-1.55, 1.55]) for (const z of [-0.62, 0.62]) out.push(box(0.07, 2.35, 0.07, x, 0, z, steel));
+  // the back: a kick plate, the glass, a rail along its top
+  out.push(box(3.1, 0.22, 0.05, 0, 0, -0.62, 0x5a5f64));
+  out.push(box(3.04, 1.9, 0.03, 0, 0.26, -0.62, glass));
+  out.push(box(3.14, 0.06, 0.06, 0, 2.18, -0.62, steel));
+  // the left side glass; the right an ad board (its face out)
+  out.push(box(0.03, 1.9, 1.16, -1.55, 0.26, -0.03, glass));
+  out.push(box(0.12, 1.86, 1.12, 1.55, 0.3, -0.03, 0x2b3035));
+  out.push(box(0.01, 1.66, 0.96, 1.62, 0.4, -0.03, 0xd8cfae));
+  // the bench along the back
+  for (const x of [-1.05, 1.05]) out.push(box(0.06, 0.45, 0.32, x, 0, -0.4, steel));
+  for (const z of [-0.5, -0.38, -0.26]) out.push(box(2.3, 0.04, 0.1, 0, 0.45, z, wood));
+  out.push(box(2.2, 0.04, 0.32, 0, 0.49, -0.38, SNOW));
+  // the roof, tipped back a touch, snow on it
+  out.push(tinted(new BoxGeometry(3.4, 0.1, 1.6).rotateX(-0.05).translate(0, 2.4, 0), steel));
+  out.push(tinted(new BoxGeometry(3.3, 0.06, 1.5).rotateX(-0.05).translate(0, 2.48, 0), SNOW));
+  // the bus plate: a post at its front right corner, the plate across the pavement (seen up and down the road)
+  out.push(cyl(0.04, 0.04, 2.65, 0, 0x8b8f93, 6).translate(1.95, 0, 0.75));
+  out.push(box(0.03, 0.46, 0.46, 1.95, 2.05, 0.75, 0x1f4f8f));
+  for (const s of [-1, 1]) {
+    out.push(box(0.01, 0.12, 0.34, 1.95 + s * 0.02, 2.3, 0.75, 0xf2efe8)); // BUS, as a white band
+    out.push(box(0.01, 0.16, 0.2, 1.95 + s * 0.02, 2.08, 0.75, 0xf2efe8)); // the bus's picture, a white block
+  }
+  out.push(box(0.08, 0.04, 0.5, 1.95, 2.51, 0.75, SNOW));
+  return out;
+}
 function streetsign(): BufferGeometry[] {
   return [
     cyl(0.04, 0.04, 2.9, 0, 0x8b8f93, 6),
@@ -329,6 +363,7 @@ const MAKE: Record<StreetThing["kind"], () => BufferGeometry[]> = {
   stop,
   streetsign,
   postbox,
+  shelter,
   boulder,
   planter,
   sign,

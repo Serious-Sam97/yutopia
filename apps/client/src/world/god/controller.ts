@@ -582,7 +582,11 @@ export class GodController {
         nt.turn(e.shiftKey ? -15 : 15);
         return true;
       }
-      if (n.step === "route" && (e.key === "Enter" || e.key === "Backspace")) {
+      // (plan 143: a bus's stops the same; a driver's roads — Enter ends, Backspace nothing: not the NPC taken away)
+      if (
+        (n.step === "route" || n.step === "stops" || n.step === "roads") &&
+        (e.key === "Enter" || e.key === "Backspace")
+      ) {
         if (e.key === "Enter") nt.setStep("");
         else nt.backStop();
         return true;

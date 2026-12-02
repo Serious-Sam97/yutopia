@@ -94,6 +94,7 @@ import { BOARD_KIND, boardOfOwner, boardsOf, postOf } from "@yutopia/shared/spot
 import { api } from "../api.ts";
 import { config } from "../config.ts";
 import { onEditsLaid, onLandChanged, prefetch } from "../land.ts";
+import type { NpcCarHub } from "../npc-cars.ts";
 import { type Player, Vehicle } from "../schema.ts";
 import { fromSchema, toSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
@@ -123,6 +124,7 @@ import { ploughAt, ploughedSweep } from "./ploughed.ts";
 // it back there, and putting the lot back puts each at its own.
 
 const REACH = 4.2; // from its middle to whoever gets in
+const BUS_REACH = 6.5; // (plan 143) …a bus's, its doors along its side
 const LOCK_REACH = 8; // (plan 93 S9) its key fob reaches this far (m)
 const CAR_H = 1.5; // a car's height (m): what its door and its knock reach up to
 const OUT_V = 2.5; // m/s: slower than this to get in or out
@@ -156,6 +158,7 @@ const BURNT_TOW_MS = 3 * 60 * 1000;
 const FIGHT_MS = 45_000; // a fight: someone fired, was shot or hurt this lately (plan 93 S3, F8a)
 const KNOCK_REACH = 4; // m: them this near its middle
 const UNSTICK_MS = 10_000; // a car pulled out: not again for this long
+const JACK_V = 4; // m/s: (plan 143, F3a) an NPC driver pulled out of a car going no faster
 interface Live {
   veh: Vehicle;
   spec: CarSpec;
@@ -255,7 +258,9 @@ registerFeature((room: WorldRoom) => {
     const sa = Math.sin(v.a);
     return { x: v.x + ca * lx - sa * lz, z: v.z + sa * lx + ca * lz };
   };
-  const seatsStr = (l: Live) => l.seats.join("|");
+  // (plan 143: an NPC's seat on the wire is "*" — who, their Npc's `car` and `seat` say; their ids too long for 18 of them)
+  const isNpc = (sid: string) => sid.startsWith("place:");
+  const seatsStr = (l: Live) => l.seats.map((s) => (isNpc(s) ? "*" : s)).join("|");
   const place = (p: Player, l: Live, i: number) => {
     const v = l.veh;
     const seats = SEATS_OF[l.spec.kind];
@@ -272,10 +277,153 @@ registerFeature((room: WorldRoom) => {
   const notYours = (c: WorldClient, props: Record<string, unknown> | undefined) =>
     room.send(c, "car:no", { why: "owned", who: String(props?.owner ?? "") });
 
+  /** A parked car object out on the road, being driven: its live vehicle (null: no such car, driven already). */
+  const outOf = (objId: string): Live | null => {
+    const o = room.state.objects.get(objId);
+    if (!o || o.kind !== "car") return null;
+    const def = fromSchema(o);
+    if (def.props?.driven) return null;
+    const pose = parkedPose(def);
+    const kind = carKindOf(def.props?.model);
+    const spec = SPECS[kind];
+    const v = new Vehicle();
+    v.id = `car:${o.id}`;
+    v.kind = kind;
+    v.x = pose.x;
+    v.z = pose.y;
+    v.a = pose.a;
+    v.y = (pose.h ?? heightAt(v.x, v.z)) + spec.cog;
+    const q = headingQuat(pose.a);
+    Object.assign(v, { qx: q.x, qy: q.y, qz: q.z, qw: q.w });
+    v.colour = Number(def.props?.variant ?? 0) % CAR_COLOURS.length;
+    v.obj = o.id;
+    v.shown = true;
+    v.at = Date.now();
+    v.fuel = clamp01(num(def.props?.fuel, 0.7));
+    v.grime = clamp01(num(def.props?.grime, 0));
+    v.dmg = typeof def.props?.dmg === "string" ? def.props.dmg : "";
+    v.holes = typeof def.props?.holes === "string" ? def.props.holes : "";
+    v.chains = chainsOf(def.props);
+    v.towing = typeof def.props?.towing === "string" ? def.props.towing : "";
+    v.towedBy = typeof def.props?.towedBy === "string" ? def.props.towedBy : "";
+    v.role = typeof def.props?.role === "string" ? def.props.role : "";
+    v.plate = typeof def.props?.plate === "string" ? def.props.plate : "";
+    const l: Live = {
+      veh: v,
+      spec,
+      seats: new Array(Math.max(4, SEATS_OF[kind].at.length)).fill(""),
+      last: null,
+      lastAt: Date.now(),
+      still: 0,
+      sp: 0,
+    };
+    live.set(v.id, l);
+    room.state.vehicles.set(v.id, v);
+    // its object: out, being driven (no longer in anyone's way where it stood)
+    // (plan 93 S9: its alarm off; plan 94 G6, F10b: locked, it stays so while it's driven — its seats its keys')
+    const { alarmAt: _a, ...kept } = def.props ?? {};
+    room.state.objects.set(o.id, toSchema({ ...def, props: { ...kept, driven: 1 } }));
+    room.rebuildGrid();
+    return l;
+  };
+
+  // ── (plan 143) the cast's drivers' way in: features/npc-drive.ts drives through this ──
+  const hub: NpcCarHub = {
+    parked(objId) {
+      const o = room.state.objects.get(objId);
+      if (!o || o.kind !== "car") return null;
+      const def = fromSchema(o);
+      if (def.props?.driven || def.props?.retire || def.props?.role === "show") return null;
+      const pose = parkedPose(def);
+      if (wetAt(pose.x, pose.y) >= SUNK) return null;
+      return { x: pose.x, z: pose.y, a: pose.a, h: pose.h ?? null, kind: carKindOf(def.props?.model) };
+    },
+    liveOf: (objId) => live.get(`car:${objId}`)?.veh ?? null,
+    takeOut: (objId) => outOf(objId)?.veh ?? null,
+    seat(vid, i, who) {
+      const l = live.get(vid);
+      if (!l || i < 0 || i >= SEATS_OF[l.spec.kind].at.length || l.seats[i] || l.seats.includes(who)) return false;
+      l.seats[i] = who;
+      l.veh.seats = seatsStr(l);
+      l.veh.riders = l.seats.filter(Boolean).length;
+      if (i === 0) {
+        l.last = null;
+        l.lastAt = Date.now();
+        l.coaster = undefined;
+        l.veh.via = -1;
+        l.veh.jump = (l.veh.jump + 1) & 255;
+      }
+      return true;
+    },
+    unseat(vid, who) {
+      const l = live.get(vid);
+      const i = l ? l.seats.indexOf(who) : -1;
+      if (!l || i < 0) return;
+      l.seats[i] = "";
+      l.veh.seats = seatsStr(l);
+      l.veh.riders = l.seats.filter(Boolean).length;
+    },
+    seats: (vid) => [...(live.get(vid)?.seats ?? [])],
+    drive(vid, w) {
+      const l = live.get(vid);
+      if (!l || !isNpc(l.seats[0] ?? "") || !finiteState(w)) return;
+      const v = l.veh;
+      const now = Date.now();
+      if (w.fl & CAR_FLAGS.horn && !(v.fl & CAR_FLAGS.horn)) v.honkAt = now;
+      Object.assign(v, {
+        x: w.x,
+        y: w.y,
+        z: w.z,
+        qx: w.qx,
+        qy: w.qy,
+        qz: w.qz,
+        qw: w.qw,
+        vx: w.vx,
+        vy: w.vy,
+        vz: w.vz,
+        wy: w.wy,
+        steer: w.steer,
+        rpm: Math.max(0, Math.min(65535, w.rpm | 0)),
+        gear: w.gear | 0,
+        fl: (w.fl >>> 0) & 0x1fffffff,
+        slip: w.slip,
+        grip: Math.max(0, Math.min(255, Number(w.grip) | 0)),
+        thr: Math.max(0, Math.min(100, Number(w.thr) | 0)),
+        wc: Number(w.wc) >>> 0 || 0,
+        seq: w.seq,
+        st: Math.max(0, Number(w.st) || 0) >>> 0,
+        at: now,
+      });
+      v.fuel = Math.max(0.2, v.fuel); // (the cast's tanks are never let run dry)
+      const f = forward(v);
+      v.a = Math.atan2(f.z, f.x);
+      v.v = v.vx * Math.cos(v.a) + v.vz * Math.sin(v.a);
+      l.sp = Math.max(Math.hypot(w.vx, w.vz), Math.hypot(v.vx, v.vz));
+      l.last = w;
+      l.lastAt = now;
+    },
+    park(vid) {
+      const l = live.get(vid);
+      if (l && !l.seats.some(Boolean)) park(l);
+    },
+    home(objId) {
+      const h = homeOf.get(objId);
+      const o = room.state.objects.get(objId);
+      if (!h || !o || live.has(`car:${objId}`)) return;
+      putHome(h, fromSchema(o).props ?? {});
+      room.rebuildGrid();
+    },
+    onJack: null,
+    onStruck: null,
+    onOut: null,
+  };
+  room.npcCars = hub;
+
   room.on("car:enter", (client, m) => {
     const p = room.state.players.get(client.sessionId);
     const seat = Number(m?.seat) | 0;
-    if (!p || !has() || p.level !== 0 || !Number.isInteger(seat) || seat < 0 || seat > 7) return;
+    // (plan 143: the bus's eighteen)
+    if (!p || !has() || p.level !== 0 || !Number.isInteger(seat) || seat < 0 || seat > 31) return;
     if (bySid.has(client.sessionId) || p.busy.startsWith("ride:")) return no(client, "busy");
     const id = String(m?.id ?? "");
     let l = live.get(id) ?? live.get(`car:${id}`);
@@ -292,61 +440,39 @@ registerFeature((room: WorldRoom) => {
       // (gone down in the water: nobody gets in — it's towed in a minute or two)
       if (wetAt(pose.x, pose.y) >= SUNK) return no(client, "gone");
       // (in three dimensions: shared reach.ts — a car's 1.5 tall)
-      if (Math.hypot(p.x - pose.x, p.y - pose.y, room.upOff(p, pose, CAR_H)) > REACH) return no(client, "far");
+      // (plan 143: a bus's doors along its side — reached from its middle as far as its length)
+      const reach = carKindOf(def.props?.model) === "bus" ? BUS_REACH : REACH;
+      if (Math.hypot(p.x - pose.x, p.y - pose.y, room.upOff(p, pose, CAR_H)) > reach) return no(client, "far");
       // (plan 93 S9: locked — its doors don't open but to its keys; a stranger's try sets its alarm off)
       if (def.props?.locked && !mayDrive(def.props, p.uid, Date.now())) {
         alarm(o.id, "door");
         return no(client, "locked");
       }
-      const kind = carKindOf(def.props?.model);
-      const spec = SPECS[kind];
-      const v = new Vehicle();
-      v.id = `car:${o.id}`;
-      v.kind = kind;
-      v.x = pose.x;
-      v.z = pose.y;
-      v.a = pose.a;
-      v.y = (pose.h ?? heightAt(v.x, v.z)) + spec.cog;
-      const q = headingQuat(pose.a);
-      Object.assign(v, { qx: q.x, qy: q.y, qz: q.z, qw: q.w });
-      v.colour = Number(def.props?.variant ?? 0) % CAR_COLOURS.length;
-      v.obj = o.id;
-      v.shown = true;
-      v.at = Date.now();
-      v.fuel = clamp01(num(def.props?.fuel, 0.7));
-      v.grime = clamp01(num(def.props?.grime, 0));
-      v.dmg = typeof def.props?.dmg === "string" ? def.props.dmg : "";
-      v.holes = typeof def.props?.holes === "string" ? def.props.holes : "";
-      v.chains = chainsOf(def.props);
-      v.towing = typeof def.props?.towing === "string" ? def.props.towing : "";
-      v.towedBy = typeof def.props?.towedBy === "string" ? def.props.towedBy : "";
-      v.role = typeof def.props?.role === "string" ? def.props.role : "";
-      v.plate = typeof def.props?.plate === "string" ? def.props.plate : "";
-      l = {
-        veh: v,
-        spec,
-        seats: new Array(Math.max(4, SEATS_OF[kind].at.length)).fill(""),
-        last: null,
-        lastAt: Date.now(),
-        still: 0,
-        sp: 0,
-      };
-      live.set(v.id, l);
-      room.state.vehicles.set(v.id, v);
-      // its object: out, being driven (no longer in anyone's way where it stood)
-      // (plan 93 S9: its alarm off; plan 94 G6, F10b: locked, it stays so while it's driven — its seats its keys')
-      const { alarmAt: _a, ...kept } = def.props ?? {};
-      room.state.objects.set(o.id, toSchema({ ...def, props: { ...kept, driven: 1 } }));
-      room.rebuildGrid();
+      l = outOf(o.id) ?? undefined;
+      if (!l) return no(client, "gone");
     } else {
       const at = { x: l.veh.x, y: l.veh.z };
-      if (Math.hypot(p.x - at.x, p.y - at.y, room.upOff(p, at, CAR_H)) > REACH) return no(client, "far");
-      if (Math.hypot(l.veh.vx, l.veh.vz) > OUT_V) return no(client, "moving");
+      // (plan 143: a bus's doors are along its side — reached from its middle as far as its length)
+      const reach = l.spec.kind === "bus" ? BUS_REACH : REACH;
+      if (Math.hypot(p.x - at.x, p.y - at.y, room.upOff(p, at, CAR_H)) > reach) return no(client, "far");
+      const npcAtWheel = isNpc(l.seats[0] ?? "");
+      let jacked = false;
+      // (plan 143, F3a) an NPC at its wheel: pulled out (GTA's jacking) — slow enough to get at the door; a seat behind
+      // only on a bus (its riders'), no one else's car
+      if (npcAtWheel && seat > 0 && l.spec.kind !== "bus") return no(client, "taken");
+      if (npcAtWheel && seat === 0) {
+        if (Math.hypot(l.veh.vx, l.veh.vz) > JACK_V) return no(client, "moving");
+        const who = l.seats[0];
+        l.seats[0] = "";
+        l.veh.seats = seatsStr(l);
+        jacked = true;
+        hub.onJack?.(l.veh.id, who, client.sessionId);
+      } else if (Math.hypot(l.veh.vx, l.veh.vz) > OUT_V) return no(client, "moving");
       // (plan 94 G6, F10b: locked by its driver — its doors open to its keys alone)
       const od = room.state.objects.get(l.veh.obj);
       const op = od ? fromSchema(od).props : undefined;
-      if (op?.locked && !mayDrive(op, p.uid, Date.now())) return no(client, "locked");
-      if (seat === 0) {
+      if (!jacked && !npcAtWheel && op?.locked && !mayDrive(op, p.uid, Date.now())) return no(client, "locked");
+      if (seat === 0 && !jacked) {
         const od = room.state.objects.get(l.veh.obj);
         const props = od ? fromSchema(od).props : undefined;
         if (!mayDrive(props, p.uid, Date.now())) return notYours(client, props);
@@ -652,6 +778,20 @@ registerFeature((room: WorldRoom) => {
   });
 
   const leaveSeat = (sid: string, out: boolean, swim = false) => {
+    // (plan 143) an NPC: out of their seat, beside its door — theirs to walk on from (features/npc-drive.ts)
+    if (isNpc(sid)) {
+      for (const l of live.values()) {
+        const i = l.seats.indexOf(sid);
+        if (i < 0) continue;
+        l.seats[i] = "";
+        l.veh.seats = seatsStr(l);
+        l.veh.riders = l.seats.filter(Boolean).length;
+        const [lx, lz] = SEATS_OF[l.spec.kind].out[i]?.[0] ?? [0, 2];
+        const s = at(l.veh, lx, lz);
+        hub.onOut?.(l.veh.id, sid, s.x, s.z);
+      }
+      return;
+    }
     const vid = bySid.get(sid);
     const l = vid ? live.get(vid) : undefined;
     bySid.delete(sid);
@@ -715,6 +855,15 @@ registerFeature((room: WorldRoom) => {
     const to = other.seats[0];
     if (!to || to === client.sessionId) return;
     const now = Date.now();
+    // (plan 143) an NPC at the other's wheel: told (their car's pushed, they react: features/npc-drive.ts)
+    if (isNpc(to)) {
+      const key = [l.veh.id, other.veh.id].sort().join("|");
+      if (now - (crashAt.get(key) ?? 0) < 400) return;
+      crashAt.set(key, now);
+      const n = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+      hub.onStruck?.(other.veh.id, Math.min(200_000, Math.max(0, n(m.j))), l.veh.id, n(m.x), n(m.z), n(m.vx), n(m.vz));
+      return;
+    }
     const key = [l.veh.id, other.veh.id].sort().join("|");
     if (now - (crashAt.get(key) ?? 0) < 400) return;
     crashAt.set(key, now);
@@ -2084,7 +2233,7 @@ registerFeature((room: WorldRoom) => {
           for (const sid of [...l.seats]) if (sid) leaveSeat(sid, true, true);
         // its people in their seats (and out of them, if something else took them away)
         l.seats.forEach((sid, i) => {
-          if (!sid) return;
+          if (!sid || isNpc(sid)) return;
           const p = room.state.players.get(sid);
           const want = i === 0 ? `drive:${v.id}` : `ride:car:${v.id}`;
           if (!p || p.busy !== want) {
