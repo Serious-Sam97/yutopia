@@ -39,6 +39,9 @@ export interface Layout {
   pieces: Piece[];
   /** inside walls (a room's): from a to b, on a storey, as high as its ceiling */
   walls?: { storey: number; a: XY; b: XY }[];
+  /** (plan 150) made by hand for a building laid before with plan 112's fits: the round of additions whose coming
+   *  takes those fits away (spaces.ts layoutAdditions) — the clinic's */
+  fitsGone?: number;
 }
 
 /** A building's frame: its corner, its two axes (world x/y), its front's length and its depth, the quarter turns

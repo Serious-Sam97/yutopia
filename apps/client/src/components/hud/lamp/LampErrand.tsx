@@ -1,6 +1,7 @@
 "use client";
 
-import { CARGO, KIND_NAME, warmth } from "@yutopia/shared/transport";
+import { fmtMoney } from "@yutopia/shared/jobs";
+import { CARGO, KIND_NAME, type LoadDone, loadLine, stopName, warmth } from "@yutopia/shared/transport";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { useHud } from "@/world/store";
@@ -13,7 +14,70 @@ const mmss = (ms: number) => {
   return `${ms < 0 ? "−" : ""}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
+/** (plan 151 phase 4) A load done: its lines counted up one after another — the pay, the tip, the chain, what was
+ *  taken off — then its total; gone after ~7 s (transport.ts clears it). */
+function DoneCard({ d, pt }: { d: LoadDone & { at: number }; pt: boolean }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 50);
+    return () => clearInterval(id);
+  }, []);
+  const lines: [string, number][] = [
+    [
+      pt ? "Pagamento" : "Pay",
+      d.pay - (d.tip ?? 0) - (d.chain ?? 0) - (d.own ?? 0) + (d.late ?? 0) + (d.damage ?? 0) + (d.mat ?? 0),
+    ],
+    [pt ? "Gorjeta" : "Tip", d.tip ?? 0],
+    [pt ? "Carro próprio" : "Own car", d.own ?? 0],
+    [
+      d.chainK ? `${pt ? "Sequência" : "Chain"} +${Math.round(d.chainK * 100)}%` : pt ? "Sequência" : "Chain",
+      d.chain ?? 0,
+    ],
+    [pt ? "Atraso" : "Late", -(d.late ?? 0)],
+    [pt ? "Avarias" : "Damage", -(d.damage ?? 0)],
+    [pt ? "Deixado no capacho" : "Left on the mat", -(d.mat ?? 0)],
+  ];
+  const shown = lines.filter(([, v], i) => i === 0 || Math.abs(v) >= 0.5);
+  const t = (performance.now() - d.at) / 1000;
+  // (each line counts up in 0.45 s, the next after it; the total last)
+  const STEP = 0.45;
+  const k = (i: number) => Math.max(0, Math.min(1, (t - i * STEP) / STEP));
+  const total = shown.reduce((a, [, v], i) => a + v * k(i), 0);
+  const notes = [
+    d.meter ? `${pt ? "taxímetro" : "meter"} ${fmtMoney(d.meter)}` : "",
+    d.rough ? `${pt ? "gorjeta perdida no solavanco" : "tip lost to a rough ride"} ${fmtMoney(d.rough)}` : "",
+    d.given < d.n ? `${d.given}/${d.n} ${pt ? "entregues" : "delivered"}` : "",
+  ].filter(Boolean);
+  const where = d.from && d.to ? `${stopName(d.from, pt)} → ${stopName(d.to, pt)}` : "";
+  return (
+    <div className="l-errand-done" data-errand-done="">
+      <div className="l-cap">
+        {d.given < d.n ? (pt ? "Entrega parcial" : "Part delivered") : pt ? "Entregue" : "Delivered"} ·{" "}
+        {KIND_NAME[d.kind][pt ? 1 : 0]}
+      </div>
+      {where && <div className="l-errand-what">{where}</div>}
+      {shown.map(([name, v], i) =>
+        t >= i * STEP ? (
+          <div key={name} className={`l-errand-pay${v < 0 ? " minus" : ""}`}>
+            <span>{name}</span>
+            <b>
+              {v < 0 ? "−" : "+"}
+              {fmtMoney(Math.abs(v) * k(i))}
+            </b>
+          </div>
+        ) : null,
+      )}
+      <div className="l-errand-pay total">
+        <span>{pt ? "Total" : "Total"}</span>
+        <b>{fmtMoney(Math.max(0, total))}</b>
+      </div>
+      {notes.length > 0 && <div className="l-errand-count">{notes.join(" · ")}</div>}
+    </div>
+  );
+}
+
 export function LampErrand() {
+  const done = useHud((s) => s.transportDone);
   const run = useHud((s) => s.transport?.run ?? null);
   const at = useHud((s) => s.transportAt);
   const held = useHud((s) => s.held?.kind ?? "");
@@ -23,8 +87,13 @@ export function LampErrand() {
     const id = setInterval(() => tick((n) => n + 1), 500);
     return () => clearInterval(id);
   }, [run]);
-  if (!run) return null;
   const pt = lang() === "pt";
+  if (!run)
+    return done ? (
+      <div className="absolute l-glow l-errand" style={{ left: 36, top: 30, width: 340 }} data-lamp-errand="">
+        <DoneCard d={done} pt={pt} />
+      </div>
+    ) : null;
   const since = performance.now() - at;
   // (food's clock runs from the pick-up, as its pay does — the warmth's; anything else's from when it was taken)
   const ms = run.kind === "food" ? (run.hotMs > 0 ? run.hotMs + since : 0) : run.ms + since;
@@ -32,7 +101,7 @@ export function LampErrand() {
   const hot = run.kind === "food" && run.hotMs > 0 ? warmth(run.hotMs + since, run.time) : null;
   const inside = run.aboard.reduce((a, b) => a + b.n, 0);
   const cargo = run.cargo ? CARGO[run.cargo].name[pt ? 1 : 0] : "";
-  const next = run.leg?.name ?? "";
+  const next = run.leg ? stopName(run.leg, pt) : "";
   const what =
     run.kind === "taxi"
       ? run.fare === "on"
@@ -52,8 +121,8 @@ export function LampErrand() {
             : `Take it to ${next}`
           : run.left > 0
             ? pt
-              ? `Pegue em ${run.from.name}`
-              : `Pick up at ${run.from.name}`
+              ? `Pegue em ${stopName(run.from, true)}`
+              : `Pick up at ${stopName(run.from)}`
             : pt
               ? `Siga para ${next}`
               : `On to ${next}`;
@@ -62,7 +131,7 @@ export function LampErrand() {
       <div className="l-cap">
         {pt ? "Transporte" : "Transport"} · {KIND_NAME[run.kind][pt ? 1 : 0]}
       </div>
-      <div className="l-errand-line">{run.line}</div>
+      <div className="l-errand-line">{loadLine(run, pt)}</div>
       <div className="l-errand-what">{what}</div>
       <div className="l-errand-row">
         <span className={left < 0 ? "late" : left < 30_000 ? "soon" : ""} data-errand-clock="">
@@ -71,6 +140,11 @@ export function LampErrand() {
         {hot !== null && (
           <span className="l-errand-bar" title={pt ? "Calor" : "Warmth"}>
             <i style={{ width: `${Math.round(hot * 100)}%`, background: hot > 0.5 ? "#e0893a" : "#7aa6c8" }} />
+          </span>
+        )}
+        {run.chain > 0 && (
+          <span className="l-errand-chain" title={pt ? "Sequência" : "Chain bonus"}>
+            ×{(1 + run.chain).toFixed(1)}
           </span>
         )}
         {run.damage > 0.01 && (
@@ -94,10 +168,17 @@ export function LampErrand() {
         </div>
       )}
       {run.kind === "taxi" && run.fare === "on" && (
-        <div className="l-errand-count">
-          {pt ? "taxímetro" : "meter"} {(run.meterM / 1000).toFixed(1)} km
+        <div className="l-errand-count" data-errand-meter="">
+          {pt ? "taxímetro" : "meter"} <b>{fmtMoney(run.meter)}</b> · {(run.meterM / 1000).toFixed(1)} km
+          {run.rough > 0 ? ` · ${run.rough} × ${pt ? "solavanco" : "rough"}` : ""}
         </div>
       )}
+      {run.kind === "bus" && run.hold > 0 && (
+        <div className="l-errand-count" data-errand-hold="">
+          {pt ? "portas abertas" : "doors open"} · {Math.ceil(Math.max(0, run.hold - since) / 1000)} s
+        </div>
+      )}
+      {done && <DoneCard d={done} pt={pt} />}
       {held.startsWith("load_") || held === "trolley" ? (
         <div className="l-cap" style={{ marginTop: 6 }}>
           {pt ? "G · pôr no chão" : "G · set it down"}

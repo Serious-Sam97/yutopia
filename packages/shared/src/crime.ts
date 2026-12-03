@@ -41,19 +41,51 @@ export function aimedAt(ax: number, ay: number, yaw: number, tx: number, ty: num
 }
 /** An NPC at gunpoint, by temper: hands up (most), runs, or — a few — draws a gun of their own. */
 export type Temper = "comply" | "run" | "draw";
-export function temperOf(key: string): Temper {
-  const h = hash01(`temper:${key}`);
-  return h < 0.65 ? "comply" : h < 0.9 ? "run" : "draw";
+/** (plan 153 phase 2) What a held-up townsperson weighs: the gun (a long one scares more), how near it is, the dark,
+ *  and friends about (more nerve). */
+export interface TemperSay {
+  big: boolean;
+  dist: number;
+  night: boolean;
+  friends: number;
+}
+export const TEMPER_PLAIN: TemperSay = { big: false, dist: 6, night: false, friends: 0 };
+/** Long guns (the shotgun, the AK, the sniper, Daybreak): a held-up person's more likely to do as told. */
+export const BIG_GUNS: readonly string[] = ["shotgun", "ak", "sniper", "daybreak"];
+/** Their temper today, as things are (plan 153 phase 2: no longer the same every day, whatever's pointed at them). Plain
+ *  (TEMPER_PLAIN): comply 65%, run 25%, draw 10%, as plan 147's. */
+export function temperFor(key: string, day: number, s: TemperSay = TEMPER_PLAIN): Temper {
+  const h = hash01(`temper:${key}:${day}`);
+  const comply = Math.max(
+    0.3,
+    Math.min(
+      0.92,
+      0.65 +
+        (s.big ? 0.12 : 0) +
+        (s.dist < 3.5 ? 0.08 : s.dist > 9 ? -0.08 : 0) -
+        (s.night ? 0.06 : 0) -
+        Math.min(2, s.friends) * 0.06,
+    ),
+  );
+  // (of the rest: a run, more by night; a draw, more with friends near and no big gun on them)
+  const draw = Math.max(0.02, Math.min(0.25, 0.1 + Math.min(2, s.friends) * 0.04 - (s.big ? 0.05 : 0)));
+  return h < comply ? "comply" : h < 1 - draw ? "run" : "draw";
 }
 /** Hands up this long (an NPC), then they let them down — and phone the police. */
 export const HANDS_MS = 20_000;
+/** (plan 153 phase 2) Let go early: the one holding them up this far off, or their gun away this long. */
+export const LET_GO = { far: 12, away: 3000 } as const;
 /** One who draws: shots at the one who held them up, then they run. */
 export const DRAW = { shots: 3, every: 900, first: 600, hit: 0.45, dmg: 14, reach: 25 } as const;
+/** (plan 153 phase 0) A runner's call: once out of the robber's sight (or this far), the phone at the ear this long. */
+export const RUN_CALL = { far: 30, ms: 5000 } as const;
 
 // ── hold-ups (phase 2, F3a) ──────────────────────────────────────────────────
-/** Taking their cash: this near, their hands up, held this long (E). */
+/** Taking their cash: this near, their hands up; (plan 153) the handover this long — a hand into a pocket, a wad held
+ *  out —, called off if the robber steps off (TAKE_REACH + TAKE_SLACK). */
 export const TAKE_REACH = 2.2;
-export const TAKE_MS = 1500;
+export const TAKE_MS = 1200;
+export const TAKE_SLACK = 0.8;
 /** (F3a) the most a hold-up takes — cash on hand only (the bank's safe). */
 export const HOLDUP_CAP = 500;
 /** What a townsperson carries today (§): theirs by day, taken once. */
@@ -72,6 +104,18 @@ export function tillCash(building: string, day: number): number {
 }
 /** The bag fills this fast while you stay near (§ a second), till the till's empty. */
 export const BAG_RATE = 30;
+/** (plan 153 phase 3) …at this share of it by the gun: aimed at them all of it, out half, holstered none. */
+export function bagRate(gun: boolean, aimed: boolean): number {
+  return !gun ? 0 : aimed ? BAG_RATE : BAG_RATE / 2;
+}
+/** (plan 153 phase 3) The police's way there after the alarm (a rough ~s on the bag's card): the alarm's own wait, then
+ *  this many m a second from the station (a car's in-town pace), at least `min`. */
+export const POLICE_ETA = { alarm: 8000, speed: 14, min: 15_000 } as const;
+export function policeEta(alarmMs: number, distFromStation: number): number {
+  return Math.max(POLICE_ETA.min, alarmMs + (distFromStation / POLICE_ETA.speed) * 1000);
+}
+/** (plan 153 F1a) The loot sack's size for what's in it (0 empty … 1 bulging): a share of §1500, eased. */
+export const sackFill = (n: number): number => Math.max(0, Math.min(1, Math.sqrt(Math.max(0, n) / 1500)));
 /** Stay this near the clerk (m) or the bag's done. */
 export const BAG_REACH = 7;
 /** The longest a robbery runs (ms) — the clerk's done after that. */
@@ -83,6 +127,22 @@ export const BAG_MAX_MS = 40_000;
 export const PICK = { pins: [4, 4, 3, 3, 2] as const, sweet: [0.1, 0.12, 0.14, 0.16, 0.18] as const, reach: 2.4 };
 /** The hotwire: held this long under the dash, then it starts. */
 export const HOTWIRE_MS = 3000;
+/** (plan 153 phase 4) …in three beats: the wires stripped, two coughs of the starter, then it catches. Let go: a spark
+ *  and back to the start of the beat you were in. */
+export const HOTWIRE_BEATS = [0.4, 0.62, 0.84] as const;
+export type WireBeat = "strip" | "cough1" | "cough2" | "catch";
+export function wireBeat(k: number): WireBeat {
+  return k < HOTWIRE_BEATS[0] ? "strip" : k < HOTWIRE_BEATS[1] ? "cough1" : k < HOTWIRE_BEATS[2] ? "cough2" : "catch";
+}
+/** Where a beat starts (0–1): let go, it drops back there. */
+export function beatStart(k: number): number {
+  let s = 0;
+  for (const b of HOTWIRE_BEATS) if (k >= b) s = b;
+  return s;
+}
+/** (plan 153 F3a) The lockpick's picks are free each try; a failure (out of picks) sets off the car's alarm. The kneel
+ *  at the door: busy this while picking. */
+export const PICK_BUSY = "picklock";
 
 // ── cars to order (phase 5) ──────────────────────────────────────────────────
 /** The colours' names (lot.ts CAR_COLOURS, by index). */
@@ -127,10 +187,48 @@ export function condition(d: { zones: readonly number[]; wreck: number; fire: nu
 export const orderPay = (base: number, cond: number): number => (cond < 0.33 ? 0 : Math.round(base * cond));
 
 // ── what's hot, and the fence (phase 8) ──────────────────────────────────────
-/** The fence keeps this share of what's cleaned. */
+/** The fence keeps this share of what's cleaned (F4a: flat — and he won't touch it while you have stars). */
 export const FENCE_CUT = 0.15;
+/** (plan 153 F5a) A change of clothes at your own wardrobe, no officer seeing you: one star off. */
+export const CHANGE_STARS = 1;
+/** (plan 153 phase 5) The chop shop's delivery: Dino walks round the car (ms), names its %, the car's pulled in (ms), the
+ *  roll-up shut after (ms). */
+export const DELIVER = { look: 3000, pull: 2400, shut: 1600 } as const;
+/** Inside the shed: where a delivered car's pulled to (x, z on the land; heading). */
+export const CHOP_INSIDE = { x: CHOP_SHOP.door.x, z: CHOP_SHOP.door.z + 6, a: Math.PI / 2 } as const;
 /** XP: a hold-up, a robbery, cleaned at the fence (a share of each §100). */
 export const XP = { holdup: 8, robbery: 15, fence: 2 } as const;
+
+// ── words (plan 153 phase 1–2, 6: EN + PT) ───────────────────────────────────
+/** A held-up townsperson's line as the hands go up. */
+export const HANDS_LINES: readonly (readonly [string, string])[] = [
+  ["Easy, easy!", "Calma, calma!"],
+  ["Don't shoot!", "Não atira!"],
+  ["Okay, okay — take it!", "Tá bom, tá bom — leva!"],
+  ["Please, I've got kids!", "Por favor, tenho filhos!"],
+];
+/** A clerk told to fill the bag. */
+export const CLERK_LINES: readonly (readonly [string, string])[] = [
+  ["All right, all right!", "Tá, tá bom!"],
+  ["It's all there is!", "É tudo o que tem!"],
+  ["Just don't hurt anyone!", "Só não machuca ninguém!"],
+];
+/** The contact, Nico, when someone's near (his barks). */
+export const NICO_BARKS: readonly (readonly [string, string])[] = [
+  ["Keep your voice down.", "Fala baixo."],
+  ["You didn't see me.", "Você não me viu."],
+  ["Got something for me?", "Tem algo pra mim?"],
+  ["The list changes by the hour.", "A lista muda de hora em hora."],
+];
+/** The fence, Dino, at his barrel. */
+export const DINO_BARKS: readonly (readonly [string, string])[] = [
+  ["Cold one tonight.", "Noite fria."],
+  ["Bring it clean, leave it clean.", "Traz limpo, leva limpo."],
+  ["Nobody followed you, right?", "Ninguém te seguiu, né?"],
+  ["Fifteen percent. Always.", "Quinze por cento. Sempre."],
+];
+/** One of a list, picked by a seed. */
+export const lineOf = <T>(list: readonly T[], seed: string): T => list[Math.floor(hash01(seed) * list.length)];
 
 // ── the wire ─────────────────────────────────────────────────────────────────
 /** An order on the contact's list. */
@@ -141,7 +239,7 @@ export interface CrimeOrder {
   /** the car's kind and colour (CAR_COLOUR_NAMES's index) */
   kind: string;
   colour: number;
-  /** where it was last seen: near what (en), and its spot */
+  /** where it was last seen: the building it's near (its name — "" none: its spot), named on the client (plan 153) */
   where: string;
   x: number;
   y: number;
@@ -155,6 +253,9 @@ export interface CrimeBoard {
   orders: CrimeOrder[];
   /** the rank orders open at */
   ordersAt: number;
+  /** (plan 153 phase 6) the contact's tips (rank 1 up): today's fattest till (a building's name), a mark with a fat
+   *  wallet (a townsperson's name and where they live or work) */
+  tips?: { till: string; mark: string; markAt: string } | null;
 }
 /** What the server tells me of my crimes (`crime`). */
 export interface CrimeSelf {
@@ -162,8 +263,15 @@ export interface CrimeSelf {
   hot: number;
   /** the order I took (its id) */
   order: string;
-  /** a robbery under way: the bag so far, the till's left, where the clerk is */
-  bag: { n: number; left: number; x: number; y: number } | null;
+  /** a robbery under way: the bag so far, the till's left, where the clerk is; (plan 153) filling at this share now
+   *  (1 aimed, .5 out, 0 holstered), the police's rough arrival (server ms) */
+  bag: { n: number; left: number; x: number; y: number; rate?: number; eta?: number } | null;
+  /** (plan 153) a handover under way: from whom (an NPC's id), done at (server ms) */
+  take?: { npc: string; until: number } | null;
+  /** (plan 153 phase 5) my order's car's condition now (0–1; -1: not known — parked, not looked at) */
+  cond?: number;
+  /** (plan 153 phase 5) a delivery under way: its stage ("look" Dino walks round, "pull" in it goes) and the % named */
+  deliver?: { stage: "look" | "pull"; pct: number } | null;
   /** cars I may open (picked) / start (hotwired): object or vehicle ids */
   picked: string[];
   wired: string[];

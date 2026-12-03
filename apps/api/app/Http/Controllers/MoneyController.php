@@ -43,10 +43,12 @@ class MoneyController extends Controller
             'why' => ['required', 'string', 'regex:/^[a-z0-9:_-]{1,32}$/'],
             'detail' => ['sometimes', 'nullable', 'string', 'max:160'],
             'by' => ['sometimes', 'nullable', 'integer', 'exists:users,id'],
+            // (plan 150) the change's own id: asked again, moved once
+            'op' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Za-z0-9-]{8,40}$/'],
         ]);
-        $w = $this->money->change($data['user_id'], $data['cash'], $data['bank'], $data['why'], $data['detail'] ?? null, $data['by'] ?? null);
+        $w = $this->money->change($data['user_id'], $data['cash'], $data['bank'], $data['why'], $data['detail'] ?? null, $data['by'] ?? null, $data['op'] ?? null);
 
-        return response()->json(['wallet' => $w->toWorld()]);
+        return response()->json(['wallet' => $w->toWorld(), 'repeat' => $w->repeat]);
     }
 
     public function putJobs(Request $request, int $userId): JsonResponse
@@ -86,7 +88,34 @@ class MoneyController extends Controller
         return response()->json([
             'wallet' => $this->money->wallet($uid)->toWorld(),
             'log' => MoneyLog::where('user_id', $uid)->orderByDesc('id')->limit(30)->get()->map->toWorld(),
+            // (plan 150) each job's pay (with its rank bonuses): today's, and all of it
+            'pay' => self::payByJob(MoneyLog::where('user_id', $uid)),
         ]);
+    }
+
+    /**
+     * (plan 150) What the jobs paid, per job — today (the server's day) and in all — over a log query.
+     *
+     * @return array<string, array{today: int, total: int}>
+     */
+    private static function payByJob($q): array
+    {
+        $out = [];
+        foreach (JobRank::JOBS as $j) {
+            $out[$j] = ['today' => 0, 'total' => 0];
+        }
+        $rows = (clone $q)->where(fn ($w) => $w->where('why', 'like', 'pay:%')->orWhere('why', 'like', 'rank:%'))
+            ->selectRaw('why, SUM(cash + bank) as n, SUM(CASE WHEN created_at >= ? THEN cash + bank ELSE 0 END) as t', [now()->startOfDay()])
+            ->groupBy('why')->get();
+        foreach ($rows as $r) {
+            $j = explode(':', $r->why)[1] ?? '';
+            if (isset($out[$j])) {
+                $out[$j]['total'] += (int) $r->n;
+                $out[$j]['today'] += (int) $r->t;
+            }
+        }
+
+        return $out;
     }
 
     // ── the admin's Economy page ────────────────────────────────────────────
@@ -121,7 +150,18 @@ class MoneyController extends Controller
             ->orderByDesc('id')->limit(80)->get()
             ->map(fn (MoneyLog $l) => $l->toWorld() + ['user' => $l->user?->name, 'userId' => $l->user_id, 'by' => $l->by?->name]);
 
-        return response()->json(['people' => $people, 'log' => $log]);
+        // (plan 150) the money's flow: what each job paid today (and in all), what's out there now
+        $flow = [
+            'jobs' => self::payByJob(MoneyLog::query()),
+            'cash' => (int) Wallet::sum('cash'),
+            'bank' => (int) Wallet::sum('bank'),
+            'today' => [
+                'in' => (int) MoneyLog::where('created_at', '>=', now()->startOfDay())->whereNot('why', 'atm')->where(fn ($w) => $w->where('cash', '>', 0)->orWhere('bank', '>', 0))->selectRaw('SUM(CASE WHEN cash > 0 THEN cash ELSE 0 END + CASE WHEN bank > 0 THEN bank ELSE 0 END) as n')->value('n'),
+                'out' => (int) MoneyLog::where('created_at', '>=', now()->startOfDay())->whereNot('why', 'atm')->selectRaw('SUM(CASE WHEN cash < 0 THEN -cash ELSE 0 END + CASE WHEN bank < 0 THEN -bank ELSE 0 END) as n')->value('n'),
+            ],
+        ];
+
+        return response()->json(['people' => $people, 'log' => $log, 'flow' => $flow]);
     }
 
     /** An admin's pay to someone (or taken back: a minus — a bad payout undone), into their cash or bank. */

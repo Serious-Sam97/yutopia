@@ -472,7 +472,7 @@ def build_addons():
 
 
 # where each add-on goes (the car's socket; mud flaps on all four x_flap_*, chains on each hub)
-SOCKET = {"roofrack": "x_roof", "skibox": "x_roof", "lightbar": "x_roof", "taxisign": "x_roof", "bullbar": "x_front", "spots": "x_spot_l", "flaps": "x_flap_*", "chains": "hub_*"}
+SOCKET = {"roofrack": "x_roof", "skibox": "x_roof", "lightbar": "x_roof", "taxisign": "x_roof", "pushpods": "x_front", "bullbar": "x_front", "spots": "x_spot_l", "flaps": "x_flap_*", "chains": "hub_*"}
 
 
 def main():

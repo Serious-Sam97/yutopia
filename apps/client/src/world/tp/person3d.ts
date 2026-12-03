@@ -19,6 +19,7 @@ import {
   type Ray,
   RingGeometry,
   SphereGeometry,
+  type Sprite,
   Vector3,
 } from "three";
 import type { chars } from "../art/chars-load";
@@ -50,6 +51,8 @@ import {
   RACK_REACH,
 } from "./ak-hold";
 import { charmFor } from "./charm3d";
+import { cuffChain, cuffRing } from "./cuffs3d";
+import { taserDot, taserLaser } from "./taser3d";
 import {
   DB_CARRY,
   DB_CELL,
@@ -80,6 +83,7 @@ import {
 import { levelHands } from "./level3d";
 import { type LongSpec, longHold, longInHand, type SlingSpec } from "./long-hold";
 import { swingPose } from "./builder-poses";
+import * as crimeProps from "./crime-props";
 import type { PersonIn } from "./person-in";
 import { type HandTool, TOOL_LEN } from "./tools3d";
 import {
@@ -313,6 +317,21 @@ const CARRY_BOX: Record<string, [number, number, number]> = {
   tools: [0.6, 0.32, 0.3],
   log: [0.32, 0.32, 2.4],
 };
+/** (plan 151 phase 8) a load's kg (shared transport.ts CARGO kg — copied, like the boxes): a heavy one leans her back */
+const CARRY_KG: Record<string, number> = {
+  bag: 3,
+  pizza: 2,
+  parcel: 6,
+  crate: 22,
+  milk: 40,
+  hay: 25,
+  timber: 35,
+  tools: 28,
+  log: 110,
+};
+const carryLeanQ = new Quaternion();
+const carryParQ = new Quaternion();
+const carryInvQ = new Quaternion();
 const sgAvoid = { a: new Vector3(), b: new Vector3(), r: 0.045 };
 /** (plan 81 phase 4) A shell's mesh, one for everyone */
 let SG_SHELL_GEO: BufferGeometry | null = null;
@@ -421,6 +440,11 @@ const ht = new Vector3();
 const hv = new Vector3();
 const hx = new Vector3();
 const hw = new Vector3();
+/** (plan 152) the cuffs: wrist, elbow, the forearm's way */
+const cuffW = new Vector3();
+const cuffE = new Vector3();
+const cuffD = new Vector3();
+const UP_Y = new Vector3(0, 1, 0);
 const hf = new Vector3();
 const gx = new Vector3();
 const gy = new Vector3();
@@ -809,6 +833,21 @@ const SNAP_MPS = 30;
 /** (plan 146) Player.law's bits drawn on the body: hands up, cuffed */
 const LAW_HANDS = LAW.hands;
 const LAW_CUFFED = LAW.cuffed;
+/** (plan 146/147/152) what the law has the arms doing */
+type LawKind =
+  | ""
+  | "hands"
+  | "cuffs"
+  | "taser"
+  | "fill"
+  | "wad"
+  | "count"
+  | "kneel"
+  | "cuff"
+  | "lead"
+  | "guard"
+  | "drag"
+  | "book";
 
 export class Person3D {
   readonly root = new Group();
@@ -856,6 +895,8 @@ export class Person3D {
   private burning: MeshBasicMaterial | null = null;
   private crawlPh = 0;
   private downW = 0;
+  /** (plan 152) kneeling for the police, 0..1 */
+  private kneelW = 0;
   // the swim (plan 66): its driver while in the water, how much of the body it has
   private swim2: InstanceType<SwimM["Swim2"]> | null = null;
   // (plan 103) on a board: its drawing, the code last seen, when its trick began, how far into the pose, tipped
@@ -1523,6 +1564,14 @@ export class Person3D {
       pose = this.C.blend(pose, m.pose, this.downW);
       lift = [lift[0] + (m.lift[0] - lift[0]) * this.downW, lift[1] + (m.lift[1] - lift[1]) * this.downW, lift[2]];
     } else this.downW = 0;
+    // (plan 152: on their knees for the police — the kneel eased in, the hands on the head by lawFrame)
+    if (p.act === "law-kneel" && !p.down && dist < 1e-3) {
+      const m = this.C.kneelPose();
+      this.kneelW = Math.min(1, this.kneelW + step * 2.5);
+      const e = this.kneelW * this.kneelW * (3 - 2 * this.kneelW);
+      pose = this.C.blend(pose, m.pose, e);
+      lift = [lift[0] + (m.lift[0] - lift[0]) * e, lift[1] + (m.lift[1] - lift[1]) * e, lift[2]];
+    } else this.kneelW = Math.max(0, this.kneelW - step * 4);
     // in the water (docs/plan/66-the-water.md, phase 4 — signed off on /dev/anim): wading over the
     // walk by how deep (fed afloat too: no pop as the swim takes over), and the swim laid over it —
     // the stroke by the water covered, the crawl at a sprint, under by the way it's going
@@ -1876,6 +1925,9 @@ export class Person3D {
     this.dishFrame(p);
     this.props(p, held, mo.sip);
     this.lawFrame(p, step, d > 25);
+    this.taserDotFrame(this.lawWas === "taser" && this.lawW > 0.6 && d < 30, RS);
+    this.sackFrame(p, d > 40);
+    this.pickFrame(p, d > 25);
     // away: faded
     const away = p.status === "away";
     // (the shadowed: dark while their shield holds; bare — their office clothes — exposed)
@@ -1907,7 +1959,9 @@ export class Person3D {
   // out; cuffed — the hands behind the back at the belt; the taser aimed — out before the chest along the look. The
   // arms reached there by IK over whatever the pose is, eased in and out; nothing made per frame.
   private lawW = 0;
-  private lawWas: "" | "hands" | "cuffs" | "taser" | "fill" = "";
+  private lawWas: LawKind = "";
+  /** (plan 153) when the hands went up (a flinch: thrown up high, then settling) */
+  private handsAt = 0;
   private readonly lawPut = {
     L: { at: [0, 0, 0] as [number, number, number], w: 0, pole: [0, 0, 0] as [number, number, number] },
     R: { at: [0, 0, 0] as [number, number, number], w: 0, pole: [0, 0, 0] as [number, number, number] },
@@ -1915,18 +1969,28 @@ export class Person3D {
   private lawFrame(p: PersonIn, step: number, far: boolean) {
     const b = p.law ?? 0;
     const free = !p.down && p.fell === undefined && p.a !== 2 && !this.limp?.on && !this.skW;
-    const kind: "" | "hands" | "cuffs" | "taser" | "fill" = !free
+    // (plan 152: an officer's acts — cuffing, leading, a hand over a head into a car, dragging out, the booking's
+    // camera — and on their knees, the hands on the head)
+    const la = p.act?.startsWith("law-") ? p.act.slice(4) : "";
+    const kind: LawKind = !free
       ? ""
       : b & LAW_CUFFED
         ? "cuffs"
-        : b & LAW_HANDS
-          ? "hands"
-          : p.held === "taser" && ((p.mv ?? 0) & 16) !== 0
-            ? "taser"
-            : p.crime === "fill"
-              ? "fill"
-              : "";
-    this.bagFrame(kind === "fill" && !far);
+        : la === "kneel"
+          ? "kneel"
+          : b & LAW_HANDS
+            ? "hands"
+            : la === "cuff" || la === "lead" || la === "guard" || la === "drag" || la === "book"
+              ? la
+              : p.held === "taser" && ((p.mv ?? 0) & 16) !== 0
+                ? "taser"
+                : p.crime === "fill" || p.crime === "wad" || p.crime === "count"
+                  ? p.crime
+                  : "";
+    this.cuffsFrame(!!(b & LAW_CUFFED) && !far && free);
+    this.bagFrame(kind === "fill" && !far, p.actAt ?? 0);
+    this.wadFrame(kind === "wad" || kind === "count" ? kind : "", far);
+    if (kind === "hands" && this.lawWas !== "hands") this.handsAt = performance.now();
     if (kind) this.lawWas = kind;
     this.lawW += ((kind ? 1 : 0) - this.lawW) * (1 - Math.exp(-step * 9));
     if (this.lawW < 0.02 || far || !this.lawWas) return;
@@ -1941,11 +2005,26 @@ export class Person3D {
       h.w = this.lawW;
     };
     if (this.lawWas === "hands") {
-      // (a little sway in them: held up, not stuck there)
+      // (a little sway in them: held up, not stuck there; plan 153 — a flinch first: thrown up high and a step back
+      // of the hands, settling)
       const t = performance.now() / 1000 + this.model.seed * 7;
       const s = Math.sin(t * 1.3) * 0.015;
-      set(L, 0.27, 1.71 + s, 0.07, -1, -0.45, -0.1);
-      set(R, -0.27, 1.71 - s, 0.07, -1, -0.45, -0.1);
+      const since = (performance.now() - this.handsAt) / 1000;
+      const fl = since < 0.6 ? Math.sin(Math.min(1, since / 0.6) * Math.PI) * 0.09 : 0;
+      set(L, 0.27 + fl * 0.3, 1.71 + s + fl, 0.07 - fl * 0.6, -1, -0.45, -0.1);
+      set(R, -0.27 - fl * 0.3, 1.71 - s + fl, 0.07 - fl * 0.6, -1, -0.45, -0.1);
+    } else if (this.lawWas === "wad") {
+      // (plan 153: a wad held out to whoever has the gun — the right hand out, the left still up)
+      const t = performance.now() / 1000 + this.model.seed * 7;
+      const s = Math.sin(t * 9) * 0.006;
+      set(L, 0.27, 1.66, 0.07, -1, -0.45, -0.1);
+      set(R, -0.12, 1.24 + s, 0.46, -0.6, -1, -0.4);
+    } else if (this.lawWas === "count") {
+      // (plan 153: the fence counting notes — the wad in the left hand before the chest, the right thumbing it)
+      const t = performance.now() / 1000;
+      const k = Math.max(0, Math.sin(t * 11)) * 0.025;
+      set(L, 0.05, 1.12, 0.3, -0.6, -1, -0.3);
+      set(R, -0.06, 1.15 + k, 0.31 - k, -0.6, -1, -0.3);
     } else if (this.lawWas === "fill") {
       // (plan 147: a clerk filling the bag at the till — both hands down into it before them, one then the other)
       const t = performance.now() / 1000 + this.model.seed * 7;
@@ -1955,6 +2034,33 @@ export class Person3D {
     } else if (this.lawWas === "cuffs") {
       set(L, 0.06, 0.97, -0.19, -0.75, -0.25, -0.9);
       set(R, -0.06, 0.97, -0.19, -0.75, -0.25, -0.9);
+    } else if (this.lawWas === "kneel") {
+      // (plan 152: kneeling, the fingers laced on the back of the head, the elbows out)
+      set(L, 0.07, 1.62, -0.1, -1, 0.1, 0.2);
+      set(R, -0.07, 1.62, -0.1, -1, 0.1, 0.2);
+    } else if (this.lawWas === "cuff") {
+      // (plan 152: behind them, both hands down on their wrists at the small of their back — a squeeze each in turn)
+      const k = Math.sin(performance.now() / 160) * 0.02;
+      set(L, 0.1, 1.0 + k, 0.42, -0.6, -1, -0.3);
+      set(R, -0.1, 1.0 - k, 0.42, -0.6, -1, -0.3);
+    } else if (this.lawWas === "lead") {
+      // (plan 152 F2a: the right hand on their arm, a step ahead and to the right; the left at rest)
+      set(R, -0.2, 1.28, 0.52, -0.6, -1, -0.4);
+      set(L, 0.2, 0.95, 0.05, 0.6, -1, -0.2);
+      L.w = 0;
+    } else if (this.lawWas === "guard") {
+      // (plan 152: into a car's back — the right hand over their head at the door's top, the left on their shoulder)
+      set(R, -0.12, 1.62, 0.5, -0.6, -1, -0.2);
+      set(L, 0.12, 1.22, 0.5, 0.6, -1, -0.2);
+    } else if (this.lawWas === "drag") {
+      // (plan 152 F1a: both hands in at the driver's door, pulling them out by the collar and the arm)
+      const k = Math.sin(performance.now() / 120) * 0.04;
+      set(L, 0.15, 1.32 + k, 0.55 - k, -0.6, -1, -0.3);
+      set(R, -0.15, 1.2 - k, 0.6 + k, -0.6, -1, -0.3);
+    } else if (this.lawWas === "book") {
+      // (plan 152: the booking camera up before the face)
+      set(L, 0.1, 1.55, 0.3, -0.6, -1, -0.3);
+      set(R, -0.1, 1.55, 0.3, -0.6, -1, -0.3);
     } else {
       // (the taser: the right hand out along the look, the left cupped under it)
       const pi = Math.max(-1, Math.min(1, p.pitch ?? 0));
@@ -1967,21 +2073,181 @@ export class Person3D {
     if (!kind && this.lawW < 0.05) this.lawWas = "";
   }
 
-  // (plan 147) the bag a clerk fills at the till: a cloth sack on the counter before them
-  private bag: Mesh | null = null;
-  private bagFrame(on: boolean) {
+  // (plan 152 phase 5) the taser's laser: a red dot where it falls (a sprite, no light) while aimed — the line from
+  // the laser's lens along the barrel to the first solid in the physics (the scene less its origin), 25 m at most
+  private dot: Sprite | null = null;
+  private taserDotFrame(
+    on: boolean,
+    rs: { world: PhysicsWorld; origin: () => { x: number; y: number; z: number } } | null,
+  ) {
+    const lens = on && rs && this.held?.toy ? taserLaser(this.held.toy) : null;
+    if (!lens || !rs) {
+      if (this.dot) this.dot.visible = false;
+      return;
+    }
+    if (!this.dot) {
+      this.dot = taserDot();
+      this.root.add(this.dot);
+    }
+    lens.updateWorldMatrix(true, false);
+    lens.getWorldPosition(cuffW);
+    cuffD.set(0, -1, 0).transformDirection(lens.matrixWorld);
+    const o = rs.origin();
+    const t = rs.world.rayHit(cuffW.x - o.x, cuffW.y - o.y, cuffW.z - o.z, cuffD.x, cuffD.y, cuffD.z, 25) ?? null;
+    if (t === null) {
+      this.dot.visible = false;
+      return;
+    }
+    // (a hair short of the surface, so it isn't in it)
+    cuffW.addScaledVector(cuffD, Math.max(0, t - 0.02));
+    this.root.updateWorldMatrix(true, false);
+    this.dot.position.copy(this.root.worldToLocal(cuffW));
+    this.dot.visible = true;
+  }
+
+  // (plan 152) the cuffs on the wrists: a ring on each, the chain between them — placed each frame on the wrists' joints
+  private cuffs: { L: Mesh; R: Mesh; chain: Mesh } | null = null;
+  private cuffsFrame(on: boolean) {
+    if (on && !this.cuffs) {
+      const c = { L: cuffRing(this.mats.prop), R: cuffRing(this.mats.prop), chain: cuffChain(this.mats.prop) };
+      this.root.add(c.L, c.R, c.chain);
+      this.cuffs = c;
+    } else if (!on && this.cuffs) {
+      for (const m of [this.cuffs.L, this.cuffs.R, this.cuffs.chain]) m.removeFromParent();
+      this.cuffs = null;
+    }
+    const c = this.cuffs;
+    if (!c) return;
+    this.model.root.updateWorldMatrix(true, false);
+    this.root.updateWorldMatrix(true, false);
+    const at = (j: JointName, out: Vector3) =>
+      this.root.worldToLocal(this.model.root.localToWorld(out.copy(this.model.jointPosition(j))));
+    for (const side of ["L", "R"] as const) {
+      at(`wrist${side}`, cuffW);
+      at(`elbow${side}`, cuffE);
+      const m = c[side];
+      m.position.copy(cuffW);
+      // (the ring's hole along the forearm: its +y from the elbow to the wrist)
+      cuffD.subVectors(cuffW, cuffE).normalize();
+      m.quaternion.setFromUnitVectors(UP_Y, cuffD);
+      m.position.addScaledVector(cuffD, -0.02);
+    }
+    // (the chain from one ring's swivel to the other's)
+    cuffD.subVectors(c.R.position, c.L.position);
+    const len = cuffD.length();
+    c.chain.position.copy(c.L.position);
+    c.chain.quaternion.setFromUnitVectors(UP_Y, cuffD.normalize());
+    c.chain.scale.set(1, Math.max(0.01, len), 1);
+  }
+
+  // (plan 147) the bag a clerk fills at the till: a cloth sack on the counter before them — (plan 153) the burlap sack,
+  // filling over the robbery's time, wads of notes arcing from their hands into its mouth
+  private bag: (crimeProps.Prop & { fill: (k: number) => void; wads: Group[]; wadProps: crimeProps.Prop[] }) | null =
+    null;
+  private bagFrame(on: boolean, since: number) {
     if (on && !this.bag) {
-      const geo = new CylinderGeometry(0.12, 0.15, 0.26, 10);
-      this.bag = new Mesh(geo, this.mats.prop("#4a463c"));
-      this.bag.position.set(0, 1.05, 0.42);
-      this.root.add(this.bag);
+      const sk = crimeProps.sack(this.mats.prop);
+      const wadProps = [crimeProps.wad(this.mats.prop), crimeProps.wad(this.mats.prop)];
+      const wads = wadProps.map((w) => w.root);
+      sk.root.position.set(0, 1.27, 0.44);
+      this.root.add(sk.root);
+      for (const w of wads) this.root.add(w);
+      this.bag = { ...sk, wads, wadProps };
     } else if (!on && this.bag) this.dropBag();
+    const b = this.bag;
+    if (!b) return;
+    const t = (Date.now() - (since || Date.now())) / 40_000;
+    b.fill(0.15 + Math.min(1, Math.max(0, t)) * 0.85);
+    const now = performance.now() / 1000;
+    for (const [i, w] of b.wads.entries()) {
+      const ph = (now * 1.4 + i * 0.5) % 1;
+      const side = i ? -0.09 : 0.09;
+      w.position.set(side * (1 - ph), 1.16 + Math.sin(ph * Math.PI) * 0.16 + ph * 0.08, 0.36 + ph * 0.08);
+      w.rotation.set(0.4 + ph * 1.2, 0, side * 3);
+      w.visible = ph < 0.9;
+    }
   }
   private dropBag() {
     if (!this.bag) return;
-    this.bag.removeFromParent();
-    this.bag.geometry.dispose();
+    this.bag.root.removeFromParent();
+    this.bag.dispose();
+    for (const w of this.bag.wadProps) {
+      w.root.removeFromParent();
+      w.dispose();
+    }
     this.bag = null;
+  }
+  // (plan 153) a wad in a hand: held out (the right), counted (the left)
+  private wad: { key: string; prop: crimeProps.Prop } | null = null;
+  private wadFrame(kind: "" | "wad" | "count", far: boolean) {
+    const key = far ? "" : kind;
+    if ((this.wad?.key ?? "") !== key) {
+      this.dropWad();
+      if (key) {
+        const prop = crimeProps.wad(this.mats.prop);
+        this.root.add(prop.root);
+        this.wad = { key, prop };
+      }
+    }
+    if (!this.wad) return;
+    const bone = this.model.bone(this.wad.key === "wad" ? "wristR" : "wristL");
+    if (!bone) return;
+    this.root.updateMatrixWorld(true);
+    bone.getWorldPosition(hw);
+    this.root.worldToLocal(hw);
+    this.wad.prop.root.position.set(hw.x, hw.y - 0.02, hw.z + 0.05);
+    this.wad.prop.root.rotation.set(0, 0, 0);
+  }
+  private dropWad() {
+    if (!this.wad) return;
+    this.wad.prop.root.removeFromParent();
+    this.wad.prop.dispose();
+    this.wad = null;
+  }
+  // (plan 153 F1a) the loot sack in the left hand (Player.held "sack", its § in heldAt): hung from the fist, upright,
+  // as big as what's in it
+  private sackProp: (crimeProps.Prop & { fill: (k: number) => void }) | null = null;
+  private sackFrame(p: PersonIn, far: boolean) {
+    const on = p.held === "sack" && !far && !p.down && p.fell === undefined;
+    if (on && !this.sackProp) {
+      this.sackProp = crimeProps.sack(this.mats.prop);
+      this.root.add(this.sackProp.root);
+    } else if (!on && this.sackProp) {
+      this.sackProp.root.removeFromParent();
+      this.sackProp.dispose();
+      this.sackProp = null;
+    }
+    const sk = this.sackProp;
+    if (!sk) return;
+    sk.fill(Math.sqrt(Math.max(0, p.heldAt ?? 0) / 1500));
+    const wl = this.model.bone("wristL");
+    if (!wl) return;
+    this.root.updateMatrixWorld(true);
+    wl.getWorldPosition(hw);
+    this.root.worldToLocal(hw);
+    sk.root.position.set(hw.x, hw.y - 0.06, hw.z);
+  }
+  // (plan 153 F2a) knelt at a car's door, the hook pick and the tension wrench in the right hand
+  private pickProp: crimeProps.Prop | null = null;
+  private pickFrame(p: PersonIn, far: boolean) {
+    const on = p.busy === "picklock" && !far;
+    if (on && !this.pickProp) {
+      this.pickProp = crimeProps.picks(this.mats.prop);
+      this.root.add(this.pickProp.root);
+    } else if (!on && this.pickProp) {
+      this.pickProp.root.removeFromParent();
+      this.pickProp.dispose();
+      this.pickProp = null;
+    }
+    if (!this.pickProp) return;
+    const wr = this.model.bone("wristR");
+    if (!wr) return;
+    this.root.updateMatrixWorld(true);
+    wr.getWorldPosition(hw);
+    this.root.worldToLocal(hw);
+    const t = performance.now() / 1000;
+    this.pickProp.root.position.set(hw.x, hw.y, hw.z + 0.04);
+    this.pickProp.root.rotation.set(0.15 + Math.sin(t * 7) * 0.08, Math.sin(t * 3.1) * 0.15, 0);
   }
 
   // dying: white-hot as the shot goes through, dark again as it staggers, then lit from
@@ -2128,7 +2394,7 @@ export class Person3D {
           this.C.inHand(prop.root, as, this.model.handFrame("R"));
           hand.add(prop.root);
           this.held = { key, kind, prop, toy: null };
-        } else if (kind.startsWith("load_") || kind === "trolley" || isToolHeld(kind)) {
+        } else if (kind.startsWith("load_") || kind === "trolley" || isToolHeld(kind) || kind === "sack") {
           // (plan 145: a Transport load — carryFrame draws it, in both hands; plan 148: a builder's tool — toolFrame)
           this.held = { key, kind, prop: null, toy: null };
         } else {
@@ -2160,7 +2426,11 @@ export class Person3D {
     if ((this.phone?.key ?? "") !== phoneKey) {
       this.dropPhone();
       if (phoneKey && hand) {
-        const prop = this.C.buildProp("phone", phoneColors(p.phoneCase)[0], this.mats.prop);
+        // (plan 153: the criminal's burner — a black candybar)
+        const prop =
+          p.phoneCase === "burner"
+            ? crimeProps.burner(this.mats.prop)
+            : this.C.buildProp("phone", phoneColors(p.phoneCase)[0], this.mats.prop);
         this.C.inHand(prop.root, "phone");
         (both ? this.root : hand).add(prop.root);
         this.phone = { key: phoneKey, prop };
@@ -2507,7 +2777,8 @@ export class Person3D {
     const held = p.held ?? "";
     const isLoad = held.startsWith("load_") || held === "trolley";
     const up = isLoad && !p.down && p.fell === undefined && !this.limp?.on;
-    const kind = up ? held : "";
+    // (plan 151: the trolley's stack rides in heldAt — "trolley|code" for the view to pile it)
+    const kind = up ? (held === "trolley" ? `trolley|${Math.round(p.heldAt ?? 0)}` : held) : "";
     if (kind !== this.carryKind) {
       this.carryObj?.removeFromParent();
       this.carryObj = null;
@@ -2530,6 +2801,23 @@ export class Person3D {
     const shL = this.model.bone("shoulderL");
     if (!shR || !shL) return;
     this.root.updateWorldMatrix(true, false);
+    // (plan 151 phase 8) a heavy load leans her back from the chest (a trolley's stack: pushing, a little forward),
+    // turned about the root's right axis before the shoulders are read
+    const trolley = kind.startsWith("trolley");
+    const kg = trolley ? 0 : (CARRY_KG[kind.slice(5)] ?? 0);
+    const lean = trolley
+      ? 0.06 * Math.min(1, (((Math.round(p.heldAt ?? 0) - 1) % 8) + 1) / 6)
+      : -0.13 * Math.max(0, Math.min(1, (kg - 5) / 40));
+    const chest = Math.abs(lean) > 0.005 ? this.model.bone("chest") : null;
+    if (chest?.parent) {
+      const axis = gV[4].set(1, 0, 0).applyQuaternion(this.root.getWorldQuaternion(carryParQ));
+      carryLeanQ.setFromAxisAngle(axis, lean * this.carryW);
+      chest.parent.getWorldQuaternion(carryParQ);
+      // (the world turn into the chest's parent's frame: parent⁻¹ · turn · parent)
+      carryLeanQ.premultiply(carryInvQ.copy(carryParQ).invert()).multiply(carryParQ);
+      chest.quaternion.premultiply(carryLeanQ);
+      chest.updateMatrixWorld(true);
+    }
     const R = this.root.worldToLocal(shR.getWorldPosition(gV[0]));
     const L = this.root.worldToLocal(shL.getWorldPosition(gV[1]));
     const s = Math.max(0.7, Math.min(1.4, R.distanceTo(L) / 0.36));
@@ -2539,7 +2827,7 @@ export class Person3D {
     const toW = (v: Vector3) => this.root.localToWorld(v);
     const w = this.carryW;
     o.scale.setScalar(inv);
-    if (kind === "trolley") {
+    if (trolley) {
       // (its wheels 0.6 ahead on the ground, tipped back: the handles' bar at about 1.04 m, 0.1 ahead)
       o.position.set(mid.x, 0, mid.z + 0.62);
       o.rotation.set(-0.45, 0, 0);
@@ -2572,6 +2860,15 @@ export class Person3D {
       if (this.model.handFrame("R")) this.model.fingersTo("R", 0.7);
       return;
     }
+    if (c === "pizza") {
+      // (plan 151: flat on the right hand, a waiter's tray — the palm under it, the elbow bent, out at the side)
+      o.rotation.set(0, 0, 0);
+      o.position.set(R.x + rx * 0.08 * s, R.y - 0.3 * s - (1 - w) * 0.3 * s, R.z + 0.3 * s);
+      const palm = gV[5].set(0, -0.03, 0).multiplyScalar(inv).add(o.position);
+      this.model.reachTo("R", toW(palm), w);
+      if (this.model.handFrame("R")) this.model.fingersTo("R", 0.15);
+      return;
+    }
     if (c === "bag") {
       // (hung from the right fist at the side, its handle in it)
       o.position.set(R.x + rx * 0.06 * s, R.y - 0.62 * s - box[1] * inv, R.z + 0.06 * s);
@@ -2589,7 +2886,9 @@ export class Person3D {
     const bw = across ? box[2] : box[0];
     const bd = across ? box[0] : box[2];
     o.rotation.set(0, across ? Math.PI / 2 : 0, 0);
-    o.position.set(mid.x, mid.y - 0.3 * s - box[1] * inv * 0.5, mid.z + 0.14 * s + (bd * inv) / 2);
+    // (plan 151 phase 8: lifted from low — the box rises from the knees as the hands take it, set down the same way)
+    const dip = (1 - w) * 0.45 * s;
+    o.position.set(mid.x, mid.y - 0.3 * s - box[1] * inv * 0.5 - dip, mid.z + 0.14 * s + (bd * inv) / 2);
     const reach = Math.min(bw / 2, 0.26) * inv;
     for (const [S, k] of [
       ["R", 1],
@@ -5665,7 +5964,8 @@ export class Person3D {
 
   // A move with someone (shared SOCIAL): what, and how far into it.
   private actOf(p: PersonIn): { what: string; t: number; len: number; with?: [number, number] } | null {
-    if (!p.act) {
+    // (plan 152: the law's acts are drawn by lawFrame — not a move with someone)
+    if (!p.act || p.act.startsWith("law-")) {
       this.actKey = "";
       return null;
     }
@@ -5713,6 +6013,15 @@ export class Person3D {
     const head = this.model.jointPosition("head").y * this.model.scaleH;
     if (!this.jumpOn) this.headUp = head;
     return this.jumpH + Math.max(head, this.jumpOn ? this.headUp : 0) + 0.46;
+  }
+
+  /** (plan 152) Their chest in the world (a taser's wires held to it); false while they're not drawn. */
+  chestAt(out: Vector3): boolean {
+    if (!this.root.visible || !this.model.ready) return false;
+    const v = this.model.jointPosition("chest");
+    this.model.root.updateWorldMatrix(true, false);
+    out.copy(this.model.root.localToWorld(v));
+    return true;
   }
 
   /** A hand, in the world (game pads, the photo flash). */
@@ -5790,6 +6099,8 @@ export class Person3D {
 
   dispose() {
     this.puffs?.dispose();
+    // (plan 152: the taser's red dot's own material; its texture is shared)
+    this.dot?.material.dispose();
     // (gone mid-spin: plan 138's sparkles let go too)
     this.sparkles?.dispose();
     this.sparkles = null;
@@ -5809,6 +6120,17 @@ export class Person3D {
     this.dropTorch();
     this.dropTool();
     this.dropBag();
+    this.dropWad();
+    if (this.sackProp) {
+      this.sackProp.root.removeFromParent();
+      this.sackProp.dispose();
+      this.sackProp = null;
+    }
+    if (this.pickProp) {
+      this.pickProp.root.removeFromParent();
+      this.pickProp.dispose();
+      this.pickProp = null;
+    }
     this.umb?.prop.root.removeFromParent();
     this.umb?.prop.dispose();
     this.umb = null;

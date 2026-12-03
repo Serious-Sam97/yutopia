@@ -167,3 +167,12 @@ pay, deadline. Take one; the gold line leads you. Five kinds, unlocked by rank:
   the bed's boxes drawn 0.6 m low (every model's origin is on the ground, not its centre of gravity) and floors
   measured on the models; a gap between boxes in the bed and on the trolley. Not seen live: the bus, a cab fare,
   the lorry's trailer bed, the scooter ridden, a spill on the road.
+
+### Double-check, 2026-12-02 (after 149)
+- Fixed: the bus taken on a shift read as car theft (npc-life `carOwner(obj, uid)` skips the shift's own); the depot's
+  and the station's vehicles lent only on duty also when live and on a seat swap (cars.ts `lentWhy`); the back-in load
+  and unload only by the car's driver or one at its back (a locked car its owner's); cab and parcel orders only to the
+  town's doors; a player's order the courier takes after 3× its wait even with idle drivers; gone for good (no other
+  tab): a bus shift or an NPC fare's run fails, and their untaken orders leave the board.
+- Left (gaps): the smooth-ride taxi tip, own-car +15% on cabs, F1 "which of your cars fits", parcels on the mat, the
+  dispatcher NPC, per-kind e2e and the 20-box perf run; runView.line English only.

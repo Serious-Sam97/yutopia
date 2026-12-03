@@ -1,0 +1,40 @@
+{
+  "pay": {
+    "transport": 1,
+    "police": 1,
+    "criminal": 1,
+    "builder": 1,
+    "detective": 1
+  },
+  "rankBonus": 1,
+  "drop": {
+    "on": true,
+    "share": 0.25
+  },
+  "costs": {
+    "build": {
+      "on": false,
+      "materials": true,
+      "money": false,
+      "builderOff": 0.25,
+      "scale": 1,
+      "prices": {
+        "planks": 4,
+        "bricks": 3,
+        "glass": 12
+      },
+      "refund": 0.5
+    },
+    "fines": {
+      "on": false,
+      "perStar": 250
+    },
+    "clinic": {
+      "on": false,
+      "fee": 100
+    },
+    "shops": {
+      "on": false
+    }
+  }
+}

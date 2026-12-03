@@ -116,6 +116,18 @@ export {
   trackAt,
 } from "./kart/park.ts";
 
+import {
+  DEPOT_GATEWAY,
+  DEPOT_PYLON,
+  DEPOT_SPAN,
+  DEPOT_YARD,
+  type DepotKit,
+  depotDefsFor,
+  depotKit,
+  depotPoint,
+  isFace,
+  TOWN_DEPOT,
+} from "./depots.ts";
 import type { Footing } from "./footing.ts";
 import {
   BRIDGE_RAILS,
@@ -134,6 +146,9 @@ import {
   TREE_MASK,
   type WayDef,
 } from "./grounds-edits.ts";
+
+export type { DepotKit } from "./depots.ts";
+
 import { BASE_HOME_LOTS, type HomeLotDef, inLot, lotFault } from "./homes.ts";
 import { type AreaDef, type MapDef, worldShift } from "./map.ts";
 import type { GroundWhat } from "./shapes/grounds.ts";
@@ -391,6 +406,19 @@ export const SCARECROWS: { x: number; z: number; ry: number }[] = [
   { x: 369.5, z: -281.5, ry: 0.4 },
   { x: 397.5, z: -239.5, ry: -0.8 },
 ];
+/** (2026-12-03, the user: "vaga junto ao meio-fio") The loading bays in Main Street's parking lanes, in front of the
+ *  docks' doors (transport.ts DOCKS: the gas station, the diner, the market, the hardware, Motors — the north side, s 1 —
+ *  and the hotel, s −1): x of the door, 11 m long (client tp/transport3d.ts kerbBay). No car parked in them. */
+export const KERB_BAYS: readonly { x: number; s: 1 | -1 }[] = [
+  { x: 317, s: 1 },
+  { x: 345, s: 1 },
+  { x: 366, s: 1 },
+  { x: 475, s: 1 },
+  { x: 493, s: 1 },
+  { x: 442, s: -1 },
+];
+/** a loading bay's half length (m) */
+export const KERB_BAY_HALF = 5.5;
 /** The cars parked along Main Street (z −405): kerbside both ways, none across
  *  the square's side, the crossing at x 420 or the gas station's way in. `colour` indexes building.ts
  *  CAR_COLOURS; `dir` 1 noses east, −1 west. Both views draw them, they block. */
@@ -402,6 +430,9 @@ export const TOWN_CARS: {
   colour: number;
   snowy: boolean;
   tilt: number;
+  /** (2026-12-03) in a loading bay (KERB_BAYS): not parked there — kept in the list so the cars after it keep their
+   *  ids (car/homes.ts town-car-i) and one already parked there is taken away (homesOf leaves it out) */
+  bay?: true;
 }[] = (() => {
   const r = groundsRng(4242);
   const out: (typeof TOWN_CARS)[number][] = [];
@@ -417,7 +448,8 @@ export const TOWN_CARS: {
       // (none across the gas station's way in: x 306–328, its side of the street)
       if (s > 0 && x - 2.5 < 331) continue;
       // (in the parking lane: the kerb 7 out, the car's middle 1.3 in from it)
-      out.push({ x, z: -405 + s * 5.7, dir: s, wagon, colour, snowy, tilt });
+      const bay = KERB_BAYS.some((k) => k.s === s && Math.abs(k.x - x) < KERB_BAY_HALF + 2.4);
+      out.push({ x, z: -405 + s * 5.7, dir: s, wagon, colour, snowy, tilt, ...(bay ? { bay: true as const } : {}) });
     }
   }
   return out;
@@ -761,16 +793,122 @@ const b = (
   extra: Partial<Building> = {},
 ): Building => ({ key, kind, name, x0, z0, x1, z1, floors, face, ...extra });
 
-/** (plan 145) The depot on the town's west edge, north of Main Street: its shed, its yard (the depot's vehicles,
- *  nosed in to the shed), the dispatcher's window by its door. */
-export const DEPOT = {
-  x0: 296,
-  z0: -446,
-  x1: 318,
-  z1: -432,
-  yard: { x0: 290, z0: -431, x1: 324, z1: -417 },
-  window: { x: 304, z: -430.6 },
-} as const;
+/** (plan 145) The town's depot as the generator lays it, on the town's west edge north of Main Street: its shed, its
+ *  yard (the depot's vehicles, nosed in to the shed), the dispatcher's window by its door. (plan 156) Depots are God
+ *  mode's kits now (depots.ts): `DEPOTS` the ones laid — this one moved or turned, others put down. */
+export const DEPOT: DepotKit = depotKit(TOWN_DEPOT);
+/** (plan 156) The depots laid: the town's (as God mode moved it) and God mode's own. */
+export const DEPOTS: DepotKit[] = [DEPOT];
+/** The depots a set of God mode's edits would have. */
+export const depotsFor = (edits: GroundsEdits): DepotKit[] => depotDefsFor(edits).map(depotKit);
+function layDepots() {
+  const next = depotsFor(EDITS);
+  DEPOTS.length = 0;
+  DEPOTS.push(...next);
+  mouths = new WeakMap();
+  pylons = new WeakMap();
+}
+type Rect4 = { x0: number; z0: number; x1: number; z1: number };
+// (by the kit itself: laid afresh with every set of edits, so a moved or turned depot is a new key — and the ground's
+// hot paths, the surface and the trees, ask without making a key)
+let mouths = new WeakMap<DepotKit, { len: number; rect: Rect4 } | null>();
+let pylons = new WeakMap<DepotKit, { x: number; z: number; a: number }>();
+/** (plan 157 F2a/F6a) A depot's way in: paving from its yard's far side, the gateway's width, out to the street's
+ *  pavement or carriageway when one's within 24 m that way — its length (m, the kit's frame: from z 22) and where it
+ *  is in the world. Null: no street that way (a God mode depot out in the snow), its yard ends at its fence. */
+export function depotMouth(k: DepotKit): { len: number; rect: Rect4 } | null {
+  if (mouths.has(k)) return mouths.get(k) ?? null;
+  let out: { len: number; rect: Rect4 } | null = null;
+  const G = DEPOT_GATEWAY;
+  const xs = [G.x0 + 2, (G.x0 + G.x1) / 2, G.x1 - 2];
+  for (let t = 0; t <= 24 && !out; t += 0.5)
+    for (const lx of xs) {
+      const [x, z] = depotPoint(k, lx, DEPOT_YARD.z1 + t);
+      let hit = false;
+      for (const [f, n] of nearLines(x, z)) {
+        if (f >= WAYS.length) continue;
+        const w = WAYS[f];
+        if (w.kind === "trail") continue;
+        if (n.d < wayHalf(w, n.i) + wayPave(w, n.i)) hit = true;
+      }
+      if (!hit) continue;
+      const len = Math.max(0.5, t);
+      const a = depotPoint(k, G.x0, DEPOT_YARD.z1);
+      const b = depotPoint(k, G.x1, DEPOT_YARD.z1 + len);
+      out = {
+        len,
+        rect: {
+          x0: Math.min(a[0], b[0]),
+          z0: Math.min(a[1], b[1]),
+          x1: Math.max(a[0], b[0]),
+          z1: Math.max(a[1], b[1]),
+        },
+      };
+      break;
+    }
+  // (the ways' index not laid yet: asked again later)
+  if (cells.size) mouths.set(k, out);
+  return out;
+}
+/** (plan 157 F6a) Where a depot's sign pylon stands, in its kit's frame: out by the way in, west of it — unless that's
+ *  on a street's pavement or carriageway (a God mode depot right on a street: its mouth short), then out past its
+ *  yard's west fence, back from the street. */
+export function depotPylon(k: DepotKit): { x: number; z: number; a: number } {
+  const had = pylons.get(k);
+  if (had) return had;
+  const P = DEPOT_PYLON;
+  let clear = true;
+  // (its cabinet 2 m along z, 0.44 across: its corners and middles, a little to spare)
+  for (const dz of [-1.1, 0, 1.1])
+    for (const dx of [-0.3, 0.3]) {
+      const [x, z] = depotPoint(k, P.x + dx, P.z + dz);
+      for (const [f, n] of nearLines(x, z)) {
+        if (f >= WAYS.length) continue;
+        const w = WAYS[f];
+        if (w.kind !== "trail" && n.d < wayHalf(w, n.i) + wayPave(w, n.i) + 0.3) clear = false;
+      }
+    }
+  const out = clear ? { x: P.x, z: P.z, a: P.a } : { x: P.outX, z: P.outZ, a: P.a };
+  if (cells.size) pylons.set(k, out);
+  return out;
+}
+/** (plan 157 F2a) A depot's paving at (x, z): its whole plot round the shed (the yard, the strips beside the shed) and
+ *  its way in. */
+function depotPavedAt(x: number, z: number): boolean {
+  for (const k of DEPOTS) {
+    const s = k.span;
+    if (x >= s.x0 && x < s.x1 && z >= s.z0 && z < s.z1) return true;
+    const m = depotMouth(k)?.rect;
+    if (m && x >= m.x0 && x < m.x1 && z >= m.z0 && z < m.z1) return true;
+  }
+  return false;
+}
+/** (plan 156) The depot whose window is nearest (x, z), and how far. */
+export function depotNear(x: number, z: number): { depot: DepotKit; d: number } | null {
+  let best: { depot: DepotKit; d: number } | null = null;
+  for (const k of DEPOTS) {
+    const d = Math.hypot(k.window.x - x, k.window.z - z);
+    if (!best || d < best.d) best = { depot: k, d };
+  }
+  return best;
+}
+/** (plan 156) A depot's shed, as a town building — moved with its depot, never by the buildings tool. */
+export function depotBuilding(k: DepotKit): Building {
+  return {
+    key: k.key,
+    kind: "warehouse",
+    name: k.name ?? "Depot",
+    x0: k.x0,
+    z0: k.z0,
+    x1: k.x1,
+    z1: k.z1,
+    floors: 1,
+    face: k.face,
+    enter: true,
+    sign: "DEPOT",
+    style: "steel-warehouse",
+  };
+}
 /** (plan 146) The police station on Main Street's north side, east of the clinic, set back behind its lot (the
  *  patrol cars' bays, nosed in to it — car/homes.ts STATION_BAYS). `door`: its doorstep, out on the land (level 0).
  *  Inside is its ground storey — a town storey, its floor index the live structure's (levels.ts
@@ -869,11 +1007,8 @@ const BASE_BUILDINGS: Building[] = [
     colours: { walls: "#c4a27a", trim: "#5a3a2a" },
   }),
   // (plan 145: the depot — Transport hires at its dispatcher's window; its yard before it, the depot's vehicles)
-  b("depot", "warehouse", "Depot", DEPOT.x0, DEPOT.z0, DEPOT.x1, DEPOT.z1, 1, "s", {
-    enter: true,
-    sign: "DEPOT",
-    style: "steel-warehouse",
-  }),
+  // (plan 156: where its depot is laid — buildingsFor's)
+  depotBuilding(DEPOT),
   // (plan 146: the police station — its lot before it, the patrol cars; hired at its front desk, inside)
   b(STATION.key, "police", "Police station", STATION.x0, STATION.z0, STATION.x1, STATION.z1, 1, "s", {
     enter: true,
@@ -900,14 +1035,36 @@ const BASE_BUILDINGS: Building[] = [
     style: "steel-warehouse",
   }),
   // (plan 148: the builders' yard — the site office by the street, the sawmill at the back)
-  b(BUILDERS_YARD.office.key, "shed", "Site office", BUILDERS_YARD.office.x0, BUILDERS_YARD.office.z0, BUILDERS_YARD.office.x1, BUILDERS_YARD.office.z1, 1, "n", {
-    sign: "BUILDERS",
-    style: "block-shed",
-  }),
-  b(BUILDERS_YARD.mill.key, "shed", "Sawmill", BUILDERS_YARD.mill.x0, BUILDERS_YARD.mill.z0, BUILDERS_YARD.mill.x1, BUILDERS_YARD.mill.z1, 1, "n", {
-    sign: "SAWMILL",
-    style: "timber-shed",
-  }),
+  b(
+    BUILDERS_YARD.office.key,
+    "shed",
+    "Site office",
+    BUILDERS_YARD.office.x0,
+    BUILDERS_YARD.office.z0,
+    BUILDERS_YARD.office.x1,
+    BUILDERS_YARD.office.z1,
+    1,
+    "n",
+    {
+      sign: "BUILDERS",
+      style: "block-shed",
+    },
+  ),
+  b(
+    BUILDERS_YARD.mill.key,
+    "shed",
+    "Sawmill",
+    BUILDERS_YARD.mill.x0,
+    BUILDERS_YARD.mill.z0,
+    BUILDERS_YARD.mill.x1,
+    BUILDERS_YARD.mill.z1,
+    1,
+    "n",
+    {
+      sign: "SAWMILL",
+      style: "timber-shed",
+    },
+  ),
   // the skate hall (docs/plan/103-the-skate.md F7c): a disused warehouse east of the townhouses, its door south to
   // the outdoor park (skate/parks.ts: its pieces)
   b(SKATE_HALL.key, "warehouse", "Skate hall", SKATE_HALL.x0, SKATE_HALL.z0, SKATE_HALL.x1, SKATE_HALL.z1, 2, "s", {
@@ -1040,7 +1197,13 @@ function layBuildings() {
 export function buildingsFor(edits: GroundsEdits): Building[] {
   const e = keep<BuildingDef>(edits.buildings);
   const out: Building[] = [];
+  // (plan 156: each depot's shed where its depot is — the town's in its place in the list, God mode's after the rest)
+  const depots = depotsFor(edits);
   for (const bd of BASE_BUILDINGS) {
+    if (bd.key === TOWN_DEPOT.key) {
+      out.push(depotBuilding(depots[0]));
+      continue;
+    }
     if (e.gone.has(bd.key)) continue;
     const c = e.change[bd.key];
     out.push(c ? { ...bd, ...c } : bd);
@@ -1051,6 +1214,7 @@ export function buildingsFor(edits: GroundsEdits): Building[] {
     // (a gas station put down: its kiosk built, its forecourt open — as the town's)
     out.push(bd.kind === "gas" && !bd.built ? { ...bd, built: kioskOf(bd) } : bd);
   }
+  for (const k of depots.slice(1)) out.push(depotBuilding(k));
   return out;
 }
 layBuildings();
@@ -2220,6 +2384,7 @@ export function groundSurfaceAt(x: number, z: number, rough = false, under = fal
   }
   if (on) return on;
   if (x >= LOT.x0 && x < LOT.x1 && z >= LOT.z0 && z < LOT.z1) return x >= LOT_PAVE ? "walk" : "asphalt";
+  if (depotPavedAt(x, z)) return "asphalt";
   if (x >= PLAZA.x0 && x < PLAZA.x1 && z >= PLAZA.z0 && z < PLAZA.z1) return "walk";
   // (the car dealer's forecourt: concrete, docs/plan/43-the-spot.md)
   if (inMotors(x, z)) return "walk";
@@ -2480,12 +2645,23 @@ export function treeDensity(x: number, z: number): number {
   // the farm: cleared (the fields, the yard)
   if (x > FARM.x0 - 3 && x < FARM.x1 + 3 && z > FARM.z0 - 3 && z < FARM.z1 + 3) return 0;
   // (plan 145) the depot's plot and its yard (its vehicles' bays, the lorry's trailer swung round in it): cleared
-  if (x > DEPOT.yard.x0 - 3 && x < DEPOT.yard.x1 + 3 && z > DEPOT.z0 - 3 && z < DEPOT.yard.z1 + 1) return 0;
+  // (plan 156: every depot's)
+  for (const k of DEPOTS) {
+    if (x > k.span.x0 - 3 && x < k.span.x1 + 3 && z > k.span.z0 - 3 && z < k.span.z1 + 1) return 0;
+    // (plan 157: its way in, and a little either side — the pylon's)
+    const m = depotMouth(k)?.rect;
+    if (m && x > m.x0 - 4 && x < m.x1 + 4 && z > m.z0 - 4 && z < m.z1 + 4) return 0;
+    // (and round its pylon, out by the way in, street or none)
+    const py = depotPylon(k);
+    const [px, pz] = depotPoint(k, py.x, py.z);
+    if (Math.abs(x - px) < 3.5 && Math.abs(z - pz) < 3.5) return 0;
+  }
   // (plan 147) the chop shop's shed and its yard: cleared
   if (x > CHOP_SHOP.yard.x0 - 2 && x < CHOP_SHOP.yard.x1 + 2 && z > CHOP_SHOP.yard.z0 - 2 && z < CHOP_SHOP.z1 + 3)
     return 0;
   // (plan 148) the builders' yard: cleared
-  if (x > BUILDERS_YARD.x0 - 2 && x < BUILDERS_YARD.x1 + 1 && z > BUILDERS_YARD.z0 - 1 && z < BUILDERS_YARD.z1 + 2) return 0;
+  if (x > BUILDERS_YARD.x0 - 2 && x < BUILDERS_YARD.x1 + 1 && z > BUILDERS_YARD.z0 - 1 && z < BUILDERS_YARD.z1 + 2)
+    return 0;
   // (plan 146) the police station's plot and its lot (the patrol cars' bays): cleared
   if (x > STATION.lot.x0 - 2 && x < STATION.lot.x1 + 2 && z > STATION.z0 - 3 && z < STATION.lot.z1 + 1) return 0;
   // the town: a yard tree here and there, none on the streets or the plaza
@@ -2579,10 +2755,10 @@ export function treesIn(cx: number, cz: number): Tree[] {
   const out: Tree[] = [];
   for (const [i, j] of treeCells(cx, cz)) {
     const cut = cutTrees.size ? cutTrees.get(`${i},${j}`) : undefined;
-    if (cut === "stump") continue;
+    if (cut && cutKind(cut) === "stump") continue;
     const t = cellTree(i, j);
     if (!t) continue;
-    if (cut === "sapling") t.s = Math.min(t.s, SAPLING_S);
+    if (cut) t.s = Math.min(t.s, saplingS(cut));
     out.push(t);
   }
   return out;
@@ -2591,9 +2767,19 @@ export function treesIn(cx: number, cz: number): Tree[] {
 // ── the trees cut (plan 148 F1a, F6a) ────────────────────────────────────────
 /** What's left where a tree was felled: its stump, then (F6a) a sapling growing, then the tree again (gone from here).
  *  The world-server keeps the set (features/builder.ts), saved and sent with the land; laid here on every side alike. */
-export type TreeCut = "stump" | "sapling";
+export type TreeCut = "stump" | "sapling" | `${"stump" | "sapling"}:${1 | 2 | 3}`;
 /** A sapling's scale (a young tree, a man's height and a bit). */
 export const SAPLING_S = 0.22;
+/** (plan 154) A cut's kind and its step through its stage (0–3): a stump weathering from fresh-cut to grey over its
+ *  days, a sapling growing through its day. */
+export const cutKind = (c: string): "stump" | "sapling" => (c.startsWith("sapling") ? "sapling" : "stump");
+export const cutStep = (c: string): number => {
+  const n = Number(c.split(":")[1]);
+  return Number.isInteger(n) && n >= 0 && n <= 3 ? n : 0;
+};
+const CUT_RE = /^(stump|sapling)(:[1-3])?$/;
+/** A sapling's scale at its step (a slip of a thing at first, a young tree by the day's end). */
+const saplingS = (c: string): number => SAPLING_S * (0.4 + 0.2 * cutStep(c));
 const cutTrees = new Map<string, TreeCut>();
 /** How many times the cut set changed here (a chunk made elsewhere before: not taken). */
 export let cutsVersion = 0;
@@ -2603,19 +2789,22 @@ export const treeCellKey = (t: { x: number; z: number }): string =>
 /** The tree standing in cell "i,j" now (null: none, or cut to a stump). */
 export function treeAtCell(key: string): Tree | null {
   const [i, j] = key.split(",").map(Number);
-  if (!Number.isInteger(i) || !Number.isInteger(j) || cutTrees.get(key) === "stump") return null;
+  const cut = cutTrees.get(key);
+  if (!Number.isInteger(i) || !Number.isInteger(j) || (cut && cutKind(cut) === "stump")) return null;
   const t = cellTree(i, j);
-  if (t && cutTrees.get(key) === "sapling") t.s = Math.min(t.s, SAPLING_S);
+  if (t && cut) t.s = Math.min(t.s, saplingS(cut));
   return t;
 }
-/** The stumps in a chunk: where each felled tree stood (its kind and size as it was). */
-export function stumpsIn(cx: number, cz: number): Tree[] {
-  const out: Tree[] = [];
+/** The stumps in a chunk: where each felled tree stood (its kind and size as it was), and (plan 154) how weathered
+ *  its cut face is (`age`: 0 fresh-cut … 3 grey under the snow). */
+export function stumpsIn(cx: number, cz: number): (Tree & { age: number })[] {
+  const out: (Tree & { age: number })[] = [];
   if (!cutTrees.size) return out;
   for (const [i, j] of treeCells(cx, cz)) {
-    if (cutTrees.get(`${i},${j}`) !== "stump") continue;
+    const c = cutTrees.get(`${i},${j}`);
+    if (!c || cutKind(c) !== "stump") continue;
     const t = cellTree(i, j);
-    if (t) out.push(t);
+    if (t) out.push({ ...t, age: cutStep(c) });
   }
   return out;
 }
@@ -2638,7 +2827,7 @@ export function setCutTrees(next: Record<string, TreeCut>): [number, number][] {
   for (const [k, v] of Object.entries(next)) if (cutTrees.get(k) !== v) mark(k);
   if (!dirty.size) return [];
   cutTrees.clear();
-  for (const [k, v] of Object.entries(next)) if (v === "stump" || v === "sapling") cutTrees.set(k, v);
+  for (const [k, v] of Object.entries(next)) if (typeof v === "string" && CUT_RE.test(v)) cutTrees.set(k, v as TreeCut);
   const list = [...dirty.values()];
   drop(list);
   layoutVersion++;
@@ -2769,6 +2958,9 @@ export interface StreetThing {
     | "shelter"
     // (plan 144) a cash machine against a wall: its screen and keys on its front (+z), the Bank app moves money by it
     | "atm"
+    // (plan 150 F4a) the bank's counter: a teller's window, a kiosk against the Town hall's front; its counter (+z) to
+    // the street, the teller (features/job-folk.ts) behind it — moves money as an ATM does
+    | "teller"
     // god mode's own (docs/plan/53-the-god-mode.md, phase 8)
     | "boulder"
     | "planter"
@@ -3025,6 +3217,8 @@ function layStreet() {
   STREET.push({ key: "street:atm:market", kind: "atm", x: 371.6, z: -396.3, ry: Math.PI });
   STREET.push({ key: "street:atm:hotel", kind: "atm", x: 449.6, z: -413.7, ry: 0 });
   STREET.push({ key: "street:atm:clinic", kind: "atm", x: 481.2, z: -413.7, ry: 0 });
+  // (plan 150 F4a) the bank's counter: a teller's window against the Town hall's front, east of its door
+  STREET.push({ key: "street:teller:hall", kind: "teller", x: 396.8, z: -413.3, ry: 0 });
   // the long road's: benches and bins at the rest stop, the pull-out, the lookout (docs/plan/69, L7)
   if (LONG_ROAD)
     for (const [n, p] of PADS.entries()) {
@@ -4619,7 +4813,7 @@ export const ANCHORED: Readonly<Record<string, string>> = {
   "building:gatehouse": "The gatehouse: its locker gives the first revolver; the night guard keeps it",
   "building:gas": "The gas station: its pumps and forecourt",
   "building:motors": "Motors, the car dealer: its forecourt, the collection bay",
-  "building:depot": "The depot: Transport hires at its window, its vehicles live in its yard",
+  "building:depot": "The depot: Transport hires at its window, its vehicles live in its yard — move it with Depots",
   "building:station": "The police station: Police hires at its desk, the cell, its patrol cars live in its lot",
   "building:chopshop": "The chop shop: cars stolen to order are delivered to its yard, the fence stands at its door",
   "building:siteoffice": "The builders' yard's site office: Builder hires at its door",
@@ -4640,10 +4834,11 @@ export const ANCHORED: Readonly<Record<string, string>> = {
   ...Object.fromEntries(TOWN_CARS.map((_, i) => [`town-car:${i}`, "A town car: someone's, kept at its home"])),
 };
 /** Where the land stays as generated: no sculpting, painting or building there. */
-export const ANCHORED_AREAS: readonly { key: string; why: string; x0: number; z0: number; x1: number; z1: number }[] = [
+type AnchoredArea = { key: string; why: string; x0: number; z0: number; x1: number; z1: number };
+const FIXED_AREAS: readonly AnchoredArea[] = [
   { key: "area:campus", why: "The campus: the HQ, its blocks and the parking lot", ...SITE },
   ...(KART_LAND ? [{ key: "area:kart", why: "The Kart Park and its road in", ...KART_GROUND }] : []),
-  ...BUILDINGS.filter((b) => ANCHORED[`building:${b.key}`]).map((b) => ({
+  ...BUILDINGS.filter((b) => ANCHORED[`building:${b.key}`] && b.key !== TOWN_DEPOT.key).map((b) => ({
     key: `area:${b.key}`,
     why: ANCHORED[`building:${b.key}`],
     x0: b.x0 - 2,
@@ -4652,7 +4847,6 @@ export const ANCHORED_AREAS: readonly { key: string; why: string; x0: number; z0
     z1: b.z1 + 2,
   })),
   { key: "area:forecourt", why: "Motors' forecourt", ...MOTORS.yard },
-  { key: "area:depot-yard", why: "The depot's yard: its vehicles' bays", ...DEPOT.yard },
   { key: "area:station-lot", why: "The police station's lot: its patrol cars' bays", ...STATION.lot },
   { key: "area:chop-yard", why: "The chop shop's yard: where cars to order are delivered", ...CHOP_SHOP.yard },
   {
@@ -4669,10 +4863,72 @@ export const ANCHORED_AREAS: readonly { key: string; why: string; x0: number; z0
     ...SKATE_YARD,
   },
 ];
+/** Where the land stays as generated: the fixed ones, and (plan 156) each depot's shed and yard where it's laid. */
+export const ANCHORED_AREAS: AnchoredArea[] = [];
+function layAnchored() {
+  ANCHORED_AREAS.length = 0;
+  ANCHORED_AREAS.push(...FIXED_AREAS);
+  for (const k of DEPOTS) {
+    const why = k.key === TOWN_DEPOT.key ? ANCHORED["building:depot"] : `${k.name ?? "A depot"}: move it with Depots`;
+    ANCHORED_AREAS.push(
+      { key: `area:${k.key}`, why, x0: k.x0 - 2, z0: k.z0 - 2, x1: k.x1 + 2, z1: k.z1 + 2 },
+      { key: `area:${k.key}-yard`, why: `${why} (its yard)`, ...k.yard },
+    );
+  }
+}
+layAnchored();
 /** The anchored area at (x, z), or null; past the world's edge counts as one. */
 export function anchoredAt(x: number, z: number): { key: string; why: string } | null {
   if (beyond(x, z) > 0) return { key: "area:edge", why: "Past the world's edge: scenery" };
   return ANCHORED_AREAS.find((a) => x >= a.x0 && x < a.x1 && z >= a.z0 && z < a.z1) ?? null;
+}
+
+/** (plan 156) How much a depot's ground may rise and fall over its shed and yard (m). */
+const DEPOT_STEEP = 3;
+/** (plan 156) Why a depot can't lie where it is (null: it can): its shed and yard in the world, on no ground that stays
+ *  as it is but its own, the shed on no way, on no building (`plots`: the buildings there are — its own shed among them
+ *  is left out), on no other depot. God mode's ghost and the publish check both ask it. */
+export function depotFault(
+  k: DepotKit,
+  plots: readonly (Rect & { key?: string; name?: string })[],
+  depots: readonly DepotKit[],
+  inWorld: (x: number, z: number) => boolean = (x, z) => beyond(x, z) === 0,
+  lots: readonly HomeLotDef[] = HOME_LOTS,
+): string | null {
+  const r = k.span;
+  for (const [x, z] of [
+    [r.x0, r.z0],
+    [r.x1, r.z0],
+    [r.x0, r.z1],
+    [r.x1, r.z1],
+    [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2],
+  ]) {
+    if (!inWorld(x, z)) return "past the world's edge";
+    const a = anchoredAt(x, z);
+    if (a && a.key !== `area:${k.key}` && a.key !== `area:${k.key}-yard`)
+      return `on ground that stays as it is (${a.why})`;
+  }
+  const across = wayOver({ x0: k.x0, z0: k.z0, x1: k.x1, z1: k.z1 });
+  if (across) return `its shed on ${across}`;
+  // (dry, and flat enough for its yard: its vans park on it — level it first with the Land tool)
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (let x = r.x0; x <= r.x1; x += 3)
+    for (let z = r.z0; z <= r.z1; z += 3) {
+      if (waterAt(x, z)) return "in the water";
+      const h = terrainAt(x, z);
+      lo = Math.min(lo, h);
+      hi = Math.max(hi, h);
+    }
+  if (hi - lo > DEPOT_STEEP) return `on ground too steep (${(hi - lo).toFixed(1)} m up and down: level it first)`;
+  const over = plots.find((b) => b.key !== k.key && b.x0 < r.x1 && r.x0 < b.x1 && b.z0 < r.z1 && r.z0 < b.z1);
+  if (over) return `on top of ${over.name ?? "another building"}`;
+  const other = depots.find(
+    (q) => q.key !== k.key && q.span.x0 < r.x1 && r.x0 < q.span.x1 && q.span.z0 < r.z1 && r.z0 < q.span.z1,
+  );
+  if (other) return `on top of ${other.name ?? "the depot"}`;
+  const lot = lots.find((l) => l.x0 < r.x1 && r.x0 < l.x1 && l.z0 < r.z1 && r.z0 < l.z1);
+  return lot ? `on a home lot (${lot.name})` : null;
 }
 
 /** (plan 130) Why a home lot can't lie where it is on the Grounds — any of it on ground that stays as it is, past the
@@ -4723,6 +4979,21 @@ function sigs(): Map<string, { sig: string; r: Rect }> {
       r: { x0: b.x0 - 12, z0: b.z0 - 12, x1: b.x1 + 12, z1: b.z1 + 12 },
     });
   for (const l of LAMPS) out.set(l.key, { sig: `${l.kind} ${l.x} ${l.z} ${l.ry}`, r: around(l.x, l.z, 3) });
+  // (plan 156: a depot — its yard's trees cleared; plan 157: its paved way in as far as it can reach, 24 m out, the
+  // trees cleared 4 m round that, and its pylon — outside its yard's fence when a street's at its gate)
+  for (const k of DEPOTS) {
+    const a = depotPoint(k, DEPOT_SPAN.x0 - 4, DEPOT_SPAN.z0);
+    const b = depotPoint(k, DEPOT_SPAN.x1, DEPOT_YARD.z1 + 28);
+    out.set(`depot:${k.key}`, {
+      sig: JSON.stringify([k.x, k.z, k.face]),
+      r: {
+        x0: Math.min(a[0], b[0]) - 6,
+        z0: Math.min(a[1], b[1]) - 6,
+        x1: Math.max(a[0], b[0]) + 6,
+        z1: Math.max(a[1], b[1]) + 6,
+      },
+    });
+  }
   // (plan 130: a home lot — its pad eased in, its trees cleared, its sign and stakes)
   for (const l of HOME_LOTS)
     out.set(`homelot:${l.key}`, {
@@ -4801,6 +5072,8 @@ export function applyEdits(next: GroundsEdits): [number, number][] {
   decode(treeMasks, next.trees, (s) => decodeBytes(s, 100));
   layLand();
   layWays();
+  layDepots();
+  layAnchored();
   layBuildings();
   layHomeLots();
   layIndex();
@@ -4917,6 +5190,7 @@ const THING_KINDS = new Set<string>([
   "postbox",
   "shelter",
   "atm",
+  "teller",
   "snowpole",
   "boulder",
   "planter",
@@ -5105,10 +5379,15 @@ export function checkEdits(e: GroundsEdits): string[] {
   const bk = new Set<string>();
   const adds = (e.buildings?.add ?? []).map((d) => ({ ...d, ...e.buildings?.change?.[d.key] }));
   if (adds.length > EDIT_LIMITS.buildings) no(`At most ${EDIT_LIMITS.buildings} new buildings`);
-  const plots: Rect[] = BASE_BUILDINGS.filter((b) => !e.buildings?.remove?.includes(b.key)).map((b) => ({
-    ...b,
-    ...e.buildings?.change?.[b.key],
-  }));
+  // (plan 156: the depots' sheds where the draft has them)
+  const draftDepots = depotsFor(e);
+  const plots: Rect[] = [
+    ...BASE_BUILDINGS.filter((b) => b.key !== TOWN_DEPOT.key && !e.buildings?.remove?.includes(b.key)).map((b) => ({
+      ...b,
+      ...e.buildings?.change?.[b.key],
+    })),
+    ...draftDepots.map(depotBuilding),
+  ];
   for (const d of adds) {
     if (!fresh(d.key, "building:", bk)) continue;
     const p = PREFABS[d.kind];
@@ -5176,6 +5455,23 @@ export function checkEdits(e: GroundsEdits): string[] {
       (b) => b !== d && (b as Building).key !== k && b.x0 < d.x1 && d.x0 < b.x1 && b.z0 < d.z1 && d.z0 < b.z1,
     );
     if (over) no(`${k}: on top of ${(over as Building).name ?? "another building"}`);
+  }
+  // (plan 156) depots: the town's moved or turned (never taken away), God mode's put down — the middle on whole metres,
+  // a side faced; shed and yard in the world, on no ground that stays as it is but their own, the shed on no way, on
+  // no building, and no two on each other
+  const dk = new Set<string>();
+  if ((e.depots?.add?.length ?? 0) > 8) no("At most 8 new depots");
+  if (e.depots?.remove?.includes(TOWN_DEPOT.key)) no("The town's depot: moved, never taken away");
+  for (const d of e.depots?.add ?? []) fresh(d.key, "depot:", dk);
+  for (const k of draftDepots) {
+    const def = k.key === TOWN_DEPOT.key ? e.depots?.change?.[k.key] : k;
+    if (!def) continue;
+    if (k.name !== undefined && (typeof k.name !== "string" || !k.name.trim() || k.name.length > 40))
+      no(`${k.key}: a name, 40 at most`);
+    if (![k.x, k.z].every(Number.isInteger)) no(`${k.key}: its middle on whole metres`);
+    if (!isFace(("face" in def ? def.face : undefined) ?? k.face)) no(`${k.key}: the side its door faces`);
+    const f = depotFault(k, plots as (Rect & { key?: string; name?: string })[], draftDepots, inWorld, homeLotsFor(e));
+    if (f) no(`${k.name ?? k.key}: ${f}`);
   }
   // (plan 130) home lots: their size, on nothing else, on ground that can be built on
   const hk = new Set<string>();

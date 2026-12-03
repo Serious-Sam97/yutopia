@@ -47,6 +47,8 @@ import "./law.ts";
 import "./crime.ts";
 // (plan 148) the builders — after homes (the town plots), transport (logs), money and jobs
 import "./builder.ts";
+// (plan 150 phase 6) the people at the job places — after jobs (told who's hired) and the places' own
+import "./job-folk.ts";
 import "./arms.ts";
 import "./perf.ts";
 import "./admin.ts";

@@ -1,6 +1,6 @@
 "use client";
 
-import { REPORT_MS, TASER } from "@yutopia/shared/law";
+import { REPORT_MS, STRIKES_A_DAY, TASER } from "@yutopia/shared/law";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { clock, crimeName } from "@/world/law-math";
@@ -28,9 +28,25 @@ export function LawStars() {
   );
 }
 
+/** (plan 152) the cards' words for what I'm doing to someone: the cuffs, a drag out of a car, the booking */
+const DOING: Record<"cuff" | "drag" | "book", [string, string]> = {
+  cuff: ["Cuffing", "Algemando"],
+  drag: ["Pulling out", "Tirando do carro"],
+  book: ["Booking", "Fichando"],
+};
+
 export function LampLaw() {
   const saw = useHud((s) => s.lawSaw);
   const jail = useHud((s) => s.law?.jail ?? 0);
+  // (plan 152 phase 0: H to give up while wanted — at the wheel only once stopped, as the server allows; the badge's
+  // strikes and suspension on duty)
+  const stars = useHud((s) => s.law?.stars ?? 0);
+  const hands = useHud((s) => !!s.law?.hands);
+  const bound = useHud((s) => !!s.law?.cuffed || !!s.law?.led || (s.law?.jail ?? 0) > 0);
+  const kneel = useHud((s) => !!s.law?.kneel);
+  const strikes = useHud((s) => s.law?.strikes ?? 0);
+  const fired = useHud((s) => s.law?.fired ?? 0);
+  const onDuty = useHud((s) => s.jobs.some((j) => j.job === "police" && j.onDuty));
   const cuffing = useHud((s) => s.lawCuffing);
   const taser = useHud((s) => s.held?.kind === "taser");
   const darts = useHud((s) => s.law?.darts ?? 0);
@@ -38,7 +54,7 @@ export function LampLaw() {
   const [, tick] = useState(0);
   const [aim, setAim] = useState(false);
   // (the clocks: a cuffing's bar, the cell's seconds, the card's time)
-  const ticking = !!saw || jail > 0 || !!cuffing;
+  const ticking = !!saw || jail > 0 || !!cuffing || fired > 0;
   useEffect(() => {
     if (!ticking) return;
     const id = setInterval(() => tick((n) => n + 1), cuffing ? 80 : 500);
@@ -68,10 +84,44 @@ export function LampLaw() {
             <span className="l-law-clock">{clock(cellLeft)}</span>
           </div>
         )}
-        {cuffing && (
-          <div className="l-feed gold l-law-card" data-law-cuffing="">
+        {stars > 0 && !hands && !bound && (
+          <div className="l-feed warn l-law-card" data-law-surrender="">
             <span>
-              {pt ? "Algemando" : "Cuffing"} {cuffing.name}
+              <span className="l-key sm">H</span> {pt ? "render-se (mãos ao alto)" : "surrender (hands up)"}
+            </span>
+          </div>
+        )}
+        {hands && !bound && (
+          <div className="l-feed warn l-law-card" data-law-hands={kneel ? "kneel" : "up"}>
+            <span>
+              {kneel
+                ? pt
+                  ? "De joelhos, mãos na cabeça"
+                  : "On your knees, hands on your head"
+                : pt
+                  ? "Mãos ao alto"
+                  : "Hands up"}
+            </span>
+          </div>
+        )}
+        {(onDuty || fired > now) && (strikes > 0 || fired > now) && (
+          <div className="l-feed l-law-card" data-law-badge={strikes}>
+            <span className="l-cap">{pt ? "Distintivo" : "Badge"}</span>
+            {fired > now ? (
+              <span>
+                {pt ? "Suspenso" : "Suspended"} <span className="l-law-clock">{clock(fired - now)}</span>
+              </span>
+            ) : (
+              <span>
+                {pt ? "Advertências" : "Strikes"} {strikes}/{STRIKES_A_DAY}
+              </span>
+            )}
+          </div>
+        )}
+        {cuffing && (
+          <div className="l-feed gold l-law-card" data-law-cuffing={cuffing.what ?? "cuff"}>
+            <span>
+              {DOING[cuffing.what ?? "cuff"][pt ? 1 : 0]} {cuffing.name}
             </span>
             <span className="l-errand-bar">
               <i
@@ -104,7 +154,7 @@ export function LampLaw() {
       </div>
       {taser && (
         <div className="absolute l-glow l-law-darts" data-law-darts={darts}>
-          <span className="l-cap">taser</span>
+          <span className="l-cap">{pt ? "arma de choque" : "taser"}</span>
           {Array.from({ length: TASER.darts }, (_, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: cartridges are only a count
             <b key={i} className={i < darts ? "" : "o"} />

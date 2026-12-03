@@ -47,6 +47,7 @@ interface Person {
   case: CaseView | null;
   offer: { id: string; title: L; client: { npc: string } } | null;
   won: { pay: number } | null;
+  freed: { pay: number } | null;
   found: string[];
   written: WrittenCase[];
   money: MoneyNote | null;
@@ -59,7 +60,18 @@ async function person(uid: number, sandbox: number, roles = "member,builder,admi
     token: `dev:${uid}:P${uid}:${roles}`,
   });
   rooms.push(room);
-  const who: Person = { room, case: null, offer: null, won: null, found: [], written: [], money: null, inv: null, toasts: [] };
+  const who: Person = {
+    room,
+    case: null,
+    offer: null,
+    won: null,
+    freed: null,
+    found: [],
+    written: [],
+    money: null,
+    inv: null,
+    toasts: [],
+  };
   room.onMessage("case", (m: CaseView | null) => {
     who.case = m;
   });
@@ -68,6 +80,9 @@ async function person(uid: number, sandbox: number, roles = "member,builder,admi
   });
   room.onMessage("case:won", (m: { pay: number }) => {
     who.won = m;
+  });
+  room.onMessage("case:freed", (m: { pay: number }) => {
+    who.freed = m;
   });
   room.onMessage("case:found", (m: { clue: string }) => who.found.push(m.clue));
   room.onMessage("case:written", (m: WrittenCase[]) => {
@@ -164,8 +179,14 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
     npcs: { add: folk.map((f, i) => ({ key: f.key, x: c.x - 12 + i * 3, z: c.y - 10, a: 0, level: 0 })) },
   });
   // the town's people (the cast's stand-ins offline): the taken, the witness, the client
-  await waitFor(() => (r.npcMind?.people() ?? []).filter((q) => q.key.startsWith("npc-case-")).length >= 3, 15_000, "three in town").catch((e) => {
-    throw new Error(`${e}: ${JSON.stringify((r.npcMind?.people() ?? []).map((q) => [q.key, q.level, Math.round(q.x), Math.round(q.y)]))}`);
+  await waitFor(
+    () => (r.npcMind?.people() ?? []).filter((q) => q.key.startsWith("npc-case-")).length >= 3,
+    15_000,
+    "three in town",
+  ).catch((e) => {
+    throw new Error(
+      `${e}: ${JSON.stringify((r.npcMind?.people() ?? []).map((q) => [q.key, q.level, Math.round(q.x), Math.round(q.y)]))}`,
+    );
   });
   const town = (r.npcMind?.people() ?? []).filter((q) => q.key.startsWith("npc-case-"));
   const [taken, witness, client] = town;
@@ -230,16 +251,29 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
   assert.ok(where);
   await standAt(a, where.x + 1, where.y, where.level);
   for (const s of wn.says) a.room.send("case:ask", { id: s.id });
-  await waitFor(() => !!cv().people.find((q) => q.role === "witness")?.says.every((s) => s.a));
+  await waitFor(
+    () =>
+      !!cv()
+        .people.find((q) => q.role === "witness")
+        ?.says.every((s) => s.a),
+  );
   const [alibi, heard, lie] = wn.says;
   a.room.send("case:judge", { id: lie.id, v: "lie" });
   await waitFor(() => a.toasts.some((t) => t.includes("needs proof")), 3000, "proof asked");
   a.room.send("case:judge", { id: alibi.id, v: "truth" });
   a.room.send("case:judge", { id: heard.id, v: "doubt" });
   a.room.send("case:judge", { id: lie.id, v: "lie", proof: "c4" });
-  await waitFor(() => !!cv().people.find((q) => q.role === "witness")?.says.every((s) => s.judged?.right));
+  await waitFor(
+    () =>
+      !!cv()
+        .people.find((q) => q.role === "witness")
+        ?.says.every((s) => s.judged?.right),
+  );
   // the board: everything pinned and linked; one wrong answer, then right
-  const ids = [...cv().clues.map((q) => q.id), ...cv().people.flatMap((q) => q.says.filter((s) => s.a).map((s) => s.id))];
+  const ids = [
+    ...cv().clues.map((q) => q.id),
+    ...cv().people.flatMap((q) => q.says.filter((s) => s.a).map((s) => s.id)),
+  ];
   for (const id of ids) a.room.send("case:pin", { id, on: true });
   await waitFor(() => cv().pins.length === ids.length);
   for (const q of cv().questions) for (const id of ids) a.room.send("case:link", { q: q.id, id, on: true });
@@ -250,6 +284,17 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
   for (const q of cv().questions) a.room.send("case:answer", { q: q.id, option: right[q.id] });
   await waitFor(() => cv().stage === "found", 4000, "found");
   assert.ok(cv().rhyme, "its rhyme known");
+  // (plan 155 F1b) everything linked to everything: stretches on the write-up
+  assert.ok(cv().stretch > 0, "stretches counted");
+  // (plan 155 F6b) the taken held at its lair, down, to be freed
+  await waitFor(
+    () => {
+      const w = r.npcMind?.where(taken.key);
+      return !!w && w.level === 0 && Math.hypot(w.x - (c.x + 21.5), w.y - (c.y + 3)) < 1;
+    },
+    4000,
+    "held at the lair",
+  );
   // its creature out at its lair, seen by its detective
   await waitFor(() => a.room.state.creatures?.size === 1, 4000, "the creature in view");
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
@@ -257,7 +302,13 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
   assert.equal(cr.k, "hollow");
   // shrouded: a round sparks off it
   const lair = { x: c.x + 20, y: c.y + 2 };
-  const ray = (z: number) => ({ x: lair.x - 6, y: lair.y, z: heightAt(lair.x - 6, lair.y) + 1.4 + z, yaw: 0, pitch: 0 });
+  const ray = (z: number) => ({
+    x: lair.x - 6,
+    y: lair.y,
+    z: heightAt(lair.x - 6, lair.y) + 1.4 + z,
+    yaw: 0,
+    pitch: 0,
+  });
   const shot = () => r.cases?.shoot(ray(0), 30, () => 60, a.room.sessionId, Date.now()) ?? null;
   // (it comes for them: wherever it is now)
   await standAt(a, lair.x - 6, lair.y, 0);
@@ -273,12 +324,27 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
     return { x: q.x - 5, y: q.y, z: heightAt(q.x - 5, q.y) + 1.2, yaw: 0, pitch: 0 };
   };
   let last = "";
-  for (let k = 0; k < 6 && last !== "killed"; k++) last = r.cases?.shoot(aim(), 30, () => 60, a.room.sessionId, Date.now())?.kind ?? "miss";
+  for (let k = 0; k < 6 && last !== "killed"; k++)
+    last = r.cases?.shoot(aim(), 30, () => 60, a.room.sessionId, Date.now())?.kind ?? "miss";
   assert.equal(last, "killed");
   await waitFor(() => !!a.won, 5000, "won");
   assert.ok((a.won?.pay ?? 0) > 0);
-  assert.equal(a.case, null, "closed");
-  await waitFor(() => !r.npcMind?.people().find((q) => q.key === taken.key)?.taken, 3000, "the taken back");
+  // (plan 155) the closed case kept to be read: graded, the write-up there
+  await waitFor(() => cv()?.stage === "won", 3000, "kept as won");
+  assert.ok(cv().grade && cv().truth, "graded, its truth told");
+  assert.ok((cv().grade?.parts.find((q) => q.id === "freed")?.pts ?? 0) < 0, "not freed yet: it costs");
   assert.equal(r.state.creatures.size, 0);
+  // freed by hand at the lair: the saved share
+  const held = r.npcMind?.where(taken.key);
+  assert.ok(held);
+  await standAt(a, held.x - 1, held.y, 0);
+  a.room.send("case:free", {});
+  await waitFor(() => !!a.freed, 4000, "freed");
+  assert.ok((a.freed?.pay ?? 0) > 0, "the saved share paid");
+  await waitFor(() => !r.npcMind?.people().find((q) => q.key === taken.key)?.taken, 3000, "the taken back");
+  await waitFor(() => !!cv()?.freed, 3000, "the case knows");
+  // read: filed
+  a.room.send("case:read", {});
+  await waitFor(() => a.case === null, 3000, "filed");
   lay({ rev: 1492 });
 });

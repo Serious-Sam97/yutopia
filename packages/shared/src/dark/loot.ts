@@ -82,7 +82,8 @@ function lootSpots(): LootSpot[] {
   // the driver's door: on the street's side (they're parked kerbside, the
   // road's middle at z −405), a little ahead of the middle
   for (const [i, c] of TOWN_CARS.entries())
-    out.push({ id: `car-${i}`, place: "glovebox", x: c.x + c.dir * 0.4, z: c.z + (c.z < -405 ? 1.6 : -1.6) });
+    if (!c.bay)
+      out.push({ id: `car-${i}`, place: "glovebox", x: c.x + c.dir * 0.4, z: c.z + (c.z < -405 ? 1.6 : -1.6) });
   // a counter inside: in front of it, the side away from the wall
   for (const ins of INSIDES) {
     const place: Place | null =

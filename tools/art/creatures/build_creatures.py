@@ -9,7 +9,9 @@
 #            waterlogged dress, water hanging off her
 # The two people are the game's own Blender Studio bodies (public/life/person-{man,woman}-bs.glb, plan 131) — their
 # skin and weights — reshaped bone by bone, decimated, painted; the moth is built from parts here.
-# Each has the clips idle, move, strike, recoil, die (idle and move loop; die ends on its last pose).
+# Each has the clips idle, move, strike, recoil, die (idle and move loop; die ends on its last pose); plan 155 adds
+# stilled (held by the rhyme: a frozen tremble, looping), flinch (turned from a light it hates), emerge (out of its
+# lair: up from low) and roar (its threat, as it comes out).
 #
 #   blender -b --factory-startup -P tools/art/creatures/build_creatures.py -- [--only hollow,moth]
 #
@@ -31,7 +33,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 LIFE = os.path.join(ROOT, "apps/client/public/life")
 OUT = os.path.join(LIFE, "creatures")
 FPS = 24
-CLIPS = ["idle", "move", "strike", "recoil", "die"]
+CLIPS = ["idle", "move", "strike", "recoil", "die", "stilled", "flinch", "emerge", "roar"]
 
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 
@@ -1054,7 +1056,70 @@ def hollow_clips(R):
             pz.rot("ankle" + sd, Y, 18 * flop)
 
     out["die"] = run(R, 52, die, ground=0.72)
+    _person_extra(R, out, s, stance=(6, 10, 7))
     return out, {"move_speed": speed, "hit": round(0.46 * 26 / FPS, 2)}
+
+
+def _person_extra(R, out, s, stance):
+    """(plan 155) The four clips the fight's tells need, for the two built from people: stilled, flinch, emerge, roar.
+    `stance`: its spine's lean, its head's lean and tilt (degrees) at rest."""
+    sp, hf, hs = stance
+
+    # stilled (2 s, loops): held by the rhyme — rigid, the head jerked back, the arms pinned to its sides, trembling
+    def stilled(pz, t, i):
+        tr = math.sin(i * 2.7) * 0.6 + math.sin(i * 1.3) * 0.4
+        hips_at(pz, (0, 0.004 * tr, 0), qax(X, 0.8 * tr))
+        spine(pz, fwd=sp - 8, side=0.8 * tr)
+        look(pz, fwd=hf - 26, side=hs * 0.3 + 2 * tr, turn=3 * math.sin(2 * math.pi * t))
+        for sd in "LR":
+            arm(pz, sd, fwd=-4, out=1, elbow=4, curl=35 + 6 * tr, spread=2)
+        plant(pz, "L")
+        plant(pz, "R")
+
+    out["stilled"] = run(R, 48, stilled, loop=True)
+
+    # flinch (0.75 s): turned from the light — the head away, the right forearm up before its face, half a step back
+    def flinch(pz, t, i):
+        k = seg(t, 0.0, 0.16) * (1 - seg(t, 0.55, 1.0))
+        hips_at(pz, (-0.08 * k * s, 0, -0.015 * k), qax(Z, 14 * k) @ qax(Y, -5 * k))
+        spine(pz, fwd=sp + 8 * k, turn=18 * k, side=-4 * k)
+        look(pz, fwd=hf + 12 * k, side=hs - 14 * k, turn=35 * k)
+        arm(pz, "R", fwd=6 + 95 * k, out=4 + 10 * k, elbow=10 + 95 * k, twist=20 * k, curl=12 + 25 * k, spread=6)
+        arm(pz, "L", fwd=6 - 10 * k, out=4 + 18 * k, elbow=10 + 25 * k, curl=20, spread=8 + 10 * k)
+        plant(pz, "L", x=-0.16 * s * k)
+        plant(pz, "R")
+
+    out["flinch"] = run(R, 18, flinch)
+
+    # emerge (1.6 s): out of its lair — up from a crouch, the back first, the head last, a shake as it stands
+    def emerge(pz, t, i):
+        up = seg(t, 0.1, 0.8)
+        head = seg(t, 0.55, 0.95)
+        low = 1 - up
+        sh = math.sin(i * 3.1) * math.exp(-((t - 0.85) / 0.06) ** 2)
+        hips_at(pz, (0.05 * low * s, 0, -0.42 * s * low), qax(Y, 30 * low) @ qax(X, 3 * sh))
+        spine(pz, fwd=sp + 40 * low, side=3 * sh)
+        look(pz, fwd=hf + 30 * (1 - head), side=hs * head + 4 * sh, turn=-10 * (1 - head))
+        for sd, sg in (("L", 1), ("R", -1)):
+            arm(pz, sd, fwd=6 + 55 * low, out=4 + 10 * low, elbow=10 + 50 * low, curl=12 + 30 * low, spread=6 + 10 * sh)
+        plant(pz, "L", x=0.06 * s * low)
+        plant(pz, "R", x=-0.04 * s * low)
+
+    out["emerge"] = run(R, 38, emerge)
+
+    # roar (1.2 s): its threat — the chest thrown out, the arms flung wide, the head thrust at you, shaking
+    def roar(pz, t, i):
+        k = seg(t, 0.05, 0.3) * (1 - seg(t, 0.8, 1.0))
+        sh = math.sin(i * 2.9) * k
+        hips_at(pz, (0.03 * k * s, 0, -0.03 * k), qax(Y, -6 * k) @ qax(X, 1.5 * sh))
+        spine(pz, fwd=sp - 14 * k, side=2 * sh)
+        look(pz, fwd=hf + 18 * k, side=hs * (1 - k) + 3 * sh, turn=2 * sh)
+        for sd in "LR":
+            arm(pz, sd, fwd=6 + 30 * k, out=4 + 60 * k, elbow=10 + 30 * k, curl=12 - 10 * k, spread=6 + 30 * k)
+        plant(pz, "L", x=0.1 * s * k)
+        plant(pz, "R", x=-0.04 * s * k)
+
+    out["roar"] = run(R, 29, roar)
 
 
 # ================================================================ The Drowned
@@ -1414,6 +1479,7 @@ def drowned_clips(R):
             leg_ik(pz, sd, tgt, fwd, q)
 
     out["die"] = run(R, 56, die, ground=0.8)
+    _person_extra(R, out, s, stance=(12, 26, -6))
     return out, {"move_speed": speed, "hit": round(0.5 * 26 / FPS, 2)}
 
 
@@ -1786,6 +1852,65 @@ def moth_clips(R):
         dangle(pz, ph, 1.0 - land, curl=-55 * land - 15 * tw)
 
     out["die"] = run(R, 60, die, ground=0.72)
+
+    # (plan 155) stilled (2 s, loops): held by the rhyme — the wings shut up over its back, the body sunk, shivering
+    def stilled(pz, t, i):
+        tr = math.sin(i * 2.7) * 0.6 + math.sin(i * 1.7) * 0.4
+        body(pz, (0, 0, -0.35 + 0.02 * tr), pitch=-6, roll=2 * tr)
+        for s_, sg in (("L", 1), ("R", -1)):
+            for w in ("wingF", "wingH"):
+                pz.rot(w + s_, b_axis, sg * (82 + 2 * tr))
+                pz.rot(w + s_ + "2", b_axis, sg * 6)
+        pz.rot("abdomen", Y, 6 + tr)
+        pz.rot("head", Y, 10)
+        dangle(pz, 0, 0.2, curl=-25 + 4 * tr)
+
+    out["stilled"] = run(R, 48, stilled, loop=True)
+
+    # flinch (0.75 s): from the light — the fore wings swept forward over its face, the body pulled back and up
+    def flinch(pz, t, i):
+        k = seg(t, 0.0, 0.16) * (1 - seg(t, 0.55, 1.0))
+        ph = 2 * math.pi * 4 * t
+        body(pz, (-0.25 * k, 0, 0.1 * k), pitch=-20 * k, yaw=12 * k)
+        flap(pz, ph, amp=55 * (1 - k), bias=10 - 45 * k, twist=18 + 30 * k)
+        pz.rot("head", Y, -20 * k)
+        pz.rot("abdomen", Y, 14 * k)
+        dangle(pz, ph, 1.0, curl=-30 * k)
+
+    out["flinch"] = run(R, 18, flinch)
+
+    # emerge (1.6 s): up off the ground — folded, then the wings open and it lifts, beating
+    def emerge(pz, t, i):
+        up = seg(t, 0.25, 0.95)
+        op = seg(t, 0.0, 0.45)
+        ph = 2 * math.pi * 4 * max(0.0, t - 0.3)
+        body(pz, (0, 0, -(MOTH_Z - 0.35) * (1 - up)), pitch=20 * (1 - up), roll=0)
+        if t < 0.3:
+            for s_, sg in (("L", 1), ("R", -1)):
+                for w in ("wingF", "wingH"):
+                    pz.rot(w + s_, b_axis, sg * lerp(82, 40, op))
+        else:
+            flap(pz, ph, amp=55 * up + 20, bias=lerp(40, 10, up), twist=18)
+        pz.rot("abdomen", Y, 10 * (1 - up))
+        dangle(pz, ph, up, curl=-30 * (1 - up))
+
+    out["emerge"] = run(R, 38, emerge)
+
+    # roar (1.2 s): its threat — rearing, the wings flung wide and flat, the eyes on you, the legs out, a shiver in them
+    def roar(pz, t, i):
+        k = seg(t, 0.05, 0.3) * (1 - seg(t, 0.8, 1.0))
+        sh = math.sin(i * 2.9) * k
+        body(pz, (-0.1 * k, 0, 0.15 * k), pitch=-26 * k, roll=2 * sh)
+        for s_, sg in (("L", 1), ("R", -1)):
+            pz.rot("wingF" + s_, b_axis, sg * (10 - 12 * k + 3 * sh))
+            pz.rot("wingH" + s_, b_axis, sg * (10 - 8 * k + 3 * sh))
+            span = (R.tail["wingF" + s_] - R.head["wingF" + s_]).normalized()
+            pz.rot("wingF" + s_, span, sg * 25 * k)
+        pz.rot("abdomen", Y, 12 * k)
+        pz.rot("head", Y, -10 * k)
+        dangle(pz, 0, 0.5, reach=40 * k)
+
+    out["roar"] = run(R, 29, roar)
     return out, {"move_speed": 3.2, "hit": round(0.44 * 22 / FPS, 2)}
 
 
@@ -1852,7 +1977,7 @@ def finish(name, mo, bones, info, clips_fn):
         "tris": tris_of(mo),
         "bones": len(arm.data.bones),
         "clips": lens,
-        "loop": ["idle", "move"],
+        "loop": ["idle", "move", "stilled"],
         "size_m": {"length": round(float(P[:, 0].max() - P[:, 0].min()), 3),
                    "width": round(float(P[:, 1].max() - P[:, 1].min()), 3),
                    "height": round(float(P[:, 2].max()), 3)},  # fmt: skip

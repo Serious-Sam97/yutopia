@@ -126,6 +126,13 @@ export interface LedgerPerson {
   cash: number;
   bank: number;
 }
+/** (plan 150) the money's flow: each job's pay (today, in all), what's out there now, today's in and out */
+export interface LedgerFlow {
+  jobs: Record<string, { today: number; total: number }>;
+  cash: number;
+  bank: number;
+  today: { in: number; out: number };
+}
 export type LedgerLine = import("@yutopia/shared/jobs").MoneyLine & {
   user: string | null;
   userId: number;
@@ -167,9 +174,12 @@ export const yutopia = {
   members: () => api<{ members: { id: number; name: string }[] }>("/api/members"),
   // (plan 144) my bank statement: my money and its last moves
   myMoney: () =>
-    api<{ wallet: import("@yutopia/shared/jobs").Wallet; log: import("@yutopia/shared/jobs").MoneyLine[] }>(
-      "/api/money",
-    ),
+    api<{
+      wallet: import("@yutopia/shared/jobs").Wallet;
+      log: import("@yutopia/shared/jobs").MoneyLine[];
+      // (plan 150) each job's pay (its rank bonuses in): today's and all of it
+      pay?: Partial<Record<import("@yutopia/shared/jobs").JobId, { today: number; total: number }>>;
+    }>("/api/money"),
   // (plan 144 phase 3b) admins: the Economy page — the settings, everyone's money and the log, a pay
   economy: () => api<{ economy: import("@yutopia/shared/jobs").Economy | null }>("/api/admin/economy"),
   saveEconomy: (economy: import("@yutopia/shared/jobs").Economy) =>
@@ -178,7 +188,9 @@ export const yutopia = {
       body: JSON.stringify({ economy }),
     }),
   ledger: (user?: number) =>
-    api<{ people: LedgerPerson[]; log: LedgerLine[] }>(`/api/admin/money${user ? `?user=${user}` : ""}`),
+    api<{ people: LedgerPerson[]; log: LedgerLine[]; flow?: LedgerFlow }>(
+      `/api/admin/money${user ? `?user=${user}` : ""}`,
+    ),
   pay: (b: { user_id: number; amount: number; to: "cash" | "bank"; note?: string }) =>
     api<{ wallet: import("@yutopia/shared/jobs").Wallet }>("/api/admin/money/pay", post(b)),
   // admins: single-use sign-up links

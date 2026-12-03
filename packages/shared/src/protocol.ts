@@ -3,8 +3,8 @@ import type { Roof, StructOp, Structure } from "./structure/index.ts";
 
 import type { Social } from "./actions.ts";
 import type { BlueprintData } from "./blueprints.ts";
-import type { BoardContract, BuilderSelf, Debris, Tool, TreeFall } from "./builder.ts";
-import type { CaseView, KitItem, L, QuestionId, Verdict, WrittenCase } from "./cases.ts";
+import type { BoardContract, BuilderSelf, Debris, SawRun, Site, Timber, Tool, TreeFall } from "./builder.ts";
+import type { CaseView, Grade, KitItem, L, QuestionId, Verdict, WrittenCase } from "./cases.ts";
 import type { AvatarLayers } from "./avatar";
 import type { CarLook } from "./car/look.ts";
 import type { CarWire } from "./car/net.ts";
@@ -12,6 +12,7 @@ import type { CarClaim } from "./car/shot.ts";
 import type { CrimeAimed, CrimeBoard, CrimeSelf } from "./crime.ts";
 import type { LootItem } from "./dark/loot.ts";
 import type { GroundsEdits } from "./grounds-edits.ts";
+import type { TreeCut } from "./grounds.ts";
 import type { Inventory } from "./inventory.ts";
 import type { Economy, JobId, JobState, MoneyNote } from "./jobs.ts";
 import type { JumpKind } from "./jump.ts";
@@ -21,7 +22,7 @@ import type { MediaItem } from "./media.ts";
 import type { VerbKind } from "./move/verbs.ts";
 import type { Command, Move, Needs, Species, Toy, Trick } from "./pets.ts";
 import type { CallEnd, CallInfo, GpsFriend } from "./phone.ts";
-import type { LoadDone, TransportView } from "./transport.ts";
+import type { LoadDone, TransportSeen, TransportView } from "./transport.ts";
 
 export const ROOM_NAME = "world";
 export const TICK_HZ = 20;
@@ -275,17 +276,25 @@ export interface ClientMessages {
   "law:reload": Record<string, never>;
   "law:kit": Record<string, never>;
   "law:board": Record<string, never>;
+  // (plan 152) an officer's: a stopped driver with hands on the wheel dragged out (E held at the door); a suspect with
+  // their hands up ordered to their knees
+  "law:drag": { sid: string };
+  "law:kneel": { sid: string };
   // (plan 147) the criminal's: take the cash of someone held up (a player's sid, or an NPC's id); a robbery's bag
   // started on a clerk at their till (their NPC id); the burner's list asked for, an order taken or given up; a car's
   // lock picked (its object or vehicle id: the lockpick game won), hotwired; what's hot cleaned at the fence
   "crime:take": { sid?: string; npc?: string };
-  "crime:rob": { npc: string };
   "crime:board": Record<string, never>;
   "crime:order": { id: string };
   "crime:drop": Record<string, never>;
   "crime:pick": { id: string };
   "crime:wire": { id: string };
   "crime:fence": Record<string, never>;
+  // (plan 153) the lockpick out at a car's door (knelt there; the break-in's from now), out of picks (its alarm) or given
+  // up; the burner out or put away (a black candybar in the hand)
+  "crime:picking": { id: string };
+  "crime:pickfail": { id: string; gaveUp?: boolean };
+  "crime:burner": { on: boolean };
   // (plan 148) the builder's: a tool from the pack into the hands (null: put away); an axe's swing at a tree (its cell);
   // the log in my hands sawn, or the logs aboard a vehicle stopped by the saw; the tools at the yard's rack; bricks or
   // glass at Hardware; the board asked for, a contract taken or given up; a piece hammered (my build's), a sledge's
@@ -302,6 +311,13 @@ export interface ClientMessages {
   "builder:hammer": { piece: string };
   "builder:smash": { piece?: string; wall?: string; level?: number; obj?: string };
   "builder:post": { lot: string; data: BlueprintData; pay: number };
+  /** (the one who posted it, while nobody's building it: off the board, its § back) */
+  "builder:unpost": { id: string };
+  // (plan 154 F1a) planks to a site's pile (from the pack, a bundle in the hands, or a car's bed: `car`); a bundle of
+  // planks tied at the yard's stack; spare planks sold to the yard
+  "builder:deliver": { car?: string };
+  "builder:bundle": Record<string, never>;
+  "builder:sell": Record<string, never>;
   // (plan 149) the detective's: an offer taken or not; the kit at the agency's reception; a kit tool in the hand, the
   // torch's UV; a clue looked at (with what's in the hand); clues photographed; a question asked of someone, their
   // answer judged (a lie with its clue); the board's pins, links, answers; my case on the War Room's wall; the rhyme
@@ -324,6 +340,11 @@ export interface ClientMessages {
   "case:write": { case: WrittenCase };
   "case:unwrite": { id: string };
   "case:written": Record<string, never>;
+  // (plan 155) the taken freed at the lair (beside them); the closed case read (its write-up put away); a clue being
+  // dusted (others near see the brush — its id)
+  "case:free": Record<string, never>;
+  "case:read": Record<string, never>;
+  "case:dust": { clue: string };
   "obj:put": {
     id?: string;
     kind: string;
@@ -1065,15 +1086,27 @@ export interface ServerMessages {
   // (plan 144) my jobs (their ranks' XP, hired, on duty); a rank reached, its bonus
   jobs: { jobs: JobState[] };
   "jobs:rank": { job: JobId; rank: number; bonus: number };
+  // (plan 150) a task of a job done: its XP and what it paid (0: XP only — felling, sawing, a crime's XP) — the chip
+  "jobs:xp": { job: JobId; xp: number; pay: number };
+  // (plan 150) I was just hired (the stamp)
+  "jobs:hired": { job: JobId };
   // (plan 145) the Transport board and my run; a load done (or failed)
   transport: TransportView;
   "transport:done": LoadDone;
+  /** (plan 151 F1a) every load aboard every vehicle (on change); a back opened as a load goes in or out */
+  "transport:seen": TransportSeen;
+  "transport:lid": { car: string };
   // (plan 146) my own law (stars, circle, cuffs, the cell); the police board (calls, wanted, plates); a crime I saw (R
   // to report it); a call on the radio (officers on duty); a taser's darts flown (everyone near: the wires)
   law: LawSelf;
   "law:board": LawBoard;
   "law:saw": LawSaw;
   "law:call": LawCall;
+  // (plan 152) the dispatcher heard on a police car's radio near me (en, pt); a mugshot's flash (booked); the screen
+  // fading while an NPC officer takes me in (ms)
+  "law:radio": { en: string; pt: string; kind: string };
+  "law:mug": Record<string, never>;
+  "law:fade": { ms: number };
   "law:dart": { sid: string; ox: number; oy: number; oz: number; x: number; y: number; z: number; hit: string };
   // (plan 147) mine (hot cash, my order, the bag, cars picked and wired); the burner's list; someone has a gun on me;
   // a car's door locked to me — the lockpick's (its id); an NPC who drew on someone fires (their npc id, at whom)
@@ -1081,16 +1114,22 @@ export interface ServerMessages {
   "crime:board": CrimeBoard;
   "crime:aimed": CrimeAimed;
   "crime:locked": { id: string };
+  // (plan 153) a shop's alarm bell ringing (a robbery: where, how long)
+  "crime:bell": { x: number; y: number; level: number; ms: number };
   // (plan 148) the trees cut ("i,j" → stump or sapling: the whole set); mine (my contract, the chop, the saw, the
   // hammer); the board; a tree falling, pieces knocked down (everyone near); loose logs aboard each car (its transport
   // key); the build costs as the Economy has them (and whether the shops charge)
-  "builder:cuts": Record<string, "stump" | "sapling">;
+  "builder:cuts": Record<string, TreeCut>;
   builder: BuilderSelf;
   "builder:board": { contracts: BoardContract[]; rank: number };
   "builder:fall": TreeFall;
   "builder:debris": Debris[];
   "builder:aboard": Record<string, number>;
   "builder:costs": { build: Economy["costs"]["build"]; shops: boolean };
+  // (plan 154) "Timber!" and its line; the saw's run (everyone's); the building sites (fence, scaffold, pile)
+  "builder:timber": Timber;
+  "builder:sawrun": SawRun;
+  "builder:sites": Site[];
   // (plan 149) my case as I know it (null: none); an offer (a client with a case: null, gone); the War Room's wall (to
   // whoever's in it; null: bare); a clue found just now (its moment); the case won (the pay, the truth); my UV; God
   // mode's written cases (admins)
@@ -1098,8 +1137,13 @@ export interface ServerMessages {
   "case:offer": { id: string; title: L; brief: L; client: { npc: string; name: string }; until: number } | null;
   "case:wall": CaseView | null;
   "case:found": { clue: string; name: L; text: L };
-  "case:won": { pay: number; truth: L; saved: string[] };
+  "case:won": { pay: number; truth: L; saved: string[]; grade?: Grade };
   "case:uv": { on: boolean };
+  // (plan 155) whose torches are on UV (sessions — each sees the others' violet beams); a clue dusted near me (its
+  // place: the powder's puff); my taken freed (the saved share paid, § — 0 for a helper)
+  "case:uvs": { sids: string[] };
+  "case:dusted": { x: number; y: number; z: number; level: number };
+  "case:freed": { name: string; pay: number };
   "case:written": WrittenCase[];
   "crime:npcshot": {
     npc: string;
@@ -1116,7 +1160,9 @@ export interface ServerMessages {
   hear: { ids: string[]; heardBy: string[] };
   knock: { from: string; fromName: string; area: string };
   admitted: { area: string };
-  toast: { text: string; tone?: "info" | "warn" | "vortex" };
+  /** (plan 150 F6a) `pt`: the Portuguese, shown instead when the game's in Portuguese; `text` may also carry
+   *  "en\u001fpt" (biOf's form) — the client picks either way */
+  toast: { text: string; pt?: string; tone?: "info" | "warn" | "vortex" };
   // (plan 68) a present I opened: what was in it, who it was from
   "present:opened": { gift: string; from: string };
   // (plan 68) the claw's drop: what it won (a toy) or null; a table game's state for its players
@@ -1232,7 +1278,8 @@ export interface ServerMessages {
   // one of the shadowed struck me (how much health it took); I went down to nothing and woke
   // at the office (docs/plan/30-the-dark.md D7: phase 6 puts the others' 30 s before it)
   "dark:hit": { id: string; n: number; shot?: boolean }; // (shot: one of us shot them — id, their sid)
-  "dark:awake": Record<string, never>;
+  // (plan 150: the clinic's fee taken, when an admin turned it on)
+  "dark:awake": { fee?: number };
   // what my shot did (per one hit: a spark off a shield, a wound, one put down); someone's
   // shot near me (their tracer, their flash: the same pellets from the seed); a flare thrown
   // (person, downed: one of us — id, their sid — hurt, or put down by it)

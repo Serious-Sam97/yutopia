@@ -79,7 +79,14 @@ import {
 import { deviceMemory, GONE_PAST, type Reach } from "./reach";
 import type { Themes } from "./sky";
 import type { PieceAsk } from "./way-piece";
-import { boulderGeometry, logGeometry, shrubGeometry, stoneGeometry, stumpGeometry } from "./woods3d";
+import {
+  boulderGeometry,
+  freshStumpGeometry,
+  logGeometry,
+  shrubGeometry,
+  stoneGeometry,
+  stumpGeometry,
+} from "./woods3d";
 import { snowShadow, wx } from "./wx3d";
 
 // The Grounds in the game's 3D view (docs/plan/27-the-grounds.md, phase 1):
@@ -332,6 +339,8 @@ if (vFade < 0.999) {
       logGeometry(r),
       stoneGeometry(r),
       boulderGeometry(r),
+      // (plan 154: a fresh-cut stump through its first two days — TREE_KINDS.fresh)
+      ...[0, 1, 2].map((age) => freshStumpGeometry(r, age)),
     ];
     // (the near trees and the boulders cast the sun's shadow; the far ones, the mounds, the rest don't)
     this.casting = new Set([...TREE_KINDS.pine, ...TREE_KINDS.birch, ...TREE_KINDS.bare, TREE_KINDS.cover.boulder]);

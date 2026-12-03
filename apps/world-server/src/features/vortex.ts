@@ -88,6 +88,9 @@ export interface VortexHooks {
   hit(sid: string, n: number, now: number, id?: string): void;
   /** (phase 2) taped up by his whip (no steps, no shots) — till a friend cuts them free */
   bound(sid: string): boolean;
+  /** (plan 155) a case of his for a detective: he walks up to them (on his floor) and hangs about `ms` (false: not now
+   *  — a fight on, down, away) */
+  seek?(p: Player, ms: number): boolean;
 }
 /** (plan 88 phase 2) his act II moves; (phase 3) act III's — the dark's and the mind games */
 export type VortexMove = "whip" | "rew" | "pause" | "steal" | "radio" | "hr";
@@ -740,6 +743,14 @@ registerFeature((room: WorldRoom) => {
     return false;
   };
   const hooks: VortexHooks = {
+    seek(p, ms) {
+      if (fight.on || fallAt || npc.vgone || held || p.level !== room.home) return false;
+      mode = "stalk";
+      target = p;
+      path = [];
+      until = Date.now() + ms;
+      return true;
+    },
     along(level, ray, range) {
       if (level !== room.home || !hittable()) return null;
       let best: { t: number; id: string } | null = null;

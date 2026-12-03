@@ -2,7 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { BUILDINGS, DEPOT } from "./grounds.ts";
 import { JOBS } from "./jobs.ts";
-import { CARGO, kindsAt, loadLine, loadSize, meter, payFor, priceOf, warmth } from "./transport.ts";
+import {
+  BUS_HOLD_MS,
+  busStopPay,
+  CARGO,
+  CHAIN_MAX,
+  carrySpeed,
+  carryWeight,
+  chainNext,
+  fitsIn,
+  kindsAt,
+  loadLine,
+  loadSize,
+  meter,
+  payFor,
+  payloadKg,
+  priceOf,
+  stopName,
+  trolleyCode,
+  trolleyStack,
+  warmth,
+} from "./transport.ts";
 
 // Transport's sums (docs/plan/145-transport.md): the depot where it hires, the kinds by rank, the pay rules.
 
@@ -48,8 +68,10 @@ test("damage cuts the pay, your own vehicle adds to it, cargo late falls to half
 test("prices grow with the way and the load; the meter; sizes; the board's line", () => {
   assert.ok(priceOf("cargo", 2000, 4).pay > priceOf("cargo", 500, 4).pay);
   assert.ok(priceOf("parcels", 500, 6).pay > priceOf("parcels", 500, 2).pay);
-  assert.equal(meter(0), 3);
-  assert.equal(meter(1000), 15);
+  // (plan 151 F3a: the meter in money — §25 flag fall, §4.50 a 100 m, priceOf's taxi line)
+  assert.equal(meter(0), 25);
+  assert.equal(meter(1000), 70);
+  assert.ok(meter(2000) > meter(1000));
   assert.equal(loadSize({ cargo: "timber", n: 3 }), 3 * CARGO.timber.size);
   assert.equal(loadSize({ cargo: null, n: 1 }), 0);
   const s = { x: 0, z: 0, name: "Diner" };
@@ -70,4 +92,137 @@ test("the back point: a car's tail; a lorry's trailer doors, swung with its angl
   // (swung 30°: its doors off to the side the trailer's turned)
   const swung = backPoint("lorry", 0, 0, 0, Math.PI / 6);
   assert.ok(swung.z < -4, `${swung.z}`);
+});
+
+// ── plan 151 (docs/plan/151-transport-quality.md) ──
+
+test("F3a: a cab's pay by the meter, held to 0.8–1.4× the route's price", () => {
+  const t = { kind: "taxi" as const, pay: 100, time: 100_000 };
+  // (late: no tip — the fare alone)
+  assert.equal(payFor(t, { ms: 100_001, meterM: 0 }).pay, 80);
+  assert.equal(payFor(t, { ms: 100_001, meterM: 100_000 }).pay, 140);
+  const mid = meter(1500);
+  assert.equal(payFor(t, { ms: 100_001, meterM: 1500 }).pay, Math.round(Math.max(80, Math.min(140, mid))));
+});
+
+test("the smooth-ride tip: hard brakes and hits take it; late, none; own car on a cab +15%", () => {
+  const t = { kind: "taxi" as const, pay: 100, time: 100_000 };
+  const smooth = payFor(t, { ms: 50_000 });
+  assert.equal(smooth.tip, 30); // (early: TIP × 1.5)
+  assert.equal(smooth.rough, 0);
+  const braked = payFor(t, { ms: 50_000, brakes: 2 });
+  assert.equal(braked.tip, 15);
+  assert.equal(braked.rough, 15);
+  assert.equal(payFor(t, { ms: 50_000, brakes: 1, hits: 1 }).tip, 8);
+  assert.equal(payFor(t, { ms: 50_000, hits: 3 }).tip, 0);
+  assert.equal(payFor(t, { ms: 80_000 }).tip, 20);
+  assert.equal(payFor(t, { ms: 120_000 }).tip, 0);
+  assert.equal(payFor(t, { ms: 120_000, own: true }).own, 15);
+});
+
+test("F4a: parcels left on the mat pay 80% of their share", () => {
+  const p = { kind: "parcels" as const, pay: 100, time: 100_000 };
+  assert.equal(payFor(p, { ms: 50_000 }).pay, 100);
+  const half = payFor(p, { ms: 50_000, mat: 0.5 });
+  assert.equal(half.mat, 10);
+  assert.equal(half.pay, 90);
+  assert.equal(payFor(p, { ms: 50_000, mat: 1 }).pay, 80);
+});
+
+test("F2a: the chain, +10% a run within 2 min of the last, up to +50%", () => {
+  assert.equal(chainNext(0, 0, 1000), 0);
+  assert.equal(chainNext(0, 1000, 60_000), 0.1);
+  assert.equal(chainNext(0.1, 1000, 100_000), 0.2);
+  assert.equal(chainNext(0.4, 1000, 100_000), 0.5);
+  assert.equal(chainNext(CHAIN_MAX, 1000, 100_000), CHAIN_MAX);
+  assert.equal(chainNext(0.3, 1000, 1000 + 121_000), 0);
+  const c = { kind: "cargo" as const, pay: 200, time: 100_000 };
+  const s = payFor(c, { ms: 50_000, chain: 0.2 });
+  assert.equal(s.chain, 40);
+  assert.equal(s.pay, 240);
+});
+
+test("F5a: a bus stop paid on its own, its on-time share by when it's served", () => {
+  const l = { pay: 100, time: 100_000, to: [0, 1, 2, 3].map((i) => ({ x: i, z: 0, name: `S${i}` })) };
+  assert.deepEqual(busStopPay(l, 0, 20_000), { pay: 25, late: 0 });
+  assert.deepEqual(busStopPay(l, 3, 100_000), { pay: 25, late: 0 });
+  const late = busStopPay(l, 0, 37_500);
+  assert.equal(late.pay + late.late, 25);
+  assert.ok(late.late > 0);
+  assert.ok(busStopPay(l, 0, 10_000_000).pay >= 12);
+  assert.equal(BUS_HOLD_MS, 4000);
+});
+
+test("phase 1: the stops' names composed by their tags, in English and Portuguese", () => {
+  const dock = { x: 0, z: 0, name: "Hardware store dock", building: "hardware", tag: "dock" as const };
+  assert.equal(stopName(dock), "Hardware store dock");
+  assert.equal(stopName(dock, true), "Doca · Loja de ferragens");
+  const home = { x: 0, z: 0, name: "Ana · Diner", building: "diner", tag: "home" as const, who: "Ana" };
+  assert.equal(stopName(home, true), "Ana · Lanchonete");
+  const bus = { x: 0, z: 0, name: "Stop · Diner", building: "diner", tag: "bus" as const, no: 2 };
+  assert.equal(stopName(bus), "Stop · Diner");
+  assert.equal(stopName(bus, true), "Parada · Lanchonete");
+  const parcel = { x: 0, z: 0, name: "Bo's parcel", tag: "parcel" as const, who: "Bo" };
+  assert.equal(stopName(parcel, true), "Encomenda de Bo");
+  const from = { x: 0, z: 0, name: "Diner", building: "diner", tag: "door" as const };
+  assert.equal(loadLine({ kind: "food", from, to: [home] }, true), "Comida · Lanchonete → Ana · Lanchonete");
+  // (an untagged stop as it was named)
+  assert.equal(stopName({ x: 0, z: 0, name: "Somewhere" }, true), "Somewhere");
+});
+
+test("fits: a load whole in a vehicle's back; the scooter's box food only", () => {
+  assert.ok(fitsIn("van", "parcel", 6));
+  assert.ok(!fitsIn("scooter", "parcel", 1));
+  assert.ok(fitsIn("scooter", "pizza", 1));
+  assert.ok(!fitsIn("sedan", "log", 1));
+  assert.ok(fitsIn("lorry", "crate", 10));
+});
+
+test("the trolley's stack in heldAt round-trips, and never reads a time as one", () => {
+  for (const c of Object.keys(CARGO) as (keyof typeof CARGO)[])
+    for (let n = 1; n <= 7; n++) assert.deepEqual(trolleyStack(trolleyCode(c, n)), { cargo: c, n });
+  assert.equal(trolleyStack(0), null);
+  assert.equal(trolleyStack(Date.now()), null);
+  assert.equal(trolleyStack(undefined), null);
+});
+
+test("F6a: payload kg aboard; heavy carries walk slower, a trolley's a third of it", () => {
+  assert.equal(payloadKg("crate", 4), 4 * CARGO.crate.kg);
+  assert.equal(payloadKg(null, 4), 0);
+  assert.equal(carryWeight("bag"), 0);
+  assert.equal(carryWeight("milk"), (CARGO.milk.kg - 5) / 40);
+  // (six parcels on a trolley weigh as two in the arms: it rolls)
+  assert.equal(carryWeight("parcel", 6, true), (CARGO.parcel.kg * 2 - 5) / 40);
+  assert.equal(carrySpeed(0), 1);
+  assert.equal(carrySpeed(1), 0.7);
+  assert.ok(carrySpeed(carryWeight("log")) >= 0.7);
+});
+
+test("(2026-12-03) Main Street's loading bays: one at each dock's door on the street, no town car parked in one", async () => {
+  const { BUILDINGS, KERB_BAYS, KERB_BAY_HALF, TOWN_CARS } = await import("./grounds.ts");
+  const { DOCKS } = await import("./transport.ts");
+  const { homesOf } = await import("./car/homes.ts");
+  // (a dock whose door gives onto Main Street — its middle z −405 — has a bay at its door's x, on its side)
+  for (const d of DOCKS) {
+    const b = BUILDINGS.find((x) => x.key === d.building);
+    if (!b) continue;
+    const doorZ = b.face === "n" ? b.z0 : b.face === "s" ? b.z1 : null;
+    if (doorZ === null || Math.abs(doorZ + 405) > 12) continue;
+    const s = doorZ > -405 ? 1 : -1;
+    const x = (b.x0 + b.x1) / 2;
+    assert.ok(
+      KERB_BAYS.some((k) => k.s === s && Math.abs(k.x - x) < 0.5),
+      `${d.building}: no bay at its door (x ${x}, side ${s})`,
+    );
+  }
+  assert.ok(
+    TOWN_CARS.some((c) => c.bay),
+    "some town car stood where a bay is now",
+  );
+  for (const h of homesOf(null))
+    for (const k of KERB_BAYS)
+      assert.ok(
+        !(Math.abs(h.x - k.x) < KERB_BAY_HALF + 2 && Math.abs(h.z - (-405 + k.s * 5.7)) < 1.5),
+        `${h.id} parked in the bay at x ${k.x}`,
+      );
 });

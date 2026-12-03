@@ -31,6 +31,8 @@ export const STRINGS: Record<string, readonly [string, string]> = {
   dark_inv_eat: ["Eat", "Comer"],
   // (plan 126) the animals' things
   dark_item_bread: ["Bread", "Pão"],
+  // (plan 151) a food order's
+  dark_item_pizza: ["Pizza slice", "Fatia de pizza"],
   dark_item_seed: ["Bag of seed", "Saco de sementes"],
   dark_item_nut: ["Nuts", "Nozes"],
   dark_item_apple: ["Apple", "Maçã"],
@@ -319,6 +321,10 @@ export const STRINGS: Record<string, readonly [string, string]> = {
     "De um animal abatido e esfolado. Asse numa fogueira: crua, faz mal. Lobos e raposas pegam da mão.",
   ],
   dark_desc_meat_cooked: ["Eat it for health and warmth.", "Coma para recuperar saúde e calor."],
+  dark_desc_pizza: [
+    "From a pizza you ordered. Eat it for health and warmth.",
+    "De uma pizza que você pediu. Coma para recuperar saúde e calor.",
+  ],
   dark_desc_fish_raw: [
     "The bears, the cats, the gulls and the foxes like it.",
     "Os ursos, os gatos, as gaivotas e as raposas gostam.",
@@ -432,7 +438,8 @@ export const STRINGS: Record<string, readonly [string, string]> = {
     "Um cruiser só com rabo, de rodas macias: o mais rápido no chão ruim e na neve batida, mas o ollie é baixo e as flips saem mal. 1 na mão esquerda: andar nele.",
   ],
   dark_recharging: ["Recharging", "Recarregando"],
-  dark_awake: ["You woke up at the office.", "Você acordou no escritório."],
+  dark_awake: ["You woke up at the clinic.", "Você acordou na clínica."],
+  dark_awake_fee: ["The clinic's fee: {fee}.", "A taxa da clínica: {fee}."],
   dark_down: ["Down", "Caído"],
   dark_revive: ["Hold to get {name} up", "Segure para levantar {name}"],
   dark_self_aid: ["Hold {key}: first aid (5 s)", "Segure {key}: kit médico (5 s)"],

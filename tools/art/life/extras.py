@@ -1001,18 +1001,209 @@ def walkman():
     return parts
 
 
+# ── (plan 152 F5a) the police's duty kit: worn with the uniform (shared uniform.ts) over a navy shirt and a dark vest ──
+# The duty belt round the waist (its buckle, keepers) with a holster on the left hip (cross-draw: the taser's yellow back
+# and grip out of its top), a cuffs pouch at the small of the back, a radio on the right hip (its antenna, its clip); a
+# gold badge on the vest's left chest, a small POLÍCIA on its right, POLÍCIA across its back; a shoulder patch on each
+# sleeve. The belt rides the pelvis (rigid on `hips`) and lies over the cloth (the game's overWorn); what's on the vest
+# goes out with its `coat` shape; the patches sit on the sleeves (no coat shape: the vest has none).
+def skin_plate(c, out, up, w, h, off, depth, shape="rect", on=None, n=10):
+    """a thin plate laid on the skin (or `on`'s) round c — `out` its way out, `up` its up — w × h, `off` out, `depth`
+    thick; `shape` rect, oval or shield (a heater's: flat top, round point below)"""
+    on = on or on_skin
+    out = unit(out)
+    up = unit(up - out * (up @ out))
+    ac = np.cross(up, out)
+    V, F, idx = [], [], {}
+    for j in range(n + 1):
+        for i in range(n + 1):
+            u, v = i / n * 2 - 1, j / n * 2 - 1
+            if shape == "oval" and u * u + v * v > 1.02:
+                continue
+            if shape == "shield" and v < 0 and u * u + (v * 0.85) ** 2 > 1.0:
+                continue
+            p = on(c + ac * u * w / 2 + up * v * h / 2, off)[0]
+            idx[(i, j)] = len(V)
+            V.append(tuple(map(float, p)))
+    for j in range(n):
+        for i in range(n):
+            q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            if all(k in idx for k in q):
+                F.append(tuple(idx[k] for k in q))
+    o = mesh_obj("plate", V, F)
+    so = o.modifiers.new("so", "SOLIDIFY")
+    so.thickness = depth
+    so.offset = 0.0
+    V2, F2 = apply_mods(o)
+    bpy.data.objects.remove(o)
+    return [tuple(map(float, p)) for p in V2], F2
+
+
+def text_on(text, c, size, off, depth, on=None, across=None):
+    """letters (Blender's own face) laid on the trunk round c, `size` their height, `off` out, `depth` thick; read from
+    outside — `across` the way the text runs (LEFT on the chest, read from before them; −LEFT on the back)"""
+    on = on or on_trunk
+    across = unit(LEFT if across is None else across)
+    cu = bpy.data.curves.new("txt", "FONT")
+    cu.body = text
+    cu.align_x = "CENTER"
+    cu.align_y = "CENTER"
+    cu.size = size * 1.38
+    cu.extrude = depth / 2
+    cu.resolution_u = 3
+    to = bpy.data.objects.new("txt", cu)
+    bpy.context.scene.collection.objects.link(to)
+    dg = bpy.context.evaluated_depsgraph_get()
+    m = to.evaluated_get(dg).to_mesh()
+    L = np.array([v.co[:] for v in m.vertices])
+    F = [tuple(p.vertices) for p in m.polygons]
+    to.evaluated_get(dg).to_mesh_clear()
+    bpy.data.objects.remove(to)
+    # (its middle on c, whatever the font's own origin)
+    L[:, :2] -= (L[:, :2].min(0) + L[:, :2].max(0)) / 2
+    bpy.data.curves.remove(cu)
+    # (each point cast onto the skin along the way out at c: the nearest skin from a point off the back was the shoulder
+    # blade's bulge, and the word slid off the spine)
+    _, n0 = on(c, 0.0)
+    n0 = unit(n0)
+    V = []
+    for x, y, z in L:
+        p = c + across * x + UP * y
+        hit = BODY.ray_cast(Vector(tuple(map(float, p + n0 * 0.08))), Vector(tuple(map(float, -n0))), 0.2)
+        q, n_ = (np.array(hit[0]), unit(np.array(hit[1]))) if hit[0] is not None else on(p, 0.0)
+        if n_ @ n0 < 0:
+            n_ = -n_
+        V.append(tuple(map(float, q + n_ * (off + z))))
+    return V, F
+
+
+def belt_ring(z, off, n=72):
+    """round the body at height z, `off` out — from inside out: a ray each way from the trunk's middle there, its first
+    skin (the hanging arms further out aren't met)"""
+    sl = P0[(np.abs(P0[:, 2] - z) < 0.02) & (np.abs(P0[:, 0]) < 0.04)]
+    mid = np.array([0.0, (sl[:, 1].min() + sl[:, 1].max()) / 2, z]) if len(sl) else np.array([0.0, 0.0, z])
+    out = []
+    for k in range(n):
+        a = 2 * math.pi * k / n
+        d = LEFT * math.cos(a) + FWD * math.sin(a)
+        hit = BODY.ray_cast(Vector(tuple(map(float, mid))), Vector(tuple(map(float, d))), 0.4)
+        out.append(np.full(3, np.nan) if hit[0] is None else np.array(hit[0]) + d * off)
+    P = np.array(out)
+    good = ~np.isnan(P[:, 0])
+    for c in range(3):
+        P[:, c] = np.interp(np.arange(n), np.where(good)[0], P[good, c], period=n)
+    P[:, 2] = z
+    return sline(P, 2, closed=True)
+
+
+def duty():
+    parts = []
+    hips = joint("hips")
+    ch = joint("chest")
+    # the belt: 5 cm of black webbing round the waist, over the trousers' waistband and the shirt tucked in
+    ring = belt_ring(float(hips[2]) + 0.1, 0.016)
+    v, f = strap(np.vstack([ring, ring[:1]]), skin_out, 0.05, 0.006)
+    parts.append(("main", v, f, "hips"))
+    fr = ring[int(np.argmin(ring[:, 1]))]
+    fo = unit(skin_out(fr) - UP * float(skin_out(fr) @ UP))
+    # (its buckle, a plate a little wider than the belt; the keepers' snaps round it)
+    v, f = rbox(fr + fo * 0.006, LEFT, UP, fo, (0.032, 0.028, 0.004), 0.004, n=3)
+    parts.append(("metal", v, f, "hips"))
+
+    def at_side(sx, fwd):
+        """a spot on the belt: `sx` +1 the left, −1 the right; `fwd` −1 back … 1 front (round the waist)"""
+        a = math.atan2(fwd, sx)
+        d = LEFT * math.cos(a) + FWD * math.sin(a)
+        k = int(np.argmax(ring @ d))
+        p = ring[k]
+        o = unit(skin_out(p) - UP * float(skin_out(p) @ UP))
+        return p, o, unit(np.cross(UP, o))
+
+    for sx in (-1, 1):
+        for fw in (0.55, -0.65):
+            p, o, t = at_side(sx * 0.9, fw)
+            v, f = rbox(p + o * 0.006, t, UP, o, (0.012, 0.03, 0.003), 0.002, n=2)
+            parts.append(("main", v, f, "hips"))
+            v, f = disc(p + o * 0.0095 + UP * 0.016, o, t, 0.004, 0.002, seg=10)
+            parts.append(("metal", v, f, "hips"))
+    # the holster on the left hip, a little forward (cross-draw): its shell hangs off the belt; the taser's back and grip
+    # out of its top — yellow, the grip black
+    p, o, t = at_side(1, 0.35)
+    hc = p + o * 0.028 - UP * 0.03
+    v, f = rbox(hc, t, UP, o, (0.034, 0.06, 0.019), 0.009, n=4)
+    parts.append(("main", v, f, "hips"))
+    v, f = rbox(p + o * 0.009, t, UP, o, (0.022, 0.034, 0.004), 0.003, n=2)
+    parts.append(("main", v, f, "hips"))
+    v, f = rbox(hc + UP * 0.062 + t * 0.006, t, UP, o, (0.028, 0.01, 0.015), 0.005, n=3)
+    parts.append(("taser", v, f, "hips"))
+    grip = hc + UP * 0.074 - t * 0.026 + o * 0.002
+    v, f = rbox(grip, unit(UP * 0.8 - t * 0.6), np.cross(o, unit(UP * 0.8 - t * 0.6)), o, (0.03, 0.012, 0.014), 0.006, n=3)
+    parts.append(("grip", v, f, "hips"))
+    # the cuffs' pouch at the small of the back, right of the middle: a box with its flap and snap
+    p, o, t = at_side(-0.35, -1)
+    cc = p + o * 0.024 - UP * 0.005
+    v, f = rbox(cc, t, UP, o, (0.05, 0.034, 0.018), 0.008, n=4)
+    parts.append(("main", v, f, "hips"))
+    v, f = rbox(cc + o * 0.017 + UP * 0.014, t, UP, o, (0.051, 0.022, 0.003), 0.004, n=3)
+    parts.append(("main", v, f, "hips"))
+    v, f = disc(cc + o * 0.021 + UP * 0.006, o, t, 0.0045, 0.002, seg=10)
+    parts.append(("metal", v, f, "hips"))
+    # the radio on the right hip: its body on a clip, its antenna and knobs up top, its keypad's face
+    p, o, t = at_side(-1, 0.25)
+    rc = p + o * 0.03 + UP * 0.005
+    v, f = rbox(rc, t, UP, o, (0.03, 0.06, 0.017), 0.006, n=4)
+    parts.append(("radio", v, f, "hips"))
+    v, f = rbox(p + o * 0.009, t, UP, o, (0.014, 0.03, 0.003), 0.002, n=2)
+    parts.append(("metal", v, f, "hips"))
+    v, f = tubes([[rc + UP * 0.06 + t * 0.014, rc + UP * 0.15 + t * 0.016]], 0.0045, nr=8)
+    parts.append(("radio", v, f, "hips"))
+    for dx in (-0.012, 0.0):
+        v, f = tubes([[rc + UP * 0.06 + t * dx, rc + UP * 0.072 + t * dx]], 0.0042, nr=8)
+        parts.append(("metal", v, f, "hips"))
+    v, f = rbox(rc + o * 0.0175 - UP * 0.012, t, UP, o, (0.021, 0.03, 0.0012), 0.002, n=2)
+    parts.append(("screen", v, f, "hips"))
+    # on the vest: the badge on the left chest (a gold shield), a small POLÍCIA on the right, POLÍCIA across the back
+    bc, bn = on_trunk(ch + FWD * 0.25 + LEFT * 0.085 + UP * 0.1, 0.0)
+    v, f = skin_plate(bc, bn, UP, 0.05, 0.06, 0.004, 0.003, "shield", on=on_trunk, n=8)
+    parts.append(("vbadge", v, f, "torso"))
+    v, f = skin_plate(bc + UP * 0.006, bn, UP, 0.026, 0.026, 0.0065, 0.002, "oval", on=on_trunk, n=8)
+    parts.append(("vpatch", v, f, "torso"))
+    cc, cn = on_trunk(ch + FWD * 0.25 - LEFT * 0.085 + UP * 0.105, 0.0)
+    v, f = text_on("POLÍCIA", cc, 0.014, 0.003, 0.0012, across=LEFT)
+    parts.append(("letters", v, f, "torso"))
+    hit = BODY.ray_cast(Vector(tuple(map(float, ch - FWD * 0.4 + UP * 0.02))), Vector(tuple(map(float, FWD))), 0.5)
+    bk = np.array(hit[0])
+    v, f = text_on("POLÍCIA", bk, 0.052, 0.003, 0.0016, across=-LEFT)
+    parts.append(("letters", v, f, "torso"))
+    # a patch on each sleeve, a hand under the shoulder: navy, its rim gold, a gold star in its middle
+    for S, sx in (("L", 1), ("R", -1)):
+        sh = joint(f"shoulder{S}")
+        el = joint(f"elbow{S}")
+        down = unit(sh - el)
+        c = sh + (el - sh) * 0.3 + LEFT * sx * 0.06
+        q, n_ = on_skin(c, 0.0)
+        n_ = unit(n_ - down * float(n_ @ down))
+        v, f = skin_plate(q, n_, down, 0.066, 0.08, 0.02, 0.0025, "shield", n=10)
+        parts.append(("patch", v, f, f"shoulder{S}"))
+        v, f = skin_plate(q, n_, down, 0.072, 0.086, 0.0195, 0.0018, "shield", n=10)
+        parts.append(("badge", v, f, f"shoulder{S}"))
+        v, f = skin_plate(q + down * 0.008, n_, down, 0.022, 0.022, 0.0218, 0.0012, "oval", n=8)
+        parts.append(("badge", v, f, f"shoulder{S}"))
+    return parts
+
+
 ITEMS = {f"eyewear-{k}": (lambda k=k: eyewear(k)) for k in ("glasses", "round", "sunglasses", "aviators", "cateye", "halfrim", "goggles")}
 ITEMS.update({
     "extra-watch": watch, "extra-bracelets": bracelets, "extra-earrings": earrings, "extra-necklace": necklace,
     "extra-scarf": scarf, "extra-tie": tie, "extra-lanyard": lanyard, "extra-backpack": backpack,
     "extra-satchel": lambda: side_bag("satchel"), "extra-crossbody": lambda: side_bag("crossbody"),
     "extra-tote": lambda: side_bag("tote"), "extra-fannypack": lambda: side_bag("fannypack"),
-    "extra-mittens": mittens, "extra-walkman": walkman,
+    "extra-mittens": mittens, "extra-walkman": walkman, "extra-duty": duty,
 })  # fmt: skip
 # (the library's cloth the game draws a thing's own colour in, where it has one)
 FABRIC = {"extra-scarf": "knit", "extra-mittens": "knit", "extra-tie": "twill", "extra-lanyard": "twill",
           "extra-backpack": "twill", "extra-satchel": "leather", "extra-crossbody": "leather", "extra-tote": "linen",
-          "extra-fannypack": "twill", "extra-watch": "leather"}  # fmt: skip
+          "extra-fannypack": "twill", "extra-watch": "leather", "extra-duty": "twill"}  # fmt: skip
 # (what's worn over the clothes, out over thick ones: the game's `coat` weight a unit is COAT_M further out)
 COATED = {"extra-scarf", "extra-tie", "extra-lanyard", "extra-backpack", "extra-satchel", "extra-crossbody", "extra-tote",
           "extra-fannypack", "extra-walkman", "extra-necklace"}  # fmt: skip
@@ -1023,7 +1214,18 @@ LOOKS = {"metal": ((0.66, 0.64, 0.6), 0.3, 1.0), "stitch": ((0.82, 0.78, 0.7), 0
          "cushion": ((0.08, 0.08, 0.09), 0.5, 0.0), "card": ((0.92, 0.93, 0.95), 0.25, 0.0), "photo": ((0.4, 0.5, 0.6), 0.5, 0.0),
          "cord": ((0.15, 0.1, 0.06), 0.8, 0.0), "strapb": ((0.18, 0.1, 0.05), 0.5, 0.0), "buckle": ((0.1, 0.1, 0.1), 0.4, 0.2),
          "window": ((0.15, 0.16, 0.18), 0.15, 0.0), "wire": ((0.1, 0.1, 0.1), 0.5, 0.0), "foam": ((0.75, 0.55, 0.2), 1.0, 0.0),
-         "main": ((0.45, 0.32, 0.2), 0.6, 0.0), "bag": ((0.45, 0.32, 0.2), 0.6, 0.0)}  # fmt: skip
+         "main": ((0.45, 0.32, 0.2), 0.6, 0.0), "bag": ((0.45, 0.32, 0.2), 0.6, 0.0),
+         # (plan 152: the duty kit's — the taser's yellow back and black grip, the radio, its screen, the gold of a badge
+         # and a patch's rim, a patch's navy, the white letters; on the vest the same, its own names: they take the coat)
+         "taser": ((0.85, 0.66, 0.05), 0.45, 0.0), "grip": ((0.025, 0.025, 0.027), 0.7, 0.0),
+         "radio": ((0.03, 0.03, 0.033), 0.5, 0.1), "screen": ((0.05, 0.12, 0.1), 0.15, 0.0),
+         "badge": ((0.72, 0.55, 0.2), 0.3, 1.0), "patch": ((0.04, 0.06, 0.16), 0.85, 0.0),
+         "vbadge": ((0.72, 0.55, 0.2), 0.3, 1.0), "vpatch": ((0.04, 0.06, 0.16), 0.85, 0.0),
+         "letters": ((0.88, 0.88, 0.86), 0.7, 0.0)}  # fmt: skip
+# (plan 152) the duty kit's parts on the vest: out with it over the clothes (its `coat` shape) — the belt lies over the
+# cloth by the game's overWorn, the patches on the sleeves stand off by their own
+VEST_ROLES = ("-vbadge", "-vpatch", "-letters")
+VEST_M = 0.017
 
 
 # (the wardrobe's fixes, 12-01) what lies on the torso — a tie, a lanyard, a bag's strap — goes with the torso's bones
@@ -1150,7 +1352,7 @@ def game(name, made):
             kb = o.shape_key_add(name=kname)
             kb.data.foreach_set("co", (X + d).ravel())
             kb.value = 0.0
-        if name in COATED:
+        if name in COATED or (name == "extra-duty" and o.name.endswith(VEST_ROLES)):
             # (over thick clothes — the game's `coat` weight by the thickest top or coat worn, lifePeople coatOf — out
             # COAT_M a unit: what lies on the body along the skin's way out there, a bag's body whole, by its anchor's)
             d = np.zeros_like(X)
@@ -1176,7 +1378,10 @@ def game(name, made):
                         np.add.at(cnt, E[:, 0], 1)
                         np.add.at(cnt, E[:, 1], 1)
                         D = acc / cnt[:, None]
-                d = D / np.maximum(np.linalg.norm(D, axis=1, keepdims=True), 1e-9) * COAT_M
+                # (plan 152: the duty kit's on the vest — a vest stands 2–3 cm off, not a parka's belly: a third the unit,
+                # the game's overWorn laying it on the cloth from there)
+                k_ = VEST_M if name == "extra-duty" else COAT_M
+                d = D / np.maximum(np.linalg.norm(D, axis=1, keepdims=True), 1e-9) * k_
             kb = o.shape_key_add(name="coat")
             kb.data.foreach_set("co", (X + d).ravel())
             kb.value = 0.0

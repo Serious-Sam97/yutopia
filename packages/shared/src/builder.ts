@@ -7,6 +7,7 @@
 
 import { BUILDERS_YARD, CROWN_REACH, PINE_H, pineVariant, type Tree, type TreeCut } from "./grounds.ts";
 import type { BlueprintData, BlueprintThing } from "./blueprints.ts";
+import { type Flight, flightHole, flightTop } from "./structure/flights.ts";
 import type { WorldObjectDef } from "./catalog.ts";
 import type { Economy } from "./jobs.ts";
 import { isOpening } from "./openings.ts";
@@ -30,6 +31,9 @@ export const HARDWARE = { x: 475, y: -397.4, r: 2.6 } as const;
 export const HARDWARE_SELLS = { bricks: 20, glass: 10 } as const;
 /** (phase 1) The yard's tool rack, at the foreman's: a builder on duty takes the tools there. */
 export const TOOL_RACK = { x: 293.2, y: -395.6, r: 2.4 } as const;
+/** (plan 154) The yard's timber stack (by the log pile): spare planks sold to the yard, or bundled to carry (a "timber"
+ *  load, BUNDLE planks — a pickup's bed takes them to a site). */
+export const TIMBER_STACK = { x: 290, y: -381.8, r: 2.6 } as const;
 
 // ── tools and materials (phase 1) ────────────────────────────────────────────
 export const TOOLS = ["axe", "hammer", "sledge"] as const;
@@ -41,6 +45,8 @@ export type Material = (typeof MATERIALS)[number];
 export const TOOL_REACH = 2.4;
 /** Swings no closer than this (ms: the act's own length). */
 export const SWING_MS = 650;
+/** (plan 154) A swing's blows aren't taken closer than this (ms: a hair under SWING_MS, the wire's jitter). */
+export const SWING_GAP = Math.round(SWING_MS * 0.8);
 
 // ── chopping (phase 2, F1a) ──────────────────────────────────────────────────
 /** A tree's height and trunk (m) as its solid's (shapes/grounds.ts groundSolidsIn). */
@@ -64,6 +70,11 @@ export function logsOf(t: Tree): number {
 }
 /** A tree this small is a sapling (no logs). */
 export const SAPLING_MAX = 0.3;
+/** (plan 154) A tree's swings are the tree's, whoever swung them (two fell one together, a switch keeps them) —
+ *  forgotten after this long without another (ms). */
+export const CHOP_FORGET = 60_000;
+/** (plan 154) "Timber!" called this many swings before it goes (the warning line on the ground with it). */
+export const TIMBER_AT = 1;
 /** A falling tree's time to the ground (ms): its line hurts whoever's under it till then. */
 export const FALL_MS = 2200;
 /** …then it lies this long before it's limbed into logs (ms). */
@@ -85,15 +96,45 @@ export function underFall(t: Tree, yaw: number, px: number, pz: number): boolean
   const across = Math.abs(-dx * Math.sin(yaw) + dz * Math.cos(yaw));
   return across <= FALL_WIDE + (CROWN_REACH[t.kind] * t.s * along) / Math.max(1, h) / 3;
 }
-/** Where a felled tree's logs lie: along its fall line, a few metres apart from its foot. */
-export function logSpots(t: Tree, yaw: number, n: number): { x: number; z: number }[] {
+/** Where a felled tree's logs lie: along its fall line, a few metres apart from its foot (no further than it reached:
+ *  `reach`, a fall stopped by something in its way), each lying along the line (`yaw`: its heading, the land's
+ *  atan2(z, x)). */
+export function logSpots(t: Tree, yaw: number, n: number, reach?: number): { x: number; z: number; yaw: number }[] {
   const { h } = treeSize(t);
-  const out: { x: number; z: number }[] = [];
+  const L = Math.max(1.6, Math.min(h, reach ?? h));
+  const out: { x: number; z: number; yaw: number }[] = [];
   for (let k = 0; k < n; k++) {
-    const d = 1.5 + ((k + 0.5) / Math.max(1, n)) * Math.max(1, h * 0.7);
-    out.push({ x: t.x + Math.cos(yaw) * d, z: t.z + Math.sin(yaw) * d });
+    const d = 1.5 + ((k + 0.5) / Math.max(1, n)) * Math.max(0.6, L * 0.7);
+    out.push({ x: t.x + Math.cos(yaw) * d, z: t.z + Math.sin(yaw) * d, yaw });
   }
   return out;
+}
+/** (plan 154 F2a) How far along its line a falling tree reaches before something stops it — a trunk, a wall (`hit`:
+ *  whether a point's in the way) — or its whole height. Never under 1.5 m (it leans on what stopped it). */
+export function fallReach(t: Tree, yaw: number, hit: (x: number, z: number) => boolean): number {
+  const { h } = treeSize(t);
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  for (let d = 1.2; d < h; d += 0.4) if (hit(t.x + c * d, t.z + s * d)) return Math.max(1.5, d - 0.2);
+  return h;
+}
+/** (plan 154 F2a) The angle (rad from upright) a felled tree comes to rest at: lying on the land along its line — over
+ *  the level when the land falls away ahead, short of it when it rises — or, stopped at `reach` short of its height,
+ *  leant on what stopped it. `ground`: the land's height at a point. */
+export function fallRest(t: Tree, yaw: number, ground: (x: number, z: number) => number, reach?: number): number {
+  const { h } = treeSize(t);
+  if (reach !== undefined && reach < h - 0.3)
+    return Math.max(0.35, Math.min(Math.PI / 2, Math.asin(Math.min(1, reach / h)) + 0.12));
+  // (where its crown's middle lands: the trunk's line from its foot to there)
+  const L = h * 0.75;
+  const gy = ground(t.x + Math.cos(yaw) * L, t.z + Math.sin(yaw) * L);
+  const drop = t.y - gy;
+  return Math.max(1.15, Math.min(Math.PI / 2 + 0.45, Math.PI / 2 + Math.atan2(drop, L)));
+}
+/** (plan 154) Under a falling tree's line within how far it reaches (`underFall`, cut short at `reach`). */
+export function underFallTo(t: Tree, yaw: number, px: number, pz: number, reach: number): boolean {
+  const along = (px - t.x) * Math.cos(yaw) + (pz - t.z) * Math.sin(yaw);
+  return along <= reach + 0.5 && underFall(t, yaw, px, pz);
 }
 
 // ── the stumps' regrowth (F6a: 3 days, a sapling the third) ─────────────────
@@ -105,6 +146,16 @@ export const REGROW_DAYS = 3;
 export function cutStage(at: number, now: number, scale = 1): TreeCut | null {
   const days = ((now - at) * scale) / DAY_MS;
   return days < STUMP_DAYS ? "stump" : days < REGROW_DAYS ? "sapling" : null;
+}
+/** (plan 154) …and how far through it: a stump's cut face pale and fresh, then weathering grey over its two days
+ *  (steps 0–2, then 3 the old snowy one at the end); a sapling growing through its day (0–3). As the cut set's laid. */
+export function cutState(at: number, now: number, scale = 1): TreeCut | null {
+  const days = ((now - at) * scale) / DAY_MS;
+  const st = cutStage(at, now, scale);
+  if (!st) return null;
+  const k = st === "stump" ? days / STUMP_DAYS : (days - STUMP_DAYS) / (REGROW_DAYS - STUMP_DAYS);
+  const step = Math.max(0, Math.min(3, Math.floor(k * 4)));
+  return step ? (`${st}:${step as 1 | 2 | 3}` as TreeCut) : st;
 }
 
 // ── the sawmill (phase 3) ────────────────────────────────────────────────────
@@ -253,6 +304,12 @@ export function hammerMs(bill: Bill, rank = 0): number {
 }
 /** The hammer reaches a piece within this (m: a wall's line, a floor's or roof's edge, an opening's middle). */
 export const HAMMER_REACH = 3.2;
+/** (plan 154 F3a) The blows a piece takes — each a nail, the left button held: its hammering's time in swings. */
+export function nailsFor(bill: Bill, rank = 0): number {
+  return Math.max(2, Math.round(hammerMs(bill, rank) / (SWING_MS * 0.75)));
+}
+/** (plan 154) A hammering stands still: a blow from further than this from where its first was (m) starts over. */
+export const HAMMER_ROOT = 1.2;
 
 // ── breaking (phase 6, F5a) ──────────────────────────────────────────────────
 /** Swings to knock a piece down, and the share of its planks back (lying as a drop where it stood). */
@@ -282,8 +339,17 @@ export interface ContractPiece {
   done: boolean;
   /** what it costs (a build: the contract's own materials — the client's not charged) */
   bill: Bill;
-  /** swings so far (a demolition's) */
+  /** swings so far (a demolition's); (plan 154 F3a) a build's nails in so far */
   hits?: number;
+  /** (plan 154) a build's nails to put it up (its hammering in blows: `nailsFor`) */
+  nails?: number;
+  /** (plan 154: its ghost as it'll stand) a wall's height and thickness and its face's material (Wall.front); a
+   *  roof's roofs (structure/roof.ts roofFaces draws them); a door's or window's kind and the way it faces */
+  h?: number;
+  t?: number;
+  mat?: string;
+  roofs?: Roof[];
+  thing?: string;
 }
 /** Who it's for. */
 export type ContractFor = { npc: string; name: string } | { uid: number; name: string } | { town: true; name: string };
@@ -315,6 +381,9 @@ export interface Contract {
   /** (a build's) the plot's storeys staked out, its pieces' last progress (ms) */
   staked?: boolean;
   lastAt?: number;
+  /** (plan 154 F1a) its site's pile: the planks brought to it (builders', carried or by pickup) — bricks and glass are
+   *  on the foreman's tab, there when they're wanted. A piece takes its planks from it as it's hammered. */
+  pile?: number;
 }
 /** The board as sent (`builder:board`): contracts with their pieces' state, my rank's reach. */
 export interface BoardContract {
@@ -332,9 +401,17 @@ export interface BoardContract {
   mine: boolean;
   takenBy: string;
   crew: boolean;
+  /** (a job I posted — mine to take off while nobody's on it) */
+  posted?: boolean;
   /** where (the plot's middle) */
   x: number;
   y: number;
+  /** (plan 154 F1a) a build's planks on its site's pile, and those its pieces still want (`siteNeed`) */
+  pile?: number;
+  need?: number;
+  /** (plan 154) its lot's and its client's names in Portuguese */
+  lotPt?: string;
+  forPt?: string;
 }
 /** What the server tells me of my building (`builder`). */
 export interface BuilderSelf {
@@ -342,10 +419,13 @@ export interface BuilderSelf {
   contract: (BoardContract & { pieces: ContractPiece[] }) | null;
   /** a tree under my axe: its cell, swings so far, to fell it */
   chop: { cell: string; hits: number; of: number } | null;
-  /** sawing a log: till when (ms) */
+  /** sawing a log: till when (ms) — (plan 154) since when, how many logs */
   sawUntil: number;
-  /** hammering a piece: which, till when */
-  hammer: { piece: string; until: number } | null;
+  sawFrom?: number;
+  sawLogs?: number;
+  /** hammering a piece: which, till when (plan 154 F3a: its blows go on while they come — the nails in, of those it
+   *  takes) */
+  hammer: { piece: string; until: number; nails?: number; of?: number } | null;
 }
 /** A tree falling (`builder:fall`, to everyone near): its cell, which way, when it began. */
 export interface TreeFall {
@@ -358,6 +438,18 @@ export interface TreeFall {
   ry: number;
   yaw: number;
   at: number;
+  /** (plan 154 F2a) how far along its line it reaches before something stops it (m: its height if nothing) */
+  reach?: number;
+}
+/** (plan 154) "Timber!" (`builder:timber`, to everyone): a tree about to go — its foot, the way it'll fall, how far
+ *  (the warning line on the ground till it's down). */
+export interface Timber {
+  cell: string;
+  x: number;
+  z: number;
+  yaw: number;
+  len: number;
+  at: number;
 }
 /** A piece knocked down (`builder:debris`): where, how big, what of — the client's Jolt boxes for a while. */
 export interface Debris {
@@ -369,6 +461,40 @@ export interface Debris {
   h: number;
   yaw: number;
   mat: Material;
+  /** (plan 154) what it was: a wall's courses, a roof's boards and slates, a door's or a window's frame, a floor's
+   *  planks (`d` a floor's or roof's depth across) */
+  kind?: "wall" | "roof" | "floor" | "door" | "window";
+  d?: number;
+}
+/** (plan 154) The saw running (`builder:saw`, to everyone): till when, since when, how many logs through it. */
+export interface SawRun {
+  from: number;
+  until: number;
+  logs: number;
+}
+/** (plan 154) A building site (`builder:sites`, to everyone): a build under way — its plot, the house's footprint (its
+ *  scaffold), its pile of planks and what it still wants, the storeys up, its sign. */
+export interface Site {
+  id: string;
+  lot: string;
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  /** the house's footprint (its outline's box, land coords), its walls' top over the land's (m) */
+  box: [number, number, number, number];
+  top: number;
+  pile: number;
+  need: number;
+  bricks: number;
+  glass: number;
+  done: number;
+  of: number;
+  title: readonly [string, string];
+  /** the crew's on it */
+  crew: boolean;
+  /** a demolition */
+  down: boolean;
 }
 /** Contracts on the board at once (the town's plots each one, players' posted jobs on top). */
 export const BOARD_MAX = 8;
@@ -385,6 +511,72 @@ export const contractPay = (kind: ContractKind, pieces: number): number =>
   PAY.base + pieces * (kind === "demolish" ? PAY.demolish : PAY.piece);
 /** The rank a contract's open at: a demolition from 1, a town house from 1, a posted job from 2. */
 export const CONTRACT_RANK: Record<ContractKind, number> = { build: 1, demolish: 1, post: 2 };
+
+// ── the site's pile (plan 154 F1a: what wood's for with costs off) ────────────
+/** A piece takes this share of its bill's planks from its site's pile (rounded up): a starter house ~40 planks — a
+ *  few trees through the saw. */
+export const SITE_SHARE = 0.35;
+/** The planks a piece takes from the pile. */
+export const pieceNeed = (p: Pick<ContractPiece, "bill" | "kind">): number =>
+  p.kind === "furnish" ? 0 : Math.ceil(p.bill.planks * SITE_SHARE);
+/** The planks a build's pieces not up yet still want. */
+export const siteNeed = (pieces: readonly ContractPiece[]): number =>
+  pieces.reduce((n, p) => n + (p.done ? 0 : pieceNeed(p)), 0);
+/** A build's bricks and glass (the foreman's tab: Hardware's, delivered). */
+export const siteTab = (pieces: readonly ContractPiece[]): { bricks: number; glass: number } =>
+  pieces.reduce((t, p) => ({ bricks: t.bricks + p.bill.bricks, glass: t.glass + p.bill.glass }), {
+    bricks: 0,
+    glass: 0,
+  });
+/** Where a plot's pile is: inside its front (street) edge, by its left corner (land coords). */
+export function pileAt(lot: { x0: number; z0: number; x1: number; z1: number }): { x: number; y: number } {
+  return { x: lot.x0 + 2.2, y: lot.z1 - 2.4 };
+}
+/** How near the pile planks are put on it (m; a vehicle's back: PILE_CAR). */
+export const PILE_REACH = 2.6;
+export const PILE_CAR = 6;
+/** (plan 154) A bundle of sawn planks (the "timber" load: carried, or a pickup's bed full) — so many planks. */
+export const BUNDLE = 6;
+/** (plan 154 F1a) The yard buys spare planks: § each (by the Economy's builder pay), so many at a time at most. */
+export const YARD_PLANK = 3;
+export const YARD_BUYS_MAX = 60;
+
+// ── Portuguese for the board (plan 154) ──────────────────────────────────────
+const AREA_PT: Record<string, string> = {
+  "Builders' Row": "Rua dos Construtores",
+  "Pine Meadow": "Prado dos Pinheiros",
+};
+/** A lot's name on the board, in Portuguese ("Plot 2, Builders' Row" → "Lote 2, Rua dos Construtores"). */
+export function lotNamePt(name: string, area?: string): string {
+  const n = name.replace(/^Plot\b/, "Lote").replace(/^Lot\b/, "Lote");
+  const a = area ? (AREA_PT[area] ?? area) : "cidade";
+  return `${n}, ${a}`;
+}
+/** Who a contract's for, in Portuguese (the town hall's; a person's name's their own). */
+export const forNamePt = (name: string): string => (name === "Town hall" ? "Prefeitura" : name);
+/** A refusal of `payFor`'s (a sentence's end) in Portuguese. */
+export function payWhyPt(why: string): string {
+  const m = /^not enough (planks|bricks|glass) \((\d+) needed, (\d+) on you\)$/.exec(why);
+  if (m) {
+    const what = { planks: "tábuas", bricks: "tijolos", glass: "vidro" }[m[1] as Material];
+    return `${what} insuficientes (${m[2]} necessários, ${m[3]} com você)`;
+  }
+  const c = /^not enough cash \(§(\d+) needed\)$/.exec(why);
+  if (c) return `dinheiro insuficiente (§${c[1]} preciso)`;
+  return why;
+}
+/** A material's name (en, pt). */
+export const MATERIAL_NAME: Record<Material, readonly [string, string]> = {
+  planks: ["planks", "tábuas"],
+  bricks: ["bricks", "tijolos"],
+  glass: ["glass", "vidro"],
+};
+/** A tool's name (en, pt). */
+export const TOOL_NAME: Record<Tool, readonly [string, string]> = {
+  axe: ["axe", "machado"],
+  hammer: ["hammer", "martelo"],
+  sledge: ["sledgehammer", "marreta"],
+};
 
 // ── the town's starter houses (the contracts' blueprints) ────────────────────
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -432,7 +624,14 @@ export function starterHouse(seed: string, w: number, d: number): BlueprintData 
     for (let y = Math.ceil(y0); y < y0 + hd; y++) tiles[`${x},${y}`] = look.floor;
   // (the front wall is w2: from [x0+hw, y0+hd] to [x0, y0+hd] — the plot's +z side, the street's)
   const things: BlueprintThing[] = [
-    { storey: 0, kind: "door", x: x0 + hw / 2, y: y0 + hd, yaw: 0, props: { free: true, on: { wall: "w2", at: hw / 2 } } },
+    {
+      storey: 0,
+      kind: "door",
+      x: x0 + hw / 2,
+      y: y0 + hd,
+      yaw: 0,
+      props: { free: true, on: { wall: "w2", at: hw / 2 } },
+    },
   ];
   const win = (wall: string, at: number, x: number, y: number) =>
     things.push({ storey: 0, kind: "window", x, y, yaw: 0, props: { free: true, on: { wall, at } } });
@@ -441,6 +640,23 @@ export function starterHouse(seed: string, w: number, d: number): BlueprintData 
   win("w0", hw / 2, x0 + hw / 2, y0);
   win("w1", hd / 2, x0 + hw, y0 + hd / 2);
   win("w3", hd / 2, x0, y0 + hd / 2);
+  // (plan 154) furnished: a sofa and its table by the left wall, the bed at the back left, the kitchen along the back
+  // on the right, a table for two before it
+  const F = (kind: string, x: number, y: number, yaw: number, storey = 0) =>
+    things.push({ storey, kind, x: r3(x), y: r3(y), yaw, props: { free: true } });
+  const ly = y0 + hd - 2.2;
+  F("rug", x0 + 1.9, ly, FACE_X);
+  F("sofa", x0 + 0.65, ly, FACE_X);
+  F("coffee_table", x0 + 1.9, ly, FACE_X);
+  F("armchair", x0 + 3.2, ly, FACE_NX);
+  F("double_bed", x0 + 1.4, y0 + 1.7, 0);
+  F("bedside_table", x0 + 2.9, y0 + 0.55, 0);
+  F("counter", x0 + hw - 2.2, y0 + 0.65, 0);
+  F("kitchen_stove", x0 + hw - 3.7, y0 + 0.65, 0);
+  F("fridge", x0 + hw - 0.7, y0 + 0.65, 0);
+  F("farm_table", x0 + hw - 2.4, y0 + hd / 2 + 0.4, 0);
+  F("chair", x0 + hw - 2.4, y0 + hd / 2 - 0.35, 0);
+  F("chair", x0 + hw - 2.4, y0 + hd / 2 + 1.15, Math.PI);
   return {
     v: 1,
     w,
@@ -458,6 +674,142 @@ export function starterHouse(seed: string, w: number, d: number): BlueprintData 
     ],
     things,
   };
+}
+/** (a thing's yaw: its front +v faces (−sin yaw, cos yaw): 0 faces +y, these face +x and −x) */
+const FACE_X = r3((3 * Math.PI) / 2);
+const FACE_NX = r3(Math.PI / 2);
+/** (plan 154) A house of two storeys for a plot `w` × `d` (m): a straight stair up the left wall from the front door's
+ *  side (its hole railed round upstairs), a living room and the kitchen below, a bedroom and a reading corner above,
+ *  windows round both storeys, a roof over the top. Measured from the lot's corner (a blueprint's). */
+export function twoStoreyHouse(seed: string, w: number, d: number): BlueprintData {
+  const h = (k: string) => hash01(`${seed}:${k}`);
+  const look = LOOKS[Math.floor(h("look") * LOOKS.length) % LOOKS.length];
+  const hw = Math.min(w - 6, 9 + Math.round(h("w") * 2));
+  const hd = Math.min(d - 8, 9);
+  const x0 = r3((w - hw) / 2);
+  const y0 = r3((d - hd) / 2 + 1.5);
+  const box: XY[] = [
+    [x0, y0],
+    [x0 + hw, y0],
+    [x0 + hw, y0 + hd],
+    [x0, y0 + hd],
+  ];
+  // (the ground storey's walls up to the floor over it — the storey's rise less its slab —, the top one's to its roof)
+  const H0 = 3.266;
+  const H1 = 2.9;
+  const ring = (pre: string, H: number) =>
+    box.map((a, i) => ({
+      id: `${pre}${i}`,
+      a,
+      b: box[(i + 1) % 4],
+      base: 0,
+      height: H,
+      front: look.front,
+      thick: 0.2,
+    }));
+  const flight: Flight = {
+    id: "st0",
+    x: r3(x0 + 0.75),
+    y: r3(y0 + hd - 1.0),
+    dir: -Math.PI / 2,
+    shape: "straight",
+    turn: 1,
+    width: 1,
+    rise: 3.5,
+    style: "oak",
+    rail: "oak",
+  };
+  const hole = flightHole(flight);
+  const top = flightTop(flight);
+  const out = [Math.cos(top.dir), Math.sin(top.dir)];
+  const rails = hole
+    .map((p, i) => [p, hole[(i + 1) % 4], i] as const)
+    .filter(([p, q]) => {
+      const m = [(p[0] + q[0]) / 2 - top.at[0], (p[1] + q[1]) / 2 - top.at[1]];
+      const L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+      const nrm = [-(q[1] - p[1]) / L, (q[0] - p[0]) / L];
+      return !(Math.abs(nrm[0] * out[0] + nrm[1] * out[1]) > 0.7 && Math.hypot(m[0], m[1]) < flight.width + 0.6);
+    })
+    // (along the house's own walls no rail: the wall's there)
+    .filter(([p, q]) => !(Math.abs(p[0] - q[0]) < 1e-3 && Math.abs(p[0] - x0) < 0.3))
+    .map(([p, q, i]) => ({
+      id: `rail-st0-${i}`,
+      a: p,
+      b: q,
+      base: 0,
+      height: 0.95,
+      front: "p",
+      thick: 0.1,
+      style: "rail",
+    }));
+  const tiles: Record<string, string> = {};
+  for (let x = Math.ceil(x0); x < x0 + hw; x++)
+    for (let y = Math.ceil(y0); y < y0 + hd; y++) tiles[`${x},${y}`] = look.floor;
+  const things: BlueprintThing[] = [
+    {
+      storey: 0,
+      kind: "door",
+      x: x0 + hw / 2,
+      y: y0 + hd,
+      yaw: 0,
+      props: { free: true, on: { wall: "g2", at: hw / 2 } },
+    },
+  ];
+  const win = (storey: number, wall: string, at: number, x: number, y: number) =>
+    things.push({ storey, kind: "window", x, y, yaw: 0, props: { free: true, on: { wall, at } } });
+  for (const [st, pre] of [
+    [0, "g"],
+    [1, "u"],
+  ] as const) {
+    win(st, `${pre}2`, hw * 0.2, x0 + hw * 0.8, y0 + hd);
+    win(st, `${pre}2`, hw * 0.8, x0 + hw * 0.2, y0 + hd);
+    win(st, `${pre}0`, hw * 0.65, x0 + hw * 0.65, y0);
+    win(st, `${pre}1`, hd / 2, x0 + hw, y0 + hd / 2);
+  }
+  win(1, "u3", hd * 0.7, x0, y0 + hd * 0.3);
+  const F = (storey: number, kind: string, x: number, y: number, yaw: number) =>
+    things.push({ storey, kind, x: r3(x), y: r3(y), yaw, props: { free: true } });
+  // below: the living room on the right at the front, the kitchen along the back, the dining table between
+  const ly = y0 + hd - 2.4;
+  F(0, "rug", x0 + hw - 1.9, ly, FACE_NX);
+  F(0, "sofa", x0 + hw - 0.65, ly, FACE_NX);
+  F(0, "coffee_table", x0 + hw - 1.9, ly, FACE_NX);
+  F(0, "armchair", x0 + hw - 3.3, ly, FACE_X);
+  F(0, "counter", x0 + hw - 2.2, y0 + 0.65, 0);
+  F(0, "kitchen_stove", x0 + hw - 3.7, y0 + 0.65, 0);
+  F(0, "fridge", x0 + hw - 0.7, y0 + 0.65, 0);
+  F(0, "farm_table", x0 + 4, y0 + hd / 2 - 0.6, 0);
+  F(0, "chair", x0 + 4, y0 + hd / 2 - 1.35, 0);
+  F(0, "chair", x0 + 4, y0 + hd / 2 + 0.15, Math.PI);
+  // above: the bed at the back right, its nightstand, a wardrobe by the front, the reading corner
+  F(1, "double_bed", x0 + hw - 1.6, y0 + 1.7, 0);
+  F(1, "bedside_table", x0 + hw - 3.1, y0 + 0.55, 0);
+  F(1, "wardrobe", x0 + hw - 0.6, y0 + hd - 2.2, FACE_NX);
+  F(1, "bookcase", x0 + 3.6, y0 + 0.6, 0);
+  F(1, "armchair", x0 + 3.6, y0 + hd - 1.4, Math.PI);
+  F(1, "rug", x0 + hw - 2.4, y0 + hd / 2, 0);
+  return {
+    v: 1,
+    w,
+    d,
+    found: 0,
+    storeys: [
+      { storey: 0, rise: "normal", walls: ring("g", H0), slabs: [], roofs: [], layers: { tiles, flights: [flight] } },
+      {
+        storey: 1,
+        rise: "normal",
+        walls: [...ring("u", H1), ...rails],
+        slabs: [{ id: "s1", z: 0, top: ".", outline: box, holes: [hole] }],
+        roofs: [{ id: "r1", outline: box, z: H1, kind: look.roof, pitch: 30, ridge: 0 } as Omit<Roof, "floor">],
+        layers: {},
+      },
+    ],
+    things,
+  };
+}
+/** (plan 154) The town's houses on its plots: one storey or two, by the seed (each furnished). */
+export function townHouse(seed: string, w: number, d: number): BlueprintData {
+  return hash01(`${seed}:storeys`) < 0.5 ? starterHouse(seed, w, d) : twoStoreyHouse(seed, w, d);
 }
 /** The NPCs a town house is built for (their names on the board). */
 export const FOR_NAMES = ["Marta", "Joaquim", "Helena", "Tomás", "Lúcia", "Bento", "Clara", "Otávio"] as const;
@@ -493,7 +845,7 @@ export function planPieces(
   const storeyOf = (f: number) => fz.get(f)?.storey ?? 0;
   const zOf = (f: number) => fz.get(f)?.z ?? 0;
   const perFloor = new Map<number, StructOp[]>();
-  const roofs = new Map<number, (StructOp & { op: "roofs" })>();
+  const roofs = new Map<number, StructOp & { op: "roofs" }>();
   let walls: Wall[] = [];
   for (const o of ops) {
     if (o.op === "floors" || o.op === "meta") stake.push(o);
@@ -519,19 +871,21 @@ export function planPieces(
     if (fo?.length) {
       floorId = `floor:${f}`;
       const slabs = fo.flatMap((o) => (o.op === "slabs" ? o.slabs.filter((q) => q.top !== "g") : []));
-      const ring: XY[] = slabs[0]?.outline ?? (() => {
-        const ws = wallsOn(f);
-        const xs = ws.flatMap((w) => [w.a[0], w.b[0]]);
-        const ys = ws.flatMap((w) => [w.a[1], w.b[1]]);
-        return xs.length
-          ? ([
-              [Math.min(...xs), Math.min(...ys)],
-              [Math.max(...xs), Math.min(...ys)],
-              [Math.max(...xs), Math.max(...ys)],
-              [Math.min(...xs), Math.max(...ys)],
-            ] as XY[])
-          : [];
-      })();
+      const ring: XY[] =
+        slabs[0]?.outline ??
+        (() => {
+          const ws = wallsOn(f);
+          const xs = ws.flatMap((w) => [w.a[0], w.b[0]]);
+          const ys = ws.flatMap((w) => [w.a[1], w.b[1]]);
+          return xs.length
+            ? ([
+                [Math.min(...xs), Math.min(...ys)],
+                [Math.max(...xs), Math.min(...ys)],
+                [Math.max(...xs), Math.max(...ys)],
+                [Math.min(...xs), Math.max(...ys)],
+              ] as XY[])
+            : [];
+        })();
       const [x, y] = ring.length ? mid(ring) : [0, 0];
       const bill = slabs.reduce((b, q) => addBill(b, slabBill(q)), { ...NO_BILL });
       if (!slabs.length && ring.length) bill.planks += Math.max(1, Math.ceil(Math.abs(ringArea(ring)) / 8));
@@ -551,6 +905,7 @@ export function planPieces(
         needs: floorId ? [floorId] : below,
         done: false,
         bill: wallBill(w),
+        ...wallLook(w),
       });
       work[id] = { ops: [{ op: "walls", remove: [], add: [w] }], things: [] };
     }
@@ -570,6 +925,7 @@ export function planPieces(
         needs: wallsOn(f).map((w) => `wall:${w.id}`),
         done: false,
         bill: ro.roofs.reduce((b, r) => addBill(b, roofBill(r)), { ...NO_BILL }),
+        roofs: ro.roofs,
       });
       work[id] = { ops: [ro], things: [] };
     }
@@ -591,6 +947,8 @@ export function planPieces(
         needs: [`wall:${on.wall}`],
         done: false,
         bill: thingBill(t.kind) ?? { ...NO_BILL, planks: 1 },
+        thing: t.kind,
+        ...(w ? { t: w.thick ?? 0.2 } : {}),
       });
       work[id] = { ops: [], things: [t] };
     } else furniture.push(t);
@@ -610,8 +968,15 @@ export function planPieces(
     });
     work.furnish = { ops: [], things: furniture };
   }
+  for (const q of pieces) q.nails = nailsFor(q.bill);
   return { stake, pieces, work };
 }
+/** (plan 154) A wall's look for its ghost: its height, thickness, the material of its face. */
+const wallLook = (w: Wall): Pick<ContractPiece, "h" | "t" | "mat"> => ({
+  h: w.height,
+  t: w.thick ?? 0.2,
+  mat: w.style ? "rail" : (w.front ?? "p").toLowerCase(),
+});
 /** A piece's turn: everything it needs is done (a build), or (a demolition) everything that needs it is gone. */
 export function pieceReady(pieces: readonly ContractPiece[], id: string, demolish = false): boolean {
   const p = pieces.find((q) => q.id === id);
@@ -622,7 +987,11 @@ export function pieceReady(pieces: readonly ContractPiece[], id: string, demolis
 /** A demolition's pieces from what stands on a lot's floors: the furniture, then openings, the roofs, the walls (an
  *  upper storey's first), the floors — each needing (as a build would) what goes after it, so `pieceReady(…, true)`
  *  takes them down top first. */
-export function demolishPieces(st: Structure, levels: readonly Floor[], things: readonly WorldObjectDef[]): ContractPiece[] {
+export function demolishPieces(
+  st: Structure,
+  levels: readonly Floor[],
+  things: readonly WorldObjectDef[],
+): ContractPiece[] {
   const pieces: ContractPiece[] = [];
   const set = new Set(levels.map((f) => f.index));
   const byF = new Map(levels.map((f) => [f.index, f]));
@@ -665,6 +1034,7 @@ export function demolishPieces(st: Structure, levels: readonly Floor[], things: 
         needs: floorId ? [floorId] : below,
         done: false,
         bill: wallBill(w),
+        ...wallLook(w),
       });
     const rs = (st.roofs ?? []).filter((r) => r.floor === f.index);
     if (rs.length) {
@@ -680,6 +1050,7 @@ export function demolishPieces(st: Structure, levels: readonly Floor[], things: 
         needs: ws.map((w) => `wall:${w.id}`),
         done: false,
         bill: rs.reduce((b, r) => addBill(b, roofBill(r)), { ...NO_BILL }),
+        roofs: rs,
       });
     }
   }
@@ -698,6 +1069,7 @@ export function demolishPieces(st: Structure, levels: readonly Floor[], things: 
         needs: [`wall:${on.wall}`],
         done: false,
         bill: thingBill(t.kind) ?? { ...NO_BILL, planks: 1 },
+        thing: t.kind,
       });
     else furniture.push(t);
   }

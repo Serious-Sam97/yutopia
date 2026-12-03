@@ -3,7 +3,20 @@ import { test } from "node:test";
 import { blueprintBuild } from "./blueprints.ts";
 import {
   cutStage,
+  cutState,
   DAY_MS,
+  fallReach,
+  fallRest,
+  forNamePt,
+  lotNamePt,
+  nailsFor,
+  payWhyPt,
+  pieceNeed,
+  siteNeed,
+  siteTab,
+  treeSize,
+  twoStoreyHouse,
+  underFallTo,
   demolishPieces,
   editBill,
   hammerMs,
@@ -35,6 +48,8 @@ import type { Structure } from "./structure/types.ts";
 
 // Plan 148: the trees cut (a set laid on the Grounds: stumps, saplings), building's bill and how it's paid (F2: every
 // option, off by default), and a contract's pieces — a blueprint split into what's hammered in turn.
+// (plan 154) …and: a cut's step (a stump weathering, a sapling growing), a fall stopped by what's in its way and resting
+// on the land, the nails a piece takes, a site's pile, a two-storey town house planned and down again, the board's PT.
 
 test("a tree cut is a stump where it stood, a sapling small, and gone again: the chunk's listeners told", () => {
   // (a chunk in the woods with trees in it)
@@ -111,7 +126,14 @@ const empty = (): Structure => ({
 test("an edit's bill: walls by their face (wood, brick, glass), what's taken down back", () => {
   const s0 = empty();
   const w = { id: "a", floor: 0, a: [0, 0] as [number, number], b: [6, 0] as [number, number], base: 0, height: 3 };
-  const s1 = { ...s0, walls: [{ ...w, front: "p" }, { ...w, id: "b", front: "b" }, { ...w, id: "c", front: "g" }] };
+  const s1 = {
+    ...s0,
+    walls: [
+      { ...w, front: "p" },
+      { ...w, id: "b", front: "b" },
+      { ...w, id: "c", front: "g" },
+    ],
+  };
   const { add, back } = editBill(s0, s1);
   assert.deepEqual(back, NO_BILL);
   assert.equal(add.planks, 6 + 3 + 3, "a plaster wall's planks, a brick and a glass wall's frames");
@@ -177,16 +199,126 @@ test("a town house's blueprint split into pieces: hammered in turn, it's the hou
   }
   assert.ok(order.indexOf("roof") > order.lastIndexOf("wall"));
   assert.ok(order.indexOf("opening") > order.indexOf("wall"));
-  assert.deepEqual(
-    s.walls.map((w) => w.id).sort(),
-    whole.walls.map((w) => w.id).sort(),
-  );
+  assert.deepEqual(s.walls.map((w) => w.id).sort(), whole.walls.map((w) => w.id).sort());
   assert.deepEqual(s.roofs, whole.roofs);
   assert.deepEqual(s.layers, whole.layers);
   // its demolition: top down — the openings and the roof before the walls, the floor last
   const things = r.things.map((t) => ({ ...t }));
   const down = demolishPieces(s, lotFloors(s, lot.key), things);
   const first = down.filter((q) => pieceReady(down, q.id, true)).map((q) => q.kind);
-  assert.ok(first.every((k) => k === "opening" || k === "roof"), first.join());
+  // (plan 154: furnished — its furniture out first too)
+  assert.ok(
+    first.every((k) => k === "opening" || k === "roof" || k === "furnish"),
+    first.join(),
+  );
   assert.ok(!pieceReady(down, down.find((q) => q.kind === "floor")?.id ?? "", true));
+});
+
+test("(plan 154) a cut's step: a stump fresh then weathering, a sapling growing; laid on the Grounds with it", () => {
+  assert.equal(cutState(0, 0), "stump");
+  assert.equal(cutState(0, DAY_MS * 0.6), "stump:1");
+  assert.equal(cutState(0, DAY_MS * 1.9), "stump:3");
+  assert.equal(cutState(0, DAY_MS * 2.1), "sapling");
+  assert.equal(cutState(0, DAY_MS * 2.8), "sapling:3");
+  assert.equal(cutState(0, DAY_MS * 3.1), null);
+  const cx = Math.floor(300 / CHUNK);
+  const cz = Math.floor(-340 / CHUNK);
+  const t = treesIn(cx, cz).find((q) => q.s > 0.8);
+  assert.ok(t);
+  const k = treeCellKey(t);
+  setCutTrees({ [k]: "stump:1" });
+  assert.equal(treeAtCell(k), null);
+  assert.equal(stumpsIn(cx, cz).find((q) => treeCellKey(q) === k)?.age, 1);
+  setCutTrees({ [k]: "sapling:1" });
+  const small = treeAtCell(k)?.s ?? 0;
+  setCutTrees({ [k]: "sapling:3" });
+  const big = treeAtCell(k)?.s ?? 0;
+  assert.ok(small > 0 && big > small && big <= SAPLING_S, "it grows through its day");
+  setCutTrees({});
+});
+
+test("(plan 154 F2a) a fall stopped by what's in its way, resting on the land; under it only within its reach", () => {
+  const t = { x: 0, z: 0, y: 10, kind: "pine" as const, s: 1, ry: 0 };
+  const { h } = treeSize(t);
+  assert.equal(
+    fallReach(t, 0, () => false),
+    h,
+  );
+  const r = fallReach(t, 0, (x) => x > 4);
+  assert.ok(r > 3.5 && r < 4.5, String(r));
+  // (lying on the level: a right angle; down a slope: further over; leant on a trunk: short of it)
+  assert.ok(Math.abs(fallRest(t, 0, () => 10) - Math.PI / 2) < 1e-9);
+  assert.ok(fallRest(t, 0, (x) => 10 - x * 0.3) > Math.PI / 2);
+  assert.ok(fallRest(t, 0, (x) => 10 + x * 0.3) < Math.PI / 2);
+  assert.ok(fallRest(t, 0, () => 10, r) < 1);
+  assert.ok(underFallTo(t, 0, 3, 0, h));
+  assert.ok(!underFallTo(t, 0, 7, 0, r), "beyond what stopped it");
+});
+
+test("(plan 154 F1a, F3a) a piece's nails and planks off its site's pile; bricks and glass on the tab", () => {
+  const wall = { kind: "wall" as const, bill: { planks: 10, bricks: 0, glass: 0 } };
+  assert.equal(pieceNeed(wall), 4);
+  assert.equal(pieceNeed({ kind: "furnish", bill: { planks: 10, bricks: 0, glass: 0 } }), 0);
+  assert.ok(nailsFor(wall.bill) >= 2);
+  assert.ok(nailsFor(wall.bill, 5) < nailsFor(wall.bill), "quicker by rank");
+  const pieces = [
+    { ...wall, done: false },
+    { kind: "opening" as const, bill: { planks: 2, bricks: 0, glass: 4 }, done: false },
+    { ...wall, done: true },
+  ] as unknown as Parameters<typeof siteNeed>[0];
+  assert.equal(siteNeed(pieces), 5);
+  assert.deepEqual(siteTab(pieces), { bricks: 0, glass: 4 });
+});
+
+test("(plan 154) a two-storey town house: its stair, furnished both floors, hammered in turn and down again", () => {
+  const lot = BASE_HOME_LOTS.find((l) => l.town);
+  assert.ok(lot);
+  let s = applyOps(empty(), claimOps(empty(), lot, { uid: 0, name: "Yutopia" }, 1.5) ?? []);
+  const bp = twoStoreyHouse("t2", lot.x1 - lot.x0, lot.z1 - lot.z0);
+  assert.equal(bp.storeys.length, 2);
+  let n = 0;
+  const r = blueprintBuild(s, lot, bp, [], (k) => `${k}${n++}`);
+  assert.ok(typeof r !== "string", String(r));
+  const whole = applyOps(s, r.ops);
+  const plan = planPieces(r.ops, r.things, whole.floors);
+  s = applyOps(s, plan.stake);
+  for (let guard = 0; guard < 80 && plan.pieces.some((q) => !q.done); guard++) {
+    const q = plan.pieces.find((x) => pieceReady(plan.pieces, x.id));
+    assert.ok(q, "always one ready till done");
+    s = applyOps(s, plan.work[q.id].ops);
+    q.done = true;
+  }
+  assert.ok(plan.pieces.every((q) => q.done));
+  const levels = lotFloors(s, lot.key).map((f) => f.index);
+  assert.equal(new Set(s.walls.filter((w) => levels.includes(w.floor)).map((w) => w.floor)).size, 2);
+  const furniture = plan.work.furnish?.things ?? [];
+  assert.equal(new Set(furniture.map((t) => Number(t.props?.level))).size, 2, "furniture on both floors");
+  assert.ok(
+    plan.pieces.every((q) => q.kind !== "wall" || q.mat === "rail" || (q.h ?? 0) > 2),
+    "its walls' heights for the ghosts",
+  );
+  assert.ok(
+    plan.pieces.some((q) => q.kind === "roof" && q.roofs?.length),
+    "its roof's shape for the ghost",
+  );
+  const down = demolishPieces(
+    s,
+    lotFloors(s, lot.key),
+    r.things.map((t) => ({ ...t })),
+  );
+  for (let guard = 0; guard < 120 && down.some((q) => !q.done); guard++) {
+    const q = down.find((x) => pieceReady(down, x.id, true));
+    assert.ok(q, "always one to knock down till it's gone");
+    q.done = true;
+  }
+});
+
+test("(plan 154) the board in Portuguese", () => {
+  assert.equal(lotNamePt("Plot 2", "Builders' Row"), "Lote 2, Rua dos Construtores");
+  assert.equal(forNamePt("Town hall"), "Prefeitura");
+  assert.equal(forNamePt("Marta"), "Marta");
+  assert.equal(
+    payWhyPt("not enough planks (12 needed, 3 on you)"),
+    "tábuas insuficientes (12 necessários, 3 com você)",
+  );
 });

@@ -39,6 +39,8 @@ export interface GroundsEdits {
   nests?: Section<NestPlaceDef>;
   /** (plan 130) home lots: members claim one and build a house on it (homes.ts) */
   homeLots?: Section<HomeLotDef>;
+  /** (plan 156) the depots (Transport's): the town's moved or turned, God mode's own put down (depots.ts) */
+  depots?: Section<DepotDef>;
 }
 /** Added, changed (by key: only what's given), taken away (by key). */
 export interface Section<T extends { key: string }> {
@@ -125,6 +127,15 @@ export interface BridgeDef {
   colour?: number;
   rails?: BridgeRails;
   piers?: boolean;
+}
+/** (plan 156) A depot as God mode has it: its shed's middle and the side its door and yard face (depots.ts lays the
+ *  rest out from these); a name for its shed's sign and board. */
+export interface DepotDef {
+  key: string;
+  x: number;
+  z: number;
+  face: "n" | "s" | "e" | "w";
+  name?: string;
 }
 /** A building: the generator's own fields (its plot, axis-aligned; its door's side). */
 export type BuildingDef = Omit<Building, "stored">;

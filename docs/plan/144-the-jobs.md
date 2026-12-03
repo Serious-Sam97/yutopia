@@ -211,3 +211,10 @@ needs police to matter, police need crime to chase), 148, 149.
   Live on a prod build (apps/client/e2e/zz-money144.mts, no world swap, as Ana): paid → the counter; at the Market's
   ATM → its prompt → the Bank → §100 out; at the HQ reception → its prompt → the Jobs app → hired, on duty,
   `Player.jobs` "detective"; the Economy page with everyone and the log. Ana put back after (§0, not hired).
+
+### Double-check, 2026-12-02 (after 149)
+- Fixed: the Economy's build costs (scale, prices, refund) kept by the API's rules/clean (they were dropped on save); a
+  wallet made race-safe (insertOrIgnore); the join's money read retried with backoff; `jobs.done` returns what was
+  really paid (0 if the change failed) and callers tell that; job saves queued per person in order (a later save never
+  lands first; a newer copy kept over a re-read); ATM "all" capped at ATM_MAX; the lamp's bank label in Portuguese.
+- Left: no bank counter (the GTA counter shows cash only); `money:get`/`jobs:get` and `JobPlace.objectId` unused.

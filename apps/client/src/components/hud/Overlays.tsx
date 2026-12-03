@@ -309,7 +309,8 @@ export function HeldChip() {
   const armed = useHud((s) => s.throwArm);
   if (!held || !isHeld(held.kind)) return null;
   // (plan 119: the Strike Park's knife and charge are its weapons — its HUD's slots, not a held thing's card)
-  if ((HELD[held.kind].from as readonly string[]).includes("strike")) return null;
+  // (plan 153: the criminal's sack — the HUD's hot cash says it)
+  if ((HELD[held.kind].from as readonly string[]).some((f) => f === "strike" || f === "crime")) return null;
   // (plan 145: a Transport load — the objective's card top left says it, G sets it down)
   if (isLoadHeld(held.kind)) return null;
   if (isToyHeld(held.kind)) {

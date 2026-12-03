@@ -26,6 +26,7 @@ import {
 } from "@yutopia/shared/move";
 import type { Place } from "@yutopia/shared/physics/place";
 import { FULL_VITALS, freshClock, spendRoll, stepVitals } from "@yutopia/shared/vitals";
+import { CARGO, type CargoKind, carrySpeed, carryWeight } from "@yutopia/shared/transport";
 import { anim137, root137, speeds137 } from "../chars/anim/switch";
 import type { WorldController } from "../controller";
 import { lang } from "@/lib/i18n";
@@ -33,6 +34,7 @@ import { agencyLets } from "../case-math";
 import { lawKeys } from "../law-keys";
 import type { SkateRide } from "../skate/ride";
 import { hud, toast } from "../store";
+import { rooted } from "../builder-math";
 import { strikeKeys } from "../strike/flag";
 import { type Action, actionOf } from "./bindings";
 import { afterFirstStep, camKeys, HeldOver, MoveControls, type Press } from "./controls";
@@ -132,6 +134,21 @@ const AIR = 30; // s of air under the water (docs/plan/66-the-water.md, S3)
 
 // an admin's powers (docs/plan/48-the-admin.md): fast, through walls, flying — the server holds
 // them and takes the moves they allow; here they're only how I move
+// (plan 151 phase 8) a heavy carry walks slower: the walk spec scaled by carrySpeed, memoized by the 5% step
+const carrySpecs = new Map<number, MoveSpec>();
+function carrySpecOf(): MoveSpec | null {
+  const kind = hud.get().held?.kind;
+  if (!kind || !isCarryHeld(kind)) return null;
+  const run = hud.get().transport?.run;
+  const trolley = kind === "trolley";
+  const c = (trolley ? run?.cargo : kind.startsWith("load_") ? kind.slice(5) : null) as CargoKind | null;
+  if (!c || !CARGO[c]) return null;
+  const k = Math.round(carrySpeed(carryWeight(c, trolley ? (run?.hand ?? 1) : 1, trolley)) * 20) / 20;
+  if (k >= 1) return null;
+  let s = carrySpecs.get(k);
+  if (!s) carrySpecs.set(k, (s = { ...SPEC, walk: SPEC.walk * k }));
+  return s;
+}
 const FAST_SPEC: MoveSpec = {
   ...KH_FEEL,
   walk: KH_FEEL.walk * FAST_X,
@@ -596,8 +613,15 @@ export class Walker {
     // (down on the ragdoll from a fall, till I'm up: plan 58 5d)
     // (…and out of the Strike Park's round — dead, lying where I fell: the user's feedback, 2026-11-23)
     // (…and while building: the body stands idle where it was, the keys are the build camera's — plan 124)
+    // (…and hammering a piece: rooted while the blows come — plan 154 F3a)
     const frozen =
-      !!this.dark?.frozen() || this.fell || this.heldStill || this.limp || strikeKeys.dead || hud.get().build.on;
+      !!this.dark?.frozen() ||
+      this.fell ||
+      this.heldStill ||
+      this.limp ||
+      strikeKeys.dead ||
+      hud.get().build.on ||
+      performance.now() < rooted.until;
     if (frozen) {
       move.x = 0;
       move.y = 0;
@@ -740,7 +764,7 @@ export class Walker {
                 ? this.ride
                 : strikeKeys.speed
                   ? strikeSpec(Math.round(strikeKeys.speed * (strikeKeys.carrying ? 0.6 : 1) * 100) / 100)
-                  : SPEC,
+                  : (carrySpecOf() ?? SPEC),
           );
       events.push(ev);
       const out = c.grid.onLand(this.body.x, this.body.y);

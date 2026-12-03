@@ -1,4 +1,5 @@
 import {
+  BoxGeometry,
   type BufferGeometry,
   Color,
   CylinderGeometry,
@@ -84,6 +85,40 @@ export function stumpGeometry(r: () => number): BufferGeometry {
     snowedOn(rough(bark, r, 0.05), 0x3a2e26, r, 2),
     tagged(snowedOn(cap, 0xf2f5f8, r, 0.55, 0xf2f5f8), 0.4),
   ]);
+}
+
+/** (plan 154) A freshly felled tree's stump, `age` 0–2 (shared grounds.ts cutStep: its first two days, in thirds): its
+ *  cut face pale new wood with a darker heart, greying as it weathers; the felling notch on the side it fell, the
+ *  hinge's splinters standing on its top; snow settling on it only the last third (then the old snowy one). */
+export function freshStumpGeometry(r: () => number, age: number): BufferGeometry {
+  const face = [0xe8d2a8, 0xcdb894, 0xa89c8a][Math.max(0, Math.min(2, age))];
+  const heart = [0xb88a58, 0xa88a68, 0x8a8070][Math.max(0, Math.min(2, age))];
+  const bark = new CylinderGeometry(0.29, 0.36, 0.5, 9).translate(0, 0.25, 0);
+  const top = new CylinderGeometry(0.285, 0.29, 0.03, 9).translate(0, 0.505, 0);
+  const core = new CylinderGeometry(0.1, 0.1, 0.034, 8).translate(0, 0.507, 0);
+  // (the notch: a pale sloped cut into its side, +z the way it fell)
+  const notch = new BoxGeometry(0.42, 0.04, 0.16).rotateX(-0.55).translate(0, 0.43, 0.24);
+  const splinters = [
+    new BoxGeometry(0.03, 0.09, 0.02).rotateZ(0.2).translate(-0.06, 0.56, 0.02),
+    new BoxGeometry(0.025, 0.07, 0.02).rotateZ(-0.15).translate(0.05, 0.55, -0.01),
+    new BoxGeometry(0.02, 0.06, 0.015).translate(0.12, 0.54, 0.04),
+  ];
+  const parts = [
+    snowedOn(rough(bark, r, 0.04), 0x3a2e26, r, 2),
+    snowedOn(top, face, r, 2),
+    snowedOn(core, heart, r, 2),
+    snowedOn(notch, face, r, 2),
+    ...splinters.map((g) => snowedOn(g, face, r, 2)),
+  ];
+  // (the last third: snow beginning to settle on the cut)
+  if (age >= 2)
+    parts.push(
+      tagged(
+        snowedOn(new CylinderGeometry(0.26, 0.27, 0.02, 9).translate(0, 0.53, 0), 0xf2f5f8, r, 0.55, 0xf2f5f8),
+        0.6,
+      ),
+    );
+  return merge(parts);
 }
 
 /** A fallen log along x, snow along its top, its broken ends showing the wood. */

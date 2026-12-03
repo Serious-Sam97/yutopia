@@ -19,6 +19,7 @@ import {
   floorsOfSpace,
   furnishingsFix,
   furnitureOf,
+  isFitOf,
   layoutAdditions,
   layoutFor,
   laySpace,
@@ -584,10 +585,32 @@ test("layouts' additions: put into spaces laid before them, once; laid with a sp
   // (a world from before: its spaces laid without the marks)
   const old: Structure = { ...st, floors: st.floors.map(({ added: _a, ...f }) => f) };
   const add = layoutAdditions(old);
-  // (the bar, the diner, the market — and the Strike Park's canteen and bar, laid by the diner's and the bar's)
-  assert.deepEqual([...add.keys].sort(), ["bar", "diner", "market", "strike-bar", "strike-canteen"]);
-  assert.equal(add.things.length, 5);
-  for (const t of add.things) assert.equal(t.kind, "umbrella_stand");
+  // (the bar, the diner, the market — and the Strike Park's canteen and bar, laid by the diner's and the bar's; plan
+  // 150: the clinic's whole layout, its old fits to go; plan 152: the police station's cell, booking corner and back)
+  assert.deepEqual([...add.keys].sort(), [
+    "bar",
+    "clinic",
+    "diner",
+    "market",
+    "station",
+    "strike-bar",
+    "strike-canteen",
+  ]);
+  assert.deepEqual(add.fitsGone, ["clinic"]);
+  const clinic = spaceBuildings().find((q) => q.key === "clinic");
+  const clinicN = (clinic && layoutFor(clinic)?.pieces.length) ?? 0;
+  assert.ok(clinicN > 15);
+  assert.equal(add.things.filter((t) => t.id.startsWith("sp-clinic-")).length, clinicN);
+  // (plan 152: the station's eleven)
+  assert.equal(add.things.filter((t) => t.id.startsWith("sp-station-")).length, 11);
+  const others = add.things.filter((t) => !t.id.startsWith("sp-clinic-") && !t.id.startsWith("sp-station-"));
+  assert.equal(others.length, 5);
+  for (const t of others) assert.equal(t.kind, "umbrella_stand");
+  assert.ok(
+    isFitOf("clinic", "sp-clinic-f3-0") &&
+      !isFitOf("clinic", "sp-clinic-p3") &&
+      !isFitOf("clinic", "sp-clinic-stairs-0"),
+  );
   // (the ids the layout's own: its place in the list, at its end — nothing laid before renumbered)
   for (const key of add.keys) {
     const b = spaceBuildings().find((q) => q.key === key);
@@ -662,8 +685,9 @@ test("(plan 146) the police station: one storey walked into by its door; the des
   const inCell = things.filter(
     (t) => t.x > STATION.cell.x0 && t.x < STATION.cell.x1 && t.y > STATION.cell.z0 && t.y < STATION.cell.z1,
   );
+  // (plan 152: its bunk and its toilet-and-sink along the west wall; its bars on its edges, not in it)
   assert.deepEqual(
     inCell.map((t) => t.kind),
-    ["bench"],
+    ["bench", "cell_bunk", "cell_toilet"],
   );
 });

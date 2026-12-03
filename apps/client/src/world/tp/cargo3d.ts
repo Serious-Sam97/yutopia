@@ -1,5 +1,14 @@
 import { CARGO, type CargoKind } from "@yutopia/shared/transport";
-import { BoxGeometry, type BufferGeometry, CylinderGeometry } from "three";
+import {
+  BoxGeometry,
+  BufferAttribute,
+  type BufferGeometry,
+  CylinderGeometry,
+  Matrix4,
+  type Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+} from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tinted } from "./campus";
 
@@ -75,23 +84,53 @@ function parts(c: CargoKind): Part[] {
       return out;
     }
     case "log": {
-      // (bark round, a little uneven; its sawn ends pale wood with a darker heart)
+      // (plan 154: bark round and uneven — its furrows two browns, a swell here and there; its sawn ends pale wood with
+      // growth rings round a darker heart; a branch's stub knocked off near one end)
       const r = w / 2;
-      const bark = tinted(
-        new CylinderGeometry(r * 0.95, r, d, 10, 1, true).rotateX(Math.PI / 2).translate(0, r, 0),
-        0x5a4232,
+      const SEG = 16;
+      const bark = new CylinderGeometry(r * 0.94, r, d, SEG, 4, true);
+      const pos = bark.getAttribute("position");
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const a = Math.atan2(z, x);
+        const k = 1 + 0.05 * Math.sin(a * 5 + y * 3.1) + 0.03 * Math.sin(a * 11 - y * 7);
+        pos.setXYZ(i, x * k, y, z * k);
+      }
+      bark.computeVertexNormals();
+      const tb = bark.toNonIndexed();
+      bark.dispose();
+      const tp = tb.getAttribute("position");
+      const col = new Float32Array(tp.count * 3);
+      for (let i = 0; i < tp.count; i += 3) {
+        // (a face's furrow or ridge by its angle round)
+        const a = Math.atan2(tp.getZ(i), tp.getX(i));
+        const ridge = Math.sin(a * SEG * 0.5) > 0;
+        const [cr, cg, cb] = ridge ? [0.36, 0.26, 0.19] : [0.24, 0.17, 0.12];
+        for (let j = 0; j < 3; j++) col.set([cr, cg, cb], (i + j) * 3);
+      }
+      tb.setAttribute("color", new BufferAttribute(col, 3));
+      tb.rotateX(Math.PI / 2).translate(0, r, 0);
+      const ends = [-1, 1].flatMap((k) =>
+        [
+          [0.97, 0xd8b98a, 0.02],
+          [0.72, 0xc9a674, 0.022],
+          [0.48, 0xd2b07e, 0.024],
+          [0.26, 0xa87c4e, 0.026],
+        ].map(([f, c, t]) =>
+          tinted(new CylinderGeometry(r * f, r * f, t, SEG).rotateX(Math.PI / 2).translate(0, r, (k * d) / 2), c),
+        ),
       );
-      const ends = [-1, 1].flatMap((k) => [
-        tinted(
-          new CylinderGeometry(r * 0.97, r * 0.97, 0.02, 10).rotateX(Math.PI / 2).translate(0, r, (k * d) / 2),
-          0xd8b98a,
-        ),
-        tinted(
-          new CylinderGeometry(r * 0.3, r * 0.3, 0.024, 8).rotateX(Math.PI / 2).translate(0, r, (k * d) / 2),
-          0xa87c4e,
-        ),
-      ]);
-      return [bark, ...ends];
+      const stub = tinted(
+        new CylinderGeometry(r * 0.18, r * 0.26, r * 0.7, 7).rotateZ(-1.1).translate(r * 0.95, r * 1.35, d * 0.3),
+        0x4a3626,
+      );
+      const stubEnd = tinted(
+        new CylinderGeometry(r * 0.17, r * 0.17, 0.02, 7).rotateZ(-1.1).translate(r * 1.25, r * 1.5, d * 0.3),
+        0xcfae80,
+      );
+      return [tb, ...ends, stub, stubEnd];
     }
     case "tools":
       return [
@@ -103,14 +142,86 @@ function parts(c: CargoKind): Part[] {
 }
 
 const made = new Map<string, BufferGeometry>();
-/** One load's model (cached; never disposed — eight of them). */
-export function cargoModel(c: CargoKind): BufferGeometry {
-  let g = made.get(c);
+/** (plan 151 F7a) the life look's models adopted (tools/art/cargo/cargo.py → /life/cargo.glb): bumped each time, so a
+ *  cache built on the old ones (items3d's piles) knows to make its own again */
+let lifeRev = 0;
+const life = new Map<string, BufferGeometry>();
+export const cargoRev = (): number => lifeRev;
+/** (plan 151) one load's procedural model — the far one, and the fallback till the life look's loads */
+export function cargoFar(c: CargoKind): BufferGeometry {
+  const key = `far|${c}`;
+  let g = made.get(key);
   if (g) return g;
   const ps = parts(c);
   g = mergeGeometries(ps, false);
   for (const p of ps) p.dispose();
-  made.set(c, g);
+  made.set(key, g);
+  return g;
+}
+/** One load's model (cached; never disposed — a handful of them): the life look's once adopted, else procedural. */
+export function cargoModel(c: CargoKind): BufferGeometry {
+  return life.get(c) ?? cargoFar(c);
+}
+/** (plan 151 F7a) The life look's scene: each load's root merged to one vertex-coloured mesh (its materials' colours),
+ *  its origin kept at its bottom's middle — the beds, the piles, the loads aboard others' vehicles draw it from now. */
+export function adoptLife(scene: Object3D) {
+  scene.updateMatrixWorld(true);
+  for (const c of [...Object.keys(CARGO), "trolley"]) {
+    const root = scene.getObjectByName(c);
+    if (!root || life.has(c)) continue;
+    const inv = new Matrix4().copy(root.matrixWorld).invert();
+    const out: BufferGeometry[] = [];
+    root.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      const g = m.geometry.clone().applyMatrix4(new Matrix4().multiplyMatrices(inv, m.matrixWorld));
+      for (const a of Object.keys(g.attributes)) if (a !== "position" && a !== "normal") g.deleteAttribute(a);
+      const mat = m.material as MeshStandardMaterial;
+      out.push(tinted(g, mat?.color ? mat.color.getHex() : 0x888888));
+    });
+    if (!out.length) continue;
+    const g = mergeGeometries(out, false);
+    for (const p of out) p.dispose();
+    if (g) life.set(c, g);
+  }
+  lifeRev++;
+  // (the trolleys made on the old ones made again as they're asked for)
+  for (const [k, g] of made)
+    if (k.startsWith("trolley|")) {
+      g.dispose();
+      made.delete(k);
+    }
+}
+
+/** (plan 151 phase 0) A pile of `n` of a load as it lies set down or spilled: side by side, then a tier up — up to
+ *  PILE_MAX drawn (each a hair apart, a little turned). */
+export const PILE_MAX = 8;
+export function pileModel(c: CargoKind, n: number): BufferGeometry {
+  const k = Math.max(1, Math.min(PILE_MAX, Math.round(n)));
+  const key = `pile|${c}|${k}|${lifeRev}`;
+  let g = made.get(key);
+  if (g) return g;
+  const one = cargoModel(c);
+  const [w, h, d] = CARGO_SIZE[c];
+  const across = 2;
+  const per = across * 2;
+  const ps: BufferGeometry[] = [];
+  for (let i = 0; i < k; i++) {
+    const tier = Math.floor(i / per);
+    const j = i % per;
+    const x = ((j % across) - (across - 1) / 2) * (w + 0.03);
+    const z = (Math.floor(j / across) - 0.5) * (d + 0.03) * (k > across ? 1 : 0);
+    const turn = (((i * 7919) % 13) / 13 - 0.5) * 0.25;
+    ps.push(
+      one
+        .clone()
+        .rotateY(turn)
+        .translate(x + tier * 0.04, tier * (h + 0.005), z),
+    );
+  }
+  g = mergeGeometries(ps, false);
+  for (const p of ps) p.dispose();
+  made.set(key, g);
   return g;
 }
 
@@ -121,28 +232,29 @@ export function trolleyModel(c: CargoKind | null, n: number): BufferGeometry {
   let g = made.get(key);
   if (g) return g;
   const STEEL = 0x3c5a7a;
-  const ps: Part[] = [
-    box(0.03, 1.15, 0.03, -0.2, 0.6, -0.02, STEEL),
-    box(0.03, 1.15, 0.03, 0.2, 0.6, -0.02, STEEL),
-    box(0.44, 0.03, 0.03, 0, 1.16, -0.02, 0x1a1a1a),
-    box(0.44, 0.02, 0.02, 0, 0.6, -0.02, STEEL),
-    box(0.44, 0.015, 0.22, 0, 0.03, 0.1, STEEL),
-    tinted(new CylinderGeometry(0.1, 0.1, 0.05, 12).rotateZ(Math.PI / 2).translate(-0.26, 0.1, -0.04), 0x1a1a1a),
-    tinted(new CylinderGeometry(0.1, 0.1, 0.05, 12).rotateZ(Math.PI / 2).translate(0.26, 0.1, -0.04), 0x1a1a1a),
-  ];
+  const frame = life.get("trolley");
+  const ps: Part[] = frame
+    ? [frame.clone()]
+    : [
+        box(0.03, 1.15, 0.03, -0.2, 0.6, -0.02, STEEL),
+        box(0.03, 1.15, 0.03, 0.2, 0.6, -0.02, STEEL),
+        box(0.44, 0.03, 0.03, 0, 1.16, -0.02, 0x1a1a1a),
+        box(0.44, 0.02, 0.02, 0, 0.6, -0.02, STEEL),
+        box(0.44, 0.015, 0.22, 0, 0.03, 0.1, STEEL),
+        tinted(new CylinderGeometry(0.1, 0.1, 0.05, 12).rotateZ(Math.PI / 2).translate(-0.26, 0.1, -0.04), 0x1a1a1a),
+        tinted(new CylinderGeometry(0.1, 0.1, 0.05, 12).rotateZ(Math.PI / 2).translate(0.26, 0.1, -0.04), 0x1a1a1a),
+      ];
   if (c) {
     // (stacked a hair apart: one box each, not one slab)
     const [, h] = CARGO_SIZE[c];
-    const each = parts(c);
+    const each = cargoModel(c);
     for (let i = 0; i < Math.min(n, 6); i++)
-      for (const p of each)
-        ps.push(
-          p
-            .clone()
-            .scale(0.9, 0.9, 0.9)
-            .translate(0, 0.04 + i * (h * 0.9 + 0.018), 0.12),
-        );
-    for (const p of each) p.dispose();
+      ps.push(
+        each
+          .clone()
+          .scale(0.9, 0.9, 0.9)
+          .translate(0, 0.04 + i * (h * 0.9 + 0.018), 0.12),
+      );
   }
   g = mergeGeometries(ps, false);
   for (const p of ps) p.dispose();

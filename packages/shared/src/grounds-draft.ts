@@ -20,6 +20,7 @@ const SECTIONS = [
   "animals",
   "nests",
   "homeLots",
+  "depots",
 ] as const;
 type Grid = (typeof GRIDS)[number];
 type SectionName = (typeof SECTIONS)[number];
@@ -49,6 +50,8 @@ export interface EditsCount {
   nests: Moves;
   /** (plan 130) home lots laid, moved, resized, renamed, their signs placed; taken away */
   homeLots: Moves;
+  /** (plan 156) depots put down, moved or turned, taken away */
+  depots: Moves;
   /** all of them */
   total: number;
 }
@@ -130,6 +133,7 @@ export function editsCount(from: GroundsEdits, to: GroundsEdits): EditsCount {
     animals: { add: 0, change: 0, remove: 0 },
     nests: { add: 0, change: 0, remove: 0 },
     homeLots: { add: 0, change: 0, remove: 0 },
+    depots: { add: 0, change: 0, remove: 0 },
     total: 0,
   };
   for (const g of GRIDS) {

@@ -3,7 +3,7 @@ import { mixer } from "../audio";
 import type { WorldController } from "../controller";
 import { builderMouse } from "../builder";
 import { caseKey } from "../detective";
-import { lawHandsKey, lawKey, lawMouse } from "../law";
+import { lawHandsKey, lawKey, lawMouse, lawWheelKey } from "../law";
 import { hud } from "../store";
 import { strikeKeys } from "../strike/flag";
 
@@ -174,6 +174,11 @@ export class Input {
         e.preventDefault();
         return;
       }
+    }
+    // (plan 152 F1a) wanted at a stopped car's wheel: H puts the hands on it (before the horn's H)
+    if (e.code === "KeyH" && !e.repeat && !e.metaKey && !e.ctrlKey && this.c.cars?.inCar() && lawWheelKey(this.c)) {
+      e.preventDefault();
+      return;
     }
     // in a car: its controls (docs/plan/28-the-car.md, car/controls.ts)
     if (this.c.cars?.inCar() && !e.metaKey && !e.ctrlKey && this.c.cars.key(e, true)) {

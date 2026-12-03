@@ -12,6 +12,7 @@ import * as office2 from "./office2";
 import * as outdoors from "./outdoors";
 import * as parkour2 from "./parkour2";
 import * as pets2 from "./pets2";
+import * as police from "./police";
 import * as screens2 from "./screens2";
 import * as seasons from "./seasons";
 import * as seating2 from "./seating2";
@@ -45,6 +46,8 @@ export const FAM_LOOKS: Record<string, readonly string[]> = {
   ...skate.LOOKS,
   ...town.LOOKS,
   ...house.LOOKS,
+  // (plan 152: the police station's own)
+  ...police.LOOKS,
 };
 export const FAM_DRAW: Record<string, (m: Model, o: Look) => void> = {
   ...seating2.DRAW,
@@ -68,4 +71,6 @@ export const FAM_DRAW: Record<string, (m: Model, o: Look) => void> = {
   ...skate.DRAW,
   ...town.DRAW,
   ...house.DRAW,
+  // (plan 152: the police station's own)
+  ...police.DRAW,
 };

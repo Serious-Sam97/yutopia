@@ -33,6 +33,20 @@ export const LOG_KINDS: readonly string[] = ["pickup", "boxtruck", "lorry"];
 export const SAW_LOAD_REACH = 6;
 /** the town's plots (shared homes.ts BASE_HOME_LOTS `town`): their area's name */
 export const ROW_NAME = ["Builders' Row", "Rua dos Construtores"] as const;
+/** (plan 154) shared builder.ts SWING_GAP, TIMBER_STACK, BUNDLE, PILE_REACH, PILE_CAR, YARD_PLANK, pileAt: the site's
+ *  pile and the yard's stack of bundles */
+export const SWING_GAP = Math.round(SWING_MS * 0.8);
+export const TIMBER_STACK = { x: 290, y: -381.8, r: 2.6 } as const;
+export const BUNDLE = 6;
+export const PILE_REACH = 2.6;
+export const PILE_CAR = 6;
+export const YARD_PLANK = 3;
+export function pileAt(lot: { x0: number; z0: number; x1: number; z1: number }): { x: number; y: number } {
+  return { x: lot.x0 + 2.2, y: lot.z1 - 2.4 };
+}
+/** (plan 154 F3a) the hammer roots me: no walking till this (performance.now) — each blow keeps it a swing on
+ *  (input/walker.ts reads it) */
+export const rooted = { until: 0 };
 
 // ── where things are ──
 type XY = readonly [number, number];

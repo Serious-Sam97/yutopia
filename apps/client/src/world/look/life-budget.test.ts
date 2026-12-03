@@ -129,6 +129,48 @@ for (const f of shipped) {
   });
 }
 
+// (plan 157) the depot's kit, tools/art/depot/depot.py: every depot's annex, docks, board, pylon, gate and yard props in
+// one file, untextured (painted by bucket in depot3d.ts) — 0.94 MB, 17.8k triangles measured 2026-12-03
+const DEPOT_KIT = { mb: 1.2, tris: 22000 };
+const DEPOT_ROOTS = [
+  "annex",
+  "board",
+  "dockdoor",
+  "dockframe",
+  "cage",
+  "pallet",
+  "palletload",
+  "palletstack",
+  "dumpster",
+  "bench",
+  "tank",
+  "bollard",
+  "cone",
+  "wheelstop",
+  "flood",
+  "pylon",
+  "gate",
+];
+test(
+  "life depot kit: within budget, every root the yard places",
+  { skip: !existsSync(join(DIR, "depot.glb")) && "not built" },
+  () => {
+    const path = join(DIR, "depot.glb");
+    const size = readFileSync(path).length;
+    const { json } = readGlb(path);
+    assert.ok(size <= DEPOT_KIT.mb * 1e6, `depot.glb: ${(size / 1e6).toFixed(2)} MB > ${DEPOT_KIT.mb} MB`);
+    let tris = 0;
+    for (const m of json.meshes)
+      for (const p of m.primitives)
+        tris +=
+          (p.indices !== undefined ? json.accessors[p.indices].count : json.accessors[p.attributes.POSITION].count) / 3;
+    assert.ok(tris <= DEPOT_KIT.tris, `depot.glb: ${tris} triangles > ${DEPOT_KIT.tris}`);
+    const names = new Set(json.nodes.map((n) => n.name));
+    for (const r of DEPOT_ROOTS) assert.ok(names.has(r), `depot.glb: no ${r}`);
+    for (const e of json.extensionsRequired ?? []) assert.ok(SUPPORTED.has(e), `depot.glb: needs ${e}`);
+  },
+);
+
 // ── the garments (phase 5.4: a file each, public/life/wear-<who>/<name>.glb — a person loads only what
 // they wear: an outfit ~7 of them) ─────────────────────────────────────────────────────────────────
 
@@ -393,6 +435,8 @@ const CAR = {
 };
 const MID_TRIS: Record<string, number> = { "shuttle-bus": 22000 };
 const CAR_TRIS: Record<string, number> = {};
+// (2026-12-03, plan 152: the LED light bar — a lens and reflector per head, 2808 measured; only police cars wear it)
+const EXTRA_TRIS: Record<string, number> = { lightbar: 3000 };
 /** What the game looks for in a road car (and, fewer, in a work vehicle): the pivots, the lamps, the points. */
 const ROAD_NODES = [
   "body",
@@ -497,7 +541,8 @@ for (const [group, budget] of [
     test(`life car ${group} ${id}: within budget`, () => {
       const path = join(CAR_DIR, x.file);
       assert.ok(readFileSync(path).length <= budget.mb * 1e6, `${x.file}: over ${budget.mb} MB`);
-      assert.ok(trisOf(readGlb(path).json) <= budget.tris, `${x.file}: over ${budget.tris} triangles`);
+      const tris = (group === "extras" && EXTRA_TRIS[id]) || budget.tris;
+      assert.ok(trisOf(readGlb(path).json) <= tris, `${x.file}: over ${tris} triangles`);
     });
   }
 }

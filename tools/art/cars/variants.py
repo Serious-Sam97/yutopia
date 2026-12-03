@@ -160,5 +160,5 @@ body("shuttle", bodies.BUS, far="bus")
 variant("shuttle-bus", dict(name="Esker Shuttle", badge="SHUTTLE", head="rect", grille="horizontal", bumper="black", wheels="steel", seat="vinyl", two_tone=True, rows=[(2.4 + 1.25 * k, 0.83, (0.8, 0.3, -0.3, -0.8)) for k in range(5) if k != 2]))
 
 # ── what the variants share (F13b): the buyer's add-ons and wheels ─────────────────────────────────────────
-ADDONS = ["roofrack", "skibox", "bullbar", "spots", "flaps", "chains", "lightbar", "taxisign"]
+ADDONS = ["roofrack", "skibox", "bullbar", "spots", "flaps", "chains", "lightbar", "taxisign", "pushpods"]
 WHEELS = ["steel", "cover", "lattice", "turbine", "sport", "winter", "offroad"]

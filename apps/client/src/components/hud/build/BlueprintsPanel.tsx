@@ -1,6 +1,7 @@
 import { lotOf, lotOfFloor } from "@yutopia/shared";
 import { type BlueprintData, blueprintOf, blueprintWhy } from "@yutopia/shared/blueprints";
 import { HOME_LOTS } from "@yutopia/shared/grounds";
+import { fmtMoney } from "@yutopia/shared/jobs";
 import { useEffect, useState } from "react";
 import { type SavedBlueprint, yutopia } from "@/lib/api";
 import { addStrings, trMaybe } from "@/lib/i18n";
@@ -32,6 +33,9 @@ addStrings(
     // (plan 148) …or posted to the builders' board: a builder (or the yard's crew) puts it up, the pay held till done
     bpHire: ["Hire a builder", "Contratar um construtor"],
     bpPay: ["Pay (§)", "Pagamento (§)"],
+    bpPosted: ["A builder's job posted here: {pay}, held.", "Uma obra postada aqui: {pay}, retido."],
+    bpUnpost: ["Take it off", "Retirar"],
+    bpTaken: ["{who} is building it.", "{who} está construindo."],
     bpHireHint: [
       "Or hire a builder: it goes on the builders' board with this pay, held from you till it's done. With no builder on duty, the yard's crew builds it, slower.",
       "Ou contrate um construtor: vai para o quadro de obras com este pagamento, retido até ficar pronta. Sem construtor em serviço, a equipe do pátio constrói, mais devagar.",
@@ -51,6 +55,11 @@ export function BlueprintsPanel() {
   const [ghost, setGhost] = useState<number | null>(null);
   // (plan 148) the pay offered when a builder's hired for it
   const [pay, setPay] = useState(400);
+  // (plan 148: my posted job on this lot, if any — taken off here while nobody's on it)
+  const board = useHud((s) => s.builderBoard);
+  useEffect(() => {
+    w?.send("builder:board", {});
+  }, [w]);
   useEffect(() => () => w?.model?.setSegGhosts([]), [w]);
   useEffect(() => {
     yutopia
@@ -123,6 +132,32 @@ export function BlueprintsPanel() {
           <Icon name="blueprint" size={14} /> {bw("bpSave")}
         </button>
       </div>
+      {lot &&
+        (() => {
+          const c = board?.contracts.find((q) => q.posted && q.lot === lot.key);
+          if (!c) return null;
+          return (
+            <div className="flex items-center gap-2 text-[12px]" data-testid="bp-posted">
+              <span className="min-w-0 flex-1" style={{ color: "var(--glass-dim)" }}>
+                {bw("bpPosted").replace("{pay}", fmtMoney(c.pay))}{" "}
+                {c.takenBy ? bw("bpTaken").replace("{who}", c.takenBy) : ""}
+              </span>
+              {!c.takenBy && (
+                <button
+                  type="button"
+                  className="gl-btn gl-sm"
+                  data-testid="bp-unpost"
+                  onClick={() => {
+                    w?.send("builder:unpost", { id: c.id });
+                    setTimeout(() => w?.send("builder:board", {}), 400);
+                  }}
+                >
+                  {bw("bpUnpost")}
+                </button>
+              )}
+            </div>
+          );
+        })()}
       <span className="gl-lab">{bw("bpMine")}</span>
       {ghost !== null && (
         <>
@@ -184,6 +219,7 @@ export function BlueprintsPanel() {
                 onClick={() => {
                   w?.send("builder:post", { lot: lot.key, data: b.data as unknown as BlueprintData, pay });
                   preview(null);
+                  setTimeout(() => w?.send("builder:board", {}), 1200);
                 }}
               >
                 {bw("bpHire")}

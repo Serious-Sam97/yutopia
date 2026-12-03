@@ -3,13 +3,15 @@
 import { fmtMoney } from "@yutopia/shared/jobs";
 import { useEffect, useRef, useState } from "react";
 import { lang } from "@/lib/i18n";
-import { contractLine, SAW_MS } from "@/world/builder-math";
+import { contractLine } from "@/world/builder-math";
 import { useHud } from "@/world/store";
 
 // (plan 148) The builder's work on the lamp HUD: my contract's card top left (Transport's errand's look: the plot, the
 // pieces done of them, the pay), and one bar low in the middle while there's work under way — the axe's swings at a
 // tree (of those it takes), the saw running, the hammer's act on a piece (mine at my contract, or build mode's placing
 // when building costs: hud.buildHammer).
+// (plan 154) The card says the site's pile (planks on it of those its pieces want); the hammer's bar is its nails (a
+// blow each, the left button held); the saw's bar its run (each log), in Portuguese too.
 
 export function LampBuilder() {
   const self = useHud((s) => s.builder);
@@ -18,7 +20,7 @@ export function LampBuilder() {
   const order = useHud((s) => !!s.crime?.order);
   const [, tick] = useState(0);
   // (when the hammer's act began: the server says only till when)
-  const hammerFrom = useRef<{ key: string; at: number }>({ key: "", at: 0 });
+  const sawFrom = useRef<{ key: string; at: number }>({ key: "", at: 0 });
   const busy = !!self && (self.sawUntil > Date.now() || !!self.hammer);
   useEffect(() => {
     if (!busy && !buildHammer) return;
@@ -34,13 +36,19 @@ export function LampBuilder() {
       label: pt ? `Cortando · ${self.chop.hits}/${self.chop.of}` : `Chopping · ${self.chop.hits}/${self.chop.of}`,
       k: self.chop.hits / self.chop.of,
     };
-  else if (self && self.sawUntil > now)
-    bar = { label: pt ? "Serrando a tora" : "Sawing the log", k: 1 - (self.sawUntil - now) / SAW_MS };
-  else if (self?.hammer && self.hammer.until > now) {
-    const key = `${self.hammer.piece}|${self.hammer.until}`;
-    if (hammerFrom.current.key !== key) hammerFrom.current = { key, at: now };
-    const from = hammerFrom.current.at;
-    bar = { label: pt ? "Martelando" : "Hammering", k: (now - from) / Math.max(1, self.hammer.until - from) };
+  else if (self && self.sawUntil > now) {
+    // (a run of several logs takes longer than one: the bar from when this run began, as the hammer's)
+    const key = `saw|${self.sawUntil}`;
+    if (sawFrom.current.key !== key) sawFrom.current = { key, at: self.sawFrom ?? now };
+    const from = sawFrom.current.at;
+    const n = self.sawLogs ?? 1;
+    bar = {
+      label: pt ? `Serrando ${n} tora${n === 1 ? "" : "s"}` : `Sawing ${n} log${n === 1 ? "" : "s"}`,
+      k: (now - from) / Math.max(1, self.sawUntil - from),
+    };
+  } else if (self?.hammer && (self.hammer.of ?? 0) > 0) {
+    const { nails = 0, of = 1 } = self.hammer;
+    bar = { label: pt ? `Martelando · ${nails}/${of} pregos` : `Hammering · ${nails}/${of} nails`, k: nails / of };
   } else if (buildHammer && buildHammer.until > now)
     bar = {
       label: pt ? "Martelando" : "Hammering",
@@ -54,9 +62,16 @@ export function LampBuilder() {
           <div className="l-cap">{pt ? "Obra · o mestre de obras" : "Contract · the foreman"}</div>
           <div className="l-errand-line">{c.title[pt ? 1 : 0] || c.lotName}</div>
           <div className="l-errand-what">
-            {c.lotName}
-            {c.forName ? ` · ${pt ? "para" : "for"} ${c.forName}` : ""}
+            {pt ? (c.lotPt ?? c.lotName) : c.lotName}
+            {c.forName ? ` · ${pt ? "para" : "for"} ${pt ? (c.forPt ?? c.forName) : c.forName}` : ""}
           </div>
+          {c.need !== undefined && (
+            <div className="l-errand-what" data-builder-pile={`${c.pile ?? 0}/${c.need}`}>
+              {pt
+                ? `Pilha da obra: ${c.pile ?? 0} tábuas · faltam ${Math.max(0, c.need - (c.pile ?? 0))}`
+                : `Site pile: ${c.pile ?? 0} planks · ${Math.max(0, c.need - (c.pile ?? 0))} wanted`}
+            </div>
+          )}
           <div className="l-errand-row">
             <span data-builder-done={`${c.done}/${c.of}`}>{contractLine(c, pt)}</span>
             <span className="l-errand-dmg" style={{ color: "#8fd28a" }}>

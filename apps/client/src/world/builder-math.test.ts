@@ -9,6 +9,7 @@ import {
   FALL_MS,
   LIE_MS,
   backBySaw,
+  BUNDLE,
   FOREMAN_ID,
   HAMMER_REACH,
   HARDWARE,
@@ -19,23 +20,37 @@ import {
   pieceAt,
   pieceDist,
   pieceReady,
+  PILE_CAR,
+  PILE_REACH,
+  pileAt,
   ROW_NAME,
   SAW,
   SAW_MS,
   SMASH_HITS,
   SMASH_REACH,
+  SWING_GAP,
   SWING_MS,
   segDist,
+  TIMBER_STACK,
   TOOL_RACK,
   TOOL_REACH,
   TOOLS,
   treeAt,
+  YARD_PLANK,
 } from "./builder-math";
 
 // (plan 148) the builder's sums on my side.
 
 test("the copies agree with shared builder.ts (and transport.ts, homes.ts)", () => {
   assert.deepEqual(SAW, B.SAW);
+  // (plan 154)
+  assert.equal(SWING_GAP, B.SWING_GAP);
+  assert.deepEqual(TIMBER_STACK, B.TIMBER_STACK);
+  assert.equal(BUNDLE, B.BUNDLE);
+  assert.equal(PILE_REACH, B.PILE_REACH);
+  assert.equal(PILE_CAR, B.PILE_CAR);
+  assert.equal(YARD_PLANK, B.YARD_PLANK);
+  for (const l of BASE_HOME_LOTS) assert.deepEqual(pileAt(l), B.pileAt(l));
   assert.deepEqual(LOG_PILE, B.LOG_PILE);
   assert.deepEqual(HARDWARE, B.HARDWARE);
   assert.deepEqual(HARDWARE_SELLS, B.HARDWARE_SELLS);

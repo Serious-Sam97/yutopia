@@ -737,6 +737,24 @@ def item(name):
             box(0.012, 0.075, 0.006, (-0.05 + i * 0.05, 0, 0.053), m=cut, bevel=0.002).rotation_euler = (0, 0, math.radians(30))
         objs = list(bpy.data.objects)
         turn = (math.radians(-35), 0, math.radians(15))
+    elif name == "pizza":
+        # (plan 151) a slice from the pizza box: a long wedge of cheese, its crust round the wide end, pepperoni on top
+        cheese = mat("cheese", (0.96, 0.6, 0.16), 0.5)
+        crust = mat("crust", (0.72, 0.45, 0.18), 0.7)
+        sauce = mat("sauce", (0.55, 0.1, 0.05), 0.45)
+        pep = mat("pepperoni", (0.5, 0.08, 0.06), 0.4)
+        base = cyl(0.1, 0.012, (0, 0, 0), m=cheese, verts=3)
+        base.scale = (1.6, 1, 1)
+        bpy.ops.object.transform_apply(scale=True)
+        bpy.ops.object.shade_flat()
+        sauce_line = cyl(0.096, 0.004, (0, 0, -0.007), m=sauce, verts=3)
+        sauce_line.scale = (1.58, 1, 1)
+        bpy.ops.object.transform_apply(scale=True)
+        cyl(0.015, 0.15, (-0.078, 0, 0.002), rot=(math.pi / 2, 0, 0), m=crust)
+        for x, y in ((0.0, 0.025), (0.035, -0.012), (-0.02, -0.035), (0.075, 0.006)):
+            cyl(0.013, 0.004, (x, y, 0.0075), m=pep)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(40), 0, math.radians(-30))
     elif name == "seed":
         husk = mat("seed", (0.62, 0.5, 0.3), 0.7)
         stripe = mat("stripe", (0.2, 0.17, 0.12), 0.7)
@@ -846,7 +864,7 @@ def item(name):
 for n in ("revolver", "shotgun", "ak47", "sniper", "daybreak", "r38", "shell", "r762", "r308", "cell", "flare",
           "battery", "aid", "fuse", "torch", "vxtape", "chains", "wrench", "towrope",
           # (plan 136: the food, the hides and the rest the dark's crafts and finds have)
-          "umbrella", "bread", "seed", "nut", "apple", "carrot", "meat", "meat_cooked", "fish_raw", "hide_fur",
+          "umbrella", "bread", "pizza", "seed", "nut", "apple", "carrot", "meat", "meat_cooked", "fish_raw", "hide_fur",
           "hide_pelt", "hide_leather", "hide_wool", "hide_feathers", "egg", "milk",
           # (plan 148: the builder's)
           "axe", "hammer", "sledge", "planks", "bricks", "glass",

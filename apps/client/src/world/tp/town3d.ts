@@ -158,22 +158,117 @@ function streetsign(): BufferGeometry[] {
   ];
 }
 // (plan 144) a cash machine against a wall: a steel cabinet, its screen hooded at eye height on the front (+z), the
-// keys and the card slot under it, the bank's green band and lit name on top
+// keys and the card slot under it, the bank's green band and lit name on top.
+// (plan 150, phase 4) Made properly: a bevelled cabinet (chamfered corners, a kick plate, side panels set in), the
+// screen in a bezel with four buttons down each side, a 4×3 keypad with the cancel/clear/enter row, the card reader
+// with its light, the receipt slot, the note dispenser's shutter; its lit screen and backlit name are atmFaces' (their
+// own glowing pictures). Same footprint as before (street-bounds.test).
 function atm(): BufferGeometry[] {
   const body = 0x4a5058;
+  const dark = 0x2b3036;
+  const panel = 0x565d66;
+  const steel = 0x9aa2aa;
   const green = 0x1f7a4a;
-  return [
-    box(0.72, 1.5, 0.6, 0, 0, -0.02, body),
-    box(0.74, 0.22, 0.62, 0, 1.5, -0.02, green),
-    box(0.6, 0.12, 0.02, 0, 1.55, 0.3, 0xf2f0dc), // its name, lit
-    box(0.62, 0.42, 0.12, 0, 1.0, 0.3, 0x2b3036), // the hood
-    box(0.44, 0.3, 0.02, 0, 1.06, 0.36, 0x6fc7a8), // the screen
-    box(0.5, 0.05, 0.22, 0, 0.88, 0.38, 0x2b3036), // the shelf
-    box(0.22, 0.02, 0.14, -0.08, 0.93, 0.4, 0x9aa2aa), // the keys
-    box(0.1, 0.02, 0.02, 0.17, 0.95, 0.42, 0x111316), // the card slot
-    box(0.3, 0.04, 0.02, 0, 0.68, 0.29, 0x111316), // where the notes come out
-    box(0.76, 0.03, 0.64, 0, 1.72, -0.02, SNOW),
+  const out: BufferGeometry[] = [
+    // the cabinet, its corners chamfered: a core and two faces set back at each side
+    box(0.64, 1.5, 0.6, 0, 0, -0.02, body),
+    box(0.72, 1.5, 0.52, 0, 0, -0.02, body),
+    box(0.02, 1.2, 0.4, -0.365, 0.15, -0.02, panel),
+    box(0.02, 1.2, 0.4, 0.365, 0.15, -0.02, panel),
+    box(0.74, 0.08, 0.6, 0, 0, -0.01, 0x1d2126), // the kick plate
+    // the crown: the bank's green band (its name lit: atmFaces), a lip over it
+    box(0.66, 0.22, 0.62, 0, 1.5, -0.02, green),
+    box(0.74, 0.22, 0.54, 0, 1.5, -0.02, green),
+    box(0.76, 0.03, 0.64, 0, 1.72, -0.02, 0x1a5c39),
+    // the hood over the screen, its bezel round the glass (the picture: atmFaces)
+    box(0.62, 0.04, 0.16, 0, 1.24, 0.34, dark),
+    box(0.04, 0.4, 0.14, -0.29, 0.86, 0.33, dark),
+    box(0.04, 0.4, 0.14, 0.29, 0.86, 0.33, dark),
+    box(0.54, 0.38, 0.02, 0, 0.87, 0.3, 0x1b1f23),
+    box(0.4, 0.025, 0.025, 0, 1.18, 0.315, 0x3a4048),
+    box(0.4, 0.025, 0.025, 0, 0.93, 0.315, 0x3a4048),
+    box(0.025, 0.25, 0.025, -0.2, 0.93, 0.315, 0x3a4048),
+    box(0.025, 0.25, 0.025, 0.2, 0.93, 0.315, 0x3a4048),
+    // the shelf the keys sit on, tilted to the hand
+    tinted(new BoxGeometry(0.52, 0.04, 0.22).rotateX(0.32).translate(0, 0.83, 0.38), dark),
+    box(0.15, 0.02, 0.025, 0.17, 0.96, 0.32, 0x111316), // the card slot
+    box(0.1, 0.02, 0.02, -0.17, 0.97, 0.32, 0x111316), // the receipt slot
+    box(0.34, 0.06, 0.03, 0, 0.62, 0.29, 0x111316), // the notes' mouth
+    box(0.3, 0.035, 0.012, 0, 0.632, 0.305, steel), // its shutter
+    box(0.5, 0.012, 0.012, 0, 0.7, 0.3, steel), // a trim line
+    // the wall plate behind it
+    box(0.82, 1.82, 0.03, 0, -0.05, -0.33, 0x3b4047),
+    box(0.76, 0.03, 0.64, 0, 1.75, -0.02, SNOW),
   ];
+  // four buttons down each side of the screen
+  for (const sx of [-1, 1])
+    for (let i = 0; i < 4; i++) out.push(box(0.04, 0.03, 0.02, sx * 0.24, 0.98 + i * 0.055, 0.32, steel));
+  // the keypad: 4 rows of 3 (the digits), its cancel / clear / enter down the right
+  const tilt = (x: number, y: number, z: number, c: number, w = 0.045) =>
+    tinted(new BoxGeometry(w, 0.018, 0.035).translate(0, 0.009, 0).rotateX(0.32).translate(x, y, z), c);
+  for (let r = 0; r < 4; r++)
+    for (let c = 0; c < 3; c++)
+      out.push(tilt(-0.12 + c * 0.055, 0.865 - r * 0.0132, 0.33 + r * 0.04, r === 3 && c !== 1 ? 0x7c848c : 0xb8bec4));
+  const side = [0xb8433a, 0xd4b13c, 0x3c9a5a];
+  side.forEach((col, i) => {
+    out.push(tilt(0.08, 0.865 - i * 0.0132, 0.33 + i * 0.04, col, 0.09));
+  });
+  // the card reader's light (green: ready)
+  out.push(box(0.02, 0.012, 0.01, 0.17, 0.985, 0.33, 0x46d47a));
+  return out;
+}
+/** (plan 150) An ATM's two lit pictures, placed: its screen (`screen`) and its backlit name on the crown (`top`). */
+export function atmFaces(t: StreetThing): { screen: BufferGeometry; top: BufferGeometry } {
+  const y = standAt(t.x, t.z);
+  return {
+    screen: place(new PlaneGeometry(0.38, 0.23).translate(0, 1.055, 0.312), t.x, y, t.z, t.ry),
+    top: place(new PlaneGeometry(0.62, 0.14).translate(0, 1.61, 0.302), t.x, y, t.z, t.ry),
+  };
+}
+// (plan 150 F4a) The bank's counter: a teller's kiosk against a wall — a stone plinth, panelled cream sides and back,
+// a wooden counter front with its ledge out to the street, the open window over it in a frame of mullions (the
+// teller seen through: features/job-folk.ts), the bank's green fascia (its name lit: tellerSign), a roof with a lip,
+// a brass bell and a slip tray on the ledge. Its back at −z; its counter (+z) to the street.
+function teller(): BufferGeometry[] {
+  const cream = 0xd8cfbd;
+  const trim = 0xb7ab94;
+  const wood = 0x6a4b33;
+  const dark = 0x3a3f46;
+  const green = 0x1f7a4a;
+  const out: BufferGeometry[] = [
+    box(2.4, 0.12, 1.4, 0, 0, 0, 0x8a8580), // the plinth
+    // the sides and the back, a trim at the foot of each
+    box(0.12, 2.0, 1.36, -1.14, 0.12, 0, cream),
+    box(0.12, 2.0, 1.36, 1.14, 0.12, 0, cream),
+    box(2.4, 2.0, 0.1, 0, 0.12, -0.65, cream),
+    box(0.14, 0.14, 1.38, -1.14, 0.12, 0, trim),
+    box(0.14, 0.14, 1.38, 1.14, 0.12, 0, trim),
+    // the counter's front, panelled, its ledge out over the walk
+    box(2.16, 0.92, 0.1, 0, 0.12, 0.63, wood),
+    box(0.9, 0.6, 0.02, -0.5, 0.28, 0.69, 0x5a3e2a),
+    box(0.9, 0.6, 0.02, 0.5, 0.28, 0.69, 0x5a3e2a),
+    box(2.4, 0.05, 0.42, 0, 1.04, 0.6, 0x4a3524),
+    box(2.16, 0.04, 0.4, 0, 0.96, 0.32, wood), // the teller's own shelf inside
+    // the window's frame: its sill, its head, three mullions (the middle one the speaking grille's)
+    box(2.2, 0.06, 0.08, 0, 1.09, 0.66, dark),
+    box(2.2, 0.08, 0.1, 0, 2.04, 0.66, dark),
+    box(0.06, 0.95, 0.06, -0.74, 1.09, 0.66, dark),
+    box(0.06, 0.95, 0.06, 0.74, 1.09, 0.66, dark),
+    box(0.26, 0.24, 0.02, 0, 1.36, 0.66, 0x9aa2aa),
+    // the fascia (the bank's name on it: tellerSign), the roof over it with a lip all round
+    box(2.5, 0.38, 0.1, 0, 2.12, 0.68, green),
+    box(2.6, 0.08, 1.6, 0, 2.5, 0.05, dark),
+    box(2.64, 0.03, 1.64, 0, 2.47, 0.05, 0x1a5c39),
+    // on the ledge: a brass bell, a tray for the slips
+    cyl(0.05, 0.035, 0.05, 1.07, 0xc9a24a, 8).translate(0.75, 0, 0.62),
+    box(0.3, 0.025, 0.2, -0.6, 1.07, 0.6, 0x2b3036),
+    box(2.6, 0.03, 1.6, 0, 2.58, 0.05, SNOW),
+  ];
+  return out;
+}
+/** (plan 150 F4a) The teller's window's lit name on its fascia, placed. */
+export function tellerSign(t: StreetThing): BufferGeometry {
+  return place(new PlaneGeometry(2.2, 0.3).translate(0, 2.31, 0.735), t.x, standAt(t.x, t.z), t.z, t.ry);
 }
 function postbox(): BufferGeometry[] {
   const blue = 0x2b4d82;
@@ -382,6 +477,7 @@ const MAKE: Record<StreetThing["kind"], () => BufferGeometry[]> = {
   streetsign,
   postbox,
   atm,
+  teller,
   shelter,
   boulder,
   planter,

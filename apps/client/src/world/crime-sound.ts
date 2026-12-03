@@ -1,0 +1,164 @@
+import { mixer } from "./audio";
+import { playSample, sample } from "./sfx";
+
+// (plan 153) The criminal's sounds: recordings already in public/sfx where one fits (no downloads: a lock's pin set is
+// the revolver's cylinder seating at a higher pitch, the pick's snap a dry fire, the plug turning a bolt drawn, the
+// starter's two coughs a car's own start cut short), the rest made here — the pick's strain (a creak: narrow noise,
+// trembling), a till's drawer and its ching, the bag's rustle, the shop's alarm bell (struck partials, again and again,
+// quieter with distance), the hotwire's spark, a heartbeat with a gun on me.
+
+const fx = () => {
+  const ctx = mixer.ctx;
+  return ctx ? { ctx, out: mixer.buses.effects } : null;
+};
+function rec(name: string, gain: number, rate = 1, cut = 0) {
+  const a = fx();
+  if (!a) return;
+  void sample(a.ctx, name).then((b) => {
+    if (!b) return;
+    const stop = playSample(a.ctx, b, { gain, rate, out: a.out });
+    if (cut > 0) setTimeout(() => stop(0.06), cut * 1000);
+  });
+}
+let noiseBuf: AudioBuffer | null = null;
+function noise(ctx: AudioContext): AudioBuffer {
+  if (noiseBuf && noiseBuf.sampleRate === ctx.sampleRate) return noiseBuf;
+  const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  noiseBuf = b;
+  return b;
+}
+/** a burst of filtered noise: `f` its middle, `q` how narrow, `dur` s, `gain` */
+function hiss(f: number, q: number, dur: number, gain: number, at = 0, type: BiquadFilterType = "bandpass") {
+  const a = fx();
+  if (!a) return;
+  const { ctx, out } = a;
+  const t = ctx.currentTime + at;
+  const src = ctx.createBufferSource();
+  src.buffer = noise(ctx);
+  const bp = ctx.createBiquadFilter();
+  bp.type = type;
+  bp.frequency.value = f;
+  bp.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(gain, t + 0.008);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(bp).connect(g).connect(out);
+  src.start(t, Math.random() * 0.5);
+  src.stop(t + dur + 0.05);
+}
+/** a struck tone: partials decaying */
+function strike(f: number, partials: readonly number[], dur: number, gain: number, at = 0) {
+  const a = fx();
+  if (!a) return;
+  const { ctx, out } = a;
+  const t = ctx.currentTime + at;
+  for (const [i, k] of partials.entries()) {
+    const o = ctx.createOscillator();
+    o.frequency.value = f * k;
+    const g = ctx.createGain();
+    const level = gain / (i + 1);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(level, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur / (1 + i * 0.4));
+    o.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+}
+
+// ── the lock ──
+/** a pin set: a small click */
+export const pinSet = () => {
+  rec("guns/revolver-in-1", 0.32, 2.1);
+  strike(3100, [1, 2.7], 0.05, 0.05);
+};
+/** the pick's tension against a pin: a creak that trembles, louder as it strains (0 off … 1 about to snap) */
+let creak: { src: AudioBufferSourceNode; g: GainNode; lfo: OscillatorNode } | null = null;
+export function strain(k: number) {
+  const a = fx();
+  if (!a) return;
+  const { ctx, out } = a;
+  if (k <= 0.02) {
+    if (creak) creak.g.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+    return;
+  }
+  if (!creak) {
+    const src = ctx.createBufferSource();
+    src.buffer = noise(ctx);
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1450;
+    bp.Q.value = 18;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    // (the creak's shudder: its pitch trembling)
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 23;
+    const depth = ctx.createGain();
+    depth.gain.value = 180;
+    lfo.connect(depth).connect(bp.frequency);
+    src.connect(bp).connect(g).connect(out);
+    src.start();
+    lfo.start();
+    creak = { src, g, lfo };
+  }
+  creak.g.gain.setTargetAtTime(0.05 + k * 0.32, ctx.currentTime, 0.05);
+}
+export function strainOff() {
+  if (!creak) return;
+  const c = creak;
+  creak = null;
+  try {
+    c.g.gain.value = 0;
+    c.src.stop();
+    c.lfo.stop();
+  } catch {}
+}
+/** the pick snapped */
+export const snap = () => {
+  rec("guns/rifle-dry-1", 0.5, 1.8);
+  hiss(5200, 3, 0.07, 0.25);
+};
+/** the plug turns: open */
+export const turn = () => rec("guns/sniper-bolt-open-1", 0.45, 1.25);
+
+// ── the hotwire ──
+/** a beat: the wires stripped (a rustle and a snip), a cough of the starter (a car's start cut short), the catch */
+export function wireBeatSound(beat: "strip" | "cough1" | "cough2" | "catch") {
+  if (beat === "strip") {
+    hiss(3800, 1.2, 0.18, 0.12);
+    hiss(6000, 4, 0.04, 0.16, 0.16);
+  } else if (beat === "cough1" || beat === "cough2")
+    rec("cars/start-four-a1", 0.5, beat === "cough1" ? 0.95 : 1.02, 0.42);
+  else rec("cars/start-four-a1", 0.55, 1);
+}
+/** let go: a spark off the bared wires */
+export const spark = () => {
+  hiss(7000, 2, 0.05, 0.22);
+  hiss(4200, 2, 0.04, 0.16, 0.05);
+};
+
+// ── the robbery ──
+/** the till's drawer out and its bell */
+export const till = () => {
+  hiss(900, 0.8, 0.22, 0.12, 0, "lowpass");
+  strike(2350, [1, 1.5, 2.2], 0.6, 0.11, 0.18);
+};
+/** cash pushed into the bag: a rustle */
+export const rustle = () => hiss(2600 + Math.random() * 1200, 0.7, 0.14 + Math.random() * 0.1, 0.07);
+/** the shop's alarm bell: a burst of strikes from (x, y), heard from (mx, my) */
+export function bellRing(d: number) {
+  const k = Math.max(0, 1 - d / 90);
+  if (k <= 0.02) return;
+  for (let i = 0; i < 6; i++) strike(1180, [1, 2.76, 5.4], 0.18, 0.14 * k, i * 0.075);
+}
+
+// ── a gun on me ──
+export const heartbeat = () => {
+  strike(52, [1, 2], 0.18, 0.5);
+  strike(46, [1, 2], 0.16, 0.36, 0.22);
+};

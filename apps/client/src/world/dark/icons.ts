@@ -59,6 +59,9 @@ export const ICON: Record<ItemId, string> = {
   // (plan 126) food for the animals, what they leave, the farm's, warm clothes
   bread:
     '<svg viewBox="0 0 48 48"><path d="M6 30c0-10 8-16 18-16s18 6 18 16v4H6z" fill="#c98a43"/><path d="M14 22l4 6M22 18l3 8M31 19l2 7" stroke="#8a5420" stroke-width="2" stroke-linecap="round"/><rect x="6" y="32" width="36" height="4" rx="2" fill="#a96c30"/></svg>',
+  // (plan 151) a pizza slice
+  pizza:
+    '<svg viewBox="0 0 48 48"><path d="M8 12q16-6 32 0L24 42z" fill="#e8b04a"/><path d="M8 12q16-6 32 0l-2 4q-14-5-28 0z" fill="#b8742a"/><circle cx="20" cy="20" r="2.6" fill="#b8322a"/><circle cx="28" cy="22" r="2.4" fill="#b8322a"/><circle cx="24" cy="30" r="2.2" fill="#b8322a"/></svg>',
   seed: '<svg viewBox="0 0 48 48"><path d="M14 12h20l4 30H10z" fill="#c8b48a"/><path d="M14 12l4-4h12l4 4" fill="#a8946a"/><circle cx="20" cy="26" r="1.6" fill="#6b4a22"/><circle cx="27" cy="30" r="1.6" fill="#6b4a22"/><circle cx="24" cy="22" r="1.6" fill="#6b4a22"/><circle cx="29" cy="24" r="1.4" fill="#6b4a22"/></svg>',
   nut: '<svg viewBox="0 0 48 48"><path d="M24 12c9 0 14 7 14 15s-6 13-14 13-14-5-14-13 5-15 14-15z" fill="#a8703a"/><path d="M12 22c4-8 20-8 24 0" fill="#6b4422"/><path d="M24 12v-5" stroke="#5a3a1c" stroke-width="2.5"/></svg>',
   apple:

@@ -353,6 +353,7 @@ const STRIKE_WAR: Layout = {
 // the officers' desks in two rows behind, the way down the middle kept clear to the back; the holding cell in the
 // back left corner (its bars the client's: tp/cell3d.ts) with its bench; the lockers on the right-hand wall
 // (STATION.locker: the taser); the duty sergeant's desk and its monitors at the back.
+const P1 = { since: 1 } as const;
 const STATION_LAYOUT: Layout = {
   pieces: [
     { kind: "bench", u: 3.6, v: 0.55, face: "in" },
@@ -382,6 +383,54 @@ const STATION_LAYOUT: Layout = {
     { kind: "security_monitors", u: 9.0, v: 15.4, face: "out" },
     ...rowV("filing_cabinet", 17.4, 10.7, 0.9, 2, "left"),
     { kind: "mobile_whiteboard", u: 13.2, v: 15.3, face: "out" },
+    // (plan 152, round 1) the station alive: the cell's bars (solid now: the gate's gap in the east run, its gate the
+    // client's) with a steel bunk and a toilet-and-sink along its west wall; the booking corner in the lobby's left —
+    // the mugshot backdrop on the side wall, the camera's station facing it; the wanted board on the right-hand wall
+    // behind the counter; the evidence cage, the locked gun rack and the flags across the back (the back door kept
+    // clear), the dispatcher's console under the back window between the monitors and the whiteboard
+    { kind: "cell_bars", u: 16.12, v: 12.4, face: "out", ...P1 },
+    { kind: "cell_gate_bars", u: 14.4, v: 14.16, face: "left", atWindow: true, ...P1 },
+    { kind: "cell_bunk", u: 17.4, v: 13.45, face: "left", ...P1 },
+    { kind: "cell_toilet", u: 17.4, v: 14.76, face: "left", ...P1 },
+    { kind: "mugshot_board", u: 17.4, v: 1.8, face: "left", ...P1 },
+    { kind: "booking_station", u: 15.3, v: 1.85, face: "right", ...P1 },
+    { kind: "wanted_board", u: 0.6, v: 4.7, face: "right", ...P1 },
+    { kind: "evidence_cage", u: 2.6, v: 15.4, face: "out", ...P1 },
+    { kind: "gun_rack", u: 5.8, v: 15.4, face: "out", ...P1 },
+    { kind: "flag_pair", u: 7.75, v: 14.85, face: "out", ...P1 },
+    { kind: "dispatch_console", u: 11.15, v: 15.4, face: "out", atWindow: true, ...P1 },
+  ],
+};
+
+// ── (plan 150) the clinic (20 × 18, its double door mid-front; two storeys) ──
+// Its stairs where plan 112's rule put them (along the front, left of the door: worlds have them there). The lobby by
+// the door: the reception desk on the right facing in from the door (its receptionist behind — the cast's), the
+// waiting chairs down the left wall past the stairs, a water cooler and a plant in the front corners; the nurse's desk
+// mid-room; three exam bays across the back — an exam bed against the wall each, curtain screens between them —, the
+// medicine cabinets and the first-aid cabinet on the side walls. Every piece a round-1 addition: worlds laid with plan
+// 112's fits get it once in their place (spaces.ts layoutAdditions: `fitsGone`).
+const C1 = { since: 1 } as const;
+const CLINIC_LAYOUT: Layout = {
+  stairs: { u: 1, v: 0, face: "right" },
+  fitsGone: 1,
+  pieces: [
+    { kind: "reception", u: 15.0, v: 3.4, face: "out", ...C1 },
+    { kind: "chair", u: 15.0, v: 4.5, face: "out", ...C1 },
+    { kind: "water_cooler", u: 19.4, v: 0.6, face: "in", ...C1 },
+    { kind: "plant", u: 12.6, v: 0.6, face: "in", ...C1 },
+    // (the waiting chairs between the left wall's windows)
+    ...[4.4, 5.2, 6.0, 8.1, 8.9, 9.7].map((v) => ({ kind: "chair", u: 0.6, v, face: "right" as const, ...C1 })),
+    { kind: "filing_cabinet", u: 19.4, v: 4.8, face: "left", ...C1 },
+    // the nurse's desk mid-room, her chair behind
+    { kind: "desk", u: 15.0, v: 9.6, face: "out", ...C1 },
+    { kind: "chair", u: 15.0, v: 10.5, face: "out", ...C1 },
+    // the three bays across the back, their beds' raised heads between its windows (the back door kept clear):
+    // screens between
+    ...[1.6, 8.3, 15.15].map((u) => ({ kind: "exam_bed", u, v: 17.3, face: "out" as const, ...C1 })),
+    ...[6.4, 11.7].map((u) => ({ kind: "curtain_screen", u, v: 15.8, face: "right" as const, ...C1 })),
+    { kind: "medicine_cabinet", u: 18.6, v: 17.6, face: "out", ...C1 },
+    { kind: "medicine_cabinet", u: 19.5, v: 12.9, face: "left", ...C1 },
+    { kind: "first_aid_cabinet", u: 19.6, v: 9.0, face: "left", ...C1 },
   ],
 };
 
@@ -397,6 +446,7 @@ export const FURNISHED: Record<string, Layout> = {
   barn: BARN,
   gatehouse: GATEHOUSE,
   station: STATION_LAYOUT,
+  clinic: CLINIC_LAYOUT,
 };
 
 /** The stairs of the buildings with storeys and no furniture of theirs: by hand, clear of the door and its way in.

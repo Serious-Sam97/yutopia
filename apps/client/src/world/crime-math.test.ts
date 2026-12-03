@@ -13,7 +13,15 @@ import {
   FENCE_ID,
   FENCE_REACH,
   fenceClean,
+  beatStart,
+  CHOP_INSIDE,
+  HOTWIRE_BEATS,
   HOTWIRE_MS,
+  orderWhere,
+  PICK_BUSY,
+  sackFill,
+  TAKE_MS,
+  wireBeat,
   KIND_NAMES,
   ORDER_RANK,
   orderName,
@@ -42,6 +50,10 @@ test("the copies agree with shared crime.ts (and grounds.ts CHOP_SHOP)", () => {
   assert.equal(TAKE_REACH, C.TAKE_REACH);
   assert.equal(BAG_REACH, C.BAG_REACH);
   assert.equal(HOTWIRE_MS, C.HOTWIRE_MS);
+  assert.equal(TAKE_MS, C.TAKE_MS);
+  assert.deepEqual(HOTWIRE_BEATS, C.HOTWIRE_BEATS);
+  assert.deepEqual(CHOP_INSIDE, C.CHOP_INSIDE);
+  assert.equal(PICK_BUSY, C.PICK_BUSY);
   assert.equal(ORDER_RANK, C.ORDER_RANK);
   assert.equal(FENCE_CUT, C.FENCE_CUT);
   assert.deepEqual(PICK, C.PICK);
@@ -104,4 +116,28 @@ test("whose cash: the nearest held up on my floor, not one just taken", () => {
     takeTarget(me, npcs, players, (k) => k !== "p:s1"),
     null,
   );
+});
+
+test("(153) the hotwire's three beats: strip, two coughs, it catches; let go, back to the beat's start", () => {
+  assert.equal(wireBeat(0), "strip");
+  assert.equal(wireBeat(0.39), "strip");
+  assert.equal(wireBeat(0.5), "cough1");
+  assert.equal(wireBeat(0.7), "cough2");
+  assert.equal(wireBeat(0.9), "catch");
+  for (const k of [0, 0.2, 0.45, 0.63, 0.95]) {
+    assert.equal(wireBeat(k), C.wireBeat(k));
+    assert.equal(beatStart(k), C.beatStart(k));
+  }
+  assert.equal(beatStart(0.3), 0);
+  assert.equal(beatStart(0.7), HOTWIRE_BEATS[1]);
+});
+
+test("(153) the sack grows with what's in it, and the order's place is named in my language", () => {
+  assert.equal(sackFill(0), 0);
+  assert.ok(sackFill(100) > 0 && sackFill(100) < sackFill(600));
+  assert.equal(sackFill(5000), 1);
+  for (const n of [0, 40, 300, 1499, 9000]) assert.equal(sackFill(n), C.sackFill(n));
+  assert.equal(orderWhere({ where: "Market", x: 1, y: 2 }, false), "near the Market");
+  assert.equal(orderWhere({ where: "Market", x: 1, y: 2 }, true), "perto de Market");
+  assert.equal(orderWhere({ where: "", x: 1.4, y: 2.6 }, false), "1, 3");
 });

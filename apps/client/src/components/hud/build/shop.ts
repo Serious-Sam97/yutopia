@@ -488,6 +488,7 @@ const CAT_FUNC: Record<string, [Func, string] | BuildPart> = {
 const KIND_FUNC: Record<string, [Func, string]> = {
   // comfort
   double_bed: ["comfort", "beds"],
+  exam_bed: ["comfort", "beds"],
   booth_seat: ["comfort", "seating"],
   counter_stool: ["comfort", "seating"],
   pet_sofa: ["pets", "pets"],
@@ -506,6 +507,7 @@ const KIND_FUNC: Record<string, [Func, string]> = {
   cafe_counter: ["surfaces", "counters"],
   security_desk: ["surfaces", "desks"],
   sorting_desk: ["surfaces", "desks"],
+  curtain_screen: ["decor", "floor"],
   // storage
   wardrobe: ["storage", "cabinets"],
   walkin_closet: ["storage", "cabinets"],
@@ -517,6 +519,7 @@ const KIND_FUNC: Record<string, [Func, string]> = {
   office_safe: ["storage", "cabinets"],
   mail_cubbies: ["storage", "cabinets"],
   first_aid_cabinet: ["storage", "cabinets"],
+  medicine_cabinet: ["storage", "cabinets"],
   coat_rack: ["storage", "racks"],
   shoe_rack: ["storage", "racks"],
   umbrella_stand: ["storage", "racks"],
@@ -733,6 +736,9 @@ const KIND_ROOMS: Record<string, Room[]> = {
   microwave: R("kitchen", "office"),
   fridge: R("kitchen", "office"),
   double_bed: R("bedroom"),
+  exam_bed: R("bedroom", "office"),
+  curtain_screen: R("bedroom", "office"),
+  medicine_cabinet: R("office", "bedroom"),
   wardrobe: R("bedroom"),
   walkin_closet: R("bedroom"),
   hay_bale: R("outdoors"),

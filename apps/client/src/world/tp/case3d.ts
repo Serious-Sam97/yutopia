@@ -3,21 +3,80 @@ import type * as GroundsModule from "@yutopia/shared/grounds";
 import {
   AdditiveBlending,
   BoxGeometry,
-  type BufferGeometry,
+  BufferAttribute,
+  BufferGeometry,
   CanvasTexture,
   CircleGeometry,
   CylinderGeometry,
   DoubleSide,
   Group,
+  type Material,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  Points,
+  PointsMaterial,
+  RepeatWrapping,
   Sprite,
   SpriteMaterial,
+  type WebGLRenderer,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { asset } from "@/lib/asset";
 import { type ClueAt, clueShown, type Hand, tapeRing } from "../case-math";
+import { loadLifeGLTF } from "../look/life-assets";
+import { litMaterial } from "../look/lit";
 import type { ThirdPersonView } from "./view";
+
+// ── (plan 155 F3b) the clues' things: tools/art/clues/build_clues.py's one GLB, a node a prop (cases.ts `prop`), loaded
+// while anyone holds it (a case's scene, the found card's close-up), let go when nobody does ──
+type Props = Map<string, BufferGeometry>;
+let propsP: Promise<Props> | null = null;
+let propsHeld = 0;
+/** The props, loaded once while held — call `letGoProps()` for each */
+export function holdProps(renderer: WebGLRenderer): Promise<Props> {
+  propsHeld++;
+  propsP ??= loadLifeGLTF(renderer, asset("/life/clues/clues.glb")).then(
+    (g) => {
+      const out: Props = new Map();
+      g.scene.updateMatrixWorld(true);
+      g.scene.traverse((o) => {
+        const m = o as Mesh;
+        if (!m.isMesh) return;
+        // (each node offset in the file: its place zeroed, its turn and size kept)
+        const mx = m.matrixWorld.clone();
+        mx.elements[12] = 0;
+        mx.elements[14] = 0;
+        const geo = m.geometry.clone().applyMatrix4(mx);
+        out.set(m.name.replace(/_\d+$/, ""), geo);
+        m.geometry.dispose();
+        (m.material as Material).dispose();
+      });
+      return out;
+    },
+    () => new Map() as Props,
+  );
+  return propsP;
+}
+export function letGoProps(): void {
+  propsHeld = Math.max(0, propsHeld - 1);
+  if (propsHeld || !propsP) return;
+  const p = propsP;
+  propsP = null;
+  void p.then((m) => {
+    for (const g of m.values()) g.dispose();
+  });
+}
+/** The flat ones: drawn on the snow (a decal), not a thing */
+const DECALS = new Set(["tracks", "wet", "dogprints", "ash"]);
+/** A prop stands this far from the scene in sight (m) */
+const PROP_R = 40;
+/** A stable turn from a clue's id */
+const turnOf = (id: string) => {
+  let h = 7;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return ((h >>> 0) % 628) / 100;
+};
 
 // (plan 149) A case's scene as it's seen, loaded while I've a case (world/detective.ts): police tape round it (posts on
 // the scene's ring, the yellow tape between them), my own case's clues — found: a numbered evidence tent where each lay;
@@ -36,6 +95,17 @@ interface ClueDraw {
   glint: Sprite;
   uv: Mesh;
   y: number;
+  prop: Mesh | null;
+  decal: Mesh | null;
+}
+interface Puff {
+  pts: Points;
+  vel: Float32Array;
+  t0: number;
+}
+interface Omen {
+  s: Sprite;
+  t0: number;
 }
 
 export class Case3 {
@@ -59,12 +129,42 @@ export class Case3 {
   });
   private readonly uvGeo = new CircleGeometry(0.45, 18).rotateX(-Math.PI / 2);
   private dead = false;
+  // (plan 155) the props, the decals, the dust, the omens
+  private props: Props | null = null;
+  private readonly propMat: MeshStandardMaterial;
+  private readonly decalMats = new Map<string, MeshStandardMaterial>();
+  private puffs: Puff[] = [];
+  private readonly puffMat = new PointsMaterial({
+    color: 0xd9d4c8,
+    size: 0.05,
+    transparent: true,
+    opacity: 0.8,
+    depthWrite: false,
+  });
+  private omens: Omen[] = [];
+  // (plan 155) the lair dressed once it's known: by its zone
+  private lair: Group | null = null;
+  private lairSig = "";
+  private readonly lairGeos: BufferGeometry[] = [];
+  private omenMat: SpriteMaterial | null = null;
 
   constructor(
-    tp: ThirdPersonView,
+    private readonly tp: ThirdPersonView,
     private readonly G: G,
   ) {
     this.root.name = "case-scene";
+    this.propMat = litMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.8,
+    }) as unknown as MeshStandardMaterial;
+    tp.light.patch(this.propMat);
+    void holdProps(tp.renderer).then((m) => {
+      if (this.dead) return;
+      this.props = m;
+      // (the clues laid before they came: laid again)
+      this.clueSig = "";
+    });
     // the evidence tent: an A of card, yellow, on the ground
     const a = new BoxGeometry(0.16, 0.004, 0.13).rotateX(0.95).translate(0, 0.055, 0.04);
     const b = new BoxGeometry(0.16, 0.004, 0.13).rotateX(-0.95).translate(0, 0.055, -0.04);
@@ -105,8 +205,12 @@ export class Case3 {
     if (this.dead) return;
     this.lay(v);
     this.root.visible = !!v && me.level === 0;
+    this.stepPuffs();
+    this.stepOmens(me);
+    this.layLair(v);
     if (!v || me.level !== 0) return;
     const t = performance.now() / 1000;
+    const near = Math.hypot(v.scene.x - me.x, v.scene.y - me.y) < PROP_R + v.scene.r;
     for (const c of v.clues) {
       const d = this.clues.get(c.id);
       if (!d) continue;
@@ -137,6 +241,8 @@ export class Case3 {
         (d.glint.material as SpriteMaterial).opacity = 0.25 + 0.55 * pulse * k;
       }
       d.uv.visible = shown === "uv";
+      if (d.prop) d.prop.visible = near;
+      if (d.decal) d.decal.visible = near;
     }
     this.uvMat.opacity = 0.55 + 0.25 * Math.sin(t * 3.1);
   }
@@ -176,12 +282,306 @@ export class Case3 {
       uv.renderOrder = 5;
       uv.visible = false;
       this.root.add(uv);
-      this.clues.set(c.id, { id: c.id, tent: null, glint, uv, y });
+      // (the ash: a heap where it starts, and its line on)
+      const prop = c.prop && (!DECALS.has(c.prop) || c.prop === "ash") ? this.propOf(c.prop, c, y) : null;
+      // (a trail's decal runs from the clue on away from the scene: the way it went)
+      const decal = c.prop && DECALS.has(c.prop) ? this.decalOf(c.prop, c, v.scene) : null;
+      this.clues.set(c.id, { id: c.id, tent: null, glint, uv, y, prop, decal });
     }
+  }
+
+  /** The clue's thing where it lies (the handprint post: stood beside its mark, the board at the mark's height) */
+  private propOf(name: string, c: { id: string; x: number; y: number; z: number }, y: number): Mesh | null {
+    const geo = this.props?.get(name);
+    if (!geo) return null;
+    const m = new Mesh(geo, this.propMat);
+    const a = turnOf(c.id);
+    if (name === "post") m.position.set(c.x - Math.sin(a) * 0.12, y, c.y - Math.cos(a) * 0.12);
+    else m.position.set(c.x, y + 0.005, c.y);
+    m.rotation.y = a;
+    m.castShadow = name === "post";
+    m.receiveShadow = true;
+    m.name = `clue-${name}`;
+    this.root.add(m);
+    return m;
+  }
+
+  /** A trail on the snow: a strip laid over the land, 7 m from the clue on, away from the scene */
+  private decalOf(name: string, c: { x: number; y: number }, scene: { x: number; y: number }): Mesh {
+    const dx = c.x - scene.x;
+    const dz = c.y - scene.y;
+    const l = Math.hypot(dx, dz) || 1;
+    const ux = dx / l;
+    const uz = dz / l;
+    const len = name === "dogprints" ? 3 : 7;
+    const w = name === "wet" ? 0.9 : name === "ash" ? 0.5 : 0.8;
+    const seg = 14;
+    const pos = new Float32Array((seg + 1) * 2 * 3);
+    const uvs = new Float32Array((seg + 1) * 2 * 2);
+    const idx: number[] = [];
+    for (let i = 0; i <= seg; i++) {
+      const t = i / seg;
+      const along = -1 + t * len;
+      // (a little wander, so it isn't ruled)
+      const side = Math.sin(t * 5 + c.x) * 0.25;
+      const cx = c.x + ux * along - uz * side;
+      const cz = c.y + uz * along + ux * side;
+      for (let k = 0; k < 2; k++) {
+        const s = (k - 0.5) * w;
+        const px = cx - uz * s;
+        const pz = cz + ux * s;
+        const j = i * 2 + k;
+        pos[j * 3] = px;
+        pos[j * 3 + 1] = this.ground(px, pz) + 0.02;
+        pos[j * 3 + 2] = pz;
+        uvs[j * 2] = k;
+        uvs[j * 2 + 1] = (t * len) / 2;
+      }
+      if (i < seg) {
+        const a = i * 2;
+        idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    }
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(pos, 3));
+    g.setAttribute("uv", new BufferAttribute(uvs, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = new Mesh(g, this.decalMat(name));
+    m.renderOrder = 4;
+    m.receiveShadow = true;
+    m.name = `clue-${name}`;
+    this.root.add(m);
+    return m;
+  }
+
+  private decalMat(name: string): MeshStandardMaterial {
+    let m = this.decalMats.get(name);
+    if (m) return m;
+    const cv = document.createElement("canvas");
+    cv.width = 128;
+    cv.height = 256;
+    const g = cv.getContext("2d");
+    if (g) drawDecal(g, name);
+    const tex = new CanvasTexture(cv);
+    tex.wrapT = RepeatWrapping;
+    m = litMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+      roughness: name === "wet" ? 0.2 : 0.9,
+    }) as unknown as MeshStandardMaterial;
+    this.tp.light.patch(m);
+    this.decalMats.set(name, m);
+    return m;
+  }
+
+  /** (plan 155) The lair, once it's known (found, won): dressed by its creature's zone — the woods' birch splinters
+   *  and a bundle of sticks, the street's blown bulbs and wing scales, the water's ice hole and weed, the nest's ash */
+  private layLair(v: CaseView | null) {
+    const l = v && (v.stage === "found" || v.stage === "won") ? v.creature.lair : null;
+    const kind = v?.creature.kind ?? "";
+    const sig = l && l.level === 0 && this.props ? `${v?.id}|${l.x},${l.y}|${kind}` : "";
+    if (sig === this.lairSig) return;
+    this.lairSig = sig;
+    if (this.lair) {
+      this.lair.removeFromParent();
+      this.lair = null;
+    }
+    for (const g of this.lairGeos) g.dispose();
+    this.lairGeos.length = 0;
+    if (!l || !sig) return;
+    const grp = new Group();
+    grp.name = "case-lair";
+    const at = (a: number, r: number) => {
+      const x = l.x + Math.cos(a) * r;
+      const z = l.y + Math.sin(a) * r;
+      return { x, z, y: this.ground(x, z) };
+    };
+    const put = (prop: string, a: number, r: number) => {
+      const geo = this.props?.get(prop);
+      if (!geo) return;
+      const p = at(a, r);
+      const m = new Mesh(geo, this.propMat);
+      m.position.set(p.x, p.y + 0.005, p.z);
+      m.rotation.y = a * 3.1;
+      m.receiveShadow = true;
+      grp.add(m);
+    };
+    const patch = (name: string, r: number) => {
+      const g = new CircleGeometry(r, 24).rotateX(-Math.PI / 2);
+      this.lairGeos.push(g);
+      const m = new Mesh(g, this.decalMat(name));
+      m.position.set(l.x, this.ground(l.x, l.y) + 0.03, l.y);
+      m.renderOrder = 4;
+      grp.add(m);
+    };
+    if (kind === "hollow") {
+      for (let i = 0; i < 5; i++) put("bark", i * 1.26, 1.6 + (i % 2));
+      // a bundle of sticks, leant together
+      const sticks: BufferGeometry[] = [];
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        sticks.push(
+          new CylinderGeometry(0.025, 0.04, 1.9, 5)
+            .translate(0, 0.95, 0)
+            .rotateZ(0.32)
+            .rotateY(a)
+            .translate(Math.cos(a) * 0.55, 0, Math.sin(a) * 0.55),
+        );
+      }
+      const g = mergeGeometries(sticks, false);
+      for (const x of sticks) x.dispose();
+      this.lairGeos.push(g);
+      const p = at(0.4, 2.6);
+      const m = new Mesh(g, this.postMat);
+      m.position.set(p.x, p.y, p.z);
+      m.castShadow = true;
+      grp.add(m);
+    } else if (kind === "moth") {
+      for (let i = 0; i < 3; i++) put("bulb", i * 2.1, 1.2 + i * 0.6);
+      for (let i = 0; i < 4; i++) put("scale", i * 1.57 + 0.5, 0.8 + i * 0.5);
+    } else if (kind === "drowned") {
+      patch("wet", 2.4);
+      // the ice hole: dark water in a pale rim
+      const hole = new CircleGeometry(0.85, 20).rotateX(-Math.PI / 2);
+      const rim = new CylinderGeometry(1.05, 1.15, 0.08, 20, 1, true);
+      this.lairGeos.push(hole, rim);
+      const y = this.ground(l.x, l.y);
+      const hm = new Mesh(hole, this.uvHole());
+      hm.position.set(l.x + 1.2, y + 0.035, l.y);
+      const rm = new Mesh(rim, this.rimMat());
+      rm.position.set(l.x + 1.2, y + 0.03, l.y);
+      grp.add(hm, rm);
+      put("rag", 2.5, 1.8);
+    } else {
+      patch("ash", 2.2);
+      for (let i = 0; i < 3; i++) put("ash", i * 2.1, 1.4 + i * 0.4);
+    }
+    this.root.add(grp);
+    this.lair = grp;
+  }
+  private holeMat: MeshStandardMaterial | null = null;
+  private rimMat_: MeshStandardMaterial | null = null;
+  private uvHole(): MeshStandardMaterial {
+    if (!this.holeMat) {
+      this.holeMat = litMaterial({ color: 0x0b1418, roughness: 0.05 }) as unknown as MeshStandardMaterial;
+      this.tp.light.patch(this.holeMat);
+    }
+    return this.holeMat;
+  }
+  private rimMat(): MeshStandardMaterial {
+    if (!this.rimMat_) {
+      this.rimMat_ = litMaterial({ color: 0xdfe9ee, roughness: 0.35 }) as unknown as MeshStandardMaterial;
+      this.tp.light.patch(this.rimMat_);
+    }
+    return this.rimMat_;
+  }
+
+  /** (plan 155) The print kit's powder: a puff where it's brushed (mine, or anyone's near) */
+  dust(x: number, y: number, z: number): void {
+    if (this.dead) return;
+    const n = 48;
+    const pos = new Float32Array(n * 3);
+    const vel = new Float32Array(n * 3);
+    const gy = this.ground(x, y) + Math.max(0.05, z);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = x + (Math.random() - 0.5) * 0.15;
+      pos[i * 3 + 1] = gy + (Math.random() - 0.5) * 0.15;
+      pos[i * 3 + 2] = y + (Math.random() - 0.5) * 0.15;
+      vel[i * 3] = (Math.random() - 0.5) * 0.5;
+      vel[i * 3 + 1] = Math.random() * 0.35;
+      vel[i * 3 + 2] = (Math.random() - 0.5) * 0.5;
+    }
+    const g = new BufferGeometry();
+    g.setAttribute("position", new BufferAttribute(pos, 3));
+    const pts = new Points(g, this.puffMat.clone());
+    pts.frustumCulled = false;
+    this.root.add(pts);
+    this.puffs.push({ pts, vel, t0: performance.now() });
+  }
+  private stepPuffs() {
+    if (!this.puffs.length) return;
+    const now = performance.now();
+    const keep: Puff[] = [];
+    for (const p of this.puffs) {
+      const age = (now - p.t0) / 1000;
+      if (age > 1.6) {
+        p.pts.removeFromParent();
+        p.pts.geometry.dispose();
+        (p.pts.material as PointsMaterial).dispose();
+        continue;
+      }
+      const a = p.pts.geometry.getAttribute("position") as BufferAttribute;
+      const arr = a.array as Float32Array;
+      for (let i = 0; i < arr.length; i += 3) {
+        arr[i] += p.vel[i] * 0.016;
+        arr[i + 1] += (p.vel[i + 1] - age * 0.25) * 0.016;
+        arr[i + 2] += p.vel[i + 2] * 0.016;
+      }
+      a.needsUpdate = true;
+      const m = p.pts.material as PointsMaterial;
+      m.opacity = 0.8 * (1 - age / 1.6);
+      m.size = 0.05 + age * 0.06;
+      keep.push(p);
+    }
+    this.puffs = keep;
+  }
+
+  /** (plan 155 F5b) An omen: a tall shape at the edge of the light, 14–18 m off, there a moment and gone */
+  omen(at: { x: number; y: number; level: number }, sec: number): void {
+    if (this.dead || at.level !== 0 || this.omens.length) return;
+    if (!this.omenMat) {
+      const cv = document.createElement("canvas");
+      cv.width = 64;
+      cv.height = 192;
+      const g = cv.getContext("2d");
+      if (g) drawShape(g);
+      this.omenMat = new SpriteMaterial({
+        map: new CanvasTexture(cv),
+        transparent: true,
+        depthWrite: false,
+        opacity: 0,
+      });
+    }
+    const a = (sec * 2.39996) % (Math.PI * 2);
+    const d = 14 + (sec % 5);
+    const x = at.x + Math.cos(a) * d;
+    const z = at.y + Math.sin(a) * d;
+    const s = new Sprite(this.omenMat.clone());
+    s.center.set(0.5, 0);
+    s.scale.set(0.9, 2.6, 1);
+    s.position.set(x, this.ground(x, z), z);
+    this.root.add(s);
+    this.omens.push({ s, t0: performance.now() });
+  }
+  private stepOmens(me: Me) {
+    if (!this.omens.length) return;
+    const now = performance.now();
+    this.omens = this.omens.filter((o) => {
+      const age = (now - o.t0) / 1000;
+      // (it doesn't stay to be looked at: closer than 9 m, it's gone)
+      const close = Math.hypot(o.s.position.x - me.x, o.s.position.z - me.y) < 9;
+      if (age > 2.2 || close) {
+        o.s.removeFromParent();
+        (o.s.material as SpriteMaterial).dispose();
+        return false;
+      }
+      (o.s.material as SpriteMaterial).opacity = 0.75 * Math.min(1, age / 0.4) * Math.min(1, (2.2 - age) / 0.6);
+      return true;
+    });
   }
 
   private dropClue(d: ClueDraw) {
     d.tent?.removeFromParent();
+    d.prop?.removeFromParent();
+    if (d.decal) {
+      d.decal.removeFromParent();
+      d.decal.geometry.dispose();
+    }
     d.glint.removeFromParent();
     (d.glint.material as SpriteMaterial).dispose();
     d.uv.removeFromParent();
@@ -236,6 +636,28 @@ export class Case3 {
     this.dead = true;
     for (const d of this.clues.values()) this.dropClue(d);
     this.clues.clear();
+    for (const p of this.puffs) {
+      p.pts.geometry.dispose();
+      (p.pts.material as PointsMaterial).dispose();
+    }
+    this.puffs = [];
+    for (const o of this.omens) (o.s.material as SpriteMaterial).dispose();
+    this.omens = [];
+    this.omenMat?.map?.dispose();
+    this.omenMat?.dispose();
+    this.puffMat.dispose();
+    this.propMat.dispose();
+    for (const m of this.decalMats.values()) {
+      m.map?.dispose();
+      m.dispose();
+    }
+    this.decalMats.clear();
+    this.props = null;
+    letGoProps();
+    for (const g of this.lairGeos) g.dispose();
+    this.lairGeos.length = 0;
+    this.holeMat?.dispose();
+    this.rimMat_?.dispose();
     if (this.tape) {
       for (const c of this.tape.children) (c as Mesh).geometry.dispose();
       this.tape.geometry.dispose();
@@ -250,4 +672,94 @@ export class Case3 {
     this.glintMat.map?.dispose();
     this.glintMat.dispose();
   }
+}
+
+/** A trail's picture on the snow (the strip's u across, v along; repeats along) */
+function drawDecal(g: CanvasRenderingContext2D, name: string) {
+  const W = 128;
+  const H = 256;
+  g.clearRect(0, 0, W, H);
+  if (name === "wet") {
+    // a dark, glossy streak, blotched
+    for (let i = 0; i < 40; i++) {
+      const y = (i / 40) * H;
+      const x = W / 2 + Math.sin(i * 1.3) * 14;
+      const r = 10 + ((i * 37) % 13);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, "rgba(40,52,60,.55)");
+      gr.addColorStop(1, "rgba(40,52,60,0)");
+      g.fillStyle = gr;
+      g.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    return;
+  }
+  if (name === "ash") {
+    for (let i = 0; i < 900; i++) {
+      const y = Math.random() * H;
+      const x = W / 2 + (Math.random() + Math.random() - 1) * 26;
+      g.fillStyle = `rgba(20,18,18,${0.15 + Math.random() * 0.4})`;
+      g.fillRect(x, y, 2 + Math.random() * 3, 2 + Math.random() * 3);
+    }
+    return;
+  }
+  // prints: pressed into the snow (a blue-grey hollow, a lit rim)
+  const print = (x: number, y: number, rx: number, ry: number, rot: number) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(rot);
+    g.fillStyle = "rgba(120,140,165,.55)";
+    g.beginPath();
+    g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = "rgba(255,255,255,.35)";
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.ellipse(-1, -1, rx, ry, 0, Math.PI, Math.PI * 1.8);
+    g.stroke();
+    g.restore();
+  };
+  if (name === "dogprints") {
+    for (let i = 0; i < 6; i++) {
+      const y = 20 + i * 40;
+      const x = W / 2 + (i % 2 ? 14 : -14) + Math.sin(i) * 6;
+      print(x, y, 7, 8, 0);
+      for (let k = -1; k <= 1; k++) print(x + k * 7, y - 12 - (k ? 0 : 3), 3, 3.5, 0);
+    }
+    return;
+  }
+  // bare feet: a heel, a sole, five toes — left, right
+  for (let i = 0; i < 4; i++) {
+    const y = 34 + i * 62;
+    const left = i % 2 === 0;
+    const x = W / 2 + (left ? -16 : 16);
+    print(x, y, 9, 13, left ? -0.08 : 0.08);
+    print(x + (left ? 2 : -2), y - 20, 8, 9, 0);
+    for (let k = 0; k < 5; k++) print(x + (left ? -1 : 1) * (k * 4 - 8), y - 33 + Math.abs(k - 1) * 1.5, 2.4, 3, 0);
+  }
+}
+
+/** The omen: a tall gaunt shape, soft-edged, darker at its middle */
+function drawShape(g: CanvasRenderingContext2D) {
+  g.clearRect(0, 0, 64, 192);
+  g.filter = "blur(3px)";
+  g.fillStyle = "rgba(6,6,8,.95)";
+  g.beginPath();
+  g.ellipse(32, 26, 9, 12, 0, 0, Math.PI * 2);
+  g.fill();
+  g.beginPath();
+  g.moveTo(20, 40);
+  g.quadraticCurveTo(32, 34, 44, 40);
+  g.lineTo(46, 120);
+  g.lineTo(40, 188);
+  g.lineTo(34, 188);
+  g.lineTo(32, 128);
+  g.lineTo(30, 188);
+  g.lineTo(24, 188);
+  g.lineTo(18, 120);
+  g.closePath();
+  g.fill();
+  // (arms too long)
+  g.fillRect(14, 44, 5, 92);
+  g.fillRect(45, 44, 5, 92);
+  g.filter = "none";
 }

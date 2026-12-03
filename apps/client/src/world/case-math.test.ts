@@ -20,6 +20,11 @@ import {
   KIT_ITEMS,
   lookAt,
   RHYME_R,
+  FREE_R,
+  WEAK_OF,
+  creatureTone,
+  omenAt,
+  wayTo,
   tapeRing,
   WAR_ROOM,
 } from "./case-math";
@@ -32,6 +37,8 @@ test("the copies agree with shared cases.ts", () => {
   assert.equal(WAR_ROOM, S.WAR_ROOM);
   assert.deepEqual([...AGENCY_ROOMS], [...S.AGENCY_ROOMS]);
   assert.equal(RHYME_R, S.CASE.rhymeR);
+  assert.equal(FREE_R, S.CASE.freeR);
+  for (const k of S.CREATURE_KINDS) assert.equal(WEAK_OF[k], S.CREATURES[k].weak);
   assert.ok(isKitItem("magnifier") && isKitItem("printkit") && !isKitItem("axe"));
   const rooms = [
     { key: "lobby", kind: "open" },
@@ -127,6 +134,25 @@ test("creatures: shrouded by its sh to its case's, a shadow to the rest; its cli
   assert.equal(creatureClip("lurk", true), "move");
   assert.equal(creatureClip("stalk", false), "move");
   assert.equal(creatureClip("recoil", true), "recoil");
+  // (plan 155) the tell plays the blow; stilled, flinching, out of its lair their own
+  assert.equal(creatureClip("windup", false), "strike");
+  assert.equal(creatureClip("stilled", false), "stilled");
+  assert.equal(creatureClip("flee", false), "move");
+  // never pitch black to its own detective; a rim of its weakness's colour only while it burns
+  assert.ok(creatureTone(100, true, false).keep >= 0.45);
+  assert.equal(creatureTone(100, true, false).rim, 0);
+  assert.ok(creatureTone(10, true, true).rim > 0.9);
+  assert.deepEqual(creatureTone(50, false, true), { keep: 0, rim: 0 });
+});
+
+test("(plan 155) omens only near the scene at night, now and then; the way to a place", () => {
+  let n = 0;
+  for (let s = 0; s < 2000; s++) if (omenAt("case-1", s, true, 10)) n++;
+  assert.ok(n > 40 && n < 250, `now and then (${n})`);
+  assert.equal(omenAt("case-1", 5, false, 10), null);
+  for (let s = 0; s < 200; s++) assert.equal(omenAt("case-1", s, true, 90), null);
+  assert.equal(wayTo({ x: 0, y: 0 }, { x: 0, y: -50 }, false), "50 m north");
+  assert.equal(wayTo({ x: 0, y: 0 }, { x: 30, y: 30 }, true), "42 m a sudeste");
 });
 
 test("the frame and the progress", () => {

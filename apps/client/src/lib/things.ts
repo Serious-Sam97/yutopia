@@ -67,13 +67,15 @@ const WEAR_NAMES: Record<WearSlot, [string, string]> = {
 };
 const FOOD_NAMES: Record<string, [string, string]> = {
   meat_cooked: ["Cooked meat", "Carne assada"],
+  pizza: ["Pizza slice", "Fatia de pizza"],
+  bread: ["Bread", "Pão"],
   milk: ["Milk", "Leite"],
   egg: ["Egg", "Ovo"],
   meat: ["Raw meat", "Carne crua"],
   fish_raw: ["Raw fish", "Peixe cru"],
 };
 /** eaten first the good: cooked, then milk, an egg, the raw last (they make you sick) */
-const FOOD_ORDER = ["meat_cooked", "milk", "egg", "meat", "fish_raw"];
+const FOOD_ORDER = ["meat_cooked", "pizza", "bread", "milk", "egg", "meat", "fish_raw"];
 
 /** The eight sectors, clockwise from the top, and what each holds now. */
 export function thingSectors(i: ThingsInput): ThingSector[] {

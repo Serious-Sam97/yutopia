@@ -1,0 +1,127 @@
+{
+ "_note": "tools/art/clues/build_clues.py \u2014 one node a prop, resting on y=0, metres; each node offset in the file (zero its x/z)",
+ "file": "clues.glb",
+ "bytes": 229184,
+ "props": {
+  "scarf": {
+   "tris": 2088,
+   "size_m": [
+    1.002,
+    0.326,
+    0.048
+   ]
+  },
+  "glove": {
+   "tris": 1444,
+   "size_m": [
+    0.228,
+    0.135,
+    0.099
+   ]
+  },
+  "phone": {
+   "tris": 540,
+   "size_m": [
+    0.08,
+    0.155,
+    0.011
+   ]
+  },
+  "keys": {
+   "tris": 1836,
+   "size_m": [
+    0.166,
+    0.136,
+    0.003
+   ]
+  },
+  "hat": {
+   "tris": 296,
+   "size_m": [
+    0.204,
+    0.204,
+    0.136
+   ]
+  },
+  "post": {
+   "tris": 980,
+   "size_m": [
+    0.422,
+    0.164,
+    1.271
+   ]
+  },
+  "bark": {
+   "tris": 1576,
+   "size_m": [
+    0.208,
+    0.233,
+    0.024
+   ]
+  },
+  "scale": {
+   "tris": 324,
+   "size_m": [
+    0.13,
+    0.241,
+    0.007
+   ]
+  },
+  "rag": {
+   "tris": 756,
+   "size_m": [
+    0.322,
+    0.243,
+    0.042
+   ]
+  },
+  "ash": {
+   "tris": 234,
+   "size_m": [
+    0.496,
+    0.361,
+    0.058
+   ]
+  },
+  "bulb": {
+   "tris": 952,
+   "size_m": [
+    0.175,
+    0.129,
+    0.08
+   ]
+  },
+  "page": {
+   "tris": 464,
+   "size_m": [
+    0.15,
+    0.203,
+    0.035
+   ]
+  },
+  "cigarette": {
+   "tris": 84,
+   "size_m": [
+    0.056,
+    0.009,
+    0.009
+   ]
+  },
+  "bottle": {
+   "tris": 690,
+   "size_m": [
+    0.299,
+    0.164,
+    0.067
+   ]
+  },
+  "receipt": {
+   "tris": 300,
+   "size_m": [
+    0.07,
+    0.16,
+    0.028
+   ]
+  }
+ }
+}

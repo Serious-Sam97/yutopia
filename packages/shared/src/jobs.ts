@@ -35,6 +35,18 @@ export function jobLevel(pl: JobPlace, home: number): number {
   return pl.level;
 }
 
+/** (plan 156 F2a) Every place a job hires at and puts you on duty: Transport's at each depot's window (`depots`: the
+ *  Grounds' DEPOTS as laid — God mode's kits), every other job its one place. */
+export function jobPlacesOf(
+  job: JobId,
+  depots: readonly { window: { x: number; z: number }; name?: string }[] | null | undefined,
+): JobPlace[] {
+  const pl = JOBS[job].place;
+  if (!pl) return [];
+  if (job !== "transport" || !depots?.length) return [pl];
+  return depots.map((d) => ({ ...pl, x: d.window.x, y: d.window.z }));
+}
+
 export interface JobDef {
   id: JobId;
   name: readonly [string, string];
@@ -45,6 +57,8 @@ export interface JobDef {
   place: JobPlace | null;
   /** the five ranks' titles (en, pt) */
   ranks: readonly (readonly [string, string])[];
+  /** (plan 150 F9a) what each rank opens (en, pt; "" — nothing new but the pay, RANK_PAY) — each job's plan's gates */
+  perks: readonly (readonly [string, string])[];
 }
 
 export const JOBS: Record<JobId, JobDef> = {
@@ -54,13 +68,20 @@ export const JOBS: Record<JobId, JobDef> = {
     blurb: ["Food, parcels, cargo, taxi and the bus.", "Comida, encomendas, carga, táxi e o ônibus."],
     plan: 145,
     // (plan 145: the depot's dispatcher's window, out on the land — grounds.ts DEPOT.window; jobs.test checks)
-    place: { level: 0, x: 304, y: -430.6, r: 2.6, name: ["depot's window", "janela do depósito"] },
+    place: { level: 0, x: 302.85, y: -429.25, r: 2.6, name: ["depot's window", "janela do depósito"] },
     ranks: [
       ["Courier", "Entregador"],
       ["Driver", "Motorista"],
       ["Hauler", "Carreteiro"],
       ["Senior driver", "Motorista sênior"],
       ["Fleet boss", "Chefe de frota"],
+    ],
+    perks: [
+      ["Food and parcels", "Comida e encomendas"],
+      ["Cargo loads", "Cargas"],
+      ["Taxi fares", "Corridas de táxi"],
+      ["Drive the bus", "Dirigir o ônibus"],
+      ["", ""],
     ],
   },
   police: {
@@ -83,6 +104,13 @@ export const JOBS: Record<JobId, JobDef> = {
       ["Lieutenant", "Tenente"],
       ["Chief", "Delegado"],
     ],
+    perks: [
+      ["Patrol, calls, arrests", "Patrulha, chamados, prisões"],
+      ["", ""],
+      ["", ""],
+      ["", ""],
+      ["", ""],
+    ],
   },
   criminal: {
     id: "criminal",
@@ -104,6 +132,13 @@ export const JOBS: Record<JobId, JobDef> = {
       ["Boss", "Chefão"],
       ["Kingpin", "Poderoso chefão"],
     ],
+    perks: [
+      ["Hold-ups and tills", "Assaltos e caixas"],
+      ["Cars to order", "Carros sob encomenda"],
+      ["", ""],
+      ["", ""],
+      ["", ""],
+    ],
   },
   builder: {
     id: "builder",
@@ -118,6 +153,13 @@ export const JOBS: Record<JobId, JobDef> = {
       ["Builder", "Pedreiro"],
       ["Foreman", "Mestre de obras"],
       ["Master builder", "Construtor-mestre"],
+    ],
+    perks: [
+      ["Build and demolish contracts", "Contratos de obra e demolição"],
+      ["Post contracts · fell trees faster", "Publicar contratos · derrubar árvores mais rápido"],
+      ["Fell trees faster", "Derrubar árvores mais rápido"],
+      ["Fell trees faster", "Derrubar árvores mais rápido"],
+      ["Fell trees fastest", "Derrubar árvores no máximo"],
     ],
   },
   detective: {
@@ -140,6 +182,13 @@ export const JOBS: Record<JobId, JobDef> = {
       ["Detective", "Detetive"],
       ["Inspector", "Inspetor"],
       ["Chief inspector", "Inspetor-chefe"],
+    ],
+    perks: [
+      ["Cases from the HQ", "Casos a partir do QG"],
+      ["", ""],
+      ["", ""],
+      ["", ""],
+      ["", ""],
     ],
   },
 };
@@ -171,10 +220,16 @@ export function rankProgress(xp: number): number {
   if (r >= RANK_XP.length) return 1;
   return (xp - RANK_XP[r - 1]) / (RANK_XP[r] - RANK_XP[r - 1]);
 }
-/** A task's pay at a rank: +10% a rank over the first, times the job's pay setting. */
+/** (plan 150 F3a) Each rank's pay over the first's: a rank worth having (the top nearly double). */
+export const RANK_PAY = [0, 0.15, 0.3, 0.5, 0.8] as const;
+/** A task's pay at a rank (RANK_PAY), times the job's pay setting. */
 export function payAt(base: number, rank: number, scale = 1): number {
-  return Math.max(0, Math.round(base * (1 + 0.1 * (rank - 1)) * scale));
+  const up = RANK_PAY[Math.max(0, Math.min(RANK_PAY.length - 1, Math.round(rank) - 1))] ?? 0;
+  return Math.max(0, Math.round(base * (1 + up) * scale));
 }
+/** The bonus for going from rank `from` up to `to` (every rank passed counts — a big task can jump two). */
+export const bonusFor = (from: number, to: number, scale = 1): number =>
+  Math.round(RANK_BONUS.slice(Math.max(1, from), Math.max(from, to)).reduce<number>((a, b) => a + b, 0) * scale);
 
 /** Someone's job as kept (apps/api JobRank). */
 export interface JobState {
@@ -221,22 +276,55 @@ export interface MoneyLine {
   detail: string | null;
   at: number;
 }
+/** (plan 150) Every `why` the server writes, and what it reads as on a statement (en, pt). A prefixed one ("shop:")
+ *  covers `shop:<anything>`; a job's own (`pay:<job>`, `rank:<job>`) are named from JOBS. The world-server's whys test
+ *  checks every literal why passed to money.change/charge is here. */
+export const WHYS: Record<string, readonly [string, string]> = {
+  admin: ["From the town", "Da prefeitura"],
+  atm: ["ATM", "Caixa eletrônico"],
+  drop: ["Dropped when down", "Caiu ao desmaiar"],
+  "drop:back": ["Dropped cash, back", "Dinheiro caído, devolvido"],
+  found: ["Cash picked up", "Dinheiro achado"],
+  clinic: ["The clinic", "A clínica"],
+  robbed: ["Held up", "Assaltado"],
+  fence: ["The fence", "O receptador"],
+  build: ["Building", "Construção"],
+  "build:back": ["Building, refund", "Construção, reembolso"],
+  "builder:post": ["Contract posted", "Contrato publicado"],
+  "builder:post:back": ["Contract, money back", "Contrato, devolvido"],
+  "shop:": ["Hardware", "Ferragens"],
+  "pay:": ["Pay", "Pagamento"],
+  "rank:": ["Promotion", "Promoção"],
+};
 /** What a `why` reads as on a statement (en, pt); a job's pay is `pay:<job>`. */
 export function whyName(why: string, pt = false): string {
-  const [w, j] = why.split(":");
-  if (w === "pay" && isJob(j)) return pt ? `Pagamento · ${JOBS[j].name[1]}` : `Pay · ${JOBS[j].name[0]}`;
-  if (w === "rank" && isJob(j)) return pt ? `Promoção · ${JOBS[j].name[1]}` : `Promotion · ${JOBS[j].name[0]}`;
-  const names: Record<string, [string, string]> = {
-    admin: ["From the town", "Da prefeitura"],
-    atm: ["ATM", "Caixa eletrônico"],
-    drop: ["Dropped when down", "Caiu ao desmaiar"],
-    found: ["Cash picked up", "Dinheiro achado"],
-    clinic: ["The clinic", "A clínica"],
-    robbed: ["Held up", "Assaltado"],
-    fence: ["The fence", "O receptador"],
-  };
-  const n = names[w];
-  return n ? n[pt ? 1 : 0] : why;
+  const L = pt ? 1 : 0;
+  const whole = WHYS[why];
+  if (whole) return whole[L];
+  const i = why.indexOf(":");
+  const head = i < 0 ? null : WHYS[why.slice(0, i + 1)];
+  const rest = why.slice(i + 1);
+  if (head && isJob(rest)) return `${head[L]} · ${JOBS[rest].name[L]}`;
+  if (head) return `${head[L]} · ${ITEM_WORDS[rest]?.[L] ?? rest}`;
+  return why;
+}
+const ITEM_WORDS: Record<string, readonly [string, string]> = {
+  planks: ["planks", "tábuas"],
+  bricks: ["bricks", "tijolos"],
+  glass: ["glass", "vidro"],
+};
+/** (plan 150) A statement line's detail in my language: the server writes a few as codes (`case:<id>`,
+ *  `arrest:<name>`, `from <name>`, "§n hot"); anything else as it is. */
+export function detailName(detail: string | null | undefined, pt = false): string {
+  if (!detail) return "";
+  if (detail.startsWith("case:")) return pt ? "Caso resolvido" : "Case solved";
+  const arrest = /^arrest:(.+)$/.exec(detail);
+  if (arrest) return pt ? `Prisão · ${arrest[1]}` : `Arrest · ${arrest[1]}`;
+  const from = /^from[ :](.+)$/.exec(detail);
+  if (from) return pt ? `de ${from[1]}` : `from ${from[1]}`;
+  const hot = /^(−?§[\d,]+) hot$/.exec(detail);
+  if (hot) return pt ? `${hot[1]} sujo` : `${hot[1]} hot`;
+  return detail;
 }
 /** (F3a) the cash dropped when someone goes down lies this long for anyone to take (then it's gone). */
 export const CASH_DROP_MS = 30 * 60_000;
@@ -244,6 +332,10 @@ export const CASH_DROP_MS = 30 * 60_000;
 export const CASH_REACH = 1.6;
 /** Standing this near an ATM, the Bank app moves money (m). */
 export const ATM_REACH = 2.2;
+/** (plan 150 F4a) Standing this near the teller's window (its middle: the kiosk's deeper than an ATM), the same (m). */
+export const TELLER_REACH = 2.7;
+/** How near a street thing moves money: an ATM's reach, the teller's; 0 — not a cash point. */
+export const cashReach = (kind: string): number => (kind === "atm" ? ATM_REACH : kind === "teller" ? TELLER_REACH : 0);
 /** Most moved at an ATM at once. */
 export const ATM_MAX = 100_000;
 

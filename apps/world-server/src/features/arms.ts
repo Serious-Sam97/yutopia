@@ -225,6 +225,8 @@ registerFeature((room: WorldRoom) => {
     const slot = Number(m?.slot);
     const it = Number.isInteger(slot) && slot >= 0 && slot < QUICK ? inv.quick[slot] : null;
     if (it && !isWeapon(it.id)) return;
+    // (plan 146: bound — hands up, cuffed, tased, in a cell — nothing drawn; putting away always)
+    if (it && room.law?.bound(client.sessionId)) return;
     p.gun = it ? it.id : "";
     const hd = hand(client.sessionId);
     // (a change of weapon stops a reload; the one taken out is up after its draw)
@@ -277,6 +279,8 @@ registerFeature((room: WorldRoom) => {
     // their moves are; before, a hip shot was dropped here)
     const hip = (p?.mv ?? 0) & MV_AIM ? false : m?.hip === true;
     if (!p || (!seat && (!free(p) || ((p.mv & MV_AIM) === 0 && !hip)))) return;
+    // (plan 146: cuffed, hands up, tased — no shot from a car's seat either)
+    if (seat && room.law?.bound(client.sessionId)) return;
     // (the Strike Park: out of the round — dead — fires nothing: the user's feedback, 2026-11-23)
     if (room.strike?.claims(p.sid) && !room.strike.alive(p.sid)) return;
     const h = inHand(client.sessionId, p);
@@ -461,7 +465,9 @@ registerFeature((room: WorldRoom) => {
         continue;
       }
       // (plan 149) a case's creature out at its lair: it takes the round (sparks off its shroud till that's burned)
-      const thing = street ? room.cases?.shoot(landRay, vt ?? (who ? who.t : cap), shadeDamage, client.sessionId, now) : null;
+      const thing = street
+        ? room.cases?.shoot(landRay, vt ?? (who ? who.t : cap), shadeDamage, client.sessionId, now)
+        : null;
       if (thing) {
         const { t: _t, ...h } = thing;
         room.send(client, "arms:hit", h);

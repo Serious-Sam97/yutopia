@@ -1,13 +1,15 @@
 import { StateView } from "@colyseus/schema";
-import { BUILDINGS, CHUNK, heightAt, LAMPS, POND, treesIn } from "@yutopia/shared/grounds";
+import { ANIMALS, isAnimalKind } from "@yutopia/shared/animals/species";
 import {
   agencyLets,
   allAnswered,
   answer,
+  bearingOf,
   CASE,
   type CaseDef,
   type CaseKind,
   type CaseRun,
+  type CaseView,
   type CaseWorld,
   CLUE_REACH,
   CREATURE_STATES,
@@ -16,7 +18,10 @@ import {
   clueOf,
   creatureShot,
   creatureStep,
+  de,
+  em,
   generateCase,
+  gradeOf,
   judge,
   KIT_ITEMS,
   type KitItem,
@@ -24,8 +29,10 @@ import {
   type L,
   newRun,
   parseWritten,
-  payOf,
+  paySaved,
+  payWon,
   pinnable,
+  placeName,
   QUESTION_IDS,
   type QuestionId,
   RHYMES,
@@ -36,11 +43,15 @@ import {
   WRITTEN_MAX,
   type WrittenCase,
   writtenCase,
+  toolsFor,
 } from "@yutopia/shared/cases";
 import { type Ray, rayMeets } from "@yutopia/shared/dark";
+import { BUILDINGS, CHUNK, heightAt, LAMPS, POND, treesIn } from "@yutopia/shared/grounds";
 import { count } from "@yutopia/shared/inventory";
 import { CITY_ARRIVAL, JOBS } from "@yutopia/shared/jobs";
 import { byteToYaw, faceByte } from "@yutopia/shared/move";
+import { biOf } from "@yutopia/shared/npc";
+import { bi } from "@yutopia/shared/say";
 import { api } from "../api.ts";
 import { config } from "../config.ts";
 import { Creature, type Player } from "../schema.ts";
@@ -48,11 +59,14 @@ import type { WorldClient, WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
 import { placeOf } from "./jobs.ts";
 
-// The detective's work (docs/plan/149-detective.md; shared cases.ts the rules): the agency (F5a: the HQ's rooms for
-// detectives on duty; F6a: desks theirs), the clients (the office's NPCs walking up, Vortex — F1) with cases generated
-// from the town and the dark or written in God mode, the kit at the reception (F4a), the scene's clues (found with the
-// right thing in the hand), interviews (F3a), the board (the Mind Place, the War Room's wall — F1.3c), the taken out of
-// sight (F7a) and the creature faced at its lair (F1.2a) — then the taken back and the pay.
+// The detective's work (docs/plan/149-detective.md, made fair and finished in plan 155; shared cases.ts the rules):
+// the agency (F5a: the HQ's rooms for detectives on duty; F6a: desks theirs), the clients (the office's NPCs walking
+// up, Vortex — F1) with cases generated from the town and the dark or written in God mode, the kit at the reception
+// (F4a), the scene's clues (found with the right thing in the hand; dusted where others near see the powder),
+// interviews (F3a: the witness stops, faces you and acts it — a lie pressed again once at a cost, plan 155 F2a), the
+// board (the Mind Place, the War Room's wall — F1.3c), the weakness's tool handed over once it's named (plan 155 F7a),
+// the taken held at the creature's lair (F7a: never dead; plan 155 F6b: freed by hand), the creature faced (F1.2a; its
+// tells, its flight, its weakness its way) — then the closed case kept to be read, graded, and paid by its grade.
 
 export interface CaseHooks {
   /** a shot's ray: the nearest case creature along it (nearer than `range`), and what the round did */
@@ -87,6 +101,8 @@ interface Out {
   run: CaseRun;
   body: CreatureBody;
   wire: Creature;
+  /** (plan 155) when its rhyme last stilled it */
+  rhymeAt: number;
 }
 interface Offer {
   def: CaseDef;
@@ -104,6 +120,10 @@ const PHOTO_REACH = 12;
 const VIEW_R = 45;
 const HELPER_PAY = 0.25;
 const HELPER_XP = 0.3;
+/** (plan 155) a witness stood still, facing, acting their answer this long (ms); others see a clue dusted within (m) */
+const ACT_MS = 7000;
+const DUST_SEEN = 30;
+const FLARES = 3;
 
 const COMPASS: [number, L][] = [
   [0, ["east", "leste"]],
@@ -124,6 +144,12 @@ const compass = (dx: number, dy: number): L => {
   }
   return best[1];
 };
+const HOW_TO_FACE: Record<string, L> = {
+  rhyme: ["say its rhyme by it (E)", "diga a cantiga perto dele (E)"],
+  beam: ["burn it with the focused beam", "queime-o com o facho focado"],
+  uv: ["hold the UV on her", "segure o UV nela"],
+  flare: ["light a flare near it — it's drawn to them", "acenda um sinalizador perto — ela é atraída"],
+};
 
 registerFeature((room: WorldRoom) => {
   const runs = new Map<number, CaseRun>(); // by its detective's uid
@@ -134,6 +160,7 @@ registerFeature((room: WorldRoom) => {
   const sent = new Map<number, string>(); // what each detective was last sent of their case
   const wallSent = new Map<string, string>();
   const arrived = new Set<number>();
+  const toolsGiven = new Set<string>(); // `${case}:${uid}`
   let written: WrittenCase[] = [];
   let wall: number | null = null; // whose case is on the War Room's wall
   let seq = 0;
@@ -145,9 +172,10 @@ registerFeature((room: WorldRoom) => {
   const players = () => [...room.state.players.values()].filter((q) => !q.bot);
   const playerOf = (uid: number) => players().find((q) => q.uid === uid);
   const clientOf = (p: Player) => room.clients.getById(p.sid) as WorldClient | undefined;
-  const say = (p: Player, text: string, tone?: "warn") => {
+  /** a toast in both languages (plan 150 F6a) */
+  const say = (p: Player, m: { text: string; pt?: string }, tone?: "warn") => {
     const c = clientOf(p);
-    if (c) room.send(c, "toast", tone ? { text, tone } : { text });
+    if (c) room.send(c, "toast", tone ? { ...m, tone } : m);
   };
   const ready = (client: WorldClient): Player | null => {
     const p = room.state.players.get(client.sessionId);
@@ -191,9 +219,42 @@ registerFeature((room: WorldRoom) => {
   };
 
   // ── sending ──
+  /** (plan 155) the case as seen, with where its people are now (rounded: not resent for every step) and their day */
+  const seen = (run: CaseRun): CaseView => {
+    const v = viewOf(run);
+    for (const pe of v.people) {
+      if (pe.npc === "vortex") continue;
+      const w = room.npcMind?.where(pe.npc);
+      if (!w || w.level < -100) continue;
+      const def = room.cast.get(pe.npc);
+      const lf = room.npcMind?.people().find((q) => q.key === pe.npc);
+      const work = lf?.work ? nameOf(lf.work) : "";
+      const b = def?.behaviour;
+      const till = b && b.hours === "shift" ? Math.round(b.to) % 24 : null;
+      const wn = work ? placeName(work) : null;
+      const usual: L | undefined = wn
+        ? [
+            `Usually at ${wn[0]}${till !== null ? ` till ${till}:00` : ""}`,
+            `Costuma estar ${em(wn[1])}${till !== null ? ` até as ${till}h` : ""}`,
+          ]
+        : lf?.home
+          ? [
+              `Usually about ${placeName(nameOf(lf.home))[0]}`,
+              `Costuma estar perto ${de(placeName(nameOf(lf.home))[1])}`,
+            ]
+          : undefined;
+      pe.at = {
+        x: Math.round(w.x / 8) * 8,
+        y: Math.round(w.y / 8) * 8,
+        level: w.level,
+        ...(usual ? { usual } : {}),
+      };
+    }
+    return v;
+  };
   const sendCase = (p: Player, force = false) => {
     const run = runs.get(p.uid);
-    const v = run ? viewOf(run) : null;
+    const v = run ? seen(run) : null;
     const j = JSON.stringify(v);
     if (!force && sent.get(p.uid) === j) return;
     sent.set(p.uid, j);
@@ -207,7 +268,7 @@ registerFeature((room: WorldRoom) => {
   };
   const sendWall = (force = false) => {
     const run = wall !== null ? (runs.get(wall) ?? null) : null;
-    const v = run ? viewOf(run) : null;
+    const v = run ? seen(run) : null;
     const j = JSON.stringify(v);
     for (const q of players()) {
       if (!inWarRoom(q)) {
@@ -220,6 +281,7 @@ registerFeature((room: WorldRoom) => {
       if (c) room.send(c, "case:wall", v);
     }
   };
+  const sendUvs = () => room.broadcastMsg("case:uvs", { sids: [...uv] });
 
   // ── the world the generator knows (F1, phase 10) ──
   /** open ground on the land: the grid's, and out of every building (with a step round it) */
@@ -237,7 +299,7 @@ registerFeature((room: WorldRoom) => {
     const mx = (b.x0 + b.x1) / 2;
     const mz = (b.z0 + b.z1) / 2;
     const out = { n: [mx, b.z0 - 2], s: [mx, b.z1 + 2], w: [b.x0 - 2, mz], e: [b.x1 + 2, mz] }[b.face];
-    return { x: out[0], y: out[1], name: [b.name, b.name] };
+    return { x: out[0], y: out[1], name: placeName(b.name) };
   };
   const nameOf = (key: string) => BUILDINGS.find((q) => q.key === key)?.name ?? "";
   const treesNear = (x: number, y: number, r: number) => {
@@ -261,19 +323,29 @@ registerFeature((room: WorldRoom) => {
       }));
     const office = all.filter((q) => !q.taken && q.level === room.home).map((q) => ({ npc: q.key, name: q.name }));
     fixed ??= fixedSpots();
-    const nests: Spot[] = (room.dark?.campusNests() ?? [])
-      .filter((n) => fits(n.x, n.z))
-      .slice(0, 6)
-      .map((n, i) => ({
-        x: Math.round(n.x),
-        y: Math.round(n.z),
-        name: [`the campus wood (${i + 1})`, `a mata do campus (${i + 1})`],
-      }));
+    // (plan 155: the campus wood's nests named by their side of it, not numbered)
+    const camp = (room.dark?.campusNests() ?? []).filter((n) => fits(n.x, n.z));
+    const mid = camp.length
+      ? { x: camp.reduce((s, n) => s + n.x, 0) / camp.length, y: camp.reduce((s, n) => s + n.z, 0) / camp.length }
+      : { x: 0, y: 0 };
+    const nests: Spot[] = [];
+    for (const n of camp) {
+      const d = bearingOf(n.x - mid.x, n.z - mid.y);
+      const name: L = [`the campus wood's ${d[0]} side`, `o lado ${d[1]} da mata do campus`];
+      if (nests.some((q) => q.name[0] === name[0])) continue;
+      nests.push({ x: Math.round(n.x), y: Math.round(n.z), name });
+      if (nests.length >= 6) break;
+    }
     const herds: Spot[] = [];
+    const c = CITY_ARRIVAL;
     for (const a of room.state.animals.values()) {
       if (herds.some((h) => Math.hypot(h.x - a.x, h.y - a.y) < 60)) continue;
       if (!fits(a.x, a.y)) continue;
-      herds.push({ x: Math.round(a.x), y: Math.round(a.y), name: [`the ${a.k}s' ground`, `o lugar dos ${a.k}`] });
+      const d = bearingOf(a.x - c.x, a.y - c.y);
+      const lab = isAnimalKind(a.k) ? ANIMALS[a.k].label[0].toLowerCase() : "animals'";
+      const name: L = [`the ${lab} pasture ${d[0]} of town`, `o pasto a ${d[1]} da cidade`];
+      if (herds.some((h) => h.name[1] === name[1])) continue;
+      herds.push({ x: Math.round(a.x), y: Math.round(a.y), name });
       if (herds.length >= 4) break;
     }
     return { people, office, ...fixed, nests, herds, open: fits };
@@ -306,8 +378,9 @@ registerFeature((room: WorldRoom) => {
         [0, 2.5],
         [0, -2.5],
       ].find(([dx, dz]) => fits(l.x + dx, l.z + dz));
-      if (best && by && !lamps.some((q) => q.name[0].endsWith(best)))
-        lamps.push({ x: l.x + by[0], y: l.z + by[1], name: [`the lamps by the ${best}`, `os postes junto a ${best}`] });
+      const pn = best ? placeName(best) : null;
+      if (pn && by && !lamps.some((q) => q.name[0].endsWith(pn[0])))
+        lamps.push({ x: l.x + by[0], y: l.z + by[1], name: [`the lamps by ${pn[0]}`, `os postes perto ${de(pn[1])}`] });
       if (lamps.length >= 8) break;
     }
     const ring = (r0: number, r1: number, test: (x: number, y: number) => boolean, name: (d: L) => L) => {
@@ -329,7 +402,7 @@ registerFeature((room: WorldRoom) => {
       110,
       200,
       (x, y) => treesNear(x, y, 9) >= 3 && fits(x, y),
-      (d) => [`the woods ${d[0]} of town`, `a mata ao ${d[1]} da cidade`],
+      (d) => [`the woods ${d[0]} of town`, `a mata a ${d[1]} da cidade`],
     );
     const edges = ring(
       60,
@@ -350,8 +423,12 @@ registerFeature((room: WorldRoom) => {
 
   /** A case for a client to bring: a written one (God mode's, not lately used) first, else one made */
   const makeCase = (now: number): CaseDef | null => {
+    // (a case offered and not yet answered holds its people too — two detectives never get the same taken)
     const busy = new Set(
-      [...runs.values()].flatMap((r) => [...r.def.taken.map((t) => t.npc), ...r.def.people.map((p) => p.npc)]),
+      [...[...runs.values()].map((r) => r.def), ...[...offers.values()].map((o) => o.def)].flatMap((d) => [
+        ...d.taken.map((t) => t.npc),
+        ...d.people.map((p) => p.npc),
+      ]),
     );
     const peopleNow = new Set((room.npcMind?.people() ?? []).map((q) => q.key));
     const fresh = written.filter(
@@ -389,7 +466,7 @@ registerFeature((room: WorldRoom) => {
     return null;
   };
 
-  // ── offers (phase 2): the office's NPCs walk up; Vortex's; else by phone ──
+  // ── offers (phase 2): the office's NPCs walk up; Vortex walks up with his (plan 155); else by phone ──
   const offerTo = (p: Player, now: number) => {
     const def = makeCase(now);
     if (!def) {
@@ -399,12 +476,15 @@ registerFeature((room: WorldRoom) => {
     const until = now + CASE.offerWaitMs;
     offers.set(p.uid, { def, until });
     const cl = def.client;
-    if (
-      cl.npc !== "vortex" &&
-      p.level === room.home &&
-      room.npcMind?.come(cl.npc, { level: p.level, x: p.x, y: p.y }, 20_000)
-    )
-      room.npcMind.sayLine(cl.npc, `${p.name}? I need a detective. ${def.title[0]}.`);
+    if (cl.npc === "vortex") room.vortex?.seek?.(p, 25_000);
+    else if (p.level === room.home && room.npcMind?.come(cl.npc, { level: p.level, x: p.x, y: p.y }, 20_000))
+      room.npcMind.sayLine(
+        cl.npc,
+        biOf({
+          en: `${p.name}? I need a detective. ${def.title[0]}.`,
+          pt: `${p.name}? Preciso de um detetive. ${def.title[1]}.`,
+        }),
+      );
     const c = clientOf(p);
     if (c) room.send(c, "case:offer", { id: def.id, title: def.title, brief: def.brief, client: cl, until });
   };
@@ -421,14 +501,23 @@ registerFeature((room: WorldRoom) => {
     clearOffer(p);
     const now = Date.now();
     nextOffer.set(p.uid, now + CASE.offerEveryMs);
-    if (!m?.accept) return say(p, "Turned it down. Another will come.");
-    if (runs.has(p.uid)) return say(p, "You've a case already.", "warn");
+    if (!m?.accept) return say(p, bi("Turned it down. Another will come.", "Recusado. Outro virá."));
+    const old = runs.get(p.uid);
+    if (old && old.stage !== "won") return say(p, bi("You've a case already.", "Você já tem um caso."), "warn");
+    // (the last one closed, read or not: filed)
+    if (old) close(old);
     const run = newRun(o.def, p.uid, p.name, now);
     runs.set(p.uid, run);
     for (const t of o.def.taken) room.npcMind?.take(t.npc);
     // (the client's own words are in the notebook already: heard)
     for (const pe of o.def.people) if (pe.role === "client") for (const s of pe.says) run.heard.push(s.id);
-    say(p, `Case taken: ${o.def.title[0]}. Find the scene — the clues chime when you're near.`);
+    say(
+      p,
+      bi(
+        `Case taken: ${o.def.title[0]}. Find the scene — the clues chime when you're near.`,
+        `Caso aceito: ${o.def.title[1]}. Vá à cena — as pistas tocam quando você está perto.`,
+      ),
+    );
     touched(run);
     sendCase(p, true);
   });
@@ -443,19 +532,19 @@ registerFeature((room: WorldRoom) => {
     if (!p) return;
     const at = reception();
     if (!at || p.level !== at.level || Math.hypot(p.x - at.x, p.y - at.y) > at.r + 0.6) return;
-    if (!onDuty(p)) return say(p, "Go on duty at the reception first.", "warn");
+    if (!onDuty(p))
+      return say(p, bi("Go on duty at the reception first.", "Entre em serviço na recepção primeiro."), "warn");
     const inv = invOf(p);
     if (!inv) return;
     const lack = KIT_ITEMS.filter((t) => count(inv, t) < 1);
-    if (!lack.length) return say(p, "You've the whole kit.");
+    if (!lack.length) return say(p, bi("You've the whole kit.", "Você já tem o kit todo."));
     for (const t of lack) {
       const got = room.survival?.gift(p.sid, [{ id: t, n: 1 }]) ?? [];
       if (!got.some((g) => g.id === t && g.n > 0)) room.survival?.drop(t, 1, p.x, p.y, p.level, 0, p.uid);
     }
-    say(
-      p,
-      `Took the ${lack.map((t) => (t === "printkit" ? "fingerprint kit" : t)).join(" and ")}. The UV's on your torch (U).`,
-    );
+    const en = lack.map((t) => (t === "printkit" ? "fingerprint kit" : "magnifier")).join(" and ");
+    const pt = lack.map((t) => (t === "printkit" ? "o kit de digitais" : "a lupa")).join(" e ");
+    say(p, bi(`Took the ${en}. The UV's on your torch (U).`, `Você pegou ${pt}. O UV fica na sua lanterna (U).`));
   });
   const isKit = (k: unknown): k is KitItem => typeof k === "string" && (KIT_ITEMS as readonly string[]).includes(k);
   room.on("case:hold", (client, m) => {
@@ -471,19 +560,29 @@ registerFeature((room: WorldRoom) => {
     }
     if (!isKit(t)) return;
     if (p.busy.startsWith("drive:") || p.busy.startsWith("ride:")) return;
-    if (p.gun) return say(p, "Put the gun away first.", "warn");
+    if (p.gun) return say(p, bi("Put the gun away first.", "Guarde a arma primeiro."), "warn");
     const inv = invOf(p);
-    if (!inv || count(inv, t) < 1) return say(p, `You haven't a ${t === "printkit" ? "fingerprint kit" : t}.`, "warn");
-    if (room.transport?.hands(p)) return say(p, "Put the load down first.", "warn");
+    if (!inv || count(inv, t) < 1)
+      return say(
+        p,
+        bi(
+          `You haven't a ${t === "printkit" ? "fingerprint kit" : "magnifier"}.`,
+          `Você não tem ${t === "printkit" ? "um kit de digitais" : "uma lupa"}.`,
+        ),
+        "warn",
+      );
+    if (room.transport?.hands(p)) return say(p, bi("Put the load down first.", "Largue a carga primeiro."), "warn");
     p.held = t;
     p.heldAt = Date.now();
   });
   room.on("case:uv", (client, m) => {
     const p = ready(client);
     if (!p) return;
+    const was = uv.has(p.sid);
     if (m?.on) uv.add(p.sid);
     else uv.delete(p.sid);
     room.send(client, "case:uv", { on: uv.has(p.sid) });
+    if (was !== uv.has(p.sid)) sendUvs();
   });
 
   // ── the scene (phase 3): a clue looked at with what's in the hand ──
@@ -502,14 +601,45 @@ registerFeature((room: WorldRoom) => {
     const d = Math.hypot(p.x - c.x, p.y - c.y);
     if (d > CLUE_REACH[c.tool] + 0.4) return;
     if (c.tool === "magnifier" && p.held !== "magnifier")
-      return say(p, "Too fine to make out — look closer, with the magnifier.", "warn");
+      return say(
+        p,
+        bi(
+          "Too fine to make out — look closer, with the magnifier.",
+          "Fino demais para ver — olhe de perto, com a lupa.",
+        ),
+        "warn",
+      );
     if (c.tool === "printkit" && p.held !== "printkit")
-      return say(p, "Something here — dust it, with the fingerprint kit.", "warn");
+      return say(
+        p,
+        bi("Something here — dust it, with the fingerprint kit.", "Tem algo aqui — passe o pó, com o kit de digitais."),
+        "warn",
+      );
     if (c.tool === "uv" && (!p.torch || !uv.has(p.sid) || !facing(p, c.x, c.y, 0.6)))
-      return say(p, "Nothing to the eye. Something only another light would show.", "warn");
+      return say(
+        p,
+        bi(
+          "Nothing to the eye. Something only another light would show.",
+          "Nada a olho nu. Algo que só outra luz mostraria.",
+        ),
+        "warn",
+      );
     run.found.push(c.id);
     room.send(client, "case:found", { clue: c.id, name: c.name, text: c.text });
     touched(run);
+  });
+  // (plan 155) the powder's puff, seen by whoever's near the one dusting
+  room.on("case:dust", (client, m) => {
+    const p = ready(client);
+    if (!p || p.held !== "printkit") return;
+    const run = caseFor(p);
+    const c = run ? clueOf(run.def, String(m?.clue ?? "")) : null;
+    if (!c || c.level !== p.level || Math.hypot(p.x - c.x, p.y - c.y) > CLUE_REACH.printkit + 0.6) return;
+    for (const q of players()) {
+      if (q === p || q.level !== p.level || Math.hypot(q.x - p.x, q.y - p.y) > DUST_SEEN) continue;
+      const qc = clientOf(q);
+      if (qc) room.send(qc, "case:dusted", { x: c.x, y: c.y, z: c.z, level: c.level });
+    }
   });
   room.on("case:photo", (client, m) => {
     const p = ready(client);
@@ -525,12 +655,17 @@ registerFeature((room: WorldRoom) => {
       n++;
     }
     if (n) {
-      say(p, n === 1 ? "Photographed: it's evidence now." : `Photographed ${n}: evidence now.`);
+      say(
+        p,
+        n === 1
+          ? bi("Photographed: it's evidence now.", "Fotografada: agora é prova.")
+          : bi(`Photographed ${n}: evidence now.`, `${n} fotografadas: agora são provas.`),
+      );
       touched(run);
     }
   });
 
-  // ── interviews (F3a): a question asked, its answer judged ──
+  // ── interviews (F3a): a question asked, its answer judged — the witness stops, faces you, acts it (plan 155) ──
   const statement = (run: CaseRun, id: string) => {
     for (const pe of run.def.people) for (const s of pe.says) if (s.id === id) return { pe, s };
     return null;
@@ -544,6 +679,15 @@ registerFeature((room: WorldRoom) => {
     const w = room.npcMind?.where(key);
     return !!w && w.level === p.level && Math.hypot(w.x - p.x, w.y - p.y) <= ASK_REACH;
   };
+  /** (plan 155) a witness acts it: faces you to talk, shrugs, looks away (a lie's tell) — still, a few seconds */
+  const act = (key: string, p: Player, how: "talk" | "shrug" | "away" | "frown") => {
+    if (key === "vortex") return;
+    const w = room.npcMind?.where(key);
+    if (!w) return;
+    const fx = how === "away" ? w.x - (p.x - w.x) : p.x;
+    const fy = how === "away" ? w.y - (p.y - w.y) : p.y;
+    room.npcMind?.handsUp(key, ACT_MS, fx, fy, how === "talk" ? "chat" : how === "shrug" ? "shrug" : "frown");
+  };
   room.on("case:ask", (client, m) => {
     const p = ready(client);
     if (!p) return;
@@ -553,9 +697,16 @@ registerFeature((room: WorldRoom) => {
     if (run.heard.includes(st.s.id)) return;
     // (the client's told it already; a witness, in person)
     if (st.pe.role !== "client" && !npcNear(p, st.pe.npc))
-      return say(p, `Find ${st.pe.name} and ask them in person.`, "warn");
+      return say(
+        p,
+        bi(`Find ${st.pe.name} and ask them in person.`, `Encontre ${st.pe.name} e pergunte pessoalmente.`),
+        "warn",
+      );
     run.heard.push(st.s.id);
-    if (st.pe.npc !== "vortex") room.npcMind?.sayLine(st.pe.npc, st.s.a[0]);
+    if (st.pe.npc !== "vortex") {
+      room.npcMind?.sayLine(st.pe.npc, biOf({ en: st.s.a[0], pt: st.s.a[1] }));
+      act(st.pe.npc, p, st.s.is === "lie" ? "away" : st.s.is === "doubt" ? "shrug" : "talk");
+    }
     touched(run);
   });
   room.on("case:judge", (client, m) => {
@@ -564,17 +715,59 @@ registerFeature((room: WorldRoom) => {
     const run = caseFor(p);
     const id = String(m?.id ?? "");
     const v = m?.v;
-    if (!run || (v !== "truth" && v !== "doubt" && v !== "lie")) return;
+    if (!run || run.stage !== "open" || (v !== "truth" && v !== "doubt" && v !== "lie")) return;
     const st = statement(run, id);
     if (!st) return;
+    const second = !!run.judged[id];
     const r = judge(run, id, v as Verdict, m?.proof ? String(m.proof) : undefined);
     if (r === "unheard") return;
-    if (r === "judged") return say(p, "You've made up your mind on that one.", "warn");
-    if (r === "proof") return say(p, "A lie needs proof — pick a clue you've found.", "warn");
+    if (r === "judged")
+      return say(p, bi("You've made up your mind on that one.", "Você já decidiu sobre essa."), "warn");
+    if (r === "proof")
+      return say(
+        p,
+        bi("A lie needs proof — pick a clue you've found.", "Uma mentira precisa de prova — escolha uma pista achada."),
+        "warn",
+      );
+    if (r === "same")
+      return say(
+        p,
+        bi(
+          "Press with something new — another verdict, or another clue.",
+          "Pressione com algo novo — outro veredito, ou outra pista.",
+        ),
+        "warn",
+      );
+    const near = npcNear(p, st.pe.npc);
+    const N = st.pe.name;
     if (r) {
-      say(p, v === "lie" ? `${st.pe.name} looks away. "…All right. I saw it go that way."` : "It fits.");
-      if (v === "lie" && st.pe.npc !== "vortex") room.npcMind?.sayLine(st.pe.npc, "…All right. I saw it go that way.");
-    } else say(p, `${st.pe.name} closes up. That got you nothing.`, "warn");
+      if (v === "lie" && st.s.confess) {
+        const cf = st.s.confess;
+        say(p, bi(`${N} looks away, then: “${cf[0]}”`, `${N} desvia o olhar, e então: “${cf[1]}”`));
+        if (st.pe.npc !== "vortex") room.npcMind?.sayLine(st.pe.npc, biOf({ en: cf[0], pt: cf[1] }));
+        if (near) act(st.pe.npc, p, "talk");
+      } else say(p, bi("It fits.", "Faz sentido."));
+    } else {
+      if (near) act(st.pe.npc, p, "frown");
+      if (second)
+        say(
+          p,
+          bi(
+            `${N} won't say another word. Whatever they knew is lost — answer on what you have.`,
+            `${N} não diz mais nada. O que sabia se perdeu — responda com o que você tem.`,
+          ),
+          "warn",
+        );
+      else
+        say(
+          p,
+          bi(
+            `${N} closes up. You can press once more — with something else. (It'll cost on the write-up.)`,
+            `${N} se fecha. Dá para pressionar mais uma vez — com outra coisa. (Vai custar no relatório.)`,
+          ),
+          "warn",
+        );
+    }
     touched(run);
   });
 
@@ -584,7 +777,7 @@ registerFeature((room: WorldRoom) => {
     if (!p) return;
     const run = caseFor(p);
     const id = String(m?.id ?? "");
-    if (!run) return;
+    if (!run || run.stage === "won") return;
     if (m?.on) {
       if (!pinnable(run, id) || run.pins.includes(id) || run.pins.length >= 30) return;
       run.pins.push(id);
@@ -600,7 +793,7 @@ registerFeature((room: WorldRoom) => {
     const run = caseFor(p);
     const q = m?.q as QuestionId;
     const id = String(m?.id ?? "");
-    if (!run || !QUESTION_IDS.includes(q)) return;
+    if (!run || run.stage === "won" || !QUESTION_IDS.includes(q)) return;
     const now = run.links[q] ?? [];
     if (m?.on) {
       if (!run.pins.includes(id) || now.includes(id) || now.length >= 12) return;
@@ -608,6 +801,60 @@ registerFeature((room: WorldRoom) => {
     } else run.links[q] = now.filter((x) => x !== id);
     touched(run);
   });
+  /** (plan 155 F7a) "What hurts it?" answered: the agency hands over what it takes (flares; a torch for the beam or the
+   *  UV, if they've none) — once a case each */
+  const handTools = (run: CaseRun) => {
+    const weak = CREATURES[run.def.creature.kind].weak;
+    run.tools = true;
+    for (const q of members(run)) {
+      const key = `${run.def.id}:${q.uid}`;
+      if (toolsGiven.has(key)) continue;
+      toolsGiven.add(key);
+      const inv = invOf(q);
+      if (!inv) continue;
+      const give = toolsFor(weak, { flare: count(inv, "flare"), torch: count(inv, "torch") }, FLARES);
+      if (weak === "flare") {
+        const want = give.flare;
+        if (want) {
+          const got = room.survival?.gift(q.sid, [{ id: "flare", n: want }]) ?? [];
+          const n = got.find((g) => g.id === "flare")?.n ?? 0;
+          if (n < want) room.survival?.drop("flare", want - n, q.x, q.y, q.level, 0, q.uid);
+        }
+        say(
+          q,
+          bi(
+            `The agency sends flares (${FLARES}). Light one near it — fire draws it in, and burns it.`,
+            `A agência manda sinalizadores (${FLARES}). Acenda um perto dela — o fogo a atrai, e a queima.`,
+          ),
+        );
+      } else if (weak === "uv" || weak === "beam") {
+        if (give.torch) {
+          const got = room.survival?.gift(q.sid, [{ id: "torch", n: 1 }]) ?? [];
+          if (!got.some((g) => g.id === "torch" && g.n > 0))
+            room.survival?.drop("torch", 1, q.x, q.y, q.level, 0, q.uid);
+        }
+        say(
+          q,
+          weak === "uv"
+            ? bi(
+                "The agency's torch has the UV (key 1 lights it, U the UV). Hold it on her.",
+                "A lanterna da agência tem UV (tecla 1 acende, U o UV). Segure nela.",
+              )
+            : bi(
+                "A torch, from the agency: focus its beam on them (right mouse) to burn the dark off.",
+                "Uma lanterna, da agência: foque o facho neles (botão direito) para queimar a escuridão.",
+              ),
+        );
+      } else
+        say(
+          q,
+          bi(
+            "Its rhyme's in your notebook. Say it near him (E).",
+            "A cantiga está no seu caderno. Diga perto dele (E).",
+          ),
+        );
+    }
+  };
   room.on("case:answer", (client, m) => {
     const p = ready(client);
     if (!p) return;
@@ -616,25 +863,47 @@ registerFeature((room: WorldRoom) => {
     if (!run || run.stage !== "open" || !QUESTION_IDS.includes(q)) return;
     const r = answer(run, q, String(m?.option ?? ""));
     if (r === "none" || r === "done") return;
-    if (r === "linked") return say(p, "Not enough on the board for that yet — link what shows it.", "warn");
+    if (r === "linked")
+      return say(
+        p,
+        bi(
+          "Not enough on the board for that yet — link what shows it.",
+          "Ainda não há o bastante no quadro — ligue o que mostra isso.",
+        ),
+        "warn",
+      );
     if (r === "wrong") {
-      say(p, "That doesn't hold up. (It'll cost you on the write-up.)", "warn");
+      say(
+        p,
+        bi(
+          "That doesn't hold up. (It'll cost you on the write-up.)",
+          "Isso não se sustenta. (Vai custar no relatório.)",
+        ),
+        "warn",
+      );
       touched(run);
       return;
     }
+    if (q === "weak") handTools(run);
     if (allAnswered(run)) found(run, Date.now());
-    else say(p, "That's it.");
+    else say(p, bi("That's it.", "É isso."));
     touched(run);
   });
   room.on("case:wall", (client, m) => {
     const p = ready(client);
     if (!p) return;
-    if (!inWarRoom(p)) return say(p, "The wall's in the War Room.", "warn");
+    if (!inWarRoom(p)) return say(p, bi("The wall's in the War Room.", "O mural fica na Sala de Guerra."), "warn");
     const run = runs.get(p.uid);
     if (m?.on) {
-      if (!run) return say(p, "You've no case to put up.", "warn");
+      if (!run) return say(p, bi("You've no case to put up.", "Você não tem caso para pôr no mural."), "warn");
       wall = p.uid;
-      say(p, "Your case is on the wall: detectives in here can work it with you.");
+      say(
+        p,
+        bi(
+          "Your case is on the wall: detectives in here can work it with you.",
+          "Seu caso está no mural: os detetives aqui podem trabalhar nele com você.",
+        ),
+      );
     } else if (wall === p.uid) wall = null;
     sendWall(true);
   });
@@ -658,7 +927,8 @@ registerFeature((room: WorldRoom) => {
     const p = room.state.players.get(client.sessionId);
     if (!p || p.bot || m?.job !== "detective" || hired(p)) return;
     const run = runs.get(p.uid);
-    if (run) close(run, false);
+    if (run) close(run);
+    desking.delete(p.uid);
     if (p.desk && !p.admin) {
       p.desk = "";
       if (!config.offline)
@@ -672,21 +942,47 @@ registerFeature((room: WorldRoom) => {
     if (!p) return;
     const run = runs.get(p.uid);
     if (!run) return;
-    close(run, false);
+    close(run);
     nextOffer.set(p.uid, Date.now() + CASE.offerEveryMs);
-    say(p, "Case given up. The taken will turn up on their own, shaken.");
+    if (run.stage !== "won")
+      say(
+        p,
+        bi(
+          "Case given up. The taken will turn up on their own, shaken.",
+          "Caso abandonado. Quem foi levado vai aparecer sozinho, abalado.",
+        ),
+      );
+  });
+  // (plan 155) the closed case read: filed
+  room.on("case:read", (client) => {
+    const p = room.state.players.get(client.sessionId);
+    const run = p ? runs.get(p.uid) : undefined;
+    if (!p || !run || run.stage !== "won") return;
+    close(run);
   });
 
-  // ── found: the creature out at its lair; faced (F1.2a) ──
+  // ── found: the creature out at its lair, the taken held there (F6b); faced (F1.2a) ──
+  const heldAt = (run: CaseRun) => {
+    const l = run.def.creature.lair;
+    return { level: l.level, x: l.x + 1.5, y: l.y + 1 };
+  };
   const found = (run: CaseRun, now: number) => {
     run.stage = "found";
     run.foundAt = now;
     const cr = CREATURES[run.def.creature.kind];
+    const how = HOW_TO_FACE[cr.weak];
+    const ln = run.def.creature.lair.name;
+    const T = run.def.taken.map((t) => t.name).join(", ");
     for (const q of members(run))
       say(
         q,
-        `Solved on paper: ${cr.name[0]} at ${run.def.creature.lair.name[0]}. Face it — ${cr.weak === "rhyme" ? "say its rhyme" : cr.weak === "beam" ? "burn it with the focused beam" : cr.weak === "uv" ? "hold the UV on it" : "light a flare by it"}, then shoot.`,
+        bi(
+          `Solved on paper: ${cr.name[0]}, at ${ln[0]} — ${T} held there. Face it: ${how[0]}, then shoot. Free ${T} (E beside them).`,
+          `Resolvido no papel: ${cr.name[1]}, ${em(ln[1])} — ${T} está lá. Enfrente: ${how[1]}, depois atire. Liberte ${T} (E ao lado).`,
+        ),
       );
+    if (!run.tools) handTools(run);
+    for (const t of run.def.taken) room.npcMind?.holdTaken(t.npc, heldAt(run));
     spawn(run, now);
   };
   const spawn = (run: CaseRun, now: number) => {
@@ -697,7 +993,7 @@ registerFeature((room: WorldRoom) => {
     const wire = new Creature();
     Object.assign(wire, { id: `cr:${run.def.id}`, k: cr.kind, x: l.x, y: l.y, c: run.def.id, at: now });
     room.state.creatures.set(wire.id, wire);
-    outs.set(run.def.id, { run, body, wire });
+    outs.set(run.def.id, { run, body, wire, rhymeAt: 0 });
     viewsAt = 0;
   };
   const unspawn = (id: string) => {
@@ -707,13 +1003,12 @@ registerFeature((room: WorldRoom) => {
     room.state.creatures.delete(o.wire.id);
     outs.delete(id);
   };
-  /** The case ended: won (the taken back at the lair, the pay), or given up/lapsed (back at their place) */
-  const close = (run: CaseRun, won: boolean) => {
-    const l = run.def.creature.lair;
-    for (const t of run.def.taken)
-      room.npcMind?.giveBack(t.npc, won ? { level: l.level, x: l.x + 1.5, y: l.y + 1 } : null);
+  /** The case ended for good — filed after it was won and read, given up, lapsed: the taken not freed back at their
+   *  place on their own */
+  const close = (run: CaseRun) => {
+    for (const t of run.def.taken) room.npcMind?.giveBack(t.npc, null);
     unspawn(run.def.id);
-    runs.delete(run.by);
+    if (runs.get(run.by) === run) runs.delete(run.by);
     if (wall === run.by) {
       wall = null;
       sendWall(true);
@@ -722,23 +1017,105 @@ registerFeature((room: WorldRoom) => {
     if (p) sendCase(p, true);
     dirty();
   };
-  const won = (run: CaseRun) => {
+  /** Pay a case's members for `base` (§ — the owner whole, helpers a share): what the owner was paid comes back */
+  const payMembers = async (run: CaseRun, base: number, xp: number, tag: string): Promise<number> => {
+    let ownPaid = 0;
+    await Promise.all(
+      members(run).map(async (q) => {
+        const own = q.uid === run.by;
+        if (!hired(q)) return;
+        const paid =
+          (await room.jobs?.done(
+            q,
+            "detective",
+            own ? base : Math.round(base * HELPER_PAY),
+            own ? xp : Math.round(xp * HELPER_XP),
+            tag,
+          )) ?? 0;
+        if (own) ownPaid = paid;
+      }),
+    );
+    return ownPaid;
+  };
+  const won = async (run: CaseRun) => {
     run.stage = "won";
     run.wonAt = Date.now();
-    const pay = payOf(run, true);
-    const owner = playerOf(run.by);
-    const saved = run.def.taken.map((t) => t.name);
-    for (const q of members(run)) {
-      const own = q.uid === run.by;
-      const base = own ? pay : Math.round(pay * HELPER_PAY);
-      const xp = own ? run.def.xp : Math.round(run.def.xp * HELPER_XP);
-      if (hired(q)) void room.jobs?.done(q, "detective", base, xp, `case:${run.def.id}`);
+    // (the next case a while on — not at once because the last offer's time is long past)
+    nextOffer.set(run.by, run.wonAt + CASE.offerEveryMs);
+    unspawn(run.def.id);
+    const grade = gradeOf(run);
+    const base = payWon(run) + (run.freed ? paySaved(run) : 0);
+    const saved = run.freed ? run.def.taken.map((t) => t.name) : [];
+    const ms = members(run);
+    touched(run);
+    const paid = await payMembers(run, base, run.def.xp, `case:${run.def.id}`);
+    run.paid = (run.paid ?? 0) + paid;
+    for (const q of ms) {
       const c = clientOf(q);
-      if (c) room.send(c, "case:won", { pay: base, truth: run.def.truth, saved });
+      // (the pay shown is what was paid: none for a helper not hired, or a change that failed)
+      if (c)
+        room.send(c, "case:won", {
+          pay: q.uid === run.by ? paid : hired(q) ? Math.round(base * HELPER_PAY) : 0,
+          truth: run.def.truth,
+          saved,
+          grade,
+        });
     }
-    if (!owner) console.warn(`[detective] ${run.def.id} won without its detective here`);
-    close(run, true);
+    if (!run.freed)
+      for (const q of ms)
+        say(
+          q,
+          bi(
+            `${run.def.taken.map((t) => t.name).join(", ")} still at ${run.def.creature.lair.name[0]} — free them (E beside them).`,
+            `${run.def.taken.map((t) => t.name).join(", ")} ainda ${em(run.def.creature.lair.name[1])} — liberte (E ao lado).`,
+          ),
+        );
+    touched(run);
   };
+  // (plan 155 F6b) the taken freed by hand at the lair: up, a thank you, and off home; the saved share
+  room.on("case:free", (client) => {
+    const p = ready(client);
+    if (!p) return;
+    const run = caseFor(p);
+    if (!run || run.freed || (run.stage !== "found" && run.stage !== "won")) return;
+    const near = run.def.taken.some((t) => {
+      const w = room.npcMind?.where(t.npc);
+      return !!w && w.level === p.level && Math.hypot(w.x - p.x, w.y - p.y) <= CASE.freeR;
+    });
+    if (!near) return;
+    run.freed = true;
+    for (const t of run.def.taken) {
+      const w = room.npcMind?.where(t.npc);
+      room.npcMind?.giveBack(t.npc, w ? { level: w.level, x: w.x, y: w.y } : heldAt(run), true);
+      room.npcMind?.handsUp(t.npc, 2500, p.x, p.y, "chat");
+      room.npcMind?.sayLine(
+        t.npc,
+        biOf({
+          en: `You came. You actually came. Thank you, ${p.name} — I'm going home.`,
+          pt: `Você veio. Veio mesmo. Obrigado, ${p.name} — vou para casa.`,
+        }),
+      );
+    }
+    const names = run.def.taken.map((t) => t.name).join(", ");
+    if (run.stage === "won") {
+      const base = paySaved(run);
+      void payMembers(run, base, 0, `case:${run.def.id}:saved`).then((paid) => {
+        run.paid = (run.paid ?? 0) + paid;
+        for (const q of members(run)) {
+          const c = clientOf(q);
+          if (c) room.send(c, "case:freed", { name: names, pay: q.uid === run.by ? paid : 0 });
+        }
+        touched(run);
+      });
+    } else {
+      for (const q of members(run)) {
+        const c = clientOf(q);
+        if (c) room.send(c, "case:freed", { name: names, pay: 0 });
+      }
+      say(p, bi(`${names} free. Now the thing that took them.`, `${names} livre. Agora, a coisa que levou.`));
+    }
+    touched(run);
+  });
 
   // ── God mode's cases (phase 5): admins write them ──
   const sendWritten = (p: Player) => {
@@ -756,22 +1133,46 @@ registerFeature((room: WorldRoom) => {
     if (!w)
       return say(
         p,
-        "That case is missing something: title, brief, the people, the lair, two decoys, five clues.",
+        bi(
+          "That case is missing something: title, brief, the people, the lair, two decoys, five clues.",
+          "Falta algo nesse caso: título, resumo, as pessoas, o covil, dois despistes, cinco pistas.",
+        ),
         "warn",
       );
     if (w.taken === w.witness || w.taken === w.client)
-      return say(p, "The taken can't be the witness or the client.", "warn");
+      return say(
+        p,
+        bi("The taken can't be the witness or the client.", "Quem foi levado não pode ser a testemunha nem o cliente."),
+        "warn",
+      );
+    // (plan 155) the lair on open land: where the creature can stand and be faced
+    if (w.lair.level === 0 && !fits(w.lair.x, w.lair.y))
+      return say(
+        p,
+        bi(
+          "The lair has to be on open land — not in a building, not in the water.",
+          "O covil precisa ficar em terreno aberto — fora de prédios e da água.",
+        ),
+        "warn",
+      );
     const d = writtenCase("check", w);
-    if (!d) return say(p, "That case doesn't hold together.", "warn");
+    if (!d) return say(p, bi("That case doesn't hold together.", "Esse caso não se sustenta."), "warn");
     if (!w.id || w.id === "w") w.id = `w${Date.now().toString(36)}`;
     const i = written.findIndex((q) => q.id === w.id);
     if (i >= 0) written[i] = w;
     else {
-      if (written.length >= WRITTEN_MAX) return say(p, `At most ${WRITTEN_MAX} written cases.`, "warn");
+      if (written.length >= WRITTEN_MAX)
+        return say(p, bi(`At most ${WRITTEN_MAX} written cases.`, `No máximo ${WRITTEN_MAX} casos escritos.`), "warn");
       written.push(w);
     }
     dirty();
-    say(p, `Case kept: ${w.title}${w.on ? " — the clients will bring it." : " (off)."}`);
+    say(
+      p,
+      bi(
+        `Case kept: ${w.title}${w.on ? " — the clients will bring it." : " (off)."}`,
+        `Caso guardado: ${w.title}${w.on ? " — os clientes vão trazê-lo." : " (desligado)."}`,
+      ),
+    );
     sendWritten(p);
   });
   room.on("case:unwrite", (client, m) => {
@@ -782,7 +1183,7 @@ registerFeature((room: WorldRoom) => {
     sendWritten(p);
   });
 
-  // ── the rhyme (the hollow's weakness): said near it ──
+  // ── the rhyme (the hollow's weakness): said near it — it stills him a while, then not again for a while ──
   room.on("case:rhyme", (client) => {
     const p = ready(client);
     if (!p) return;
@@ -790,23 +1191,40 @@ registerFeature((room: WorldRoom) => {
     const o = run ? outs.get(run.def.id) : undefined;
     if (!run || !o) return;
     const page = run.def.clues.find((c) => c.facts.includes("weak"));
-    if (!page || !run.found.includes(page.id)) return say(p, "You don't know its rhyme.", "warn");
-    if (Math.hypot(o.body.x - p.x, o.body.y - p.y) > CASE.rhymeR) return say(p, "It's too far to hear you.", "warn");
+    if (!page || !run.found.includes(page.id))
+      return say(p, bi("You don't know its rhyme.", "Você não sabe a cantiga dele."), "warn");
+    if (Math.hypot(o.body.x - p.x, o.body.y - p.y) > CASE.rhymeR)
+      return say(p, bi("It's too far to hear you.", "Está longe demais para ouvir você."), "warn");
+    const now = Date.now();
+    const rh = RHYMES[run.def.creature.kind];
     for (const q of players())
       if (q.level === 0 && Math.hypot(q.x - p.x, q.y - p.y) < 25)
-        say(q, `${p.name}: "${RHYMES[run.def.creature.kind][0]}"`);
-    if (CREATURES[run.def.creature.kind].weak === "rhyme") o.body.still = Date.now() + CASE.rhymeMs;
+        say(q, bi(`${p.name}: “${rh[0]}”`, `${p.name}: “${rh[1]}”`));
+    if (CREATURES[run.def.creature.kind].weak !== "rhyme") return;
+    if (now - o.rhymeAt < CASE.rhymeEveryMs)
+      return say(
+        p,
+        bi("It shudders, but won't hold still again — not yet.", "Ele estremece, mas não para de novo — ainda não."),
+        "warn",
+      );
+    o.rhymeAt = now;
+    o.body.still = now + CASE.stillMs;
   });
 
   // ── each tick: offers, the creatures, views, the agency's arrivals, lapses ──
+  const litFlares = (x: number, y: number, r: number, now: number) => {
+    let best: { x: number; y: number; d: number } | null = null;
+    for (const f of room.state.flares.values()) {
+      if (f.level !== 0 || now >= f.until) continue;
+      const d = Math.hypot(f.x - x, f.y - y);
+      if (d <= r && (!best || d < best.d)) best = { x: f.x, y: f.y, d };
+    }
+    return best;
+  };
   const burning = (o: Out, now: number) => {
     const w = CREATURES[o.run.def.creature.kind].weak;
     if (w === "rhyme") return now < o.body.still;
-    if (w === "flare") {
-      for (const f of room.state.flares.values())
-        if (f.level === 0 && now < f.until && Math.hypot(f.x - o.body.x, f.y - o.body.y) <= CASE.flareR) return true;
-      return false;
-    }
+    if (w === "flare") return !!litFlares(o.body.x, o.body.y, CASE.flareR, now);
     for (const q of players()) {
       if (q.level !== 0 || q.hp <= 0) continue;
       const d = Math.hypot(q.x - o.body.x, q.y - o.body.y);
@@ -821,9 +1239,12 @@ registerFeature((room: WorldRoom) => {
       const prey = members(o.run)
         .filter((q) => q.level === 0 && q.hp > 0 && !q.downAt)
         .map((q) => ({ id: q.sid, x: q.x, y: q.y }));
-      const hit = creatureStep(o.body, def, o.run.def.creature.lair, prey, burning(o, now), dt, now);
+      const lure = def.weak === "flare" ? litFlares(o.body.x, o.body.y, CASE.lure, now) : null;
+      const hit = creatureStep(o.body, def, o.run.def.creature.lair, prey, burning(o, now), dt, now, lure);
       if (hit) {
         room.survival?.hurt(hit, def.hit);
+        o.run.hurt = (o.run.hurt ?? 0) + def.hit;
+        dirty();
         const c = room.clients.getById(hit) as WorldClient | undefined;
         if (c) room.send(c, "dark:hit", { id: o.wire.id, n: def.hit, shot: false });
         o.wire.hitAt = now;
@@ -859,7 +1280,7 @@ registerFeature((room: WorldRoom) => {
   const slowTick = (now: number) => {
     // (the fixed spots made with the boot's other work, not on a detective's first case)
     fixed ??= fixedSpots();
-    // offers to detectives on duty with none
+    // offers to detectives on duty with none (a won case being read doesn't hold the next one back)
     for (const p of players()) {
       if (!onDuty(p)) {
         nextOffer.delete(p.uid);
@@ -886,7 +1307,8 @@ registerFeature((room: WorldRoom) => {
         nextOffer.set(p.uid, now + CASE.offerEveryMs);
         continue;
       }
-      if (runs.has(p.uid) || o) continue;
+      const mine = runs.get(p.uid);
+      if ((mine && mine.stage !== "won") || o) continue;
       if (!nextOffer.has(p.uid)) nextOffer.set(p.uid, now + firstOfferMs());
       if (now >= (nextOffer.get(p.uid) ?? 0)) offerTo(p, now);
     }
@@ -899,24 +1321,51 @@ registerFeature((room: WorldRoom) => {
         q.heldAt = 0;
       }
     }
-    // the taken kept out of sight (a restart brings their lives back); lapses (a day: they come back on their own)
+    // the taken out of sight — or, once it's found, held at its lair (a restart brings their lives back); lapses (a
+    // day: they come back on their own); a won case filed once it's been kept long enough
     for (const run of [...runs.values()]) {
-      if (now - run.at > CASE.lapseMs && run.stage !== "won") {
+      if (run.stage === "won") {
+        if (now - (run.wonAt ?? now) > CASE.keepWonMs) {
+          close(run);
+          continue;
+        }
+      } else if (now - run.at > CASE.lapseMs) {
         const p = playerOf(run.by);
-        if (p) say(p, `Too late: ${run.def.title[0]} — the taken turned up on their own.`, "warn");
-        close(run, false);
+        if (p)
+          say(
+            p,
+            bi(
+              `Too late: ${run.def.title[0]} — the taken turned up on their own.`,
+              `Tarde demais: ${run.def.title[1]} — quem foi levado apareceu sozinho.`,
+            ),
+            "warn",
+          );
+        close(run);
         continue;
       }
-      for (const t of run.def.taken) room.npcMind?.take(t.npc);
-      if (run.stage === "found" && !outs.has(run.def.id)) spawn(run, now);
+      if (!run.freed)
+        for (const t of run.def.taken) {
+          room.npcMind?.take(t.npc);
+          room.npcMind?.holdTaken(t.npc, run.stage === "open" ? null : heldAt(run));
+        }
+      // (the creature's out while its detective's in the world — theirs to face, not someone else's to take)
+      const here = !!playerOf(run.by);
+      if (run.stage === "found" && !outs.has(run.def.id) && here) spawn(run, now);
+      else if (outs.has(run.def.id) && !here && outs.get(run.def.id)?.wire.hp !== 0) unspawn(run.def.id);
+      // (where its people are: the notebook's waypoints — resent only when they've moved)
+      const p = playerOf(run.by);
+      if (p && run.stage === "open") sendCase(p);
     }
     // the wall: whoever's in the War Room
     sendWall();
   };
-  const desking = new Set<number>();
+  // (a desk asked for: when — asked again a minute on, not each second; a re-hire after quitting gets one)
+  const desking = new Map<number, number>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
   const giveDesk = async (p: Player) => {
-    if (desking.has(p.uid) || !hired(p)) return;
-    desking.add(p.uid);
+    const now = Date.now();
+    if (now - (desking.get(p.uid) ?? 0) < 60_000 || !hired(p)) return;
+    desking.set(p.uid, now);
     try {
       const seats = [...room.state.objects.values()].filter((o) => {
         try {
@@ -937,7 +1386,7 @@ registerFeature((room: WorldRoom) => {
       const r = await api.desk(p.uid, free, true);
       if (r.desk && room.state.objects.get(r.desk) && room.state.players.get(p.sid) === p) {
         p.desk = r.desk;
-        say(p, "A desk is yours at the agency (My desk).");
+        say(p, bi("A desk is yours at the agency (My desk).", "Uma mesa é sua na agência (Minha mesa)."));
       }
     } catch (e) {
       console.warn("[detective] desk:", (e as Error).message);
@@ -950,7 +1399,8 @@ registerFeature((room: WorldRoom) => {
       for (const o of outs.values()) {
         const def = CREATURES[o.run.def.creature.kind];
         const z = heightAt(o.body.x, o.body.y);
-        const t = rayMeets(ray, o.body.x, o.body.y, z, range, 0.4, def.h);
+        // (plan 155: its own body's width — the moth's wings are wide)
+        const t = rayMeets(ray, o.body.x, o.body.y, z, range, def.r, def.h);
         if (t !== null && (!best || t < best.t)) {
           const hz = ray.z + Math.sin(ray.pitch) * t;
           best = { o, t, head: hz > z + def.h * 0.8, z };
@@ -965,9 +1415,11 @@ registerFeature((room: WorldRoom) => {
         o.wire.hp = 0;
         o.wire.s = CREATURE_STATES.indexOf("gone");
         const run = o.run;
-        setTimeout(() => {
-          if (runs.get(run.by) === run) won(run);
+        const tm = setTimeout(() => {
+          timers.delete(tm);
+          if (runs.get(run.by) === run && run.stage === "found") void won(run);
         }, 1500);
+        timers.add(tm);
       }
       return { id: o.wire.id, kind, head, x: o.body.x, y: o.body.y, z: best.z + 1, t };
     },
@@ -995,9 +1447,10 @@ registerFeature((room: WorldRoom) => {
       if (!p) return;
       if (runs.has(p.uid)) sendCase(p, true);
       room.send(client, "case:uv", { on: false });
+      if (uv.size) room.send(client, "case:uvs", { sids: [...uv] });
     },
     leave(client, p) {
-      uv.delete(client.sessionId);
+      if (uv.delete(client.sessionId)) sendUvs();
       wallSent.delete(client.sessionId);
       offers.delete(p.uid);
       nextOffer.delete(p.uid);
@@ -1007,6 +1460,7 @@ registerFeature((room: WorldRoom) => {
       for (const run of runs.values()) run.helpers = run.helpers.filter((u) => u !== p.uid);
     },
     dispose() {
+      for (const t of timers) clearTimeout(t);
       if (saveAt) save();
       for (const id of [...outs.keys()]) unspawn(id);
       room.cases = null;

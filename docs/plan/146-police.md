@@ -175,3 +175,11 @@ job** on top of it. Plan 147 adds the criminal's jobs that break it.
   townsperson down + NPC officers); the last flakes now and then under load (the NPC officers' run is real time).
   Shared layout checks (`furnishings.test.ts`, `spaces.test.ts` — the station's furniture by hand) pass; shared's
   `avatar.test.ts` "City-pop looks" fails on main already (untouched here).
+
+### Double-check, 2026-12-02 (after 149)
+- Fixed: a cuffed suspect can't swap to the wheel; cuffs kept over a reconnect; the cuffed get only into the car the
+  officer chose (`seatOnly`); bound (hands up, cuffed, tased) can't draw or fire from a seat; NPC officers' darts count
+  only on the one chased; a shot then a hit by day upgrades the shots' call (the callers were on the phone — the down
+  lost its ★); hitting an NPC officer on duty is a strike; the taser's origin held to hand height; an officer booking
+  the same suspect again within the hour isn't paid (two friends' loop).
+- Left: NPC officers chase only out on the land; booking from a car loose (30 m each); plates of live cars kept.

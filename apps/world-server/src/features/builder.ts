@@ -9,18 +9,22 @@ import {
   roomKey,
   type WorldObjectDef,
 } from "@yutopia/shared";
+import { hasPower } from "@yutopia/shared/admin";
 import { type BlueprintData, BLUEPRINT_MAX_BYTES, blueprintBuild, blueprintWhy } from "@yutopia/shared/blueprints";
 import {
   type Bill,
   type BoardContract,
+  BOARD_MAX,
+  BUNDLE,
   type BuilderSelf,
   billTotal,
+  CHOP_FORGET,
   type Contract,
   CONTRACT_RANK,
   CREW_AFTER,
   CREW_EVERY,
   contractPay,
-  cutStage,
+  cutState,
   type Debris,
   demolishPieces,
   editBill,
@@ -29,59 +33,95 @@ import {
   FOR_NAMES,
   FOREMAN,
   FOREMAN_ID,
+  fallReach,
   fallYaw,
+  forNamePt,
   HAMMER_REACH,
+  HAMMER_ROOT,
   HARDWARE,
   HARDWARE_SELLS,
-  hammerMs,
   hitsFor,
   IDLE_MS,
   isTool,
   LIE_MS,
   logSpots,
   logsOf,
+  lotNamePt,
+  MATERIAL_NAME,
   MATERIALS,
   NO_BILL,
+  nailsFor,
+  PILE_CAR,
+  PILE_REACH,
   PLANKS_PER_LOG,
   type PieceWork,
   payFor,
+  pieceNeed,
   pieceReady,
+  pileAt,
   planPieces,
   refundFor,
   SAPLING_MAX,
   SAW,
   SAW_MS,
+  type SawRun,
   SMASH_BACK,
   SMASH_HITS,
   SMASH_REACH,
   STANDS_MS,
-  SWING_MS,
-  starterHouse,
+  SWING_GAP,
+  type Site,
+  siteNeed,
+  siteTab,
+  TIMBER_AT,
+  TIMBER_STACK,
+  TOOL_NAME,
   TOOL_RACK,
   TOOL_REACH,
   TOOLS,
+  type Timber,
   type TreeFall,
   thingBill,
+  townHouse,
+  twoStoreyHouse,
   treeSize,
+  underFallTo,
   wallBill,
   wallMaterial,
   XP,
+  YARD_BUYS_MAX,
+  YARD_PLANK,
 } from "@yutopia/shared/builder";
-import { HOME_LOTS, heightAt, type Tree, type TreeCut, treeAtCell } from "@yutopia/shared/grounds";
+import {
+  BUILDINGS,
+  HOME_LOTS,
+  heightAt,
+  type Tree,
+  type TreeCut,
+  treeAtCell,
+  treeCellKey,
+} from "@yutopia/shared/grounds";
 import { count, type StackId, takeStack } from "@yutopia/shared/inventory";
 import { rankOf } from "@yutopia/shared/jobs";
 import { faceByte } from "@yutopia/shared/move";
+import { biOf } from "@yutopia/shared/npc";
+import { bi } from "@yutopia/shared/say";
 import {
   applyOps,
+  columnsOf,
   NEW_ROOM,
   onOf,
   placeOnWall,
   roomsAfterWalls,
   type Structure,
+  supportEditWhy,
+  viewOf,
   type StructOp,
   type Wall,
+  type XY,
 } from "@yutopia/shared/structure";
 import { api } from "../api.ts";
+import { wire } from "../cast.ts";
 import { config } from "../config.ts";
 import { landCuts } from "../land.ts";
 import { Npc, type Player } from "../schema.ts";
@@ -92,7 +132,13 @@ import { registerFeature } from "./index.ts";
 // regrowth (F1a, F6a — the cut set, saved, laid on the Grounds here and on every client), logs to the saw, the tools
 // from the yard's rack, bricks and glass at Hardware, building's costs when the Economy has them on (F2 — mapedit's,
 // homes', the room's hooks call `chargeEdit`/`chargeThing`), the sledgehammer (F5a) and the contracts: the town's
-// plots (F3a: a house up, later down again) and players' posted jobs (the NPC crew when nobody's on duty).
+// plots (F3a: a house up, later down again) and players' posted jobs (the NPC crew when nobody takes it).
+// (plan 154, docs/plan/154-builder-quality.md) Done well: a tree's swings the tree's (two fell one; forgotten after a
+// minute), "Timber!" and its line, the fall stopped by what's in its way and knocking down whoever's under it, its logs
+// laid along it; the saw's run seen by everyone; a piece hammered blow by blow (F3a: the left button held, a nail a
+// blow) from its site's pile of planks (F1a: brought by builders, carried or in a pickup; bricks and glass on the
+// foreman's tab), the yard buying spare planks; debris by what it was; the crew on the plot (F4a), the foreman's acts,
+// the new owner moving in; every word in English and Portuguese.
 
 export interface BuilderHooks {
   /** (F2) an edit's bill paid (materials or §, the Economy's) and what it took down given back in part; why not */
@@ -103,18 +149,52 @@ export interface BuilderHooks {
 
 /** (tests: YUTOPIA_BUILDER_DAYS speeds the stumps' days by that) */
 const dayScale = () => Number(process.env.YUTOPIA_BUILDER_DAYS) || 1;
-/** (tests: YUTOPIA_BUILDER_FAST divides the saw's and the hammer's times) */
+/** (tests: YUTOPIA_BUILDER_FAST divides the saw's time and a piece's nails) */
 const fast = () => Number(process.env.YUTOPIA_BUILDER_FAST) || 1;
 /** (tests: YUTOPIA_BUILDER_STANDS_MS — how long a town house stands before it's to come down) */
 const standsMs = () => {
   const v = Number(process.env.YUTOPIA_BUILDER_STANDS_MS);
   return Number.isFinite(v) && process.env.YUTOPIA_BUILDER_STANDS_MS ? v : STANDS_MS;
 };
+/** (tests: YUTOPIA_BUILDER_HOUSE=two — the town's houses all of two storeys) */
+/** (tests: YUTOPIA_BUILDER_CREW_MS — how long a posted job waits before the crew takes it, a piece of theirs) */
+const crewAfter = () => Number(process.env.YUTOPIA_BUILDER_CREW_MS) || CREW_AFTER;
+const crewEvery = () => (process.env.YUTOPIA_BUILDER_CREW_MS ? 400 : CREW_EVERY);
 const SAVE_AFTER = 8000;
 const CUTS_EVERY = 30_000;
 const BOARD_EVERY = 15_000;
 const TOWN: { uid: number; name: string } = { uid: 0, name: "Yutopia" };
 const SMASH_FORGET = 20_000;
+/** a hammering's blows stop: its bar gone after this (ms) */
+const NAIL_IDLE = 2500;
+/** the foreman greets someone come near again after this (ms), and does something now and then */
+const GREET_AGAIN = 10 * 60_000;
+const GREET_R = 6;
+const RUI_EVERY = 22_000;
+const RUI_LINES = {
+  greet: [
+    [
+      "Morning! The woods are behind the yard — mind where they fall.",
+      "Bom dia! O mato fica atrás do pátio — cuidado pra onde as árvores caem.",
+    ],
+    ["Logs to the saw, planks to the sites. That's the trade.", "Toras pra serra, tábuas pras obras. Esse é o ofício."],
+    ["Hard hat on? Good. There's work on the board.", "De capacete? Ótimo. Tem obra no quadro."],
+    ["The Row's waiting on planks, if you've any.", "A Rua está esperando tábuas, se você tiver."],
+  ],
+  idle: [
+    ["Three houses on the Row and not a plank to spare…", "Três casas na Rua e nenhuma tábua sobrando…"],
+    ["That pine'll come down nice and straight.", "Aquele pinheiro vai cair bem retinho."],
+    ["Who left the saw running? Ah, never mind.", "Quem deixou a serra ligada? Ah, deixa pra lá."],
+  ],
+} as const;
+/** a resident's walk in from the street to their door (ms) */
+const MOVE_IN_MS = 9000;
+/** the crew's looks (a hard hat each) */
+const CREW_LOOKS = [
+  { gender: "masculine", skin: "#a8693f", hair: "buzz", hairColor: "#140e0a", topColor: "#3a5a8a" },
+  { gender: "feminine", skin: "#e4b48e", hair: "ponytail", hairColor: "#9a5a2a", topColor: "#7a3a2a" },
+] as const;
+const CREW_NAMES = ["Duda", "Neca"] as const;
 
 interface Fall {
   cell: string;
@@ -123,15 +203,35 @@ interface Fall {
   at: number;
   by: number;
   hurt: boolean;
+  reach: number;
+}
+/** a tree under the axe: how far felled (0–1: each swing its share by the swinger's rank), since, its way down */
+interface Chop {
+  k: number;
+  at: number;
+  yaw: number | null;
+  timber: boolean;
 }
 interface Self {
   chop: { cell: string; hits: number; of: number } | null;
   chopAt: number;
   sawUntil: number;
+  sawFrom: number;
+  sawLogs: number;
   sawN: number;
-  hammer: { piece: string; until: number; contract: string } | null;
+  /** (F3a) the piece under my hammer: where my first blow at it was struck from */
+  nail: { piece: string; contract: string; x: number; y: number } | null;
   swingAt: number;
   sent: string;
+}
+interface Resident {
+  name: string;
+  look: string;
+  /** where they stand at home: inside their front door (land) */
+  x: number;
+  y: number;
+  /** walking in: from the street (land), since (ms); 0 once in */
+  at: number;
 }
 interface Saved {
   v: 1;
@@ -139,6 +239,8 @@ interface Saved {
   contracts: Contract[];
   plots: Record<string, number>;
   seq: number;
+  /** (plan 154) who lives in each town house built */
+  homes?: Record<string, { name: string; look: string; x: number; y: number }>;
 }
 
 registerFeature((room: WorldRoom) => {
@@ -146,38 +248,60 @@ registerFeature((room: WorldRoom) => {
   const contracts = new Map<string, Contract>();
   const plots = new Map<string, number>(); // a town plot's house built at (ms)
   const falls: Fall[] = [];
+  const chops = new Map<string, Chop>(); // a tree's swings so far (plan 154: the tree's, not the swinger's)
   const selves = new Map<number, Self>();
   const smashes = new Map<string, { hits: number; at: number }>();
   const watching = new Set<string>();
+  const residents = new Map<string, Resident>(); // lot → who lives there (plan 154 phase 7)
+  const greeted = new Map<number, number>();
   let seq = 0;
   let saveAt = 0;
   let cutsAt = 0;
   let boardAt = 0;
   let boardDirty = true;
   let costsSent = "";
+  let sitesSent = "";
+  let saw: SawRun | null = null;
+  let ruiAt = 0;
+  let ruiActUntil = 0;
   // (null till first laid: a room's own set laid over whatever the process's Grounds had — a sandbox's in tests)
   let laid: Record<string, TreeCut> | null = null;
 
   const players = () => [...room.state.players.values()].filter((q) => !q.bot);
   const playerOf = (uid: number) => players().find((q) => q.uid === uid);
   const clientOf = (p: Player) => room.clients.getById(p.sid) as WorldClient | undefined;
-  const say = (p: Player, text: string, tone?: "warn") => {
+  /** a toast to someone, in both languages (plan 150 F6a: the client picks) */
+  const say = (p: Player, en: string, pt: string, tone?: "warn") => {
     const c = clientOf(p);
-    if (c) room.send(c, "toast", tone ? { text, tone } : { text });
+    if (c) room.send(c, "toast", { ...bi(en, pt), ...(tone ? { tone } : {}) });
   };
+  const cap = (s: string) => `${s[0]?.toUpperCase() ?? ""}${s.slice(1)}`;
   const ready = (client: WorldClient): Player | null => {
     const p = room.state.players.get(client.sessionId);
     return p && !p.bot && p.hp > 0 && !p.downAt ? p : null;
   };
+  /** in a car, on a horse's back or a bike: no swings from there */
+  const riding = (p: Player) => p.busy.startsWith("drive:") || p.busy.startsWith("ride:");
   const selfOf = (uid: number): Self => {
     let s = selves.get(uid);
     if (!s) {
-      s = { chop: null, chopAt: 0, sawUntil: 0, sawN: 0, hammer: null, swingAt: 0, sent: "" };
+      s = {
+        chop: null,
+        chopAt: 0,
+        sawUntil: 0,
+        sawFrom: 0,
+        sawLogs: 0,
+        sawN: 0,
+        nail: null,
+        swingAt: 0,
+        sent: "",
+      };
       selves.set(uid, s);
     }
     return s;
   };
-  /** A swing seen by everyone: `arm` moves on (the client takes a change, a tool in the hand, as one blow). */
+  /** A swing seen by everyone: `arm` moves on (the client takes a change, a tool in the hand, as one blow — heard and
+   *  seen on its own clock, SWING_MS long). */
   const swung = (p: Player) => {
     p.arm = (p.arm + 1) & 255;
   };
@@ -198,6 +322,9 @@ registerFeature((room: WorldRoom) => {
     for (const c of Array.isArray(r.contracts) ? r.contracts : [])
       if (c && typeof c.id === "string" && Array.isArray(c.pieces)) contracts.set(c.id, { ...c, by: 0, takenAt: 0 });
     for (const [k, at] of Object.entries(r.plots ?? {})) if (Number.isFinite(at)) plots.set(k, Number(at));
+    for (const [k, h] of Object.entries(r.homes ?? {}))
+      if (h && typeof h.name === "string" && Number.isFinite(h.x) && Number.isFinite(h.y))
+        residents.set(k, { name: h.name, look: String(h.look ?? ""), x: Number(h.x), y: Number(h.y), at: 0 });
     seq = Number(r.seq) || 0;
   }
   const save = () => {
@@ -208,6 +335,7 @@ registerFeature((room: WorldRoom) => {
       contracts: [...contracts.values()].map((c) => ({ ...c, by: 0, takenAt: 0, crew: false })),
       plots: Object.fromEntries(plots),
       seq,
+      homes: Object.fromEntries([...residents].map(([k, r]) => [k, { name: r.name, look: r.look, x: r.x, y: r.y }])),
     };
     if (!config.offline) void api.putBuilder(rec).catch((e) => console.warn("[builder] save:", (e as Error).message));
   };
@@ -216,7 +344,8 @@ registerFeature((room: WorldRoom) => {
   const stages = (now: number): Record<string, TreeCut> => {
     const out: Record<string, TreeCut> = {};
     for (const [k, at] of cuts) {
-      const st = cutStage(at, now, dayScale());
+      // (plan 154: with its step — a stump weathering, a sapling growing)
+      const st = cutState(at, now, dayScale());
       if (st) out[k] = st;
       else cuts.delete(k);
     }
@@ -236,13 +365,16 @@ registerFeature((room: WorldRoom) => {
   const boardOf = (c: Contract): BoardContract => {
     const lot = lotBy(c.lot);
     const by = c.by ? playerOf(c.by) : undefined;
+    const build = c.kind !== "demolish";
     return {
       id: c.id,
       kind: c.kind,
       lot: c.lot,
       lotName: lot ? `${lot.name}, ${lot.area ?? "town"}` : c.lot,
+      lotPt: lot ? lotNamePt(lot.name, lot.area) : c.lot,
       title: c.title,
       forName: c.for.name,
+      forPt: forNamePt(c.for.name),
       pay: c.kind === "post" ? (c.escrow ?? c.pay) : Math.round(c.pay * room.economy.pay.builder),
       xp: c.xp,
       done: c.pieces.filter((q) => q.done).length,
@@ -252,17 +384,28 @@ registerFeature((room: WorldRoom) => {
       crew: !!c.crew,
       x: lot ? (lot.x0 + lot.x1) / 2 : 0,
       y: lot ? (lot.z0 + lot.z1) / 2 : 0,
+      ...(build ? { pile: c.pile ?? 0, need: siteNeed(c.pieces) } : {}),
     };
   };
   const mineOf = (uid: number) => [...contracts.values()].find((c) => c.by === uid) ?? null;
   const sendSelf = (p: Player, force = false) => {
     const s = selfOf(p.uid);
     const c = mineOf(p.uid);
+    const nailed = s.nail && c?.id === s.nail.contract ? c.pieces.find((q) => q.id === s.nail?.piece) : undefined;
     const self: BuilderSelf = {
       contract: c ? { ...boardOf(c), mine: true, pieces: c.pieces } : null,
       chop: s.chop,
       sawUntil: s.sawUntil,
-      hammer: s.hammer ? { piece: s.hammer.piece, until: s.hammer.until } : null,
+      ...(s.sawUntil ? { sawFrom: s.sawFrom, sawLogs: s.sawLogs } : {}),
+      hammer:
+        s.nail && nailed
+          ? {
+              piece: s.nail.piece,
+              until: s.swingAt + NAIL_IDLE,
+              nails: nailed.hits ?? 0,
+              of: nailsOf(p, nailed),
+            }
+          : null,
     };
     const j = JSON.stringify(self);
     if (!force && j === s.sent) return;
@@ -278,23 +421,63 @@ registerFeature((room: WorldRoom) => {
       rank,
       contracts: [...contracts.values()]
         .filter((c) => c.by === p.uid || rank >= CONTRACT_RANK[c.kind] || ("uid" in c.for && c.for.uid === p.uid))
-        .map((c) => ({ ...boardOf(c), mine: c.by === p.uid })),
+        .map((c) => ({ ...boardOf(c), mine: c.by === p.uid, posted: c.kind === "post" && posterOf(c) === p.uid })),
     });
   };
-  const costsOf = () =>
-    JSON.stringify({ build: room.economy.costs.build, shops: room.economy.costs.shops.on });
+  const costsOf = () => JSON.stringify({ build: room.economy.costs.build, shops: room.economy.costs.shops.on });
   const sendCosts = (cl: WorldClient) => room.send(cl, "builder:costs", JSON.parse(costsOf()));
+  /** (plan 154) the building sites, as everyone sees them: the fence, the sign, the scaffold, the pile */
+  const sitesOf = (): Site[] => {
+    const out: Site[] = [];
+    for (const c of contracts.values()) {
+      const lot = lotBy(c.lot);
+      if (!lot) continue;
+      const walls = c.pieces.filter((q) => q.kind === "wall" && q.line);
+      const pts = walls.flatMap((q) => q.line ?? []);
+      const box: [number, number, number, number] = pts.length
+        ? [
+            Math.min(...pts.map((q) => q[0])),
+            Math.min(...pts.map((q) => q[1])),
+            Math.max(...pts.map((q) => q[0])),
+            Math.max(...pts.map((q) => q[1])),
+          ]
+        : [lot.x0 + 4, lot.z0 + 4, lot.x1 - 4, lot.z1 - 4];
+      const built = c.kind === "demolish" ? c.pieces.filter((q) => !q.done) : c.pieces.filter((q) => q.done);
+      const top = Math.max(0, ...built.filter((q) => q.kind === "wall").map((q) => q.z + (q.h ?? 2.9) / 2));
+      const tab = siteTab(c.pieces.filter((q) => !q.done));
+      out.push({
+        id: c.id,
+        lot: c.lot,
+        x0: lot.x0,
+        z0: lot.z0,
+        x1: lot.x1,
+        z1: lot.z1,
+        box,
+        top: Math.round(top * 100) / 100,
+        pile: c.kind === "demolish" ? 0 : (c.pile ?? 0),
+        need: c.kind === "demolish" ? 0 : siteNeed(c.pieces),
+        bricks: tab.bricks,
+        glass: tab.glass,
+        done: c.pieces.filter((q) => q.done).length,
+        of: c.pieces.length,
+        title: c.title,
+        crew: !!c.crew,
+        down: c.kind === "demolish",
+      });
+    }
+    return out;
+  };
 
   // ── the foreman (the job's desk is his spot: jobs.ts) ──
+  const rui = new Npc();
   {
-    const npc = new Npc();
-    npc.id = FOREMAN_ID;
-    npc.kind = "folk";
-    Object.assign(npc, { x: FOREMAN.x, y: FOREMAN.y, z: heightAt(FOREMAN.x, FOREMAN.y), level: 0, a: ANIM.idle });
-    npc.yaw = faceByte(Math.cos(FOREMAN.a), Math.sin(FOREMAN.a));
-    npc.name = FOREMAN.name;
-    npc.role = "The foreman\x1fO mestre de obras";
-    npc.look = JSON.stringify({
+    rui.id = FOREMAN_ID;
+    rui.kind = "folk";
+    Object.assign(rui, { x: FOREMAN.x, y: FOREMAN.y, z: heightAt(FOREMAN.x, FOREMAN.y), level: 0, a: ANIM.idle });
+    rui.yaw = faceByte(Math.cos(FOREMAN.a), Math.sin(FOREMAN.a));
+    rui.name = FOREMAN.name;
+    rui.role = "The foreman\x1fO mestre de obras";
+    rui.look = JSON.stringify({
       gender: "masculine",
       skin: "#c79a74",
       hair: "short",
@@ -309,9 +492,50 @@ registerFeature((room: WorldRoom) => {
       hat: "hardhat",
       hatColor: "#f2c230",
     });
-    npc.mood = "";
-    room.state.npcs.set(FOREMAN_ID, npc);
+    rui.mood = "";
+    room.state.npcs.set(FOREMAN_ID, rui);
   }
+  const ruiSay = (line: readonly [string, string], now: number) => {
+    rui.say = wire(biOf({ en: line[0], pt: line[1] }));
+    rui.sayAt = now;
+  };
+  /** (plan 154 phase 7) the foreman's day: a greeting for whoever comes up (a wave, a line), now and then his clipboard
+   *  or a word to himself; turned to whoever he's talking to */
+  const ruiTick = (now: number) => {
+    if (ruiActUntil && now >= ruiActUntil) {
+      ruiActUntil = 0;
+      rui.act = "";
+      rui.yaw = faceByte(Math.cos(FOREMAN.a), Math.sin(FOREMAN.a));
+    }
+    for (const q of players()) {
+      if (q.level !== 0 || Math.hypot(q.x - FOREMAN.x, q.y - FOREMAN.y) > GREET_R) continue;
+      if (now - (greeted.get(q.uid) ?? 0) < GREET_AGAIN) continue;
+      greeted.set(q.uid, now);
+      const L = RUI_LINES.greet;
+      ruiSay(L[Math.floor(Math.random() * L.length)], now);
+      rui.act = "wave";
+      rui.actAt = now;
+      rui.yaw = faceByte(q.x - FOREMAN.x, q.y - FOREMAN.y);
+      ruiActUntil = now + 2600;
+      ruiAt = now;
+      return;
+    }
+    if (now - ruiAt < RUI_EVERY || ruiActUntil) return;
+    ruiAt = now + Math.random() * 8000;
+    if (Math.random() < 0.6) {
+      rui.act = "clipboard";
+      rui.actAt = now;
+      ruiActUntil = now + 7000 + Math.random() * 5000;
+    } else {
+      const L = RUI_LINES.idle;
+      ruiSay(L[Math.floor(Math.random() * L.length)], now);
+      rui.act = "point";
+      rui.actAt = now;
+      // (at the woods behind the yard)
+      rui.yaw = faceByte(0.2, 1);
+      ruiActUntil = now + 3200;
+    }
+  };
 
   // ── the pack ──
   const invOf = (p: Player) => room.survival?.inventory(p.sid) ?? null;
@@ -330,18 +554,28 @@ registerFeature((room: WorldRoom) => {
   };
 
   // ── building's costs (F2) ──
+  const owing = new Map<number, number>();
   const pay = (p: Player, add: Bill): string | null => {
     const c = room.economy.costs.build;
     if (!c.on || p.admin || billTotal(add) <= 0) return null;
     const w = room.money?.wallet(p.uid);
-    const r = payFor(c, add, haveOf(p), (w?.cash ?? 0) + (w?.bank ?? 0), isBuilder(p));
+    // (what's being charged already counts as spent: two quick edits never both pass on the same §)
+    const has = (w?.cash ?? 0) + (w?.bank ?? 0) - (owing.get(p.uid) ?? 0);
+    const r = payFor(c, add, haveOf(p), Math.max(0, has), isBuilder(p));
     if (typeof r === "string") return r;
     const inv = invOf(p);
     if (inv && billTotal(r.take) > 0) {
       for (const m of MATERIALS) if (r.take[m] > 0) takeStack(inv, m, r.take[m]);
       room.survival?.changed(p.sid);
     }
-    if (r.money > 0) void room.money?.charge(p.uid, r.money, "build");
+    if (r.money > 0) {
+      owing.set(p.uid, (owing.get(p.uid) ?? 0) + r.money);
+      void room.money?.charge(p.uid, r.money, "build").finally(() => {
+        const left = (owing.get(p.uid) ?? 0) - r.money;
+        if (left > 0) owing.set(p.uid, left);
+        else owing.delete(p.uid);
+      });
+    }
     return null;
   };
   const refund = (p: Player, back: Bill) => {
@@ -350,6 +584,11 @@ registerFeature((room: WorldRoom) => {
     const r = refundFor(c, back, isBuilder(p));
     for (const m of MATERIALS) give(p, m, r.give[m]);
     if (r.money > 0) void room.money?.change(p.uid, 0, r.money, "build:back");
+  };
+  /** (plan 154) building's costs on for someone (a sledge's planks back only for what was paid for) */
+  const costsOn = (p: Player) => {
+    const c = room.economy.costs.build;
+    return c.on && (c.materials || c.money) && !p.admin;
   };
   const hooks: BuilderHooks = {
     chargeEdit(p, before, after, things) {
@@ -374,6 +613,7 @@ registerFeature((room: WorldRoom) => {
   room.builder = hooks;
 
   // ── tools in the hand (phase 1) ──
+  const toolName = (t: string) => (isTool(t) ? TOOL_NAME[t] : ([t, t] as const));
   room.on("builder:hold", (client, m) => {
     const p = ready(client);
     if (!p) return;
@@ -386,12 +626,15 @@ registerFeature((room: WorldRoom) => {
       return;
     }
     if (!isTool(t)) return;
-    if (p.busy.startsWith("drive:") || p.busy.startsWith("ride:")) return;
-    if (p.gun) return say(p, "Put the gun away first.", "warn");
+    if (riding(p)) return;
+    if (p.gun) return say(p, "Put the gun away first.", "Guarde a arma primeiro.", "warn");
     const inv = invOf(p);
-    if (!inv || count(inv, t) < 1) return say(p, `You haven't a ${t === "sledge" ? "sledgehammer" : t}.`, "warn");
+    if (!inv || count(inv, t) < 1) {
+      const [en, pt] = toolName(t);
+      return say(p, `You haven't a ${en}.`, `Você não tem ${t === "axe" ? "um" : "uma"} ${pt}.`, "warn");
+    }
     // (a load in the hands is put down first)
-    if (room.transport?.hands(p)) return say(p, "Put the load down first.", "warn");
+    if (room.transport?.hands(p)) return say(p, "Put the load down first.", "Largue a carga primeiro.", "warn");
     p.held = t;
     p.heldAt = Date.now();
   });
@@ -399,13 +642,18 @@ registerFeature((room: WorldRoom) => {
     const p = ready(client);
     if (!p) return;
     if (!near(p, TOOL_RACK.x, TOOL_RACK.y, TOOL_RACK.r + 0.6)) return;
-    if (!onDuty(p)) return say(p, "Go on duty with the foreman first.", "warn");
+    if (!onDuty(p))
+      return say(p, "Go on duty with the foreman first.", "Entre em serviço com o mestre de obras primeiro.", "warn");
     const inv = invOf(p);
     if (!inv) return;
     const lack = TOOLS.filter((t) => count(inv, t) < 1);
-    if (!lack.length) return say(p, "You've all the tools.");
+    if (!lack.length) return say(p, "You've all the tools.", "Você já tem todas as ferramentas.");
     for (const t of lack) give(p, t, 1);
-    say(p, `Took the ${lack.map((t) => (t === "sledge" ? "sledgehammer" : t)).join(", ")}.`);
+    say(
+      p,
+      `Took the ${lack.map((t) => TOOL_NAME[t][0]).join(", ")}.`,
+      `Pegou: ${lack.map((t) => TOOL_NAME[t][1]).join(", ")}.`,
+    );
   });
   room.on("builder:buy", (client, m) => {
     const p = ready(client);
@@ -416,21 +664,48 @@ registerFeature((room: WorldRoom) => {
     if (room.economy.costs.shops.on && !p.admin) {
       const price = n * room.economy.costs.build.prices[what];
       const w = room.money?.wallet(p.uid);
-      if (!w || w.cash + w.bank < price) return say(p, `Not enough money (§${price}).`, "warn");
+      if (!w || w.cash + w.bank < price)
+        return say(p, `Not enough money (§${price}).`, `Dinheiro insuficiente (§${price}).`, "warn");
       void room.money?.charge(p.uid, price, `shop:${what}`);
     }
     give(p, what, n);
-    say(p, `${n} ${what}.`);
+    say(p, `${n} ${MATERIAL_NAME[what][0]}.`, `${n} ${MATERIAL_NAME[what][1]}.`);
   });
 
-  // ── chopping (phase 2) ──
+  // ── chopping (phase 2; plan 154: the tree's swings, whoever's) ──
+  /** Whether a point's in a falling tree's way: another trunk, a building, a wall standing on the land. */
+  const inTheWay =
+    (cell: string) =>
+    (x: number, z: number): boolean => {
+      const k = treeCellKey({ x, z });
+      if (k !== cell) {
+        const o = treeAtCell(k);
+        if (o && o.s > SAPLING_MAX && Math.hypot(o.x - x, o.z - z) < treeSize(o).r + 0.35) return true;
+      }
+      for (const b of BUILDINGS) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) return true;
+      const g = heightAt(x, z);
+      for (const w of room.structure.walls) {
+        if (w.base > g + 2 || w.base + w.height < g + 0.5) continue;
+        const dx = w.b[0] - w.a[0];
+        const dy = w.b[1] - w.a[1];
+        const L2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - w.a[0]) * dx + (z - w.a[1]) * dy) / L2));
+        if (Math.hypot(x - (w.a[0] + dx * t), z - (w.a[1] + dy * t)) < 0.35) return true;
+      }
+      return false;
+    };
   room.on("builder:chop", (client, m) => {
     const p = ready(client);
-    if (!p || p.held !== "axe" || p.level !== 0) return;
+    if (!p || p.held !== "axe" || p.level !== 0 || riding(p)) return;
     const now = Date.now();
     const s = selfOf(p.uid);
-    if (now - s.swingAt < SWING_MS * 0.8) return;
-    const cell = String(m?.cell ?? "");
+    if (now - s.swingAt < SWING_GAP) return;
+    // (the cell's own spelling — "01,2" is 1,2: one tree, one cut, never felled twice under another name)
+    const [ci, cj] = String(m?.cell ?? "")
+      .split(",")
+      .map(Number);
+    if (!Number.isInteger(ci) || !Number.isInteger(cj)) return;
+    const cell = `${ci},${cj}`;
     if (falls.some((f) => f.cell === cell)) return;
     const t = treeAtCell(cell);
     if (!t) return;
@@ -440,73 +715,103 @@ registerFeature((room: WorldRoom) => {
     swung(p);
     const rank = isBuilder(p) ? rankNow(p) : 0;
     const of = t.s <= SAPLING_MAX ? 2 : hitsFor(t, rank);
-    const hits = s.chop?.cell === cell ? s.chop.hits + 1 : 1;
-    s.chop = { cell, hits, of };
+    let ch = chops.get(cell);
+    if (!ch || now - ch.at > CHOP_FORGET) ch = { k: 0, at: now, yaw: null, timber: false };
+    ch.k += 1 / of;
+    ch.at = now;
+    chops.set(cell, ch);
+    const done = ch.k >= 1 - 1e-6;
+    // ("Timber!": the swing before the last — its way fixed now, its line on the ground for everyone)
+    if (!done && !ch.timber && t.s > SAPLING_MAX && ch.k + TIMBER_AT / of >= 1 - 1e-6) {
+      ch.timber = true;
+      ch.yaw = fallYaw(t, p.x, p.y, (Math.random() - 0.5) * 0.5);
+      const len = fallReach(t, ch.yaw, inTheWay(cell));
+      const tm: Timber = { cell, x: t.x, z: t.z, yaw: ch.yaw, len, at: now };
+      room.broadcastMsg("builder:timber", tm);
+      const { h } = treeSize(t);
+      for (const q of players())
+        if (q.level === 0 && Math.hypot(q.x - t.x, q.y - t.z) < h + 8) say(q, "Timber!", "Olha a árvore!", "warn");
+    }
+    s.chop = done ? null : { cell, hits: Math.min(of - 1, Math.round(ch.k * of)), of };
     s.chopAt = now;
-    if (hits >= of) {
-      s.chop = null;
-      fell(p, cell, t, now);
+    if (done) {
+      chops.delete(cell);
+      fell(p, cell, t, now, ch.yaw);
     }
     sendSelf(p);
+    // (whoever else is at this tree: their bar moves on too)
+    for (const [uid, o] of selves)
+      if (uid !== p.uid && o.chop?.cell === cell) {
+        o.chop = done ? null : { cell, hits: Math.min(o.chop.of - 1, Math.round(ch.k * o.chop.of)), of: o.chop.of };
+        const q = playerOf(uid);
+        if (q) sendSelf(q);
+      }
   });
-  const fell = (p: Player, cell: string, t: Tree, now: number) => {
-    const yaw = fallYaw(t, p.x, p.y, (Math.random() - 0.5) * 0.5);
+  const fell = (p: Player, cell: string, t: Tree, now: number, way: number | null) => {
+    const yaw = way ?? fallYaw(t, p.x, p.y, (Math.random() - 0.5) * 0.5);
     cuts.set(cell, now);
     layCuts(now);
     if (t.s > SAPLING_MAX) {
-      const f: TreeFall = { cell, x: t.x, z: t.z, y: t.y, kind: t.kind, s: t.s, ry: t.ry, yaw, at: now };
+      const reach = fallReach(t, yaw, inTheWay(cell));
+      const f: TreeFall = { cell, x: t.x, z: t.z, y: t.y, kind: t.kind, s: t.s, ry: t.ry, yaw, at: now, reach };
       room.broadcastMsg("builder:fall", f);
-      falls.push({ cell, tree: t, yaw, at: now, by: p.uid, hurt: false });
+      falls.push({ cell, tree: t, yaw, at: now, by: p.uid, hurt: false, reach });
     }
     if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.fell);
   };
-  /** A fall's line at the moment it lands: whoever's under it is hit; then, lying, it's limbed into logs. */
+  /** A fall's line at the moment it lands: whoever's under it is hit and knocked down; then, lying, it's limbed into
+   *  logs along its line. */
   const fallsTick = (now: number) => {
     for (let i = falls.length - 1; i >= 0; i--) {
       const f = falls[i];
       if (!f.hurt && now - f.at >= FALL_MS * 0.75) {
         f.hurt = true;
         for (const q of room.state.players.values()) {
-          if (q.level !== 0 || q.hp <= 0) continue;
-          const { h } = treeSize(f.tree);
-          if (Math.hypot(q.x - f.tree.x, q.y - f.tree.z) > h + 2) continue;
-          if (!underFallAt(f, q.x, q.y)) continue;
+          if (q.level !== 0 || q.hp <= 0 || q.downAt) continue;
+          if (q.admin && hasPower(q.powers, "unhurt")) continue;
+          if (!underFallTo(f.tree, f.yaw, q.x, q.y, f.reach)) continue;
           room.survival?.hurt(q.sid, FALL_HURT);
-          const c = clientOf(q);
-          if (c) room.send(c, "toast", { text: "A falling tree hit you!", tone: "warn" });
+          q.fellAt = now;
+          q.fellYaw = f.yaw;
+          say(q, "A falling tree hit you!", "Uma árvore caiu em cima de você!", "warn");
         }
       }
       if (now - f.at >= FALL_MS + LIE_MS) {
         falls.splice(i, 1);
         const n = logsOf(f.tree);
-        for (const at of logSpots(f.tree, f.yaw, n)) room.transport?.lay("log", 1, at.x, at.z);
+        for (const at of logSpots(f.tree, f.yaw, n, f.reach)) room.transport?.lay("log", 1, at.x, at.z, at.yaw);
       }
     }
   };
-  const underFallAt = (f: Fall, x: number, y: number) => {
-    const { h } = treeSize(f.tree);
-    const dx = x - f.tree.x;
-    const dz = y - f.tree.z;
-    const along = dx * Math.cos(f.yaw) + dz * Math.sin(f.yaw);
-    const across = Math.abs(-dx * Math.sin(f.yaw) + dz * Math.cos(f.yaw));
-    return along > 0.3 && along <= h && across <= 1.3;
-  };
 
-  // ── the saw (phase 3) ──
+  // ── the saw (phase 3; plan 154: one run, seen by everyone) ──
   const planksFor = (p: Player, logs: number, now: number) => {
     const s = selfOf(p.uid);
-    s.sawUntil = now + (SAW_MS * Math.min(3, Math.max(1, logs))) / fast();
+    const until = now + (SAW_MS * Math.min(3, Math.max(1, logs))) / fast();
+    s.sawFrom = now;
+    s.sawUntil = until;
+    s.sawLogs = logs;
     s.sawN += logs * PLANKS_PER_LOG;
+    saw = { from: now, until, logs };
+    room.broadcastMsg("builder:sawrun", saw);
     sendSelf(p);
+  };
+  const sawBusy = (p: Player, now: number) => {
+    if (selfOf(p.uid).sawUntil > now) return true;
+    if (saw && saw.until > now) {
+      say(p, "The saw's running — wait for it.", "A serra está trabalhando — espere.", "warn");
+      return true;
+    }
+    return false;
   };
   room.on("builder:saw", (client) => {
     const p = ready(client);
     if (!p) return;
     const now = Date.now();
-    if (selfOf(p.uid).sawUntil > now) return;
     if (!near(p, SAW.x, SAW.y, SAW.r + 0.6)) return;
     const h = room.transport?.hands(p);
-    if (h?.cargo !== "log") return say(p, "Bring a log to the saw.", "warn");
+    if (h?.cargo !== "log") return say(p, "Bring a log to the saw.", "Traga uma tora pra serra.", "warn");
+    if (sawBusy(p, now)) return;
     room.transport?.takeHands(p);
     planksFor(p, h.n, now);
   });
@@ -514,15 +819,20 @@ registerFeature((room: WorldRoom) => {
     const p = room.state.players.get(client.sessionId);
     if (!p || p.bot) return;
     const now = Date.now();
-    if (selfOf(p.uid).sawUntil > now) return;
     const car = room.transport?.car(String(m?.car ?? ""));
     if (!car) return;
-    if (!car.stopped) return say(p, "Stop first.", "warn");
-    if (Math.hypot(car.back.x - SAW.x, car.back.z - SAW.y) > 7) return say(p, "Back it up to the saw.", "warn");
+    if (!car.stopped) return say(p, "Stop first.", "Pare primeiro.", "warn");
+    if (Math.hypot(car.back.x - SAW.x, car.back.z - SAW.y) > 7)
+      return say(p, "Back it up to the saw.", "Dê ré até a serra.", "warn");
+    // (its driver's, or one at its back — someone else's locked load isn't theirs to saw)
+    if (!car.may(p)) return say(p, "That's not your load.", "Essa carga não é sua.", "warn");
+    if ((room.transport?.aboard(car.key, "log") ?? 0) <= 0)
+      return say(p, "No logs in it.", "Não tem toras nele.", "warn");
+    if (sawBusy(p, now)) return;
     const n = room.transport?.takeAboard(car.key, "log") ?? 0;
-    if (n <= 0) return say(p, "No logs in it.", "warn");
+    if (n <= 0) return;
     planksFor(p, n, now);
-    say(p, `${n} log${n === 1 ? "" : "s"} through the saw.`);
+    say(p, `${n} log${n === 1 ? "" : "s"} through the saw.`, `${n} tora${n === 1 ? "" : "s"} na serra.`);
   });
   const sawTick = (now: number) => {
     for (const [uid, s] of selves) {
@@ -530,17 +840,27 @@ registerFeature((room: WorldRoom) => {
       const p = playerOf(uid);
       if (p) {
         give(p, "planks", s.sawN);
-        say(p, `${s.sawN} planks.`);
+        say(p, `${s.sawN} planks.`, `${s.sawN} tábuas.`);
         if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.saw * Math.ceil(s.sawN / PLANKS_PER_LOG));
       }
       s.sawN = 0;
       s.sawUntil = 0;
+      s.sawLogs = 0;
       if (p) sendSelf(p);
     }
+    if (saw && saw.until <= now) saw = null;
   };
+  // (loose loads in vehicles: a car's logs by its key, its bundles of planks as "t:<key>")
+  const aboardOf: Record<"log" | "timber", Record<string, number>> = { log: {}, timber: {} };
+  const aboardMsg = () => ({
+    ...aboardOf.log,
+    ...Object.fromEntries(Object.entries(aboardOf.timber).map(([k, n]) => [`t:${k}`, n])),
+  });
   if (room.transport)
     room.transport.onAboard = (cargo, byCar) => {
-      if (cargo === "log") room.broadcastMsg("builder:aboard", byCar);
+      if (cargo !== "log" && cargo !== "timber") return;
+      aboardOf[cargo] = byCar;
+      room.broadcastMsg("builder:aboard", aboardMsg());
     };
 
   // ── putting a piece up, taking one down ──
@@ -610,7 +930,46 @@ registerFeature((room: WorldRoom) => {
     h: w.height,
     yaw: Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]),
     mat: wallMaterial(w),
+    kind: "wall",
+    d: w.thick ?? 0.2,
   });
+  /** a floor's or roof's debris: its outline's box (its boards) */
+  const ringDebris = (
+    ring: readonly XY[] | undefined,
+    x: number,
+    y: number,
+    z: number,
+    kind: "roof" | "floor",
+  ): Debris => {
+    const xs = ring?.length ? ring.map((r) => r[0]) : [x - 2, x + 2];
+    const ys = ring?.length ? ring.map((r) => r[1]) : [y - 2, y + 2];
+    const w = Math.max(...xs) - Math.min(...xs);
+    const d = Math.max(...ys) - Math.min(...ys);
+    return {
+      x: (Math.max(...xs) + Math.min(...xs)) / 2,
+      y: (Math.max(...ys) + Math.min(...ys)) / 2,
+      z,
+      w: Math.max(1, w),
+      h: kind === "roof" ? 0.6 : 0.2,
+      d: Math.max(1, d),
+      yaw: 0,
+      mat: "planks",
+      kind,
+    };
+  };
+  const openingDebris = (kind: string, x: number, y: number, z: number, yaw: number): Debris => {
+    const door = !kind.startsWith("window");
+    return {
+      x,
+      y,
+      z,
+      w: door ? 0.9 : 1,
+      h: door ? 2 : 1.2,
+      yaw,
+      mat: door ? "planks" : "glass",
+      kind: door ? "door" : "window",
+    };
+  };
   /** Knock a demolition's piece down: what it is goes, its debris, some planks back where it stood. */
   const knockPiece = (c: Contract, pieceId: string, p: Player | null): void => {
     const piece = c.pieces.find((q) => q.id === pieceId);
@@ -631,7 +990,7 @@ registerFeature((room: WorldRoom) => {
       const rs = (room.structure.roofs ?? []).filter((r) => r.floor === f);
       if (rs.length) {
         room.applyStruct([{ op: "roofs", floor: f, roofs: [] }]);
-        bits.push({ x: piece.x, y: piece.y, z: piece.z, w: 4, h: 1, yaw: 0, mat: "planks" });
+        bits.push(ringDebris(piece.ring ?? rs[0]?.outline, piece.x, piece.y, piece.z, "roof"));
       }
     } else if (kind === "floor") {
       const f = Number(ref);
@@ -639,9 +998,12 @@ registerFeature((room: WorldRoom) => {
         { op: "slabs", floor: f, slabs: room.structure.slabs.filter((q) => q.floor === f && q.top === "g") },
         { op: "layer", name: "tiles", floor: f, data: null },
       ]);
+      bits.push(ringDebris(piece.ring, piece.x, piece.y, piece.z, "floor"));
     } else if (kind === "opening") {
-      if (room.state.objects.has(ref)) dropThing(ref);
-      bits.push({ x: piece.x, y: piece.y, z: piece.z, w: 1, h: 1.2, yaw: 0, mat: "glass" });
+      const o = room.state.objects.get(ref);
+      const d = o ? fromSchema(o) : null;
+      if (o) dropThing(ref);
+      bits.push(openingDebris(d?.kind ?? piece.thing ?? "door", piece.x, piece.y, piece.z, d?.yaw ?? 0));
     } else if (kind === "furnish") {
       for (const o of objects()) if (levels.has(Number(o.props?.level)) && !isOpening(o.kind)) dropThing(o.id);
     }
@@ -660,6 +1022,9 @@ registerFeature((room: WorldRoom) => {
     const stamp = Date.now().toString(36);
     return (k: string) => `${k[0]}c${stamp}${(n++).toString(36)}${(seq++ % 1296).toString(36)}`;
   };
+  /** A lot's own name, in Portuguese ("Plot 2" → "Lote 2") */
+  const plotPt = (lot: HomeLotDef) => lotNamePt(lot.name).split(",")[0];
+  const full = () => contracts.size >= BOARD_MAX;
   /** A build's pieces from a blueprint on a lot (claimed already): its storeys staked out now. */
   const buildFrom = (lot: HomeLotDef, bp: BlueprintData): Pick<Contract, "pieces" | "work"> | string => {
     let r: ReturnType<typeof blueprintBuild>;
@@ -680,11 +1045,12 @@ registerFeature((room: WorldRoom) => {
     const levels = new Set(floors.map((f) => f.index));
     const standing =
       !!g &&
-      (room.structure.walls.some((w) => levels.has(w.floor)) || (room.structure.roofs ?? []).some((r) => levels.has(r.floor)));
+      (room.structure.walls.some((w) => levels.has(w.floor)) ||
+        (room.structure.roofs ?? []).some((r) => levels.has(r.floor)));
     if (standing) {
       const at = plots.get(lot.key) ?? now;
       if (!plots.has(lot.key)) plots.set(lot.key, now);
-      if (now - at < standsMs()) return;
+      if (now - at < standsMs() || full()) return;
       const pieces = demolishPieces(room.structure, floors, objects());
       const id = contractId();
       contracts.set(id, {
@@ -692,7 +1058,7 @@ registerFeature((room: WorldRoom) => {
         kind: "demolish",
         lot: lot.key,
         for: { town: true, name: "Town hall" },
-        title: [`Knock down the house on ${lot.name}`, `Derrubar a casa do ${lot.name.replace("Plot", "Lote")}`],
+        title: [`Knock down the house on ${lot.name}`, `Derrubar a casa do ${plotPt(lot)}`],
         pay: contractPay("demolish", pieces.length),
         xp: 20 + pieces.length,
         pieces,
@@ -700,16 +1066,24 @@ registerFeature((room: WorldRoom) => {
         takenAt: 0,
         at: now,
       });
+      // (whoever lived there moves out)
+      if (residents.delete(lot.key)) room.state.npcs.delete(homeId(lot.key));
       dirty();
       boardDirty = true;
       return;
     }
+    if (full()) return;
     // (an empty plot: the town's again, a house for someone on it)
     if (g && g.claim?.owner !== TOWN.uid) return;
     if (!g && !room.homes?.claimFor(lot, TOWN)) return;
     plots.delete(lot.key);
     const who = FOR_NAMES[Math.floor(Math.random() * FOR_NAMES.length)];
-    const bp = starterHouse(`${lot.key}:${now}`, lot.x1 - lot.x0, lot.z1 - lot.z0);
+    // (plan 154: a small set of the town's own — one storey or two, furnished)
+    const bp = (process.env.YUTOPIA_BUILDER_HOUSE === "two" ? twoStoreyHouse : townHouse)(
+      `${lot.key}:${now}`,
+      lot.x1 - lot.x0,
+      lot.z1 - lot.z0,
+    );
     const made = buildFrom(lot, bp);
     if (typeof made === "string") {
       console.warn(`[builder] ${lot.key}: ${made}`);
@@ -721,7 +1095,7 @@ registerFeature((room: WorldRoom) => {
       kind: "build",
       lot: lot.key,
       for: { npc: `builder:${who}`, name: who },
-      title: [`A house for ${who} on ${lot.name}`, `Uma casa para ${who} no ${lot.name.replace("Plot", "Lote")}`],
+      title: [`A house for ${who} on ${lot.name}`, `Uma casa para ${who} no ${plotPt(lot)}`],
       pay: contractPay("build", made.pieces.length),
       xp: 30 + made.pieces.length * 2,
       blueprint: bp,
@@ -730,6 +1104,7 @@ registerFeature((room: WorldRoom) => {
       by: 0,
       takenAt: 0,
       at: now,
+      pile: 0,
     });
     dirty();
     boardDirty = true;
@@ -742,16 +1117,23 @@ registerFeature((room: WorldRoom) => {
       plots.delete(lot.key);
     }
     if ((c.kind === "build" || c.kind === "post") && lot?.town) plots.set(lot.key, now);
+    // (plan 154 phase 7: the town's house built — its owner moves in)
+    if (c.kind === "build" && lot && "npc" in c.for) moveIn(c, lot, now);
     if (p) {
       if (c.kind === "post") {
         void room.money?.change(p.uid, 0, c.escrow ?? 0, "pay:builder", c.title[0]);
         void room.jobs?.done(p, "builder", 0, c.xp);
       } else void room.jobs?.done(p, "builder", c.pay, c.xp, c.title[0]);
-      say(p, `Contract done: ${c.title[0]}.`);
+      say(p, `Contract done: ${c.title[0]}.`, `Contrato concluído: ${c.title[1]}.`);
     }
     if (c.kind === "post" && "uid" in c.for) {
       const owner = playerOf(c.for.uid);
-      if (owner) say(owner, `Your house on ${lot?.name ?? c.lot} is built.`);
+      if (owner)
+        say(
+          owner,
+          `Your house on ${lot?.name ?? c.lot} is built.`,
+          `Sua casa no ${lot ? plotPt(lot) : c.lot} está pronta.`,
+        );
     }
     for (const q of players()) if (q.uid === c.by) sendSelf(q);
     boardDirty = true;
@@ -767,20 +1149,38 @@ registerFeature((room: WorldRoom) => {
   room.on("builder:take", (client, m) => {
     const p = ready(client);
     if (!p) return;
-    if (!onDuty(p)) return say(p, "Go on duty with the foreman at the builders' yard first.", "warn");
-    if (mineOf(p.uid)) return say(p, "Finish the contract you have first.", "warn");
+    if (!onDuty(p))
+      return say(
+        p,
+        "Go on duty with the foreman at the builders' yard first.",
+        "Entre em serviço com o mestre de obras no pátio primeiro.",
+        "warn",
+      );
+    if (mineOf(p.uid))
+      return say(p, "Finish the contract you have first.", "Termine o contrato que você já tem.", "warn");
     const c = contracts.get(String(m?.id ?? ""));
-    if (!c || (c.by && c.by !== p.uid)) return say(p, "That one's taken.", "warn");
-    if (rankNow(p) < CONTRACT_RANK[c.kind]) return say(p, "Not at your rank yet.", "warn");
+    if (!c || (c.by && c.by !== p.uid)) return say(p, "That one's taken.", "Esse já foi pego.", "warn");
+    if (rankNow(p) < CONTRACT_RANK[c.kind]) return say(p, "Not at your rank yet.", "Ainda não no seu nível.", "warn");
     if (c.kind === "post" && "uid" in c.for && c.for.uid === p.uid)
-      return say(p, "Build your own house yourself, or let someone else take it.", "warn");
+      return say(
+        p,
+        "Build your own house yourself, or let someone else take it.",
+        "Construa sua casa você mesmo, ou deixe outra pessoa pegar.",
+        "warn",
+      );
     c.by = p.uid;
     c.takenAt = Date.now();
     c.lastAt = c.takenAt;
     c.crew = false;
     boardDirty = true;
     sendSelf(p);
-    say(p, `Took it: ${c.title[0]}. Take a ${c.kind === "demolish" ? "sledgehammer" : "hammer"} to the plot.`);
+    const down = c.kind === "demolish";
+    const short = down ? 0 : Math.max(0, siteNeed(c.pieces) - (c.pile ?? 0));
+    say(
+      p,
+      `Took it: ${c.title[0]}. Take a ${down ? "sledgehammer" : "hammer"} to the plot${short ? ` — and ${short} planks to its pile` : ""}.`,
+      `Pegou: ${c.title[1]}. Leve ${down ? "a marreta" : "o martelo"} ao lote${short ? ` — e ${short} tábuas pra pilha` : ""}.`,
+    );
   });
   room.on("builder:drop", (client) => {
     const p = room.state.players.get(client.sessionId);
@@ -788,6 +1188,8 @@ registerFeature((room: WorldRoom) => {
     if (!p || !c) return;
     c.by = 0;
     c.takenAt = 0;
+    const s = selfOf(p.uid);
+    s.nail = null;
     boardDirty = true;
     sendSelf(p);
   });
@@ -796,30 +1198,35 @@ registerFeature((room: WorldRoom) => {
     if (!p) return;
     const lot = lotBy(String(m?.lot ?? ""));
     if (!lot || lot.town) return;
-    if (lotRole(room.structure, lot.key, p.uid) !== "owner") return say(p, "Only its owner can hire a builder.", "warn");
-    if ([...contracts.values()].some((c) => c.lot === lot.key)) return say(p, "There's a job posted there already.", "warn");
+    if (lotRole(room.structure, lot.key, p.uid) !== "owner")
+      return say(p, "Only its owner can hire a builder.", "Só o dono pode contratar um construtor.", "warn");
+    if ([...contracts.values()].some((c) => c.lot === lot.key))
+      return say(p, "There's a job posted there already.", "Já tem uma obra anunciada aí.", "warn");
+    if (full()) return say(p, "The board's full — try again later.", "O quadro está cheio — tente mais tarde.", "warn");
     const data = m?.data as BlueprintData;
     if (!data || typeof data !== "object" || JSON.stringify(data).length > BLUEPRINT_MAX_BYTES)
-      return say(p, "That blueprint won't do.", "warn");
+      return say(p, "That blueprint won't do.", "Essa planta não serve.", "warn");
     const why = blueprintWhy(room.structure, lot, data, objects());
-    if (why) return say(p, `${why[0].toUpperCase()}${why.slice(1)}.`, "warn");
+    if (why) return say(p, `${cap(why)}.`, `${cap(why)}.`, "warn");
     const escrow = Math.max(50, Math.min(100_000, Math.round(Number(m?.pay) || 0)));
     const w = room.money?.wallet(p.uid);
-    if (!w || w.bank < escrow) return say(p, `Not enough in the bank (§${escrow}).`, "warn");
+    if (!w || w.bank < escrow)
+      return say(p, `Not enough in the bank (§${escrow}).`, `Saldo insuficiente no banco (§${escrow}).`, "warn");
     void room.money?.change(p.uid, 0, -escrow, "builder:post", lot.name).then((ok) => {
-      if (!ok) return say(p, "The bank said no.", "warn");
+      if (!ok) return say(p, "The bank said no.", "O banco recusou.", "warn");
       const made = buildFrom(lot, data);
       if (typeof made === "string") {
         void room.money?.change(p.uid, 0, escrow, "builder:post:back", lot.name);
-        return say(p, `${made[0].toUpperCase()}${made.slice(1)}.`, "warn");
+        return say(p, `${cap(made)}.`, `${cap(made)}.`, "warn");
       }
       const id = contractId();
+      const first = p.name.split(" ")[0];
       contracts.set(id, {
         id,
         kind: "post",
         lot: lot.key,
         for: { uid: p.uid, name: p.name },
-        title: [`${p.name.split(" ")[0]}'s house on ${lot.name}`, `A casa de ${p.name.split(" ")[0]} no ${lot.name}`],
+        title: [`${first}'s house on ${lot.name}`, `A casa de ${first} no ${plotPt(lot)}`],
         pay: escrow,
         escrow,
         xp: 30 + made.pieces.length * 2,
@@ -829,14 +1236,109 @@ registerFeature((room: WorldRoom) => {
         by: 0,
         takenAt: 0,
         at: Date.now(),
+        pile: 0,
       });
       boardDirty = true;
       dirty();
-      say(p, `Posted: a builder (or, with none on duty, the yard's crew) will build it for §${escrow}.`);
+      say(
+        p,
+        `Posted: a builder (or, if nobody takes it, the yard's crew) will build it for §${escrow}.`,
+        `Anunciado: um construtor (ou, se ninguém pegar, a equipe do pátio) vai construir por §${escrow}.`,
+      );
     });
   });
 
-  // ── the hammer (phase 5) ──
+  // ── the site's pile (plan 154 F1a): planks brought, bundles made, the yard buying what's spare ──
+  /** the build whose pile is in reach (on foot, or a car's back within PILE_CAR) */
+  const siteNear = (x: number, y: number, r: number): Contract | null => {
+    for (const c of contracts.values()) {
+      if (c.kind === "demolish") continue;
+      const lot = lotBy(c.lot);
+      if (!lot) continue;
+      const at = pileAt(lot);
+      if (Math.hypot(x - at.x, y - at.y) <= r) return c;
+    }
+    return null;
+  };
+  const piled = (p: Player, c: Contract, n: number) => {
+    c.pile = (c.pile ?? 0) + n;
+    boardDirty = true;
+    dirty();
+    const want = Math.max(0, siteNeed(c.pieces) - c.pile);
+    say(
+      p,
+      `${n} planks on the pile${want ? ` — ${want} more wanted` : " — that's all it needs"}.`,
+      `${n} tábuas na pilha${want ? ` — faltam ${want}` : " — é tudo que precisa"}.`,
+    );
+    if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.saw * Math.max(1, Math.round(n / BUNDLE)));
+    for (const q of players()) if (q.uid === c.by) sendSelf(q);
+  };
+  room.on("builder:deliver", (client, m) => {
+    const p = ready(client);
+    if (!p) return;
+    // a pickup's bed of bundles
+    if (typeof m?.car === "string" && m.car) {
+      const car = room.transport?.car(m.car);
+      if (!car) return;
+      const c = siteNear(car.back.x, car.back.z, PILE_CAR);
+      if (!c) return say(p, "Back it up to a site's pile.", "Dê ré até a pilha de uma obra.", "warn");
+      if (!car.stopped) return say(p, "Stop first.", "Pare primeiro.", "warn");
+      if (!car.may(p)) return say(p, "That's not your load.", "Essa carga não é sua.", "warn");
+      const n = room.transport?.takeAboard(car.key, "timber") ?? 0;
+      if (n <= 0) return say(p, "No planks in it.", "Não tem tábuas nele.", "warn");
+      return piled(p, c, n * BUNDLE);
+    }
+    if (p.level !== 0) return;
+    const c = siteNear(p.x, p.y, PILE_REACH);
+    if (!c) return;
+    // a bundle in the hands
+    const h = room.transport?.hands(p);
+    if (h?.cargo === "timber") {
+      room.transport?.takeHands(p);
+      return piled(p, c, h.n * BUNDLE);
+    }
+    // planks from the pack: what's still wanted
+    const want = Math.max(0, siteNeed(c.pieces) - (c.pile ?? 0));
+    if (!want) return say(p, "The pile's got all it needs.", "A pilha já tem tudo que precisa.");
+    const inv = invOf(p);
+    const n = inv ? Math.min(want, count(inv, "planks")) : 0;
+    if (!inv || n <= 0) return say(p, "You've no planks.", "Você não tem tábuas.", "warn");
+    takeStack(inv, "planks", n);
+    room.survival?.changed(p.sid);
+    piled(p, c, n);
+  });
+  // (a bundle of planks tied at the yard's stack: a load to carry, or a pickup's bed of them)
+  room.on("builder:bundle", (client) => {
+    const p = ready(client);
+    if (!p || !near(p, TIMBER_STACK.x, TIMBER_STACK.y, TIMBER_STACK.r + 0.6)) return;
+    if (room.transport?.hands(p)) return say(p, "Your hands are full.", "Suas mãos estão ocupadas.", "warn");
+    const inv = invOf(p);
+    if (!inv || count(inv, "planks") < BUNDLE)
+      return say(p, `A bundle's ${BUNDLE} planks.`, `Um feixe são ${BUNDLE} tábuas.`, "warn");
+    takeStack(inv, "planks", BUNDLE);
+    room.survival?.changed(p.sid);
+    room.transport?.lay("timber", 1, p.x, p.y);
+    say(p, "A bundle of planks, ready to carry.", "Um feixe de tábuas, pronto pra carregar.");
+  });
+  // (the yard buys spare planks: a builder's on duty, at the yard — the phone's board asks)
+  room.on("builder:sell", (client) => {
+    const p = ready(client);
+    if (!p) return;
+    if (!near(p, FOREMAN.x, FOREMAN.y, 16))
+      return say(p, "Sell planks at the builders' yard.", "Venda tábuas no pátio dos construtores.", "warn");
+    if (!onDuty(p))
+      return say(p, "Go on duty with the foreman first.", "Entre em serviço com o mestre de obras primeiro.", "warn");
+    const inv = invOf(p);
+    const n = inv ? Math.min(YARD_BUYS_MAX, count(inv, "planks")) : 0;
+    if (!inv || n <= 0) return say(p, "You've no planks.", "Você não tem tábuas.", "warn");
+    takeStack(inv, "planks", n);
+    room.survival?.changed(p.sid);
+    void room.jobs?.done(p, "builder", n * YARD_PLANK, 0, `${n} planks`).then((paid) => {
+      say(p, `The yard took ${n} planks for §${paid}.`, `O pátio comprou ${n} tábuas por §${paid}.`);
+    });
+  });
+
+  // ── the hammer (phase 5; plan 154 F3a: the left button held, a blow a nail) ──
   const distToPiece = (p: Player, q: Contract["pieces"][number]): number => {
     if (q.line) {
       const [a, b] = q.line;
@@ -855,61 +1357,93 @@ registerFeature((room: WorldRoom) => {
     }
     return Math.hypot(p.x - q.x, p.y - q.y);
   };
+  /** a piece's nails for this one (quicker by their rank; tests' fast) */
+  function nailsOf(p: Player, q: Contract["pieces"][number]): number {
+    return Math.max(1, Math.ceil(nailsFor(q.bill, isBuilder(p) ? rankNow(p) : 0) / fast()));
+  }
+  const hammerReach = (q: Contract["pieces"][number]) => HAMMER_REACH + (q.kind === "roof" ? 2 : 0);
   room.on("builder:hammer", (client, m) => {
     const p = ready(client);
-    if (!p || p.held !== "hammer") return;
+    if (!p || p.held !== "hammer" || riding(p)) return;
     const c = mineOf(p.uid);
     if (!c || c.kind === "demolish") return;
     const s = selfOf(p.uid);
     const now = Date.now();
-    if (s.hammer && s.hammer.until > now) return;
+    if (now - s.swingAt < SWING_GAP) return;
     const id = String(m?.piece ?? "");
     const q = c.pieces.find((x) => x.id === id);
-    if (!q || !pieceReady(c.pieces, id)) return say(p, "Not that one yet.", "warn");
+    if (!q || q.done || !pieceReady(c.pieces, id)) return say(p, "Not that one yet.", "Esse ainda não.", "warn");
     // (a storey's piece is reached from its own floor or the land — the roof's from under it too)
-    if (distToPiece(p, q) > HAMMER_REACH + (q.kind === "roof" ? 2 : 0)) return say(p, "Closer.", "warn");
+    if (distToPiece(p, q) > hammerReach(q)) return say(p, "Closer.", "Mais perto.", "warn");
+    // (F1a: the piece's planks off its site's pile at its first nail)
+    if (!q.hits) {
+      const need = pieceNeed(q);
+      if ((c.pile ?? 0) < need) {
+        s.nail = null;
+        sendSelf(p);
+        return say(
+          p,
+          `The pile's short: this piece takes ${need} planks, ${c.pile ?? 0} there. Bring planks.`,
+          `A pilha está curta: essa peça leva ${need} tábuas, tem ${c.pile ?? 0}. Traga tábuas.`,
+          "warn",
+        );
+      }
+      c.pile = (c.pile ?? 0) - need;
+    }
+    s.swingAt = now;
     swung(p);
-    s.hammer = { piece: id, until: now + hammerMs(q.bill, isBuilder(p) ? rankNow(p) : 0) / fast(), contract: c.id };
-    sendSelf(p);
+    if (!s.nail || s.nail.piece !== id || Math.hypot(p.x - s.nail.x, p.y - s.nail.y) > HAMMER_ROOT)
+      s.nail = { piece: id, contract: c.id, x: p.x, y: p.y };
+    q.hits = (q.hits ?? 0) + 1;
+    c.lastAt = now;
+    dirty();
+    if (q.hits < nailsOf(p, q)) {
+      sendSelf(p);
+      return;
+    }
+    // (the last nail: it's up)
+    s.nail = null;
+    buildPiece(c.work?.[q.id]);
+    q.done = true;
+    q.hits = 0;
+    if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.piece);
+    boardDirty = true;
+    if (c.pieces.every((x) => x.done)) finish(c, p, now);
+    else sendSelf(p);
   });
+  /** A hammering stops: blows no longer coming, the hammer put away, walked off, down, in a car — its bar gone. */
   const hammerTick = (now: number) => {
     for (const [uid, s] of selves) {
-      const h = s.hammer;
-      // (the act's blows, a swing each for everyone's screens)
-      if (h && h.until > now && now - s.swingAt >= 450) {
-        s.swingAt = now;
-        const q = playerOf(uid);
-        if (q) swung(q);
-      }
-      if (!h || h.until > now) continue;
-      s.hammer = null;
+      if (!s.nail) continue;
       const p = playerOf(uid);
-      const c = contracts.get(h.contract);
-      if (!c || c.by !== uid) {
-        if (p) sendSelf(p);
-        continue;
-      }
-      const q = c.pieces.find((x) => x.id === h.piece);
-      if (q && pieceReady(c.pieces, q.id)) {
-        buildPiece(c.work?.[q.id]);
-        q.done = true;
-        c.lastAt = now;
-        if (p && onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.piece);
-        dirty();
-        boardDirty = true;
-      }
-      if (c.pieces.every((x) => x.done)) finish(c, p ?? null, now);
-      else if (p) sendSelf(p);
+      const c = contracts.get(s.nail.contract);
+      const q = c?.pieces.find((x) => x.id === s.nail?.piece);
+      const off =
+        !p ||
+        !c ||
+        c.by !== uid ||
+        !q ||
+        q.done ||
+        now - s.swingAt > NAIL_IDLE ||
+        p.held !== "hammer" ||
+        p.hp <= 0 ||
+        !!p.downAt ||
+        !!p.fellAt ||
+        riding(p) ||
+        distToPiece(p, q) > hammerReach(q) + 0.5;
+      if (!off) continue;
+      s.nail = null;
+      if (p) sendSelf(p);
     }
   };
 
   // ── the sledgehammer (phase 6, F5a) ──
   room.on("builder:smash", (client, m) => {
     const p = ready(client);
-    if (!p || p.held !== "sledge") return;
+    if (!p || p.held !== "sledge" || riding(p)) return;
     const now = Date.now();
     const s = selfOf(p.uid);
-    if (now - s.swingAt < SWING_MS * 0.8) return;
+    if (now - s.swingAt < SWING_GAP) return;
     s.swingAt = now;
     swung(p);
     const hit = (key: string): boolean => {
@@ -925,7 +1459,8 @@ registerFeature((room: WorldRoom) => {
       const c = mineOf(p.uid);
       if (!c || c.kind !== "demolish") return;
       const q = c.pieces.find((x) => x.id === m.piece);
-      if (!q || !pieceReady(c.pieces, q.id, true)) return say(p, "Not that one yet: top down.", "warn");
+      if (!q || !pieceReady(c.pieces, q.id, true))
+        return say(p, "Not that one yet: top down.", "Esse ainda não: de cima pra baixo.", "warn");
       if (distToPiece(p, q) > SMASH_REACH + (q.kind === "roof" ? 2.5 : 0)) return;
       if (!hit(`c:${c.id}:${q.id}`)) return;
       knockPiece(c, q.id, p);
@@ -946,6 +1481,8 @@ registerFeature((room: WorldRoom) => {
       }
       return null;
     };
+    // (plan 154: planks back only for what was paid for — building's costs on)
+    const paid = costsOn(p);
     if (typeof m?.wall === "string") {
       const w = room.structure.walls.find((q) => q.id === m.wall);
       if (!w || w.shell || !mayOn(w.floor)) return;
@@ -957,11 +1494,25 @@ registerFeature((room: WorldRoom) => {
       if (Math.hypot(p.x - (w.a[0] + dx * t), p.y - (w.a[1] + dy * t)) > SMASH_REACH) return;
       // (a wall with things hung on it stays — as the build view's)
       const hung = objects().find((o) => !isOpening(o.kind) && onOf(o)?.wall === w.id);
-      if (hung) return say(p, `That wall stays: a ${entry(hung.kind).label.toLowerCase()} hangs on it.`, "warn");
+      if (hung) {
+        const label = entry(hung.kind).label.toLowerCase();
+        return say(
+          p,
+          `That wall stays: a ${label} hangs on it.`,
+          `Essa parede fica: tem algo pendurado nela (${label}).`,
+          "warn",
+        );
+      }
+      // (and as the build view's: a wall holding a storey up stays; nobody's way into a locked room of another's)
+      const ops = withRooms({ op: "walls", remove: [w.id], add: [] }, w.floor);
+      const holds = supportEditWhy(room.structure, w.floor, ops, (f) => columnsOf(objects(), f));
+      if (holds) return say(p, `That wall stays: ${holds}.`, `Essa parede fica: ${holds}.`, "warn");
+      const locked = room.lockBreak(p, viewOf(applyOps(room.structure, ops)), [], w.floor);
+      if (locked) return say(p, `That wall stays: ${locked}.`, `Essa parede fica: ${locked}.`, "warn");
       if (!hit(`w:${w.id}`)) return;
       debris([wallDebris(w)]);
       removeWall(w);
-      const back = Math.floor(wallBill(w).planks * SMASH_BACK);
+      const back = paid ? Math.floor(wallBill(w).planks * SMASH_BACK) : 0;
       if (back > 0) room.survival?.drop("planks", back, mid.x, mid.y, p.level, 0, p.uid);
       room.rescue();
       room.rebuildGrid();
@@ -974,18 +1525,59 @@ registerFeature((room: WorldRoom) => {
       if (Math.hypot(p.x - d.x, p.y - d.y) > SMASH_REACH + 1) return;
       if (!hit(`o:${d.id}`)) return;
       dropThing(d.id);
-      debris([{ x: d.x, y: d.y, z: p.z + 1.1, w: 1, h: 1.2, yaw: d.yaw ?? 0, mat: d.kind.startsWith("window") ? "glass" : "planks" }]);
+      debris([openingDebris(d.kind, d.x, d.y, p.z + 1.1, d.yaw ?? 0)]);
       const b = thingBill(d.kind);
-      const back = b ? Math.floor(b.planks * SMASH_BACK) : 0;
+      const back = paid && b ? Math.floor(b.planks * SMASH_BACK) : 0;
       if (back > 0) room.survival?.drop("planks", back, d.x, d.y, p.level, 0, p.uid);
       room.rebuildGrid();
     }
   });
 
   // ── the board's turn, the crew ──
+  /** a posted job taken off: its held § back to the one who posted it, its builder told */
+  function posterOf(c: Contract): number {
+    return c.for && "uid" in c.for ? c.for.uid : 0;
+  }
+  const unpost = (c: Contract, why: readonly [string, string]) => {
+    if (!contracts.delete(c.id)) return;
+    const uid = posterOf(c);
+    if (uid && (c.escrow ?? 0) > 0) void room.money?.change(uid, 0, c.escrow ?? 0, "builder:post:back", c.title[0]);
+    const by = c.by ? playerOf(c.by) : null;
+    if (by) {
+      say(by, `The contract's off: ${why[0]}.`, `O contrato foi cancelado: ${why[1]}.`, "warn");
+      sendSelf(by);
+    }
+    const poster = uid ? playerOf(uid) : null;
+    if (poster)
+      say(
+        poster,
+        `Your posted job's off (${why[0]}): §${c.escrow ?? 0} back in the bank.`,
+        `Sua obra anunciada foi cancelada (${why[1]}): §${c.escrow ?? 0} de volta no banco.`,
+      );
+    boardDirty = true;
+    dirty();
+  };
+  // (the one who posted it takes it off — while nobody's building it)
+  room.on("builder:unpost", (client, m) => {
+    const p = room.state.players.get(client.sessionId);
+    const c = p ? contracts.get(String(m?.id ?? "")) : undefined;
+    if (!p || !c || c.kind !== "post" || posterOf(c) !== p.uid) return;
+    if (c.by)
+      return say(
+        p,
+        "A builder's on it: it can't be taken off now.",
+        "Um construtor está nela: não dá pra cancelar agora.",
+        "warn",
+      );
+    unpost(c, ["taken off by you", "cancelada por você"]);
+  });
   const boardTick = (now: number) => {
-    for (const lot of HOME_LOTS) if (lot.town && ![...contracts.values()].some((c) => c.lot === lot.key)) townPost(lot, now);
-    const anyOnDuty = players().some((q) => onDuty(q));
+    for (const lot of HOME_LOTS)
+      if (lot.town && ![...contracts.values()].some((c) => c.lot === lot.key)) townPost(lot, now);
+    // (a posted job whose lot's no longer its poster's — released, given up: off the board, the held § back)
+    for (const c of [...contracts.values()])
+      if (c.kind === "post" && lotRole(room.structure, c.lot, posterOf(c)) !== "owner")
+        unpost(c, ["the lot's not theirs now", "o lote não é mais do dono"]);
     for (const c of contracts.values()) {
       // (taken and left: back on the board)
       if (c.by && now - (c.lastAt ?? c.takenAt) > IDLE_MS) {
@@ -993,24 +1585,36 @@ registerFeature((room: WorldRoom) => {
         c.by = 0;
         c.takenAt = 0;
         if (p) {
-          say(p, "You left the contract too long: it's back on the board.", "warn");
+          say(
+            p,
+            "You left the contract too long: it's back on the board.",
+            "Você deixou o contrato parado demais: ele voltou pro quadro.",
+            "warn",
+          );
           sendSelf(p);
         }
         boardDirty = true;
       }
-      // (a player's posted job nobody's on: the yard's crew, slowly)
+      // (plan 154: a player's posted job nobody's taken after CREW_AFTER — the yard's crew, slowly; whoever's on duty
+      // and not taking it doesn't hold it up)
       if (c.kind === "post" && !c.by) {
-        const crew = !anyOnDuty && now - c.at > CREW_AFTER;
+        const crew = now - c.at > crewAfter();
         if (crew !== !!c.crew) {
           c.crew = crew;
           boardDirty = true;
         }
+      } else if (c.crew && c.by) {
+        c.crew = false;
+        boardDirty = true;
       }
     }
-    // a crew's piece
+    crewWork(now);
+  };
+  /** a crew's piece now and then (the yard's own planks: the crew brings its own) */
+  const crewWork = (now: number) => {
     for (const c of contracts.values()) {
-      if (!c.crew || now - (c.lastAt ?? 0) < CREW_EVERY) continue;
-      const q = c.pieces.find((x) => pieceReady(c.pieces, x.id));
+      if (!c.crew || now - (c.lastAt ?? 0) < crewEvery()) continue;
+      const q = c.pieces.find((x) => !x.done && pieceReady(c.pieces, x.id));
       if (!q) continue;
       buildPiece(c.work?.[q.id]);
       q.done = true;
@@ -1025,15 +1629,162 @@ registerFeature((room: WorldRoom) => {
     }
   };
 
+  // ── the crew on the plot (plan 154 F4a): two of them, hammers going, at the next piece ──
+  const crewIds = new Set<string>();
+  const crewTick = (now: number) => {
+    const want = new Set<string>();
+    for (const c of contracts.values()) {
+      if (!c.crew) continue;
+      const lot = lotBy(c.lot);
+      if (!lot) continue;
+      const q = c.pieces.find((x) => !x.done && pieceReady(c.pieces, x.id));
+      const tx = q?.x ?? (lot.x0 + lot.x1) / 2;
+      const ty = q?.y ?? (lot.z0 + lot.z1) / 2;
+      for (let i = 0; i < CREW_NAMES.length; i++) {
+        const id = `builder:crew:${c.id}:${i}`;
+        want.add(id);
+        let n = room.state.npcs.get(id);
+        if (!n) {
+          n = new Npc();
+          n.id = id;
+          n.kind = "folk";
+          n.name = CREW_NAMES[i];
+          n.role = "The yard's crew\x1fA equipe do pátio";
+          n.look = JSON.stringify({
+            ...CREW_LOOKS[i],
+            bottom: "jeans",
+            shoes: "boots",
+            hat: "hardhat",
+            hatColor: "#f2c230",
+          });
+          n.mood = "";
+          n.level = 0;
+          n.a = ANIM.idle;
+          n.held = "hammer";
+          room.state.npcs.set(id, n);
+          crewIds.add(id);
+        }
+        // (either side of the piece, facing it; a lap's lean on their hammering)
+        const side = i ? 1 : -1;
+        const ox = tx + side * 1.1;
+        const oy = ty + 1.2;
+        if (Math.hypot(n.x - ox, n.y - oy) > 0.3) {
+          n.x = ox;
+          n.y = oy;
+          n.z = heightAt(ox, oy);
+          n.yaw = faceByte(tx - ox, ty - oy);
+        }
+        if (n.act !== "hammer") {
+          n.act = "hammer";
+          n.actAt = now + i * 300;
+        }
+      }
+    }
+    for (const id of [...crewIds])
+      if (!want.has(id)) {
+        room.state.npcs.delete(id);
+        crewIds.delete(id);
+      }
+  };
+
+  // ── the new owner (plan 154 phase 7): walks in from the street, then home by their front door ──
+  function homeId(lot: string) {
+    return `builder:home:${lot}`;
+  }
+  const FOLK_LOOKS = [
+    { gender: "feminine", skin: "#d9a37e", hair: "bob", hairColor: "#2a1a10", topColor: "#5a7a4a" },
+    { gender: "masculine", skin: "#8d5a3a", hair: "short", hairColor: "#1a120c", topColor: "#7a5a9a" },
+    { gender: "feminine", skin: "#f0c8a8", hair: "long", hairColor: "#c8a060", topColor: "#a04a4a" },
+    { gender: "masculine", skin: "#c99a70", hair: "buzz", hairColor: "#5a3a22", topColor: "#3a6a7a" },
+  ];
+  function moveIn(c: Contract, lot: HomeLotDef, now: number) {
+    const door = c.pieces.find((q) => q.kind === "opening" && /door/.test(q.thing ?? ""));
+    const mx = (lot.x0 + lot.x1) / 2;
+    const my = (lot.z0 + lot.z1) / 2;
+    // (just inside the door: a step towards the plot's middle)
+    const dx = door ? door.x + Math.sign(mx - door.x) * 0.2 : mx;
+    const dy = door ? door.y + (my - door.y > 0 ? 1 : -1) * 1 : my;
+    const name = c.for.name;
+    const look = JSON.stringify(FOLK_LOOKS[Math.floor(hashOf(name) * FOLK_LOOKS.length)]);
+    residents.set(lot.key, { name, look, x: dx, y: dy, at: now });
+    const n = residentNpc(lot.key, residents.get(lot.key) as Resident);
+    // (from the street: the plot's front edge, past the gate)
+    n.x = door?.x ?? mx;
+    n.y = lot.z1 + 2;
+    n.z = heightAt(n.x, n.y);
+    n.a = ANIM.walk;
+    n.yaw = faceByte(dx - n.x, dy - n.y);
+    n.say = wire(biOf({ en: "Home at last!", pt: "Enfim em casa!" }));
+    n.sayAt = now;
+    dirty();
+  }
+  function hashOf(s: string): number {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return ((h >>> 0) % 10_000) / 10_000;
+  }
+  function residentNpc(lot: string, r: Resident): Npc {
+    const id = homeId(lot);
+    let n = room.state.npcs.get(id);
+    if (!n) {
+      n = new Npc();
+      n.id = id;
+      n.kind = "folk";
+      n.name = r.name;
+      n.role = "Lives on Builders' Row\x1fMora na Rua dos Construtores";
+      n.look = r.look;
+      n.mood = "";
+      n.level = 0;
+      n.a = ANIM.idle;
+      n.x = r.x;
+      n.y = r.y;
+      n.z = heightAt(r.x, r.y);
+      room.state.npcs.set(id, n);
+    }
+    return n;
+  }
+  for (const [k, r] of residents) residentNpc(k, r);
+  const residentsTick = (now: number) => {
+    for (const [k, r] of residents) {
+      if (!r.at) continue;
+      const n = room.state.npcs.get(homeId(k));
+      if (!n) continue;
+      const t = Math.min(1, (now - r.at) / MOVE_IN_MS);
+      const lot = lotBy(k);
+      const sx = n.x;
+      const sy = n.y;
+      if (t >= 1 || !lot) {
+        r.at = 0;
+        n.x = r.x;
+        n.y = r.y;
+        n.z = heightAt(r.x, r.y);
+        n.a = ANIM.idle;
+        n.act = "wave";
+        n.actAt = now;
+        continue;
+      }
+      // (a straight walk from the street to their door)
+      const fx = r.x;
+      const fy = lot.z1 + 2;
+      n.x = fx + (r.x - fx) * t;
+      n.y = fy + (r.y - fy) * t;
+      n.z = heightAt(n.x, n.y);
+      if (Math.hypot(n.x - sx, n.y - sy) > 0.01) n.yaw = faceByte(n.x - sx, n.y - sy);
+    }
+  };
+
   return {
     tick(_dt, now) {
       fallsTick(now);
       sawTick(now);
       hammerTick(now);
+      ruiTick(now);
+      residentsTick(now);
       if (now - cutsAt >= CUTS_EVERY) {
         cutsAt = now;
         layCuts(now);
         for (const [k, h] of smashes) if (now - h.at > SMASH_FORGET) smashes.delete(k);
+        for (const [k, ch] of chops) if (now - ch.at > CHOP_FORGET) chops.delete(k);
         // (a tool held that's no longer in the pack — dropped, moved to the stash —: put away)
         for (const q of players()) {
           if (!isTool(q.held)) continue;
@@ -1045,7 +1796,7 @@ registerFeature((room: WorldRoom) => {
         }
         // (an axe that's not swung in a while forgets its tree)
         for (const [uid, s] of selves)
-          if (s.chop && now - s.chopAt > 60_000) {
+          if (s.chop && now - s.chopAt > CHOP_FORGET) {
             s.chop = null;
             const p = playerOf(uid);
             if (p) sendSelf(p);
@@ -1068,17 +1819,28 @@ registerFeature((room: WorldRoom) => {
           if (p) sendBoard(p);
           else watching.delete(sid);
         }
+        const sj = JSON.stringify(sitesOf());
+        if (sj !== sitesSent) {
+          sitesSent = sj;
+          room.broadcastMsg("builder:sites", JSON.parse(sj));
+        }
+        crewTick(now);
       }
       if (saveAt && now >= saveAt) save();
     },
     join(client) {
       room.send(client, "builder:cuts", laid ?? {});
       sendCosts(client);
+      room.send(client, "builder:sites", sitesOf());
+      if (saw && saw.until > Date.now()) room.send(client, "builder:sawrun", saw);
+      if (Object.keys(aboardOf.log).length || Object.keys(aboardOf.timber).length)
+        room.send(client, "builder:aboard", aboardMsg());
       const p = room.state.players.get(client.sessionId);
       if (p && mineOf(p.uid)) sendSelf(p, true);
     },
     leave(client, p) {
       watching.delete(client.sessionId);
+      greeted.delete(p.uid);
       if (isTool(p.held)) p.held = "";
       const s = selves.get(p.uid);
       if (s?.sawN) {
@@ -1093,6 +1855,8 @@ registerFeature((room: WorldRoom) => {
       room.builder = null;
       if (room.transport) room.transport.onAboard = null;
       room.state.npcs.delete(FOREMAN_ID);
+      for (const id of crewIds) room.state.npcs.delete(id);
+      for (const k of residents.keys()) room.state.npcs.delete(homeId(k));
     },
   };
 });

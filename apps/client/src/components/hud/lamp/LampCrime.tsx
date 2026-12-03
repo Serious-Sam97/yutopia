@@ -3,7 +3,8 @@
 import { fmtMoney } from "@yutopia/shared/jobs";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
-import { BAG_REACH, bagShare, FENCE_AT, orderName } from "@/world/crime-math";
+import { wireNow } from "@/world/crime-keys";
+import { BAG_REACH, bagShare, FENCE_AT, orderName, orderWhere, TAKE_MS } from "@/world/crime-math";
 import { clock, lawBits } from "@/world/law-math";
 import { useHud } from "@/world/store";
 import { useWorld } from "../ctx";
@@ -17,6 +18,7 @@ import { useWorld } from "../ctx";
 export function CrimeCards() {
   const aimed = useHud((s) => s.crimeAimed);
   const bag = useHud((s) => s.crime?.bag ?? null);
+  const take = useHud((s) => s.crime?.take ?? null);
   const w = useWorld();
   const [far, setFar] = useState(0);
   const [, tick] = useState(0);
@@ -26,18 +28,37 @@ export function CrimeCards() {
     const id = setInterval(() => setFar(Math.hypot(w.me.x - bag.x, w.me.y - bag.y)), 200);
     return () => clearInterval(id);
   }, [bag, w]);
-  // (my hands up already: the card's said its piece)
+  // (my hands up already: the card's said its piece; the handover's and the police's clocks)
   useEffect(() => {
-    if (!aimed) return;
-    const id = setInterval(() => tick((n) => n + 1), 400);
+    if (!aimed && !take && !bag) return;
+    const id = setInterval(() => tick((n) => n + 1), take ? 100 : 400);
     return () => clearInterval(id);
-  }, [aimed]);
+  }, [aimed, take, bag]);
   const pt = lang() === "pt";
   const me = w?.room?.state.players.get(w.room.sessionId);
   const handsUp = !!me && lawBits(me.law ?? 0).hands;
+  const onMe = !!aimed && !handsUp && Date.now() < aimed.until;
+  const eta = bag?.eta ? Math.max(0, Math.round((bag.eta - Date.now()) / 1000)) : 0;
+  const rate = bag?.rate ?? 1;
   return (
     <>
-      {aimed && !handsUp && Date.now() < aimed.until && (
+      {/* (plan 153 phase 6) a gun on me: the screen's edge red, beating */}
+      {onMe && <div className="l-crime-vignette" aria-hidden data-crime-vignette />}
+      {take && (
+        <div className="l-feed gold l-law-card" data-crime-take={take.npc}>
+          <span className="l-cap">{pt ? "Passa a grana" : "Hand it over"}</span>
+          <span className="l-errand-bar" style={{ width: 120 }}>
+            <i
+              style={{
+                width: `${Math.round(Math.max(0, Math.min(1, 1 - (take.until - Date.now()) / TAKE_MS)) * 100)}%`,
+                background: "#8fd28a",
+              }}
+            />
+          </span>
+          <span>{pt ? "fique perto" : "stay close"}</span>
+        </div>
+      )}
+      {onMe && aimed && (
         <div className="l-feed warn l-law-card" data-crime-aimed={aimed.sid}>
           <span>
             <b>{aimed.by}</b> {pt ? "está com uma arma apontada pra você" : "has a gun on you"}
@@ -57,6 +78,24 @@ export function CrimeCards() {
           <span className="l-crime-left">
             {pt ? "no caixa" : "in the till"} {fmtMoney(bag.left)}
           </span>
+          <span className={rate < 1 ? "l-crime-far" : "l-crime-near"} data-crime-rate={rate}>
+            {rate >= 1
+              ? pt
+                ? "arma apontada: enche rápido"
+                : "gun on them: filling fast"
+              : rate > 0
+                ? pt
+                  ? "aponte a arma: só metade"
+                  : "aim at them: half speed"
+                : pt
+                  ? "arma guardada: ele parou"
+                  : "gun away: they've stopped"}
+          </span>
+          {eta > 0 && (
+            <span className="l-crime-left" data-crime-eta={eta}>
+              {pt ? `polícia ~${eta}s` : `police ~${eta}s`}
+            </span>
+          )}
           <span className={far > BAG_REACH * 0.7 ? "l-crime-far" : "l-crime-near"}>
             {far > BAG_REACH * 0.7
               ? pt
@@ -111,6 +150,8 @@ export function LampCrime() {
       if (String(v.obj ?? "") === o.obj && String(v.seats ?? "").split("|")[0] === room.sessionId) driving = true;
     });
   const left = o ? o.until - Date.now() : 0;
+  const cond = useHud((s) => s.crime?.cond ?? -1);
+  const deliver = useHud((s) => s.crime?.deliver ?? null);
   return (
     <>
       {o && (
@@ -122,20 +163,39 @@ export function LampCrime() {
           <div className="l-cap">{pt ? "Encomenda · o contato" : "To order · the contact"}</div>
           <div className="l-errand-line">{orderName(o, pt)}</div>
           <div className="l-errand-what">
-            {driving
-              ? pt
-                ? "Leve ao desmanche, sem um arranhão"
-                : "To the chop shop, not a scratch on it"
-              : pt
-                ? `Ache o carro · ${o.where}`
-                : `Find the car · ${o.where}`}
+            {deliver
+              ? deliver.stage === "look"
+                ? pt
+                  ? "Dino está olhando o carro…"
+                  : "Dino's looking it over…"
+                : pt
+                  ? `Dino: ${deliver.pct}% — puxando pro galpão`
+                  : `Dino: ${deliver.pct}% — pulling it in`
+              : driving
+                ? pt
+                  ? "Leve ao desmanche, sem um arranhão"
+                  : "To the chop shop, not a scratch on it"
+                : pt
+                  ? `Ache o carro · ${orderWhere(o, true)}`
+                  : `Find the car · ${orderWhere(o, false)}`}
           </div>
           <div className="l-errand-row">
             <span className={left < 60_000 ? "late" : left < 180_000 ? "soon" : ""} data-crime-clock="">
               {clock(left)}
             </span>
+            {cond >= 0 && (
+              <span
+                className="l-errand-dmg"
+                style={{ color: cond < 0.33 ? "#e0705e" : cond < 0.75 ? "#f3d27a" : "#8fd28a" }}
+                data-crime-cond={Math.round(cond * 100)}
+              >
+                {pt ? "estado" : "condition"} {Math.round(cond * 100)}%
+              </span>
+            )}
             <span className="l-errand-dmg" style={{ color: "#8fd28a" }}>
-              {pt ? "até" : "up to"} {fmtMoney(o.pay)}
+              {cond >= 0
+                ? `${pt ? "paga" : "pays"} ${fmtMoney(cond < 0.33 ? 0 : Math.round(o.pay * cond))}`
+                : `${pt ? "até" : "up to"} ${fmtMoney(o.pay)}`}
             </span>
           </div>
         </div>
@@ -156,8 +216,23 @@ export function LampCrime() {
               transform="rotate(-90 32 32)"
             />
           </svg>
-          <span>
-            <span className="l-key sm">F</span> {pt ? "segure: ligação direta" : "hold: hotwire"}
+          <span data-crime-beat={wireNow.beat}>
+            <span className="l-key sm">F</span>{" "}
+            {wire >= 1
+              ? pt
+                ? "pegou…"
+                : "it caught…"
+              : wireNow.beat === "strip"
+                ? pt
+                  ? "segure: desencapar os fios"
+                  : "hold: strip the wires"
+                : wireNow.beat === "catch"
+                  ? pt
+                    ? "segure: quase pegando"
+                    : "hold: it's catching"
+                  : pt
+                    ? "segure: dando partida"
+                    : "hold: crank it"}
           </span>
         </div>
       )}

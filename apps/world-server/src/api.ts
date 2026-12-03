@@ -212,8 +212,16 @@ export const api = {
   deletePet: (userId: number, petId: number) => call("DELETE", `/pets/${userId}/${petId}`),
   // (plan 144) someone's money and jobs; a change of their money (refused — 422 — when it'd go below zero); their jobs
   money: (userId: number) => call<{ wallet: Wallet; jobs: JobState[] }>("GET", `/money/${userId}`),
-  moneyChange: (c: { user_id: number; cash: number; bank: number; why: string; detail?: string; by?: number }) =>
-    call<{ wallet: Wallet }>("POST", "/money", c),
+  // (plan 150) `op`: this change's own id — sent again after a lost answer, the API moves it once (the first result)
+  moneyChange: (c: {
+    user_id: number;
+    cash: number;
+    bank: number;
+    why: string;
+    detail?: string;
+    by?: number;
+    op?: string;
+  }) => call<{ wallet: Wallet; repeat?: boolean }>("POST", "/money", c),
   putJobs: (userId: number, jobs: JobState[]) => call<{ jobs: JobState[] }>("PUT", `/jobs/${userId}`, { jobs }),
   // the dark: someone's pockets and vitals (null: never been out), saved; the Grounds' loot
   survivor: (userId: number) => call<{ survivor: SurvivorRecord | null }>("GET", `/survivors/${userId}`),

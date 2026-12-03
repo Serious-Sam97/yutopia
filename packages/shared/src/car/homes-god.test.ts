@@ -5,6 +5,7 @@ import { editsCount, mergeEdits, sectionEffects } from "../grounds-draft.ts";
 import type { GroundsEdits } from "../grounds-edits.ts";
 import {
   addVehicle,
+  BAY_CARS,
   changeVehicle,
   checkVehicles,
   defOfHome,
@@ -20,16 +21,17 @@ import {
 import { validLook } from "./look.ts";
 import { isCarKind } from "./specs.ts";
 
+// (2026-12-03: the town's cars that stood in a loading bay have no home — BAY_CARS; the rest are the town's parked)
+const PARKED = HOME_CARS.filter((h) => !BAY_CARS.has(h.id));
 const ok = { kind: isCarKind, look: (k: string, l: unknown) => !!validLook(k as never, l) };
 
 test("no edits: the town's own, as the code has them", () => {
-  assert.equal(homesOf(null), HOME_CARS);
-  assert.equal(homesOf({ rev: 0, vehicles: {} }), HOME_CARS);
+  assert.deepEqual(homesOf(null), PARKED);
+  assert.deepEqual(homesOf({ rev: 0, vehicles: {} }), PARKED);
 });
 
 test("a town vehicle moved and repainted, one taken away, one placed", () => {
-  const a = HOME_CARS[0];
-  const b = HOME_CARS[1];
+  const [a, b] = PARKED;
   const e: GroundsEdits = {
     rev: 1,
     vehicles: {
@@ -41,7 +43,7 @@ test("a town vehicle moved and repainted, one taken away, one placed", () => {
     },
   };
   const hs = homesOf(e);
-  assert.equal(hs.length, HOME_CARS.length);
+  assert.equal(hs.length, PARKED.length);
   const a2 = hs.find((h) => h.id === a.id);
   assert.equal(a2?.x, a.x + 5);
   assert.equal(a2?.look?.variant, "saloon-gl");
@@ -150,7 +152,7 @@ test("God mode's steps: a placed one's own entry changed, taken away as if never
 });
 
 test("what laying edits does to the vehicles: homes made, changed, gone; others once; nothing the second time", () => {
-  const [a, b] = HOME_CARS;
+  const [a, b] = PARKED;
   const was: GroundsEdits = { rev: 1, vehicles: { change: { "car-3": { x: 10, z: 10 } } } };
   const now: GroundsEdits = {
     rev: 2,

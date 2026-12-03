@@ -1,4 +1,4 @@
-import { CARGO, type CargoKind, loadDrop } from "@yutopia/shared/transport";
+import { CARGO, type CargoKind, cargoOfDrop, loadDrop } from "@yutopia/shared/transport";
 import {
   type Box3,
   BoxGeometry,
@@ -13,8 +13,9 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tinted } from "./campus";
-import { cargoModel } from "./cargo3d";
+import { cargoModel, pileModel } from "./cargo3d";
 import { gunLying } from "./guns3d";
+import { TOOL_LEN, toolModel } from "./tools3d";
 
 // What lies on the snow, as small models (docs/plan/30-the-dark.md D3, 31-the-day.md): the
 // pockets' things dropped, and the day's nests' caches. Tiles as metres, a little larger than life
@@ -385,22 +386,116 @@ function skateboard(b: BoardLook): Part[] {
 }
 
 // (plan 144) a bundle of notes dropped when someone went down: two stacks, a band round each
+// (plan 150, phase 4) A wad of notes: two banded stacks, each note a layer a hair off square (their paper edges showing
+// between the green faces), the top one printed — its frame, its seal — a paper band round the middle; one loose note
+// fanned beside, its end lifting off the snow.
 function cash(): Part[] {
   const out: Part[] = [];
-  for (const [x, z, yaw] of [
-    [-0.03, 0, 0.2],
-    [0.04, 0.03, -0.35],
+  const NOTE = [0.15, 0.0042, 0.068] as const;
+  // (each layer's nudge: x, z, yaw — fixed, so every wad's the same)
+  const nudge = [
+    [0, 0, 0],
+    [0.003, -0.002, 0.03],
+    [-0.002, 0.002, -0.025],
+    [0.002, 0.001, 0.018],
+    [-0.003, -0.001, -0.012],
+    [0.001, 0.002, 0.022],
+  ] as const;
+  for (const [x, z, yaw, layers] of [
+    [-0.035, 0.005, 0.2, 6],
+    [0.045, 0.03, -0.35, 4],
   ] as const) {
     const at = (g: BufferGeometry) => g.rotateY(yaw).translate(x, 0, z);
+    for (let i = 0; i < layers; i++) {
+      const [nx, nz, ny] = nudge[i];
+      const y = NOTE[1] * (i + 0.5);
+      out.push(tinted(at(new BoxGeometry(...NOTE).rotateY(ny).translate(nx, y, nz)), i % 2 ? 0x6aa66f : 0x5e9a62));
+    }
+    const top = NOTE[1] * layers;
+    // the top note's print: its frame, its middle, the seal
     out.push(
-      tinted(at(new BoxGeometry(0.15, 0.024, 0.07).translate(0, 0.012, 0)), 0x5e9a62),
-      tinted(at(new BoxGeometry(0.026, 0.027, 0.072).translate(0, 0.0135, 0)), 0xe9e1c8),
+      tinted(at(new BoxGeometry(0.128, 0.0012, 0.05).translate(0, top + 0.0006, 0)), 0x3f7a48),
+      tinted(at(new BoxGeometry(0.11, 0.0014, 0.036).translate(0, top + 0.0012, 0)), 0x84bb86),
+      tinted(at(new CylinderGeometry(0.012, 0.012, 0.0016, 10).translate(0.04, top + 0.0016, 0)), 0xd8cc8e),
+    );
+    // the band round the middle: over, under, the two sides
+    const bh = top + 0.002;
+    out.push(
+      tinted(at(new BoxGeometry(0.028, 0.0016, 0.072).translate(-0.02, bh, 0)), 0xeee6cf),
+      tinted(at(new BoxGeometry(0.028, 0.0016, 0.072).translate(-0.02, -0.0004, 0)), 0xeee6cf),
+      tinted(at(new BoxGeometry(0.028, bh, 0.0016).translate(-0.02, bh / 2, 0.036)), 0xeee6cf),
+      tinted(at(new BoxGeometry(0.028, bh, 0.0016).translate(-0.02, bh / 2, -0.036)), 0xeee6cf),
     );
   }
+  // one loose note fanned beside, its far end lifted
+  out.push(
+    tinted(
+      new BoxGeometry(0.09, 0.0018, 0.068).translate(0.045, 0, 0).rotateY(0.9).translate(-0.02, 0.001, -0.05),
+      0x5e9a62,
+    ),
+    tinted(
+      new BoxGeometry(0.065, 0.0018, 0.068)
+        .translate(0.0325, 0, 0)
+        .rotateZ(0.22)
+        .translate(0.09, 0, 0)
+        .rotateY(0.9)
+        .translate(-0.02, 0.001, -0.05),
+      0x5e9a62,
+    ),
+  );
   return out;
 }
 
+// (plan 154) the builder's: a short stack of planks, a stack of bricks, panes of glass leant together, the tools lying
+function planks(): Part[] {
+  const out: Part[] = [];
+  for (let l = 0; l < 3; l++)
+    for (let i = 0; i < 3; i++)
+      out.push(box(0.9, 0.035, 0.12, 0, 0.018 + l * 0.037, -0.13 + i * 0.13, (l + i) % 2 ? 0xd2ab72 : 0xc49a62));
+  return out;
+}
+function bricks(): Part[] {
+  const out: Part[] = [];
+  for (let l = 0; l < 3; l++)
+    for (let i = 0; i < 2; i++) {
+      const across = l % 2 === 1;
+      out.push(
+        box(
+          across ? 0.1 : 0.22,
+          0.065,
+          across ? 0.22 : 0.1,
+          across ? -0.055 + i * 0.11 : 0,
+          0.033 + l * 0.068,
+          across ? 0 : -0.055 + i * 0.11,
+          (l + i) % 2 ? 0xa04a32 : 0x8e3e2a,
+        ),
+      );
+    }
+  return out;
+}
+function glass(): Part[] {
+  return [
+    box(0.5, 0.04, 0.14, 0, 0.02, 0, 0x8a6a48),
+    tinted(new BoxGeometry(0.46, 0.4, 0.012).rotateX(-0.12).translate(0, 0.23, -0.02), 0xbfe0f0),
+    tinted(new BoxGeometry(0.46, 0.4, 0.012).rotateX(0.12).translate(0, 0.23, 0.02), 0xcfe6ef),
+  ];
+}
+const lyingTool = (t: "axe" | "hammer" | "sledge"): Part[] => [
+  // (on its side: the handle along x, its head's face up off the snow)
+  toolModel(t)
+    .clone()
+    .rotateZ(-Math.PI / 2)
+    .rotateX(-Math.PI / 2)
+    .translate(-TOOL_LEN[t].len / 2, 0.03, 0),
+];
+
 const MODELS: Record<string, () => Part[]> = {
+  planks,
+  bricks,
+  glass,
+  axe: () => lyingTool("axe"),
+  hammer: () => lyingTool("hammer"),
+  sledge: () => lyingTool("sledge"),
   // (the guns: their own models, the ones in the hand — tp/guns3d.ts)
   revolver: () => [gunLying("revolver")],
   shotgun: () => [gunLying("shotgun")],
@@ -429,6 +524,22 @@ const MODELS: Record<string, () => Part[]> = {
   // (plan 87) the torch dropped: as a cache's
   torch,
   ...Object.fromEntries(Object.entries(BOARDS).map(([id, b]) => [id, () => skateboard(b)])),
+  // (plan 151) a food order's: a loaf, a pizza slice
+  bread: () => [
+    box(0.26, 0.1, 0.13, 0, 0.05, 0, 0xb8803e),
+    box(0.24, 0.03, 0.11, 0, 0.11, 0, 0xc9914a),
+    box(0.02, 0.012, 0.1, -0.06, 0.125, 0, 0x8a5420),
+    box(0.02, 0.012, 0.1, 0.02, 0.125, 0, 0x8a5420),
+  ],
+  pizza: () => [
+    tinted(new CylinderGeometry(0.16, 0.16, 0.018, 3, 1, false, 0, Math.PI / 3).translate(0, 0.009, 0), 0xe2b04a),
+    tinted(
+      new BoxGeometry(0.16, 0.028, 0.03).rotateY(Math.PI / 6).translate(0.155 * 0.5, 0.014, 0.155 * 0.866),
+      0xb8742a,
+    ),
+    box(0.03, 0.006, 0.03, 0.03, 0.02, 0.08, 0xb8322a),
+    box(0.025, 0.006, 0.025, 0.05, 0.02, 0.12, 0xb8322a),
+  ],
   // (plan 145) Transport's loads set down, spilled, stolen: life size (tp/cargo3d.ts)
   ...Object.fromEntries(
     Object.keys(CARGO).map((c) => [loadDrop(c as CargoKind), () => [cargoModel(c as CargoKind).clone()]]),
@@ -451,6 +562,13 @@ const SCALE: Record<string, number> = {
   battery: 1.8,
   aid: 1.4,
   fuse: 2.2,
+  // (plan 154: the builder's at their true size)
+  planks: 1,
+  bricks: 1.2,
+  glass: 1,
+  axe: 1,
+  hammer: 1.4,
+  sledge: 1,
   // (plan 88: the trophy, big enough to read where he fell)
   vxtape: 2.4,
   // (plan 103: a board at its true size — 0.7–0.8 m reads on its own)
@@ -490,8 +608,13 @@ export function lifeItemModel(kind: string, scene: Object3D): BufferGeometry {
   life.add(kind);
   return out;
 }
+/** (tests) whether `item` has its own model (not the grey stand-in cube) */
+export const hasModel = (item: string): boolean => item in MODELS;
 /** The model of `item` (an inventory item id, or "cache:<kind>"), made once and shared. */
-export function itemModel(item: string): BufferGeometry {
+export function itemModel(item: string, n = 1): BufferGeometry {
+  // (plan 151: a load's pile drawn by how many lie there — and the life look's once it's come: tp/cargo3d.ts)
+  const c = cargoOfDrop(item);
+  if (c) return pileModel(c, n);
   let g = made.get(item);
   if (g) return g;
   const parts = (MODELS[item] ?? (() => [box(0.12, 0.08, 0.12, 0, 0.04, 0, 0x888888)]))();

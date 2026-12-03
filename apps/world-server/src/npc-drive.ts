@@ -137,6 +137,8 @@ export class NpcDrivers {
   private acc = 0;
   private boxesAt = 0;
   private parkedAt = 0;
+  /** (plan 152 phase 2) pulled over for a police siren till then (ms), by who's at the wheel */
+  private pulled = new Map<string, number>();
   private parkedCars: { id: string; x: number; z: number; a: number; kind: CarKind }[] = [];
   private boxes = new Set<string>();
   private remakeAt = 0;
@@ -508,6 +510,7 @@ export class NpcDrivers {
     const people: { x: number; z: number }[] = [];
     const walkers: Obstacle[] = [];
     const cars: { id: string; x: number; z: number; a: number; vx: number; vz: number; kind: CarKind }[] = [];
+    const sirens: { id: string; x: number; z: number; v: number }[] = [];
     for (const p of this.room.state.players.values()) {
       if (p.level !== 0) continue;
       people.push({ x: p.x, z: p.y });
@@ -522,6 +525,7 @@ export class NpcDrivers {
       if (!v.shown && !v.seats) continue;
       const kind = (v.kind as CarKind) in SPECS ? (v.kind as CarKind) : null;
       if (kind) cars.push({ id: v.id, x: v.x, z: v.z, a: v.a, vx: v.vx, vz: v.vz, kind });
+      if (v.fl & CAR_FLAGS.siren) sirens.push({ id: v.id, x: v.x, z: v.z, v: Math.hypot(v.vx, v.vz) });
     }
     if (now >= this.parkedAt) {
       this.parkedAt = now + PARKED_EVERY;
@@ -607,6 +611,18 @@ export class NpcDrivers {
         o.horn = false;
         o.reset = null;
       }
+      // (plan 152 phase 2) a police siren coming up from behind (or alongside): eased to a stop, the hazards on, and
+      // held a few seconds after it's gone by — the GTA way, the lane left to it
+      for (const c of sirens) {
+        if (c.id === r.vid || c.v < 2) continue;
+        const dx = c.x - r.x;
+        const dz = c.z - r.z;
+        if (Math.hypot(dx, dz) < 45 && dx * Math.cos(r.a) + dz * Math.sin(r.a) < 6) this.pulled.set(r.who, now + 3000);
+      }
+      if ((this.pulled.get(r.who) ?? 0) > now) {
+        o.want = 0;
+        o.horn = false;
+      } else this.pulled.delete(r.who);
       // (into its spot: there, near enough — pulled up and parked; the last metres' curve is the head's least sure)
       const j = r.job;
       if (
@@ -725,7 +741,7 @@ export class NpcDrivers {
     if (r.braking) fl |= CAR_FLAGS.brake;
     if (r.back) fl |= CAR_FLAGS.reverse;
     if (now < r.hornUntil) fl |= CAR_FLAGS.horn;
-    if (r.job.k === "halt") fl |= CAR_FLAGS.hazard;
+    if (r.job.k === "halt" || (this.pulled.get(r.who) ?? 0) > now) fl |= CAR_FLAGS.hazard;
     // (its indicator round a junction's turn)
     const sg = r.head.segs[0]?.k === "link" ? r.head.segs[0] : r.head.segs[1]?.k === "link" ? r.head.segs[1] : null;
     if (sg && sg.k === "link") {

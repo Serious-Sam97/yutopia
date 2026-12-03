@@ -1,4 +1,5 @@
 import { type CarKind, type CarState, GRIP, readout } from "@yutopia/shared/car";
+import { sample } from "../sfx";
 import {
   bank,
   doorSlots,
@@ -675,24 +676,43 @@ export class CarSound {
     }, 9000);
   }
 
-  /** The police car's siren: the recording; till it's in, a two-tone wail (a sawtooth swept every 3.6 s). */
-  private sirenNode: { g: GainNode } | null = null;
+  /** The police car's siren (plan 152 phase 8: its tone — 0 silent, 1 wail, 2 yelp, 3 hi-lo; the horn while it sounds
+   *  a yelp over it): its recordings — the wail the chosen one, the yelp's the New York "woop", the hi-lo a European
+   *  two-tone; till they're in, the wail's synth (a sawtooth swept every 3.6 s, quicker for the yelp). */
+  private sirenNode: { g: GainNode; lfo: OscillatorNode } | null = null;
   private sirenBed = false;
-  siren(on: boolean) {
+  private sirenTones = false;
+  siren(tone: number | boolean, horn = false) {
     if (this.dead) return;
     const c = this.ctx;
+    let on = typeof tone === "number" ? tone : tone ? 1 : 0;
+    if (on && horn) on = 2;
     if (on && !this.sirenBed && !this.beds.has("siren")) {
       this.sirenBed = true;
       void slotBuffers(c, "siren").then((bs) => {
         if (!this.dead && bs[0]) this.makeBed("siren", bs[0]);
       });
     }
-    if (this.bed("siren", on ? 0.45 : 0)) {
+    if (on > 1 && !this.sirenTones) {
+      this.sirenTones = true;
+      for (const [slot, file] of [
+        ["siren-yelp", "cars/siren-b.mp3"],
+        ["siren-hilo", "cars/siren-c.mp3"],
+      ] as const)
+        void sample(c, file).then((b) => {
+          if (!this.dead && b && !this.beds.has(slot)) this.makeBed(slot, b);
+        });
+    }
+    const wail = this.bed("siren", on === 1 ? 0.45 : 0);
+    const yelp = this.bed("siren-yelp", on === 2 ? 0.5 : 0);
+    const hilo = this.bed("siren-hilo", on === 3 ? 0.45 : 0);
+    // (each tone's recording in: no synth; one not yet, the synth for it — the yelp's a quicker sweep)
+    const rec = on === 1 ? wail : on === 2 ? yelp : on === 3 ? hilo : true;
+    if (rec) {
       this.sirenNode?.g.gain.setTargetAtTime(0, c.currentTime, 0.05);
       return;
     }
     if (!this.sirenNode) {
-      if (!on) return;
       const o = c.createOscillator();
       o.type = "sawtooth";
       o.frequency.value = 950;
@@ -713,9 +733,10 @@ export class CarSound {
       lfo.start();
       this.keep(o);
       this.keep(lfo);
-      this.sirenNode = { g };
+      this.sirenNode = { g, lfo };
     }
-    this.sirenNode.g.gain.setTargetAtTime(on ? 0.11 : 0, c.currentTime, 0.05);
+    this.sirenNode.lfo.frequency.setTargetAtTime(on === 2 ? 3.2 : on === 3 ? 0.9 : 1 / 3.6, c.currentTime, 0.05);
+    this.sirenNode.g.gain.setTargetAtTime(0.11, c.currentTime, 0.05);
   }
 
   update(s: CarState, h: Hearing, dt: number, blinkOn: boolean, inCar: boolean, x: CarExtras = {}) {

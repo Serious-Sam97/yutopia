@@ -7,9 +7,11 @@ import {
   DOCK_REACH,
   DROP_REACH,
   KIND_NAME,
+  payloadKg,
   type RunView,
   STOPPED,
   type Stop,
+  stopName,
   trolleyTakes,
 } from "@yutopia/shared/transport";
 import { lang } from "@/lib/i18n";
@@ -25,22 +27,46 @@ type Prompt = { objectId: string; kind: string; label: string };
 type Host = Pick<WorldController, "level" | "me" | "cars" | "send">;
 const pt = () => lang() === "pt";
 const name = (c: keyof typeof CARGO) => CARGO[c].name[pt() ? 1 : 0].toLowerCase();
+/** (plan 151 phase 8) one of Transport's sounds — its module (and the mixer) only when one plays */
+const sound = (k: import("./transport-sound").TransportSound, gain = 1) =>
+  void import("./transport-sound").then((m) => m.transportSound(k, gain));
+/** a sound at a place: quieter with distance, nothing past 40 m */
+const soundAt = (k: import("./transport-sound").TransportSound, x: number, z: number) => {
+  const c = ctl;
+  if (!c) return;
+  const d = Math.hypot(c.me.x - x, c.me.y - z);
+  if (d < 40) sound(k, 1 - d / 40);
+};
+/** the controller, for what the room's messages want of the world (transportTick keeps it) */
+let ctl: WorldController | null = null;
 
 let legKey = "";
 let legName = "";
 /** The server's messages: the board and my run; a load done. */
 export function transportMessages(room: NonNullable<WorldController["room"]>) {
   room.onMessage("transport", (m: ServerMessages["transport"]) => {
+    const was = hud.get().transport?.run;
     hud.set({ transport: m, transportAt: performance.now() });
-    const leg = m.run?.leg ?? null;
-    const key = leg ? `${Math.round(leg.x)},${Math.round(leg.z)}|${leg.name}` : "";
+    const r = m.run;
+    // (plan 151: the meter's click as it turns over; a bus's doors and its kneel at a stop held)
+    if (r && was && r.id === was.id) {
+      if (r.kind === "taxi" && Math.floor(r.meter) > Math.floor(was.meter)) sound("meter", 0.8);
+      if (r.kind === "bus" && r.hold > 0 && !(was.hold > 0)) {
+        sound("airbrake", 0.6);
+        setTimeout(() => sound("kneel", 0.7), 250);
+        setTimeout(() => sound("doors", 0.8), 700);
+      }
+    }
+    const leg = r?.leg ?? null;
+    const key = leg ? `${Math.round(leg.x)},${Math.round(leg.z)}|${leg.name}|${lang()}` : "";
     if (key === legKey) return;
     legKey = key;
     hud.set((s) => {
       const wp = s.lamp.waypoint;
       if (leg) {
-        legName = leg.name;
-        return { lamp: { ...s.lamp, waypoint: { x: leg.x, y: leg.z, name: leg.name } } };
+        // (plan 151 phase 1: its name in my language, from the stop's tag)
+        legName = stopName(leg, pt());
+        return { lamp: { ...s.lamp, waypoint: { x: leg.x, y: leg.z, name: legName } } };
       }
       // (done: my run's marker off — one I set myself kept)
       return wp && wp.name === legName ? { lamp: { ...s.lamp, waypoint: null } } : {};
@@ -53,14 +79,28 @@ export function transportMessages(room: NonNullable<WorldController["room"]>) {
       lampBig(P ? "CARGA PERDIDA" : "LOAD LOST", kind);
       return;
     }
-    const parts = [`+${fmtMoney(m.pay)}`];
-    if (m.tip) parts.push(`${P ? "gorjeta" : "tip"} ${fmtMoney(m.tip)}`);
-    if (m.late) parts.push(`${P ? "atraso" : "late"} −${fmtMoney(m.late)}`);
-    if (m.damage) parts.push(`${P ? "avarias" : "damage"} −${fmtMoney(m.damage)}`);
-    lampBig(
-      m.given < m.n ? (P ? "ENTREGA PARCIAL" : "PART DELIVERED") : P ? "ENTREGUE" : "DELIVERED",
-      `${kind} · ${parts.join(" · ")}`,
-    );
+    // (plan 151 phase 4: the errand card counts its lines up — LampErrand.tsx; the register's chime)
+    hud.set({ transportDone: { ...m, at: performance.now() } });
+    sound("chime");
+    const shown = performance.now();
+    setTimeout(() => {
+      if (hud.get().transportDone?.at === shown) hud.set({ transportDone: null });
+    }, 8000);
+    lampFeed(`${kind} · +${fmtMoney(m.pay + (m.tip ?? 0))}`, "info");
+  });
+  // (plan 151 F1a) every vehicle's load aboard, sent on change: drawn still in theirs (tp/transport3d.ts)
+  room.onMessage("transport:seen", (m: ServerMessages["transport:seen"]) => {
+    hud.set({ transportSeen: m.cars ?? {} });
+    void import("./tp/transport3d").then((t) => ctl && t.transport3d(ctl));
+  });
+  // (plan 151 phase 5) a load in or out of a vehicle's back: its boot or roll-up opens a moment, heard
+  room.onMessage("transport:lid", (m: ServerMessages["transport:lid"]) => {
+    const c = ctl;
+    if (!c?.cars) return;
+    c.cars.lidPulse(m.car);
+    const at = c.cars.vehicleAt(m.car);
+    if (!at) return;
+    soundAt(at.kind === "boxtruck" || at.kind === "lorry" ? "rollup" : "thud", at.x, at.z);
   });
 }
 
@@ -87,11 +127,11 @@ export function transportPrompt(c: Host): Prompt | null {
         label:
           r.kind === "cargo"
             ? P
-              ? `Descarregar · ${at.name}`
-              : `Unload · ${at.name}`
+              ? `Descarregar · ${stopName(at, true)}`
+              : `Unload · ${stopName(at)}`
             : P
-              ? `Entregar · ${at.name}`
-              : `Hand over · ${at.name}`,
+              ? `Entregar · ${stopName(at, true)}`
+              : `Hand over · ${stopName(at)}`,
       };
     const car = c.cars?.loadBackNear(BOOT_REACH);
     if (car)
@@ -181,6 +221,8 @@ function bedSync(c: WorldController) {
   const logs = !r?.cargo && car ? (hud.get().builderAboard[key] ?? 0) : 0;
   const want = r?.cargo ?? (logs > 0 ? ("log" as const) : null);
   const n = r?.cargo && car ? (r.aboard.find((a) => a.car === key)?.n ?? 0) : logs;
+  // (plan 151 F6a: what's aboard weighs on the car on Jolt — its mass, nothing else)
+  c.cars?.setPayload(want && car ? payloadKg(want, n) : 0);
   if (!want || !car || n <= 0) {
     if (bed) bedOff();
     return;
@@ -217,8 +259,33 @@ function bedSync(c: WorldController) {
 // ── (F6a) the back-in: stopped with my vehicle's back at the dock — loaded, or unloaded, at once ──
 let stillSince = 0;
 let tried = "";
+/** a dock of a cargo kind near me (any building's — its bay's paint drawn) */
+function dockNear(c: WorldController): boolean {
+  return !!c.cars?.driving() && hud.get().transport !== null;
+}
+let heldWas = "";
+let beepAt = 0;
+const meWas = { x: 0, y: 0 };
 export function transportTick(c: WorldController) {
+  ctl = c;
   bedSync(c);
+  // (plan 151 phase 8: a load lifted, set down — heard; the trolley rattling while it's pushed)
+  const held = hud.get().held?.kind ?? "";
+  const isLoad = (k: string) => k.startsWith("load_") || k === "trolley";
+  if (held !== heldWas) {
+    if (isLoad(held)) sound("lift", 0.9);
+    else if (isLoad(heldWas)) sound("thud", 0.7);
+    heldWas = held;
+  }
+  const moved = Math.hypot(c.me.x - meWas.x, c.me.y - meWas.y);
+  meWas.x = c.me.x;
+  meWas.y = c.me.y;
+  if (held === "trolley" && moved > 0.3 && moved < 5) sound("rattle", 0.5);
+  // (plan 151: the loads aboard, the markers, the depot's dressing — their own chunk, once there's any of it)
+  const seen = Object.keys(hud.get().transportSeen).length > 0;
+  const depotNear = c.level === 0 && Math.hypot(c.me.x - 307, c.me.y + 430) < 260;
+  if (seen || hud.get().transport?.run || depotNear || dockNear(c))
+    void import("./tp/transport3d").then((t) => t.transport3d(c));
   const r = hud.get().transport?.run;
   const vid = c.cars?.myCarId();
   const v = vid ? c.room?.state.vehicles.get(vid) : undefined;
@@ -226,6 +293,18 @@ export function transportTick(c: WorldController) {
     stillSince = 0;
     tried = "";
     return;
+  }
+  // (plan 151 phase 5: the back-in's beeper while backing near the dock)
+  if ((Number(v.v) || 0) < -0.3 && performance.now() - beepAt > 800) {
+    const back = backPoint(String(v.kind), v.x, v.z, v.a, Number(v.trailer) || 0);
+    const d = Math.min(
+      r.left > 0 ? Math.hypot(back.x - r.from.x, back.z - r.from.z) : 99,
+      r.to[0] ? Math.hypot(back.x - r.to[0].x, back.z - r.to[0].z) : 99,
+    );
+    if (d < 16) {
+      beepAt = performance.now();
+      sound("beep", 0.6);
+    }
   }
   if (Math.abs(Number(v.v) || 0) > STOPPED * 0.6) {
     stillSince = 0;

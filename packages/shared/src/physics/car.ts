@@ -452,6 +452,20 @@ export class WorldCar {
     if (e) e.mMaxTorque = this.def.drive.torque * Math.max(0, scale);
   }
 
+  /** (plan 151 F6a) A load aboard: its kg on the car's own mass, its inertia grown in proportion — mass only, nothing
+   *  of the car's handling re-tuned (plans 92/98). 0: as built. */
+  setPayload(kg: number): void {
+    if (this.gone) return;
+    const k = (this.def.mass + Math.max(0, kg)) / this.def.mass;
+    const mp = this.body.GetMotionProperties();
+    mp.SetInverseMass(1 / (this.def.mass * k));
+    const I = this.def.inertia;
+    this.v.Set(1 / (I[0] * k), 1 / (I[1] * k), 1 / (I[2] * k));
+    this.q.Set(0, 0, 0, 1);
+    mp.SetInverseInertia(this.v, this.q);
+    this.v.Set(0, 0, 0);
+  }
+
   /** A force at the centre of mass and a torque, world axes, this step. */
   push(fx: number, fy: number, fz: number, tx = 0, ty = 0, tz = 0): void {
     if (this.gone) return;

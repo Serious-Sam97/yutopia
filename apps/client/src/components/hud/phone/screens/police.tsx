@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
-import { ago, crimeName, starsText } from "@/world/law-math";
+import { ago, crimeName, pick, starsText } from "@/world/law-math";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
@@ -54,8 +54,10 @@ export function PoliceBoard() {
                 {crimeName(c.kind, pt)} <small style={{ color: "#e0b040" }}>{starsText(c.stars)}</small>
               </div>
               <div className={s.sub} style={{ whiteSpace: "normal" }}>
-                {c.where} · {c.name} · {ago(now - c.at, pt)}
-                {c.by ? ` · ${pt ? "por" : "by"} ${c.by}` : ""}
+                {/* (plan 152: where — a place's name — and by whom come in both languages, "en\x1fpt") */}
+                {pick(c.where, pt)} · {c.name} · {ago(now - c.at, pt)}
+                {/* (plan 153: a shop's alarm comes in both languages, "en\x1fpt") */}
+                {c.by ? ` · ${pt ? "por" : "by"} ${pick(c.by, pt)}` : ""}
               </div>
             </div>
             {duty && (
@@ -135,22 +137,56 @@ export function PoliceBoard() {
           {board.plates.map((q) => (
             <div key={q.id} className={s.row} style={{ cursor: "default", flexWrap: "wrap" }} data-police-plate={q.id}>
               <div className={s.col}>
+                {/* (plan 152: the plate on the car; where it was last seen — by an officer — and when) */}
                 <div className={s.nm}>
-                  {q.id.slice(-6).toUpperCase()} <small>· {q.kind}</small>
+                  {q.plate} <small>· {q.kind}</small>
                 </div>
                 <div className={s.sub}>
-                  {pt ? "visto" : "seen"} {ago(now - q.at, pt)}
+                  {pt ? "roubado" : "taken"} {ago(now - q.at, pt)} ·{" "}
+                  {q.seen
+                    ? `${pt ? "visto" : "seen"} ${ago(now - q.seen, pt)}`
+                    : pt
+                      ? "não visto desde então"
+                      : "not seen since"}
                 </div>
               </div>
-              <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
-                <button
-                  type="button"
-                  className={cx(s.get, s.later)}
-                  data-nav
-                  onClick={() => waypoint(q.x, q.y, q.id.slice(-6).toUpperCase())}
-                >
-                  {pt ? "Último lugar" : "Last seen"}
-                </button>
+              {q.seen > 0 && (
+                <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
+                  <button
+                    type="button"
+                    className={cx(s.get, s.later)}
+                    data-nav
+                    onClick={() => waypoint(q.x, q.y, q.plate)}
+                  >
+                    {pt ? "Último lugar" : "Last seen"}
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {/* (plan 152 phase 3) the records: who was booked, for what, by whom, when (the last of them, newest first) */}
+      {duty && (
+        <div className={cx(s.glass, s.list)} data-police-records>
+          <div className={s.sub} style={{ padding: "8px 10px 0" }}>
+            {pt ? "Fichas" : "Records"}
+          </div>
+          {(board.records ?? []).length === 0 && (
+            <div className={s.sub} style={{ padding: 10 }}>
+              {pt ? "Nenhuma ficha." : "No records."}
+            </div>
+          )}
+          {[...(board.records ?? [])].reverse().map((r) => (
+            <div key={`${r.uid}:${r.at}`} className={s.row} style={{ cursor: "default" }} data-police-record={r.uid}>
+              <div className={s.col}>
+                <div className={s.nm}>
+                  {r.name} <small style={{ color: "#e0b040" }}>{starsText(r.stars, true)}</small>
+                </div>
+                <div className={s.sub} style={{ whiteSpace: "normal" }}>
+                  {r.charges.map((k) => crimeName(k, pt)).join(", ") || (pt ? "sem acusação" : "no charge")} ·{" "}
+                  {pt ? "por" : "by"} {pick(r.by, pt)} · {ago(now - r.at, pt)}
+                </div>
               </div>
             </div>
           ))}

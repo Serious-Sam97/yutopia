@@ -1,4 +1,5 @@
 import { isWeapon } from "@yutopia/shared/inventory";
+import { TASER } from "@yutopia/shared/law";
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -17,6 +18,7 @@ import {
   type Scene,
   Sprite,
   SpriteMaterial,
+  Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { litMaterial } from "../look/lit";
@@ -325,7 +327,7 @@ export class Arms3 {
   lifeGun: ((kind: string) => Object3D | null) | null = null;
 
   /** What's dropped on the snow (the floor's coords, ground z). */
-  drops(list: { id: string; item: string; x: number; y: number; z: number }[]): void {
+  drops(list: { id: string; item: string; x: number; y: number; z: number; n?: number }[]): void {
     const seen = new Set<string>();
     for (const d of list) {
       seen.add(d.id);
@@ -335,12 +337,16 @@ export class Arms3 {
       }
       let o = this.dropped.get(d.id);
       // (its life model come since it was laid: swapped in)
-      if (o && o.mesh.geometry !== itemModel(d.item)) o.mesh.geometry = itemModel(d.item);
+      // (plan 151: a load's pile by how many lie there — fewer as they're picked up)
+      if (o && o.mesh.geometry !== itemModel(d.item, d.n)) o.mesh.geometry = itemModel(d.item, d.n);
       if (!o) {
         // its model (tp/items3d.ts), lit as the snow is; turned as it fell
         this.itemMat ??= litMaterial({ vertexColors: true });
-        const mesh = new Mesh(itemModel(d.item), this.itemMat);
+        const mesh = new Mesh(itemModel(d.item, d.n), this.itemMat);
         mesh.rotation.y = ((d.id.length * 1.7 + d.x * 3.1) % (Math.PI * 2)) - Math.PI;
+        // (plan 154: a felled tree's log lies the way it fell — its heading in its id, `~h<degrees>`, the land's)
+        const hd = /~h(\d+)$/.exec(d.id);
+        if (hd) mesh.rotation.y = Math.PI / 2 - (Number(hd[1]) * Math.PI) / 180;
         const glint = new Sprite(
           new SpriteMaterial({
             map: this.tex,
@@ -376,6 +382,9 @@ export class Arms3 {
       if (d.item === "cache:torch") {
         o.glint.scale.setScalar(1.4);
         (o.glint.material as SpriteMaterial).opacity = 0.75;
+      } else if (d.item === "load:log") {
+        // (plan 154: a log's no treasure — no glint)
+        o.glint.visible = false;
       } else {
         o.glint.scale.setScalar(0.18 + 0.1 * k);
         (o.glint.material as SpriteMaterial).opacity = 0.35 + 0.4 * k;
@@ -523,9 +532,21 @@ export class Arms3 {
   // (plan 146 F6a) a taser's darts: two thin wires from its muzzle to where they struck (or fell short), sagging a
   // little, a second; sparks where they bit
   private wires: LineSegments | null = null;
-  private darts: { a: [number, number, number]; b: [number, number, number]; born: number }[] = [];
-  /** A taser's darts flown: from (ox, oy, oz) to (x, y, z) — the floor's x, y; z up — `hit`: they bit someone. */
-  dart(ox: number, oy: number, oz: number, x: number, y: number, z: number, hit: boolean): void {
+  private darts: {
+    a: [number, number, number];
+    b: [number, number, number];
+    born: number;
+    who: string;
+    life: number;
+    sparkAt: number;
+  }[] = [];
+  /** (plan 152) where someone's chest is now (three's x, up, z) — the view's; the wires held to it while they bite */
+  chestOf: ((id: string, out: Vector3) => boolean) | null = null;
+  private chest = new Vector3();
+  /** A taser's darts flown: from (ox, oy, oz) to (x, y, z) — the floor's x, y; z up — `hit`: who they bit (a
+   *  player's sid, an NPC's id; "" none). (plan 152) Bitten, the wires stay for the whole cycle, tied to their chest,
+   *  twitching, sparking now and then; missed, a second on the ground. */
+  dart(ox: number, oy: number, oz: number, x: number, y: number, z: number, hit: string | boolean): void {
     if (!this.wires) {
       const g = new BufferGeometry();
       g.setAttribute("position", new BufferAttribute(new Float32Array(MAX_DARTS * DART_SEGS * 2 * 2 * 3), 3));
@@ -536,18 +557,38 @@ export class Arms3 {
       this.wires.frustumCulled = false;
       this.scene.add(this.wires);
     }
-    this.darts.push({ a: [ox, oz, oy], b: [x, z, y], born: this.time });
+    const who = typeof hit === "string" ? hit : "";
+    this.darts.push({
+      a: [ox, oz, oy],
+      b: [x, z, y],
+      born: this.time,
+      who,
+      life: hit ? TASER.drop / 1000 : DART_S,
+      sparkAt: this.time,
+    });
     while (this.darts.length > MAX_DARTS) this.darts.shift();
     if (hit) for (let k = 0; k < 8; k++) this.spark(x, y, z, Math.random() * Math.PI * 2, 1 + Math.random() * 2, true);
   }
   private dartsFrame(now: number) {
     const w = this.wires;
     if (!w) return;
-    this.darts = this.darts.filter((d) => now - d.born < DART_S);
+    this.darts = this.darts.filter((d) => now - d.born < d.life);
     const p = w.geometry.attributes.position.array as Float32Array;
     p.fill(0);
     let i = 0;
     for (const d of this.darts) {
+      // (bitten: the darts' end on their chest as they fall and lie there, twitching with the cycle's pulses)
+      if (d.who && this.chestOf?.(d.who, this.chest)) {
+        const tw = Math.sin(now * 61) * 0.012;
+        d.b[0] = this.chest.x + tw;
+        d.b[1] = this.chest.y + Math.sin(now * 47) * 0.01;
+        d.b[2] = this.chest.z - tw;
+        if (now - d.sparkAt > 0.35) {
+          d.sparkAt = now;
+          for (let k = 0; k < 3; k++)
+            this.spark(d.b[0], d.b[2], d.b[1], Math.random() * Math.PI * 2, 0.5 + Math.random(), true);
+        }
+      }
       const len = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1], d.b[2] - d.a[2]);
       // (the second wire's dart a hand lower; both sag by a sixtieth of their length at the middle)
       for (const lo of [0, 0.22]) {

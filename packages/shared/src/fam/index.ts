@@ -11,6 +11,7 @@ import * as office2 from "./office2.ts";
 import * as outdoors from "./outdoors.ts";
 import * as parkour2 from "./parkour2.ts";
 import * as pets2 from "./pets2.ts";
+import * as police from "./police.ts";
 import * as screens2 from "./screens2.ts";
 import * as seasons from "./seasons.ts";
 import * as seating2 from "./seating2.ts";
@@ -44,6 +45,8 @@ export const FAM_CATALOG = {
   ...skate.CATALOG,
   ...town.CATALOG,
   ...house.CATALOG,
+  // (plan 152: the police station's own — not in the shop)
+  ...police.CATALOG,
 };
 export const FAM_SHAPES = {
   ...seating2.SHAPES,
@@ -67,6 +70,8 @@ export const FAM_SHAPES = {
   ...skate.SHAPES,
   ...town.SHAPES,
   ...house.SHAPES,
+  // (plan 152: the police station's own — not in the shop)
+  ...police.SHAPES,
 };
 /** The kinds whose seats face different ways (plan 70: the chess table's chairs): fam/gameroom.ts CHAIRS. */
 export const FAM_CHAIRS = gameroom.CHAIRS;
@@ -94,6 +99,8 @@ export const FAM_SEATS = {
   ...skate.SEATS,
   ...town.SEATS,
   ...house.SEATS,
+  // (plan 152: the police station's own — not in the shop)
+  ...police.SEATS,
 };
 export const FAM_SURFACES = {
   ...seating2.SURFACES,
@@ -117,6 +124,8 @@ export const FAM_SURFACES = {
   ...skate.SURFACES,
   ...town.SURFACES,
   ...house.SURFACES,
+  // (plan 152: the police station's own — not in the shop)
+  ...police.SURFACES,
 };
 export const FAM_STANDS = {
   ...seating2.STANDS,
@@ -140,6 +149,8 @@ export const FAM_STANDS = {
   ...skate.STANDS,
   ...town.STANDS,
   ...house.STANDS,
+  // (plan 152: the police station's own — not in the shop)
+  ...police.STANDS,
 };
 export const FAM_HANGS = {
   ...seating2.HANGS,
@@ -163,6 +174,8 @@ export const FAM_HANGS = {
   ...skate.HANGS,
   ...town.HANGS,
   ...house.HANGS,
+  // (plan 152: the police station's own — not in the shop)
+  ...police.HANGS,
 };
 /** Each family's kinds in its own order (the Furnish panel puts them in their categories). */
 export const FAM_KINDS: Record<string, string[]> = {

@@ -7,8 +7,15 @@ import {
   type BuilderSelf,
   FOREMAN,
   FOREMAN_ID,
+  hitsFor,
   PLANKS_PER_LOG,
+  pileAt,
   SAW,
+  type SawRun,
+  type Site,
+  starterHouse,
+  SWING_GAP,
+  type Timber,
   TOOL_RACK,
   type TreeFall,
 } from "@yutopia/shared/builder";
@@ -22,6 +29,10 @@ import { Client, type Room } from "colyseus.js";
 // with the axe — it falls, its stump's laid for everyone, its logs lie along its line; a log carried to the saw makes
 // planks; a town plot's house built piece by piece with the hammer on contract, paid; building's costs (F2, off by
 // default) — a wall paid in planks from the pack, some back when it's taken down; the sledgehammer on your own lot.
+// (docs/plan/154-builder-quality.md) Two on one tree fell it between them; "Timber!" and a fall that knocks down whoever's
+// under it; the saw's run seen by others; a site's pile of planks (F1a) and the hammer a blow a nail (F3a) — refused
+// with the pile short, cancelled put away, no faster than a swing; a two-storey town house up and down again; a posted
+// job the crew takes though a builder's idle on duty, the crew on the plot.
 process.env.YUTOPIA_OFFLINE = "1";
 process.env.YUTOPIA_WORLD_SECRET = "test";
 process.env.YUTOPIA_INTERNAL_SECRET = "test";
@@ -29,6 +40,9 @@ process.env.YUTOPIA_INTERNAL_SECRET = "test";
 process.env.YUTOPIA_BUILDER_FAST = "10";
 // (a town house comes down as soon as it's up)
 process.env.YUTOPIA_BUILDER_STANDS_MS = "0";
+// (plan 154: the town's houses of two storeys; a posted job the crew's after a moment)
+process.env.YUTOPIA_BUILDER_HOUSE = "two";
+process.env.YUTOPIA_BUILDER_CREW_MS = "1";
 
 const PORT = 33900 + Math.floor(Math.random() * 100); // (its own hundred)
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
@@ -57,6 +71,9 @@ interface Person {
   board: { contracts: BoardContract[]; rank: number } | null;
   cuts: Record<string, string>;
   falls: TreeFall[];
+  timbers: Timber[];
+  saws: SawRun[];
+  sites: Site[];
   money: MoneyNote | null;
   inv: Inventory | null;
   toasts: string[];
@@ -67,7 +84,19 @@ async function person(uid: number, sandbox: number, roles = "member,builder,admi
     token: `dev:${uid}:P${uid}:${roles}`,
   });
   rooms.push(room);
-  const who: Person = { room, self: null, board: null, cuts: {}, falls: [], money: null, inv: null, toasts: [] };
+  const who: Person = {
+    room,
+    self: null,
+    board: null,
+    cuts: {},
+    falls: [],
+    timbers: [],
+    saws: [],
+    sites: [],
+    money: null,
+    inv: null,
+    toasts: [],
+  };
   room.onMessage("builder", (m: BuilderSelf) => {
     who.self = m;
   });
@@ -78,6 +107,11 @@ async function person(uid: number, sandbox: number, roles = "member,builder,admi
     who.cuts = m;
   });
   room.onMessage("builder:fall", (m: TreeFall) => who.falls.push(m));
+  room.onMessage("builder:timber", (m: Timber) => who.timbers.push(m));
+  room.onMessage("builder:sawrun", (m: SawRun) => who.saws.push(m));
+  room.onMessage("builder:sites", (m: Site[]) => {
+    who.sites = m;
+  });
   room.onMessage("money", (m: MoneyNote) => {
     who.money = m;
   });
@@ -120,13 +154,19 @@ async function hired(p: Person) {
   p.room.send("builder:tools", {});
   await waitFor(() => has(p, "axe") > 0 && has(p, "hammer") > 0 && has(p, "sledge") > 0);
 }
-/** A good tree in the woods behind the yard (not a sapling), on open land. */
-function woodsTree(): Tree {
+/** Good trees in the woods behind the yard (not saplings), on open land, well apart. */
+function woodsTrees(n = 1): Tree[] {
+  const out: Tree[] = [];
   for (let cz = Math.floor(-360 / CHUNK); cz < Math.floor(-300 / CHUNK); cz++)
     for (let cx = Math.floor(280 / CHUNK); cx < Math.floor(330 / CHUNK); cx++)
-      for (const t of treesIn(cx, cz)) if (t.s > 0.8 && t.kind !== "bare") return t;
-  throw new Error("no tree");
+      for (const t of treesIn(cx, cz)) {
+        if (t.s <= 0.8 || t.kind === "bare" || out.some((o) => Math.hypot(o.x - t.x, o.z - t.z) < 14)) continue;
+        out.push(t);
+        if (out.length === n) return out;
+      }
+  throw new Error("no trees");
 }
+const woodsTree = () => woodsTrees(1)[0];
 
 test("hired by the foreman, the rack's tools; a tree felled with the axe falls, its stump laid, its logs to the saw", async () => {
   const a = await person(14801, 14801);
@@ -177,23 +217,85 @@ test("a town plot's house on contract: taken off the board, hammered piece by pi
   await waitFor(() => me(b.room).held === "hammer");
   const bank0 = b.money?.bank ?? 0;
   const mid = { x: (lot.x0 + lot.x1) / 2, y: (lot.z0 + lot.z1) / 2 };
-  for (let guard = 0; guard < 40 && b.self?.contract; guard++) {
-    const pieces = b.self.contract.pieces;
-    const next = pieces.find((q) => !q.done && q.needs.every((n) => pieces.find((x) => x.id === n)?.done));
+  const r = await schemaOf(b);
+  const ready = () => {
+    const pieces = b.self?.contract?.pieces ?? [];
+    return pieces.find((q) => !q.done && q.needs.every((n) => pieces.find((x) => x.id === n)?.done));
+  };
+  const nearOf = (q: { x: number; y: number }) => {
+    const d = Math.hypot(mid.x - q.x, mid.y - q.y) || 1;
+    return { x: q.x + ((mid.x - q.x) / d) * 1, y: q.y + ((mid.y - q.y) / d) * 1 };
+  };
+  // (F1a) the site's pile empty: the first nail refused
+  await waitFor(() => b.sites.some((q) => q.id === c.id));
+  assert.equal(b.sites.find((q) => q.id === c.id)?.pile, 0);
+  const first = ready();
+  assert.ok(first);
+  let at = nearOf(first);
+  await standAt(b, at.x, at.y);
+  b.room.send("builder:hammer", { piece: first.id });
+  await waitFor(() => b.toasts.some((t) => /pile's short/.test(t)));
+  // planks brought to its pile
+  const need = b.self?.contract?.need ?? 0;
+  assert.ok(need > 0, "planks wanted");
+  r.survival?.give(me(b.room).sid, "planks", need);
+  await waitFor(() => has(b, "planks") === need);
+  const pile = pileAt(lot);
+  await standAt(b, pile.x, pile.y);
+  b.room.send("builder:deliver", {});
+  await waitFor(() => has(b, "planks") === 0 && (b.self?.contract?.pile ?? 0) === need);
+  await waitFor(() => b.sites.find((q) => q.id === c.id)?.pile === need);
+  // (F3a) a blow a nail: at a swing's pace at most; the hammering cancelled when the hammer's put away
+  process.env.YUTOPIA_BUILDER_FAST = "1";
+  await standAt(b, at.x, at.y);
+  const arm0 = me(b.room).arm as number;
+  b.room.send("builder:hammer", { piece: first.id });
+  b.room.send("builder:hammer", { piece: first.id });
+  await waitFor(() => b.self?.hammer?.piece === first.id);
+  assert.equal(b.self?.hammer?.nails, 1, "one nail, the second blow too soon");
+  assert.ok((b.self?.hammer?.of ?? 0) > 1);
+  await sleep(200);
+  assert.equal((me(b.room).arm - arm0 + 256) % 256, 1, "one swing seen");
+  b.room.send("builder:hold", { tool: null });
+  await waitFor(() => b.self?.hammer === null, 3000);
+  process.env.YUTOPIA_BUILDER_FAST = "10";
+  b.room.send("builder:hold", { tool: "hammer" });
+  await waitFor(() => me(b.room).held === "hammer");
+  for (let guard = 0; guard < 60 && b.self?.contract; guard++) {
+    const next = ready();
     assert.ok(next, "one ready");
     // (stood a metre in from it, towards the plot's middle)
-    const d = Math.hypot(mid.x - next.x, mid.y - next.y) || 1;
-    await standAt(b, next.x + ((mid.x - next.x) / d) * 1, next.y + ((mid.y - next.y) / d) * 1);
-    b.room.send("builder:hammer", { piece: next.id });
-    await waitFor(() => !b.self?.contract || !!b.self.contract.pieces.find((q) => q.id === next.id)?.done, 5000);
+    at = nearOf(next);
+    await standAt(b, at.x, at.y);
+    const up = () => !b.self?.contract || !!b.self.contract.pieces.find((q) => q.id === next.id)?.done;
+    for (let k = 0; k < 8 && !up(); k++) {
+      b.room.send("builder:hammer", { piece: next.id });
+      await sleep(SWING_GAP + 40);
+    }
+    await waitFor(up, 3000).catch(() => {
+      throw new Error(`${next.id} not up: ${b.toasts.slice(-3).join(" | ")}`);
+    });
   }
   assert.equal(b.self?.contract, null, "done");
   await waitFor(() => (b.money?.bank ?? 0) > bank0);
-  const r = await schemaOf(b);
   const levels = new Set(lotFloors(r.structure, lot.key).map((f) => f.index));
-  assert.equal(r.structure.walls.filter((w) => levels.has(w.floor)).length, 4, "its four walls");
-  assert.equal((r.structure.roofs ?? []).filter((q) => levels.has(q.floor)).length, 1, "its roof");
-  assert.ok([...r.state.objects.values()].some((o) => o.kind === "door" && levels.has(Number(JSON.parse(o.props || "{}").level))));
+  const walled = new Set(r.structure.walls.filter((w) => levels.has(w.floor)).map((w) => w.floor));
+  assert.equal(walled.size, 2, "walls on two storeys");
+  assert.ok(r.structure.walls.filter((w) => levels.has(w.floor) && !w.id.startsWith("rail")).length >= 8, "its walls");
+  assert.ok(
+    (r.structure.roofs ?? []).some((q) => levels.has(q.floor)),
+    "its roof",
+  );
+  assert.ok(
+    [...r.state.objects.values()].some(
+      (o) => o.kind === "door" && levels.has(Number(JSON.parse(o.props || "{}").level)),
+    ),
+  );
+  // (its furniture, and its owner moved in)
+  assert.ok(
+    [...r.state.objects.values()].filter((o) => levels.has(Number(JSON.parse(o.props || "{}").level))).length > 8,
+  );
+  await waitFor(() => !!b.room.state.npcs.get(`builder:home:${lot.key}`));
 });
 
 test("the town's house knocked down on contract with the sledgehammer, top down; the plot free again", async () => {
@@ -215,7 +317,7 @@ test("the town's house knocked down on contract with the sledgehammer, top down;
   assert.ok(wall0);
   d.room.send("builder:smash", { piece: wall0.id });
   await waitFor(() => d.toasts.some((t) => /top down/.test(t)));
-  for (let guard = 0; guard < 40 && d.self?.contract; guard++) {
+  for (let guard = 0; guard < 90 && d.self?.contract; guard++) {
     const pieces = d.self.contract.pieces;
     const next = pieces.find((q) => !q.done && pieces.every((x) => x.done || !x.needs.includes(q.id)));
     assert.ok(next, "one ready");
@@ -233,7 +335,11 @@ test("the town's house knocked down on contract with the sledgehammer, top down;
   }
   assert.equal(d.self?.contract, null, "done");
   const r = await schemaOf(d);
-  await waitFor(() => lotFloors(r.structure, lot.key).length === 0 || !r.structure.walls.some((w) => lotFloors(r.structure, lot.key).some((f) => f.index === w.floor)));
+  await waitFor(
+    () =>
+      lotFloors(r.structure, lot.key).length === 0 ||
+      !r.structure.walls.some((w) => lotFloors(r.structure, lot.key).some((f) => f.index === w.floor)),
+  );
 });
 
 test("costs on (F2): a wall paid in planks from the pack, some back taken down; the sledgehammer on your own lot", async () => {
@@ -283,4 +389,95 @@ test("costs on (F2): a wall paid in planks from the pack, some back taken down; 
   } finally {
     r.economy = was;
   }
+});
+
+test("two on one tree fell it between them; Timber!, and the fall knocks down whoever's under it; the saw seen by others", async () => {
+  const a = await person(14806, 14806);
+  const b = await person(14807, 14806);
+  await hired(a);
+  await hired(b);
+  const r = await schemaOf(a);
+  const [, t1, t2] = woodsTrees(3);
+  // two at one tree: each swing the tree's
+  const c1 = treeCellKey(t1);
+  const of = hitsFor(t1, 1);
+  await standAt(a, t1.x - 1.4, t1.z);
+  await standAt(b, t1.x, t1.z - 1.4);
+  a.room.send("builder:hold", { tool: "axe" });
+  b.room.send("builder:hold", { tool: "axe" });
+  await waitFor(() => me(a.room).held === "axe" && me(b.room).held === "axe");
+  let swings = 0;
+  for (let k = 0; k < 40 && !a.falls.some((f) => f.cell === c1); k++) {
+    (k % 2 ? b : a).room.send("builder:chop", { cell: c1 });
+    if (!(k % 2)) swings++;
+    await sleep(300);
+  }
+  assert.ok(
+    a.falls.some((f) => f.cell === c1),
+    "it fell",
+  );
+  assert.ok(swings < of, `fewer than ${of} of a's own`);
+  assert.ok(a.timbers.some((q) => q.cell === c1) && b.toasts.includes("Timber!"), "Timber! called");
+  // one under the next: knocked down
+  const c2 = treeCellKey(t2);
+  b.room.send("builder:hold", { tool: null });
+  await standAt(a, t2.x - 1.4, t2.z);
+  for (let k = 0; k < 40 && !a.timbers.some((q) => q.cell === c2); k++) {
+    a.room.send("builder:chop", { cell: c2 });
+    await sleep(SWING_GAP + 40);
+  }
+  const tm = a.timbers.find((q) => q.cell === c2);
+  assert.ok(tm, "Timber!");
+  const along = Math.min(3, tm.len - 0.6);
+  await standAt(b, t2.x + Math.cos(tm.yaw) * along, t2.z + Math.sin(tm.yaw) * along);
+  const bs = r.state.players.get(b.room.sessionId);
+  assert.ok(bs);
+  for (let k = 0; k < 6 && !a.falls.some((f) => f.cell === c2); k++) {
+    a.room.send("builder:chop", { cell: c2 });
+    await sleep(SWING_GAP + 40);
+  }
+  assert.equal(a.falls.find((f) => f.cell === c2)?.yaw, tm.yaw, "it fell the way called");
+  await waitFor(() => bs.fellAt > 0, 4000);
+  await waitFor(() => b.toasts.some((q) => /falling tree hit you/.test(q)));
+  // the saw's run: everyone's
+  r.transport?.lay("log", 1, SAW.x, SAW.y - 1);
+  // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  const log = (): any =>
+    [...a.room.state.drops.values()].find(
+      (d: any) => d.item === "load:log" && Math.hypot(d.x - SAW.x, d.y - SAW.y + 1) < 0.5,
+    );
+  await waitFor(() => !!log());
+  a.room.send("builder:hold", { tool: null });
+  await waitFor(() => me(a.room).held === "");
+  await standAt(a, SAW.x, SAW.y - 0.8);
+  a.room.send("dark:pick", { id: log().id });
+  await waitFor(() => me(a.room).held === "load_log");
+  a.room.send("builder:saw", {});
+  await waitFor(() => b.saws.length > 0 && a.saws.length > 0);
+  assert.equal(b.saws[0].logs, 1);
+  assert.ok(b.saws[0].until > b.saws[0].from);
+});
+
+test("a posted job the crew takes, though a builder's idle on duty; the crew on the plot", async () => {
+  const o = await person(14808, 14808);
+  const idle = await person(14809, 14808);
+  await hired(idle);
+  const r = await schemaOf(o);
+  const lot = BASE_HOME_LOTS.find((l) => l.key === "pine-3");
+  assert.ok(lot);
+  o.room.send("lot:claim", { key: lot.key });
+  await waitFor(() => lotFloors(r.structure, lot.key).length > 0);
+  o.room.send("mod:pay", { userId: 14808, amount: 1000, to: "bank" });
+  await waitFor(() => (o.money?.bank ?? 0) >= 1000);
+  o.room.send("builder:post", { lot: lot.key, data: starterHouse("crew", lot.x1 - lot.x0, lot.z1 - lot.z0), pay: 200 });
+  await waitFor(() => o.toasts.some((t) => /^Posted/.test(t)), 5000).catch(() => {
+    throw new Error(`not posted: ${o.toasts.slice(-3).join(" | ")}`);
+  });
+  await waitFor(() => o.sites.some((q) => q.lot === lot.key && q.crew), 20_000);
+  // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  const crew = () => [...o.room.state.npcs.values()].filter((n: any) => String(n.id).startsWith("builder:crew:"));
+  await waitFor(() => crew().length === 2);
+  assert.ok(crew().every((n) => n.held === "hammer" && n.act === "hammer"));
+  o.room.send("lot:release", { key: lot.key });
+  await waitFor(() => crew().length === 0, 20_000);
 });

@@ -320,8 +320,34 @@ export function parseAvatar(raw: unknown): AvatarLayers {
     }
     out.accessory = "none";
   }
+  // (plan 152) the duty kit is the whole uniform: a look says only `"extra":"duty"` (short — the 255-byte trap)
+  if (out.extra === "duty") Object.assign(out, OFFICER_UNIFORM);
   return out;
 }
+
+/** (plan 152 F5a) The police uniform's clothes — what a look with the duty kit (`extra: "duty"`) wears, whatever else
+ *  it says (uniform.ts dutyLook puts a person in it). */
+export const OFFICER_UNIFORM = {
+  top: "shirt",
+  topColor: "#24324f",
+  topPattern: "none",
+  topColor2: "#1a2233",
+  outer: "vest",
+  outerColor: "#16191e",
+  outerPattern: "none",
+  outerColor2: "#16191e",
+  bottom: "trousers",
+  bottomColor: "#1d2638",
+  bottomPattern: "none",
+  bottomColor2: "#1d2638",
+  shoes: "boots",
+  shoesColor: "#111111",
+  shoesColor2: "#111111",
+  accessory: "cap",
+  accessoryColor: "#1d2638",
+  extra: "duty",
+  extraColor: "#16181b",
+} as const satisfies Partial<AvatarLayers>;
 
 // Deterministic "random" avatar for bots and Vortex-touched guests.
 // the hair styles there were when bots got their looks (newer ones aren't drawn

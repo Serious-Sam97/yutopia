@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ROOM_NAME } from "@yutopia/shared";
-import { HOME_CARS, parkedPose, variantsOf } from "@yutopia/shared/car";
+import { homesOf, parkedPose, variantsOf } from "@yutopia/shared/car";
 import type { GroundsEdits } from "@yutopia/shared/grounds-edits";
 import { Client, type Room } from "colyseus.js";
 
@@ -49,6 +49,8 @@ test("God mode's vehicles published: moved, repainted, taken away, placed; refus
   const said: { type: string; msg: Record<string, unknown> }[] = [];
   room.onMessage("*", (type, msg) => said.push({ type: String(type), msg }));
   await waitFor(() => !!room.state?.players?.get(room.sessionId));
+  // (the town's that are parked: not those once in a loading bay — car/homes.ts BAY_CARS)
+  const HOME_CARS = homesOf(null);
   await waitFor(() => HOME_CARS.every((h) => !!room.state.objects.get(h.id)));
   const objs = () => room.state.objects;
   const taxi = HOME_CARS.find((h) => h.role === "taxi" && !h.look);

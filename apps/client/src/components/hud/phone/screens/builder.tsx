@@ -3,7 +3,7 @@
 import { fmtMoney, JOBS, rankOf } from "@yutopia/shared/jobs";
 import { useEffect } from "react";
 import { lang } from "@/lib/i18n";
-import { contractLine, LOG_PILE, SAW, TOOL_RACK } from "@/world/builder-math";
+import { contractLine, LOG_PILE, SAW, TIMBER_STACK, TOOL_RACK, YARD_PLANK } from "@/world/builder-math";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
@@ -13,6 +13,8 @@ import { cx } from "../ui";
 // Builders' Row, a demolition, a resident's posted job — its pay, its pieces done of them, who's on it: me, someone, the
 // yard's crew), taken (one at a time, on duty), given up, shown on the map; my rank's reach (a resident's job from rank
 // 2: the server says which it refuses). The server sends the board when it changes for me; asked once when shown.
+// (plan 154) …in Portuguese too (the plot's and the client's names); a build's site pile; the yard's stack of bundles,
+// and spare planks sold to the yard.
 
 const waypoint = (x: number, y: number, name: string) =>
   hud.set((h) => ({ lamp: { ...h.lamp, waypoint: { x: Math.round(x), y: Math.round(y), name } } }));
@@ -81,8 +83,11 @@ export function BuilderBoard() {
                     {title} <small>· {fmtMoney(c.pay)}</small>
                   </div>
                   <div className={s.sub} style={{ whiteSpace: "normal" }}>
-                    {contractLine(c, pt)} · {c.lotName}
-                    {c.forName ? ` · ${pt ? "para" : "for"} ${c.forName}` : ""} · {who}
+                    {contractLine(c, pt)} · {pt ? (c.lotPt ?? c.lotName) : c.lotName}
+                    {c.forName ? ` · ${pt ? "para" : "for"} ${pt ? (c.forPt ?? c.forName) : c.forName}` : ""} · {who}
+                    {c.need !== undefined
+                      ? ` · ${pt ? "pilha" : "pile"} ${c.pile ?? 0}/${c.need} ${pt ? "tábuas" : "planks"}`
+                      : ""}
                   </div>
                   <div className={s.rankBar}>
                     <i style={{ width: `${Math.round((c.done / Math.max(1, c.of)) * 100)}%` }} />
@@ -117,8 +122,8 @@ export function BuilderBoard() {
           <div className={s.col}>
             <div className={s.sub} style={{ whiteSpace: "normal" }}>
               {pt
-                ? "Corte árvores com o machado, leve as toras à serra (no ombro ou numa caminhonete) e saem tábuas. Tijolos e vidro na loja de ferragens."
-                : "Fell trees with the axe, take the logs to the saw (on your shoulder or in a pickup's back) for planks. Bricks and glass at the hardware store."}
+                ? `Corte árvores com o machado, leve as toras à serra (no ombro ou numa caminhonete) e saem tábuas. As obras esperam tábuas na pilha: leve no bolso, ou amarre feixes na pilha de madeira do pátio e leve no ombro ou numa caminhonete. Tijolos e vidro ficam por conta do mestre de obras. O pátio compra tábuas que sobrarem (§${YARD_PLANK} cada).`
+                : `Fell trees with the axe, take the logs to the saw (on your shoulder or in a pickup's back) for planks. Sites want planks on their pile: bring them in your pack, or tie bundles at the yard's timber stack and carry them or load a pickup. Bricks and glass are on the foreman's tab. The yard buys spare planks (§${YARD_PLANK} each).`}
             </div>
           </div>
           <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
@@ -127,6 +132,10 @@ export function BuilderBoard() {
               waypoint(TOOL_RACK.x, TOOL_RACK.y, pt ? "As ferramentas" : "The tools"),
             )}
             {btn(pt ? "As toras" : "The logs", () => waypoint(LOG_PILE.x, LOG_PILE.y, pt ? "As toras" : "The logs"))}
+            {btn(pt ? "Os feixes" : "The bundles", () =>
+              waypoint(TIMBER_STACK.x, TIMBER_STACK.y, pt ? "Pilha de madeira" : "Timber stack"),
+            )}
+            {job.onDuty && btn(pt ? "Vender tábuas" : "Sell planks", () => w.send("builder:sell", {}), false, "sell")}
           </div>
         </div>
       </div>

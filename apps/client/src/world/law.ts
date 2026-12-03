@@ -1,11 +1,28 @@
 import { type ServerMessages, spaceGroundOf } from "@yutopia/shared";
-import { BOOK_REACH, CUFF_MS, CUFF_REACH, type LawSelf, REPORT_MS, SEAT_REACH, TASER } from "@yutopia/shared/law";
+import {
+  BOOK_ACT_MS,
+  BOOK_REACH,
+  CUFF_MS,
+  CUFF_REACH,
+  DRAG_MS,
+  DRAG_REACH,
+  dispatchLine,
+  LAW,
+  type LawSelf,
+  REPORT_MS,
+  SEAT_REACH,
+  TASER,
+  WHEEL_STOPPED,
+} from "@yutopia/shared/law";
+import { byteToYaw } from "@yutopia/shared/move";
 import { lang } from "@/lib/i18n";
 import { mixer } from "./audio";
 import type { WorldController } from "./controller";
 import { lawKeys } from "./law-keys";
 import {
   backSeat,
+  behind,
+  CELL_GATE,
   crimeName,
   DOOR_BOOK,
   type LawBits,
@@ -43,8 +60,11 @@ const mine = (room: Room | null | undefined) => (room ? room.state.players.get(r
 export function lawMessages(room: Room, c: LawHost) {
   room.onMessage("law", (m: ServerMessages["law"]) => {
     const was = hud.get().law;
-    hud.set({ law: m });
-    news(was, m);
+    // (plan 152: the server's clocks as time left — mine from now, never compared with its own)
+    const now = Date.now();
+    const L = { ...m, jail: m.jail ? now + m.jailLeft : 0, fired: m.fired ? now + m.firedLeft : 0 };
+    hud.set({ law: L });
+    news(was, L);
   });
   room.onMessage("law:board", (m: ServerMessages["law:board"]) => hud.set({ lawBoard: m }));
   room.onMessage("law:saw", (m: ServerMessages["law:saw"]) =>
@@ -53,20 +73,29 @@ export function lawMessages(room: Room, c: LawHost) {
   );
   room.onMessage("law:call", (m: ServerMessages["law:call"]) => {
     const P = pt();
-    const where = m.where === "by the police station" && P ? "perto da delegacia" : m.where;
-    lampFeed(
-      `${P ? "Central" : "Dispatch"}: ${crimeName(m.kind, P)} ${P ? "em" : "at"} ${where}, ${starsText(m.stars)} — ${m.name}`,
-      "warn",
-      undefined,
-      7000,
-    );
+    // (plan 152 F6a: the dispatcher's line, in my language — the radio's squelch before it)
+    const [en, ptLine] = dispatchLine(m.kind, m.where, m.stars, m.name);
+    lampFeed(`${P ? "Central" : "Dispatch"}: ${P ? ptLine : en}`, "warn", undefined, 8000);
     radioBlip();
   });
+  // (plan 152) a police car's radio near me: the dispatcher, faintly
+  room.onMessage("law:radio", (m: ServerMessages["law:radio"]) => {
+    lampFeed(`${pt() ? "Rádio" : "Radio"}: ${pt() ? m.pt : m.en}`, "info", undefined, 6000);
+    radioBlip(0.5);
+  });
+  // (plan 152) booked: the mugshot's flash, the cell door's clang; an NPC officer's walk in faded out
+  room.onMessage("law:mug", () => {
+    screenCover("#fff", 90, 420);
+    shutter();
+    setTimeout(clang, 700);
+  });
+  room.onMessage("law:fade", (m: ServerMessages["law:fade"]) => screenCover("#000", m.ms * 0.5, m.ms));
   room.onMessage("law:dart", (m: ServerMessages["law:dart"]) => {
-    c.tp?.arms().dart(m.ox, m.oy, m.oz, m.x, m.y, m.z, !!m.hit);
+    c.tp?.arms().dart(m.ox, m.oy, m.oz, m.x, m.y, m.z, m.hit);
     const me = c.me;
     const at = m.hit ? m : { x: m.ox, y: m.oy };
-    zap(Math.hypot(at.x - me.x, at.y - me.y));
+    pop(Math.hypot(m.ox - me.x, m.oy - me.y));
+    if (m.hit) zap(Math.hypot(at.x - me.x, at.y - me.y), TASER.drop);
   });
 }
 
@@ -75,11 +104,16 @@ function news(was: LawSelf | null, now: LawSelf) {
   const P = pt();
   const w = was ?? { stars: 0, cuffed: false, jail: 0, led: "" };
   if (!w.jail && now.jail) {
+    // (plan 152: what for, and by whom)
+    const b = now.booked;
+    const what = (b?.charges ?? []).map((k) => crimeName(k, P)).join(", ");
+    const secs = Math.round((now.jail - Date.now()) / 1000);
     lampBig(
       P ? "PRESO" : "BUSTED",
       P
-        ? `${Math.round((now.jail - Date.now()) / 1000)} s na cela · suas coisas ficam com você`
-        : `${Math.round((now.jail - Date.now()) / 1000)} s in the cell · your things are kept`,
+        ? `${what ? `${what} · ` : ""}${b ? `fichado por ${b.by} · ` : ""}${secs} s na cela · suas coisas ficam com você`
+        : `${what ? `${what} · ` : ""}${b ? `booked by ${b.by} · ` : ""}${secs} s in the cell · your things are kept`,
+      7000,
     );
     return;
   }
@@ -92,47 +126,169 @@ function news(was: LawSelf | null, now: LawSelf) {
   if (now.led && !w.led) lampFeed(P ? "Sendo conduzido pelo policial." : "Being led by the officer.");
 }
 
-// ── sounds: the taser's crackle (Vortex's own *kkzzt*), the radio's blip ──
-function zap(d: number) {
+// ── sounds (plan 152 phase 8; no new recordings: Vortex's *kkzzt* for the crackle, the rest made here) ──
+/** a short burst of filtered noise — the taser's pop, a squelch's hiss, a ratchet's tooth, a latch */
+function noise(
+  ctx: AudioContext,
+  at: number,
+  len: number,
+  gain: number,
+  f: number,
+  q = 1,
+  type: BiquadFilterType = "bandpass",
+) {
+  const n = Math.max(1, Math.floor(ctx.sampleRate * len));
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 2;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const bq = ctx.createBiquadFilter();
+  bq.type = type;
+  bq.frequency.value = f;
+  bq.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.value = gain;
+  src.connect(bq).connect(g).connect(mixer.buses.effects);
+  src.start(at);
+}
+/** the taser fired: the cartridge's pop (where it's pulled) */
+function pop(d: number) {
+  const ctx = mixer.ctx;
+  const k = Math.max(0, 1 - d / 40);
+  if (!ctx || k <= 0) return;
+  noise(ctx, ctx.currentTime, 0.06, 0.5 * k, 2400, 0.7);
+  noise(ctx, ctx.currentTime, 0.12, 0.25 * k, 500, 0.8, "lowpass");
+}
+/** the darts in: the crackle (Vortex's own *kkzzt*), again and again for as long as the cycle runs (`ms`) */
+function zap(d: number, ms = 0) {
   const ctx = mixer.ctx;
   const k = Math.max(0, 1 - d / 45);
   if (!ctx || k <= 0) return;
   void sample(ctx, "vortex/vx-kkzzt").then((b) => {
-    if (b) playSample(ctx, b, { gain: 0.55 * k, rate: 1.35, out: mixer.buses.effects });
+    if (!b) return;
+    const n = Math.max(1, Math.round(ms / Math.max(250, b.duration * 1000 * 0.75)));
+    for (let i = 0; i < n; i++)
+      setTimeout(
+        () =>
+          playSample(ctx, b, {
+            gain: 0.5 * k * (1 - (i / n) * 0.4),
+            rate: 1.25 + Math.random() * 0.2,
+            out: mixer.buses.effects,
+          }),
+        i * Math.max(250, b.duration * 750),
+      );
   });
 }
-function radioBlip() {
+/** the radio: a squelch's hiss and two short tones (`k` how loud: a car's radio by me, half) */
+function radioBlip(k = 1) {
   const ctx = mixer.ctx;
   if (!ctx) return;
-  // (two short tones: the radio's squelch)
   const t = ctx.currentTime;
+  noise(ctx, t, 0.16, 0.08 * k, 2600, 0.6);
   for (const [i, f] of [1320, 990].entries()) {
     const o = ctx.createOscillator();
     const g = ctx.createGain();
     o.frequency.value = f;
-    g.gain.setValueAtTime(0.0001, t + i * 0.09);
-    g.gain.linearRampToValueAtTime(0.06, t + i * 0.09 + 0.01);
-    g.gain.linearRampToValueAtTime(0.0001, t + i * 0.09 + 0.08);
+    const t0 = t + 0.15 + i * 0.09;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(0.06 * k, t0 + 0.01);
+    g.gain.linearRampToValueAtTime(0.0001, t0 + 0.08);
     o.connect(g).connect(mixer.buses.effects);
-    o.start(t + i * 0.09);
-    o.stop(t + i * 0.09 + 0.1);
+    o.start(t0);
+    o.stop(t0 + 0.1);
   }
 }
+/** the cuffs: a ratchet's teeth, twice (each cuff), `k` by how near */
+export function ratchet(k = 1) {
+  const ctx = mixer.ctx;
+  if (!ctx || k <= 0) return;
+  const t = ctx.currentTime;
+  for (let c = 0; c < 2; c++)
+    for (let i = 0; i < 6; i++) noise(ctx, t + c * 0.45 + i * 0.035, 0.018, 0.35 * k, 3800 + i * 120, 4);
+}
+/** the mugshot camera's shutter */
+function shutter() {
+  const ctx = mixer.ctx;
+  if (!ctx) return;
+  noise(ctx, ctx.currentTime, 0.03, 0.4, 3000, 2);
+  noise(ctx, ctx.currentTime + 0.07, 0.04, 0.3, 1800, 2);
+}
+/** the cell door: steel on steel, a ringing clang */
+export function clang(k = 1) {
+  const ctx = mixer.ctx;
+  if (!ctx || k <= 0) return;
+  const t = ctx.currentTime;
+  noise(ctx, t, 0.05, 0.6 * k, 900, 1.2);
+  for (const f of [311, 467, 742, 1130]) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = "triangle";
+    o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.05 * k, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+    o.connect(g).connect(mixer.buses.effects);
+    o.start(t);
+    o.stop(t + 1.5);
+  }
+}
+/** the whole screen covered a moment (a flash's white, a fade's black): in over `inMs`, out by `ms` */
+function screenCover(color: string, inMs: number, ms: number) {
+  if (typeof document === "undefined") return;
+  const d = document.createElement("div");
+  d.style.cssText = `position:fixed;inset:0;background:${color};opacity:0;pointer-events:none;z-index:9999;transition:opacity ${Math.round(inMs)}ms ease`;
+  document.body.appendChild(d);
+  requestAnimationFrame(() => {
+    d.style.opacity = "1";
+  });
+  setTimeout(() => {
+    d.style.transition = `opacity ${Math.round(Math.max(150, ms - inMs))}ms ease`;
+    d.style.opacity = "0";
+    setTimeout(() => d.remove(), Math.max(150, ms - inMs) + 50);
+  }, inMs + 40);
+}
 
-// ── my walk (a few times a second): slow, led, into a car's back ──
+// ── my walk (a few times a second): slow, led, into a car's back; (plan 152) an officer behind whoever they cuff ──
 const bits: LawBits = lawBits(0);
 let host: LawHost | null = null;
 let ledBy = "";
 let intoCar = "";
 let intoTry = 0;
 let intoN = 0;
+let cuffOn = "";
 const spot = { x: 0, y: 0 };
 const stick = { x: 0, y: 0, run: false };
-/** led: behind the officer, where they are this frame */
+/** someone by id: a player, or an NPC (an NPC officer leading me) — where, which way they face (radians) */
+function bodyOf(room: Room | null | undefined, id: string): { x: number; y: number; yaw: number } | null {
+  const p = room?.state.players.get(id);
+  if (p) return { x: p.x, y: p.y, yaw: byteToYaw(p.yaw) };
+  const n = room?.state.npcs.get(id);
+  return n ? { x: n.x, y: n.y, yaw: byteToYaw(n.yaw) } : null;
+}
+/** (plan 152 F2a) led: a step ahead of the officer, their hand on my arm — held to a walk */
 const ledSteer = (b: { x: number; y: number }) => {
-  const by = host?.room?.state.players.get(ledBy);
+  const by = bodyOf(host?.room, ledBy);
   if (!by) return null;
-  return steerTo(b, leadSpot(b, by, spot), 0.25, stick);
+  const s = steerTo(b, leadSpot(by, by.yaw, spot), 0.18, stick);
+  s.run = false;
+  return s;
+};
+/** (plan 152) cuffing: the officer steps in behind them */
+const cuffSteer = (b: { x: number; y: number }) => {
+  const q = bodyOf(host?.room, cuffOn);
+  if (!q) return null;
+  const s = steerTo(b, behind(q, q.yaw, 0.55, spot), 0.15, stick);
+  s.run = false;
+  return s;
+};
+/** (plan 152 phase 4) in the cell: free inside it; drifted to the gate's gap (its bars are solid, the gate's the
+ *  view's) — walked back in to its middle, never out (the server's snap only a last word) */
+const cellSteer = (b: { x: number; y: number }) => {
+  const c = STATION_AT.cell;
+  const inside = b.x > c.x0 && b.x < CELL_GATE.x - 0.45 && b.y > c.z0 && b.y < c.z1;
+  if (inside) return null;
+  return steerTo(b, { x: (c.x0 + c.x1) / 2, y: (c.z0 + c.z1) / 2 }, 0.3, stick);
 };
 /** told into a car's back: to its side, then in (lawTick asks for the seat) */
 const intoSteer = (b: { x: number; y: number }) => {
@@ -146,6 +302,9 @@ function carAt(room: Room | null | undefined, id: string): { x: number; y: numbe
   const o = room?.state.objects.get(id);
   return o ? { x: o.x, y: o.y, seats: "" } : null;
 }
+/** (plan 152) the others' law last seen (a cuff's ratchet, the cell door's clang heard as they change) */
+const seenBits = new Map<string, number>();
+const ob: LawBits = lawBits(0);
 
 export function lawTick(c: LawHost) {
   host = c;
@@ -153,7 +312,11 @@ export function lawTick(c: LawHost) {
   const me = mine(room);
   const L = hud.get().law;
   lawBits(me?.law ?? 0, bits);
-  lawKeys.slow = bits.cuffed || bits.hands;
+  const cf0 = hud.get().lawCuffing;
+  cuffOn = cf0?.what !== "drag" && cf0?.what !== "book" && cf0 ? cf0.sid : "";
+  // (leading someone: at a walk too)
+  const leadingNow = [...leading].some((sid) => lawBits(room?.state.players.get(sid)?.law ?? 0, ob).led);
+  lawKeys.slow = bits.cuffed || bits.hands || leadingNow;
   lawKeys.police = onPolice(me);
   const riding = !!me && (me.busy.startsWith("ride:") || me.busy.startsWith("drive:"));
   ledBy = L?.cuffed && L.led && !riding ? L.led : "";
@@ -162,7 +325,8 @@ export function lawTick(c: LawHost) {
     intoCar = into;
     intoN = 0;
   }
-  lawKeys.steer = ledBy ? ledSteer : intoCar ? intoSteer : null;
+  const jailed = bits.jailed && !!me && me.level === spaceGroundOf("station")?.index;
+  lawKeys.steer = ledBy ? ledSteer : intoCar ? intoSteer : jailed ? cellSteer : cuffOn && !riding ? cuffSteer : null;
   // (at its door: in by a free back seat — asked again a few times: a seat taken, the car still rolling)
   if (intoCar && me && room) {
     const at = carAt(room, intoCar);
@@ -181,7 +345,31 @@ export function lawTick(c: LawHost) {
   const cf = hud.get().lawCuffing;
   if (cf) {
     const q = room?.state.players.get(cf.sid);
-    if (!q || performance.now() > cf.until + 1500 || lawBits(q.law).cuffed) hud.set({ lawCuffing: null });
+    const done =
+      cf.what === "drag"
+        ? !q?.busy.startsWith("drive:")
+        : cf.what === "book"
+          ? !!q && lawBits(q.law).jailed
+          : !!q && lawBits(q.law).cuffed;
+    if (!q || performance.now() > cf.until + 1500 || done) hud.set({ lawCuffing: null });
+  }
+  // (plan 152) what's heard of the law near me: the cuffs' ratchet, the cell door
+  if (room && me) {
+    room.state.players.forEach((p, sid) => {
+      const was = seenBits.get(sid) ?? p.law;
+      seenBits.set(sid, p.law);
+      if (was === p.law) return;
+      const d = Math.hypot(p.x - me.x, p.y - me.y);
+      if (d > 25 || p.level !== me.level) return;
+      lawBits(p.law, ob);
+      const k = 1 - d / 25;
+      if (ob.cuffed && !(was & LAW.cuffed)) ratchet(k);
+      if (!ob.cuffed && was & LAW.cuffed && !ob.jailed) ratchet(k * 0.6);
+      if (!ob.jailed && was & LAW.jailed) clang(k);
+      // (plan 152 phase 4: put in or let out — the cell's gate swung open a moment)
+      if (ob.jailed !== !!(was & LAW.jailed)) CELL_GATE.openAt = performance.now();
+    });
+    for (const sid of seenBits.keys()) if (!room.state.players.has(sid)) seenBits.delete(sid);
   }
 }
 
@@ -195,6 +383,20 @@ export function lawHandsKey(c: Pick<LawHost, "room" | "walker" | "cars">): boole
   if (bits.cuffed || bits.jailed || bits.tased) return false;
   if (!bits.hands && !bits.stars && (me.hp ?? 100) < 100 && (c.walker?.carried("aid") ?? 0) > 0) return false;
   c.room?.send("law:hands", { up: !bits.hands });
+  return true;
+}
+
+/** (plan 152 F1a) H at the wheel: the hands on it (wanted, the car stopped) — or off again. Not wanted and not
+ *  already: H stays the horn. True if taken. */
+export function lawWheelKey(c: Pick<LawHost, "room">): boolean {
+  const me = mine(c.room);
+  if (!me?.busy.startsWith("drive:")) return false;
+  lawBits(me.law, bits);
+  if (!bits.stars && !bits.hands) return false;
+  const v = c.room?.state.vehicles.get(me.busy.slice(6));
+  if (!bits.hands && (!v || Math.hypot(v.vx, v.vz) > WHEEL_STOPPED)) return false;
+  c.room?.send("law:hands", { up: !bits.hands });
+  if (!bits.hands) lampFeed(pt() ? "Mãos no volante." : "Hands on the wheel.");
   return true;
 }
 
@@ -328,6 +530,17 @@ export function lawPrompt(c: LawHost): Prompt | null {
   const p = q as PlayerOf;
   lawBits(p.law, qb);
   const name = p.name;
+  // (plan 152 F1a) a wanted driver stopped: dragged out at their door
+  if (!qb.cuffed && qb.stars > 0 && p.busy.startsWith("drive:")) {
+    const v = room.state.vehicles.get(p.busy.slice(6));
+    const cf = hud.get().lawCuffing;
+    if (!v || Math.hypot(v.vx, v.vz) > WHEEL_STOPPED || qd > DRAG_REACH || cf?.sid === qs) return null;
+    return {
+      objectId: `law:drag|${qs}`,
+      kind: "law:drag",
+      label: P ? `Tirar ${name} do carro` : `Drag ${name} out`,
+    };
+  }
   if (qb.cuffed) {
     if (p.busy.startsWith("ride:")) {
       return c.level === 0 && near(c.me, STATION_AT.door, DOOR_BOOK) && qd <= BOOK_REACH + 1.5
@@ -364,6 +577,14 @@ export function lawPrompt(c: LawHost): Prompt | null {
     if (cf?.sid === qs) return null;
     return { objectId: `law:cuff|${qs}`, kind: "law:cuff", label: `${P ? "Algemar" : "Cuff"} ${name}` };
   }
+  // (plan 152) hands up a step off: told to their knees
+  const kneeling = hud.get().lawBoard?.wanted.some((w) => w.sid === qs && w.kneel);
+  if (qb.stars > 0 && qb.hands && !kneeling && qd <= 6)
+    return {
+      objectId: `law:kneel|${qs}`,
+      kind: "law:kneel",
+      label: P ? `Mandar ${name} ajoelhar` : `Order ${name} to kneel`,
+    };
   return null;
 }
 
@@ -376,7 +597,15 @@ export function lawAct(c: LawHost, kind: string, id: string): boolean {
     c.send("law:cuff", { sid });
     const q = c.room?.state.players.get(sid);
     const now = performance.now();
-    hud.set({ lawCuffing: { sid, name: q?.name ?? "", at: now, until: now + CUFF_MS } });
+    hud.set({ lawCuffing: { sid, name: q?.name ?? "", at: now, until: now + CUFF_MS, what: "cuff" } });
+  } else if (kind === "law:drag") {
+    c.send("law:drag", { sid });
+    const q = c.room?.state.players.get(sid);
+    const now = performance.now();
+    hud.set({ lawCuffing: { sid, name: q?.name ?? "", at: now, until: now + DRAG_MS, what: "drag" } });
+  } else if (kind === "law:kneel") {
+    c.send("law:kneel", { sid });
+    lampFeed(pt() ? "De joelhos! Mãos na cabeça!" : "On your knees! Hands on your head!");
   } else if (kind === "law:lead") {
     if (leading.has(sid)) leading.delete(sid);
     else leading.add(sid);
@@ -387,6 +616,12 @@ export function lawAct(c: LawHost, kind: string, id: string): boolean {
   } else if (kind === "law:book") {
     leading.delete(sid);
     c.send("law:book", { sid });
+    // (at the desk: the booking act's 3 s — the height chart, the camera)
+    if (c.level === stationLevel()) {
+      const q = c.room?.state.players.get(sid);
+      const now = performance.now();
+      hud.set({ lawCuffing: { sid, name: q?.name ?? "", at: now, until: now + BOOK_ACT_MS, what: "book" } });
+    }
   }
   return true;
 }

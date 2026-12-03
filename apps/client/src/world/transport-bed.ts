@@ -2,7 +2,7 @@ import { CAR_BODY } from "@yutopia/shared/car";
 import type { PhysicsWorld } from "@yutopia/shared/physics";
 import { box3 } from "@yutopia/shared/shapes";
 import { CARGO, type CargoKind, LORRY_BACK } from "@yutopia/shared/transport";
-import { Group, Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from "three";
+import { Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from "three";
 import { cargoModel, cargoSize } from "./tp/cargo3d";
 
 // (plan 145 F2a) A load's boxes in the back of the vehicle I drive, on Jolt: a little world of their own — the back's
@@ -15,12 +15,14 @@ import { cargoModel, cargoSize } from "./tp/cargo3d";
 // from the kingpin on the ground.
 
 const STEP = 1 / 60;
-const MAX_BOXES = 24;
+/** (plan 151 phase 0) how many boxes a back draws on Jolt: a lorry's trailer more, a box truck's more than a van's —
+ *  the rest of a big count not drawn, nor what wouldn't fit under its roof (bedHolds) */
+export const maxBoxes = (kind: string): number => (kind === "lorry" ? 44 : kind === "boxtruck" ? 32 : 24);
 const G = 9.81;
 /** a hit this hard (m/s, a box's speed changed in one step) knocks it */
 const KNOCK_DV = 2.2;
 
-interface Bed {
+export interface Bed {
   /** the back's floor's length (from its tail forward), width, floor height over the ground, walls' height; open: a
    *  pickup's bed (its load can go over its sides) */
   x0: number;
@@ -32,7 +34,7 @@ interface Bed {
 }
 /** The back of each kind, in its own frame from the ground under its centre of gravity (x ahead) — floors measured on
  *  the models (2026-12-02: a pickup's bed 0.95 m, a van's 0.54, a box truck's 1.05). */
-function bedOf(kind: string): Bed {
+export function bedOf(kind: string): Bed {
   const b =
     (CAR_BODY as Record<string, { ahead: number; behind: number; width: number; height: number }>)[kind] ??
     CAR_BODY.van;
@@ -52,6 +54,89 @@ function bedOf(kind: string): Bed {
     default:
       // (a car's boot)
       return { x0: -b.behind + 0.2, x1: -b.behind + 1.15, w: w - 0.2, floor: 0.62, wall: 0.5, open: false };
+  }
+}
+
+/** (plan 151) The i-th box's place in a back, laid in from the front (its frame: x ahead, from the ground under its
+ *  centre of gravity), and its half sizes — the Jolt bed's and the still loads' (others' vehicles) alike. */
+export function bedSlot(
+  b: Bed,
+  c: CargoKind,
+  i: number,
+): { x: number; y: number; z: number; half: [number, number, number] } {
+  const [sx, sy, sz] = cargoSize(c);
+  // (laid lengthwise along the back: its depth along x)
+  const half: [number, number, number] = [sz / 2, sy / 2, sx / 2];
+  // (a hand's width between them: each box its own, not one slab)
+  const GAP = 0.03;
+  const across = Math.max(1, Math.floor((b.w + GAP) / (sx + GAP)));
+  const along = Math.max(1, Math.floor((b.x1 - b.x0 + GAP) / (sz + GAP)));
+  const col = i % across;
+  const row = Math.floor(i / across) % along;
+  const tier = Math.floor(i / (across * along));
+  const x = b.x1 - half[0] - 0.02 - row * (sz + GAP);
+  const z = -b.w / 2 + half[2] + 0.02 + col * (sx + GAP);
+  const y = b.floor + half[1] + 0.01 + tier * (sy + 0.01);
+  return { x, y, z, half };
+}
+/** how many of a cargo's boxes a shut back holds laid in under its roof (an open bed: stacked as high as it goes —
+ *  what's over its sides can go over them) */
+export function bedHolds(b: Bed, c: CargoKind): number {
+  if (b.open) return Number.POSITIVE_INFINITY;
+  const [sx, sy, sz] = cargoSize(c);
+  const GAP = 0.03;
+  const across = Math.max(1, Math.floor((b.w + GAP) / (sx + GAP)));
+  const along = Math.max(1, Math.floor((b.x1 - b.x0 + GAP) / (sz + GAP)));
+  const tiers = Math.max(1, Math.floor(b.wall / (sy + 0.01)));
+  return across * along * tiers;
+}
+
+/** (plan 151 F1a) A load seen still in a vehicle that isn't on my Jolt bed — someone else's, a parked one: its boxes
+ *  at their slots, one InstancedMesh (one draw), in the model's frame like the bed's. */
+export class StillLoad {
+  readonly group = new Group();
+  private mesh: InstancedMesh | null = null;
+  n = 0;
+  private rev = -1;
+  constructor(
+    readonly kind: string,
+    readonly cargo: CargoKind,
+  ) {
+    this.group.name = "cargo-still";
+    this.group.rotation.y = Math.PI;
+  }
+  /** `rev`: cargo3d's model revision (the life GLB in: made again with it) */
+  set(n: number, rev: number) {
+    const want = Math.min(maxBoxes(this.kind), bedHolds(bedOf(this.kind), this.cargo), Math.max(0, n));
+    if (want === this.n && rev === this.rev) return;
+    this.n = want;
+    this.rev = rev;
+    this.mesh?.removeFromParent();
+    this.mesh?.dispose();
+    this.mesh = null;
+    if (!want) return;
+    CargoBed.mat ??= new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+    const m = new InstancedMesh(cargoModel(this.cargo), CargoBed.mat, want);
+    const b = bedOf(this.kind);
+    const M = new Matrix4();
+    const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
+    const one = new Vector3(1, 1, 1);
+    for (let i = 0; i < want; i++) {
+      const at = bedSlot(b, this.cargo, i);
+      M.compose(new Vector3(at.x, at.y - at.half[1], at.z), q, one);
+      m.setMatrixAt(i, M);
+    }
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+    m.castShadow = true;
+    this.group.add(m);
+    this.mesh = m;
+  }
+  dispose() {
+    this.mesh?.removeFromParent();
+    this.mesh?.dispose();
+    this.mesh = null;
+    this.group.removeFromParent();
   }
 }
 
@@ -98,7 +183,7 @@ export class CargoBed {
   /** a spill told the server: no box laid in again till its count's come back */
   private holdUntil = 0;
   private dead = false;
-  private static mat: MeshStandardMaterial | null = null;
+  static mat: MeshStandardMaterial | null = null;
 
   constructor(
     readonly vid: string,
@@ -122,7 +207,11 @@ export class CargoBed {
   async start(load: () => Promise<typeof import("@yutopia/shared/physics")>) {
     const P = await load();
     if (this.dead) return;
-    const w = await P.PhysicsWorld.create(P.loadJolt, P.sizesFor({ statics: 8, things: MAX_BOXES + 4 }), () => {});
+    const w = await P.PhysicsWorld.create(
+      P.loadJolt,
+      P.sizesFor({ statics: 8, things: maxBoxes(this.kind) + 4 }),
+      () => {},
+    );
     if (this.dead) {
       w.destroy();
       return;
@@ -143,10 +232,10 @@ export class CargoBed {
     w.setStatic("bed", solids);
   }
 
-  /** As many boxes as the server says are aboard (up to MAX_BOXES drawn): more laid in from the front, fewer taken. */
+  /** As many boxes as the server says are aboard (up to maxBoxes drawn): more laid in from the front, fewer taken. */
   setCount(n: number, root: Object3D) {
     if (this.group.parent !== root) root.add(this.group);
-    const want = Math.min(MAX_BOXES, Math.max(0, n));
+    const want = Math.min(maxBoxes(this.kind), bedHolds(this.bed, this.cargo), Math.max(0, n));
     while (this.boxes.length > want) this.remove(this.boxes.length - 1);
     if (!this.world || performance.now() < this.holdUntil) return;
     while (this.boxes.length < want) if (!this.add()) break;
@@ -155,21 +244,7 @@ export class CargoBed {
   private add(): boolean {
     const w = this.world;
     if (!w) return false;
-    const [sx, sy, sz] = cargoSize(this.cargo);
-    // (laid lengthwise along the back: its depth along x)
-    const half: [number, number, number] = [sz / 2, sy / 2, sx / 2];
-    const b = this.bed;
-    // (a hand's width between them: each box its own, not one slab)
-    const GAP = 0.03;
-    const across = Math.max(1, Math.floor((b.w + GAP) / (sx + GAP)));
-    const along = Math.max(1, Math.floor((b.x1 - b.x0 + GAP) / (sz + GAP)));
-    const i = this.boxes.length;
-    const col = i % across;
-    const row = Math.floor(i / across) % along;
-    const tier = Math.floor(i / (across * along));
-    const x = b.x1 - half[0] - 0.02 - row * (sz + GAP);
-    const z = -b.w / 2 + half[2] + 0.02 + col * (sx + GAP);
-    const y = b.floor + half[1] + 0.01 + tier * (sy + 0.01);
+    const { x, y, z, half } = bedSlot(this.bed, this.cargo, this.boxes.length);
     const kg = Math.max(4, CARGO[this.cargo].size * 12);
     const id = w.addBox(half[0], half[1], half[2], x, y, z, kg);
     if (id === null) return false;

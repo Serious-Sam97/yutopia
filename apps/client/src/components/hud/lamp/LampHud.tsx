@@ -3,8 +3,9 @@
 import { fmtMoney } from "@yutopia/shared/jobs";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { asset } from "@/lib/asset";
-import { trMaybe, useTr } from "@/lib/i18n";
+import { lang, trMaybe, useTr } from "@/lib/i18n";
 import { routeTo } from "@/world/lamp-route";
+import { useFeed } from "@/world/money-feed";
 import { STATIONS } from "@/world/sound";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "../ctx";
@@ -240,6 +241,60 @@ function Radar() {
         g.lineWidth = 2 / PX_M;
         g.stroke();
       }
+      // (plan 152 phase 1) on duty with the police: every wanted one's search circle and the last few minutes' calls'
+      // pins; wanted: the police near me (officers on duty, the NPC units and the station's staff) — red and blue
+      const H = hud.get();
+      const lb = H.lawBoard;
+      if (lb && H.jobs.some((j) => j.job === "police" && j.onDuty)) {
+        for (const q of lb.wanted) {
+          if (q.cuffed || Math.hypot(q.x - me.x, q.y - me.y) > reach + q.r) continue;
+          g.beginPath();
+          g.arc(q.x, q.y, q.r, 0, Math.PI * 2);
+          g.fillStyle = q.seen ? "rgba(214,52,44,.2)" : "rgba(214,52,44,.1)";
+          g.fill();
+          g.setLineDash([6 / PX_M, 4 / PX_M]);
+          g.strokeStyle = "rgba(240,86,74,.8)";
+          g.lineWidth = 1.6 / PX_M;
+          g.stroke();
+          g.setLineDash([]);
+        }
+        const wall = Date.now();
+        for (const c of lb.calls) {
+          if (wall - c.at > 180_000 || Math.hypot(c.x - me.x, c.y - me.y) > reach) continue;
+          const s = 5 / PX_M;
+          g.beginPath();
+          g.moveTo(c.x, c.y - s);
+          g.lineTo(c.x + s, c.y);
+          g.lineTo(c.x, c.y + s);
+          g.lineTo(c.x - s, c.y);
+          g.closePath();
+          g.fillStyle = Math.floor(now / 500) % 2 ? "#f0564a" : "#f3d27a";
+          g.fill();
+          g.strokeStyle = "#15181b";
+          g.lineWidth = 1.2 / PX_M;
+          g.stroke();
+        }
+      }
+      if ((H.law?.stars ?? 0) > 0 && w.room) {
+        const blue = Math.floor(now / 250) % 2 === 0;
+        const dot = (x: number, y: number) => {
+          if (Math.hypot(x - me.x, y - me.y) > reach) return;
+          g.beginPath();
+          g.arc(x, y, 4.5 / PX_M, 0, Math.PI * 2);
+          g.fillStyle = blue ? "#3d7bf0" : "#e8443a";
+          g.fill();
+          g.strokeStyle = "#15181b";
+          g.lineWidth = 1.2 / PX_M;
+          g.stroke();
+        };
+        const mine = w.room.sessionId;
+        w.room.state.players.forEach((q: { x: number; y: number; jobs?: string }, sid: string) => {
+          if (sid !== mine && q.jobs?.split(",").includes("police")) dot(q.x, q.y);
+        });
+        w.room.state.npcs?.forEach((n: { x: number; y: number }, id: string) => {
+          if (id.startsWith("cop:")) dot(n.x, n.y);
+        });
+      }
       // where each blip falls on the map, upright
       const blips: { x: number; y: number; k: string }[] = [];
       const m = g.getTransform();
@@ -471,35 +526,57 @@ function TopRight() {
   );
 }
 
-// ── (plan 144) GTA's money: under the clock a moment when it moves (what moved beneath, green in, red out), and
-// while the wheel's open — cash big, the bank by it ──
-const MONEY_SHOWN_MS = 6000;
+// ── (plan 144) GTA's money: under the clock a moment when it moves, and while the wheel's open — cash big, the bank
+// by it. (plan 150) Each side that moved its own line (an ATM's both), a short reason, stacked newest first; a job's
+// XP as a chip; the sums count up to what they are now. ──
+const COUNT_MS = 700;
+/** A number shown counting from what it was to what it is (an ease-out over COUNT_MS). */
+function useCountUp(v: number): number {
+  const [shown, setShown] = useState(v);
+  const from = useRef(v);
+  const cur = useRef(v);
+  useEffect(() => {
+    from.current = cur.current;
+    if (from.current === v) return;
+    const t0 = performance.now();
+    let raf = 0;
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / COUNT_MS);
+      const n = Math.round(from.current + (v - from.current) * (1 - (1 - k) ** 3));
+      cur.current = n;
+      setShown(n);
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [v]);
+  return shown;
+}
 function MoneyLine() {
   const money = useHud((s) => s.money);
   const wheel = useHud((s) => s.lamp.wheel);
-  const [shown, setShown] = useState(false);
-  const seq = money?.seq ?? 0;
-  // (shown again on each move)
-  useEffect(() => {
-    if (!seq) return;
-    setShown(true);
-    const id = setTimeout(() => setShown(false), MONEY_SHOWN_MS);
-    return () => clearTimeout(id);
-  }, [seq]);
-  if (!money || !(shown || wheel)) return null;
-  const moved = money.d ? money.d.cash + money.d.bank : 0;
+  const lines = useFeed();
+  const cash = useCountUp(money?.cash ?? 0);
+  const bank = useCountUp(money?.bank ?? 0);
+  const pt = lang() === "pt";
+  if (!money || !(lines.length || wheel)) return null;
   return (
     <div className="l-money" data-lamp-money="">
-      <div className="l-cash">{fmtMoney(money.cash)}</div>
+      <div className="l-cash">{fmtMoney(cash)}</div>
       <div className="l-bank">
-        <small>bank</small> {fmtMoney(money.bank)}
+        <small>{pt ? "banco" : "bank"}</small> {fmtMoney(bank)}
       </div>
-      {shown && moved !== 0 && money.d && (
-        <div className={`l-moved${moved < 0 ? " out" : ""}`} key={seq}>
-          {moved > 0 ? "+" : "−"}
-          {fmtMoney(Math.abs(moved))}
+      {lines.map((l) => (
+        <div
+          key={l.id}
+          className={`l-moved${l.side === "xp" ? " xp" : l.n < 0 ? " out" : ""}${l.side === "bank" ? " bank" : ""}`}
+          data-lamp-moved={l.side}
+        >
+          {l.why && <small>{l.why}</small>}
+          {l.side === "xp" ? `+${l.n} XP` : `${l.n > 0 ? "+" : "−"}${fmtMoney(Math.abs(l.n))}`}
+          {l.side === "bank" && <i>{pt ? " banco" : " bank"}</i>}
         </div>
-      )}
+      ))}
     </div>
   );
 }

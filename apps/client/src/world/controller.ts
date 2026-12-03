@@ -66,6 +66,8 @@ import {
 } from "@yutopia/shared";
 import { isGameTv } from "@yutopia/shared/games";
 import { fmtMoney, JOBS } from "@yutopia/shared/jobs";
+import { jobSound } from "./jobs-sound";
+import { moneyCame, xpCame } from "./money-feed";
 import { LAW } from "@yutopia/shared/law";
 import { isRadio, type RadioState, radioOf } from "@yutopia/shared/media";
 import { type Species, toyAt } from "@yutopia/shared/pets";
@@ -900,7 +902,11 @@ export class WorldController {
       toast(`${tr("letIn")} — ${area?.name ?? m.area}`);
       if (area) this.walkTo({ x: area.x + area.w / 2, y: area.y + area.h / 2 });
     });
-    room.onMessage("toast", (m: ServerMessages["toast"]) => toast(m.text, m.tone ?? "info"));
+    // (plan 150 F6a: the server's words in the game's language — a `pt` beside, or "en\u001fpt" in one)
+    room.onMessage("toast", (m: ServerMessages["toast"]) => {
+      const pt = lang() === "pt";
+      toast(pt && m.pt ? m.pt : biIn(m.text, pt), m.tone ?? "info");
+    });
     // (plan 123) a placed NPC as they are to me (the menu asked it: opened now), how what I did went
     room.onMessage("npc:about", (m: ServerMessages["npc:about"]) => this.menu.aboutCame(m));
     room.onMessage("npc:acted", (m: ServerMessages["npc:acted"]) => this.menu.actedCame(m));
@@ -947,11 +953,16 @@ export class WorldController {
       if (pk.kind === "computer" && pk.objectId === m.id) hud.set({ panel: { kind: null } });
     });
     // (plan 144) my money and my jobs, as the server has them
-    room.onMessage("money", (m: ServerMessages["money"]) =>
-      hud.set((s) => ({ money: { ...m, seq: (s.money?.seq ?? 0) + (m.d ? 1 : 0) } })),
-    );
+    room.onMessage("money", (m: ServerMessages["money"]) => {
+      hud.set((s) => ({ money: { ...m, seq: (s.money?.seq ?? 0) + (m.d ? 1 : 0) } }));
+      // (plan 150) the counter's lines, and a sound for money in
+      moneyCame(m);
+    });
     room.onMessage("jobs", (m: ServerMessages["jobs"]) => hud.set({ jobs: m.jobs }));
+    room.onMessage("jobs:xp", (m: ServerMessages["jobs:xp"]) => xpCame(m));
+    room.onMessage("jobs:hired", () => jobSound("hired"));
     room.onMessage("jobs:rank", (m: ServerMessages["jobs:rank"]) => {
+      jobSound("promoted");
       const pt = lang() === "pt";
       const title = JOBS[m.job].ranks[m.rank - 1]?.[pt ? 1 : 0] ?? "";
       const bonus = m.bonus ? ` · +${fmtMoney(m.bonus)}` : "";
@@ -1660,6 +1671,8 @@ export class WorldController {
       // God mode's draft moves or takes away, the draft's drawn instead)
       if (
         n.kind === "vshade" ||
+        // (plan 149: one a creature has taken — kept on a floor nobody's on — not the studio's to draw)
+        (n.level ?? 0) <= -900 ||
         ((n.kind === "guard" || n.kind === "folk") && !guard) ||
         (this.god?.on && this.god.npcsHidden().has(id)) ||
         // (plan 143: in a car — drawn in its seat by the car, getting in and out too)
@@ -3296,6 +3309,7 @@ export class WorldController {
       // (plan 146: tased — down, stiff, for as long as the law says: shared law.ts LAW)
       pinned: !!p.bitBy || !!downAt || (p.law & LAW.tased) !== 0 || undefined,
       law: p.law || undefined,
+      jobs: p.jobs || undefined,
     };
   }
 

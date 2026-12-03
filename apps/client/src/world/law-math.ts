@@ -1,4 +1,4 @@
-import { CRIMES, type CrimeKind, LAW, LEAD_GAP } from "@yutopia/shared/law";
+import { CRIMES, type CrimeKind, LAW, LEAD_AHEAD, LEAD_SIDE } from "@yutopia/shared/law";
 
 // (plan 146) The law on my side, the sums: the station's spots (a copy — the page mustn't carry shared grounds.ts:
 // law-math.test.ts checks it against STATION), Player.law's bits read, a crime's name, the stars as text, a clock, the
@@ -58,18 +58,31 @@ export function ago(ms: number, pt: boolean): string {
   return pt ? `há ${t}` : `${t} ago`;
 }
 
-/** Where I walk led: LEAD_GAP behind the officer, on the line from them to me (I trail where they've been). */
-export function leadSpot(me: { x: number; y: number }, by: { x: number; y: number }, out = { x: 0, y: 0 }) {
-  const dx = me.x - by.x;
-  const dy = me.y - by.y;
-  const d = Math.hypot(dx, dy);
-  if (d < 1e-3) {
-    out.x = me.x;
-    out.y = me.y;
-    return out;
-  }
-  out.x = by.x + (dx / d) * LEAD_GAP;
-  out.y = by.y + (dy / d) * LEAD_GAP;
+/** (plan 152 F2a) Where I walk led: a step ahead of the officer, a little to their right (their hand on my arm) —
+ *  `yaw` the way they face (radians, x east, y south: atan2's). */
+export function leadSpot(by: { x: number; y: number }, yaw: number, out = { x: 0, y: 0 }) {
+  const fx = Math.cos(yaw);
+  const fy = Math.sin(yaw);
+  // (their right: the facing turned a quarter clockwise on the map — x east, y south)
+  out.x = by.x + fx * LEAD_AHEAD - fy * LEAD_SIDE;
+  out.y = by.y + fy * LEAD_AHEAD + fx * LEAD_SIDE;
+  return out;
+}
+
+/** (plan 152) A word in both languages ("en\x1fpt", or one for both): mine. */
+export const pick = (s: string, pt: boolean): string => {
+  const [en, p] = s.split("\x1f");
+  return pt ? (p ?? en) : en;
+};
+/** (plan 152 phase 4) The cell's gate: its gap along the cell's east side (x1) from z0 to z1 (the hinge at z1, the
+ *  north end — shared fam/police.ts CELL_GATE in the layout's frame); when it was last opened (performance.now, 0:
+ *  never) — world/law.ts sets it as someone's put in or let out, tp/cell3d.ts swings it */
+export const CELL_GATE = { x: 520.6, z0: -444.635, z1: -443.685, openAt: 0 };
+
+/** (plan 152) Who's behind whom: the spot `gap` behind someone facing `yaw` (the officer's while cuffing). */
+export function behind(q: { x: number; y: number }, yaw: number, gap = 0.55, out = { x: 0, y: 0 }) {
+  out.x = q.x - Math.cos(yaw) * gap;
+  out.y = q.y - Math.sin(yaw) * gap;
   return out;
 }
 

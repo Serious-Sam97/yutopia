@@ -47,7 +47,13 @@ export class Tags {
         this.tagEls.set(b.id, t);
       }
       // (in god mode: building the open world — docs/plan/53-the-god-mode.md)
-      const label = b.busy === "god" ? `${b.name} · ${tr("godBuilding")}` : b.name;
+      // (plan 152: a phone before the name of one of the town's people calling the police — a witness)
+      const label =
+        b.busy === "god"
+          ? `${b.name} · ${tr("godBuilding")}`
+          : b.npc && b.phone === "call"
+            ? `\u260e\ufe0e ${b.name}`
+            : b.name;
       if (t.name.textContent !== label) t.name.textContent = label;
       const dot = b.pet
         ? b.pet.look.color
@@ -91,6 +97,13 @@ export class Tags {
         t.starsKey = stars;
         t.stars.textContent = stars ? "★".repeat(stars) : "";
         t.stars.style.display = stars ? "" : "none";
+      }
+      // (plan 150) on duty: a glyph a job before the name (Player.jobs) — never a criminal's: that's no badge
+      const duty = !b.npc && !b.pet && b.jobs ? b.jobs : "";
+      if (t.dutyKey !== duty) {
+        t.dutyKey = duty;
+        t.duty.innerHTML = dutyGlyphs(duty);
+        t.duty.style.display = t.duty.innerHTML ? "inline-flex" : "none";
       }
       // (out in the dark, unseen: no name, no emote — the bubble still: they're heard)
       const showEmote = emote && !dark ? "" : "none";
@@ -177,7 +190,10 @@ function makeTag(): Tag {
     "display:none;position:absolute;left:50%;top:50%;width:8.5px;height:1.4px;background:#efe4cc;transform:translate(-50%,-50%) rotate(45deg)";
   dot.appendChild(slash);
   const name = document.createElement("span");
-  pill.append(dot, name);
+  const duty = document.createElement("span");
+  duty.style.cssText = "display:none;gap:2px;align-items:center";
+  duty.setAttribute("data-duty-glyph", "");
+  pill.append(dot, duty, name);
   const bob = document.createElement("div");
   bob.style.cssText = "display:none;width:22px;height:40px;margin-bottom:2px;pointer-events:none";
   const stars = document.createElement("div");
@@ -198,6 +214,8 @@ function makeTag(): Tag {
     bobKey: "",
     stars,
     starsKey: 0,
+    duty,
+    dutyKey: "",
     dotKey: "",
     emoteKey: "",
     bubbleUntil: 0,
@@ -221,4 +239,23 @@ function starsStyle() {
   const st = document.createElement("style");
   st.textContent = "@keyframes law-stars{0%{opacity:1}50%{opacity:.35}100%{opacity:1}}";
   document.head.appendChild(st);
+}
+
+// (plan 150) each job's glyph by a name, its colour and letter (the criminal's none — no badge for that)
+const DUTY_GLYPH: Record<string, [string, string]> = {
+  transport: ["#d8963a", "T"],
+  police: ["#4f7fd0", "P"],
+  builder: ["#d0703a", "B"],
+  detective: ["#8a6cc8", "D"],
+};
+export function dutyGlyphs(wire: string): string {
+  return wire
+    .split(",")
+    .map((j) => DUTY_GLYPH[j])
+    .filter(Boolean)
+    .map(
+      ([c, l]) =>
+        `<i style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${c};color:#fff;font:700 9px/12px ui-sans-serif,system-ui,sans-serif;text-align:center;font-style:normal">${l}</i>`,
+    )
+    .join("");
 }

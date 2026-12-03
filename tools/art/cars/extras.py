@@ -306,13 +306,35 @@ def addon(kind):
             ring = [(math.cos(2 * math.pi * k / 32) * (r - 0.01), sg * 0.105, math.sin(2 * math.pi * k / 32) * (r - 0.01)) for k in range(33)]
             obs.append(kit.tube(f"chainring{sg}", ring, 0.004, "steel", n=5, cap=False))
     elif kind == "lightbar":
-        # the police's: a bar of red and blue, on x_roof
-        obs.append(kit.box("lb.base", (0, 0, 0.05), (0.32, 1.2, 0.06), "trim", r=0.02))
+        # (plan 152) the police's LED bar, on x_roof: a low black base on two feet, a clear lens over a row of LED
+        # modules — four red on the left (+y, the driver's) half, four blue on the right, numbered out from the
+        # middle (emit_lb_r0..3 / b0..3: the game flashes them in a pattern) — each on a chrome reflector; the white
+        # takedown lights at the front middle, the alley lights at either end facing out; a black cover on top
+        for sg in (1, -1):
+            obs.append(kit.box(f"lb.foot{sg}", (0, sg * 0.46, 0.025), (0.1, 0.07, 0.05), "trim", r=0.01))
+        obs.append(kit.box("lb.base", (0, 0, 0.068), (0.32, 1.24, 0.036), "trim", r=0.014))
+        obs.append(kit.box("lb.cover", (0, 0, 0.168), (0.3, 1.2, 0.014), "trim", r=0.006))
+        obs.append(kit.box("lb.lens", (0, 0, 0.125), (0.3, 1.22, 0.074), "lens", r=0.024))
         for sg, k in ((1, "r"), (-1, "b")):
-            lens = "lens_red" if k == "r" else "glass_tint"
-            obs.append(kit.box(f"lb.dome{k}", (0, sg * 0.3, 0.12), (0.26, 0.52, 0.1), lens, r=0.04))
-            obs.append(kit.box(f"lb.emit{k}", (0, sg * 0.3, 0.12), (0.2, 0.46, 0.06), f"emit_beacon_{k}", f"beacon_{k}"))
-        obs.append(kit.box("lb.mid", (0, 0, 0.12), (0.26, 0.1, 0.1), "chrome", r=0.02))
+            for i in range(4):
+                y = sg * (0.155 + i * 0.105)
+                obs.append(kit.box(f"lb.refl{k}{i}", (0, y, 0.125), (0.24, 0.098, 0.058), "lb_reflector", r=0.006))
+                obs.append(kit.box(f"lb.led{k}{i}", (0, y, 0.125), (0.252, 0.072, 0.036), f"emit_lb_{k}{i}", r=0.004))
+            # the alley light: the end, facing out
+            obs.append(kit.box(f"lb.alley{k}", (0, sg * 0.6, 0.125), (0.11, 0.02, 0.038), "emit_lb_alley", r=0.004))
+        # the takedown lights: two white, facing ahead, in the middle; a dark block behind them
+        obs.append(kit.box("lb.mid", (-0.03, 0, 0.125), (0.2, 0.19, 0.06), "trim", r=0.008))
+        for sg in (1, -1):
+            obs.append(kit.box(f"lb.take{sg}", (0.1, sg * 0.045, 0.125), (0.05, 0.075, 0.036), "emit_lb_w", r=0.004))
+    elif kind == "pushpods":
+        # (plan 152) the police SUV's push bar's LED pods (on x_front, over the bull bar's uprights: its x_front
+        # + 0.14, the uprights 0.3 out, z −0.08 + 0.35 — the mid tube's height): a red on the left, a blue on the right,
+        # each a black housing round its lens facing ahead
+        for sg, k in ((1, "r"), (-1, "b")):
+            at = (0.03, sg * 0.18, 0.31)
+            obs.append(kit.box(f"pp.case{k}", at, (0.05, 0.12, 0.05), "trim", r=0.01))
+            obs.append(kit.box(f"pp.led{k}", (at[0] + 0.022, at[1], at[2]), (0.012, 0.1, 0.032), f"emit_lb_p{k}", r=0.003))
+            obs.append(kit.box(f"pp.clamp{k}", (at[0] - 0.01, at[1], at[2] + 0.045), (0.03, 0.03, 0.05), "trim", r=0.006))
     elif kind == "taxisign":
         obs.append(kit.box("ts.foot", (0, 0, 0.02), (0.2, 0.5, 0.03), "trim", r=0.01))
         obs.append(kit.box("ts.body", (0, 0, 0.12), (0.1, 0.5, 0.17), "lens_amber", r=0.025))

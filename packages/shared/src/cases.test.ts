@@ -4,6 +4,7 @@ import {
   agencyLets,
   allAnswered,
   answer,
+  bothOf,
   CASE_KINDS,
   type CaseRun,
   type CaseWorld,
@@ -12,14 +13,21 @@ import {
   creatureShot,
   creatureStep,
   generateCase,
+  giveaways,
+  gradeOf,
   judge,
   kindsFor,
+  lostFacts,
   NEEDS,
   newRun,
   parseWritten,
   payOf,
   QUESTION_IDS,
+  RHYMES,
+  type Statement,
+  toolsFor,
   viewOf,
+  WEAKNESS_NAME,
   writtenCase,
 } from "./cases.ts";
 
@@ -117,7 +125,12 @@ test("the board: not enough linked costs nothing, a wrong answer counts, a lie n
   assert.equal(judge(run, lie.id, "lie", lie.proof), "proof", "its proof not found yet");
   run.found.push(lie.proof);
   assert.equal(judge(run, lie.id, "lie", dropped.id), false, "the wrong clue");
-  assert.equal(judge(run, lie.id, "lie", lie.proof), "judged", "once only");
+  assert.equal(run.wrong, 1, "the first misjudging costs nothing yet");
+  // (plan 155 F2a) pressed again, once, with something else — the second try costs
+  assert.equal(judge(run, lie.id, "lie", dropped.id), "same", "the same again: nothing new");
+  assert.equal(judge(run, lie.id, "lie", lie.proof), true, "pressed again with its proof");
+  assert.equal(run.wrong, 2, "the second try cost");
+  assert.equal(judge(run, lie.id, "truth"), "judged", "right now: done");
   // (the view: what isn't known stays hidden)
   const v = viewOf(run);
   assert.equal(v.creature.kind, null);
@@ -126,6 +139,13 @@ test("the board: not enough linked costs nothing, a wrong answer counts, a lie n
   // pay: the solve's share less a tenth a wrong answer; the facing; the taken saved
   assert.ok(payOf(run, true) > payOf(run, false));
   assert.ok(payOf(newRun(d, 1, "A", 0), true) > payOf(run, true));
+  assert.equal(
+    viewOf(run)
+      .people.flatMap((p) => p.says)
+      .find((x) => x.id === lie.id)
+      ?.confess?.[0].startsWith("…"),
+    true,
+  );
   assert.deepEqual(NEEDS.where, ["where-a", "where-b"]);
 });
 
@@ -164,29 +184,177 @@ test("a God-mode case: made safe, solvable, refused when it's missing what it ne
   assert.equal(parseWritten({ ...raw, title: "" }), null);
 });
 
-test("the creature: stalks a member near its lair, strikes in reach, shies from its weakness; shots only once bare", () => {
+test("the creature: out of its lair, stalks, a blow wound up — dodged by stepping off, landed if they stay; shots only once bare", () => {
   const def = CREATURES.hollow;
   const b = { x: 0, y: 0, yaw: 0, s: "lurk" as const, at: 0, sh: 100, hp: def.hp, hitAt: 0, still: 0 } as Parameters<
     typeof creatureStep
   >[0];
   const lair = { x: 0, y: 0 };
-  assert.equal(creatureStep(b, def, lair, [{ id: "p", x: 10, y: 0 }], false, 0.5, 1000), null);
+  const P = (x: number, y = 0) => [{ id: "p", x, y }];
+  assert.equal(creatureStep(b, def, lair, [], false, 0.5, 500), null);
+  assert.equal(b.s, "lurk", "nobody near: in its lair");
+  creatureStep(b, def, lair, P(10), false, 0.1, 1000);
+  assert.equal(b.s, "emerge", "out of its lair");
+  creatureStep(b, def, lair, P(10), false, 0.5, 3000);
   assert.equal(b.s, "stalk");
   assert.ok(b.x > 0);
+  // (plan 155) in reach: wound up first — no blow yet
   b.x = 9;
-  assert.equal(creatureStep(b, def, lair, [{ id: "p", x: 10, y: 0 }], false, 0.1, 5000), "p", "a blow");
-  assert.equal(creatureStep(b, def, lair, [{ id: "p", x: 10, y: 0 }], false, 0.1, 5100), null, "not again so soon");
+  assert.equal(creatureStep(b, def, lair, P(10), false, 0.1, 5000), null);
+  assert.equal(b.s, "windup", "the tell");
+  // stepped off: the blow comes down on nothing
+  assert.equal(creatureStep(b, def, lair, P(13), false, 0.1, 5600), null, "dodged");
+  assert.equal(b.s, "strike");
+  // stood there: it lands
+  b.hitAt = 0;
+  creatureStep(b, def, lair, P(10), false, 0.1, 9000);
+  assert.equal(b.s, "windup");
+  assert.equal(creatureStep(b, def, lair, P(10), false, 0.1, 9550), "p", "a blow");
   assert.equal(creatureShot(b, 50), "spark", "shrouded");
-  for (let t = 0; t < 4; t++) creatureStep(b, def, lair, [{ id: "p", x: 10, y: 0 }], true, 0.5, 6000 + t * 500);
+  for (let t = 0; t < 4; t++) creatureStep(b, def, lair, P(10), true, 0.5, 12000 + t * 500);
   assert.equal(b.s, "recoil");
   assert.ok(b.sh < 15, `bare (${b.sh})`);
   assert.equal(creatureShot(b, 50), "hurt");
+  // (plan 155) at half its health: it flees once, its shroud growing back — then comes again
+  assert.equal(creatureShot(b, 40), "hurt");
+  creatureStep(b, def, lair, P(10), false, 0.1, 14000);
+  assert.equal(b.s, "flee");
+  creatureStep(b, def, lair, P(10), false, 0.1, 14000 + 6100);
+  assert.notEqual(b.s, "flee", "back for more");
+  b.sh = 0;
   assert.equal(creatureShot(b, 500), "killed");
   assert.equal(b.s, "gone");
   // (far from its lair: it won't follow)
-  const c = { ...b, s: "lurk" as const, x: 0, y: 0, hp: 10 };
-  creatureStep(c, def, lair, [{ id: "p", x: 20, y: 70 }], false, 0.5, 9000);
+  const c = { ...b, s: "lurk" as const, x: 0, y: 0, hp: 10, woke: true };
+  creatureStep(c, def, lair, [{ id: "p", x: 20, y: 70 }], false, 0.5, 30000);
   assert.equal(c.s, "lurk");
+  // (each weakness its way) the Drowned flinches in the UV and comes on slowly, no blows; the moth goes to a flare
+  const dr = { x: 0, y: 0, yaw: 0, s: "stalk" as const, at: 0, sh: 100, hp: 140, hitAt: 0, still: 0, woke: true };
+  creatureStep(dr, CREATURES.drowned, lair, P(1.5), true, 0.5, 1000);
+  assert.equal(dr.s, "flinch");
+  assert.equal((dr as { wind?: number }).wind ?? 0, 0, "no blow wound up");
+  const mo = { x: 0, y: 0, yaw: 0, s: "stalk" as const, at: 0, sh: 100, hp: 100, hitAt: 0, still: 0, woke: true };
+  creatureStep(mo, CREATURES.moth, lair, P(20), false, 0.5, 1000, { x: -10, y: 0 });
+  assert.ok(mo.x < 0, "drawn to the flare");
+  // the rhyme: stilled
+  const ho = { x: 0, y: 0, yaw: 0, s: "stalk" as const, at: 0, sh: 100, hp: 160, hitAt: 0, still: 5000, woke: true };
+  creatureStep(ho, CREATURES.hollow, lair, P(1), false, 0.5, 1000);
+  assert.equal(ho.s, "stilled");
+  assert.ok(ho.sh < 100);
+});
+
+test("(plan 155) fair cases: no giveaways, a UV clue each, shapes that vary, Portuguese that agrees", () => {
+  const shapes = new Set<string>();
+  const titles = new Set<string>();
+  const creatures = new Map<string, Set<string>>();
+  for (const kind of kindsFor(world))
+    for (let seed = 1; seed <= 40; seed++) {
+      const d = generateCase(`g${seed}`, seed, kind, world);
+      assert.ok(d);
+      assert.deepEqual(giveaways(d), [], `${kind} ${seed}`);
+      assert.ok(
+        d.clues.some((c) => c.tool === "uv"),
+        `${kind} ${seed}: a UV clue`,
+      );
+      assert.ok(
+        d.clues.some((c) => c.facts.length === 0),
+        `${kind} ${seed}: a red herring`,
+      );
+      // the page gives the rhyme only
+      const page = d.clues.find((c) => c.facts.includes("weak"));
+      assert.ok(page?.text[0].includes(RHYMES[d.creature.kind][0]));
+      assert.ok(!page?.text[0].toLowerCase().includes(WEAKNESS_NAME.flare[0].toLowerCase()));
+      // the "where" options: only the lair fits the trail's bearing and the confession's kind of place
+      const where = d.questions.find((q) => q.id === "where");
+      assert.ok(
+        where?.options.every((o) => o.dir),
+        "each place's bearing",
+      );
+      const trail = d.clues.find((c) => c.facts.includes("where-a"));
+      const lairDir = where?.options.find((o) => o.id === "lair")?.dir?.[0].split(",")[0];
+      assert.ok(trail?.text[0].includes(`the ${lairDir},`), `${kind} ${seed}: the trail's bearing is the lair's`);
+      const witnesses = d.people.filter((p) => p.role === "witness");
+      const liar = witnesses.findIndex((p) => p.says.some((s) => s.is === "lie"));
+      const slot = witnesses[liar].says.findIndex((s) => s.is === "lie");
+      const lie = witnesses[liar].says[slot];
+      shapes.add(`${witnesses.length}|${slot}|${clueOfKind(d, lie.proof)}`);
+      titles.add(`${kind}|${d.title[0]}`);
+      if (!creatures.has(kind)) creatures.set(kind, new Set());
+      creatures.get(kind)?.add(d.creature.kind);
+      // name and verb agree (Os Sombreados levaram)
+      if (d.creature.kind === "shadowed") assert.ok(d.truth[1].startsWith("Os Sombreados levaram"));
+      else assert.ok(/^(O|A) .* levou /.test(d.truth[1]), d.truth[1]);
+    }
+  assert.ok(shapes.size >= 6, `shapes vary (${[...shapes].join(" ")})`);
+  for (const kind of ["missing", "lights", "prints", "nest", "herd", "lake"])
+    assert.ok(
+      [...titles].filter((t) => t.startsWith(`${kind}|`)).length >= (kind === "nest" || kind === "lake" ? 1 : 2),
+      `${kind}: its titles`,
+    );
+  for (const kind of ["missing", "lights", "prints", "herd"])
+    assert.ok((creatures.get(kind)?.size ?? 0) >= 2, `${kind}: more than one creature`);
+  assert.deepEqual(bothOf("Fog || Neblina"), ["Fog", "Neblina"]);
+  assert.deepEqual(bothOf("Fog"), ["Fog", "Fog"]);
+});
+const clueOfKind = (d: { clues: { id: string; kind: string; tool: string }[] }, id?: string) => {
+  const c = d.clues.find((q) => q.id === id);
+  return c ? `${c.kind}:${c.tool}` : "?";
+};
+
+test("(plan 155) every case stays answerable after a wrong verdict — and even when a lie is lost for good", () => {
+  for (const kind of kindsFor(world))
+    for (let seed = 1; seed <= 30; seed++) {
+      const d = generateCase(`v${seed}`, seed, kind, world);
+      assert.ok(d);
+      for (const lostIt of [false, true]) {
+        const run = newRun(d, 1, "A", 0);
+        for (const c of d.clues) run.found.push(c.id);
+        for (const p of d.people) for (const s of p.says) run.heard.push(s.id);
+        const lie: Statement | undefined = d.people.flatMap((p) => p.says).find((s) => s.is === "lie");
+        assert.ok(lie);
+        // misjudged first
+        assert.equal(judge(run, lie.id, "truth"), false);
+        if (lostIt) assert.equal(judge(run, lie.id, "doubt"), false, "pressed again, wrong again");
+        else assert.equal(judge(run, lie.id, "lie", lie.proof), true, "pressed again, right");
+        for (const p of d.people) for (const s of p.says) if (s.id !== lie.id) judge(run, s.id, s.is, s.proof);
+        if (lostIt) assert.ok(lostFacts(run).has("where-b"), "where-b lost");
+        run.pins = [...run.found, ...run.heard];
+        for (const q of QUESTION_IDS) run.links[q] = [...run.pins];
+        for (const q of d.questions) assert.equal(answer(run, q.id, q.answer), null, `${kind} ${seed} ${q.id}`);
+        assert.ok(allAnswered(run));
+        assert.ok((run.stretch ?? 0) > 0, "everything linked to everything: stretches");
+      }
+    }
+});
+
+test("(plan 155) stretches and the grade: only what it needs linked is clean; slips cost the grade and the pay", () => {
+  const d = generateCase("gr", 3, "lights", world);
+  assert.ok(d);
+  const clean = newRun(d, 1, "A", 0);
+  for (const c of d.clues) clean.found.push(c.id);
+  for (const p of d.people) for (const s of p.says) clean.heard.push(s.id);
+  for (const p of d.people) for (const s of p.says) judge(clean, s.id, s.is, s.proof);
+  clean.photos = [...clean.found];
+  clean.pins = [...clean.found, ...clean.heard];
+  for (const q of d.questions) {
+    clean.links[q.id] = clean.pins.filter((id) => {
+      const c = d.clues.find((x) => x.id === id);
+      const s = d.people.flatMap((p) => p.says).find((x) => x.id === id);
+      return (c?.facts ?? s?.facts ?? []).some((f) => NEEDS[q.id].includes(f));
+    });
+    assert.equal(answer(clean, q.id, q.answer), null);
+  }
+  assert.equal(clean.stretch ?? 0, 0, "no stretches");
+  clean.freed = true;
+  const g = gradeOf(clean);
+  assert.equal(g.letter, "A");
+  assert.equal(g.score, 100);
+  const sloppy = { ...clean, wrong: 2, stretch: 6, hurt: 90, photos: [], freed: false };
+  const gs = gradeOf(sloppy);
+  assert.ok(gs.score < 50, `sloppy: ${gs.score}`);
+  assert.equal(gs.letter, "D");
+  assert.ok(payOf(clean, true) > payOf(sloppy, true));
+  assert.ok(gs.parts.find((p) => p.id === "freed")?.pts === -15);
 });
 
 test("the agency: its rooms for detectives on duty, an office's owner, admins; the rest open", () => {
@@ -199,4 +367,13 @@ test("the agency: its rooms for detectives on duty, an office's owner, admins; t
   assert.equal(agencyLets({ key: "office-6", kind: "private", ownerId: 6 }, me), false);
   assert.equal(agencyLets({ key: "booth-1", kind: "booth", ownerId: 6 }, me), true, "a booth's its own rule");
   assert.ok(CASE_KINDS.includes("written"));
+});
+
+test("(plan 155 F7a) the agency's tools: flares for the moth, a torch for the beam or the UV, nothing for a rhyme", () => {
+  assert.deepEqual(toolsFor(CREATURES.moth.weak, { flare: 0, torch: 0 }), { flare: 3, torch: 0 });
+  assert.deepEqual(toolsFor("flare", { flare: 2, torch: 1 }), { flare: 1, torch: 0 });
+  assert.deepEqual(toolsFor("flare", { flare: 5, torch: 0 }), { flare: 0, torch: 0 });
+  assert.deepEqual(toolsFor(CREATURES.drowned.weak, { flare: 0, torch: 0 }), { flare: 0, torch: 1 });
+  assert.deepEqual(toolsFor("beam", { flare: 0, torch: 1 }), { flare: 0, torch: 0 });
+  assert.deepEqual(toolsFor(CREATURES.hollow.weak, { flare: 0, torch: 0 }), { flare: 0, torch: 0 });
 });

@@ -87,6 +87,8 @@ export const STACKS = {
   // slot, held from a quick slot (shared held.ts; the UV's the torch's — plan 87)
   magnifier: 1,
   printkit: 1,
+  // (plan 151) a food order eaten: pizza slices from the pizza boxes (bread's the bakery's — the animals' too)
+  pizza: 6,
 } as const;
 export type StackId = keyof typeof STACKS;
 export type ItemId = WeaponId | StackId;
@@ -117,6 +119,9 @@ export const USABLE = [
   "fish_raw",
   "egg",
   "milk",
+  // (plan 151) a food order's: bread, a pizza slice
+  "bread",
+  "pizza",
 ] as const satisfies readonly StackId[];
 /** (plan 126 F6c) what eating one does: health and warmth gained (or lost: raw meat makes you sick) */
 export const EATEN: Partial<Record<StackId, { hp: number; wm: number }>> = {
@@ -125,6 +130,8 @@ export const EATEN: Partial<Record<StackId, { hp: number; wm: number }>> = {
   fish_raw: { hp: -5, wm: -8 },
   egg: { hp: 6, wm: 0 },
   milk: { hp: 4, wm: 12 },
+  bread: { hp: 10, wm: 6 },
+  pizza: { hp: 16, wm: 14 },
 };
 /** (plan 126 F6c) what a fire makes of a thing: raw meat and fish cooked */
 export const COOKS: Partial<Record<StackId, StackId>> = { meat: "meat_cooked", fish_raw: "meat_cooked" };
@@ -243,6 +250,7 @@ export const SIZE: Record<ItemId, [number, number]> = {
   board_cruiser_mini: BOARD,
   // (plan 126) food, meat and hides, the farm's, warm clothes
   bread: [2, 1],
+  pizza: [2, 1],
   seed: [1, 1],
   nut: [1, 1],
   apple: [1, 1],

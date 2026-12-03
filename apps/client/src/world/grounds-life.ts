@@ -71,6 +71,11 @@ interface Vehicles {
 /** (plan 123) what a placed NPC wants, over their name (the server's `want`). */
 const WANT_ICON: Record<string, string> = { meal: "🍽️", coffee: "☕", zzz: "💤", fun: "🎈", chat: "💬", home: "🏠" };
 /** (plan 123) An NPC's plate on the table, "x,y,h" parsed once each. */
+/** (plan 154) a crew hand's hammer: the start of its latest swing (performance.now) — one every 0.9 s on their beat */
+function crewSwing(beat: number): number {
+  const now = performance.now();
+  return now - ((now + (beat % 900)) % 900);
+}
 const dishes = new Map<string, [number, number, number]>();
 function dishOf(s: string): [number, number, number] | undefined {
   let d = dishes.get(s);
@@ -294,7 +299,7 @@ export class GroundsLife {
     const act = n.act ?? "";
     const together = act === "take" || (isSocial(act) && act !== "wave");
     const emote =
-      mood === "wave" || act === "wave"
+      mood === "wave" || act === "wave" || act === "point"
         ? "wave"
         : act === "laugh"
           ? "laugh"
@@ -327,17 +332,29 @@ export class GroundsLife {
             : {}),
       ...(together ? { act, actAt: n.actAt ?? 0, actWith: n.actWith ?? "" } : {}),
       ...(act === "make" ? { busy: "coffee" } : {}),
+      // (plan 154) the foreman at his clipboard (the marker's writing pose); the yard's crew hammering away — a blow
+      // every 0.9 s, each on its own beat (its act's start)
+      ...(act === "clipboard" ? { busy: "whiteboard" } : {}),
+      ...(act === "hammer" ? { swing: crewSwing(n.actAt ?? 0) } : {}),
       ...(n.dish ? { dish: dishOf(n.dish) } : {}),
       ...(mood === "duck" ? { mv: packMv("still", true) } : mood === "run" ? { mv: packMv("jog") } : {}),
       // (plan 146) a witness phoning the police: the phone at the ear; down (hit, tased): on the ground, lying there
       // till the act's over — thrown back from the way they face away from
       ...(act === "phone" ? { phone: "call", phoneCase: "walnut" } : {}),
+      // (plan 153: the contact on his burner, texting)
+      ...(act === "text" ? { phone: "text", phoneCase: "burner" } : {}),
       ...(act === "down" ? { fellAt: n.actAt || 1, fellYaw: byteFace(n.yaw), pinned: true } : {}),
       // (plan 147) held up: their hands up (the law's own pose); a clerk at the till filling the bag; one who drew: a
       // revolver out, aimed at whoever held them up (the server turns them to face them)
       ...(act === "hands" ? { law: LAW.hands } : {}),
-      ...(act === "fill" ? { crime: "fill" } : {}),
+      ...(act === "fill" ? { crime: "fill", actAt: n.actAt ?? 0 } : {}),
+      // (plan 153: a wad held out to whoever's holding them up; the fence counting what he's cleaned)
+      ...(act === "wad" || act === "count" ? { crime: act, actAt: n.actAt ?? 0 } : {}),
       ...(act === "draw" ? { gun: "revolver", mv: packMv("still", false, true), focused: true } : {}),
+      // (plan 152) a police officer's acts (cuffing, leading, a hand on a head into the car, dragging out, the
+      // booking camera) drawn by person3d's lawFrame; the taser aimed (the shout first, then the dart)
+      ...(act.startsWith("law-") ? { act, actAt: n.actAt ?? 0, actWith: n.actWith ?? "" } : {}),
+      ...(act === "law-aim" ? { mv: packMv("still", false, true), focused: true } : {}),
     };
   }
   private folkLooks = new Map<string, ReturnType<typeof parseAvatar>>();

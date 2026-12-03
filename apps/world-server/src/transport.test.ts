@@ -194,7 +194,7 @@ test("a food run: picked up hot at the kitchen, handed over at the door, paid in
   await waitFor(() => a.view?.run?.hand === 1);
   await waitFor(() => /^load_(bag|pizza)$/.test(String(me(a.room).held)));
   const to = food.to[0];
-  await standAt(a, to.x, to.z);
+  await standNear(a, to.x, to.z);
   const bank = a.money?.bank ?? 0;
   a.room.send("transport:drop", {});
   await waitFor(() => a.done.length === 1);
@@ -208,13 +208,15 @@ test("a food run: picked up hot at the kitchen, handed over at the door, paid in
 test("a parcel round on a trolley; a parcel set down is stolen by someone else (F8a)", async () => {
   const a = await person(1453, 73);
   const b = await person(1454, 73);
+  // (by day: after dark the teleport to the post office's spot lands ~4 m off it — the test fixes its hour)
+  a.room.send("mod:hour", { h: 15 });
   await hired(a);
   await waitFor(() => !!a.view?.board.some((l) => l.kind === "parcels"));
   const round = a.view?.board.find((l) => l.kind === "parcels");
   assert.ok(round);
   a.room.send("transport:take", { id: round.id });
   await waitFor(() => a.view?.run?.id === round.id);
-  await standAt(a, round.from.x, round.from.z);
+  await standNear(a, round.from.x, round.from.z);
   a.room.send("transport:pick", { trolley: true });
   await waitFor(() => (a.view?.run?.hand ?? 0) > 1);
   await waitFor(() => me(a.room).held === "trolley");
@@ -222,15 +224,16 @@ test("a parcel round on a trolley; a parcel set down is stolen by someone else (
   assert.equal(many, Math.min(round.n, Math.floor(6 / CARGO.parcel.size)));
   // the first door, then set the rest down by it
   const first = round.to[0];
-  await standAt(a, first.x, first.z);
+  await standNear(a, first.x, first.z);
   a.room.send("transport:drop", {});
   await waitFor(() => a.view?.run?.given === 1);
   a.room.send("transport:put", {});
   await waitFor(() => a.view?.run?.hand === 0 && me(a.room).held === "");
   // someone else picks one up
-  const drop = [...b.room.state.drops.values()].find((d) => String(d.item) === "load:parcel");
+  // (the ones I set down — not one left on a mat at a door nobody was in: plan 151 F4a)
+  const drop = [...b.room.state.drops.values()].find((d) => String(d.item) === "load:parcel" && d.owner === 1453);
   assert.ok(drop, "the parcels lie as a Drop");
-  await standAt(b, drop.x, drop.y);
+  await standNear(b, drop.x, drop.y);
   b.room.send("dark:pick", { id: drop.id });
   await waitFor(() => me(b.room).held === "load_parcel");
   await waitFor(() => a.toasts.some((t) => t.startsWith("Someone took")));
@@ -502,3 +505,25 @@ test("nobody on duty: the town's courier brings my food, its cab takes me where 
     delete process.env.YUTOPIA_COURIER_MS;
   }
 });
+
+/** (a doorstep may be under something, or the teleport lands a few metres off it: the first spot round it that holds,
+ *  else walked onto from where it landed) */
+async function standNear(p: Person, x: number, z: number) {
+  for (const [dx, dz] of [
+    [0, 0],
+    [1.5, 0],
+    [-1.5, 0],
+    [0, 1.5],
+    [0, -1.5],
+  ]) {
+    const ok = await standAt(p, x + dx, z + dz).then(
+      () => true,
+      () => false,
+    );
+    if (ok) return;
+  }
+  // (walked the last few metres: the server takes a move as sent)
+  p.room.send("pos", { x, y: z, z: heightAt(x, z), yaw: 96, a: 0, seq: 0, mv: 0 });
+  await waitFor(() => Math.hypot(me(p.room).x - x, me(p.room).y - z) < 1.5);
+  await sleep(150);
+}

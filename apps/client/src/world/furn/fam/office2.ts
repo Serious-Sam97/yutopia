@@ -21,6 +21,9 @@ export const LOOKS: Record<string, readonly string[]> = {
   fire_extinguisher: ["Foam extinguisher", "CO₂ extinguisher"],
   first_aid_cabinet: ["First aid, white", "First aid, green"],
   sorting_desk: ["Mail sorting desk"],
+  exam_bed: ["Exam bed, teal", "Exam bed, black"],
+  curtain_screen: ["Curtain screen, mint", "Curtain screen, blue"],
+  medicine_cabinet: ["Medicine cabinet"],
 };
 
 const FACE = 0.1; // a wall's face
@@ -983,6 +986,114 @@ export function firstAidCabinet(m: Model, o: Look) {
   }
 }
 
+// ── (plan 150 phase 4) the clinic's: the exam bed (2×1), the curtain screen (2×1), the medicine cabinet (wall) ──
+/** A clinic's exam table: a padded top on a steel frame (its head end raised), the cabinet base with three drawers
+ *  and their pulls, a paper roll at the foot drawn over the pad, a step at its side. Teal or black vinyl. Its top at
+ *  0.76 (life: 0.74–0.8). */
+export function examBed(m: Model, o: Look) {
+  const pad = o.look === 1 ? 0x24262a : 0x3f7b7c;
+  const frame = 0xd9dcd8;
+  const T = 0.68;
+  m.add(box([1.5, 0.06, 0.62], 0.01), 0x3a3d40, { at: [1, 0.03, 0.5] });
+  m.add(box([1.46, T - 0.08, 0.6], 0.012, 2), frame, { at: [1, 0.06 + (T - 0.08) / 2 + 0.01, 0.5] });
+  // the drawers on the room's side, their pulls
+  for (const [x, w] of [
+    [0.55, 0.52],
+    [1.05, 0.44],
+    [1.5, 0.4],
+  ] as const) {
+    m.add(box([w, 0.42, 0.012], 0.004), shade(frame, 1.03), { at: [x, 0.36, 0.806] });
+    m.add(box([0.12, 0.014, 0.018], 0.004), P.chrome, { at: [x, 0.5, 0.82] });
+  }
+  // the top's frame; the pad (flat) and its head (raised)
+  m.add(box([1.86, 0.04, 0.7], 0.008), P.chrome, { at: [1, T - 0.02, 0.5] });
+  m.add(cushion([1.36, 0.08, 0.68], 0.012), pad, { at: [0.76, T + 0.04, 0.5], mat: "leather" });
+  m.add(cushion([0.5, 0.08, 0.68], 0.012).translate(0.25, 0, 0), pad, {
+    at: [1.44, T + 0.04, 0.5],
+    rot: [0, 0, 0.36],
+    mat: "leather",
+  });
+  // the paper roll at the foot, its sheet drawn over the flat part
+  m.add(rod(0.05, 0.05, 0.6, "z", 12), P.paperWhite, { at: [0.12, T + 0.035, 0.5] });
+  m.add(rod(0.012, 0.012, 0.7, "z", 6), P.chrome, { at: [0.12, T + 0.035, 0.5] });
+  m.add(box([1.3, 0.003, 0.52]), P.paperWhite, { at: [0.8, T + 0.082, 0.5] });
+  // the step at its side
+  m.add(box([0.42, 0.2, 0.12], 0.008), frame, { at: [0.75, 0.1, 0.92] });
+  m.add(box([0.4, 0.012, 0.11]), 0x3a3d40, { at: [0.75, 0.206, 0.92] });
+}
+/** A hospital's privacy screen: three panels on a chrome frame, the middle one square to the room and the two ends
+ *  angled back, each a pleated curtain on castors. Mint or blue. */
+export function curtainScreen(m: Model, o: Look) {
+  const cloth = o.look === 1 ? 0x9fb8d2 : 0xa9d2c2;
+  const H = 1.8;
+  const panel = (cx: number, cz: number, turn: number) => {
+    const at = (x: number, y: number, z: number): V3 => [
+      cx + x * Math.cos(turn) + z * Math.sin(turn),
+      y,
+      cz - x * Math.sin(turn) + z * Math.cos(turn),
+    ];
+    for (const sx of [-0.3, 0.3]) {
+      m.add(rod(0.012, 0.012, H - 0.06, "z", 6).rotateX(Math.PI / 2), P.chrome, {
+        at: at(sx, 0.06 + (H - 0.06) / 2, 0),
+      });
+      m.add(ball(0.025, 6), 0x2b2d30, { at: at(sx, 0.025, 0) });
+    }
+    m.add(rod(0.012, 0.012, 0.6, "x", 6), P.chrome, { at: at(0, H, 0), rot: [0, turn, 0] });
+    m.add(rod(0.012, 0.012, 0.6, "x", 6), P.chrome, { at: at(0, 0.2, 0), rot: [0, turn, 0] });
+    // the curtain, pleated: narrow strips in and out
+    for (let i = 0; i < 8; i++) {
+      const x = -0.2625 + i * 0.075;
+      m.add(box([0.078, H - 0.32, 0.01]), shade(cloth, i % 2 ? 0.93 : 1), {
+        at: at(x, 0.23 + (H - 0.32) / 2, (i % 2 ? 1 : -1) * 0.008),
+        rot: [0, turn, 0],
+        mat: "linen",
+      });
+    }
+  };
+  panel(1, 0.5, 0);
+  panel(0.37, 0.42, -0.25);
+  panel(1.63, 0.42, 0.25);
+}
+/** A medicine cabinet on the wall: a white steel box, its glass door showing shelves of bottles and boxes, a lock. */
+export function medicineCabinet(m: Model, o: Look) {
+  const [x0, x1, y0, y1] = [0.25, 0.75, 1.1, 1.82];
+  const D = 0.17;
+  m.add(box([x1 - x0, y1 - y0, D], 0.01, 2), P.paperWhite, { at: [0.5, (y0 + y1) / 2, FACE + D / 2] });
+  m.add(box([x1 - x0 - 0.05, y1 - y0 - 0.05, 0.004]), 0xe5e8e6, { at: [0.5, (y0 + y1) / 2, FACE + 0.012] });
+  // the shelves and what's on them
+  const r = rng(o.seed + 0.31);
+  for (const y of [1.3, 1.5, 1.68]) {
+    m.add(box([x1 - x0 - 0.04, 0.008, D - 0.03]), 0xd5d8d6, { at: [0.5, y, FACE + D / 2] });
+    let x = x0 + 0.04;
+    while (x < x1 - 0.08) {
+      const w = 0.03 + r() * 0.04;
+      const h = 0.06 + r() * 0.08;
+      const bottle = r() > 0.4;
+      const c = bottle
+        ? [0x8a5a2b, 0xe9e4d8, 0x3f6f9a][Math.floor(r() * 3)]
+        : [0xf0ebe0, 0xc9d8e8, 0xe8c25a][Math.floor(r() * 3)];
+      m.add(bottle ? cyl(w / 2, w / 2, h, 8) : box([w, h, 0.06]), c, {
+        at: [x + w / 2, y + 0.004 + (bottle ? 0 : h / 2), FACE + 0.08],
+      });
+      x += w + 0.015;
+    }
+  }
+  // the glass door, its frame, the lock
+  const S = FACE + D;
+  m.add(box([x1 - x0 - 0.04, y1 - y0 - 0.04, 0.006]), 0xcfe3ea, { at: [0.5, (y0 + y1) / 2, S - 0.004], glass: 0.25 });
+  for (const [w, h, x, y] of [
+    [x1 - x0, 0.03, 0.5, y0 + 0.015],
+    [x1 - x0, 0.03, 0.5, y1 - 0.015],
+    [0.03, y1 - y0, x0 + 0.015, (y0 + y1) / 2],
+    [0.03, y1 - y0, x1 - 0.015, (y0 + y1) / 2],
+  ] as const)
+    m.add(box([w, h, 0.014], 0.003), P.paperWhite, { at: [x, y, S] });
+  m.add(cyl(0.01, 0.01, 0.01, 8).rotateX(Math.PI / 2), P.chrome, { at: [x1 - 0.04, 1.46, S + 0.008] });
+  // the red cross over the door
+  m.add(box([0.08, 0.025, 0.002]), 0xc4402b, { at: [0.5, y1 - 0.06, S + 0.008] });
+  m.add(box([0.025, 0.08, 0.002]), 0xc4402b, { at: [0.5, y1 - 0.06, S + 0.008] });
+}
+
 // ── the mailroom sorting desk (2×1) ──────────────────────────────────────────────────────────────
 /** A standing desk for the post (things stand on its front, at SURFACE): a hutch of pigeonholes
  *  across its back (labelled, letters in them by the seed), a postal scale at one end and the stamp
@@ -1069,4 +1180,7 @@ export const DRAW: Record<string, (m: Model, o: Look) => void> = {
   fire_extinguisher: fireExtinguisher,
   first_aid_cabinet: firstAidCabinet,
   sorting_desk: sortingDesk,
+  exam_bed: examBed,
+  curtain_screen: curtainScreen,
+  medicine_cabinet: medicineCabinet,
 };

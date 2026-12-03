@@ -151,7 +151,7 @@ export interface Sedan {
   setScreenSnow(t: Texture | null): void;
   setEnv(t: Texture | null): void;
   /** its role's light: the taxi's sign lit (free), the police car's bar flashing (`t` seconds) */
-  setBeacon(on: boolean, t: number): void;
+  setBeacon(on: boolean, t: number, night?: number): void;
   /** its wear: the road's dirt up its sides (0..1), its dents (front, rear, left, right[, roof]: 0..1); a
    *  front badly hit, a headlamp cracked (dim); (plan 92) the parts it broke — shared car/damage.ts PART:
    *  the bumper hanging or gone, a mirror folded, a lamp out, the glass cracked or shattered */

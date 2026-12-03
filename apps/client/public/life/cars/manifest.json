@@ -24897,14 +24897,20 @@
   "lightbar": {
    "file": "extras/lightbar.glb",
    "socket": "x_roof",
-   "tris": 200,
-   "bytes": 10796
+   "tris": 2808,
+   "bytes": 40724
   },
   "taxisign": {
    "file": "extras/taxisign.glb",
    "socket": "x_roof",
    "tris": 112,
    "bytes": 6936
+  },
+  "pushpods": {
+   "file": "extras/pushpods.glb",
+   "socket": "x_front",
+   "tris": 648,
+   "bytes": 10372
   }
  },
  "wheels": {

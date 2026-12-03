@@ -10,6 +10,7 @@ import {
   SEARCH_MS,
 } from "@yutopia/shared/dark";
 import { heightAt, STATION } from "@yutopia/shared/grounds";
+import { fmtMoney } from "@yutopia/shared/jobs";
 import {
   count,
   findStack,
@@ -36,6 +37,7 @@ import { eyesOf, glareOf, stepEyes } from "../eyes";
 import { actionOf } from "../input/bindings";
 import type { Press } from "../input/controls";
 import type { DarkHooks, Walker } from "../input/walker";
+import { jobSound } from "../jobs-sound";
 import { lawHandsKey, lawPrompt } from "../law";
 import { hud, lampBig, lampFeed } from "../store";
 import { strikeKeys } from "../strike/flag";
@@ -362,7 +364,12 @@ class Dark implements DarkHooks {
           this.hit.style.opacity = "0";
         });
       });
-      on("dark:awake", () => {
+      on("dark:awake", (m) => {
+        // (plan 150: the clinic, its fee when there was one; its monitor beeping)
+        this.awake.textContent = m?.fee
+          ? `${t("dark_awake")} ${t("dark_awake_fee", { fee: fmtMoney(m.fee) })}`
+          : t("dark_awake");
+        jobSound("monitor");
         this.awake.style.transition = "none";
         this.awake.style.opacity = "1";
         setTimeout(() => {
@@ -1054,9 +1061,9 @@ class Dark implements DarkHooks {
     // the drops on my floor: drawn within 30 tiles (the 3D view's, tp/arms3d.ts), the nearest in
     // reach to pick up
     const drops = ctl.room?.state.drops;
-    const lying: { id: string; item: string; x: number; y: number; z: number }[] = [];
+    const lying: { id: string; item: string; x: number; y: number; z: number; n?: number }[] = [];
     // (one lying on the snow: the nearest in reach the target)
-    const lay = (id: string, item: string, x: number, y: number, reach: number, target: () => Target) => {
+    const lay = (id: string, item: string, x: number, y: number, reach: number, target: () => Target, n?: number) => {
       const dist = Math.hypot(x - me.x, y - me.y);
       if (dist > reach) return;
       const d = far(x - me.x, y - me.y, x, y);
@@ -1064,18 +1071,26 @@ class Dark implements DarkHooks {
         bestD = d;
         best = target();
       }
-      lying.push({ id, item, x, y, z: floorZ(x, y) });
+      lying.push({ id, item, x, y, z: floorZ(x, y), n });
     };
     drops?.forEach((d: { id: string; item: string; n: number; x: number; y: number; level?: number }) => {
       if ((d.level ?? 0) !== ctl.level) return;
-      lay(d.id, d.item, d.x, d.y, 30, () => ({
-        kind: "drop",
-        id: d.id,
-        label: t("dark_pick", { item: inLine(itemName(d.item as ItemId)) }),
-        x: d.x,
-        y: d.y,
-        z: me.z,
-      }));
+      lay(
+        d.id,
+        d.item,
+        d.x,
+        d.y,
+        30,
+        () => ({
+          kind: "drop",
+          id: d.id,
+          label: t("dark_pick", { item: inLine(itemName(d.item as ItemId)) }),
+          x: d.x,
+          y: d.y,
+          z: me.z,
+        }),
+        d.n,
+      );
     });
     // the day's nests' caches (docs/plan/31-the-day.md): searched as a spot (a ring, then the server)
     if (out)

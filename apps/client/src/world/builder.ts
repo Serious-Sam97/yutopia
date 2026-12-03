@@ -5,6 +5,7 @@ import { lang } from "@/lib/i18n";
 import { mixer } from "./audio";
 import {
   BLOW_AT,
+  BUNDLE,
   backBySaw,
   HAMMER_REACH,
   HARDWARE,
@@ -13,11 +14,16 @@ import {
   LOG_KINDS,
   pieceAt,
   pieceName,
+  PILE_CAR,
+  PILE_REACH,
+  pileAt,
+  rooted,
   SAW,
   SAW_LOAD_REACH,
   SMASH_REACH,
   SWING_MS,
   segDist,
+  TIMBER_STACK,
   TOOL_RACK,
   type ToolKind,
   treeAt,
@@ -33,6 +39,9 @@ import { hud, lampFeed } from "./store";
 // Player.arm), the prompts — the saw, a log into a vehicle's back or out, the tools at the rack, Hardware's counter, the
 // axe at a tree, the hammer at my contract's piece, the sledge at a piece or a wall — and the waypoint to my plot. The
 // server decides everything (world-server features/builder.ts); these only ask.
+// (plan 154) …and: the left button held swings on (a blow each swing: the hammer a nail — rooted while they come); others'
+// blows heard and their chips seen; "Timber!"'s line, the saw's run and the building sites drawn for everyone; the site's
+// pile — planks from the pack, a bundle in the hands or a pickup's bed —; bundles tied at the yard's stack.
 
 type Prompt = { objectId: string; kind: string; label: string };
 /** what the builder's prompts, swings and pictures need of the controller */
@@ -49,6 +58,7 @@ const heldOf = (c: BuilderHost): string => String(mine(c.room)?.held ?? "");
 // ── the server's word ──
 /** the cut set as last sent, laid once the Grounds are here */
 export function builderMessages(room: Room, c: BuilderHost) {
+  host = c;
   room.onMessage("builder:cuts", (m: ServerMessages["builder:cuts"]) => {
     void loadGrounds().then((G) => G.setCutTrees(m));
   });
@@ -59,8 +69,8 @@ export function builderMessages(room: Room, c: BuilderHost) {
     // (a contract taken or let go: the board asked again)
     if ((was?.contract?.id ?? "") !== (m.contract?.id ?? "")) c.send("builder:board", {});
     plotWay();
-    b3?.contract(m.contract);
-    b3?.sawing(m.sawUntil);
+    b3?.contract(m.contract, m.hammer);
+    b3?.sawing(m.sawUntil, m.sawFrom, m.sawLogs);
   });
   room.onMessage("builder:board", (m: ServerMessages["builder:board"]) => hud.set({ builderBoard: m }));
   room.onMessage("builder:fall", (m: ServerMessages["builder:fall"]) => {
@@ -69,6 +79,17 @@ export function builderMessages(room: Room, c: BuilderHost) {
   room.onMessage("builder:debris", (m: ServerMessages["builder:debris"]) => {
     void ensure3d(c).then((b) => b?.debris(m));
   });
+  room.onMessage("builder:timber", (m: ServerMessages["builder:timber"]) => {
+    void ensure3d(c).then((b) => b?.timber(m));
+  });
+  room.onMessage("builder:sawrun", (m: ServerMessages["builder:sawrun"]) => {
+    sawRun = m;
+    b3?.sawRun(m);
+  });
+  room.onMessage("builder:sites", (m: ServerMessages["builder:sites"]) => {
+    sites = m;
+    b3?.setSites(m);
+  });
   room.onMessage("builder:aboard", (m: ServerMessages["builder:aboard"]) => hud.set({ builderAboard: m }));
   room.onMessage("builder:costs", (m: ServerMessages["builder:costs"]) => hud.set({ builderCosts: m }));
 }
@@ -76,7 +97,10 @@ export function builderMessages(room: Room, c: BuilderHost) {
 /** What changed of mine, in the feed (the server's own toasts say the sums and the refusals) */
 function news(was: BuilderSelf | null, now: BuilderSelf) {
   const P = pt();
-  if (now.sawUntil > Date.now() && (was?.sawUntil ?? 0) !== now.sawUntil) lampFeed(P ? "Serrando…" : "Sawing…", "info");
+  if (now.sawUntil > Date.now() && (was?.sawUntil ?? 0) !== now.sawUntil) {
+    const n = now.sawLogs ?? 1;
+    lampFeed(P ? `Serrando ${n} tora${n === 1 ? "" : "s"}…` : `Sawing ${n} log${n === 1 ? "" : "s"}…`, "info");
+  }
   if (was?.contract && now.contract && now.contract.done > was.contract.done && now.contract.done === now.contract.of)
     lampFeed(P ? "Obra pronta." : "Job done.", "gold");
 }
@@ -106,6 +130,10 @@ let b3: Builder3 | null = null;
 let b3For: unknown = null;
 let b3Loading: Promise<Builder3 | null> | null = null;
 let offFrame: (() => void) | null = null;
+/** (plan 154) the server's word everyone hears: the saw's run, the building sites; the controller (others' blows) */
+let sawRun: ServerMessages["builder:sawrun"] | null = null;
+let sites: ServerMessages["builder:sites"] = [];
+let host: BuilderHost | null = null;
 function ensure3d(c: BuilderHost): Promise<Builder3 | null> {
   const tp = c.tp;
   if (!tp) return Promise.resolve(null);
@@ -118,10 +146,17 @@ function ensure3d(c: BuilderHost): Promise<Builder3 | null> {
     offFrame?.();
     b3 = new m.Builder3(tp, G, mixer);
     b3For = tp;
+    b3.lang(pt());
+    b3.warm();
     const self = hud.get().builder;
-    b3.contract(self?.contract ?? null);
-    b3.sawing(self?.sawUntil ?? 0);
-    offFrame = c.onFrame(() => b3?.frame(c.me.x, c.me.y));
+    b3.contract(self?.contract ?? null, self?.hammer ?? null);
+    b3.sawRun(sawRun);
+    b3.sawing(self?.sawUntil ?? 0, self?.sawFrom, self?.sawLogs);
+    b3.setSites(sites);
+    offFrame = c.onFrame(() => {
+      b3?.frame(c.me.x, c.me.y);
+      holdTick(c);
+    });
     return b3;
   });
   return b3Loading;
@@ -142,7 +177,10 @@ export function builderSwing(sid: string, held: string, arm: number, me: boolean
   if (!me) {
     const was = arms.get(sid);
     arms.set(sid, arm);
-    if (was !== undefined && was !== arm) swings.set(sid, performance.now());
+    if (was !== undefined && was !== arm) {
+      swings.set(sid, performance.now());
+      otherBlow(sid, held);
+    }
   }
   const at = swings.get(sid);
   if (at === undefined) return undefined;
@@ -151,6 +189,20 @@ export function builderSwing(sid: string, held: string, arm: number, me: boolean
     return undefined;
   }
   return at;
+}
+
+/** (plan 154) Someone else's blow: heard and its chips seen where it lands — a metre ahead of them, at the hip (a
+ *  hammer's at their hands' height), a moment into the swing. */
+function otherBlow(sid: string, held: string) {
+  const room = host?.room;
+  const p = room?.state.players.get(sid);
+  if (!p || !b3 || !isToolKind(held)) return;
+  const a = (((Number(p.yaw) || 0) & 255) / 128) * Math.PI;
+  const x = Number(p.x) + Math.cos(a) * 0.9;
+  const y = Number(p.y) + Math.sin(a) * 0.9;
+  const z = (Number(p.z) || 0) + (held === "hammer" ? 1.2 : 0.9);
+  const what = held === "axe" || held === "hammer" ? "wood" : "stone";
+  setTimeout(() => b3?.blow(x, y, z, held, what), SWING_MS * BLOW_AT);
 }
 
 /** What a swing of the tool in my hands is at now: a tree (the axe), my contract's piece (the hammer, the sledge's
@@ -264,6 +316,7 @@ function ownAim(c: BuilderHost, at: { x: number; y: number; z: number }): Aim | 
 }
 
 let swungAt = -1e9;
+let missAt = -1e9;
 /** A swing of the tool in my hands (the left button, or E on its prompt): at what it's on — told the server — or at
  *  the air. False: no tool, or too soon. */
 export function builderSwingNow(c: BuilderHost): boolean {
@@ -274,17 +327,21 @@ export function builderSwingNow(c: BuilderHost): boolean {
   const room = c.room;
   if (!room || mine(room)?.downAt) return true;
   const aim = aimOf(c, tool);
-  // (the hammer: only at a piece — its act's swings are the server's, `hammer.until`)
+  // (the hammer: only at a piece — a blow at it a nail; said once a press, the button held tries a swing later)
   if (tool === "hammer" && aim?.kind !== "hammer") {
-    if (!aim)
+    if (!aim && now - missAt > 2500)
       lampFeed(
         pt() ? "Nenhuma peça pronta ao alcance do martelo." : "No piece ready within the hammer's reach.",
         "warn",
       );
+    missAt = now;
+    swungAt = now;
     return true;
   }
   swungAt = now;
   swings.set(room.sessionId, now);
+  // (F3a: hammering roots me while the blows come)
+  if (tool === "hammer") rooted.until = now + SWING_MS + 300;
   if (!aim) return true;
   if (aim.kind === "chop") c.send("builder:chop", { cell: aim.cell });
   else if (aim.kind === "hammer") c.send("builder:hammer", { piece: aim.piece.id });
@@ -293,7 +350,9 @@ export function builderSwingNow(c: BuilderHost): boolean {
   else c.send("builder:smash", { obj: aim.obj });
   // (the blow lands a moment in: chips, its sound)
   const hit = aimPoint(aim);
-  const what = tool === "axe" ? "wood" : aim.kind === "wall" || aim.kind === "smash" ? "stone" : "wood";
+  const glassy = aim.kind === "obj" && /window/.test(c.objs.get(aim.obj)?.kind ?? "");
+  const what =
+    tool === "axe" ? "wood" : glassy ? "glass" : aim.kind === "wall" || aim.kind === "smash" ? "stone" : "wood";
   setTimeout(() => void ensure3d(c).then((b) => b?.blow(hit.x, hit.y, hit.z, tool, what)), SWING_MS * BLOW_AT);
   return true;
 }
@@ -310,7 +369,30 @@ export function builderMouse(c: BuilderHost, e: MouseEvent): boolean {
   if (h.build.on || h.panel.kind || h.menu) return false;
   const onScene = !!document.pointerLockElement || e.target instanceof HTMLCanvasElement;
   if (!onScene || c.cars?.inCar()) return false;
+  // (plan 154: held, it swings on — each swing a blow; let go, it stops)
+  holding = true;
+  if (!upHooked) {
+    upHooked = true;
+    window.addEventListener("mouseup", (u) => {
+      if (u.button === 0) holding = false;
+    });
+    window.addEventListener("blur", () => {
+      holding = false;
+    });
+  }
   return builderSwingNow(c);
+}
+let holding = false;
+let upHooked = false;
+/** Each frame: the left button still held with a tool in my hands — the next swing when this one's through. */
+function holdTick(c: BuilderHost) {
+  if (!holding) return;
+  const h = hud.get();
+  if (!isToolKind(heldOf(c)) || h.build.on || h.panel.kind || h.menu || c.cars?.inCar()) {
+    holding = false;
+    return;
+  }
+  if (performance.now() - swungAt >= SWING_MS + 20) builderSwingNow(c);
 }
 
 /** (dark/arms.ts quick) A quick slot's tool: into my hands — again, away. True if it was a tool. */
@@ -326,27 +408,23 @@ export function builderQuick(c: BuilderHost, item: string | undefined): boolean 
 }
 
 // ── the clocks ──
-let hammerSwing = 0;
-/** A few times a second: the pictures loaded when there's something to draw, my hammer's swings through its act. */
+let b3Lang = false;
+/** A few times a second: the pictures loaded when there's something to draw (the yard, the Row's sites near). */
 export function builderTick(c: BuilderHost) {
   const self = hud.get().builder;
   const held = heldOf(c);
   const near = c.level === 0 && Math.hypot(c.me.x - SAW.x, c.me.y - SAW.y) < 160;
   if (c.tp && (near || self?.contract || isToolKind(held))) void ensure3d(c);
-  else if (b3 && !c.tp) {
+  // (the signs' words in the game's language)
+  if (b3 && b3Lang !== pt()) {
+    b3Lang = pt();
+    b3.lang(b3Lang);
+    b3.setSites(sites);
+  } else if (b3 && !c.tp) {
     b3.dispose();
     b3 = null;
     offFrame?.();
     offFrame = null;
-  }
-  // (the hammer's act: a blow each swing till it's done — the server's clock)
-  const now = performance.now();
-  const room = c.room;
-  if (room && self?.hammer && self.hammer.until > Date.now() && held === "hammer" && now - hammerSwing >= SWING_MS) {
-    hammerSwing = now;
-    swings.set(room.sessionId, now);
-    const p = self.contract?.pieces.find((q) => q.id === self.hammer?.piece);
-    if (p) setTimeout(() => b3?.blow(p.x, p.y, p.z, "hammer", "wood"), SWING_MS * BLOW_AT);
   }
 }
 
@@ -365,8 +443,20 @@ export function builderPrompt(c: BuilderHost): Prompt | null {
     if (!v || !c.cars.driving()) return null;
     const key = String(v.obj || vid);
     const n = aboard[key] ?? 0;
-    if (n <= 0 || Math.abs(Number(v.v) || 0) > STOPPED * 0.6) return null;
-    if (!backBySaw(backPoint(String(v.kind), v.x, v.z, v.a, Number(v.trailer) || 0))) return null;
+    if (Math.abs(Number(v.v) || 0) > STOPPED * 0.6) return null;
+    const back = backPoint(String(v.kind), v.x, v.z, v.a, Number(v.trailer) || 0);
+    // (plan 154 F1a: a bed of bundles backed up to a site's pile)
+    const tn = aboard[`t:${key}`] ?? 0;
+    const site = tn > 0 ? siteNear(back.x, back.z, PILE_CAR) : null;
+    if (site)
+      return {
+        objectId: `builder:deliver|${key}`,
+        kind: "builder:deliver",
+        label: P
+          ? `Descarregar as tábuas na pilha · ${tn * BUNDLE}`
+          : `Unload the planks onto the pile · ${tn * BUNDLE}`,
+      };
+    if (n <= 0 || !backBySaw(back)) return null;
     return {
       objectId: `builder:millload|${key}`,
       kind: "builder:millload",
@@ -377,6 +467,23 @@ export function builderPrompt(c: BuilderHost): Prompt | null {
   const held = String(me.held ?? "");
   const at = { x: c.me.x, y: c.me.y };
   const dSaw = Math.hypot(at.x - SAW.x, at.y - SAW.y);
+  // (plan 154 F1a) a bundle of planks: onto a site's pile, or into a pickup's bed
+  if (held === "load_timber") {
+    if (siteNear(at.x, at.y, PILE_REACH))
+      return {
+        objectId: "builder:deliver",
+        kind: "builder:deliver",
+        label: P ? `Pôr as tábuas na pilha · ${BUNDLE}` : `Put the planks on the pile · ${BUNDLE}`,
+      };
+    const car = c.cars?.loadBackNear(BOOT_REACH);
+    if (car && LOG_KINDS.includes(car.kind))
+      return {
+        objectId: `builder:load|${car.id}`,
+        kind: "builder:load",
+        label: P ? "Pôr o feixe na caçamba" : "Load the bundle",
+      };
+    return null;
+  }
   if (held === "load_log") {
     if (dSaw <= SAW.r)
       return { objectId: "builder:saw", kind: "builder:saw", label: P ? "Serrar a tora" : "Saw the log" };
@@ -406,6 +513,22 @@ export function builderPrompt(c: BuilderHost): Prompt | null {
         label: P ? `Tirar uma tora · ${n}` : `Take a log out · ${n}`,
       };
     }
+    // (plan 154 F1a) planks from my pack onto a site's pile; a bundle tied at the yard's stack
+    const site = siteNear(at.x, at.y, PILE_REACH);
+    if (site && site.need > site.pile)
+      return {
+        objectId: "builder:deliver",
+        kind: "builder:deliver",
+        label: P
+          ? `Pôr tábuas na pilha · faltam ${site.need - site.pile}`
+          : `Put planks on the pile · ${site.need - site.pile} wanted`,
+      };
+    if (Math.hypot(at.x - TIMBER_STACK.x, at.y - TIMBER_STACK.y) <= TIMBER_STACK.r)
+      return {
+        objectId: "builder:bundle",
+        kind: "builder:bundle",
+        label: P ? `Amarrar um feixe de tábuas · ${BUNDLE}` : `Tie a bundle of planks · ${BUNDLE}`,
+      };
     const job = hud.get().jobs.find((j) => j.job === "builder");
     if (job?.hired && job.onDuty && Math.hypot(at.x - TOOL_RACK.x, at.y - TOOL_RACK.y) <= TOOL_RACK.r)
       return { objectId: "builder:tools", kind: "builder:tools", label: P ? "Pegar as ferramentas" : "Take the tools" };
@@ -471,6 +594,16 @@ export function builderPrompt(c: BuilderHost): Prompt | null {
   };
 }
 
+/** (plan 154) the building site whose pile is within `r` of (x, y), if any (a build's, not a demolition's) */
+function siteNear(x: number, y: number, r: number): ServerMessages["builder:sites"][number] | null {
+  for (const s of sites) {
+    if (s.down) continue;
+    const p = pileAt(s);
+    if (Math.hypot(x - p.x, y - p.y) <= r) return s;
+  }
+  return null;
+}
+
 /** E on a builder's prompt: true if it was one. */
 export function builderAct(c: BuilderHost, kind: string, id: string): boolean {
   if (!kind.startsWith("builder:")) return false;
@@ -482,5 +615,7 @@ export function builderAct(c: BuilderHost, kind: string, id: string): boolean {
   else if (kind === "builder:unload") c.send("transport:unload", { car: arg, trolley: false });
   else if (kind === "builder:tools") c.send("builder:tools", {});
   else if (kind === "builder:buy") c.send("builder:buy", { what: arg === "glass" ? "glass" : "bricks" });
+  else if (kind === "builder:deliver") c.send("builder:deliver", arg ? { car: arg } : {});
+  else if (kind === "builder:bundle") c.send("builder:bundle", {});
   return true;
 }

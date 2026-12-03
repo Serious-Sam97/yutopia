@@ -4,8 +4,18 @@ import { fmtMoney } from "@yutopia/shared/jobs";
 import { lang } from "@/lib/i18n";
 import type { WorldController } from "./controller";
 import { wiredNow, wireSeen } from "./crime-keys";
-import { CHOP_YARD, FENCE_AT, FENCE_CUT, FENCE_REACH, orderName, type TakePlayer, takeTarget } from "./crime-math";
+import {
+  CHOP_YARD,
+  FENCE_AT,
+  FENCE_CUT,
+  FENCE_ID,
+  FENCE_REACH,
+  orderName,
+  type TakePlayer,
+  takeTarget,
+} from "./crime-math";
 import { lawBits } from "./law-math";
+import { loadGrounds } from "./grounds-load";
 import { hud, lampFeed } from "./store";
 
 // (plan 147) The criminal's work on my side: the server's word into the HUD (hot cash, my order, the bag, the cars I
@@ -16,7 +26,7 @@ import { hud, lampFeed } from "./store";
 
 type Prompt = { objectId: string; kind: string; label: string };
 /** what the criminal's prompts and clocks need of the controller */
-export type CrimeHost = Pick<WorldController, "room" | "me" | "level" | "cars" | "send">;
+export type CrimeHost = Pick<WorldController, "room" | "me" | "level" | "cars" | "send" | "tp" | "onFrame">;
 type Room = NonNullable<WorldController["room"]>;
 
 const pt = () => lang() === "pt";
@@ -24,10 +34,25 @@ const mine = (room: Room | null | undefined) => (room ? room.state.players.get(r
 
 // ── the server's word ──
 export function crimeMessages(room: Room, c: CrimeHost) {
+  let first = true;
   room.onMessage("crime", (m: ServerMessages["crime"]) => {
     const was = hud.get().crime;
     hud.set({ crime: m });
     wiredNow(m.wired, m.picked);
+    // (plan 153 F6a: hot cash is the room's memory — on joining after a restart, gone: said so once)
+    const uid = mine(room)?.uid ?? 0;
+    if (first && uid) {
+      first = false;
+      const had = keptHot(uid);
+      if (had > 0 && m.hot <= 0)
+        lampFeed(
+          pt()
+            ? `Os ${fmtMoney(had)} quentes que você tinha se perderam (a cidade reiniciou).`
+            : `The ${fmtMoney(had)} hot you had is gone (the town restarted).`,
+          "warn",
+        );
+    }
+    if (uid) keepHot(uid, m.hot);
     // (an order taken or let go — here or by the server's clock: the list asked again, for its spot)
     if ((was?.order ?? "") !== m.order) c.send("crime:board", {});
     news(was, m);
@@ -38,22 +63,62 @@ export function crimeMessages(room: Room, c: CrimeHost) {
     orderWay();
   });
   room.onMessage("crime:aimed", (m: ServerMessages["crime:aimed"]) => {
-    const was = hud.get().crimeAimed;
     hud.set({ crimeAimed: { ...m, until: Date.now() + 4800 } });
-    if (!was || was.sid !== m.sid) heartbeat();
+    heartbeat();
   });
-  // (a car on the contact's list: its door locked to me — the lockpick's game, its id; desktop only, F6a)
+  // (a car on my order: its door locked to me — the lockpick's game, its id; desktop only, F6a; plan 153: knelt at
+  // the door while it's open, the server told)
   room.onMessage("crime:locked", (m: ServerMessages["crime:locked"]) => {
     if (hud.get().panel.kind && hud.get().panel.kind !== "lockpick") return;
+    if (hud.get().panel.kind !== "lockpick") c.send("crime:picking", { id: m.id });
     hud.set({ panel: { kind: "lockpick", objectId: m.id } });
+  });
+  // (plan 153 phase 3) a shop's alarm bell: rung while it lasts, quieter the further I am
+  room.onMessage("crime:bell", (m: ServerMessages["crime:bell"]) => {
+    const until = performance.now() + m.ms;
+    const ring = () => {
+      const me = mine(room);
+      if (!me || performance.now() > until) return;
+      const d = me.level === m.level ? Math.hypot(me.x - m.x, me.y - m.y) : 999;
+      void import("./crime-sound").then((s) => s.bellRing(d));
+      setTimeout(ring, 900);
+    };
+    ring();
   });
 }
 
-/** What changed of mine, in the feed (the server's own toasts say the sums) */
+// (plan 153 F6a) my hot cash kept on this device: told on joining that it's gone, if the town forgot it
+const HOT_KEY = "yutopia:crime-hot:";
+function keptHot(uid: number): number {
+  try {
+    return Number(localStorage.getItem(HOT_KEY + uid)) || 0;
+  } catch {
+    return 0;
+  }
+}
+function keepHot(uid: number, n: number) {
+  try {
+    if (n > 0) localStorage.setItem(HOT_KEY + uid, String(n));
+    else localStorage.removeItem(HOT_KEY + uid);
+  } catch {}
+}
+
+/** What changed of mine, in the feed (the server's own toasts say the sums) — and the robbery's sounds */
 function news(was: CrimeSelf | null, now: CrimeSelf) {
   const P = pt();
-  if (!was?.bag && now.bag)
+  if (!was?.bag && now.bag) {
     lampFeed(P ? "O caixa está enchendo a sacola — fique perto." : "The clerk's filling the bag — stay close.", "warn");
+    void import("./crime-sound").then((s) => s.till());
+  }
+  // (cash going in: a rustle as it grows)
+  if (was?.bag && now.bag && now.bag.n > was.bag.n) void import("./crime-sound").then((s) => s.rustle());
+  if (!was?.take && now.take)
+    lampFeed(P ? "Ele está pegando a carteira — fique perto." : "They're reaching for it — stay close.");
+  if (!was?.deliver && now.deliver) lampFeed(P ? "Dino dá a volta no carro…" : "Dino walks round the car…");
+  if (was?.deliver?.stage === "look" && now.deliver?.stage === "pull")
+    lampFeed(
+      P ? `Dino: ${now.deliver.pct}%. O carro vai pro galpão.` : `Dino: ${now.deliver.pct}%. The car's pulled in.`,
+    );
   if (was && now.picked.length > was.picked.length)
     lampFeed(
       P ? "Aberto. Segure F ao volante para a ligação direta." : "It's open. Hold F at the wheel to hotwire it.",
@@ -61,9 +126,9 @@ function news(was: CrimeSelf | null, now: CrimeSelf) {
     );
 }
 
-/** someone with a gun on me: a low thump in the ear */
+/** someone with a gun on me: a heartbeat in the ear (the lamp's red edge: LampCrime) */
 function heartbeat() {
-  void import("./audio").then(({ mixer }) => mixer.blip("knock"));
+  void import("./crime-sound").then((s) => s.heartbeat());
 }
 
 // ── my order's waypoint: to the car (where it is now: parked, or driven off by someone), then — at its wheel — to the
@@ -111,17 +176,61 @@ function carOf(c: CrimeHost | null, obj: string): { x: number; y: number; mine: 
   return o ? { x: o.x, y: o.y, mine: false } : null;
 }
 
+// ── (plan 153) the chop shop's yard and Dino's corner, drawn while I'm near it (tp/crime3d.ts, its own chunk) ──
+type Crime3 = import("./tp/crime3d").Crime3;
+let c3: Crime3 | null = null;
+let c3For: unknown = null;
+let c3Loading = false;
+let c3Off: (() => void) | null = null;
+const C3_NEAR = 170;
+const C3_FAR = 240;
+function chop3d(c: CrimeHost) {
+  const d = c.level === 0 ? Math.hypot(c.me.x - CHOP_YARD.x, c.me.y - CHOP_YARD.y) : Number.POSITIVE_INFINITY;
+  const tp = c.tp;
+  if (c3 && (d > C3_FAR || c3For !== tp)) {
+    c3Off?.();
+    c3Off = null;
+    c3.dispose();
+    c3 = null;
+  }
+  if (c3 || c3Loading || !tp || d > C3_NEAR) return;
+  c3Loading = true;
+  void Promise.all([import("./tp/crime3d"), loadGrounds()])
+    .then(([m, G]) => {
+      c3Loading = false;
+      if (c.tp !== tp || c3) return;
+      c3 = new m.Crime3(tp, G);
+      c3For = tp;
+      const off = c.onFrame(() => c3?.frame(String(c.room?.state.npcs.get(FENCE_ID)?.act ?? "") === "open"));
+      c3Off = typeof off === "function" ? off : null;
+    })
+    .catch(() => {
+      c3Loading = false;
+    });
+}
+
 /** A few times a second: the aimed card's time, the hotwire's ring let go, the order's waypoint at the wheel. */
 export function crimeTick(c: CrimeHost) {
   host = c;
+  chop3d(c);
   const h = hud.get();
   if (h.crimeAimed && Date.now() > h.crimeAimed.until) hud.set({ crimeAimed: null });
+  // (plan 153: the heartbeat while it's on me — hands not up yet)
+  else if (h.crimeAimed && performance.now() - beatAt > 950) {
+    const me = mine(c.room);
+    if (me && !lawBits(me.law ?? 0, lb).hands) {
+      beatAt = performance.now();
+      heartbeat();
+    }
+  }
   if (h.crimeWire !== null && performance.now() - wireSeen.at > 300) hud.set({ crimeWire: null });
   if (h.crime?.order) orderWay(c);
   // (those I took from just now, forgotten after a while)
   const now = performance.now();
   for (const [k, at] of taken) if (now - at > TAKEN_MS) taken.delete(k);
 }
+
+let beatAt = 0;
 
 // ── E's prompts: their cash, the fence ──
 const TAKEN_MS = 25_000;

@@ -11,6 +11,7 @@ import {
   WRECK,
 } from "@yutopia/shared/car";
 import {
+  AdditiveBlending,
   Box3,
   BoxGeometry,
   type BufferAttribute,
@@ -37,6 +38,9 @@ import {
   Raycaster,
   Shape,
   ShapeGeometry,
+  type Side,
+  Sprite,
+  SpriteMaterial,
   SRGBColorSpace,
   type Texture,
   TorusGeometry,
@@ -55,6 +59,7 @@ import { litMaterial } from "../../look/lit";
 import { BikeModel, isBikeVariant, loadBikeManifest } from "../bike/model";
 import { mergeWith } from "../merge-static";
 import { lampPatch, tailPatch } from "../tail-glow";
+import { type BarLamps, barLamps, barPattern } from "./lightbar";
 import { layerShader } from "../wx3d";
 import { type Door, type Lights, type Opening, parkedDash, type Sedan, skyLit, type Wheel, type Wiper } from "./model";
 import { plateTexture } from "./screen-tex";
@@ -670,6 +675,66 @@ const LAMP: Record<string, number> = {
   emit_beacon: 0xffa020,
   emit_sign: 0xffd27a,
 };
+/** (plan 152) the police bar's modules' colours by name: emit_lb_r*, emit_lb_b*, the pods, the white ones */
+function barColour(n: string): number {
+  if (n.startsWith("emit_lb_r") || n === "emit_lb_pr") return 0xff2020;
+  if (n.startsWith("emit_lb_b") || n === "emit_lb_pb") return 0x2a5cff;
+  return 0xffffff;
+}
+/** (plan 152) a patrol car's unit number: two digits from its plate (or its model) */
+function unitOf(s: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return String(10 + ((h >>> 0) % 80));
+}
+let glowTex: CanvasTexture | null = null;
+/** a soft round glow (the bar's halo), white: tinted by its sprite */
+function glowTexture(): CanvasTexture {
+  if (glowTex) return glowTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const g = c.getContext("2d");
+  if (g) {
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, "rgba(255,255,255,1)");
+    r.addColorStop(0.25, "rgba(255,255,255,.55)");
+    r.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = r;
+    g.fillRect(0, 0, 64, 64);
+  }
+  glowTex = new CanvasTexture(c);
+  glowTex.userData.shared = true;
+  return glowTex;
+}
+const marks = new Map<string, CanvasTexture>();
+/** (plan 152) a police marking's picture: white block letters with a dark edge on clear (shared by every car) */
+function policeMark(text: string): CanvasTexture {
+  const had = marks.get(text);
+  if (had) return had;
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext("2d");
+  if (g) {
+    // (as big as fits: the width with a margin, or the height)
+    g.font = "900 100px Arial Black, Arial, sans-serif";
+    const px = Math.min(118, (100 * 236) / Math.max(1, g.measureText(text).width));
+    g.font = `900 ${px}px Arial Black, Arial, sans-serif`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.lineWidth = 8;
+    g.strokeStyle = "rgba(10,12,16,.85)";
+    g.strokeText(text, 128, 70);
+    g.fillStyle = "#f4f4ef";
+    g.fillText(text, 128, 70);
+  }
+  const t = new CanvasTexture(c);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = 4;
+  t.userData.shared = true;
+  marks.set(text, t);
+  return t;
+}
 
 // ── a car ───────────────────────────────────────────────────────────────────────────────────────
 
@@ -778,7 +843,10 @@ class GlbCar implements Sedan {
   /** (plan 98 phase 17) the headlamps' pool ahead, the reversing lamps' behind */
   private headPool: ReturnType<typeof tailPatch>;
   private backPool: ReturnType<typeof tailPatch>;
-  private beacon: { on: boolean; t: number } = { on: false, t: 0 };
+  private beacon: { on: boolean; t: number; night?: number } = { on: false, t: 0 };
+  /** (plan 152 F4a) the police bar's glow: sprites over its halves, its takedown and pods, its colours on the ground */
+  private glow: { r: Sprite; b: Sprite; w: Sprite; pr: Sprite | null; pb: Sprite | null; ground: Mesh } | null = null;
+  private bar: BarLamps = barLamps();
 
   constructor(private readonly o: BuildCar) {
     const e = entryOf(o.variant);
@@ -1010,11 +1078,15 @@ class GlbCar implements Sedan {
     // the extras (and the role's roof part)
     const extras = [...(look?.extras ?? [])];
     if (o.role === "police") extras.push("lightbar");
+    // (plan 152: the police SUV's push bar carries its LED pods)
+    if (o.role === "police" && extras.includes("bullbar")) extras.push("pushpods");
     if (o.role === "taxi") extras.push("taxisign");
     for (const x of extras) this.extra(x);
     this.glb.add(scene);
     // its own materials
     this.ownMaterials(this.glb);
+    // (plan 152) the police's unit number on the roof and the boot, "190" on the back
+    if (o.role === "police" && near) this.policeMarks();
     // the rollers that turn with the tracks (the snowcat's, the snowmobile's bogies)
     for (const [name, p] of this.parts)
       if (name.startsWith("roller_")) this.rollers.push({ g: p.anim, k: e.wheel.r / 0.12 });
@@ -1180,7 +1252,7 @@ class GlbCar implements Sedan {
           this.lampMats.set(key, list);
         }
         const c = this.mat(own(mat));
-        if (c.emissive.getHex() === 0) c.emissive.set(LAMP[n] ?? 0xffffff);
+        if (c.emissive.getHex() === 0) c.emissive.set(LAMP[n] ?? barColour(n));
         c.emissiveIntensity = 0;
         c.toneMapped = false;
         skyLit(c);
@@ -2124,8 +2196,8 @@ class GlbCar implements Sedan {
       if (had !== !!t) m.needsUpdate = true;
     }
   }
-  setBeacon(on: boolean, t: number) {
-    this.beacon = { on, t };
+  setBeacon(on: boolean, t: number, night?: number) {
+    this.beacon = { on, t, night };
     const set = (k: string, v: number) => {
       for (const m of this.lampMats.get(k) ?? []) m.emissiveIntensity = v;
     };
@@ -2136,6 +2208,214 @@ class GlbCar implements Sedan {
     set("emit_beacon_b", on && !red ? 4 : 0.1);
     set("emit_sign", on ? 1.6 : 0.15);
     set("emit_beacon", on ? 0.4 + 3.6 * Math.max(0, Math.sin(t * 9)) ** 4 : 0.05);
+    // (plan 152) the police's LED bar: its modules by the pattern (car/lightbar.ts), and at night its glow
+    if (!this.lampMats.has("emit_lb_r0")) return;
+    const L = barPattern(t, this.bar);
+    const k = (v: number) => (on ? 0.06 + 5 * v : 0.04);
+    for (let i = 0; i < 4; i++) {
+      set(`emit_lb_r${i}`, k(L.r[i]));
+      set(`emit_lb_b${i}`, k(L.b[i]));
+    }
+    set("emit_lb_w", on ? 0.04 + 4 * L.w : 0.02);
+    set("emit_lb_alley", 0.02);
+    set("emit_lb_pr", k(L.pr));
+    set("emit_lb_pb", k(L.pb));
+    if (on && !this.glow) this.makeGlow();
+    const g = this.glow;
+    if (!g) return;
+    // (by day a hint; at night the halo and the snow round it lit)
+    const n = Math.max(0, Math.min(1, night ?? 0.5));
+    const a = on ? 0.12 + 0.88 * n : 0;
+    const rk = (L.r[0] + L.r[1] + L.r[2] + L.r[3]) / 4;
+    const bk = (L.b[0] + L.b[1] + L.b[2] + L.b[3]) / 4;
+    const glowOf = (sp: Sprite | null, v: number) => {
+      if (!sp) return;
+      sp.material.opacity = a * v;
+      sp.visible = sp.material.opacity > 0.01;
+    };
+    glowOf(g.r, rk);
+    glowOf(g.b, bk);
+    glowOf(g.w, L.w * 0.8);
+    glowOf(g.pr, L.pr * 0.7);
+    glowOf(g.pb, L.pb * 0.7);
+    const gm = g.ground.material as MeshBasicMaterial;
+    const sum = rk + bk + 1e-6;
+    gm.color.setRGB(rk / sum + (bk / sum) * 0.12, 0.08 + 0.12 * (bk / sum), bk / sum + 0.05);
+    gm.opacity = on ? n * 0.42 * Math.max(rk, bk, L.w * 0.6) : 0;
+    g.ground.visible = gm.opacity > 0.01;
+  }
+  /** (plan 152 F4a) The police bar's glow — no lights (an idle light costs every lit draw: perf-investigation): a soft
+   *  sprite over each half of the bar, its takedown lights and the push bar's pods, and its colours on the ground
+   *  round the car (the tail lamps' patch's way). Made the first time it's lit; in the file's frame (the bar on
+   *  x_roof, the pods on x_front). */
+  private makeGlow() {
+    const e = this.e;
+    const roof = e.points.x_roof;
+    if (!roof) return;
+    const sprite = (hex: number, size: number, at: [number, number, number]) => {
+      const s = new Sprite(
+        this.mat(
+          new SpriteMaterial({
+            map: glowTexture(),
+            color: hex,
+            blending: AdditiveBlending,
+            transparent: true,
+            depthWrite: false,
+            opacity: 0,
+            toneMapped: false,
+          }),
+        ),
+      );
+      s.scale.set(size, size * 0.6, 1);
+      s.position.set(at[0], at[1], at[2]);
+      s.visible = false;
+      s.renderOrder = 2;
+      this.glb.add(s);
+      return s;
+    };
+    // (the bar's glTF frame: x ahead, y up, z the car's right — its red half on the left, −z)
+    const y = roof[1] + 0.13;
+    const r = sprite(0xff2a20, 1.5, [roof[0], y, roof[2] - 0.36]);
+    const b = sprite(0x3060ff, 1.5, [roof[0], y, roof[2] + 0.36]);
+    const w = sprite(0xffffff, 0.8, [roof[0] + 0.14, y, roof[2]]);
+    const front = e.points.x_front;
+    const pods = front && (this.o.look?.extras ?? []).includes("bullbar");
+    const pr = pods ? sprite(0xff2a20, 0.7, [front[0] + 0.06, front[1] + 0.31, front[2] - 0.18]) : null;
+    const pb = pods ? sprite(0x3060ff, 0.7, [front[0] + 0.06, front[1] + 0.31, front[2] + 0.18]) : null;
+    // (on the ground round it: the root's frame, the nose at −ahead)
+    const ground = lampPatch(e.dims.length / 2 - e.dims.ahead, e.dims.width + 5, e.dims.length + 5, 0xff2020);
+    ground.material.opacity = 0;
+    this.root.add(ground);
+    this.glow = { r, b, w, pr, pb, ground };
+  }
+
+  /** (plan 152) The police's markings, laid on its paint where a ray from outside meets it (whatever the body): its
+   *  unit number big on the roof behind the bar and on the boot's lid (a saloon's deck), "190" — the police's number —
+   *  over the back's plate. Each a decal on the panel it's on (the boot's moves with it). */
+  private policeMarks() {
+    const unit = unitOf(this.o.plate || this.o.variant);
+    // (its parents' too: the rays are cast in the world, the decals put back by their panel's fresh matrix)
+    this.glb.updateWorldMatrix(true, true);
+    const paint: Mesh[] = [];
+    this.glb.traverse((x) => {
+      const m = x as Mesh;
+      const n = (m.material as Material | undefined)?.name;
+      if (m.isMesh && (n === "paint" || n === "paint2")) paint.push(m);
+    });
+    if (!paint.length) return;
+    // (rays meet both sides of every face while laying: a mirrored panel's outer skin winds away from them)
+    const sides = new Map<Material, Side>();
+    this.glb.traverse((x) => {
+      const m = (x as Mesh).material;
+      for (const k of Array.isArray(m) ? m : m ? [m] : []) if (!sides.has(k)) sides.set(k, k.side);
+    });
+    for (const k of sides.keys()) k.side = DoubleSide;
+    // (and on the panels as made: the dents' weights may not be set yet — the file's own would sink the roof)
+    const dents = new Map<Mesh, number[]>();
+    this.glb.traverse((x) => {
+      const m = x as Mesh;
+      if (m.isMesh && m.morphTargetInfluences?.length) {
+        dents.set(m, [...m.morphTargetInfluences]);
+        m.morphTargetInfluences.fill(0);
+      }
+    });
+    try {
+      this.layMarks(paint, unit);
+    } finally {
+      for (const [k, v] of sides) k.side = v;
+      for (const [m, w] of dents)
+        if (m.morphTargetInfluences) for (let i = 0; i < w.length; i++) m.morphTargetInfluences[i] = w[i];
+    }
+  }
+  private layMarks(paint: Mesh[], unit: string) {
+    const e = this.e;
+    const ray = new Raycaster();
+    const toW = (x: number, y: number, z: number) => this.glb.localToWorld(new Vector3(x, y, z));
+    const dirW = (x: number, y: number, z: number) =>
+      new Vector3(x, y, z).transformDirection(this.glb.matrixWorld).normalize();
+    /** a decal where the ray meets the paint — if it meets it as `ok` asks (its point, its normal: in the file's
+     *  frame) */
+    const lay = (
+      from: Vector3,
+      dir: Vector3,
+      text: string,
+      w: number,
+      h: number,
+      ok: (at: Vector3, n: Vector3) => boolean,
+    ): boolean => {
+      ray.set(from, dir);
+      ray.far = 6;
+      const hit = ray.intersectObjects(paint, false)[0];
+      if (!hit?.face) return false;
+      // (seen from there: nothing else of it in front — a spare wheel, a rail, a lamp, the plate)
+      // (a lining a hair over the paint is its surface there: laid on what's seen)
+      const first = ray.intersectObject(this.glb, true).find((h) => (h.object as Mesh).isMesh && h.object.visible);
+      if (first && first.distance < hit.distance - 0.05) return false;
+      const seen = first?.face && first.distance < hit.distance ? first : hit;
+      if (!seen.face) return false;
+      // (the face's normal toward the ray's start: a mirrored part's faces wind the other way)
+      const n = seen.face.normal.clone().transformDirection(seen.object.matrixWorld);
+      if (n.dot(dir) > 0) n.negate();
+      const nL = n.clone().transformDirection(new Matrix4().copy(this.glb.matrixWorld).invert());
+      if (!ok(this.glb.worldToLocal(seen.point.clone()), nL)) return false;
+      const into = hit.object.parent ?? this.glb;
+      const d = new Mesh(
+        this.geo(new PlaneGeometry(w, h)),
+        this.mat(
+          new MeshStandardMaterial({
+            map: policeMark(text),
+            transparent: true,
+            roughness: 0.4,
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            polygonOffsetUnits: -2,
+            depthWrite: false,
+          }),
+        ),
+      );
+      d.name = "police-mark";
+      // (facing out of the panel, its text upright as read from behind the car: the car's up on an upright panel,
+      // its nose on one lying flat)
+      const up = Math.abs(nL.y) > 0.7 ? dirW(1, 0, 0) : dirW(0, 1, 0);
+      const xAxis = new Vector3().crossVectors(up, n).normalize();
+      const yAxis = new Vector3().crossVectors(n, xAxis);
+      const qW = new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(xAxis, yAxis, n));
+      into.updateWorldMatrix(true, false);
+      const qP = new Quaternion();
+      into.getWorldQuaternion(qP);
+      d.quaternion.copy(qP.invert().multiply(qW));
+      d.position.copy(into.worldToLocal(seen.point.clone().addScaledVector(n, 0.004)));
+      skyLit(d.material as MeshStandardMaterial);
+      into.add(d);
+      return true;
+    };
+    const roof = e.points.x_roof;
+    const top = roof?.[1] ?? e.dims.height;
+    const tail = -(e.dims.length - e.dims.ahead);
+    const flat = (y0: number, y1: number) => (at: Vector3, n: Vector3) => n.y > 0.85 && at.y > y0 && at.y < y1;
+    // the roof, before the bar (behind it a saloon's is soon its back window): read from the air
+    if (roof) lay(toW(roof[0] + 0.44, top + 2, roof[2]), dirW(0, -1, 0), unit, 0.66, 0.4, flat(top - 0.12, top + 0.1));
+    // the boot's lid (a deck, well under the roof): its number read from behind
+    lay(toW(tail + 0.3, top + 2, 0), dirW(0, -1, 0), unit, 0.42, 0.25, flat(0.6, top - 0.3));
+    // "190" on the back: on the first flat upright panel over its plate (by its side if there's none)
+    const back = (_at: Vector3, n: Vector3) => n.x < -0.8 && Math.abs(n.z) < 0.4;
+    const pb = new Box3();
+    this.glb.traverse((x) => {
+      const m = x as Mesh;
+      if (!m.isMesh || (m.material as Material | undefined)?.name !== "plate") return;
+      const b = new Box3().setFromObject(m);
+      const c = this.glb.worldToLocal(b.getCenter(new Vector3()));
+      if (c.x < tail + 1) pb.union(b.applyMatrix4(new Matrix4().copy(this.glb.matrixWorld).invert()));
+    });
+    const y0 = pb.isEmpty() ? 0.6 : pb.max.y + 0.09;
+    let laid = false;
+    for (let y = y0; y < top - 0.3 && !laid; y += 0.04)
+      laid = lay(toW(tail - 1, y, 0), dirW(1, 0, 0), "190", 0.3, 0.15, back);
+    // (by its side, the right then the left — clear of a spare wheel on the door)
+    const mid = pb.isEmpty() ? 0.75 : (pb.min.y + pb.max.y) / 2;
+    for (const z of [0.42, -0.42, 0.3, -0.3])
+      for (let y = mid; y < top - 0.3 && !laid; y += 0.06)
+        laid = lay(toW(tail - 1, y, z), dirW(1, 0, 0), "190", 0.26, 0.13, back);
   }
   setWear(grime: number, dmg: readonly number[], parts = 0, wreck = 0, fire = 0) {
     this.wear.uGrime.value = Math.max(0, Math.min(1, grime));

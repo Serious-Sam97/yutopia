@@ -213,6 +213,15 @@ def mat(kind, check=None):
         b.inputs["Base Color"].default_value = (*c, 1)
         b.inputs["Emission Color"].default_value = (*c, 1)
         b.inputs["Emission Strength"].default_value = 5.0 if kind == "glow" else 3.0
+    elif kind == "yellow":  # (plan 152) the taser's hi-vis polymer: matte, a fine stipple
+        b.inputs["Base Color"].default_value = (0.86, 0.6, 0.02, 1)
+        b.inputs["Roughness"].default_value = 0.55
+        _bump(nt, b, _math(nt, "MULTIPLY", _noise(nt, 600, 2), 0.3), 0.4)
+    elif kind in ("laser", "led"):  # (plan 152) the taser's laser lens (red) and its status LED (green)
+        c = (1.0, 0.05, 0.03) if kind == "laser" else (0.2, 1.0, 0.35)
+        b.inputs["Base Color"].default_value = (*c, 1)
+        b.inputs["Emission Color"].default_value = (*c, 1)
+        b.inputs["Emission Strength"].default_value = 2.0
     elif kind == "dark":
         b.inputs["Base Color"].default_value = (0.004, 0.004, 0.004, 1)
         b.inputs["Roughness"].default_value = 0.9
@@ -833,5 +842,47 @@ def torch():
     return g
 
 
-BUILD = {"revolver": revolver, "shotgun": shotgun, "ak47": ak47, "sniper": sniper, "daybreak": daybreak, "speedloader": speedloader, "holster": holster, "pouch": pouch}
+# ── the taser (plan 152, after the TASER X2/T7): a hi-vis yellow body, a black grip raked back with its
+# rubber panels, the trigger in its guard; a two-bay cartridge at the front (black, its ports dark), a laser
+# module under the nose (its red lens), the status display at the back (a dark screen, a green LED), the
+# sights along the top, the arc switch and the safety on the left. Its grip point at the origin (the fist's
+# middle), as every gun's ────────────────────────────────────────────────────────────────────────────
+def taser():
+    g = Gun("taser")
+    # the body: the top flat, the front stepped down to the cartridge's bay, the back rounded over
+    body = smooth([(-0.024, 0.03, 1), (0.128, 0.03, 1), (0.13, 0.078, 1), (0.02, 0.08), (-0.018, 0.078), (-0.026, 0.06)], 2)
+    g.part("body", lambda bm: prism(bm, body, 0.038), "yellow", 0.004, 3)
+    # the grip, raked back, its rubber panels either side
+    grip = smooth([(-0.02, 0.034, 1), (0.024, 0.034, 1), (0.014, -0.02), (0.008, -0.04), (-0.006, -0.046, 1), (-0.03, -0.044), (-0.032, -0.02)], 2)
+    g.part("grip", lambda bm: prism(bm, grip, 0.032), "polymer", 0.006, 3, check=(-0.04, 0.03, -0.05, 0.03))
+    panel = smooth([(-0.016, 0.02, 1), (0.014, 0.02, 1), (0.007, -0.03), (-0.022, -0.034), (-0.024, -0.01)], 2)
+    g.part("panels", lambda bm: (prism(bm, panel, 0.004, y=0.016), prism(bm, panel, 0.004, y=-0.016)), "rubber", 0.0012, 2)
+    # the guard and the trigger
+    g.part("guard", lambda bm: prism(bm, smooth([(0.02, 0.032, 1), (0.08, 0.032, 1), (0.078, 0.012), (0.066, -0.004), (0.03, -0.006), (0.014, 0.006)], 1), 0.012), "polymer", 0.0015,
+           cut=lambda bm: prism(bm, smooth([(0.026, 0.035, 1), (0.072, 0.035, 1), (0.07, 0.014), (0.06, 0.002), (0.032, 0.0), (0.022, 0.01)], 1), 0.03))
+    g.part("trigger", lambda bm: prism(bm, smooth([(0.034, 0.031, 1), (0.042, 0.031, 1), (0.04, 0.018), (0.032, 0.007, 1), (0.031, 0.012)], 1), 0.008), "polymer", 0.0008)
+    # the cartridge: a black block in the front bay, its two ports (the darts' bays) dark, a yellow band round it
+    g.part("cartridge", lambda bm: box(bm, 0.128, 0.162, 0.03, 0.078, 0.036), "polymer", 0.003)
+    g.part("band", lambda bm: box(bm, 0.13, 0.136, 0.029, 0.079, 0.0375), "yellow", 0.001)
+    g.part("ports", lambda bm: (box(bm, 0.158, 0.1635, 0.057, 0.073, 0.024), box(bm, 0.158, 0.1635, 0.035, 0.051, 0.024)), "dark", 0.0015)
+    # the laser module under the nose, its lens at the front
+    g.part("laser-body", lambda bm: box(bm, 0.086, 0.13, 0.014, 0.031, 0.026), "polymer", 0.003)
+    g.part("laser-lens", lambda bm: lathe(bm, [(0, 0), (0, 0.004), (0.0015, 0.0042), (0.0015, 0)], (0.1295, 0, 0.0225), Vector((1, 0, 0)), 16), "laser")
+    # the back: the status display (a dark screen) and a green LED by it
+    g.part("screen", lambda bm: box(bm, -0.0275, -0.024, 0.05, 0.07, 0.024), "dark", 0.001)
+    g.part("led", lambda bm: sphere(bm, (-0.026, -0.011, 0.074), 0.0018, 10), "led")
+    # the sights along the top; the arc switch and the safety on the left
+    g.part("sights", lambda bm: (box(bm, -0.012, 0.0, 0.079, 0.086, 0.02), box(bm, 0.104, 0.116, 0.079, 0.085, 0.006)), "polymer", 0.001,
+           cut=lambda bm: box(bm, -0.02, 0.01, 0.082, 0.09, 0.005))
+    g.part("switches", lambda bm: (box(bm, 0.0, 0.016, 0.055, 0.062, 0.006, y=0.021), box(bm, -0.014, -0.004, 0.064, 0.072, 0.006, y=0.021)), "polymer", 0.0012)
+    g.point("grip", (0, 0, 0))
+    g.point("muzzle", (0.163, 0, 0.065))
+    g.point("muzzle2", (0.163, 0, 0.043))
+    g.point("laser", (0.131, 0, 0.0225))
+    g.point("rear", (-0.006, 0, 0.088))
+    g.point("front", (0.11, 0, 0.087))
+    return g
+
+
+BUILD = {"revolver": revolver, "shotgun": shotgun, "ak47": ak47, "sniper": sniper, "daybreak": daybreak, "speedloader": speedloader, "holster": holster, "pouch": pouch, "taser": taser}
 LONG = {"shotgun", "ak47", "sniper", "daybreak"}

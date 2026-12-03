@@ -46,6 +46,8 @@ export const THINGS: CatalogThing[] = [
   { kind: "streetsign", name: "Street sign", foot: [-0.2, -0.2, 1.1, 1.1, 3.06] },
   // (plan 144: a cash machine — its back against a wall, its screen to +z)
   { kind: "atm", name: "ATM", foot: [-0.36, -0.3, 0.36, 0.3, 1.72] },
+  // (plan 150 F4a: the bank's counter — a teller's kiosk, its back against a wall, its counter to +z)
+  { kind: "teller", name: "Bank window", foot: [-1.2, -0.7, 1.2, 0.7, 2.6] },
   // parkour (Flowmotion's: a rail to grind, a wall to run, a pole to swing round)
   { kind: "pk_rail", name: "Grind rail", foot: [-2, -0.05, 2, 0.05, 0.9] },
   { kind: "pk_rail_long", name: "Long grind rail", foot: [-4, -0.05, 4, 0.05, 0.9] },

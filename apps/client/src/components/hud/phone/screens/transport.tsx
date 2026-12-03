@@ -1,7 +1,18 @@
 "use client";
 
 import { fmtMoney } from "@yutopia/shared/jobs";
-import { type BoardLoad, CARGO, CLASS_PLACES, KIND_NAME, KIND_RANK, LOAD_KINDS } from "@yutopia/shared/transport";
+import {
+  type BoardLoad,
+  CARGO,
+  CLASS_NAME,
+  KIND_NAME,
+  KIND_RANK,
+  LOAD_KINDS,
+  loadLine,
+  placeName,
+  stopName,
+  VEHICLE_NAME,
+} from "@yutopia/shared/transport";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { useHud } from "@/world/store";
@@ -29,10 +40,24 @@ export function TransportBoard() {
   const line = (l: BoardLoad) => {
     const bits = [KIND_NAME[l.kind][L]];
     if (l.cargo) bits.push(`${l.n} × ${CARGO[l.cargo].name[L].toLowerCase()}`);
-    bits.push(km(l.dist), min(l.time));
-    if (l.needs) bits.push(`${pt ? "precisa" : "needs"} ${l.needs} (${CLASS_PLACES[l.needs]})`);
+    bits.push(km(l.dist), `${pt ? "prazo" : "time"} ${min(l.time)}`);
+    // (plan 151 phase 0: what it needs, in my language; which of my own vehicles it fits)
+    if (l.needs) bits.push(`${pt ? "precisa de" : "needs"} ${CLASS_NAME[l.needs][L]}`);
+    if (l.fits?.length)
+      bits.push(`${pt ? "cabe no seu" : "fits your"} ${l.fits.map((k) => VEHICLE_NAME[k]?.[L] ?? k).join(", ")}`);
     return bits.join(" · ");
   };
+  /** why Take is greyed, if it is */
+  const why = (l: BoardLoad): string =>
+    l.mine
+      ? pt
+        ? "seu pedido"
+        : "your own order"
+      : run
+        ? pt
+          ? "termine a carga atual"
+          : "finish your load first"
+        : "";
   return (
     <>
       {run && (
@@ -41,9 +66,9 @@ export function TransportBoard() {
           <div className={cx(s.glass, s.list)} data-transport-run={run.id}>
             <div className={s.row} style={{ cursor: "default", flexWrap: "wrap" }}>
               <div className={s.col}>
-                <div className={s.nm}>{run.line}</div>
+                <div className={s.nm}>{loadLine(run, pt)}</div>
                 <div className={s.sub} style={{ whiteSpace: "normal" }}>
-                  {run.leg ? `${pt ? "Agora" : "Now"}: ${run.leg.name}` : ""} · {fmtMoney(run.pay)}
+                  {run.leg ? `${pt ? "Agora" : "Now"}: ${stopName(run.leg, pt)}` : ""} · {fmtMoney(run.pay)}
                   {run.own ? (pt ? " · seu veículo +15%" : " · your vehicle +15%") : ""}
                 </div>
               </div>
@@ -81,7 +106,7 @@ export function TransportBoard() {
                 <div key={l.id} className={s.row} style={{ cursor: "default", flexWrap: "wrap" }} data-load={l.kind}>
                   <div className={s.col}>
                     <div className={s.nm}>
-                      {l.from.name} → {l.to[l.to.length - 1]?.name}
+                      {stopName(l.from, pt)} → {l.to.length ? stopName(l.to[l.to.length - 1], pt) : "?"}
                       {l.to.length > 1 ? ` (${l.to.length})` : ""}
                       {l.player ? (
                         <small>
@@ -96,20 +121,30 @@ export function TransportBoard() {
                   </div>
                   <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
                     <span className={s.sub} style={{ alignSelf: "center" }}>
-                      {fmtMoney(l.pay)} · {l.xp} XP
+                      {fmtMoney(l.pay)} · {l.xp} XP · {pt ? "sai do quadro em" : "off the board in"} {min(l.left)}
                     </span>
                     {open ? (
-                      <button
-                        type="button"
-                        className={s.get}
-                        data-nav
-                        disabled={!!run}
-                        onClick={() => w.send("transport:take", { id: l.id })}
-                      >
-                        {pt ? "Pegar" : "Take"}
-                      </button>
+                      <>
+                        {why(l) && (
+                          <span className={s.sub} style={{ alignSelf: "center" }} data-take-why="">
+                            {why(l)}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className={s.get}
+                          data-nav
+                          disabled={!!why(l)}
+                          title={why(l) || undefined}
+                          onClick={() => w.send("transport:take", { id: l.id })}
+                        >
+                          {pt ? "Pegar" : "Take"}
+                        </button>
+                      </>
                     ) : (
-                      <span className={s.sub}>{pt ? `Nível ${KIND_RANK[l.kind]}` : `Rank ${KIND_RANK[l.kind]}`}</span>
+                      <span className={s.sub}>
+                        {pt ? `Precisa do nível ${KIND_RANK[l.kind]}` : `Needs rank ${KIND_RANK[l.kind]}`}
+                      </span>
                     )}
                   </div>
                 </div>
@@ -128,8 +163,16 @@ export function TransportOrders() {
   const pt = lang() === "pt";
   const [to, setTo] = useState("");
   if (!w) return null;
+  // (plan 151 phase 0: the server's own doors — features/transport.ts townDoors; hq/east/south refused there)
   const places = (w.G?.BUILDINGS ?? []).filter(
-    (b) => !b.key.startsWith("strike-") && !b.key.startsWith("bus-") && b.kind !== "shelter" && b.kind !== "silo",
+    (b) =>
+      !b.key.startsWith("strike-") &&
+      !b.key.startsWith("bus-") &&
+      b.kind !== "shelter" &&
+      b.kind !== "silo" &&
+      b.key !== "hq" &&
+      b.key !== "east" &&
+      b.key !== "south",
   );
   return (
     <>
@@ -156,7 +199,7 @@ export function TransportOrders() {
             <option value="">{pt ? "Para onde…" : "Where to…"}</option>
             {places.map((b) => (
               <option key={b.key} value={b.key}>
-                {b.name}
+                {placeName(b.key, b.name, pt)}
               </option>
             ))}
           </select>

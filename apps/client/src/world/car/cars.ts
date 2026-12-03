@@ -82,7 +82,9 @@ import {
 } from "@yutopia/shared/car";
 import { feel92 } from "@yutopia/shared/car/assist";
 import { Drive, defOf } from "@yutopia/shared/car/drive";
+import { GOD_FLEET_ID } from "@yutopia/shared/depots";
 import type * as GroundsModule from "@yutopia/shared/grounds";
+import { plateFor } from "@yutopia/shared/law";
 import type { PulledCar } from "@yutopia/shared/physics";
 import { backPoint } from "@yutopia/shared/transport";
 import { stepVitals } from "@yutopia/shared/vitals";
@@ -179,7 +181,7 @@ import { probeLook, probeWarm } from "./probe-look";
 import { type CarExtras, CarSound, distanceGain, HEARD, preloadEngine } from "./sound";
 import { doorSlots, slotBuffers, voiceOf } from "./sound-bank";
 import { type SpotPrompt, Spots, spotNo } from "./spot";
-import { Trailers } from "./trailers";
+import { TRAILER_BOX, Trailers } from "./trailers";
 import { WarmModel } from "./warm-model";
 
 // MOTORS' panel, with the cars (the world page's panels are full): docs/plan/43-the-spot.md
@@ -1007,6 +1009,11 @@ export class Cars {
   /** (plan 93 S4) the boot I opened (a parked car's object), the pack open on it; its lid's opening (rad) */
   private bootOpen: { id: string; packed: boolean } | null = null;
   private lids = new Map<string, number>();
+  /** (plan 151 phase 5) a load in or out of its back: its boot or roll-up held open till then (this.time) */
+  private lidUntil = new Map<string, number>();
+  /** (plan 151 F6a) the load aboard the car I drive (kg), and what it was put on */
+  private payloadKg = 0;
+  private payloadOn: { car: unknown; kg: number } | null = null;
   /** (plan 93 S2) gun mode — a gun drawn in my seat: aiming out of my window, the look there (straight out as
    *  it starts) */
   private aimWas = false;
@@ -1020,6 +1027,10 @@ export class Cars {
   private ind: -1 | 0 | 1 = 0;
   private hazard = false;
   private siren = false; // (a police car's: G)
+  /** (plan 152 phase 8) its siren's tone (shared CAR_FLAGS.sirenTone): tap G the lights, hold G the siren — again the
+   *  next tone (wail, yelp, hi-lo, then silent); the horn a yelp while it sounds. When G went down (performance.now) */
+  private sirenTone = 0;
+  private sirenKeyAt = 0;
   private wipers: 0 | 1 | 2 | 3 = 0;
   /** the wipers left to the weather (till V's pressed): on as it rains, off as it stops */
   private wipersAuto = true;
@@ -1213,6 +1224,8 @@ export class Cars {
       const lit = this.host.night() > 0.3;
       for (const p of this.parked.values()) {
         if (p.kind !== "lorry") continue;
+        // (plan 151 phase 7: far off — only its far model — a plain box for its trailer)
+        if (!p.full && !p.old && p.far) this.trailers.showFar(p.far.root, p.trailer ?? 0);
         for (const m of [p.full, p.old])
           if (m)
             this.trailers.show(m, p.trailer ?? 0, {
@@ -1234,7 +1247,48 @@ export class Cars {
         this.trailers.show(l.model, l.trailer ?? 0, { renderer: r, look: l.look, env: this.env, level: "near", lit });
       }
     }
+    this.trailerBodies(dt);
     this.trailers.sweep();
+  }
+  /** (plan 151 phase 7) the trailers' boxes on my Jolt world, pulled where they're drawn: another's, a parked one's —
+   *  never the one I pull (its tractor's my own body) */
+  private trailerPulled = new Map<object, { pc: PulledCar; p: Vector3 }>();
+  private trailerBodies(dt: number) {
+    const ph = this.physics();
+    const keep = new Set<object>();
+    const mine = this.mine ? this.live.get(this.mine.vid)?.model : undefined;
+    if (ph)
+      for (const [tr, box] of this.trailers.boxes()) {
+        if (tr === mine) continue;
+        keep.add(tr);
+        const q: [number, number, number, number] = [box.q.x, box.q.y, box.q.z, box.q.w];
+        let e = this.trailerPulled.get(tr);
+        if (!e) {
+          const pc = ph.carWorld.addPulled(
+            { ...TRAILER_BOX, cx: 0, cy: 0 },
+            9000,
+            box.p.x,
+            box.p.y,
+            box.p.z,
+            q,
+            "trailer",
+          );
+          if (!pc) continue;
+          e = { pc, p: box.p.clone() };
+          this.trailerPulled.set(tr, e);
+        }
+        const k = dt > 0.001 ? 1 / dt : 0;
+        const vx = (box.p.x - e.p.x) * k;
+        const vz = (box.p.z - e.p.z) * k;
+        const fast = Math.hypot(vx, vz) > 60;
+        e.pc.pull(box.p.x, box.p.y, box.p.z, q, fast ? [0, 0, 0] : [vx, 0, vz], 0, dt);
+        e.p.copy(box.p);
+      }
+    for (const [k, e] of this.trailerPulled)
+      if (!keep.has(k)) {
+        ph?.carWorld.removePulled(e.pc);
+        this.trailerPulled.delete(k);
+      }
   }
   private karts: import("../kart/karts").Karts | null = null;
   private kartsLoading = false;
@@ -1378,6 +1432,22 @@ export class Cars {
     if (this.karts?.inKart()) return this.karts.key(e, down);
     if (this.strike?.key(e, down)) return true;
     if (!this.mine) return false;
+    // (plan 152 phase 8: G at a police car's wheel — a tap the lights, held the siren's tone)
+    if (e.code === "KeyG" && this.mine.seat === 0 && this.live.get(this.mine.vid)?.role === "police") {
+      if (down && !e.repeat) this.sirenKeyAt = performance.now();
+      else if (!down && this.sirenKeyAt) {
+        const held = performance.now() - this.sirenKeyAt >= 350;
+        this.sirenKeyAt = 0;
+        if (!held) {
+          this.siren = !this.siren;
+          if (!this.siren) this.sirenTone = 0;
+        } else {
+          this.sirenTone = this.siren ? (this.sirenTone + 1) % 4 : 1;
+          this.siren = true;
+        }
+      }
+      return true;
+    }
     if (!down) {
       this.input.keyUp(e.code);
       return false;
@@ -2872,7 +2942,8 @@ export class Cars {
           variant: look.variant,
           look,
           role: role || undefined,
-          plate: typeof o.props?.plate === "string" ? o.props.plate : undefined,
+          // (plan 152: a car with none of its own wears the one the police's board knows it by — shared plateFor)
+          plate: plateFor(o.id, typeof o.props?.plate === "string" ? o.props.plate : ""),
           level: want,
           renderer: r,
           priority: camD,
@@ -3207,7 +3278,7 @@ export class Cars {
       variant: look.variant,
       look,
       role: role || undefined,
-      plate: plate || undefined,
+      plate: plateFor(obj.id, plate),
       level: "near",
       renderer: tp.renderer,
       pad: SEATS_OF[kind],
@@ -3285,7 +3356,7 @@ export class Cars {
             variant: look.variant,
             look,
             role: v.role || undefined,
-            plate: v.plate || undefined,
+            plate: plateFor(String(v.obj || id), v.plate ?? ""),
             level: "near",
             renderer: r,
             pad: SEATS_OF[v.kind],
@@ -4775,6 +4846,61 @@ export class Cars {
     };
   }
 
+  /** (plan 151 phase 5) A load put in or taken out of a vehicle's back (its transport key: a parked car's object id
+   *  or a live one's): its boot or roll-up opens a moment. */
+  lidPulse(id: string, secs = 1.8) {
+    this.lidUntil.set(id, this.time + secs);
+  }
+  /** (plan 151) A vehicle by its transport key (a parked car's object id, a live one's id or object id): where it is,
+   *  its kind, its model's root as drawn now (null: far, not drawn near) — a lorry's trailer's for its load — and if
+   *  it's the one I drive. */
+  vehicleAt(key: string): { x: number; z: number; kind: CarKind; root: Object3D | null; mine: boolean } | null {
+    const p = this.parked.get(key);
+    if (p) {
+      const root = p.full ? (p.kind === "lorry" ? this.trailers.rootOf(p.full) : p.full.root) : null;
+      return { x: p.pose.x, z: p.pose.z, kind: p.kind, root, mine: false };
+    }
+    const room = this.host.room();
+    for (const l of this.live.values()) {
+      const obj = String((room?.state.vehicles.get(l.id) as VehWire | undefined)?.obj ?? "");
+      if (l.id !== key && obj !== key) continue;
+      const root = l.kind === "lorry" ? this.trailers.rootOf(l.model) : l.model.root;
+      return { x: l.pose.p.x, z: l.pose.p.z, kind: l.kind, root, mine: this.mine?.vid === l.id };
+    }
+    return null;
+  }
+  /** (plan 151 phase 7) The depot's fleet as drawn near now (their livery's decals: tp/transport3d.ts): each model's
+   *  root, its kind — a lorry's trailer's too, as kind "trailer". */
+  depotModels(): { root: Object3D; kind: string }[] {
+    const out: { root: Object3D; kind: string }[] = [];
+    const add = (m: Sedan | null, kind: CarKind) => {
+      if (!m) return;
+      out.push({ root: m.root, kind });
+      const tr = kind === "lorry" ? this.trailers.rootOf(m) : null;
+      if (tr) out.push({ root: tr, kind: "trailer" });
+    };
+    // (the town depot's fleet, and God mode's depots' — plan 156's ids)
+    for (const [id, p] of this.parked)
+      if ((/^depot-\d+$/.test(id) || GOD_FLEET_ID.test(id)) && p.full) add(p.full, p.kind);
+    for (const l of this.live.values()) if (l.role === "depot") add(l.model, l.kind);
+    return out;
+  }
+  /** (plan 151 F6a) The load aboard the car I drive, in kg: added to its body's mass on Jolt — nothing else of how it
+   *  drives touched. */
+  setPayload(kg: number) {
+    this.payloadKg = Math.max(0, Math.round(kg));
+    this.payloadApply();
+  }
+  private payloadApply() {
+    const d = this.mine?.drive;
+    const car = d instanceof Drive ? d.car : null;
+    if (!car) return;
+    const was = this.payloadOn;
+    if (was && was.car === car && was.kg === this.payloadKg) return;
+    car.setPayload(this.payloadKg);
+    this.payloadOn = { car, kg: this.payloadKg };
+  }
+
   /** (plan 95 F1a) A window's motor heard: by its car's sound (its door's side), mine or another's. */
   private windowMotor(l: LiveView, door: number) {
     const snd = l.sound ?? (this.mine?.vid === l.id ? this.mine.sound : null);
@@ -4793,6 +4919,12 @@ export class Cars {
     // (plan 94 G3: mine, and everyone else's open — the server's `boot:<id>`)
     const want = new Set<string>();
     if (this.bootOpen) want.add(this.bootOpen.id);
+    // (plan 151: and a moment for a load in or out)
+    for (const [id, t] of this.lidUntil) {
+      if (this.time < t) want.add(id);
+      else this.lidUntil.delete(id);
+    }
+    this.payloadApply();
     this.host.room()?.state.players.forEach((p: { busy?: string }) => {
       if (p.busy?.startsWith("boot:")) want.add(p.busy.slice(5));
     });
@@ -5312,13 +5444,14 @@ export class Cars {
       false,
       extras,
     );
-    l.sound.horn(!!(s.fl & CAR_FLAGS.horn) && d < HEARD);
+    const tone = s.fl & CAR_FLAGS.siren && d < HEARD ? (s.fl >>> 17) & 3 : 0;
+    l.sound.horn(!!(s.fl & CAR_FLAGS.horn) && d < HEARD && !tone);
     this.hornHeard(
       l,
       !!(s.fl & CAR_FLAGS.horn),
       String(this.host.room()?.state.vehicles.get(l.id)?.seats ?? "").split("|")[0],
     );
-    l.sound.siren(!!(s.fl & CAR_FLAGS.siren) && d < HEARD);
+    l.sound.siren(tone, !!(s.fl & CAR_FLAGS.horn));
     void sp;
   }
 
@@ -5458,6 +5591,7 @@ export class Cars {
       }
       this.cam.mode = "chase";
       this.siren = false;
+      this.sirenTone = 0;
       // (plan 98 F3a: the HUD once I'm sat; the camera with me till then)
       this.hudAt = this.time + (this.myFast ? ENTER_FAST_S : ENTER_S) - 0.35;
       this.actCam = null;
@@ -5743,9 +5877,11 @@ export class Cars {
           chains: bitsN(m.drive?.chains ?? 0),
         },
       );
-      m.sound?.horn(this.hornNow());
+      // (plan 152: the siren sounding, the horn's its yelp)
+      const tone = this.siren ? this.sirenTone : 0;
+      m.sound?.horn(this.hornNow() && !tone);
       this.hornHeard(l, this.hornNow(), this.host.room()?.sessionId ?? "");
-      m.sound?.siren(this.siren);
+      m.sound?.siren(tone, this.hornNow());
       this.beaconOf(l, this.siren);
       const slip = s.wheels.reduce((a, w) => Math.max(a, w.slip), 0);
       // (plan 98 phase 12) and what a driver feels through the wheel and the seat: a gear's kick (40 ms), the limiter's
@@ -5879,7 +6015,11 @@ export class Cars {
     else if (sw === "hazard") this.hazard = !this.hazard;
     else if (sw === "siren") {
       const l = this.mine ? this.live.get(this.mine.vid) : null;
-      if (l?.role === "police" && this.mine?.seat === 0) this.siren = !this.siren;
+      // (plan 152: a tap's — the lights; the siren's held G)
+      if (l?.role === "police" && this.mine?.seat === 0) {
+        this.siren = !this.siren;
+        if (!this.siren) this.sirenTone = 0;
+      }
     } else if (sw === "wipers") {
       this.wipers = ((this.wipers + 1) % 4) as 0 | 1 | 2 | 3;
       this.wipersAuto = false;
@@ -5976,7 +6116,7 @@ export class Cars {
     // (plan 98: cranking — others hear the starter from the flag's rise)
     if (s.rpm > 50 || this.mine?.crankAt !== undefined) f |= CAR_FLAGS.engine;
     if (s.hb > 0.5) f |= CAR_FLAGS.hand;
-    if (this.siren) f |= CAR_FLAGS.siren;
+    if (this.siren) f |= CAR_FLAGS.siren | ((this.sirenTone & 3) * CAR_FLAGS.sirenTone);
     f |= (this.station & 3) << 14;
     // (plan 101: a bike's own — stood, crouched, its trick, a foot down)
     const bd = this.mine?.drive;
@@ -5987,10 +6127,19 @@ export class Cars {
   /** A car's role light: the police car's bar flashing with its siren; the taxi's sign lit at
    *  night while it's free (no one behind the driver). */
   private beaconOf(l: LiveView, siren: boolean) {
-    if (l.role === "police") l.model.setBeacon(siren, this.time);
+    if (l.role === "police") l.model.setBeacon(siren, this.time, this.host.night());
     else if (l.kind === "ploughtruck" || l.kind === "snowcat") l.model.setBeacon(!!l.prevSeats[0], this.time);
-    else if (l.role === "taxi")
-      l.model.setBeacon(l.prevSeats.slice(1).every((x) => !x) && this.host.night() > 0.2, this.time);
+    else if (l.role === "taxi") {
+      // (plan 151 phase 2: free and its driver on Transport's duty — lit by day too)
+      const free = l.prevSeats.slice(1).every((x) => !x);
+      const sid = l.prevSeats[0];
+      const duty =
+        !!sid &&
+        String((this.host.room()?.state.players.get(sid) as { jobs?: string } | undefined)?.jobs ?? "")
+          .split(",")
+          .includes("transport");
+      l.model.setBeacon(free && (duty || this.host.night() > 0.2), this.time);
+    }
   }
 
   /** My car hit something this step: someone (at speed: knocked down), or a dent where it hit. `told`: another car's
@@ -7412,6 +7561,8 @@ export class Cars {
       if (l.pulled) ph?.carWorld.removePulled(l.pulled);
     }
     for (const pc of this.aiPulled.values()) ph?.carWorld.removePulled(pc);
+    for (const e of this.trailerPulled.values()) ph?.carWorld.removePulled(e.pc);
+    this.trailerPulled.clear();
     this.aiPulled.clear();
     if (this.mine?.drive) ph?.carWorld.removeCar(this.mine.drive.car);
     this.mine?.sound?.dispose();

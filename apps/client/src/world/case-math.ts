@@ -11,12 +11,37 @@ export const CHIME_R = 5;
 export const KIT_ITEMS = ["magnifier", "printkit"] as const;
 export type KitItem = (typeof KIT_ITEMS)[number];
 export const isKitItem = (k: unknown): k is KitItem => k === "magnifier" || k === "printkit";
-export const CREATURE_STATES = ["lurk", "stalk", "strike", "recoil", "gone"] as const;
+export const CREATURE_STATES = [
+  "lurk",
+  "stalk",
+  "strike",
+  "recoil",
+  "gone",
+  "windup",
+  "flee",
+  "stilled",
+  "emerge",
+  "flinch",
+] as const;
 export type CreatureState = (typeof CREATURE_STATES)[number];
 export const WAR_ROOM = "war-room";
 export const AGENCY_ROOMS = ["tracking", "war-room"] as const;
-/** shared cases.ts CASE.rhymeR: the rhyme heard within this (m) */
+/** shared cases.ts CASE.rhymeR: the rhyme heard within this (m); CASE.freeR: the taken freed within this (m) */
 export const RHYME_R = 10;
+export const FREE_R = 2.4;
+/** shared cases.ts CREATURES[k].weak: what burns each (its colour on the creature as it burns — plan 155) */
+export const WEAK_OF: Record<string, "beam" | "flare" | "uv" | "rhyme"> = {
+  shadowed: "beam",
+  hollow: "rhyme",
+  moth: "flare",
+  drowned: "uv",
+};
+export const WEAK_COLOR: Record<"beam" | "flare" | "uv" | "rhyme", number> = {
+  beam: 0xfff0c8,
+  flare: 0xff5a1e,
+  uv: 0x9d6bff,
+  rhyme: 0xe9d9a2,
+};
 /** world-server features/detective.ts: a witness asked within ASK_REACH (m; mine a little inside), clues photographed
  *  within PHOTO_REACH, the UV's cone (rad either side of where I face) */
 export const ASK_REACH = 3.2;
@@ -143,16 +168,79 @@ export function creatureLook(sh: number, member: boolean): { dark: number; shado
 }
 /** Its state by its number on the wire (Creature.s) */
 export const creatureState = (s: number): CreatureState => CREATURE_STATES[s] ?? "lurk";
-/** The clip a creature's model plays for its state (the models: idle, move, strike, recoil, die) */
-export function creatureClip(s: CreatureState, moving: boolean): "idle" | "move" | "strike" | "recoil" | "die" {
+export type CreatureClip = "idle" | "move" | "strike" | "recoil" | "die" | "stilled" | "flinch" | "emerge" | "roar";
+/** The clip a creature's model plays for its state (the models: idle, move, strike, recoil, die; plan 155: stilled,
+ *  flinch, emerge, roar — each falls back to an older one where a model hasn't it: clipFallback) */
+export function creatureClip(s: CreatureState, moving: boolean): CreatureClip {
   if (s === "gone") return "die";
-  if (s === "strike") return "strike";
+  if (s === "strike" || s === "windup") return "strike";
   if (s === "recoil") return "recoil";
+  if (s === "flinch") return "flinch";
+  if (s === "stilled") return "stilled";
+  if (s === "emerge") return "emerge";
+  if (s === "flee") return "move";
   return moving || s === "stalk" ? "move" : "idle";
+}
+/** A clip a model hasn't: the one it plays instead */
+export const clipFallback: Record<CreatureClip, CreatureClip> = {
+  idle: "idle",
+  move: "idle",
+  strike: "idle",
+  recoil: "idle",
+  die: "idle",
+  stilled: "recoil",
+  flinch: "recoil",
+  emerge: "idle",
+  roar: "strike",
+};
+/** (plan 155) How bright a creature's body stays whatever its shroud (a share of its colours — never pitch black at
+ *  night for those on its case), and how strongly its weakness's colour rims it while it burns (0–1) */
+export function creatureTone(sh: number, member: boolean, burning: boolean): { keep: number; rim: number } {
+  if (!member) return { keep: 0, rim: 0 };
+  const dark = Math.max(0, Math.min(1, sh / 100));
+  return { keep: 1 - dark * 0.5, rim: burning ? 0.35 + 0.65 * (1 - dark) : 0 };
+}
+/** (plan 155 F5b) An omen near the scene at night: its kind for this second (deterministic per case and second;
+ *  null: nothing this time). Only within `r` of the scene, only at night, only while the case is open. */
+export function omenAt(
+  caseId: string,
+  sec: number,
+  night: boolean,
+  d: number,
+  r = 40,
+): "crack" | "shape" | "breath" | "rhyme" | null {
+  if (!night || d > r) return null;
+  let h = 2166136261;
+  const key = `${caseId}:${sec}`;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  const u = (h >>> 0) / 4294967296;
+  if (u > 0.06) return null;
+  return u < 0.02 ? "crack" : u < 0.035 ? "shape" : u < 0.05 ? "breath" : "rhyme";
 }
 
 // ── the board ──
 export type Verdict = "truth" | "doubt" | "lie";
+/** (plan 155) The bearing (8 ways, x east, y south) and distance from one place to another, in words */
+const WAYS: [string, string][] = [
+  ["east", "leste"],
+  ["south-east", "sudeste"],
+  ["south", "sul"],
+  ["south-west", "sudoeste"],
+  ["west", "oeste"],
+  ["north-west", "noroeste"],
+  ["north", "norte"],
+  ["north-east", "nordeste"],
+];
+export function wayTo(from: { x: number; y: number }, to: { x: number; y: number }, pt: boolean): string {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const i = (((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8) as number;
+  const m = Math.round(Math.hypot(dx, dy));
+  return pt ? `${m} m a ${WAYS[i][1]}` : `${m} m ${WAYS[i][0]}`;
+}
+/** A grade's letter's colour on the write-up */
+export const GRADE_TINT: Record<string, string> = { A: "#8fd18a", B: "#d9c66b", C: "#e0a35a", D: "#d9634f" };
+
 /** A stage said */
 export function stageName(stage: string, pt: boolean): string {
   if (stage === "found") return pt ? "Encontrado — enfrente-o" : "Found — face it";

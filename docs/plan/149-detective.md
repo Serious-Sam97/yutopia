@@ -163,3 +163,12 @@ Built 2026-12-02 straight through (F8a); the user tests at the end.
   keys", the wall button not flipping, the moth's eyes too dim at night, quitting gives the desk back. Not seen
   live: the facing (no flares on Bia; the shadowed downed her twice in town at night), a second detective at the
   wall, UV clues (none in the cases drawn), God mode's editor (admins only).
+
+### Double-check, 2026-12-02
+- Fixed: the creature is out only while its detective is in the world (unspawned when they go); teleport checks the
+  agency's rooms on the target floor (`mayEnter(p, key, level)`); My desk teleports for hired detectives off duty; a
+  desk asked again a minute on (a re-hire gets one); a pending offer's people are busy for other cases; taken NPCs
+  (level −900) not drawn on the HQ floor; NPC lines EN+PT; the win timer cleared on dispose; the next offer a while
+  after a win; `case:won` says what was paid.
+- Left: helpers in the War Room share answers (by design, wrong ones cost the write-up); God mode lairs not checked to
+  be on land; no e2e for phase 11.

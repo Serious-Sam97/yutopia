@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { STATION } from "@yutopia/shared/grounds";
-import { LEAD_GAP, packLaw } from "@yutopia/shared/law";
-import { ago, backSeat, clock, lawBits, leadSpot, STATION_AT, starsText, steerTo } from "./law-math";
+import { dispatchLine, LEAD_AHEAD, LEAD_SIDE, packLaw, plateFor } from "@yutopia/shared/law";
+import { ago, backSeat, behind, clock, lawBits, leadSpot, pick, STATION_AT, starsText, steerTo } from "./law-math";
 
 // (plan 146) the law's sums on my side.
 
@@ -34,16 +34,34 @@ test("stars, a clock, how long ago", () => {
   assert.equal(ago(150_000, true), "há 3 min");
 });
 
-test("led: LEAD_GAP behind the officer, walked to, still once there", () => {
-  const at = leadSpot({ x: 10, y: 0 }, { x: 0, y: 0 });
-  assert.ok(Math.abs(at.x - LEAD_GAP) < 1e-9 && at.y === 0);
+test("led (plan 152 F2a): a step ahead of the officer, to their right; walked to, still once there", () => {
+  // (the officer at the origin facing east: x east, y south — their right is south, +y)
+  const at = leadSpot({ x: 0, y: 0 }, 0);
+  assert.ok(Math.abs(at.x - LEAD_AHEAD) < 1e-9 && Math.abs(at.y - LEAD_SIDE) < 1e-9);
+  // (facing south: ahead is +y, their right is west, −x)
+  const s2 = leadSpot({ x: 0, y: 0 }, Math.PI / 2);
+  assert.ok(Math.abs(s2.y - LEAD_AHEAD) < 1e-9 && Math.abs(s2.x + LEAD_SIDE) < 1e-9);
   const s = steerTo({ x: 10, y: 0 }, at, 0.2);
-  assert.ok(s.x < -0.99 && Math.abs(s.y) < 1e-9 && s.run, "far: towards them, running");
-  const near = steerTo({ x: LEAD_GAP + 0.5, y: 0 }, at, 0.2);
-  assert.ok(near.x < 0 && near.x > -1 && !near.run, "near: eased, walking");
-  const there = steerTo({ x: LEAD_GAP + 0.1, y: 0 }, at, 0.2);
+  assert.ok(s.x < -0.99 && s.run, "far: towards the spot, running");
+  const there = steerTo({ x: at.x + 0.1, y: at.y }, at, 0.2);
   assert.equal(there.x, 0);
   assert.equal(there.y, 0);
+});
+
+test("(plan 152) behind someone, a word in my language, plates, the dispatcher", () => {
+  const b = behind({ x: 5, y: 5 }, 0, 0.5);
+  assert.ok(Math.abs(b.x - 4.5) < 1e-9 && Math.abs(b.y - 5) < 1e-9);
+  assert.equal(pick("by the Bakery\x1fperto da padaria", true), "perto da padaria");
+  assert.equal(pick("by the Bakery\x1fperto da padaria", false), "by the Bakery");
+  assert.equal(pick("Ana", true), "Ana");
+  assert.equal(plateFor("car-7", "ANA·86"), "ANA·86");
+  const p1 = plateFor("car-7");
+  assert.match(p1, /^YTP·[A-Z0-9]{4}$/);
+  assert.equal(plateFor("car-7"), p1, "the same car, the same plate");
+  assert.notEqual(plateFor("car-8"), p1);
+  const [en, pt] = dispatchLine("holdup", "by the Bakery\x1fperto da padaria", 3, "Bia");
+  assert.match(en, /hold-up by the Bakery\. Suspect Bia, 3 stars\. 3 units responding\./);
+  assert.match(pt, /assalto perto da padaria\. Suspeito Bia, 3 estrelas\. 3 viaturas a caminho\./);
 });
 
 test("a free back seat: the back first, the front passenger's last, none", () => {

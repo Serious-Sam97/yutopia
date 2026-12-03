@@ -1,12 +1,22 @@
 "use client";
 
-import { CREATURES, type CaseView, type Verdict, WEAKNESS_NAME } from "@yutopia/shared/cases";
+import {
+  CREATURE_KINDS,
+  CREATURES,
+  type CaseView,
+  GRADE_PART_NAME,
+  type Verdict,
+  WEAKNESS_NAME,
+  WEAKNESSES,
+  type Weakness,
+} from "@yutopia/shared/cases";
 import { fmtMoney } from "@yutopia/shared/jobs";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
-import { caseProgress, stageName } from "@/world/case-math";
+import { caseProgress, GRADE_TINT, stageName } from "@/world/case-math";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "./ctx";
+import { MindBoard } from "./MindBoard";
 import s from "./mind.module.css";
 
 // (plan 149) The Mind Place (J; AW2's): the room dimmed, my case's board in a walnut frame. Board: the pins (clues found,
@@ -14,6 +24,9 @@ import s from "./mind.module.css";
 // tried once enough's linked (the server says if not). Notebook: the clues (what each says, photographed or not) and the
 // people (asked — beside them —, judged Truth/Doubt/Lie, a lie with its proof: a clue found). Profiles: who's in it,
 // the creature once it's named. Write-up: the truth, once won.
+// (plan 155) The board is a corkboard (MindBoard.tsx); a misjudged lie pressed again once; where the people usually are
+// and a Find; every creature's lore till "What took them?" is answered, how it's hurt once "What hurts it?" is, a
+// weakness checklist; the write-up graded A–D with its breakdown, "File it" to close the case.
 // objectId "wall": the War Room's wall — whoever's case is up there, worked by any detective in the room (the server's
 // caseFor: my own case first, so with one of my own I only look at someone else's); "notebook": opens on the notebook.
 
@@ -29,6 +42,7 @@ export function MindPlace({ objectId }: { objectId: string }) {
   const [tab, setTab] = useState<Tab>(objectId === "notebook" ? "notebook" : "board");
   const [sel, setSel] = useState<string | null>(null);
   const [proofFor, setProofFor] = useState<string | null>(null);
+  const [ruled, setRuled] = useState<Set<Weakness>>(() => new Set());
   const pt = lang() === "pt";
   const L = pt ? 1 : 0;
   const close = () => hud.set({ panel: { kind: null } });
@@ -48,6 +62,7 @@ export function MindPlace({ objectId }: { objectId: string }) {
       } else if (e.code === "Digit1") setTab("board");
       else if (e.code === "Digit2") setTab("notebook");
       else if (e.code === "Digit3") setTab("profiles");
+      else if (e.code === "Digit4") setTab("write");
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
@@ -168,89 +183,32 @@ export function MindPlace({ objectId }: { objectId: string }) {
         </div>
 
         {tab === "board" && (
-          <div className={s.body}>
-            {/* the pins: what's on the board, what could be */}
-            <div className={s.col} style={{ width: 330, flexShrink: 0 }}>
-              <div className={s.lane}>{pt ? "No quadro" : "On the board"}</div>
-              {v.pins.length === 0 && (
-                <div className={`${s.card} ${s.dark}`}>
-                  {pt
-                    ? "Nada fixado ainda. Fixe pistas e depoimentos abaixo."
-                    : "Nothing pinned yet. Pin clues and statements below."}
-                </div>
-              )}
-              {v.pins.map((id) => (
-                <div key={id} className={`${s.card} ${sel === id ? s.sel : ""}`} data-mind-pin={id}>
-                  <div>{pinName(id)}</div>
-                  <div className={s.row}>
-                    <button
-                      type="button"
-                      className={`${s.btn} ${sel === id ? s.gold : ""}`}
-                      onClick={() => setSel(sel === id ? null : id)}
-                      disabled={!canAct}
-                    >
-                      {sel === id ? (pt ? "Ligando…" : "Linking…") : pt ? "Ligar" : "Link"}
-                    </button>
-                    <button
-                      type="button"
-                      className={s.btn}
-                      onClick={() => {
-                        if (sel === id) setSel(null);
-                        send?.("case:pin", { id, on: false });
-                      }}
-                      disabled={!canAct}
-                    >
-                      {pt ? "Soltar" : "Unpin"}
-                    </button>
-                  </div>
-                </div>
-              ))}
-              {pinnable.length > 0 && <div className={s.lane}>{pt ? "Para fixar" : "To pin"}</div>}
-              {pinnable.map((id) => (
-                <div key={id} className={`${s.card} ${s.dark}`}>
-                  <div>{pinName(id)}</div>
-                  <div className={s.row}>
-                    <button
-                      type="button"
-                      className={s.btn}
-                      style={{ color: "#f3d27a", borderColor: "rgba(243,210,122,.4)" }}
-                      onClick={() => send?.("case:pin", { id, on: true })}
-                      disabled={!canAct}
-                      data-mind-pinit={id}
-                    >
-                      {pt ? "Fixar" : "Pin"}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-            {/* the questions: their strings, their answers */}
-            <div className={s.col} style={{ flex: 1 }}>
-              {v.questions.map((q) => (
-                <Question
-                  key={q.id}
-                  q={q}
-                  L={L}
-                  pt={pt}
-                  sel={sel}
-                  open={open && canAct}
-                  pinName={pinName}
-                  onLink={(id, on) => {
-                    send?.("case:link", { q: q.id, id, on });
-                    if (on) setSel(null);
-                  }}
-                  onAnswer={(option) => send?.("case:answer", { q: q.id, option })}
-                />
-              ))}
-              {v.wrong > 0 && (
-                <div className={`${s.card} ${s.dark}`}>
-                  {pt
-                    ? `Respostas erradas: ${v.wrong} (custam no relatório)`
-                    : `Wrong answers: ${v.wrong} (they cost on the write-up)`}
-                </div>
-              )}
-            </div>
-          </div>
+          <MindBoard
+            v={v}
+            L={L}
+            pt={pt}
+            canAct={canAct}
+            sel={sel}
+            setSel={setSel}
+            send={send}
+            pinName={pinName}
+            pinnable={pinnable}
+            question={(q) => (
+              <Question
+                q={q}
+                L={L}
+                pt={pt}
+                sel={sel}
+                open={open && canAct}
+                pinName={pinName}
+                onLink={(id, on) => {
+                  send?.("case:link", { q: q.id, id, on });
+                  if (on) setSel(null);
+                }}
+                onAnswer={(option) => send?.("case:answer", { q: q.id, option })}
+              />
+            )}
+          />
         )}
 
         {tab === "notebook" && (
@@ -293,6 +251,25 @@ export function MindPlace({ objectId }: { objectId: string }) {
                       {p.role === "client" ? (pt ? "cliente" : "client") : pt ? "testemunha" : "witness"}
                     </span>
                   </div>
+                  {p.at?.usual && (
+                    <div className={s.note} style={{ fontSize: 12 }}>
+                      {p.at.usual[L]}{" "}
+                      <button
+                        type="button"
+                        className={s.btn}
+                        style={{ padding: "3px 7px" }}
+                        onClick={() =>
+                          p.at &&
+                          document.dispatchEvent(
+                            new CustomEvent("case:way", { detail: { x: p.at.x, y: p.at.y, name: p.name } }),
+                          )
+                        }
+                        data-mind-way={p.npc}
+                      >
+                        {pt ? "Encontrar" : "Find"}
+                      </button>
+                    </div>
+                  )}
                   {p.says.map((q) => (
                     <div key={q.id} style={{ marginTop: 8 }} data-mind-says={q.id}>
                       <div style={{ opacity: 0.7 }}>{q.q[L]}</div>
@@ -305,7 +282,7 @@ export function MindPlace({ objectId }: { objectId: string }) {
                             className={s.btn}
                             onClick={() => send?.("case:ask", { id: q.id })}
                             disabled={!canAct || !open}
-                            title={pt ? "Ao lado dela(e)" : "Beside them"}
+                            title={pt ? "Ao lado da pessoa" : "Beside them"}
                           >
                             {pt ? "Perguntar" : "Ask"}
                           </button>
@@ -320,9 +297,21 @@ export function MindPlace({ objectId }: { objectId: string }) {
                             {verdictName(q.judged.v, pt)} ·{" "}
                             {q.judged.right ? (pt ? "certo" : "right") : pt ? "errado" : "wrong"}
                           </span>
+                          {q.retry && (
+                            <span style={{ fontSize: 11, opacity: 0.75 }}>
+                              {pt
+                                ? "Pode pressionar mais uma vez (conta como erro):"
+                                : "You can press once more (it counts as a slip):"}
+                            </span>
+                          )}
                         </div>
                       )}
-                      {q.a && !q.judged && (
+                      {q.confess && (
+                        <div className={s.note} style={{ fontStyle: "italic" }} data-mind-confess={q.id}>
+                          “{q.confess[L]}”
+                        </div>
+                      )}
+                      {q.a && (!q.judged || q.retry) && (
                         <div className={s.row} style={{ marginTop: 4 }}>
                           {(["truth", "doubt", "lie"] as const).map((vd) => (
                             <button
@@ -341,7 +330,7 @@ export function MindPlace({ objectId }: { objectId: string }) {
                           ))}
                         </div>
                       )}
-                      {proofFor === q.id && !q.judged && (
+                      {proofFor === q.id && (!q.judged || q.retry) && (
                         <div className={s.row} style={{ marginTop: 4 }}>
                           <span style={{ fontSize: 11, opacity: 0.75 }}>{pt ? "Prova:" : "Proof:"}</span>
                           {found.length === 0 && (
@@ -409,7 +398,7 @@ export function MindPlace({ objectId }: { objectId: string }) {
                   {v.creature.weak && (
                     <div className={s.note}>
                       <b>{pt ? "O que fere: " : "What hurts it: "}</b>
-                      {WEAKNESS_NAME[v.creature.weak][L]}
+                      {WEAKNESS_NAME[v.creature.weak][L]}. {CREATURES[v.creature.kind].hurt[L]}
                     </div>
                   )}
                   {v.creature.lair && (
@@ -420,12 +409,56 @@ export function MindPlace({ objectId }: { objectId: string }) {
                   )}
                 </div>
               ) : (
-                <div className={`${s.card} ${s.dark}`}>
-                  {pt
-                    ? "Alguma coisa. Ninguém viu direito. Responda “O que os levou?” no quadro."
-                    : "Something. Nobody's seen it clearly. Answer “What took them?” on the board."}
-                </div>
+                <>
+                  <div className={`${s.card} ${s.dark}`}>
+                    {pt
+                      ? "Alguma coisa. Ninguém viu direito. O que a cidade conta — compare com as pistas e responda “O que os levou?” no quadro."
+                      : "Something. Nobody's seen it clearly. What the town tells — weigh it against the clues, then answer “What took them?” on the board."}
+                  </div>
+                  {CREATURE_KINDS.map((k) => (
+                    <div key={k} className={s.card} data-mind-lore={k}>
+                      <div className={s.name}>{CREATURES[k].name[L]}</div>
+                      <div className={s.note}>{CREATURES[k].lore[L]}</div>
+                    </div>
+                  ))}
+                </>
               )}
+              <div className={`${s.card} ${s.dark}`} data-mind-weak="">
+                <div className={s.lane} style={{ marginTop: 0, color: "#f1e7cf" }}>
+                  {pt ? "O que pode feri-lo" : "What might hurt it"}
+                </div>
+                {WEAKNESSES.map((wk) => {
+                  const known = v.creature.weak;
+                  const off = known ? known !== wk : ruled.has(wk);
+                  return (
+                    <label
+                      key={wk}
+                      className={`${s.row} ${off ? s.struck : ""}`}
+                      style={{ marginTop: 4, cursor: "pointer" }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={known ? known === wk : !ruled.has(wk)}
+                        disabled={!!known}
+                        onChange={() =>
+                          setRuled((was) => {
+                            const n = new Set(was);
+                            if (n.has(wk)) n.delete(wk);
+                            else n.add(wk);
+                            return n;
+                          })
+                        }
+                      />
+                      {WEAKNESS_NAME[wk][L]}
+                    </label>
+                  );
+                })}
+                {!v.creature.weak && (
+                  <div className={s.note} style={{ fontSize: 11 }}>
+                    {pt ? "Risque o que as pistas descartam." : "Strike out what the clues rule out."}
+                  </div>
+                )}
+              </div>
               {v.rhyme && (
                 <div className={s.card} data-mind-rhyme="">
                   <div className={s.lane} style={{ marginTop: 0 }}>
@@ -442,28 +475,88 @@ export function MindPlace({ objectId }: { objectId: string }) {
 
         {tab === "write" && v.truth && (
           <div className={s.body} style={{ justifyContent: "center" }}>
-            <div className={s.col} style={{ width: 640 }}>
+            <div className={s.col} style={{ width: 680 }}>
               <div className={s.card} data-mind-write="">
                 <div className={s.lane} style={{ marginTop: 0 }}>
                   {pt ? "Relatório" : "Write-up"} · {v.byName}
                 </div>
-                <div className={s.name} style={{ fontSize: 24, marginTop: 6 }}>
-                  {v.title[L]}
+                <div className={s.row} style={{ alignItems: "flex-start", flexWrap: "nowrap" }}>
+                  {v.grade && (
+                    <div
+                      className={s.grade}
+                      style={{ color: GRADE_TINT[v.grade.letter] }}
+                      data-mind-grade={v.grade.letter}
+                    >
+                      {v.grade.letter}
+                    </div>
+                  )}
+                  <div>
+                    <div className={s.name} style={{ fontSize: 24 }}>
+                      {v.title[L]}
+                    </div>
+                    <div className={s.note} style={{ fontSize: 15 }}>
+                      {v.truth[L]}
+                    </div>
+                  </div>
                 </div>
-                <div className={s.note} style={{ fontSize: 15 }}>
-                  {v.truth[L]}
-                </div>
+                {v.grade && (
+                  <div style={{ marginTop: 10 }} data-mind-breakdown="">
+                    {v.grade.parts
+                      .filter((q) => q.n > 0 || q.pts < 0)
+                      .map((q) => (
+                        <div key={q.id} className={s.row} style={{ marginTop: 3, justifyContent: "space-between" }}>
+                          <span>
+                            {GRADE_PART_NAME[q.id][L]}
+                            {q.n > 1 ? ` ×${q.n}` : ""}
+                          </span>
+                          <span className={`${s.chip} ${q.pts < 0 ? s.bad : ""}`}>{q.pts}</span>
+                        </div>
+                      ))}
+                    <div className={s.row} style={{ marginTop: 6, justifyContent: "space-between" }}>
+                      <b>{pt ? "Nota" : "Score"}</b>
+                      <b>{v.grade.score}/100</b>
+                    </div>
+                  </div>
+                )}
                 <div className={s.row}>
-                  <span className={`${s.chip} ${s.ok}`}>{fmtMoney(v.pay)}</span>
+                  <span className={`${s.chip} ${s.ok}`}>{fmtMoney(v.paid ?? v.pay)}</span>
                   <span className={s.chip}>
                     {found.length}/{v.clues.length} {pt ? "pistas" : "clues"}
                   </span>
-                  {v.wrong > 0 && (
-                    <span className={`${s.chip} ${s.bad}`}>
-                      {v.wrong} {pt ? "erradas" : "wrong"}
+                  {v.taken.length > 0 && (
+                    <span className={`${s.chip} ${v.freed ? s.ok : s.bad}`}>
+                      {v.freed
+                        ? pt
+                          ? `${v.taken.map((t) => t.name).join(", ")} em casa`
+                          : `${v.taken.map((t) => t.name).join(", ")} home`
+                        : pt
+                          ? "Ainda na toca: liberte para a parte do resgate"
+                          : "Still at the lair: free them for the rescue share"}
                     </span>
                   )}
                 </div>
+                {v.stage === "won" && canAct && (
+                  <div className={s.row}>
+                    <button
+                      type="button"
+                      className={`${s.btn} ${s.gold}`}
+                      onClick={() => {
+                        send?.("case:read", {});
+                        close();
+                      }}
+                      data-mind-file=""
+                    >
+                      {pt ? "Arquivar" : "File it"}
+                    </button>
+                    {!v.freed && v.taken.length > 0 && (
+                      <span style={{ fontSize: 11, opacity: 0.7 }}>
+                        {pt
+                          ? "(arquivar antes de libertar deixa o resgate)"
+                          : "(filing before freeing them leaves the rescue)"}
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -476,11 +569,11 @@ export function MindPlace({ objectId }: { objectId: string }) {
               : "You've a case of your own: this one you only look at."
             : tab === "board"
               ? pt
-                ? "Fixe o que achou, ligue aos itens certos, responda. 1 Quadro · 2 Caderno · 3 Perfis · J ou Esc fecha"
-                : "Pin what you've found, link it to the right question, answer. 1 Board · 2 Notebook · 3 Profiles · J or Esc to close"
+                ? "Arraste o que achou ao quadro, depois até a pergunta que sustenta; responda. Ligar o que não sustenta conta no relatório. 1–4 abas · J ou Esc fecha"
+                : "Drag what you've found onto the cork, then onto the question it supports; answer. Links that don't support it count on the write-up. 1–4 tabs · J or Esc to close"
               : pt
-                ? "Uma mentira precisa de prova: uma pista achada. 1 Quadro · 2 Caderno · 3 Perfis · J ou Esc fecha"
-                : "A lie needs proof: a clue you've found. 1 Board · 2 Notebook · 3 Profiles · J or Esc to close"}
+                ? "Uma mentira precisa de prova: uma pista achada. 1–4 abas · J ou Esc fecha"
+                : "A lie needs proof: a clue you've found. 1–4 tabs · J or Esc to close"}
         </div>
       </div>
     </div>
@@ -554,9 +647,17 @@ function Question({
             data-mind-option={`${q.id}:${o.id}`}
           >
             {o.name[L]}
+            {o.dir && <span style={{ display: "block", fontSize: 10, opacity: 0.7, marginTop: 2 }}>{o.dir[L]}</span>}
           </button>
         ))}
       </div>
+      {!done && !!q.lost && (
+        <div className={s.note} style={{ fontSize: 11 }} data-mind-lost={q.id}>
+          {pt
+            ? "Uma prova ficou perdida (um depoimento mal julgado): responda com o que tem."
+            : "A piece of proof is lost (a misjudged statement): answer with what you have."}
+        </div>
+      )}
     </div>
   );
 }

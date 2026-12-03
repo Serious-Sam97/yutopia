@@ -62,6 +62,10 @@ FLAT = {
     "enamel": ((0.03, 0.05, 0.12), 0.15, 0.32),
     "glass": ((0.55, 0.6, 0.62), 0.0, 0.05),
     "glow": ((1.0, 0.9, 0.7), 0.0, 0.4),
+    # (plan 152: the taser's hi-vis yellow polymer, its laser's red lens, its status LED)
+    "yellow": ((0.86, 0.6, 0.02), 0.0, 0.55),
+    "laser": ((1.0, 0.05, 0.03), 0.0, 0.3),
+    "led": ((0.2, 1.0, 0.35), 0.0, 0.3),
 }
 FLAT_MATS = {}
 
@@ -75,7 +79,7 @@ def flat(kind):
         b.inputs["Base Color"].default_value = (*c, 1)
         b.inputs["Metallic"].default_value = metal
         b.inputs["Roughness"].default_value = rough
-        if kind in ("insert", "glow"):
+        if kind in ("insert", "glow", "laser", "led"):
             b.inputs["Emission Color"].default_value = (*c, 1)
             b.inputs["Emission Strength"].default_value = 0.6 if kind == "insert" else 2.0
         FLAT_MATS[kind] = m
@@ -104,6 +108,8 @@ GROUPS = {
     # (plan 80) the holster: nothing moves
     "holster": {},
     "pouch": {},
+    # (plan 152) the taser: its trigger
+    "taser": {"trigger": {"parts": ["trigger"], "at": (0.04, 0, 0.03)}},
     # (plan 80) the speedloader: its six rounds let go together when its knob's turned
     "speedloader": {
         "knob": {"parts": ["knob"], "at": (-0.0305, 0, 0)},

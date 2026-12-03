@@ -1,12 +1,16 @@
 "use client";
 
 import {
+  ATM_MAX,
+  detailName,
   fmtMoney,
   hireWhy,
   JOB_IDS,
   JOBS,
   type JobId,
   type MoneyLine,
+  RANK_PAY,
+  RANK_XP,
   rankOf,
   rankProgress,
   whyName,
@@ -31,6 +35,24 @@ import { TransportBoard, TransportOrders } from "./transport";
 
 /** "At the {place}" for a place named with its own article (plan 147: "the contact, upstairs in the Bar") */
 const atLine = (line: string, place: string) => line.replace("{place}", place).replace(/\bthe the\b/i, "the");
+
+/** (plan 150) The HQ's door out on the land (its face's side, a step out) — the detective's waypoint. */
+function hqDoor(
+  G: { BUILDINGS: readonly { kind: string; x0: number; x1: number; z0: number; z1: number; face: string }[] } | null,
+) {
+  const b = G?.BUILDINGS.find((q) => q.kind === "hq");
+  if (!b) return null;
+  const mx = (b.x0 + b.x1) / 2;
+  const mz = (b.z0 + b.z1) / 2;
+  const at: Record<string, [number, number]> = {
+    n: [mx, b.z0 - 2],
+    s: [mx, b.z1 + 2],
+    w: [b.x0 - 2, mz],
+    e: [b.x1 + 2, mz],
+  };
+  const [x, y] = at[b.face] ?? [mx, mz];
+  return { x, y };
+}
 
 /** Where I stand, looked at again each second (the ATM's reach, a job's desk). */
 function useHere<T>(f: () => T): T {
@@ -103,8 +125,9 @@ export function Bank() {
                 <div className={s.atmBtns} data-atm>
                   {atmBtn(`${t("bkWithdraw")} ${fmtMoney(100)}`, 100, bank < 100)}
                   {atmBtn(`${t("bkWithdraw")} ${fmtMoney(500)}`, 500, bank < 500)}
-                  {atmBtn(`${t("bkWithdraw")} ${t("bkAll")}`, bank, bank <= 0)}
-                  {atmBtn(`${t("bkDeposit")} ${t("bkAll")}`, -cash, cash <= 0)}
+                  {/* (all, up to an ATM's most at once) */}
+                  {atmBtn(`${t("bkWithdraw")} ${t("bkAll")}`, Math.min(bank, ATM_MAX), bank <= 0)}
+                  {atmBtn(`${t("bkDeposit")} ${t("bkAll")}`, -Math.min(cash, ATM_MAX), cash <= 0)}
                 </div>
               </>
             ) : (
@@ -124,7 +147,7 @@ export function Bank() {
                   <div className={s.col}>
                     <div className={s.nm}>{whyName(l.why, pt)}</div>
                     <div className={s.sub}>
-                      {l.detail ? `${l.detail} · ` : ""}
+                      {l.detail ? `${detailName(l.detail, pt)} · ` : ""}
                       {when(l.at)}
                     </div>
                   </div>
@@ -150,6 +173,21 @@ export function Jobs() {
   const [atFn] = useState(() => () => (w ? jobPlaceNear(w.map, { level: w.level, x: w.me.x, y: w.me.y }) : null));
   const at = useHere(atFn);
   const pt = lang() === "pt";
+  // (plan 150) each job's pay, today's and in all (the statement's), read again as money moves; quitting asked first
+  const seq = useHud((h) => h.money?.seq ?? 0);
+  const [paid, setPaid] = useState<Partial<Record<JobId, { today: number; total: number }>>>({});
+  const [quitting, setQuitting] = useState<JobId | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again after each move
+  useEffect(() => {
+    let live = true;
+    yutopia
+      .myMoney()
+      .then((r) => live && setPaid(r.pay ?? {}))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [seq]);
   if (!ph || !w) return null;
   const L = pt ? 1 : 0;
   const held = jobs.filter((j) => j.hired).map((j) => j.job);
@@ -160,16 +198,40 @@ export function Jobs() {
     const r = rankOf(xpOf(id));
     return `${JOBS[id].ranks[r - 1][L]} · ${t("jbRank").replace("{n}", String(r))}`;
   };
+  // (plan 150) the XP in numbers, the next rank with what it brings; the pay so far
+  const xpLine = (id: JobId) => {
+    const xp = xpOf(id);
+    const r = rankOf(xp);
+    if (r >= RANK_XP.length) return `${xp} XP · ${t("jbTop")}`;
+    return t("jbXp").replace("{xp}", String(xp)).replace("{next}", String(RANK_XP[r]));
+  };
+  const nextLine = (id: JobId) => {
+    const r = rankOf(xpOf(id));
+    if (r >= RANK_XP.length) return null;
+    const perk = JOBS[id].perks[r]?.[L];
+    const up = t("jbPayUp").replace("{n}", String(Math.round(RANK_PAY[r] * 100)));
+    return `${t("jbNext").replace("{title}", JOBS[id].ranks[r][L])} — ${up}${perk ? ` · ${perk}` : ""}`;
+  };
+  const paidLine = (id: JobId) => {
+    const p = paid[id];
+    if (!p?.total) return null;
+    return t("jbPaid").replace("{today}", fmtMoney(p.today)).replace("{total}", fmtMoney(p.total));
+  };
   const way = (id: JobId) => {
     const pl = JOBS[id].place;
-    // (out on the land, or in a town building — plan 146's station: its spot's on the map)
-    if (!pl || pl.level === "home" || (typeof pl.level === "number" && pl.level !== 0)) return null;
+    if (!pl || (typeof pl.level === "number" && pl.level !== 0)) return null;
+    // (out on the land, or in a town building — plan 146's station: its spot's on the map; plan 150: the HQ's, its
+    // door out on the land)
+    const hq = pl.level === "home" ? hqDoor(w.G) : null;
+    if (pl.level === "home" && !hq) return null;
+    const to = hq ?? { x: pl.x, y: pl.y };
     return (
       <button
         type="button"
         className={cx(s.get, s.later)}
         data-nav
-        onClick={() => hud.set((h) => ({ lamp: { ...h.lamp, waypoint: { x: pl.x, y: pl.y, name: pl.name[L] } } }))}
+        data-job-way={id}
+        onClick={() => hud.set((h) => ({ lamp: { ...h.lamp, waypoint: { ...to, name: pl.name[L] } } }))}
       >
         {t("jbWay")}
       </button>
@@ -203,40 +265,85 @@ export function Jobs() {
                         <div className={s.rankBar}>
                           <i style={{ width: `${Math.round(rankProgress(j.xp) * 100)}%` }} />
                         </div>
-                      </div>
-                      <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
-                        {j.onDuty ? (
-                          <button
-                            type="button"
-                            className={s.get}
-                            data-nav
-                            onClick={() => w.send("jobs:duty", { job: j.job, on: false })}
-                          >
-                            {t("jbGoOff")}
-                          </button>
-                        ) : atPlace ? (
-                          <button
-                            type="button"
-                            className={s.get}
-                            data-nav
-                            onClick={() => w.send("jobs:duty", { job: j.job, on: true })}
-                          >
-                            {t("jbGoOn")}
-                          </button>
-                        ) : (
-                          <span className={s.sub} style={{ alignSelf: "center" }}>
-                            {atLine(t("jbAt"), JOBS[j.job].place?.name[L] ?? "")}
-                          </span>
+                        <div className={s.sub} data-job-xp={j.xp}>
+                          {xpLine(j.job)}
+                        </div>
+                        {nextLine(j.job) && (
+                          <div className={s.sub} style={{ whiteSpace: "normal" }} data-job-next>
+                            {nextLine(j.job)}
+                          </div>
                         )}
-                        <button
-                          type="button"
-                          className={cx(s.get, s.later)}
-                          data-nav
-                          onClick={() => w.send("jobs:quit", { job: j.job })}
-                        >
-                          {t("jbQuit")}
-                        </button>
+                        {paidLine(j.job) && (
+                          <div className={s.sub} data-job-paid>
+                            {paidLine(j.job)}
+                          </div>
+                        )}
                       </div>
+                      {quitting === j.job ? (
+                        <div
+                          className={s.atmBtns}
+                          style={{ width: "100%", justifyContent: "flex-end", marginTop: 6, flexWrap: "wrap" }}
+                          data-job-quit-sure
+                        >
+                          <span className={s.sub} style={{ alignSelf: "center", whiteSpace: "normal" }}>
+                            {t("jbQuitSure").replace("{job}", JOBS[j.job].name[L])}
+                          </span>
+                          <button
+                            type="button"
+                            className={s.get}
+                            data-nav
+                            onClick={() => {
+                              setQuitting(null);
+                              w.send("jobs:quit", { job: j.job });
+                            }}
+                          >
+                            {t("jbQuitYes")}
+                          </button>
+                          <button
+                            type="button"
+                            className={cx(s.get, s.later)}
+                            data-nav
+                            onClick={() => setQuitting(null)}
+                          >
+                            {t("jbKeep")}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
+                          {j.onDuty ? (
+                            <button
+                              type="button"
+                              className={s.get}
+                              data-nav
+                              onClick={() => w.send("jobs:duty", { job: j.job, on: false })}
+                            >
+                              {t("jbGoOff")}
+                            </button>
+                          ) : atPlace ? (
+                            <button
+                              type="button"
+                              className={s.get}
+                              data-nav
+                              onClick={() => w.send("jobs:duty", { job: j.job, on: true })}
+                            >
+                              {t("jbGoOn")}
+                            </button>
+                          ) : (
+                            <span className={s.sub} style={{ alignSelf: "center" }}>
+                              {atLine(t("jbAt"), JOBS[j.job].place?.name[L] ?? "")}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            className={cx(s.get, s.later)}
+                            data-nav
+                            data-job-quit={j.job}
+                            onClick={() => setQuitting(j.job)}
+                          >
+                            {t("jbQuit")}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}

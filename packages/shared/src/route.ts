@@ -424,7 +424,17 @@ export function landmarks(): { key: string; name: string; p: P }[] {
     { key: "karts", name: "Yutopia Kart Park", p: [KART_DESK.x + 2 * KART_DESK.face, KART_DESK.z] },
     // the long road's (docs/plan/69, L7)
     ...longPlaces(),
+    // (plan 154) the town's plots the builders build on: the street before them
+    ...rowPlace(),
   ];
+}
+function rowPlace(): { key: string; name: string; p: P }[] {
+  const row = (g().HOME_LOTS ?? []).filter((l) => l.town);
+  if (!row.length) return [];
+  const x0 = Math.min(...row.map((l) => l.x0));
+  const x1 = Math.max(...row.map((l) => l.x1));
+  const z1 = Math.max(...row.map((l) => l.z1));
+  return [{ key: "row", name: row[0].area ?? "Builders' Row", p: [(x0 + x1) / 2, z1 + 3] }];
 }
 
 let places: Place[] | null = null;

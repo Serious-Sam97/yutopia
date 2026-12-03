@@ -1,9 +1,9 @@
 "use client";
 
 import { fmtMoney, JOBS, rankOf } from "@yutopia/shared/jobs";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
-import { CHOP_YARD, CONTACT_AT, FENCE_AT, FENCE_CUT, orderName } from "@/world/crime-math";
+import { CHOP_YARD, CONTACT_AT, FENCE_AT, FENCE_CUT, orderName, orderWhere } from "@/world/crime-math";
 import { clock } from "@/world/law-math";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
@@ -13,7 +13,8 @@ import { cx } from "../ui";
 // (plan 147 F4a) The burner, in the phone's Jobs app for a hired criminal: what's hot on me (the fence cleans it at the
 // chop shop, his cut kept), the contact's list of cars to order (rank 2 up: a kind and a colour, where it was seen, its
 // pay; taken — its clock, the way to the car and to the chop shop, given up), where the contact and the fence are. The
-// server sends the list when it changes for me; asked once when shown.
+// server sends the list when it changes for me; asked once when shown. (plan 153 phase 6) The burner's a black candybar
+// in my hand while it's open (crime:burner); the contact's orders and tips come as his texts — a thread.
 
 const waypoint = (x: number, y: number, name: string) =>
   hud.set((h) => ({ lamp: { ...h.lamp, waypoint: { x, y, name } } }));
@@ -26,6 +27,8 @@ export function CrimeBurner() {
   const [, tick] = useState(0);
   useEffect(() => {
     w?.send("crime:board", {});
+    w?.send("crime:burner", { on: true });
+    return () => w?.send("crime:burner", { on: false });
   }, [w]);
   // (my order's clock)
   useEffect(() => {
@@ -69,36 +72,41 @@ export function CrimeBurner() {
           </div>
         </div>
       </div>
-      <div className={cx(s.glass, s.list)} data-crime-orders>
-        <div className={s.sub} style={{ padding: "8px 10px 0" }}>
-          {pt ? "Carros sob encomenda" : "Cars to order"}
+      <div className={cx(s.glass, s.list)} data-crime-orders style={{ padding: "8px 8px 10px" }}>
+        <div className={s.sub} style={{ padding: "0 2px 6px", textAlign: "center" }}>
+          {CONTACT_AT.name} · {pt ? "mensagens" : "texts"}
         </div>
-        {rank < opensAt ? (
-          <div className={s.sub} style={{ padding: 10, whiteSpace: "normal" }}>
+        {board?.tips && (board.tips.till || board.tips.mark) && (
+          <Bubble data="tips">
             {pt
-              ? `O contato só passa carros a partir do posto ${opensAt} (${JOBS.criminal.ranks[opensAt - 1]?.[1] ?? ""}).`
-              : `The contact hands out cars from rank ${opensAt} (${JOBS.criminal.ranks[opensAt - 1]?.[0] ?? ""}).`}
-          </div>
+              ? `${board.tips.till ? `O caixa mais gordo hoje: ${board.tips.till}.` : ""}${board.tips.mark ? ` ${board.tips.mark}${board.tips.markAt ? ` (${board.tips.markAt})` : ""} anda com a carteira cheia.` : ""}`
+              : `${board.tips.till ? `Fattest till today: the ${board.tips.till}.` : ""}${board.tips.mark ? ` ${board.tips.mark}${board.tips.markAt ? ` (the ${board.tips.markAt})` : ""} carries a fat wallet.` : ""}`}
+          </Bubble>
+        )}
+        {rank < opensAt ? (
+          <Bubble>
+            {pt
+              ? `Carros só a partir do posto ${opensAt} (${JOBS.criminal.ranks[opensAt - 1]?.[1] ?? ""}). Prove primeiro.`
+              : `Cars from rank ${opensAt} (${JOBS.criminal.ranks[opensAt - 1]?.[0] ?? ""}). Prove yourself first.`}
+          </Bubble>
         ) : orders.length === 0 ? (
-          <div className={s.sub} style={{ padding: 10 }}>
-            {pt ? "Nada na lista agora." : "Nothing on the list now."}
-          </div>
+          <Bubble>
+            {pt ? "Nada na lista agora. Volte mais tarde." : "Nothing on the list now. Check back later."}
+          </Bubble>
         ) : (
           orders.map((o) => (
-            <div key={o.id} className={s.row} style={{ cursor: "default", flexWrap: "wrap" }} data-crime-order={o.id}>
-              <div className={s.col}>
-                <div className={s.nm}>
-                  {orderName(o, pt)}{" "}
-                  <small>
-                    · {pt ? "até" : "up to"} {fmtMoney(o.pay)}
-                  </small>
-                </div>
-                <div className={s.sub} style={{ whiteSpace: "normal" }}>
-                  {o.where}
-                  {o.mine ? ` · ${pt ? "seu" : "yours"} · ${clock(o.until - now)} ${pt ? "restantes" : "left"}` : ""}
-                </div>
-              </div>
-              <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
+            <div key={o.id} data-crime-order={o.id}>
+              <Bubble>
+                {pt
+                  ? `Preciso de ${orderName(o, true)}, ${orderWhere(o, true)}. Até ${fmtMoney(o.pay)}, pelo estado.`
+                  : `Need a ${orderName(o, false)}, ${orderWhere(o, false)}. Up to ${fmtMoney(o.pay)}, by its condition.`}
+                {o.mine && (
+                  <div style={{ marginTop: 4, color: "#f3d27a" }}>
+                    {pt ? "É seu" : "It's yours"} · {clock(o.until - now)} {pt ? "restantes" : "left"}
+                  </div>
+                )}
+              </Bubble>
+              <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", margin: "2px 0 8px" }}>
                 {o.mine ? (
                   <>
                     {btn(pt ? "O carro" : "The car", () => waypoint(o.x, o.y, orderName(o, pt)))}
@@ -124,11 +132,11 @@ export function CrimeBurner() {
             </div>
           ))
         )}
-        <div className={s.sub} style={{ padding: "4px 10px 10px", whiteSpace: "normal" }}>
+        <Bubble>
           {pt
             ? "Arrombe (a gazua), faça a ligação direta, leve ao pátio do desmanche sem estragos: paga pelo estado."
             : "Pick its lock, hotwire it, drive it into the chop shop's yard unhurt: it pays by its condition."}
-        </div>
+        </Bubble>
       </div>
       <div className={s.sub} style={{ whiteSpace: "normal", margin: "6px 4px 10px" }}>
         {pt
@@ -136,5 +144,26 @@ export function CrimeBurner() {
           : `${CONTACT_AT.name}, the contact, is upstairs in the Bar. Hold a gun on someone: hands up, E takes their cash. At a shop's till, the clerk fills the bag.`}
       </div>
     </>
+  );
+}
+
+/** (plan 153) one of the contact's texts: a grey bubble on the left */
+function Bubble({ children, data }: { children: ReactNode; data?: string }) {
+  return (
+    <div
+      data-crime-text={data}
+      style={{
+        maxWidth: "88%",
+        margin: "0 0 6px",
+        padding: "7px 10px",
+        borderRadius: "12px 12px 12px 3px",
+        background: "rgba(255,255,255,.09)",
+        fontSize: 13,
+        lineHeight: 1.35,
+        whiteSpace: "normal",
+      }}
+    >
+      {children}
+    </div>
   );
 }

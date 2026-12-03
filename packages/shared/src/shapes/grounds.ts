@@ -13,13 +13,25 @@
 
 import { layoutOf } from "../building-styles.ts";
 import {
+  DEPOT_ANNEX,
+  DEPOT_FENCE,
+  DEPOT_FENCE_H,
+  DEPOT_GATE,
+  DEPOT_PROP_SIZE,
+  DEPOT_PROPS,
+  type DepotKit,
+  depotPoint,
+} from "../depots.ts";
+import {
   BENCH,
   BRIDGES,
   BUILDINGS,
   type Building,
   bridgePiers,
   CHUNK,
+  DEPOTS,
   DOCK,
+  depotPylon,
   editsVersion,
   FENCE,
   FENCE_H,
@@ -141,6 +153,7 @@ export type GroundWhat =
   | "pk_pole"
   | "skate_wood"
   | "skate_concrete"
+  | "depot"
   | "edge";
 
 export interface GroundSolid {
@@ -893,6 +906,9 @@ function* rest(out: GroundSolid[]): Generator<void> {
       case "atm":
         b(-0.36, -0.3, 0.36, 0.3, 0, 1.72);
         break;
+      case "teller":
+        b(-1.2, -0.7, 1.2, 0.7, 0, 2.6);
+        break;
       case "pole":
         // (its own: swung round — physics/flow.ts never uses "street")
         out.push({ what: "street_pole", s: cyl(t.x, t.z, 0.16, y, y + 8.6) });
@@ -1047,6 +1063,12 @@ function* rest(out: GroundSolid[]): Generator<void> {
       );
   }
   yield;
+  // (plan 157) each depot's yard: its office, its things, its fence and gate, its sign
+  for (const k of DEPOTS) {
+    const p = depotPylon(k);
+    piece(out, `depot:${k.key}`, `${k.x},${k.z},${k.face},${p.x},${p.z}`, (o) => depotSolids(o, k));
+  }
+  yield;
   bridges(out);
   dock(out);
   if (LONG_ROAD) longDecks(out);
@@ -1193,6 +1215,47 @@ let seen = new Set<string>();
 let listening = false;
 /** `make`'s solids for piece `id` — kept from the list before when its `sig` is the same and (`ground`: it stands on
  *  the land) none of the chunks it reaches over was dropped since. */
+/** (plan 157) A depot's yard's solids, in its kit's frame turned its way (shared depots.ts): the dispatcher's annex,
+ *  the things in the yard that stand up (bollards, dumpsters, the tank, the loads, the flood poles, the bench), the
+ *  chain-link fence's runs and its gate's leaf, the sign pylon by the way in. */
+function depotSolids(out: GroundSolid[], k: DepotKit) {
+  const at = (lx: number, lz: number) => depotPoint(k, lx, lz);
+  const box = (lx: number, lz: number, a: number, hx: number, hz: number, h: number, up = 0) => {
+    const [x, z] = at(lx, lz);
+    const y = groundAt(x, z);
+    out.push({ what: "depot", s: turned(x, z, a + k.turn, -hx, -hz, hx, hz, y + up - 0.1, y + up + h) });
+  };
+  const A = DEPOT_ANNEX;
+  box((A.x0 + A.x1) / 2, (A.z0 + A.z1) / 2, 0, (A.x1 - A.x0) / 2, (A.z1 - A.z0) / 2, A.h);
+  // (its hatch's counter, out 0.35 m at a metre up — depot.py's: you lean on it, not into it)
+  box((A.x0 + A.x1) / 2, A.z1 + 0.18, 0, 0.9, 0.18, 1.02);
+  for (const p of DEPOT_PROPS) {
+    const S = DEPOT_PROP_SIZE[p.kind];
+    if (!S.solid) continue;
+    if (S.round) {
+      const [x, z] = at(p.x, p.z);
+      const y = groundAt(x, z);
+      out.push({ what: "depot", s: cyl(x, z, S.hx, y - 0.1, y + S.h) });
+    } else box(p.x, p.z, p.a, S.hx, S.hz, S.h);
+  }
+  // (the fence: 3 m pieces along each run, each on its own ground; 0.08 thick)
+  for (const f of DEPOT_FENCE) {
+    const L = Math.hypot(f.x1 - f.x0, f.z1 - f.z0);
+    const n = Math.max(1, Math.ceil(L / 3));
+    for (let i = 0; i < n; i++) {
+      const [ax, az] = at(f.x0 + ((f.x1 - f.x0) * i) / n, f.z0 + ((f.z1 - f.z0) * i) / n);
+      const [bx, bz] = at(f.x0 + ((f.x1 - f.x0) * (i + 1)) / n, f.z0 + ((f.z1 - f.z0) * (i + 1)) / n);
+      const y = Math.min(groundAt(ax, az), groundAt(bx, bz));
+      out.push({ what: "depot", s: along(ax, az, bx, bz, 0.08, y - 0.2, y + DEPOT_FENCE_H) });
+    }
+  }
+  const Gt = DEPOT_GATE;
+  box(Gt.x, Gt.z, 0, Gt.L / 2, 0.05, Gt.h);
+  // (the pylon: its plinth and cabinet as one box, thin across its faces)
+  const P = depotPylon(k);
+  box(P.x, P.z, P.a, 1.0, 0.22, 5.4);
+}
+
 function piece(out: GroundSolid[], id: string, sig: string, make: (o: GroundSolid[]) => void, ground = true) {
   let k = kept.get(id);
   if (!k || k.sig !== sig || (k.ground && touched(k))) {
@@ -1361,6 +1424,11 @@ export function groundSolidAt(cx: number, cz: number, x: number, z: number, top:
 }
 
 export const GROUND_WHATS: Record<GroundWhat, { label: string; how: string; odd?: string }> = {
+  depot: {
+    label: "A depot's yard",
+    how: "(plan 157, shared depots.ts) the dispatcher's annex (3.7 × 2.0, 3.0 high), bollards (0.09 round, 1.1), dumpsters, the diesel tank, the wrapped loads and pallet stacks, the roll cages, the bench, the flood poles (0.14, 8.4), the chain-link fence (0.08 thick, 2.0) in 3 m pieces with its gate's leaf, the sign pylon (2.0 × 0.44, 5.4)",
+    odd: "the cones, the wheel stops, the loose pallets and the snow piles are walked through",
+  },
   fence: {
     label: "The company's fence",
     how: "a wall 0.12 thick along the fence line in 3 m pieces, from 0.2 under the land to 1.2 over it (the chain-link, its posts and top rail; lowered from 2.45 with its barbed-wire arms, 2026-10-27, so a flier at 2 m clears it); open at the gate",

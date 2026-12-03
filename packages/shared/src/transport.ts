@@ -21,11 +21,25 @@ export const KIND_NAME: Record<LoadKind, readonly [string, string]> = {
   bus: ["Bus", "Ônibus"],
 };
 
+/** (plan 151) What a stop is, for its name in either language (`stopName`): a building's door, its dock, someone's
+ *  home, a bus stop by a building, a fare at the kerb, a player where they stood, a player's parcel. */
+export type StopTag = "door" | "dock" | "home" | "bus" | "kerb" | "me" | "parcel";
 /** A place on a load's way: out on the land (x, z), what it's called, whose (an NPC's key, a player's uid). */
 export interface Stop {
   x: number;
   z: number;
+  /** its name in English (the server's words, the logs'); the client names it from `tag` (`stopName`) */
   name: string;
+  /** (plan 151) what it is — with `building` and `who`, named in Portuguese too */
+  tag?: StopTag;
+  /** (plan 151) a person's name in it (an NPC's home, a fare, a player) */
+  who?: string;
+  /** (plan 151) a bus stop's number on its line (1…) */
+  no?: number;
+  /** (plan 151 F4a) nobody in at this door: a parcel's left on the mat */
+  out?: boolean;
+  /** (plan 151 F5a) a bus stop with nobody to get on or off when it was reached: passed, paid as served */
+  skipped?: boolean;
   /** the building it's at (grounds.ts BUILDINGS' key), if any */
   building?: string;
   /** the NPC it's for (their cast key) */
@@ -44,19 +58,20 @@ export const CARGO: Record<
     name: readonly [string, string] /** boot places one takes */;
     size: number /** breaks easily (0–1) */;
     frail: number /** both hands */;
-    carry: boolean;
+    carry: boolean /** (plan 151 F6a) one's weight (kg): the payload a vehicle carries, how a carry slows you */;
+    kg: number;
   }
 > = {
-  bag: { name: ["Food bag", "Sacola de comida"], size: 1, frail: 0.3, carry: false },
-  pizza: { name: ["Pizza boxes", "Caixas de pizza"], size: 1, frail: 0.3, carry: true },
-  parcel: { name: ["Parcel", "Encomenda"], size: 1, frail: 0.2, carry: true },
-  crate: { name: ["Crate", "Caixote"], size: 2, frail: 0.5, carry: true },
-  milk: { name: ["Milk churns", "Latões de leite"], size: 2, frail: 0.6, carry: true },
-  hay: { name: ["Hay bales", "Fardos de feno"], size: 3, frail: 0.05, carry: true },
-  timber: { name: ["Timber", "Madeira"], size: 4, frail: 0.1, carry: true },
-  tools: { name: ["Tool chests", "Caixas de ferramentas"], size: 2, frail: 0.15, carry: true },
+  bag: { name: ["Food bag", "Sacola de comida"], size: 1, frail: 0.3, carry: false, kg: 3 },
+  pizza: { name: ["Pizza boxes", "Caixas de pizza"], size: 1, frail: 0.3, carry: false, kg: 2 },
+  parcel: { name: ["Parcel", "Encomenda"], size: 1, frail: 0.2, carry: true, kg: 6 },
+  crate: { name: ["Crate", "Caixote"], size: 2, frail: 0.5, carry: true, kg: 22 },
+  milk: { name: ["Milk churns", "Latões de leite"], size: 2, frail: 0.6, carry: true, kg: 40 },
+  hay: { name: ["Hay bales", "Fardos de feno"], size: 3, frail: 0.05, carry: true, kg: 25 },
+  timber: { name: ["Timber", "Madeira"], size: 4, frail: 0.1, carry: true, kg: 35 },
+  tools: { name: ["Tool chests", "Caixas de ferramentas"], size: 2, frail: 0.15, carry: true, kg: 28 },
   // (plan 148) a log off a felled tree: on the shoulder, or hauled in a pickup's bed, a truck, a trailer
-  log: { name: ["Logs", "Toras"], size: 3, frail: 0, carry: true },
+  log: { name: ["Logs", "Toras"], size: 3, frail: 0, carry: true, kg: 110 },
 };
 
 /** (held.ts) what a cargo's held as in the hands; and back */
@@ -164,18 +179,68 @@ export function warmth(ms: number, time: number): number {
   return Math.max(0, 1 - (ms - time) / time);
 }
 
-/** What a done load pays at rank 1 (§), before the rank and the Economy: its pay, less its damage, less late (food:
- *  by its warmth; others: down to half at twice its time), a tip for early (food, taxi), own vehicle's bonus. */
-export function payFor(
-  l: Pick<Load, "kind" | "pay" | "time">,
-  o: { ms: number; damage?: number; own?: boolean },
-): {
+/** (plan 151 F3a) A taxi's pay is its meter's, held to this share of the route's price either way. */
+export const METER_MIN = 0.8;
+export const METER_MAX = 1.4;
+/** (plan 151) A taxi's smooth-ride tip loses this share for each hard brake, each hit, with a fare aboard. */
+export const ROUGH_BRAKE = 0.25;
+export const ROUGH_HIT = 0.5;
+/** (plan 151) Braking harder than this (m/s²) with a fare aboard: a hard brake. */
+export const HARD_BRAKE = 7;
+/** (plan 151 F4a) A parcel left on the mat (nobody in) pays this share. */
+export const MAT_PAY = 0.8;
+/** (plan 151 F2a) A run done within CHAIN_MS of the last: +CHAIN_STEP of its pay, up to +CHAIN_MAX. */
+export const CHAIN_MS = 120_000;
+export const CHAIN_STEP = 0.1;
+export const CHAIN_MAX = 0.5;
+/** The chain a run done `now` earns, the last done at `lastAt` with its chain `prev` (none before: 0). */
+export const chainNext = (prev: number, lastAt: number, now: number): number =>
+  lastAt > 0 && now - lastAt <= CHAIN_MS ? Math.min(CHAIN_MAX, Math.round((prev + CHAIN_STEP) * 100) / 100) : 0;
+/** (plan 151 F5a) A bus stop held this long (ms), doors open, is served. */
+export const BUS_HOLD_MS = 4000;
+
+/** The lines of a done load's pay (§ at rank 1 — the server scales each with the rank), the done card's. */
+export interface PaySum {
+  /** all of it */
   pay: number;
   late: number;
   tip: number;
   damage: number;
-} {
-  const base = l.pay * (o.own ? 1 + OWN_BONUS : 1);
+  /** your own vehicle's bonus (F3a) */
+  own: number;
+  /** the chain's bonus (F2a) */
+  chain: number;
+  /** taxi: the meter over (+) or under (−) the route's price (F3a) */
+  meter: number;
+  /** taxi: the smooth-ride tip lost to hard brakes and hits */
+  rough: number;
+  /** parcels left on the mat: what they didn't pay (F4a) */
+  mat: number;
+}
+/** What a done load pays at rank 1 (§), before the rank and the Economy: its pay (a taxi's by its meter, F3a), less
+ *  its damage, less late (food: by its warmth; others: down to half at twice its time), a tip (food: for early; a
+ *  taxi: for a smooth ride, more for early), own vehicle's bonus, parcels on the mat at MAT_PAY, the chain's bonus. */
+export function payFor(
+  l: Pick<Load, "kind" | "pay" | "time">,
+  o: {
+    ms: number;
+    damage?: number;
+    own?: boolean;
+    /** taxi: metres on the meter (none: the route's price) */
+    meterM?: number;
+    brakes?: number;
+    hits?: number;
+    /** the share of the load left on mats (0–1) */
+    mat?: number;
+    /** the chain's bonus share (chainNext) */
+    chain?: number;
+  },
+): PaySum {
+  let price = l.pay;
+  if (l.kind === "taxi" && o.meterM !== undefined)
+    price = Math.max(l.pay * METER_MIN, Math.min(l.pay * METER_MAX, meter(o.meterM)));
+  const own = o.own ? price * OWN_BONUS : 0;
+  const base = price + own;
   const damage = Math.max(0, Math.min(1, o.damage ?? 0));
   const onTime =
     l.kind === "food"
@@ -183,15 +248,38 @@ export function payFor(
       : o.ms <= l.time
         ? 1
         : Math.max(0.5, 1 - 0.5 * ((o.ms - l.time) / l.time));
-  const tipped = (l.kind === "food" || l.kind === "taxi") && o.ms <= l.time * TIP_EARLY && damage < 0.1;
+  let tip = 0;
+  let rough = 0;
+  if (l.kind === "food") tip = o.ms <= l.time * TIP_EARLY && damage < 0.1 ? base * TIP : 0;
+  else if (l.kind === "taxi" && o.ms <= l.time) {
+    const full = base * TIP * (o.ms <= l.time * TIP_EARLY ? 1.5 : 1);
+    const smooth = Math.max(0, 1 - ROUGH_BRAKE * (o.brakes ?? 0) - ROUGH_HIT * (o.hits ?? 0));
+    tip = full * smooth;
+    rough = full - tip;
+  }
   const after = base * onTime * (1 - damage);
-  const tip = tipped ? base * TIP : 0;
+  const mat = after * Math.max(0, Math.min(1, o.mat ?? 0)) * (1 - MAT_PAY);
+  const chain = (after - mat) * Math.max(0, Math.min(CHAIN_MAX, o.chain ?? 0));
   return {
-    pay: Math.max(0, Math.round(after + tip)),
+    pay: Math.max(0, Math.round(after - mat + chain + tip)),
     late: Math.round(base * (1 - onTime)),
     tip: Math.round(tip),
     damage: Math.round(base * onTime * damage),
+    own: Math.round(own),
+    chain: Math.round(chain),
+    meter: Math.round(price - l.pay),
+    rough: Math.round(rough),
+    mat: Math.round(mat),
   };
+}
+/** (plan 151 F5a) A bus stop's pay (§ at rank 1): the shift's pay shared out over its stops, each due by its share of
+ *  the time — late, down to half. */
+export function busStopPay(l: Pick<Load, "pay" | "time" | "to">, i: number, ms: number): { pay: number; late: number } {
+  const n = Math.max(1, l.to.length);
+  const each = l.pay / n;
+  const due = (l.time * (i + 1)) / n;
+  const onTime = ms <= due ? 1 : Math.max(0.5, 1 - 0.5 * ((ms - due) / (l.time / n)));
+  return { pay: Math.round(each * onTime), late: Math.round(each * (1 - onTime)) };
 }
 
 /** A load's pay and XP from its kind and length: longer, bigger, later kinds pay more. */
@@ -212,8 +300,9 @@ export function priceOf(kind: LoadKind, dist: number, n = 1): { pay: number; xp:
   }
 }
 
-/** The taxi's meter: §3 down, §1.20 each 100 m (shown; the pay's the fare's priceOf). */
-export const meter = (m: number): number => Math.round(3 + (m / 100) * 1.2);
+/** (plan 151 F3a) The taxi's meter (§ at rank 1): the fare's price for the metres driven with them aboard — §25 down,
+ *  §4.50 each 100 m; what it pays (held to METER_MIN–METER_MAX of the route's price). */
+export const meter = (m: number): number => priceOf("taxi", Math.max(0, m)).pay;
 
 /** The kinds open at Transport XP `xp`. */
 export function kindsAt(xp: number): LoadKind[] {
@@ -222,12 +311,99 @@ export function kindsAt(xp: number): LoadKind[] {
   return LOAD_KINDS.filter((k) => KIND_RANK[k] <= rank);
 }
 
+// ── (plan 151) names in both languages: the town's places, the stops from their tags ──
+/** The town's buildings' names in Portuguese, by key (God mode's own keep the name they were given). */
+export const PLACE_PT: Readonly<Record<string, string>> = {
+  hq: "Sede",
+  east: "Bloco leste",
+  south: "Bloco sul",
+  gatehouse: "Portaria",
+  boathouse: "Casa de barcos",
+  shed: "Galpão do parque",
+  shelter: "Ponto de ônibus",
+  gas: "Posto de gasolina",
+  diner: "Lanchonete",
+  market: "Mercado",
+  books: "Livraria",
+  bar: "Bar",
+  hardware: "Loja de ferragens",
+  motors: "Concessionária",
+  post: "Correios",
+  laundry: "Lavanderia",
+  hall: "Prefeitura",
+  hotel: "Hotel",
+  bakery: "Padaria",
+  depot: "Depósito",
+  station: "Delegacia",
+  clinic: "Clínica",
+  church: "Igreja",
+  barn: "Celeiro",
+  silo: "Silo",
+  farmhouse: "Casa da fazenda",
+  chopshop: "Ferro-velho",
+  siteoffice: "Escritório da obra",
+  sawmill: "Serraria",
+  skatehall: "Pista de skate",
+  "rest-hut": "Abrigo da estrada",
+  "lake-boathouse": "Casa de barcos do lago",
+  "cabin-west": "Cabana oeste",
+  "cabin-east": "Cabana leste",
+};
+/** English names that read the same way in Portuguese once their kind's word is swapped ("House 3" → "Casa 3"). */
+const WORD_PT: readonly [RegExp, string][] = [
+  [/^House\b/, "Casa"],
+  [/^Shop\b/, "Loja"],
+  [/^Barn\b/, "Celeiro"],
+  [/^Shed\b/, "Galpão"],
+  [/^Warehouse\b/, "Armazém"],
+  [/^Farmhouse\b/, "Casa da fazenda"],
+  [/^Gas station\b/, "Posto"],
+  [/^Diner\b/, "Lanchonete"],
+  [/^Hotel\b/, "Hotel"],
+  [/^Church\b/, "Igreja"],
+  [/^Plot\b/, "Lote"],
+];
+/** A building's name (its key's, the name it was given) in the language asked. */
+export function placeName(key: string | undefined, name: string, pt = false): string {
+  if (!pt) return name;
+  const k = key ?? "";
+  if (PLACE_PT[k]) return PLACE_PT[k];
+  for (const [re, w] of WORD_PT) if (re.test(name)) return name.replace(re, w);
+  return name;
+}
+/** A stop's name in the language asked, from its tag (none: its English name as given). */
+export function stopName(s: Stop, pt = false): string {
+  if (!s.tag) return s.name;
+  // (the building's own name: the English one the stop was made with, less what the tag put round it)
+  const bare = s.name
+    .replace(/ dock$/, "")
+    .replace(/^Stop · /, "")
+    .replace(/^.* · /, "");
+  const b = placeName(s.building, bare, pt);
+  switch (s.tag) {
+    case "dock":
+      return pt ? `Doca · ${b}` : `${b} dock`;
+    case "bus":
+      return s.building ? (pt ? `Parada · ${b}` : `Stop · ${b}`) : pt ? `Parada ${s.no ?? ""}`.trim() : s.name;
+    case "home":
+      return s.who ? `${s.who} · ${b}` : b;
+    case "kerb":
+    case "me":
+      return s.who ?? s.name;
+    case "parcel":
+      return pt ? `Encomenda de ${s.who ?? ""}` : `${s.who ?? ""}'s parcel`;
+    default:
+      return b;
+  }
+}
 /** A load as the board shows it (en, pt): "Food · Diner → Ana's home". */
 export function loadLine(l: Pick<Load, "kind" | "from" | "to">, pt = false): string {
   const last = l.to[l.to.length - 1];
   const many = l.to.length > 1 ? ` (${l.to.length})` : "";
-  return `${KIND_NAME[l.kind][pt ? 1 : 0]} · ${l.from.name} → ${last?.name ?? "?"}${many}`;
+  return `${KIND_NAME[l.kind][pt ? 1 : 0]} · ${stopName(l.from, pt)} → ${last ? stopName(last, pt) : "?"}${many}`;
 }
+/** (plan 151) A line in both languages, as a toast or a log wants it: [en, pt]. */
+export const loadLines = (l: Pick<Load, "kind" | "from" | "to">): [string, string] => [loadLine(l), loadLine(l, true)];
 
 // ── vehicles: the boot places each kind gives (F1: your own car too, if the load fits its boot) ──
 /** Boot places by car kind (shared car/specs.ts CarKind; a kind not here carries nothing). The scooter's box takes one
@@ -249,13 +425,62 @@ export const placesOf = (kind: string): number => PLACES[kind] ?? 0;
 export const LOG_KINDS: readonly string[] = ["pickup", "boxtruck", "lorry"];
 /** May this kind carry this cargo at all (the scooter's box: a food bag or pizzas only; logs: LOG_KINDS). */
 export const carries = (kind: string, c: CargoKind): boolean =>
-  placesOf(kind) > 0 && (kind !== "scooter" || c === "bag" || c === "pizza") && (c !== "log" || LOG_KINDS.includes(kind));
+  placesOf(kind) > 0 &&
+  (kind !== "scooter" || c === "bag" || c === "pizza") &&
+  (c !== "log" || LOG_KINDS.includes(kind));
 /** The smallest class a load fits (null: in the hands — a food bag, a parcel round on foot). */
 export function classFor(size: number): VehicleClass | null {
   if (size <= 1) return null;
   for (const c of ["car", "van", "truck", "lorry"] as const) if (size <= CLASS_PLACES[c]) return c;
   return "lorry";
 }
+
+/** (plan 151) The vehicles' names (en, pt), for the board's "fits your …". */
+export const VEHICLE_NAME: Readonly<Record<string, readonly [string, string]>> = {
+  sedan: ["sedan", "sedã"],
+  hatch: ["hatchback", "hatch"],
+  estate: ["estate", "perua"],
+  offroad: ["SUV", "SUV"],
+  pickup: ["pickup", "picape"],
+  van: ["van", "van"],
+  snowcat: ["snowcat", "trator de neve"],
+  scooter: ["scooter", "scooter"],
+  boxtruck: ["box truck", "caminhão baú"],
+  lorry: ["lorry", "carreta"],
+};
+/** (plan 151) The classes' names (en, pt): what a load needs. */
+export const CLASS_NAME: Record<VehicleClass, readonly [string, string]> = {
+  car: ["a car", "um carro"],
+  van: ["a van", "uma van"],
+  truck: ["a box truck", "um caminhão baú"],
+  lorry: ["a lorry", "uma carreta"],
+};
+/** (F1, plan 151) Whether a whole load fits a vehicle of this kind (empty). */
+export const fitsIn = (kind: string, c: CargoKind, n: number): boolean =>
+  carries(kind, c) && placesOf(kind) >= CARGO[c].size * n;
+
+/** (plan 151) The hand trolley's stack in Player.heldAt (held "trolley"): what's on it and how many — a small
+ *  number, never a time (others' trolleys are drawn with their own load). */
+const CARGO_KEYS = Object.keys(CARGO) as CargoKind[];
+export const trolleyCode = (c: CargoKind, n: number): number =>
+  1 + Math.max(0, CARGO_KEYS.indexOf(c)) * 8 + Math.max(1, Math.min(7, Math.round(n)));
+export function trolleyStack(code: number | undefined): { cargo: CargoKind; n: number } | null {
+  const k = Math.round(Number(code) || 0) - 1;
+  if (k < 0 || k >= CARGO_KEYS.length * 8) return null;
+  const n = k % 8;
+  return n > 0 ? { cargo: CARGO_KEYS[Math.floor(k / 8)], n } : null;
+}
+/** (plan 151 F6a) What a load weighs aboard (kg): the payload added to the vehicle's mass, nothing else. */
+export const payloadKg = (c: CargoKind | null, n: number): number => (c ? CARGO[c].kg * Math.max(0, n) : 0);
+/** (plan 151) How a carry in the hands weighs on a walk (0 light … 1 heavy): slower, leaning back. A trolley's stack
+ *  rolls — a third of it. */
+export function carryWeight(c: CargoKind | null, n = 1, trolley = false): number {
+  if (!c) return 0;
+  const kg = CARGO[c].kg * (trolley ? n / 3 : 1);
+  return Math.max(0, Math.min(1, (kg - 5) / 40));
+}
+/** A walk's speed carrying `weight` (carryWeight): down to 70%. */
+export const carrySpeed = (weight: number): number => 1 - 0.3 * Math.max(0, Math.min(1, weight));
 
 // ── the cargo's docks (F1a's cargo): where loads are made and where they go ──
 export interface Dock {
@@ -308,6 +533,10 @@ export interface BoardLoad {
   needs: VehicleClass | null;
   /** ms left on the board */
   left: number;
+  /** (plan 151, F1) which of my own vehicles it fits whole (their kinds; null: it needs none — food, a fare, the bus) */
+  fits: string[] | null;
+  /** (plan 151) my own order (never mine to take) */
+  mine: boolean;
 }
 /** My run under way. */
 export interface RunView {
@@ -336,8 +565,16 @@ export interface RunView {
   /** taxi: the fare's state; the meter (m driven with them aboard) */
   fare: "walk" | "wait" | "on" | null;
   meterM: number;
+  /** (plan 151) the meter in money (§ at my rank) */
+  meter: number;
   pay: number;
   own: boolean;
+  /** (plan 151 F2a) the chain this run would earn if done now (0–CHAIN_MAX) */
+  chain: number;
+  /** (plan 151 F5a) bus: held at a stop, its doors open — ms still to hold (0: not at one) */
+  hold: number;
+  /** (plan 151) taxi: hard brakes and hits with the fare aboard */
+  rough: number;
 }
 export interface TransportView {
   board: BoardLoad[];
@@ -357,4 +594,20 @@ export interface LoadDone {
   given: number;
   n: number;
   failed?: boolean;
+  /** (plan 151) the done card's lines, at my rank (what each added or took) */
+  own?: number;
+  chain?: number;
+  meter?: number;
+  rough?: number;
+  mat?: number;
+  /** the chain's share now (0–CHAIN_MAX), for "×n in a row" */
+  chainK?: number;
+  /** the load's line's parts, named on the client (stopName) */
+  from?: Stop;
+  to?: Stop;
+}
+/** (plan 151 F1a) Every load aboard every vehicle, for all to see (sent on change): by the vehicle's key (its object's
+ *  id) — [cargo, n]. (A trolley's stack rides in Player.heldAt: trolleyCode.) */
+export interface TransportSeen {
+  cars: Record<string, [CargoKind, number]>;
 }

@@ -78,6 +78,7 @@ import {
   skyAt,
   spaceFloor,
   spaceGroundAt,
+  spaceGroundOf,
   spDay,
   spHour,
   stepGround,
@@ -150,7 +151,7 @@ import {
   withOn,
 } from "@yutopia/shared/structure";
 import { finishWorld } from "@yutopia/shared/structure/finish";
-import { furnishingsFix, layoutAdditions, spacesFix } from "@yutopia/shared/structure/spaces";
+import { furnishingsFix, isFitOf, layoutAdditions, spacesFix } from "@yutopia/shared/structure/spaces";
 import { ApiError, api, type PresenceEntry, type WorldInfo } from "./api.ts";
 import { verifyWorldToken, type WorldClaims } from "./auth.ts";
 import { castMap, loadCast, placedKeys } from "./cast.ts";
@@ -301,6 +302,10 @@ export class WorldRoom extends Room<WorldState> {
   // (plan 144) money and jobs (features/money.ts, features/jobs.ts); the economy an admin set (the API's, live)
   money: MoneyHooks | null = null;
   jobs: JobsHooks | null = null;
+  /** (plan 150) what a feature's dispose still has on its way (money back to its owners, jobs saved): waited for */
+  readonly closing: Promise<unknown>[] = [];
+  /** (plan 150 phase 7) when each was last woken at the clinic (clinicSpot): its receptionist sees them out */
+  readonly wokeAt = new Map<number, number>();
   economy: Economy = DEFAULT_ECONOMY;
   savedEconomy: unknown = null;
   // (plan 148) the builders' record as last saved: the trees cut, the contracts (features/builder.ts)
@@ -337,6 +342,19 @@ export class WorldRoom extends Room<WorldState> {
     fareOf(key: string): { phase: "walk" | "wait" | "on"; vid: string; x: number; y: number } | null;
     /** a fare let go: back to their life (out of the cab if aboard) */
     fareOff(key: string): void;
+    /** (plan 151) one at home out on their doorstep at `at`, facing `face`, taking it from `sid` a while (their id;
+     *  null: not home, busy) */
+    answerDoor?(
+      key: string,
+      at: { x: number; y: number },
+      face: { x: number; y: number },
+      sid: string,
+      ms: number,
+    ): string | null;
+    /** (plan 151) the cook at work in `building` nearest (x, y) hands it over to `sid` (null: nobody at work there) */
+    handOver?(building: string, sid: string, x: number, y: number): { key: string; id: string } | null;
+    /** (plan 151) one out and about near (x, y) takes it from `sid` (their id; null: not there) */
+    takeFrom?(key: string, sid: string, x: number, y: number): string | null;
     /** who's out and about (a fare's choice) */
     about(): { key: string; name: string; x: number; y: number }[];
     /** (plan 146) who could see something at (x, y) on `level` within `r`: out, awake, on their feet, not in a car */
@@ -347,12 +365,13 @@ export class WorldRoom extends Room<WorldState> {
       r: number,
     ): { key: string; id: string; name: string; x: number; y: number }[];
     /** (plan 146) a call to the police: the phone at their ear, still, for `ms` (false: they can't now) — and let go */
-    phone(key: string, ms: number): boolean;
+    phone(key: string, ms: number, force?: boolean): boolean;
     phoneOff(key: string): void;
     /** (plan 146) where they are, and whether they're down */
     where(key: string): { level: number; x: number; y: number; down: boolean } | null;
     /** (plan 146) whose car (a cast driver's key) a parked car object is; null: nobody's */
-    carOwner(objId: string): string | null;
+    /** the town's person whose car this is (none: a bus lent to `uid` on their shift, plan 145) */
+    carOwner(objId: string, uid?: number): string | null;
     /** (plan 147) a gun on an NPC (its id): who, where, what they're at, and their till if at work at one */
     held(id: string): {
       key: string;
@@ -370,6 +389,9 @@ export class WorldRoom extends Room<WorldState> {
     /** (plan 147) their own gun out at (x, y) for `ms` (act "draw") */
     draw(key: string, ms: number, x: number, y: number): boolean;
     letGo(key: string): void;
+    /** (plan 153) turned to face (x, y) where they stand; down behind whatever's near a while (a robbery's end) */
+    face(key: string, x: number, y: number): void;
+    duck(key: string, ms: number): void;
     /** (plan 149) the town's people for the detective's cases: where each is, their home and work (buildings' keys) */
     people(): {
       key: string;
@@ -387,13 +409,17 @@ export class WorldRoom extends Room<WorldState> {
     sayLine(key: string, line: string): void;
     /** (plan 149 F7a) taken: out of sight till given back — down and shaken at `at`, or at their place (null) */
     take(key: string): boolean;
-    giveBack(key: string, at: { level: number; x: number; y: number } | null): void;
+    giveBack(key: string, at: { level: number; x: number; y: number } | null, stand?: boolean): void;
+    /** (plan 155 F6b) a taken one held at `at` (its lair: down, to be freed), or out of sight again (null) */
+    holdTaken(key: string, at: { level: number; x: number; y: number } | null): void;
   } | null = null;
   /** (plan 145) features/transport.ts: its load Drops picked up (survival's dark:pick hands them over) */
   transport: import("./features/transport.ts").TransportHooks | null = null;
   /** (plan 145) features/npc-life.ts: the bus line for a player's shift — its stops, the shift taken (its NPC driver
    *  parks it at home and stays off), given back, a stop served (its riders off and on), where the bus is */
-  busStops: (() => { x: number; z: number; name: string }[]) | null = null;
+  busStops: (() => { x: number; z: number; name: string; building?: string }[]) | null = null;
+  /** (plan 151 F5a) who's at the shift's stop `i`: waiting to get on, aboard to get off there */
+  busNeed: ((i: number) => number) | null = null;
   busTake: ((p: Player) => boolean) | null = null;
   busGive: ((uid: number) => void) | null = null;
   busServe: ((vid: string, i: number) => void) | null = null;
@@ -413,8 +439,12 @@ export class WorldRoom extends Room<WorldState> {
     out(sid: string): void;
     /** (plan 147) the town's parked cars an order may ask for: those with a home, no role, nobody's own, not driven */
     orderable(): { id: string; model: string; colour: number; x: number; y: number }[];
-    /** (plan 147) a car chopped: everyone out, back home made new (its object's id) */
-    chop(objId: string): void;
+    /** (plan 147) a car chopped: everyone out, back home made new (its object's id); (plan 153) `stay`: out and parked
+     *  where it is, not home yet */
+    chop(objId: string, stay?: boolean): void;
+    /** (plan 153) a parked car moved (the chop shop's winch), its alarm set off (a failed lockpick) */
+    place(objId: string, x: number, z: number, a: number): void;
+    alarm(objId: string): void;
   } | null = null;
   /** (plan 147) features/crime.ts: hold-ups, robberies, cars to order, the fence */
   crime: import("./features/crime.ts").CrimeHooks | null = null;
@@ -1021,7 +1051,7 @@ export class WorldRoom extends Room<WorldState> {
     if (!this.arrivalProblem(p, at, home)) return { ...at, yaw: was.yaw };
     // (a room shut to them now — a booth someone's talking in: the arrival point, as ever)
     const area = areaAt(this.levelMap(at.level), at.x, at.y);
-    if (area && !this.mayEnter(p, area.key)) return null;
+    if (area && !this.mayEnter(p, area.key, at.level)) return null;
     // (no way there from the arrival point — in a lift's car, its doors shut since; up the stairs' well; between
     // desks the navmesh keeps clear of: out by the nearest spot there is a way to, on their floor — the arrival
     // point was a floor or more off: up on floor 4, back on 3 — the user's, 2026-11-23)
@@ -1132,6 +1162,7 @@ export class WorldRoom extends Room<WorldState> {
     if (!config.offline) await api.presence([]).catch(() => {});
     await this.saveWeather();
     this.hook("dispose");
+    if (this.closing.length) await Promise.allSettled(this.closing);
   }
 
   // ── messages ───────────────────────────────────────────────────────────────
@@ -1345,7 +1376,8 @@ export class WorldRoom extends Room<WorldState> {
       if (m.to === "spawn") target = this.hqArrival(p);
       else if (m.to === "desk") {
         // (plan 149 F6a) desks are the detectives' (admins' too)
-        if (!p.admin && !p.jobs.split(",").includes("detective")) {
+        // (hired is enough — on duty or not, as the phone's My desk shows it)
+        if (!p.admin && !this.jobs?.of(p.uid).some((j) => j.job === "detective" && j.hired)) {
           this.send(client, "toast", { text: "Desks at the agency are the detectives'.", tone: "warn" });
           return;
         }
@@ -1432,7 +1464,7 @@ export class WorldRoom extends Room<WorldState> {
       }
       const lm = this.levelMap(target.level);
       const area = areaAt(lm, landing.x, landing.y);
-      if (area && !this.mayEnter(p, area.key)) {
+      if (area && !this.mayEnter(p, area.key, target.level)) {
         // Land at the door instead and knock.
         this.knock(client, p, area.key);
         return;
@@ -1715,6 +1747,15 @@ export class WorldRoom extends Room<WorldState> {
     const b = BUILDINGS.find((q) => q.key === CLINIC_KEY);
     if (!b) return this.arrivalFor(p);
     const L = layoutOf(b);
+    // (plan 150 phase 7: woken inside, just in from its door — the reception's floor — to step out of it; out on the
+    // doorstep if the clinic's storey isn't laid, or that spot's not open)
+    const inside = spaceGroundOf(CLINIC_KEY);
+    this.wokeAt.set(p.uid, Date.now());
+    if (L && inside) {
+      const at = { x: L.door.x - L.door.ox * 1.6, y: L.door.z - L.door.oz * 1.6, level: inside.index };
+      const open = this.gridFor(p.uid, at.level).nearestOpen(at.x, at.y, 1.2);
+      if (open) return { ...open, level: at.level };
+    }
     if (L) return { x: L.door.x + L.door.ox * 1.8, y: L.door.z + L.door.oz * 1.8, level: 0 };
     const mx = (b.x0 + b.x1) / 2;
     const mz = (b.z0 + b.z1) / 2;
@@ -1740,7 +1781,7 @@ export class WorldRoom extends Room<WorldState> {
     // from another floor: from where the elevators stop on this one
     if (from.level !== at.level) from = { ...(this.levelEntry(at.level, p.uid) ?? at), level: at.level };
     const area = areaAt(this.levelMap(at.level), at.x, at.y);
-    if (area && area.key !== p.area && !this.mayEnter(p, area.key))
+    if (area && area.key !== p.area && !this.mayEnter(p, area.key, at.level))
       return `Someone's in ${area.name} with the door shut — try again when it's free.`;
     // (a town building's storey — plan 112: let in as the teleport lets it, its rooms open; its mesh made when first
     // asked, so asked now — plan 113 review)
@@ -1756,12 +1797,13 @@ export class WorldRoom extends Room<WorldState> {
   }
 
   // ── booths ────────────────────────────────────────────────────────────────
-  mayEnter(p: Player, areaKey: string): boolean {
+  /** `level`: the floor the area's on — where they're going (a teleport's target), not where they stand now */
+  mayEnter(p: Player, areaKey: string, level = p.level): boolean {
     // (an admin going through walls: anywhere — shared admin.ts)
     if (p.admin && hasPower(p.powers, "clip")) return true;
     const area = this.areaByKey(areaKey);
     // (plan 149 F5a) the HQ's agency rooms: detectives on duty (an office's owner, admins) — the Lobby open to all
-    if (area && this.cases && p.level === this.home && !this.cases.lets(p, area)) return false;
+    if (area && this.cases && level === this.home && !this.cases.lets(p, area)) return false;
     // booths, and rooms an owner locked: knock to get in
     if (area?.kind !== "booth" && !this.state.locks.has(areaKey)) return true;
     // your own booth is yours: walk in whoever's talking in it (a project
@@ -2259,6 +2301,13 @@ export class WorldRoom extends Room<WorldState> {
     if (boot) {
       const add = layoutAdditions(this.structure);
       if (add.ops.length) {
+        // (plan 150: a layout made by hand for a space laid with the old fits — the clinic's: those go first)
+        for (const key of add.fitsGone) {
+          const gone = objects.filter((o) => isFitOf(key, o.id));
+          for (const o of gone) drop(o.id);
+          objects = objects.filter((o) => !isFitOf(key, o.id));
+          if (gone.length) console.log(`[spaces] ${key}'s old fits taken away for its layout (${gone.length})`);
+        }
         const fresh = add.things.filter((t) => !objects.some((o) => o.id === t.id));
         for (const t of fresh) put(t);
         objects = [...objects, ...fresh];

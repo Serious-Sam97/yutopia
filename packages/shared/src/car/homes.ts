@@ -1,4 +1,5 @@
 import { RACKS, rackSpots } from "../bike/racks.ts";
+import { type DepotKit, depotDefsFor, depotFleetId, depotKit } from "../depots.ts";
 import { BUILDINGS, DEPOT, MOTORS, STATION, TOWN_CARS, TRACTOR } from "../grounds.ts";
 import type { GroundsEdits, VehicleDef } from "../grounds-edits.ts";
 import { CAR_COLOURS } from "../lot.ts";
@@ -34,24 +35,20 @@ export interface HomeCar {
 /** (plan 145) The depot's vehicles (`depot-<i>`), and their livery's paint (building.ts CAR_COLOURS). */
 export const DEPOT_FLEET: CarKind[] = ["van", "van", "pickup", "boxtruck", "lorry", "scooter", "scooter"];
 export const DEPOT_COLOUR = 8;
-/** (plan 145) Where each of the fleet lives in the yard (grounds.ts DEPOT.yard: x 290–324, z −431…−417), by
- *  DEPOT_FLEET's order: the vans, the pickup, the scooters and the box truck nosed in to the shed along its north side
- *  (the middle — before the dispatcher's window, x 300–308 — left clear to walk up to it); the lorry along the south
- *  side heading east, its trailer straight behind to the yard's west end. */
-export const DEPOT_BAYS: { x: number; z: number; a: number }[] = (() => {
-  const nose = DEPOT.yard.z0 + 0.6; // (the noses this far off the shed's side of the yard)
-  const nosedIn = (x: number, ahead: number) => ({ x, z: nose + ahead, a: -Math.PI / 2 });
-  return [
-    nosedIn(292.0, 2.0),
-    nosedIn(295.2, 2.0),
-    nosedIn(298.4, 2.36),
-    nosedIn(316.0, 3.1),
-    // (its nose at x 305.5: the trailer's back at ~291.1 — trailer.ts)
-    { x: 302.6, z: DEPOT.yard.z1 - 2.3, a: 0 },
-    nosedIn(309.6, 0.92),
-    nosedIn(310.9, 0.92),
-  ];
-})();
+/** (plan 145) Where each of the town depot's fleet lives in its yard (as the generator lays it), by DEPOT_FLEET's
+ *  order — (plan 156) a depot's kit lays them (depots.ts DEPOT_BAYS_LOCAL), wherever it is and whichever way. */
+export const DEPOT_BAYS: { x: number; z: number; a: number }[] = DEPOT.bays;
+/** (plan 156) A depot's fleet, as homes: in its yard's bays, in its livery. */
+export function fleetOf(k: DepotKit): HomeCar[] {
+  return DEPOT_FLEET.map((model, i) => ({
+    id: depotFleetId(k.key, i),
+    ...k.bays[i],
+    model,
+    colour: DEPOT_COLOUR,
+    role: "depot" as const,
+    ...(model === "scooter" && { look: { variant: "scooter", colour: CAR_COLOURS[DEPOT_COLOUR] } }),
+  }));
+}
 /** (plan 146 F9a) The police station's patrol fleet (`police-<i>`): the sedan, the SUV (on the 4×4), the van — each
  *  in the black-and-white livery with a light bar (car/look.ts, by the role); driven only by Police on duty. */
 export const STATION_FLEET: CarKind[] = ["sedan", "offroad", "van"];
@@ -80,10 +77,10 @@ export const HOME_CARS: HomeCar[] = (() => {
   }));
   // the taxis: by the hotel (plan 146: the police car once at the town hall's kerb lives in the station's lot now)
   const hotel = BUILDINGS.find((b) => b.key === "hotel");
-  // (the two nearest the hotel's door: the square takes its side of the street)
+  // (the two nearest the hotel's door: the square takes its side of the street — not in its loading bay)
   const door = hotel ? (hotel.x0 + hotel.x1) / 2 : 440;
   for (const c of out
-    .filter((c) => !c.wagon)
+    .filter((c, i) => !c.wagon && !TOWN_CARS[i]?.bay)
     .sort((p, q) => Math.abs(p.x - door) - Math.abs(q.x - door))
     .slice(0, 2))
     Object.assign(c, { role: "taxi" });
@@ -116,15 +113,7 @@ export const HOME_CARS: HomeCar[] = (() => {
   );
   // (plan 145) the depot's yard: its vehicles in their bays, in its livery — lent to Transport on duty (the scooters'
   // paint the same orange, as a bike's look)
-  for (const [i, model] of DEPOT_FLEET.entries())
-    out.push({
-      id: `depot-${i}`,
-      ...DEPOT_BAYS[i],
-      model,
-      colour: DEPOT_COLOUR,
-      role: "depot",
-      ...(model === "scooter" && { look: { variant: "scooter", colour: CAR_COLOURS[DEPOT_COLOUR] } }),
-    });
+  out.push(...fleetOf(DEPOT));
   // (plan 146) the police station's lot: its patrol cars in their bays — lent to Police on duty
   for (const [i, model] of STATION_FLEET.entries())
     out.push({ id: `police-${i}`, ...STATION_BAYS[i], model, colour: STATION_COLOUR, role: "police" });
@@ -192,21 +181,32 @@ export function defOfHome(h: HomeCar): VehicleDef {
   if (h.plate) d.plate = h.plate;
   return d;
 }
+/** (2026-12-03) the town's cars that stood in a loading bay (grounds.ts KERB_BAYS): no home — taken away as one God
+ *  mode removed is (their ids stay HOME_CARS', so one already parked there is dropped) */
+export const BAY_CARS: ReadonlySet<string> = new Set(TOWN_CARS.flatMap((c, i) => (c.bay ? [`town-car-${i}`] : [])));
+const PARKED = HOME_CARS.filter((h) => !BAY_CARS.has(h.id));
 /** The vehicles that live in the world with God mode's edits laid over the code's: the town's own (moved, changed, taken
- *  away by their ids) and those it placed. With none, `HOME_CARS`. */
+ *  away by their ids) and those it placed. With none, `HOME_CARS` but the bays' (`BAY_CARS`). */
 export function homesOf(e: GroundsEdits | null | undefined): HomeCar[] {
   const s = e?.vehicles;
-  if (!s || (!s.add?.length && !s.remove?.length && !Object.keys(s.change ?? {}).length)) return HOME_CARS;
-  const gone = new Set(s.remove ?? []);
-  const own = new Set(HOME_CARS.map((h) => h.id));
+  const d = e?.depots;
+  const noDepots = !d || (!d.add?.length && !Object.keys(d.change ?? {}).length);
+  if (noDepots && (!s || (!s.add?.length && !s.remove?.length && !Object.keys(s.change ?? {}).length))) return PARKED;
+  const gone = new Set([...(s?.remove ?? []), ...BAY_CARS]);
+  // (plan 156: each depot's fleet in its yard where the depot is now — the town's moved with it, God mode's own after)
+  const kits = depotDefsFor(e ?? {}).map(depotKit);
+  const town = new Map(fleetOf(kits[0]).map((h) => [h.id, h]));
+  const fleets = kits.slice(1).flatMap(fleetOf);
+  const own = new Set([...HOME_CARS.map((h) => h.id), ...fleets.map((h) => h.id)]);
   const out: HomeCar[] = [];
-  for (const h of HOME_CARS) {
+  for (const h0 of [...HOME_CARS, ...fleets]) {
+    const h = town.get(h0.id) ?? h0;
     if (gone.has(h.id)) continue;
-    const c = s.change?.[h.id];
+    const c = s?.change?.[h.id];
     out.push(c ? withDef(h, c) : h);
   }
-  for (const d of s.add ?? [])
-    if (!gone.has(d.key) && !own.has(d.key)) out.push(withDef(homeOfDef(d), s.change?.[d.key] ?? {}));
+  for (const v of s?.add ?? [])
+    if (!gone.has(v.key) && !own.has(v.key)) out.push(withDef(homeOfDef(v), s?.change?.[v.key] ?? {}));
   return out;
 }
 /** A home vehicle's object props as its home has them, over what it had (`was`): what a home says it is, its alone
@@ -278,7 +278,7 @@ export function vehicleSteps(
 ): VehicleStep[] {
   const out: VehicleStep[] = [];
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  if (same(was?.vehicles ?? null, now?.vehicles ?? null)) return out;
+  if (same(was?.vehicles ?? null, now?.vehicles ?? null) && same(was?.depots ?? null, now?.depots ?? null)) return out;
   const before = new Map(homesOf(was).map((h) => [h.id, h]));
   const after = homesOf(now);
   const ids = new Set(after.map((h) => h.id));

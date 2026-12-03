@@ -162,7 +162,7 @@ import {
 import type { Themes } from "./sky";
 import { driftAlong, face, flatSnow, icicles, ridge, SNOW, slopeSnow, snowBox, wobble } from "./snow3d";
 import { motorsForecourt } from "./spot3d";
-import { signFaces, streetGeometry } from "./town3d";
+import { atmFaces, signFaces, streetGeometry, tellerSign } from "./town3d";
 import {
   boxOf,
   type Near,
@@ -532,6 +532,51 @@ function signCanvas(T: Themes, text: string, w = 512, h = 128, bg = "#1d2226", f
   g.textAlign = "center";
   g.textBaseline = "middle";
   for (const [i, l] of lines.entries()) g.fillText(l, w / 2, h / 2 + (i - (lines.length - 1) / 2) * size * 1.1);
+  return c;
+}
+// (plan 150) An ATM's pictures: its screen's welcome (the bank's green, the § and the words) and its crown's name.
+function atmCanvas(T: Themes, kind: "screen" | "top" | "teller"): HTMLCanvasElement {
+  if (kind === "teller") {
+    const { c, g } = T.canvas(1024, 140);
+    g.fillStyle = "#14693f";
+    g.fillRect(0, 0, 1024, 140);
+    g.fillStyle = "#f4f1df";
+    g.font = "700 72px Georgia, 'Times New Roman', serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("§  YUTOPIA BANK  ·  BANCO", 512, 74);
+    return c;
+  }
+  if (kind === "top") {
+    const { c, g } = T.canvas(512, 116);
+    g.fillStyle = "#14693f";
+    g.fillRect(0, 0, 512, 116);
+    g.fillStyle = "#f4f1df";
+    g.font = "700 64px Georgia, 'Times New Roman', serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText("§  BANK  ·  ATM", 256, 60);
+    return c;
+  }
+  const { c, g } = T.canvas(256, 156);
+  const grd = g.createLinearGradient(0, 0, 0, 156);
+  grd.addColorStop(0, "#0f4d33");
+  grd.addColorStop(1, "#08291c");
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 256, 156);
+  g.fillStyle = "#1f7a4a";
+  g.fillRect(0, 0, 256, 30);
+  g.fillStyle = "#eaf6ee";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.font = "700 20px sans-serif";
+  g.fillText("§ YUTOPIA BANK", 128, 16);
+  g.font = "600 22px sans-serif";
+  g.fillText("Welcome · Bem-vindo", 128, 72);
+  g.font = "16px sans-serif";
+  g.fillStyle = "#a9dcbf";
+  g.fillText("Press Use to begin", 128, 108);
+  g.fillText("Use para começar", 128, 130);
   return c;
 }
 // A ring of light for a lamp's head (a sprite-less glow card).
@@ -5119,6 +5164,44 @@ export class Grounds3 {
       );
       this.add(mergeGeometries(faces, false), m, "none");
       for (const f of faces) f.dispose();
+    }
+    // (plan 150) the ATMs' lit screens (always on) and their backlit names (brighter at night): one picture each, kept
+    const atms = STREET.filter((t) => t.kind === "atm" && this.near(t.x, t.z, 40)).map(atmFaces);
+    if (atms.length) {
+      const scr = this.keep(tex(atmCanvas(this.T, "screen"), false));
+      const top = this.keep(tex(atmCanvas(this.T, "top"), false));
+      const screens = atms.map((a) => a.screen);
+      const tops = atms.map((a) => a.top);
+      this.add(
+        mergeGeometries(screens, false),
+        this.keep(litMaterial({ map: scr, emissive: 0xffffff, emissiveMap: scr, emissiveIntensity: 0.85 })),
+        "none",
+      );
+      this.add(
+        mergeGeometries(tops, false),
+        this.glows(
+          this.keep(litMaterial({ map: top, emissive: 0xffffff, emissiveMap: top, emissiveIntensity: 0 })),
+          0.9,
+          "sign",
+        ),
+        "none",
+      );
+      for (const g of [...screens, ...tops]) g.dispose();
+    }
+    // (plan 150 F4a) the teller's window's name on its fascia: the same bank, the same backlit green
+    const tellers = STREET.filter((t) => t.kind === "teller" && this.near(t.x, t.z, 40)).map(tellerSign);
+    if (tellers.length) {
+      const name = this.keep(tex(atmCanvas(this.T, "teller"), false));
+      this.add(
+        mergeGeometries(tellers, false),
+        this.glows(
+          this.keep(litMaterial({ map: name, emissive: 0xffffff, emissiveMap: name, emissiveIntensity: 0 })),
+          0.9,
+          "sign",
+        ),
+        "none",
+      );
+      for (const g of tellers) g.dispose();
     }
   }
 

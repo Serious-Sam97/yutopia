@@ -10,6 +10,9 @@ class Wallet extends Model
 {
     protected $fillable = ['user_id', 'cash', 'bank'];
 
+    /** (plan 150) answered from an earlier change with the same op id: nothing moved this time */
+    public bool $repeat = false;
+
     protected function casts(): array
     {
         return ['cash' => 'integer', 'bank' => 'integer'];

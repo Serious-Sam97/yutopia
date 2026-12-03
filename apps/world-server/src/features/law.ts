@@ -1,49 +1,68 @@
-import { ANIM, overFloor, sameStreet, spaceGroundOf } from "@yutopia/shared";
+import { ANIM, isSpaceLevel, overFloor, sameStreet, spaceFloor, spaceGroundOf } from "@yutopia/shared";
 import { hasPower } from "@yutopia/shared/admin";
 import { parkedPose } from "@yutopia/shared/car";
+import { bearingOf, de, placeName } from "@yutopia/shared/cases";
 import { nightness } from "@yutopia/shared/dark";
-import { STATION } from "@yutopia/shared/grounds";
+import { BUILDINGS, STATION, wayAt } from "@yutopia/shared/grounds";
+import { CITY_ARRIVAL } from "@yutopia/shared/jobs";
 import {
+  BOOK_ACT_MS,
   BOOK_REACH,
   CALL_MS,
   CALL_STOPPED,
   CALLERS,
-  CRIMES,
+  CIRCLE_SHIFT_MS,
   type CrimeKind,
   CUFF_MAX_MS,
   CUFF_MS,
   CUFF_REACH,
   circleR,
+  circleShift,
+  DRAG_MS,
+  DRAG_REACH,
+  DRAG_STIFF,
+  dispatchLine,
   FIRED_MS,
   HANDS_MIN_MS,
   jailMs,
+  KNEEL_STARS,
   type LawBoard,
   type LawCall,
+  type LawRecord,
   type LawSelf,
   LEAD_LOST,
   lostAfter,
   NPC_OFFICERS,
   NPC_OFFICERS_UNDER,
-  OFFICER_LOOK,
+  NPC_WALK_MS,
   OFFICER_RUN,
   OFFICER_SEES,
   OFFICER_WALK,
   PAY_A_STAR,
   packLaw,
+  plateFor,
   REPEAT_MS,
   REPORT_MS,
+  RUN_SPEED,
   SEAT_REACH,
   SHOTS_HEARD,
+  SHOUT_GIVEUP_MS,
+  SHOUT_MS,
   STRIKES_A_DAY,
   searchAfter,
   starsAfter,
   TASER,
+  UNITS_ALWAYS_AT,
+  unitsFor,
   type Wanted,
+  WHEEL_STOPPED,
   witnessReach,
   XP_A_STAR,
 } from "@yutopia/shared/law";
-import { faceByte } from "@yutopia/shared/move";
+import { byteToYaw } from "@yutopia/shared/move";
+import { bi } from "@yutopia/shared/say";
 import { inStrikeCompound } from "@yutopia/shared/strike/land";
+import { dutyLook, inUniform, NPC_OFFICER_LOOK } from "@yutopia/shared/uniform";
 import { Npc, type Player } from "../schema.ts";
 import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
@@ -81,10 +100,14 @@ export interface LawHooks {
   bound(sid: string): boolean;
   /** cuffed or in a cell: no wheel */
   noDrive(sid: string): boolean;
+  /** cuffed or in a cell: the one car they may get into (the officer's pick, "" none); null when free */
+  seatOnly(sid: string): string | null;
   /** a player went down (survival's goDown) / woke at the clinic (awake): wanted and not cuffed — the stars go */
   downed(p: Player): void;
   woke(p: Player): void;
   stars(uid: number): number;
+  /** (plan 153 F5a) stars off — a change of clothes no officer saw (none seeing them now): false if seen or none */
+  ease(p: Player, n: number): boolean;
   /** on police duty (the badge's rules ask) */
   officer(p: Player): boolean;
 }
@@ -124,6 +147,20 @@ interface Rec {
   /** what was last sent them */
   sent: string;
   sentAt: number;
+  /** (plan 152) what they're wanted for (the latest last); the circle's shift off them (re-rolled now and then) */
+  charges: CrimeKind[];
+  ox: number;
+  oy: number;
+  shiftAt: number;
+  /** (plan 152) ordered to their knees (hands up); last booked: by whom, for what */
+  ordered: boolean;
+  booked: { by: string; charges: CrimeKind[]; stars: number } | null;
+  /** (plan 152) where they were half a second ago (an NPC officer reads their pace: running?) and how fast */
+  lx: number;
+  ly: number;
+  pace: number;
+  /** (plan 152) their own look, kept while they wear the uniform on duty (F5a) */
+  own: string;
 }
 /** A crime seen, not yet reported: who may still report it */
 interface Pending {
@@ -147,7 +184,7 @@ interface Pending {
 /** An NPC officer (F3a): the law's own, on foot — run by this feature, not the cast's life */
 interface Cop {
   npc: Npc;
-  post: { x: number; y: number };
+  post: { level: number; x: number; y: number };
   hp: number;
   downUntil: number;
   /** who they're after (a uid; 0 none), their way there (points on the street), being found, found at */
@@ -160,6 +197,12 @@ interface Cop {
   /** cuffing someone (their uid) till then; booked at (cuffed, then taken in) */
   cuffing: { uid: number; until: number } | null;
   bookAt: number;
+  /** (plan 152) the shout at their target (its uid, when): the tase only after it, and only if they run or draw */
+  shout: { uid: number; at: number } | null;
+  /** (plan 152) inside the station (the storey's level) or out on the land (0) */
+  level: number;
+  /** (plan 152 F3a) the faded walk in: the fade sent at */
+  fadeAt: number;
 }
 
 const day = (now: number) => Math.floor(now / 86_400_000);
@@ -174,7 +217,12 @@ registerFeature((room: WorldRoom) => {
   const recs = new Map<number, Rec>();
   const pending: Pending[] = [];
   const calls: LawCall[] = [];
-  const plates = new Map<string, { id: string; kind: string; x: number; y: number; at: number }>();
+  const plates = new Map<
+    string,
+    { id: string; plate: string; kind: string; x: number; y: number; at: number; seen: number }
+  >();
+  /** (plan 152) the bookings on record (the MDT's records; the room's memory) */
+  const records: LawRecord[] = [];
   const cops: Cop[] = [];
   let seq = 0;
   let boardSent = "";
@@ -212,6 +260,16 @@ registerFeature((room: WorldRoom) => {
         fired: 0,
         sent: "",
         sentAt: 0,
+        charges: [],
+        ox: 0,
+        oy: 0,
+        shiftAt: 0,
+        ordered: false,
+        booked: null,
+        lx: 0,
+        ly: 0,
+        pace: 0,
+        own: "",
       };
       recs.set(uid, r);
     }
@@ -223,9 +281,10 @@ registerFeature((room: WorldRoom) => {
     return undefined;
   };
   const clientOf = (sid: string) => (room.clients as WorldClient[]).find((c) => c.sessionId === sid);
-  const say = (sid: string, text: string, tone: "info" | "warn" = "info") => {
+  /** a toast in both languages (plan 150 F6a) */
+  const say = (sid: string, en: string, pt: string, tone: "info" | "warn" = "info") => {
     const c = clientOf(sid);
-    if (c) room.send(c, "toast", { text, tone });
+    if (c) room.send(c, "toast", { ...bi(en, pt), tone });
   };
   const onDuty = (p: Player) => !p.bot && !!room.jobs?.onDuty(p, "police");
   const officers = () => [...room.state.players.values()].filter(onDuty);
@@ -259,12 +318,14 @@ registerFeature((room: WorldRoom) => {
         level: r.level,
         seen: now - r.seenAt < 2500,
         cuffed: !!r.cuffedBy,
+        kneel: kneels(r, p),
       });
     }
     return {
       calls: calls.slice(-20),
       wanted,
-      plates: [...plates.values()].filter((q) => now - q.at < 15 * 60_000),
+      plates: [...plates.values()].filter((q) => now - Math.max(q.at, q.seen) < 15 * 60_000),
+      records: records.slice(-30),
       officers: officers().length,
       npcOfficers: cops.length,
     };
@@ -277,8 +338,8 @@ registerFeature((room: WorldRoom) => {
     if (s === boardSent && now - boardAt < 10_000) return;
     boardSent = s;
     boardAt = now;
-    // (the plates: officers' alone — the MDT's)
-    const open = { ...b, plates: [] };
+    // (the plates and the records: officers' alone — the MDT's)
+    const open = { ...b, plates: [], records: [] };
     for (const c of room.clients as WorldClient[]) {
       const q = room.state.players.get(c.sessionId);
       room.send(c, "law:board", q && onDuty(q) ? b : open);
@@ -296,10 +357,9 @@ registerFeature((room: WorldRoom) => {
     r.last.set(pd.kind, now);
     if (now - lastAt < REPEAT_MS * T && r.stars > 0) return;
     r.stars = starsAfter(r.stars, pd.kind);
-    // (the circle where it was done — an officer seeing them moves it)
-    r.cx = pd.x;
-    r.cy = pd.y;
-    r.level = pd.level;
+    r.charges = [...r.charges.filter((k) => k !== pd.kind), pd.kind].slice(-6);
+    // (the circle where it was done — an officer seeing them moves it; plan 152: never centred on them)
+    place(r, pd.x, pd.y, pd.level, now);
     r.seenAt = now;
     const call: LawCall = {
       id: pd.id,
@@ -320,15 +380,62 @@ registerFeature((room: WorldRoom) => {
       const c = clientOf(o.sid);
       if (c) room.send(c, "law:call", call);
     }
-    const p = playerOf(pd.uid);
+    radio(call);
     sync(pd.uid, true);
     pushBoard(true);
   };
-  /** Where a spot is, for a call: by the station, else its place on the map (the MDT shows it there). */
-  const whereIs = (x: number, y: number): string =>
-    Math.hypot(x - STATION.door.x, y - STATION.door.z) < 60
-      ? "by the police station"
-      : `${Math.round(x)}, ${Math.round(y)}`;
+  /** (plan 152 F6a) the dispatcher on the radio of every police car — heard by whoever's near one (officers on duty
+   *  hear it as their call already) */
+  const radio = (call: LawCall) => {
+    const [en, pt] = dispatchLine(call.kind, call.where, call.stars, call.name);
+    const cars: { x: number; y: number }[] = [];
+    for (const v of room.state.vehicles.values()) if (v.role === "police") cars.push({ x: v.x, y: v.z });
+    for (const c of cops) if (c.level === 0) cars.push({ x: c.npc.x, y: c.npc.y });
+    if (!cars.length) return;
+    for (const c of room.clients as WorldClient[]) {
+      const q = room.state.players.get(c.sessionId);
+      if (!q || onDuty(q) || !sameStreet(q.level, 0)) continue;
+      if (cars.some((v) => Math.hypot(v.x - q.x, v.y - q.y) < 14))
+        room.send(c, "law:radio", { en, pt, kind: call.kind });
+    }
+  };
+  /** (plan 152) Where a spot is, for a call, in both languages ("en\x1fpt"): by a building (the nearest named, within
+   *  30 m of its walls), on a street, else which side of town. */
+  const whereIs = (x: number, y: number): string => {
+    let best: { name: string; d: number } | null = null;
+    for (const b of BUILDINGS) {
+      if (!b.name || b.vacant) continue;
+      const dx = Math.max(b.x0 - x, 0, x - b.x1);
+      const dy = Math.max(b.z0 - y, 0, y - b.z1);
+      const d = Math.hypot(dx, dy);
+      if (d < 30 && (!best || d < best.d)) best = { name: b.name, d };
+    }
+    if (best) {
+      const [en, pt] = placeName(best.name);
+      return `by ${en}\x1fperto ${de(pt)}`;
+    }
+    const w = wayAt(x, y, 8);
+    if (w?.w.name) return `on ${w.w.name}\x1fna ${w.w.name}`;
+    const far = Math.hypot(x - CITY_ARRIVAL.x, y - CITY_ARRIVAL.y);
+    const [en, pt] = bearingOf(x - CITY_ARRIVAL.x, y - CITY_ARRIVAL.y);
+    return far < 120 ? `in town\x1fna cidade` : `${en} of town\x1fa ${pt} da cidade`;
+  };
+  /** (plan 152) the circle put round (x, y): off its middle by up to a third of its radius, the shift kept a while */
+  const place = (r: Rec, x: number, y: number, level: number, now: number) => {
+    if (now - r.shiftAt > CIRCLE_SHIFT_MS * T || !r.shiftAt) {
+      r.shiftAt = now;
+      const a = Math.random() * Math.PI * 2;
+      const k = Math.sqrt(Math.random()) * circleShift(Math.max(1, r.stars));
+      r.ox = Math.cos(a) * k;
+      r.oy = Math.sin(a) * k;
+    }
+    r.cx = x + r.ox;
+    r.cy = y + r.oy;
+    r.level = level;
+  };
+  /** (plan 152) kneeling: hands up (on foot) at 3★ or more, or told to */
+  const kneels = (r: Rec, p: Player) =>
+    r.hands && !p.busy.startsWith("drive:") && (r.stars >= KNEEL_STARS || r.ordered);
 
   const hooks: LawHooks = {
     crime(kind, by, o = {}) {
@@ -340,18 +447,33 @@ registerFeature((room: WorldRoom) => {
       // (a car taken: its plate on the board — reported or not, its owner knows; F1a)
       if (o.car && (kind === "jack" || kind === "theft")) {
         const v = room.state.vehicles.get(o.car);
-        if (v) plates.set(o.car, { id: o.car, kind: String(v.kind), x: Math.round(v.x), y: Math.round(v.z), at: now });
+        if (v)
+          plates.set(o.car, {
+            id: o.car,
+            // (plan 152: the plate on it — its own, or the one made from its car's id, as it's drawn)
+            plate: plateFor(String(v.obj || o.car), String(v.plate ?? "")),
+            kind: String(v.kind),
+            x: Math.round(v.x),
+            y: Math.round(v.z),
+            at: now,
+            seen: 0,
+          });
       }
       // (the badge's rules, F7a: an officer hurting, downing or tasing someone with no stars, or any NPC — a strike;
       // a wanted suspect hurt by an officer is the job)
       const victim = o.sid ? room.state.players.get(o.sid) : undefined;
-      if (onDuty(by) && (kind === "hurt" || kind === "down" || kind === "shots")) {
+      if (onDuty(by) && (kind === "hurt" || kind === "down" || kind === "shots" || kind === "officer")) {
         if (victim && (recs.get(victim.uid)?.stars ?? 0) > 0) return;
         if (kind === "shots") return;
         // (once for a burst: a strike for downing someone with no stars, or for any NPC hurt)
         if ((kind === "down" || o.npc) && now - r.strikeAt > REPEAT_MS * T) {
           r.strikeAt = now;
-          strike(by, o.npc ? "hurt someone in town" : "downed someone with no warrant");
+          strike(
+            by,
+            o.npc
+              ? ["hurt someone in town", "feriu alguém na cidade"]
+              : ["downed someone with no warrant", "derrubou alguém sem mandado"],
+          );
         }
       }
       // (a wanted suspect's attacker — not police — is still a crime; an officer's attacker, worse)
@@ -360,6 +482,15 @@ registerFeature((room: WorldRoom) => {
       if (k === "shots" && night() > 0.5) return;
       // one pending per suspect and kind: more of it while it waits adds nothing
       if (pending.some((q) => !q.done && q.uid === by.uid && q.kind === k)) return;
+      // (the shot heard first: its callers already on the phone tell of what came of it — someone hit — not a
+      // second call they can't make; by day a down was a ★ short)
+      if (k !== "shots") {
+        const sh = pending.find((q) => !q.done && q.uid === by.uid && q.kind === "shots" && q.callers.length);
+        if (sh) {
+          sh.kind = k;
+          return;
+        }
+      }
       const pd: Pending = {
         id: `c${(++seq).toString(36)}`,
         kind: k,
@@ -385,7 +516,7 @@ registerFeature((room: WorldRoom) => {
         if (!heard && !sees(at.level, eyes(q.level, q.x, q.y, q.z), from)) continue;
         if (onDuty(q)) {
           pending.push(pd);
-          report(pd, `Officer ${q.name}`);
+          report(pd, `Officer ${q.name}\x1fPolicial ${q.name}`);
           return;
         }
         pd.saw.add(q.sid);
@@ -396,7 +527,7 @@ registerFeature((room: WorldRoom) => {
         if (!sees(at.level, { x: c.npc.x, y: c.npc.y, z: npcZ(c.npc.level, c.npc.x, c.npc.y, 0) + EYE }, from))
           continue;
         pending.push(pd);
-        report(pd, "An officer");
+        report(pd, `${c.npc.name}\x1f${c.npc.name.replace(/^Officer /, "Policial ")}`);
         return;
       }
       // NPCs who saw (or heard) it: the nearest few pick up a phone
@@ -428,6 +559,11 @@ registerFeature((room: WorldRoom) => {
       const r = p ? recs.get(p.uid) : undefined;
       return !!r && (!!r.cuffedBy || !!r.jail);
     },
+    seatOnly(sid) {
+      const p = room.state.players.get(sid);
+      const r = p ? recs.get(p.uid) : undefined;
+      return r && (r.cuffedBy || r.jail) ? (r.jail ? "" : r.into) : null;
+    },
     downed(p) {
       // (plan 147: down — what was hot on them gone)
       room.crime?.lost(p.uid, "down");
@@ -444,6 +580,17 @@ registerFeature((room: WorldRoom) => {
       clear(r);
     },
     stars: (uid) => recs.get(uid)?.stars ?? 0,
+    ease(p, n) {
+      const r = recs.get(p.uid);
+      if (!r || r.stars <= 0 || r.cuffedBy || r.jail || Date.now() - r.seenAt < 2500 * T) return false;
+      r.stars = Math.max(0, r.stars - n);
+      if (r.stars <= 0) clear(r);
+      else {
+        sync(r.uid, true);
+        pushBoard(true);
+      }
+      return true;
+    },
     officer: onDuty,
   };
   room.law = hooks;
@@ -457,6 +604,8 @@ registerFeature((room: WorldRoom) => {
   const clear = (r: Rec) => {
     r.stars = 0;
     r.last.clear();
+    r.charges = [];
+    r.ordered = false;
     r.hands = false;
     r.led = "";
     r.into = "";
@@ -465,7 +614,7 @@ registerFeature((room: WorldRoom) => {
   };
 
   // ── the badge's rules (F7a) ──
-  const strike = (p: Player, why: string) => {
+  const strike = (p: Player, why: [string, string]) => {
     const now = Date.now();
     const r = rec(p.uid, p.name);
     if (r.strikeDay !== day(now)) {
@@ -477,8 +626,19 @@ registerFeature((room: WorldRoom) => {
     if (r.strikes >= STRIKES_A_DAY) {
       r.fired = now + FIRED_MS;
       room.jobs?.fire?.(p, "police", r.fired);
-      say(p.sid, `Fired from the police for a day: ${why}, three times today.`, "warn");
-    } else say(p.sid, `The badge's rules: you ${why} — a rank lost (${r.strikes}/${STRIKES_A_DAY} today).`, "warn");
+      say(
+        p.sid,
+        `Fired from the police for a day: ${why[0]}, three times today.`,
+        `Demitido da polícia por um dia: ${why[1]}, três vezes hoje.`,
+        "warn",
+      );
+    } else
+      say(
+        p.sid,
+        `The badge's rules: you ${why[0]} — a rank lost (${r.strikes}/${STRIKES_A_DAY} today).`,
+        `As regras do distintivo: você ${why[1]} — perdeu uma patente (${r.strikes}/${STRIKES_A_DAY} hoje).`,
+        "warn",
+      );
     sync(p.uid, true);
   };
 
@@ -499,10 +659,17 @@ registerFeature((room: WorldRoom) => {
       fired: r.fired > now ? r.fired : 0,
       strikes: r.strikeDay === day(now) ? r.strikes : 0,
       into: r.into,
+      jailLeft: r.jail ? Math.max(0, r.jail - now) : 0,
+      firedLeft: r.fired > now ? r.fired - now : 0,
+      charges: r.charges,
+      booked: r.jail ? r.booked : null,
+      kneel: kneels(r, p),
     };
   };
+  // (plan 152: any storey of a building in the circle counts — upstairs is no way out of it)
   const inCircle = (r: Rec, p: Player) =>
-    Math.hypot(p.x - r.cx, p.y - r.cy) <= circleR(r.stars) && (sameStreet(p.level, r.level) || p.level === r.level);
+    Math.hypot(p.x - r.cx, p.y - r.cy) <= circleR(r.stars) &&
+    (sameStreet(p.level, r.level) || p.level === r.level || isSpaceLevel(p.level));
   const sync = (uid: number, now = false) => {
     const r = recs.get(uid);
     const p = playerOf(uid);
@@ -516,8 +683,13 @@ registerFeature((room: WorldRoom) => {
       jailed: !!r.jail,
       led: !!r.led,
     });
+    // (plan 152) on their knees: the body's act (everyone draws it — Player.act, no new field)
+    const kn = kneels(r, p);
+    if (kn && p.act !== "law-kneel") act(p, "law-kneel", "", 0);
+    else if (!kn && p.act === "law-kneel") act(p, "", "", 0);
     const self = selfOf(r, p);
-    const s = JSON.stringify(self);
+    // (the clocks left change every send: not a change)
+    const s = JSON.stringify({ ...self, jailLeft: 0, firedLeft: 0 });
     if (s === r.sent && !now && t - r.sentAt < 5000) return;
     r.sent = s;
     r.sentAt = t;
@@ -525,12 +697,57 @@ registerFeature((room: WorldRoom) => {
     if (c) room.send(c, "law", self);
   };
 
+  // ── (plan 152) the acts drawn on a body: Player.act "law-…" (cuffing, leading, guarding a head into a car, dragging
+  // out, booking, kneeling), with whom, since — let go after `ms` (0: kept till changed) ──
+  const acts = new Map<string, number>();
+  const act = (p: Player, what: string, withSid: string, ms: number) => {
+    if (!what && !p.act.startsWith("law-")) return;
+    if (p.act === what && p.actWith === withSid && (!ms || acts.has(p.sid))) {
+      if (ms) acts.set(p.sid, Date.now() + ms);
+      return;
+    }
+    p.act = what;
+    p.actAt = what ? Date.now() : 0;
+    p.actWith = withSid;
+    if (ms && what) acts.set(p.sid, Date.now() + ms);
+    else acts.delete(p.sid);
+  };
+  const actsTick = (now: number) => {
+    for (const [sid, until] of acts) {
+      if (now < until) continue;
+      acts.delete(sid);
+      const p = room.state.players.get(sid);
+      if (p?.act.startsWith("law-")) act(p, "", "", 0);
+    }
+  };
+
   // ── the station: the cell, booking, release ──
-  const cellMid = () => ({
-    level: lv(STATION.cell.level),
-    x: (STATION.cell.x0 + STATION.cell.x1) / 2,
-    y: (STATION.cell.z0 + STATION.cell.z1) / 2,
-  });
+  /** (plan 152) where prisoners stand in the cell: spread out (the bunk and the toilet-and-sink along its west wall,
+   *  the bench at its back, the gate mid-east — shared fam/police.ts) — each put in goes to the one furthest from the
+   *  others there */
+  const CELL_SPOTS = (() => {
+    const c = STATION.cell;
+    return [
+      { x: c.x0 + 1.2, y: c.z1 - 0.6 },
+      { x: c.x1 - 0.5, y: c.z1 - 0.6 },
+      { x: c.x1 - 0.6, y: c.z0 + 1.1 },
+      { x: c.x0 + 1.6, y: c.z0 + 1.7 },
+    ];
+  })();
+  const cellSpot = (p: Player) => {
+    const level = lv(STATION.cell.level);
+    const others = [...room.state.players.values()].filter((q) => q !== p && q.level === level && inCell(q));
+    let best = CELL_SPOTS[0];
+    let bd = -1;
+    for (const s of CELL_SPOTS) {
+      const d = Math.min(9, ...others.map((q) => Math.hypot(q.x - s.x, q.y - s.y)));
+      if (d > bd) {
+        bd = d;
+        best = s;
+      }
+    }
+    return { level, x: best.x, y: best.y };
+  };
   const inCell = (p: Player) =>
     p.level === lv(STATION.cell.level) &&
     p.x >= STATION.cell.x0 - 0.8 &&
@@ -542,16 +759,26 @@ registerFeature((room: WorldRoom) => {
     if (!c) return;
     // (out of any car first: the seat let go — cars.ts's leave, as if asked)
     room.carSeat?.out(p.sid);
-    room.moveTo(c, p, cellMid());
+    room.moveTo(c, p, cellSpot(p));
   };
+  // (an officer's bookings of one suspect: when — an hour between paid ones)
+  const bookedAt = new Map<string, number>();
+  const BOOK_AGAIN_MS = 60 * 60_000;
   const book = (r: Rec, p: Player, by: string, officer?: Player) => {
     const n = Math.max(1, r.stars);
     const now = Date.now();
     r.jail = now + jailMs(n) * T;
     // (plan 147: what was on them hot — taken as evidence)
     room.crime?.lost(r.uid, "caught");
+    // (plan 152: on the record — the BUSTED card's charges and officer, the MDT's records)
+    const charges = r.charges.length ? [...r.charges] : (["hurt"] as CrimeKind[]);
+    r.booked = { by, charges, stars: n };
+    records.push({ uid: r.uid, name: r.name, charges, stars: n, by, at: now });
+    if (records.length > 60) records.splice(0, records.length - 60);
     r.stars = 0;
     r.last.clear();
+    r.charges = [];
+    r.ordered = false;
     r.cuffedBy = "";
     r.cuffedAt = 0;
     r.led = "";
@@ -559,24 +786,46 @@ registerFeature((room: WorldRoom) => {
     r.hands = false;
     r.tased = 0;
     cuffing.delete(r.uid);
+    booking.delete(r.uid);
     putIn(p);
+    const c = clientOf(p.sid);
+    if (c) room.send(c, "law:mug", {});
     if (officer) {
-      void room.jobs?.done(officer, "police", PAY_A_STAR * n, XP_A_STAR * n, `arrest:${p.name}`);
-      say(officer.sid, `${p.name} booked: ${n} ★.`);
+      act(officer, "", "", 0);
+      // (the same suspect booked by the same officer again within the hour: booked, not paid — two friends' loop)
+      const key = `${officer.uid}|${r.uid}`;
+      const again = now - (bookedAt.get(key) ?? 0) < BOOK_AGAIN_MS;
+      bookedAt.set(key, now);
+      if (!again) void room.jobs?.done(officer, "police", PAY_A_STAR * n, XP_A_STAR * n, `arrest:${p.name}`);
+      say(
+        officer.sid,
+        `${p.name} booked: ${n} ★.${again ? " (Booked by you within the hour: no pay.)" : ""}`,
+        `${p.name} fichado: ${n} ★.${again ? " (Fichado por você há menos de uma hora: sem pagamento.)" : ""}`,
+      );
     }
     sync(r.uid, true);
     pushBoard(true);
   };
   const release = (r: Rec, p: Player | undefined) => {
     r.jail = 0;
+    r.booked = null;
     if (p) {
       const c = clientOf(p.sid);
       if (c) room.moveTo(c, p, { level: 0, x: STATION.door.x, y: STATION.door.z });
     }
     sync(r.uid, true);
   };
+  /** (plan 152) the booking act at the desk: the suspect by the height chart, the mugshot, then the cell (uid → who,
+   *  done at) */
+  const booking = new Map<number, { by: string; until: number }>();
 
   // ── the suspect's own: hands up (H), a crime seen reported (R) ──
+  /** (plan 152) the car someone's at the wheel of, and how fast it's going */
+  const wheelOf = (p: Player) => {
+    if (!p.busy.startsWith("drive:")) return null;
+    const v = room.state.vehicles.get(p.busy.slice(6));
+    return v ? { v, speed: Math.hypot(v.vx, v.vz) } : null;
+  };
   room.on("law:hands", (client, m) => {
     const p = room.state.players.get(client.sessionId);
     if (!p || p.bot || p.downAt) return;
@@ -584,8 +833,13 @@ registerFeature((room: WorldRoom) => {
     const up = !!m?.up;
     if (r.cuffedBy || r.jail || up === r.hands) return;
     if (!up && Date.now() - r.handsAt < HANDS_MIN_MS) return;
+    // (plan 152 F1a: in a car, the hands on the wheel — only stopped, at the wheel; a passenger's stay down)
+    if (up && p.busy.startsWith("ride:")) return;
+    const w = wheelOf(p);
+    if (up && p.busy.startsWith("drive:") && (!w || w.speed > WHEEL_STOPPED)) return;
     r.hands = up;
     r.handsAt = Date.now();
+    if (!up) r.ordered = false;
     if (up) p.gun = "";
     sync(p.uid, true);
   });
@@ -594,12 +848,12 @@ registerFeature((room: WorldRoom) => {
     const pd = pending.find((q) => q.id === String(m?.id ?? ""));
     if (!p || !pd || pd.done || !pd.saw.has(client.sessionId) || Date.now() > pd.at + REPORT_MS * T + 2000) return;
     report(pd, p.name);
-    say(client.sessionId, "Reported to the police.");
+    say(client.sessionId, "Reported to the police.", "Denunciado à polícia.");
   });
   room.on("law:board", (client) => {
     const q = room.state.players.get(client.sessionId);
     const b = board();
-    room.send(client, "law:board", q && onDuty(q) ? b : { ...b, plates: [] });
+    room.send(client, "law:board", q && onDuty(q) ? b : { ...b, plates: [], records: [] });
   });
 
   // ── an officer's: the cuffs (held), off; the lead; the car's back; booking ──
@@ -614,18 +868,27 @@ registerFeature((room: WorldRoom) => {
   room.on("law:cuff", (client, m) => {
     const s = suspectFor(client, m?.sid, CUFF_REACH + 0.4);
     if (!s) return;
-    const { q, r } = s;
+    const { me, q, r } = s;
     if (r.cuffedBy || r.jail) return;
-    if (q.admin && hasPower(q.powers, "unhurt")) return say(client.sessionId, "Not them.", "warn");
-    if (r.stars <= 0) return say(client.sessionId, "No warrant: they've no stars.", "warn");
+    if (q.admin && hasPower(q.powers, "unhurt")) return say(client.sessionId, "Not them.", "Essa pessoa não.", "warn");
+    if (r.stars <= 0)
+      return say(client.sessionId, "No warrant: they've no stars.", "Sem mandado: não há estrelas.", "warn");
     if (!q.downAt && !r.hands && r.tased <= Date.now())
-      return say(client.sessionId, "They have to be down, tased or have their hands up.", "warn");
+      return say(
+        client.sessionId,
+        "They have to be down, tased or have their hands up.",
+        "A pessoa precisa estar no chão, imobilizada pelo taser ou com as mãos ao alto.",
+        "warn",
+      );
     cuffing.set(q.uid, { by: client.sessionId, until: Date.now() + CUFF_MS * T });
+    // (plan 152: the cuffing act — the officer behind them, their hands taken)
+    act(me, "law-cuff", q.sid, CUFF_MS * T + 600);
   });
   const cuffDone = (r: Rec, q: Player, by: string) => {
     r.cuffedBy = by;
     r.cuffedAt = Date.now();
     r.hands = false;
+    r.ordered = false;
     r.tased = 0;
     q.fellAt = 0;
     q.gun = "";
@@ -639,6 +902,7 @@ registerFeature((room: WorldRoom) => {
     s.r.cuffedBy = "";
     s.r.led = "";
     s.r.into = "";
+    act(s.me, "", "", 0);
     sync(s.q.uid, true);
     pushBoard(true);
   });
@@ -647,6 +911,8 @@ registerFeature((room: WorldRoom) => {
     if (!s || !s.r.cuffedBy) return;
     s.r.led = s.r.led === client.sessionId ? "" : client.sessionId;
     s.r.into = "";
+    // (plan 152 F2a: the officer's hand on their arm while led)
+    act(s.me, s.r.led ? "law-lead" : "", s.r.led ? s.q.sid : "", 0);
     sync(s.q.uid, true);
   });
   room.on("law:seat", (client, m) => {
@@ -660,6 +926,8 @@ registerFeature((room: WorldRoom) => {
     if (Math.hypot(s.me.x - at.x, s.me.y - at.y) > SEAT_REACH + 2) return;
     s.r.led = "";
     s.r.into = id;
+    // (plan 152: pushed in, the officer's hand over their head at the door)
+    act(s.me, "law-guard", s.q.sid, 2600);
     // (their client gets in, a back seat — cars.ts's own checks; the wheel refused them)
     sync(s.q.uid, true);
   });
@@ -668,7 +936,7 @@ registerFeature((room: WorldRoom) => {
     const q = room.state.players.get(String(m?.sid ?? ""));
     if (!me || !q || !onDuty(me)) return;
     const r = recs.get(q.uid);
-    if (!r?.cuffedBy) return;
+    if (!r?.cuffedBy || booking.has(r.uid)) return;
     const b = STATION.booking;
     const atDesk = me.level === lv(b.level) && Math.hypot(me.x - b.x, me.y - b.z) <= BOOK_REACH;
     const near =
@@ -677,8 +945,88 @@ registerFeature((room: WorldRoom) => {
       (q.busy.startsWith("ride:") && Math.hypot(q.x - STATION.door.x, q.y - STATION.door.z) <= 30);
     const outside = me.level === 0 && Math.hypot(me.x - STATION.door.x, me.y - STATION.door.z) <= 30;
     if (!(atDesk && near) && !(outside && q.busy.startsWith("ride:") && near))
-      return say(client.sessionId, "Book them at the station's desk.", "warn");
-    book(r, q, me.name, me);
+      return say(
+        client.sessionId,
+        "Book them at the station's desk.",
+        "Fiche a pessoa no balcão da delegacia.",
+        "warn",
+      );
+    if (!atDesk) return book(r, q, me.name, me);
+    // (plan 152: the booking act — the suspect stood at the height chart behind the desk's west end, the officer at
+    // the camera; the flash; then the cell)
+    booking.set(r.uid, { by: me.sid, until: Date.now() + BOOK_ACT_MS * T });
+    r.led = "";
+    const c = clientOf(q.sid);
+    if (c) room.moveTo(c, q, { level: lv(b.level), x: STATION.x0 + 1.0, y: b.z + 0.4 });
+    act(me, "law-book", q.sid, BOOK_ACT_MS * T + 500);
+    sync(r.uid, true);
+  });
+  // ── (plan 152 F1a) the pull-over: a stopped wanted driver dragged out at their door (held: DRAG_MS) ──
+  const dragging = new Map<number, { by: string; until: number }>();
+  room.on("law:drag", (client, m) => {
+    const s = suspectFor(client, m?.sid, DRAG_REACH + 0.4);
+    if (!s) return;
+    const { me, q, r } = s;
+    if (me.busy || r.stars <= 0 || r.cuffedBy || r.jail || dragging.has(q.uid)) return;
+    if (q.admin && hasPower(q.powers, "unhurt")) return;
+    const w = wheelOf(q);
+    if (!w) return;
+    if (w.speed > WHEEL_STOPPED)
+      return say(client.sessionId, "The car has to be stopped.", "O carro precisa estar parado.", "warn");
+    dragging.set(q.uid, { by: me.sid, until: Date.now() + DRAG_MS * T });
+    act(me, "law-drag", q.sid, DRAG_MS * T + 900);
+  });
+  const dragTick = (now: number) => {
+    for (const [uid, k] of dragging) {
+      const r = recs.get(uid);
+      const q = playerOf(uid);
+      // (an officer of ours, or an NPC officer)
+      const me: { x: number; y: number } | undefined =
+        room.state.players.get(k.by) ?? cops.find((c) => c.npc.id === k.by)?.npc;
+      const w = q ? wheelOf(q) : null;
+      if (
+        !r ||
+        !q ||
+        !me ||
+        !w ||
+        w.speed > WHEEL_STOPPED + 0.8 ||
+        Math.hypot(q.x - me.x, q.y - me.y) > DRAG_REACH + 1
+      ) {
+        dragging.delete(uid);
+        const pl = room.state.players.get(k.by);
+        if (pl) act(pl, "", "", 0);
+        continue;
+      }
+      if (now < k.until) continue;
+      dragging.delete(uid);
+      // (cars.ts's own leave — the seat let go, set down by the door — then on the ground, stiff, to be cuffed)
+      room.carSeat?.out(q.sid);
+      r.hands = false;
+      r.tased = now + DRAG_STIFF;
+      q.fellAt = now;
+      q.fellYaw = Math.atan2(q.y - me.y, q.x - me.x);
+      q.gun = "";
+      room.fightAt.set(q.sid, now);
+      sync(uid, true);
+    }
+  };
+  const bookingTick = (now: number) => {
+    for (const [uid, k] of booking) {
+      if (now < k.until) continue;
+      booking.delete(uid);
+      const r = recs.get(uid);
+      const q = playerOf(uid);
+      const me = room.state.players.get(k.by);
+      if (r?.cuffedBy && q && me && onDuty(me)) book(r, q, me.name, me);
+    }
+  };
+  // ── (plan 152) "on your knees": a suspect with their hands up told down ──
+  room.on("law:kneel", (client, m) => {
+    const s = suspectFor(client, m?.sid, 6);
+    if (!s || !s.r.hands || s.r.cuffedBy || s.r.stars <= 0) return;
+    s.r.ordered = true;
+    sync(s.q.uid, true);
+    pushBoard(true);
   });
 
   // ── the taser (F6a): from the station's locker on duty, aimed and pulled ──
@@ -692,7 +1040,11 @@ registerFeature((room: WorldRoom) => {
     const r = rec(p.uid, p.name);
     r.darts = TASER.darts;
     sync(p.uid, true);
-    say(client.sessionId, "The taser: aim (right button), pull (left). Two cartridges.");
+    say(
+      client.sessionId,
+      "The taser: aim (right button), pull (left). Two cartridges.",
+      "O taser: mire (botão direito), dispare (esquerdo). Dois cartuchos.",
+    );
   });
   room.on("law:reload", (client) => {
     const p = room.state.players.get(client.sessionId);
@@ -737,10 +1089,13 @@ registerFeature((room: WorldRoom) => {
     yaw: number,
     pitch: number,
     officer: Player | null,
+    /** (an NPC officer's dart: it counts on the one they chased alone — a bystander in the way isn't dropped) */
+    only?: string,
   ) => {
     const now = Date.now();
     const d = { x: Math.cos(pitch) * Math.cos(yaw), y: Math.cos(pitch) * Math.sin(yaw), z: Math.sin(pitch) };
-    const hit = along(by.level, o, d, by.sid);
+    const hit0 = along(by.level, o, d, by.sid);
+    const hit = only !== undefined && hit0 && hit0.sid !== only ? null : hit0;
     let at = { x: o.x + d.x * TASER.range, y: o.y + d.y * TASER.range, z: o.z + d.z * TASER.range };
     let who = "";
     if (hit && sees(by.level, o, { x: hit.x, y: hit.y, z: hit.z })) {
@@ -759,7 +1114,7 @@ registerFeature((room: WorldRoom) => {
           // (F7a: tasing someone with no stars is a strike)
           if (officer && r.stars <= 0 && now - rec(officer.uid).strikeAt > REPEAT_MS * T) {
             rec(officer.uid).strikeAt = now;
-            strike(officer, "tased someone with no warrant");
+            strike(officer, ["tased someone with no warrant", "deu choque em alguém sem mandado"]);
           }
           sync(q.uid, true);
         }
@@ -768,7 +1123,7 @@ registerFeature((room: WorldRoom) => {
         who = hit.npc;
         if (officer && !hit.npc.startsWith("cop:") && now - rec(officer.uid).strikeAt > REPEAT_MS * T) {
           rec(officer.uid).strikeAt = now;
-          strike(officer, "tased someone in town");
+          strike(officer, ["tased someone in town", "deu choque em alguém na cidade"]);
         }
       }
     }
@@ -795,28 +1150,49 @@ registerFeature((room: WorldRoom) => {
     const pitch = Number(m?.pitch);
     if (![ox, oy, oz, yaw, pitch].every(Number.isFinite)) return;
     if (Math.hypot(ox - p.x, oy - p.y) > 2) return;
+    // (the dart from their hands' height — not from over a wall the sight check would then look over)
+    const hz = overFloor(p.level, p.z) + 1.3;
+    if (Math.abs(oz - hz) > 1.2) return;
     r.darts--;
     r.pullAt = now;
     tase(p, { x: ox, y: oy, z: oz }, yaw, Math.max(-1.2, Math.min(1.2, pitch)), p);
     sync(p.uid, true);
   });
 
-  // ── NPC officers (F3a): fewer than two of us on duty, they fill in ──
-  const copNear = (c: Cop) => {
+  // ── NPC officers (F3a; plan 152 F7a: units by stars) — their posts by the station's door (one out on the step on
+  // watch, the rest inside its lobby: they walk out when they're wanted, and back in) ──
+  const COP_NAMES = ["Officer Reis", "Officer Lima", "Officer Costa", "Officer Alves"];
+  const ins = () => lv("inside");
+  /** the lobby's side of the door, and the step outside it */
+  const DOOR_IN = { x: STATION.door.x, y: STATION.door.z - 1.5 };
+  const DOOR_OUT = { x: STATION.door.x, y: STATION.door.z + 1.4 };
+  const POSTS_IN = [
+    { x: STATION.door.x + 2.2, y: STATION.door.z - 2.0 },
+    { x: STATION.door.x - 2.2, y: STATION.door.z - 2.0 },
+    { x: STATION.door.x + 3.6, y: STATION.door.z - 2.2 },
+  ];
+  const yawByte = (dx: number, dy: number, was: number) =>
+    Math.abs(dx) + Math.abs(dy) < 1e-6 ? was : Math.round((Math.atan2(dy, dx) / (Math.PI * 2)) * 256) & 255;
+  /** cop i's post: the first out on the step (on watch — and the one who sees what's done by the door), the others
+   *  inside (no storey laid: out on the step too) */
+  const postOf = (i: number): { level: number; x: number; y: number } => {
+    if (i > 0 && ins() > 0) return { level: ins(), ...POSTS_IN[(i - 1) % POSTS_IN.length] };
     const st = STATION.door;
-    return room.gridFor(0, 0).nearestOpen(st.x + (cops.indexOf(c) - 0.5) * 2.5, st.z + 2.5, 6) ?? { x: st.x, y: st.z };
+    const at = room.gridFor(0, 0).nearestOpen(st.x + (i - 0.5) * 2.5, st.z + 2.5, 6) ?? { x: st.x, y: st.z + 2.5 };
+    return { level: 0, x: at.x, y: at.y };
   };
   const makeCop = (i: number): Cop => {
     const npc = new Npc();
     npc.id = `cop:${i}`;
     npc.kind = "folk";
-    const st = STATION.door;
-    const post = room.gridFor(0, 0).nearestOpen(st.x + (i - 0.5) * 2.5, st.z + 2.5, 6) ?? { x: st.x, y: st.z };
-    Object.assign(npc, { x: post.x, y: post.y, z: 0, level: 0, a: ANIM.idle });
-    npc.name = i === 0 ? "Officer Reis" : "Officer Lima";
+    const post = postOf(i);
+    Object.assign(npc, { x: post.x, y: post.y, z: 0, level: post.level, a: ANIM.idle });
+    npc.name = COP_NAMES[i % COP_NAMES.length];
     npc.role = "Police officer\x1fPolicial";
-    npc.look = OFFICER_LOOK;
+    // (plan 152 F5a: the uniform — the duty kit's whole look)
+    npc.look = NPC_OFFICER_LOOK;
     npc.mood = "";
+    npc.yaw = post.level ? 64 : 64;
     room.state.npcs.set(npc.id, npc);
     return {
       npc,
@@ -831,6 +1207,9 @@ registerFeature((room: WorldRoom) => {
       taseAt: 0,
       cuffing: null,
       bookAt: 0,
+      shout: null,
+      level: post.level,
+      fadeAt: 0,
     };
   };
   const dropCop = (c: Cop) => {
@@ -869,6 +1248,11 @@ registerFeature((room: WorldRoom) => {
     },
   });
   const goTo = (c: Cop, to: { x: number; y: number }, now: number) => {
+    // (inside: straight across the floor — the lobby's open; out on the land, the navmesh's way)
+    if (c.level !== 0) {
+      c.pts = [to];
+      return;
+    }
     if (c.finding || now - c.wayAt < 1200) return;
     c.finding = true;
     c.wayAt = now;
@@ -884,6 +1268,21 @@ registerFeature((room: WorldRoom) => {
       .finally(() => {
         c.finding = false;
       });
+  };
+  /** through the station's door: out onto the step, or in to the lobby */
+  const through = (c: Cop, out: boolean) => {
+    const at = out ? DOOR_OUT : DOOR_IN;
+    c.level = out ? 0 : ins();
+    Object.assign(c.npc, { x: at.x, y: at.y, level: c.level });
+    c.pts = [];
+  };
+  /** to the land (from inside: to the door first, then out); true while on the way */
+  const outFirst = (c: Cop) => {
+    if (c.level === 0) return false;
+    const n = c.npc;
+    if (Math.hypot(n.x - DOOR_IN.x, n.y - DOOR_IN.y) < 0.6) through(c, true);
+    else c.pts = [DOOR_IN];
+    return true;
   };
   const stepCop = (c: Cop, dt: number, v: number) => {
     const n = c.npc;
@@ -902,11 +1301,60 @@ registerFeature((room: WorldRoom) => {
       }
       n.x += (dx / d) * left;
       n.y += (dy / d) * left;
-      n.yaw = faceByte(dx, dy, n.yaw);
+      n.yaw = yawByte(dx, dy, n.yaw);
       left = 0;
     }
     n.a = c.pts.length ? ANIM.walk : ANIM.idle;
     n.mood = c.pts.length && v > OFFICER_WALK * 1.5 ? "run" : "";
+  };
+  /** a cop's eyes, on their floor */
+  const copEye = (c: Cop) => ({
+    x: c.npc.x,
+    y: c.npc.y,
+    z: (c.level === 0 ? npcZ(0, c.npc.x, c.npc.y, 0) : 0) + EYE,
+  });
+  /** does `p` see this spot (their eyes to a standing body's chest there)? */
+  const seenFrom = (p: Player, x: number, y: number) =>
+    Math.hypot(p.x - x, p.y - y) < 120 && sees(0, eyes(p.level, p.x, p.y, p.z), { x, y, z: npcZ(0, x, y, 0) + 1.2 });
+  /** a building's door, out on the land (its face's side) */
+  const doorOf = (key: string) => {
+    const b = BUILDINGS.find((q) => q.key === key);
+    if (!b) return null;
+    const mx = (b.x0 + b.x1) / 2;
+    const mz = (b.z0 + b.z1) / 2;
+    const o = { n: [mx, b.z0 - 2], s: [mx, b.z1 + 2], w: [b.x0 - 2, mz], e: [b.x1 + 2, mz] }[b.face];
+    return { x: o[0], y: o[1] };
+  };
+  const say2 = (n: Npc, en: string, pt: string, now: number) => {
+    n.say = `${en}\x1f${pt}`;
+    n.sayAt = now;
+  };
+  const goHome = (c: Cop, now: number) => {
+    const n = c.npc;
+    n.held = "";
+    if (n.act.startsWith("law-")) n.act = "";
+    const home = c.post;
+    if (c.level === home.level) {
+      const far = Math.hypot(n.x - home.x, n.y - home.y);
+      // (far off and nobody about to see it: driven back — the ride skipped)
+      if (far > 60 && ![...room.state.players.values()].some((p) => seenFrom(p, n.x, n.y))) {
+        Object.assign(n, { x: home.x, y: home.y });
+        c.pts = [];
+      } else if (far > 1.2 && !c.pts.length) goTo(c, home, now);
+      else if (far <= 1.2) n.yaw = 64;
+      return;
+    }
+    // (home inside, out on the land: to the step, in, then to the post)
+    if (c.level === 0) {
+      const far = Math.hypot(n.x - DOOR_OUT.x, n.y - DOOR_OUT.y);
+      if (far > 60 && ![...room.state.players.values()].some((p) => seenFrom(p, n.x, n.y))) {
+        through(c, false);
+        c.pts = [{ x: home.x, y: home.y }];
+      } else if (far < 1.2) {
+        through(c, false);
+        c.pts = [{ x: home.x, y: home.y }];
+      } else if (!c.pts.length) goTo(c, DOOR_OUT, now);
+    }
   };
   const thinkCop = (c: Cop, now: number) => {
     const n = c.npc;
@@ -916,85 +1364,214 @@ registerFeature((room: WorldRoom) => {
       if (c.hp <= 0) {
         // (downed: back at their post a while later, whole)
         c.hp = 100;
-        const at = copNear(c);
-        Object.assign(n, { x: at.x, y: at.y });
+        c.level = c.post.level;
+        Object.assign(n, { x: c.post.x, y: c.post.y, level: c.level });
       }
       n.act = "";
     }
-    // the one to go after: the wanted nearest them (their circle's middle; on them once seen)
-    let best: { r: Rec; p: Player; d: number } | null = null;
-    for (const r of recs.values()) {
-      if (r.stars <= 0 || r.jail) continue;
-      if (r.cuffedBy && r.cuffedBy !== n.id) continue;
-      const p = playerOf(r.uid);
-      if (!p || p.level !== 0) continue;
-      const d = Math.hypot(p.x - n.x, p.y - n.y);
-      if (!best || d < best.d) best = { r, p, d };
-    }
-    if (!best) {
+    const r = c.target ? recs.get(c.target) : undefined;
+    const p = r ? playerOf(r.uid) : undefined;
+    if (!r || !p || r.jail || (r.stars <= 0 && r.cuffedBy !== n.id)) {
       c.target = 0;
       c.cuffing = null;
-      const home = c.post;
-      const far = Math.hypot(n.x - home.x, n.y - home.y);
-      // (far off: driven back — the ride skipped, as the chase's is; near, walked)
-      if (far > 60) {
-        Object.assign(n, { x: home.x, y: home.y });
-        c.pts = [];
-      } else if (far > 1.5 && !c.pts.length) goTo(c, home, now);
+      c.shout = null;
+      c.bookAt = 0;
+      goHome(c, now);
       return;
     }
-    const { r, p, d } = best;
-    c.target = r.uid;
-    // cuffed by them: taken in after a moment (the car ride's skipped: F3a's fill-in)
+    const d = Math.hypot(p.x - n.x, p.y - n.y);
+    // (F3a) cuffed by them: walked toward the station a while, the hand on the arm; then a fade, and the cell
     if (r.cuffedBy === n.id) {
-      if (!c.bookAt) c.bookAt = now + 3500 * T;
+      n.held = "";
+      if (!c.bookAt) c.bookAt = now + NPC_WALK_MS * T;
+      if (n.act !== "law-lead") {
+        n.act = "law-lead";
+        n.actAt = now;
+        n.actWith = p.sid;
+      }
+      if (r.led !== n.id) {
+        r.led = n.id;
+        sync(r.uid, true);
+      }
+      if (c.level === 0 && !c.pts.length) goTo(c, DOOR_OUT, now);
+      if (!c.fadeAt && now >= c.bookAt - 1200 * T) {
+        c.fadeAt = now;
+        const cl = clientOf(p.sid);
+        if (cl) room.send(cl, "law:fade", { ms: Math.round(1600 * T) });
+      }
       if (now >= c.bookAt) {
         c.bookAt = 0;
+        c.fadeAt = 0;
+        n.act = "";
         book(r, p, n.name, undefined);
+        // (back at their post: the drive in skipped under the fade)
+        c.level = c.post.level;
+        Object.assign(n, { x: c.post.x, y: c.post.y, level: c.level });
+        c.pts = [];
+        c.target = 0;
       }
       return;
     }
-    // far: dropped off near them by a car (the chase's drive skipped), out of their sight
-    if (d > 70 && now - c.hopAt > 6000) {
+    // (in a building: wait at its door, keeping the circle on it — any storey; the station's own lobby walked into)
+    const sf = isSpaceLevel(p.level) ? spaceFloor(p.level) : null;
+    if (sf && !(p.level === c.level && c.level !== 0)) {
+      const door = doorOf(sf.space);
+      if (!door) return goHome(c, now);
+      if (outFirst(c)) return;
+      if (Math.hypot(n.x - door.x, n.y - door.y) > 2.5) {
+        if (!c.pts.length) goTo(c, door, now);
+      } else {
+        c.pts = [];
+        n.yaw = yawByte(p.x - n.x, p.y - n.y, n.yaw);
+        if (r.stars > 0 && !r.cuffedBy) place(r, door.x, door.y, 0, now);
+      }
+      n.held = "taser";
+      return;
+    }
+    if (p.level !== c.level && !(c.level === 0 && sameStreet(p.level, 0))) {
+      if (outFirst(c)) return;
+    }
+    // far: dropped off near them by a car (the chase's drive skipped) — only out of their sight, both where they are
+    // and where they're set down
+    if (c.level === 0 && d > 70 && now - c.hopAt > 6000 && !seenFrom(p, n.x, n.y)) {
       c.hopAt = now;
-      const a = Math.atan2(n.y - p.y, n.x - p.x);
-      const at = room.gridFor(0, 0).nearestOpen(p.x + Math.cos(a) * 35, p.y + Math.sin(a) * 35, 10);
-      if (at) {
+      const a0 = Math.atan2(n.y - p.y, n.x - p.x);
+      for (const k of [0, 0.7, -0.7, 1.4, -1.4, 2.4, -2.4, Math.PI]) {
+        const at = room.gridFor(0, 0).nearestOpen(p.x + Math.cos(a0 + k) * 35, p.y + Math.sin(a0 + k) * 35, 10);
+        if (!at || seenFrom(p, at.x, at.y)) continue;
         Object.assign(n, { x: at.x, y: at.y });
         c.pts = [];
+        break;
       }
     }
-    const eye = { x: n.x, y: n.y, z: npcZ(0, n.x, n.y, 0) + EYE };
-    const seen = d < OFFICER_SEES && sees(0, eye, eyes(p.level, p.x, p.y, p.z));
+    const seen = d < OFFICER_SEES && sees(0, copEye(c), eyes(p.level, p.x, p.y, p.z));
     const helpless = !!p.downAt || r.hands || r.tased > now;
+    n.held = "taser";
+    // (F1a) at a stopped car's wheel: dragged out at the door
+    const w = wheelOf(p);
+    if (w) {
+      if (seen && d < DRAG_REACH && w.speed <= WHEEL_STOPPED && !dragging.has(r.uid)) {
+        dragging.set(r.uid, { by: n.id, until: now + DRAG_MS * T });
+        n.act = "law-drag";
+        n.actAt = now;
+        n.actWith = p.sid;
+        c.pts = [];
+        n.yaw = yawByte(p.x - n.x, p.y - n.y, n.yaw);
+        return;
+      }
+      if (seen && w.speed <= WHEEL_STOPPED && (!c.shout || c.shout.uid !== r.uid)) {
+        c.shout = { uid: r.uid, at: now };
+        say2(n, "Police! Hands on the wheel!", "Polícia! Mãos no volante!", now);
+      }
+      if (d > 1.6) goTo(c, { x: p.x, y: p.y }, now);
+      return;
+    }
     if (seen && d < CUFF_REACH + 0.3 && helpless) {
       c.pts = [];
-      n.yaw = faceByte(p.x - n.x, p.y - n.y, n.yaw);
-      if (!c.cuffing || c.cuffing.uid !== r.uid) c.cuffing = { uid: r.uid, until: now + CUFF_MS * T };
-      else if (now >= c.cuffing.until) {
+      // (plan 152: behind them, their hands taken)
+      const fy = byteToYaw(p.yaw);
+      const bx = p.x - Math.cos(fy) * 0.55;
+      const by = p.y - Math.sin(fy) * 0.55;
+      if (Math.hypot(bx - n.x, by - n.y) < 1.6) Object.assign(n, { x: bx, y: by });
+      n.yaw = yawByte(p.x - n.x, p.y - n.y, n.yaw);
+      if (!c.cuffing || c.cuffing.uid !== r.uid) {
+        c.cuffing = { uid: r.uid, until: now + CUFF_MS * T };
+        n.act = "law-cuff";
+        n.actAt = now;
+        n.actWith = p.sid;
+      } else if (now >= c.cuffing.until) {
         c.cuffing = null;
         cuffDone(r, p, n.id);
+        r.led = n.id;
+        c.bookAt = now + NPC_WALK_MS * T;
+        say2(n, "You're under arrest. Walk.", "Você está preso. Ande.", now);
       }
       return;
     }
     c.cuffing = null;
-    // in reach and not giving up: tased (they hit two in three)
-    if (seen && d < TASER.range - 1.5 && !helpless && now - c.taseAt > 3500) {
-      c.taseAt = now;
-      const o = { x: n.x, y: n.y, z: npcZ(0, n.x, n.y, 0) + 1.3 };
-      const tz = overFloor(p.level, p.z) + 1.0;
-      const miss = Math.random() < 0.33 ? (Math.random() - 0.5) * 0.5 : 0;
-      const yaw = Math.atan2(p.y - n.y, p.x - n.x) + miss;
-      const pitch = Math.atan2(tz - o.z, d);
-      n.yaw = faceByte(p.x - n.x, p.y - n.y, n.yaw);
-      tase({ sid: n.id, x: n.x, y: n.y, level: 0, name: n.name }, o, yaw, pitch, null);
-      if (Math.random() < 0.25) {
-        n.say = "Police! Hands up!";
-        n.sayAt = now;
+    if (n.act === "law-cuff") n.act = "";
+    // (plan 152) in reach and not giving up: the shout first — then the taser only if they run or draw, or still
+    // haven't given up a while after
+    if (seen && d < TASER.range - 1.5 && !helpless) {
+      if (!c.shout || c.shout.uid !== r.uid) {
+        c.shout = { uid: r.uid, at: now };
+        if (r.stars >= KNEEL_STARS)
+          say2(n, "Police! On your knees, hands on your head!", "Polícia! De joelhos, mãos na cabeça!", now);
+        else say2(n, "Police! Hands up!", "Polícia! Mãos ao alto!", now);
+        n.yaw = yawByte(p.x - n.x, p.y - n.y, n.yaw);
+        // (the taser drawn on them while they're told: its laser's dot on them)
+        n.act = "law-aim";
+        n.actAt = now;
+      } else {
+        const since = now - c.shout.at;
+        n.act = "law-aim";
+        n.actAt = now;
+        const flees = r.pace > RUN_SPEED || !!p.gun;
+        if (since >= SHOUT_MS * T && (flees || since >= SHOUT_GIVEUP_MS * T) && now - c.taseAt > 3500) {
+          c.taseAt = now;
+          const o = { x: n.x, y: n.y, z: npcZ(0, n.x, n.y, 0) + 1.3 };
+          const tz = overFloor(p.level, p.z) + 1.0;
+          const miss = Math.random() < 0.33 ? (Math.random() - 0.5) * 0.5 : 0;
+          const yaw = Math.atan2(p.y - n.y, p.x - n.x) + miss;
+          const pitch = Math.atan2(tz - o.z, d);
+          n.yaw = yawByte(p.x - n.x, p.y - n.y, n.yaw);
+          n.act = "law-aim";
+          n.actAt = now;
+          tase({ sid: n.id, x: n.x, y: n.y, level: 0, name: n.name }, o, yaw, pitch, null, p.sid);
+          return;
+        }
       }
-      return;
     }
+    if (n.act === "law-aim" && now - n.actAt > 900) n.act = "";
+    // (closing in: at a walk once they've been told and stand still — no need to run at them)
     if (d > 1.4) goTo(c, { x: p.x, y: p.y }, now);
+  };
+  /** (plan 152 F7a) NPC units: idle, two posted (when under two of us on duty); someone wanted, a unit a star (up to
+   *  four in all) — at 4★ and over even with players on duty. Each wanted one gets their units, the nearest first. */
+  const unitsTick = (now: number, onDutyN: number) => {
+    const wanted = [...recs.values()].filter((r) => (r.stars > 0 || r.cuffedBy.startsWith("cop:")) && !r.jail);
+    const top = Math.max(0, ...wanted.map((r) => r.stars));
+    const need = Math.min(
+      4,
+      wanted.reduce((s, r) => s + Math.max(1, unitsFor(r.stars)), 0),
+    );
+    const want = copsOff()
+      ? 0
+      : onDutyN < NPC_OFFICERS_UNDER
+        ? Math.max(NPC_OFFICERS, need)
+        : top >= UNITS_ALWAYS_AT
+          ? need
+          : 0;
+    while (cops.length < want) cops.push(makeCop(cops.length));
+    while (cops.length > want) {
+      const c = cops[cops.length - 1];
+      if (c.target) break;
+      dropCop(c);
+    }
+    // who goes after whom: a cuffing or a walk in kept; then the nearest free unit for each one short
+    const taken = new Map<number, number>();
+    for (const c of cops) {
+      const r = c.target ? recs.get(c.target) : undefined;
+      if (r && (r.cuffedBy === c.npc.id || c.cuffing?.uid === r.uid)) taken.set(r.uid, (taken.get(r.uid) ?? 0) + 1);
+      else c.target = 0;
+    }
+    const pairs: { c: Cop; r: Rec; d: number }[] = [];
+    for (const c of cops) {
+      if (c.target || c.downUntil > now) continue;
+      for (const r of wanted) {
+        if (r.stars <= 0 || (r.cuffedBy && r.cuffedBy !== c.npc.id)) continue;
+        const p = playerOf(r.uid);
+        if (!p || exempt(p)) continue;
+        pairs.push({ c, r, d: Math.hypot(p.x - c.npc.x, p.y - c.npc.y) });
+      }
+    }
+    pairs.sort((a, b) => a.d - b.d);
+    for (const { c, r } of pairs) {
+      if (c.target || (taken.get(r.uid) ?? 0) >= Math.max(1, unitsFor(r.stars))) continue;
+      c.target = r.uid;
+      taken.set(r.uid, (taken.get(r.uid) ?? 0) + 1);
+    }
+    for (const c of cops) thinkCop(c, now);
   };
 
   const cuffTick = (now: number) => {
@@ -1041,8 +1618,21 @@ registerFeature((room: WorldRoom) => {
       if (pending[i].done && now - pending[i].at > 60_000) pending.splice(i, 1);
 
     const cops0 = officers();
+    uniformTick();
     for (const r of recs.values()) {
       const p = playerOf(r.uid);
+      // (plan 152) their pace over the last half second (an NPC officer reads it: running?)
+      if (p) {
+        r.pace = r.lx || r.ly ? Math.hypot(p.x - r.lx, p.y - r.ly) / 0.5 : 0;
+        r.lx = p.x;
+        r.ly = p.y;
+        // (hands on the wheel: the car driven off, they're down again)
+        if (r.hands && p.busy.startsWith("drive:") && (wheelOf(p)?.speed ?? 0) > WHEEL_STOPPED + 1.5) {
+          r.hands = false;
+          r.ordered = false;
+          sync(r.uid, true);
+        }
+      }
       // in the cell: kept there till their time's up
       if (r.jail) {
         if (now >= r.jail) release(r, p);
@@ -1063,10 +1653,14 @@ registerFeature((room: WorldRoom) => {
         const by = room.state.players.get(r.cuffedBy);
         const npcBy = cops.some((c) => c.npc.id === r.cuffedBy);
         if ((!by && !npcBy) || (by && !onDuty(by)) || now - r.cuffedAt > CUFF_MAX_MS) {
+          if (by?.act === "law-lead") act(by, "", "", 0);
           r.cuffedBy = "";
           r.led = "";
           r.into = "";
-        } else if (r.led && by && p && Math.hypot(p.x - by.x, p.y - by.y) > LEAD_LOST) r.led = "";
+        } else if (r.led && by && p && Math.hypot(p.x - by.x, p.y - by.y) > LEAD_LOST) {
+          r.led = "";
+          act(by, "", "", 0);
+        }
         if (r.into && p?.busy.startsWith("ride:")) r.into = "";
       }
       if (r.stars > 0 && p && !r.cuffedBy) {
@@ -1085,12 +1679,10 @@ registerFeature((room: WorldRoom) => {
               c.downUntil <= now &&
               c.npc.level === p.level &&
               Math.hypot(c.npc.x - p.x, c.npc.y - p.y) <= OFFICER_SEES &&
-              sees(p.level, { x: c.npc.x, y: c.npc.y, z: npcZ(0, c.npc.x, c.npc.y, 0) + EYE }, at),
+              sees(p.level, copEye(c), at),
           );
         if (seenBy) {
-          r.cx = p.x;
-          r.cy = p.y;
-          r.level = p.level;
+          place(r, p.x, p.y, p.level, now);
           r.seenAt = now;
         } else if (
           !inCircle(r, p) ? now - r.seenAt > lostAfter(r.stars) * T : now - r.seenAt > searchAfter(r.stars) * T
@@ -1100,29 +1692,143 @@ registerFeature((room: WorldRoom) => {
       }
       if (p) sync(r.uid);
     }
-    // NPC officers: there while fewer than two of us are on duty
-    const want = cops0.length < NPC_OFFICERS_UNDER && !copsOff() ? NPC_OFFICERS : 0;
-    while (cops.length < want) cops.push(makeCop(cops.length));
-    while (cops.length > want) {
-      const c = cops[cops.length - 1];
-      if (c.target) break;
-      dropCop(c);
-    }
-    for (const c of cops) thinkCop(c, now);
+    // NPC officers (F3a, plan 152 F7a)
+    unitsTick(now, cops0.length);
+    staffTick(now);
+    // (plan 152) the stolen plates: where an officer last saw each (none seeing it: where it was, as it was)
     for (const [id, q] of plates) {
       const v = room.state.vehicles.get(id);
       if (v) {
-        q.x = Math.round(v.x);
-        q.y = Math.round(v.z);
-      } else if (now - q.at > 15 * 60_000) plates.delete(id);
+        const z = (v.y ?? 0) + 1;
+        const at = { x: v.x, y: v.z, z };
+        const seen =
+          cops0.some(
+            (o) =>
+              o.level === 0 &&
+              Math.hypot(o.x - v.x, o.y - v.z) <= OFFICER_SEES &&
+              sees(0, eyes(o.level, o.x, o.y, o.z), at),
+          ) ||
+          cops.some(
+            (c) =>
+              c.level === 0 &&
+              c.downUntil <= now &&
+              Math.hypot(c.npc.x - v.x, c.npc.y - v.z) <= OFFICER_SEES &&
+              sees(0, copEye(c), at),
+          );
+        if (seen) {
+          q.x = Math.round(v.x);
+          q.y = Math.round(v.z);
+          q.seen = now;
+        }
+      } else if (now - Math.max(q.at, q.seen) > 15 * 60_000) plates.delete(id);
     }
     pushBoard();
+  };
+
+  // ── (plan 152 F5a) the uniform: worn on duty (their own look kept), their own back off duty ──
+  const uniformTick = () => {
+    for (const p of room.state.players.values()) {
+      if (p.bot) continue;
+      const duty = onDuty(p);
+      const worn = inUniform(p.avatar);
+      if (duty && !worn) {
+        const r = rec(p.uid, p.name);
+        r.own = p.avatar;
+        const u = dutyLook(p.avatar);
+        if (u !== p.avatar) p.avatar = u;
+      } else if (!duty && worn) {
+        const r = recs.get(p.uid);
+        if (r?.own) p.avatar = r.own;
+        if (r) r.own = "";
+      }
+    }
+  };
+
+  // ── (plan 152 phase 7) the station alive: a dispatcher at the console, an officer walking the floor (the law's own,
+  // on the station's storey: there when it's laid). The desk sergeant at the hiring desk is plan 150's (job-folk.ts
+  // folk:sergeant — he greets and hires): not made twice ──
+  const staff: { npc: Npc; route: { x: number; y: number }[]; leg: number; waitUntil: number }[] = [];
+  const STAFF = [
+    {
+      id: "staff:radio",
+      name: "Dispatcher Nunes",
+      role: "Dispatcher\x1fDespachante",
+      // (at the dispatch console under the back window — shared furnish-layouts' station, u 11.15 — facing it)
+      route: [{ x: 523.85, y: -444.45 }],
+      face: [0, -1],
+    },
+    {
+      id: "staff:floor",
+      name: "Officer Prado",
+      role: "Police officer\x1fPolicial",
+      route: [
+        { x: 526, y: -435.6 },
+        { x: 526, y: -441.2 },
+        { x: 531, y: -441.6 },
+        { x: 526, y: -441.2 },
+      ],
+      face: [0, 1],
+    },
+  ];
+  const staffTick = (now: number) => {
+    const level = ins();
+    if (level <= 0) return;
+    if (!staff.length)
+      for (const s of STAFF) {
+        const npc = new Npc();
+        npc.id = s.id;
+        npc.kind = "folk";
+        npc.name = s.name;
+        npc.role = s.role;
+        npc.look = NPC_OFFICER_LOOK;
+        npc.mood = "";
+        const yaw = yawByte(s.face[0], s.face[1], 0);
+        Object.assign(npc, { x: s.route[0].x, y: s.route[0].y, z: 0, level, a: ANIM.idle, yaw });
+        room.state.npcs.set(npc.id, npc);
+        staff.push({ npc, route: s.route, leg: 0, waitUntil: now + 4000 });
+      }
+    for (const s of staff) {
+      if (s.route.length < 2 || now < s.waitUntil) continue;
+      const t = s.route[(s.leg + 1) % s.route.length];
+      if (Math.hypot(t.x - s.npc.x, t.y - s.npc.y) < 0.1) {
+        s.leg = (s.leg + 1) % s.route.length;
+        s.waitUntil = now + 3000 + Math.random() * 5000;
+        s.npc.a = ANIM.idle;
+      }
+    }
+  };
+  const stepStaff = (dt: number, now: number) => {
+    for (const s of staff) {
+      if (s.route.length < 2 || now < s.waitUntil) continue;
+      const t = s.route[(s.leg + 1) % s.route.length];
+      const n = s.npc;
+      const dx = t.x - n.x;
+      const dy = t.y - n.y;
+      const d = Math.hypot(dx, dy);
+      const k = Math.min(d, OFFICER_WALK * 0.9 * dt);
+      if (d > 1e-3) {
+        n.x += (dx / d) * k;
+        n.y += (dy / d) * k;
+        n.yaw = yawByte(dx, dy, n.yaw);
+        n.a = ANIM.walk;
+      }
+    }
   };
 
   return {
     tick(dt, now) {
       cuffTick(now);
-      for (const c of cops) if (c.downUntil <= now && !c.cuffing) stepCop(c, dt, c.target ? OFFICER_RUN : OFFICER_WALK);
+      dragTick(now);
+      bookingTick(now);
+      actsTick(now);
+      for (const c of cops) {
+        if (c.downUntil > now || c.cuffing) continue;
+        // (a walk while leading someone they've cuffed, or once they've been told and stand there; a run after them)
+        const r = c.target ? recs.get(c.target) : undefined;
+        const walk = !r || r.cuffedBy === c.npc.id || (!!c.shout && c.shout.uid === r.uid && r.pace < RUN_SPEED);
+        stepCop(c, dt, walk ? OFFICER_WALK : OFFICER_RUN);
+      }
+      stepStaff(dt, now);
       if (now - thinkAt >= 500) {
         thinkAt = now;
         lawTick(now);
@@ -1130,7 +1836,7 @@ registerFeature((room: WorldRoom) => {
     },
     join(client, p) {
       const r = recs.get(p.uid);
-      room.send(client, "law:board", { ...board(), plates: [] });
+      room.send(client, "law:board", { ...board(), plates: [], records: [] });
       if (!r) return;
       r.sent = "";
       // (back in while in the cell: in it again)
@@ -1147,13 +1853,21 @@ registerFeature((room: WorldRoom) => {
       }
       r.hands = false;
       r.tased = 0;
-      r.cuffedBy = "";
+      // (cuffed and gone: still cuffed back in — their officer's, till the usual end — not a way out of them)
       r.led = "";
+      r.into = "";
+      r.ordered = false;
+      cuffing.delete(p.uid);
+      dragging.delete(p.uid);
+      booking.delete(p.uid);
+      acts.delete(p.sid);
     },
     dispose() {
       room.law = null;
       if (room.transport) room.transport.onStolen = null;
       for (const c of [...cops]) dropCop(c);
+      for (const s of staff) room.state.npcs.delete(s.npc.id);
+      staff.length = 0;
     },
   };
 });

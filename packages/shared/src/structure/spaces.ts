@@ -740,15 +740,21 @@ export function additionsOf(lay: Layout | null | undefined): number {
   return n;
 }
 
+/** (plan 150) A space's laid fits (plan 112's, by `furnishThings`): their ids. */
+export const isFitOf = (key: string, id: string) =>
+  id.startsWith(`sp-${key}-f`) && /^\d+-\d+$/.test(id.slice(`sp-${key}-f`.length));
+
 /** (plan 123) What layouts gained since spaces were laid: each laid space whose ground storey has had fewer rounds of
  *  additions than its layout now has — its newer pieces' things, and its ground storey marked as having them. Once: a
  *  piece taken away after (an admin's call) isn't put back. */
 export function layoutAdditions(
   st: Structure,
   buildings: readonly Building[] = spaceBuildings(),
-): { ops: StructOp[]; things: WorldObjectDef[]; keys: string[] } {
+): { ops: StructOp[]; things: WorldObjectDef[]; keys: string[]; fitsGone: string[] } {
   const things: WorldObjectDef[] = [];
   const keys: string[] = [];
+  // (plan 150) spaces whose fits (plan 112's, `sp-<key>-f<i>-<j>`) go as their hand-made layout comes in
+  const fitsGone: string[] = [];
   const marked = new Map<number, Floor>();
   for (const b of buildings) {
     if (!hasSpace(b)) continue;
@@ -761,6 +767,7 @@ export function layoutAdditions(
     const g = list.find((f) => (f.storey ?? 0) === 0);
     if (!g || (g.added ?? 0) >= rev) continue;
     const had = g.added ?? 0;
+    if (lay.fitsGone && had < lay.fitsGone) fitsGone.push(b.key);
     const ids = new Set(lay.pieces.flatMap((p, i) => ((p.since ?? 0) > had ? [`sp-${b.key}-p${i}`] : [])));
     things.push(
       ...layoutThings(
@@ -772,8 +779,8 @@ export function layoutAdditions(
     marked.set(g.index, { ...g, added: rev });
     keys.push(b.key);
   }
-  if (!marked.size) return { ops: [], things: [], keys: [] };
-  return { ops: [{ op: "floors", floors: st.floors.map((f) => marked.get(f.index) ?? f) }], things, keys };
+  if (!marked.size) return { ops: [], things: [], keys: [], fitsGone: [] };
+  return { ops: [{ op: "floors", floors: st.floors.map((f) => marked.get(f.index) ?? f) }], things, keys, fitsGone };
 }
 
 /** Why a building's new plot or storeys can't hold what's built in its space (null: it can) — plan 54's rule: a

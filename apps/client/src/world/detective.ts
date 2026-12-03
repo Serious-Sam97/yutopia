@@ -1,24 +1,26 @@
-import type { ServerMessages } from "@yutopia/shared";
+import { elevOf, type ServerMessages } from "@yutopia/shared";
 import type { CaseView } from "@yutopia/shared/cases";
 import { JOBS } from "@yutopia/shared/jobs";
 import { lang } from "@/lib/i18n";
-import { mixer } from "./audio";
 import {
   ASK_REACH,
   type ClueAt,
   chimeEvery,
   chimeNear,
   creatureState,
+  FREE_R,
   type Hand,
   isKitItem,
   KIT_ITEMS,
   lookAt,
   OFFER_NEAR,
   offFacing,
+  omenAt,
   PHOTO_REACH,
   RHYME_R,
   WAR_ROOM,
 } from "./case-math";
+import { brush, chime, motif, omenSound, ring, sting, uvHum } from "./case-sound";
 import type { WorldController } from "./controller";
 import { loadGrounds } from "./grounds-load";
 import { hud, lampBig, lampFeed, lampSay } from "./store";
@@ -30,13 +32,17 @@ import { hud, lampBig, lampFeed, lampSay } from "./store";
 // the chime near a clue (L.A. Noire's), photographs (the phone's camera: its shot — phone/camera.ts — sends the clues
 // in its frame), the waypoint to the scene and then the lair, and the pictures: the scene (tp/case3d.ts) and the
 // creatures (world/creatures.ts), each a lazy chunk loaded when there's something to draw. The server decides
-// everything (world-server features/detective.ts); these only ask.
+// everything (world-server features/detective.ts); these only ask. (plan 155) The kit dusted as an act (the brush,
+// the powder — others near see it), others' UV beams, the taken freed at the lair (E), a witness's waypoint, the
+// closed case kept to be read (its write-up graded), omens near the scene at night, the sounds (case-sound.ts).
 
 type Prompt = { objectId: string; kind: string; label: string };
 export type CaseHost = Pick<
   WorldController,
   "room" | "me" | "level" | "send" | "tp" | "homeFloor" | "onFrame" | "walker" | "cars" | "G"
 >;
+/** (plan 155) the controller itself (its floor's map and things: the War Room's wall) */
+type TickHost = CaseHost & Pick<WorldController, "map" | "objs">;
 type Room = NonNullable<WorldController["room"]>;
 type MeP = { x: number; y: number; yaw: number; torch: boolean; held: string; area: string; downAt: number };
 
@@ -94,7 +100,7 @@ export function caseMessages(room: Room, c: CaseHost) {
     const P = pt();
     lampBig(
       P ? "Caso encerrado" : "Case closed",
-      `§${m.pay}${m.saved.length ? ` · ${m.saved.join(", ")} ${P ? "de volta" : "back"}` : ""}`,
+      `${m.grade ? `${m.grade.letter} · ` : ""}§${m.pay}${m.saved.length ? ` · ${m.saved.join(", ")} ${P ? "de volta" : "back"}` : ""}`,
       7000,
     );
     setTimeout(() => {
@@ -104,6 +110,23 @@ export function caseMessages(room: Room, c: CaseHost) {
   room.onMessage("case:uv", (m: ServerMessages["case:uv"]) => {
     hud.set({ caseUv: !!m.on });
     if (c.tp) c.tp.uvMine = !!m.on;
+    uvHum(!!m.on);
+  });
+  // (plan 155) others' UV beams; a clue dusted near me; my taken freed
+  room.onMessage("case:uvs", (m: ServerMessages["case:uvs"]) => {
+    uvs = new Set(m.sids);
+    if (c.tp) c.tp.uvSids = uvs;
+  });
+  room.onMessage("case:dusted", (m: ServerMessages["case:dusted"]) => {
+    if (m.level === c.level) c3?.dust(m.x, m.y, m.z);
+  });
+  room.onMessage("case:freed", (m: ServerMessages["case:freed"]) => {
+    const P = pt();
+    lampBig(
+      P ? `${m.name} livre` : `${m.name} free`,
+      m.pay ? `+§${m.pay} · ${P ? "pelo resgate" : "for the rescue"}` : P ? "A caminho de casa" : "On the way home",
+      5000,
+    );
   });
   room.onMessage("case:written", (m: ServerMessages["case:written"]) => hud.set({ caseWritten: m }));
   // (an offer waiting, the wall if I'm in the War Room: asked once I'm in)
@@ -113,9 +136,15 @@ export function caseMessages(room: Room, c: CaseHost) {
     document.addEventListener("case:shot", () => {
       if (host) photo(host);
     });
+    // (plan 155) the Mind Place's "Find" on a witness (hud/MindPlace.tsx: a DOM event, so the panel doesn't load this)
+    document.addEventListener("case:way", (e) => {
+      const d = (e as CustomEvent<{ x: number; y: number; name: string } | null>).detail;
+      caseWaypoint(d ?? null);
+    });
   }
 }
 let shotHooked = false;
+let uvs: ReadonlySet<string> = new Set();
 
 /** What changed of my case, said */
 function news(was: CaseView | null, now: CaseView | null) {
@@ -136,7 +165,10 @@ function news(was: CaseView | null, now: CaseView | null) {
 // ── the waypoint: the scene till it's found, then the lair ──
 let wayKey = "";
 let wayName = "";
+/** (plan 155) a person's waypoint asked for from the Mind Place: kept over the case's own till then */
+let wayHeld = 0;
 function way() {
+  if (Date.now() < wayHeld) return;
   const v = hud.get().case;
   const to =
     v && v.stage === "open" && v.scene.level === 0
@@ -161,68 +193,24 @@ function way() {
   });
 }
 
-// ── sounds: the chime near a clue, the sting of one found, the phone's ring of an offer ──
-function tone(freqs: [number, number][], vol: number, len: number, type: OscillatorType = "sine") {
-  try {
-    const ctx = mixer.ensure();
-    const t = ctx.currentTime;
-    for (const [f, dt] of freqs) {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = type;
-      o.frequency.value = f;
-      g.gain.setValueAtTime(0, t + dt);
-      g.gain.linearRampToValueAtTime(vol, t + dt + 0.012);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dt + len);
-      o.connect(g).connect(mixer.buses.effects);
-      o.start(t + dt);
-      o.stop(t + dt + len + 0.05);
-    }
-  } catch {}
-}
-const chime = (k: number) =>
-  tone(
-    [
-      [1318.5, 0],
-      [1975.5, 0.08],
-    ],
-    0.035 + 0.05 * k,
-    0.6,
-  );
-const sting = () =>
-  tone(
-    [
-      [392, 0],
-      [523.3, 0.1],
-      [784, 0.2],
-    ],
-    0.08,
-    1.1,
-    "triangle",
-  );
-const ring = (n: number) => {
-  for (let i = 0; i < n; i++)
-    tone(
-      [
-        [880, i * 0.4],
-        [1108.7, i * 0.4 + 0.12],
-      ],
-      0.05,
-      0.3,
-    );
-};
-
 // ── the clocks ──
 type Case3 = import("./tp/case3d").Case3;
 let c3: Case3 | null = null;
 let c3For: unknown = null;
 let c3Loading: Promise<Case3 | null> | null = null;
 let c3Off: (() => void) | null = null;
+type WarWall = import("./tp/war-wall3d").WarWall;
+let ww: WarWall | null = null;
+let wwFor: unknown = null;
+let wwLoading = false;
 type Creatures = import("./creatures").CreatureLife;
 let cr: Creatures | null = null;
 let crFor: unknown = null;
 let crLoading = false;
 let chimeAt = 0;
+let omenSec = 0;
+/** (an omen's rhyme before the thing's named: the scene's own creature isn't known to me — any of theirs) */
+const omenKind = (v: CaseView) => ["shadowed", "hollow", "moth", "drowned"][v.id.length % 4];
 
 function handOf(c: CaseHost): Hand & { at: { x: number; y: number; level: number } } {
   const me = mine(c.room);
@@ -263,7 +251,7 @@ function drop3d() {
 }
 
 /** A few times a second: the pictures loaded when there's something to draw, the chime, the offer's clock. */
-export function caseTick(c: CaseHost) {
+export function caseTick(c: TickHost) {
   const h = hud.get();
   const v = workingCase(c);
   // (the scene's pictures: while I've a case — or the wall's — out here)
@@ -287,7 +275,25 @@ export function caseTick(c: CaseHost) {
     cr = null;
     crFor = null;
   }
+  warWall(c);
   if (c.tp && c.tp.uvMine !== h.caseUv) c.tp.uvMine = h.caseUv;
+  if (c.tp && c.tp.uvSids !== uvs) c.tp.uvSids = uvs;
+  // (plan 155 F5b) omens near an open case's scene at night: a shape at the edge of the light, a breath, wood cracking,
+  // the rhyme hummed somewhere
+  if (v && v.stage === "open" && c.level === v.scene.level && c.tp) {
+    const sec = Math.floor(Date.now() / 1000);
+    if (sec !== omenSec) {
+      omenSec = sec;
+      const at = handOf(c).at;
+      const night = (c.room?.state as { hour?: number } | undefined)?.hour;
+      const dark = night !== undefined && (night >= 19 || night < 6);
+      const k = omenAt(v.id, sec, dark, Math.hypot(at.x - v.scene.x, at.y - v.scene.y));
+      const pan = Math.sin(sec * 1.7);
+      if (k === "shape") c3?.omen(at, sec);
+      else if (k === "crack" || k === "breath") omenSound(k, pan);
+      else if (k === "rhyme") motif(v.creature.kind ?? omenKind(v), 0.25, pan);
+    }
+  }
   // the offer's gone by its clock
   if (h.caseOffer && Date.now() > h.caseOffer.until) hud.set({ caseOffer: null });
   // the chime (on foot, on the scene's floor)
@@ -300,6 +306,45 @@ export function caseTick(c: CaseHost) {
       chimeAt = now + chimeEvery(near.d);
     } else if (!near) chimeAt = 0;
   }
+}
+
+/** (plan 155) The War Room's wall drawn on the real wall, the table's case files and lamp: while I'm in the room */
+function warWall(c: TickHost) {
+  const tp = c.tp;
+  const here = tp && inWarRoom(c) ? c.map?.areas.find((a) => a.key === WAR_ROOM) : undefined;
+  if (!tp || !here) {
+    if (ww) {
+      ww.dispose();
+      ww = null;
+      wwFor = null;
+    }
+    return;
+  }
+  if (!ww || wwFor !== tp) {
+    if (wwLoading) return;
+    wwLoading = true;
+    void import("./tp/war-wall3d").then((m) => {
+      wwLoading = false;
+      if (c.tp !== tp) return;
+      ww?.dispose();
+      ww = new m.WarWall(tp);
+      wwFor = tp;
+    });
+    return;
+  }
+  let table: { x: number; y: number; yaw: number } | null = null;
+  for (const o of c.objs.values())
+    if (
+      o.kind === "meeting_table" &&
+      o.x >= here.x &&
+      o.y >= here.y &&
+      o.x < here.x + here.w &&
+      o.y < here.y + here.h
+    ) {
+      table = { x: o.x, y: o.y, yaw: o.yaw ?? 0 };
+      break;
+    }
+  ww.frame(here, elevOf(c.level), table, hud.get().caseWall, pt());
 }
 
 // ── photographs (the phone's camera: phone/camera.ts dispatches "case:shot" with each shot) ──
@@ -428,6 +473,11 @@ export function casePrompt(c: CaseHost): Prompt | null {
         label: `${p.name} · ${P ? "julgar no caderno" : "judge it in the notebook"}`,
       };
   }
+  // (plan 155 F6b) the taken, held at the lair: freed by hand
+  if ((v.stage === "found" || v.stage === "won") && !v.freed)
+    for (const t of v.taken)
+      if (npcNear(c, t.npc, FREE_R - 0.2))
+        return { objectId: `case:free|${t.npc}`, kind: "case:free", label: `${P ? "Libertar" : "Free"} ${t.name}` };
   // the rhyme near the Hollow Man (its page found)
   if (v.rhyme) {
     let near = false;
@@ -464,12 +514,52 @@ export function caseAct(c: CaseHost, kind: string, id: string): boolean {
   const arg = id.split("|")[1] ?? "";
   if (kind === "case:kit") c.send("case:kit", {});
   else if (kind === "case:offer") c.send("case:offer", { accept: true });
-  else if (kind === "case:look") c.send("case:look", { clue: arg });
+  else if (kind === "case:look") look(c, arg);
+  else if (kind === "case:free") c.send("case:free", {});
   else if (kind === "case:ask") c.send("case:ask", { id: arg });
   else if (kind === "case:rhyme") c.send("case:rhyme", {});
   else if (kind === "case:mind") openMind(c, "notebook");
   else if (kind === "case:wall") openMind(c, "wall");
   return true;
+}
+
+// ── (plan 155) dusting: the kit's brush on it a moment (the powder, the strokes — others near see the puff), then
+// looked at ──
+let dusting: { id: string; until: number } | null = null;
+function look(c: CaseHost, id: string) {
+  const v = workingCase(c);
+  const q = v?.clues.find((x) => x.id === id);
+  const me = mine(c.room);
+  if (!q || q.tool !== "printkit" || me?.held !== "printkit") {
+    c.send("case:look", { clue: id });
+    return;
+  }
+  const now = performance.now();
+  if (dusting && now < dusting.until) return;
+  dusting = { id, until: now + DUST_MS };
+  c.send("case:dust", { clue: id });
+  c3?.dust(q.x, q.y, q.z);
+  brush(3);
+  lampFeed(pt() ? "Passando o pó…" : "Dusting…", "info");
+  setTimeout(() => {
+    if (dusting?.id === id) dusting = null;
+    c.send("case:look", { clue: id });
+  }, DUST_MS);
+}
+const DUST_MS = 1300;
+
+/** (plan 155) The waypoint to a person of my case (their last place the server sent), or back to the case's own */
+export function caseWaypoint(to: { x: number; y: number; name: string } | null) {
+  if (!to) {
+    wayHeld = 0;
+    wayKey = "";
+    way();
+    return;
+  }
+  wayHeld = Date.now() + 120_000;
+  wayKey = `${Math.round(to.x)},${Math.round(to.y)}|${to.name}`;
+  wayName = to.name;
+  hud.set((s) => ({ lamp: { ...s.lamp, waypoint: { x: Math.round(to.x), y: Math.round(to.y), name: to.name } } }));
 }
 
 /** The Mind Place opened: on my case (or the wall's, in the War Room) — `wall`: the War Room's wall itself */

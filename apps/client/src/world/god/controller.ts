@@ -1,5 +1,14 @@
 import type { ServerMessages } from "@yutopia/shared";
-import { CHUNK, checkEdits, groundSurfaceAt, landBounds, placeAt, terrainAt, treesIn } from "@yutopia/shared/grounds";
+import {
+  CHUNK,
+  checkEdits,
+  DEPOTS,
+  groundSurfaceAt,
+  landBounds,
+  placeAt,
+  terrainAt,
+  treesIn,
+} from "@yutopia/shared/grounds";
 import {
   BRUSH,
   LandStroke,
@@ -26,6 +35,7 @@ import type { GodInput, ThirdPersonView } from "../tp/view";
 import { AnimalsTool } from "./animals";
 import { BridgesTool } from "./bridges";
 import { BuildingsTool } from "./buildings";
+import { DepotsTool } from "./depots";
 import { GrowTool } from "./grow";
 import { LotsTool } from "./lots";
 import { NpcsTool } from "./npcs";
@@ -144,6 +154,9 @@ export class GodController {
   // (plan 130) the home lots, and the pointer dragging one
   private lots: LotsTool | null = null;
   private lotDrag: number | null = null;
+  // (plan 156) the depots, and the pointer dragging one
+  private depots: DepotsTool | null = null;
+  private depotDrag: number | null = null;
   private bridgeDrag: number | null = null;
   // the grow tool (plan 69's phase 10: ./grow.ts), and the pointer drawing a piece (where it went
   // down: a click or a drag)
@@ -246,6 +259,8 @@ export class GodController {
     this.bridges = null;
     this.lots?.dispose();
     this.lots = null;
+    this.depots?.dispose();
+    this.depots = null;
     this.vehicleDrag = null;
     this.grow?.dispose();
     this.grow = null;
@@ -365,6 +380,8 @@ export class GodController {
       else this.buildings?.hide();
       if (tool === "lots") this.lotsTool()?.frame(this.under, f);
       else this.lots?.hide();
+      if (tool === "depots") this.depotsTool()?.frame(this.under, f);
+      else this.depots?.hide();
     }
     if (tool === "grow") this.growTool()?.frame(this.under, f);
     else this.grow?.hide();
@@ -547,6 +564,22 @@ export class GodController {
         return true;
       }
     }
+    // (plan 156) the depots tool: R turns (the picked one, else the next one's way), Delete takes the picked one away,
+    // Esc lets it go
+    if (hud.get().god.tool === "depots" && this.depots && !hud.get().god.publish && !e.repeat) {
+      if (k === "r") {
+        this.depots.turn();
+        return true;
+      }
+      if (hud.get().god.depots.sel && (e.key === "Delete" || e.key === "Backspace")) {
+        this.depots.removePicked();
+        return true;
+      }
+      if (hud.get().god.depots.sel && e.key === "Escape") {
+        hud.set({ god: { ...hud.get().god, depots: { ...hud.get().god.depots, sel: null, name: "" } } });
+        return true;
+      }
+    }
     // (plan 130) the lots tool: Delete takes the picked lot away, Esc lets it go
     if (hud.get().god.tool === "lots" && this.lots && !hud.get().god.publish && !e.repeat && hud.get().god.lots.sel) {
       if (e.key === "Delete" || e.key === "Backspace") {
@@ -655,6 +688,7 @@ export class GodController {
     else if (k === "n") this.setTool("npcs");
     else if (k === "j") this.setTool("animals");
     else if (k === "h") this.setTool("lots");
+    else if (k === "k") this.setTool("depots");
     else this.keys.add(e.code);
     return true;
   }
@@ -693,12 +727,18 @@ export class GodController {
         this.thingDrag = e.pointerId;
         return;
       }
+      // (plan 156: a depot's shed — Select's or Buildings' — is the Depots tool's: moved as its whole kit)
+      if ((tool === "buildings" || tool === "select") && e.button === 0 && !touches && this.depotHandoff(e)) return;
       if (tool === "buildings" && e.button === 0 && !touches && this.buildingsTool()?.down(this.landAt(e))) {
         this.buildingDrag = e.pointerId;
         return;
       }
       if (tool === "lots" && e.button === 0 && !touches && this.lotsTool()?.down(this.landAt(e))) {
         this.lotDrag = e.pointerId;
+        return;
+      }
+      if (tool === "depots" && e.button === 0 && !touches && this.depotsTool()?.down(this.landAt(e))) {
+        this.depotDrag = e.pointerId;
         return;
       }
       // the bridges tool: an end of a bridge grabbed to drag (Edit's; else a click)
@@ -775,6 +815,7 @@ export class GodController {
       if (this.thingDrag === e.pointerId) return this.things?.move(this.landAt(e));
       if (this.buildingDrag === e.pointerId) return this.buildings?.move(this.landAt(e));
       if (this.lotDrag === e.pointerId) return this.lots?.move(this.landAt(e));
+      if (this.depotDrag === e.pointerId) return this.depots?.move(this.landAt(e));
       if (this.vehicleDrag === e.pointerId) return this.vehicles?.move(this.landAt(e));
       if (this.npcDrag === e.pointerId) return this.npcs?.move(this.npcs.spotAt(e.clientX, e.clientY));
       if (this.bridgeDrag === e.pointerId) return this.bridges?.move(this.landAt(e));
@@ -831,6 +872,11 @@ export class GodController {
         this.lots?.up(this.landAt(e), false);
         return;
       }
+      if (this.depotDrag === e.pointerId) {
+        this.depotDrag = null;
+        this.depots?.up(this.landAt(e), false);
+        return;
+      }
       if (this.vehicleDrag === e.pointerId) {
         this.vehicleDrag = null;
         this.vehicles?.up();
@@ -884,6 +930,7 @@ export class GodController {
         else if (tool === "things") this.thingsTool()?.up(this.landAt(e), true, e);
         else if (tool === "buildings") this.buildingsTool()?.up(this.landAt(e), true);
         else if (tool === "lots" && this.lotDrag === null) this.lotsTool()?.up(this.landAt(e), true);
+        else if (tool === "depots" && this.depotDrag === null) this.depotsTool()?.up(this.landAt(e), true);
         else if (tool === "vehicles") {
           this.vehicles?.deselect();
           this.vehiclesTool()?.place(this.landAt(e));
@@ -1159,6 +1206,23 @@ export class GodController {
     if (!sel?.away) return;
     this.w.send("god:car-home", { id: sel.key });
     this.set({ vehicles: { ...hud.get().god.vehicles, sel: { ...sel, away: false } } });
+  }
+  /** (plan 156) A press on a depot's shed with Select or Buildings: over to the Depots tool, the depot picked and
+   *  picked up to drag — its shed alone can't move (its yard, fleet and window go with it). */
+  private depotHandoff(e: PointerEvent): boolean {
+    const at = this.landAt(e);
+    const k = at ? DEPOTS.find((q) => at.x >= q.x0 && at.x < q.x1 && at.z >= q.z0 && at.z < q.z1) : null;
+    if (!at || !k) return false;
+    this.setTool("depots");
+    if (this.depotsTool()?.down(at)) this.depotDrag = e.pointerId;
+    return true;
+  }
+  /** (plan 156) The depots tool (made the first time it's needed). */
+  depotsTool(): DepotsTool | null {
+    const tp = this.w.tp;
+    if (!this.depots && tp)
+      this.depots = new DepotsTool({ draft: () => this.draftNow(), change: (next) => this.change(next) }, tp.scene);
+    return this.depots;
   }
   /** (plan 130) The home lots tool (made the first time it's needed). */
   lotsTool(): LotsTool | null {

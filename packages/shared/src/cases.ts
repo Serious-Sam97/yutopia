@@ -1,10 +1,13 @@
-// The detective's cases (docs/plan/149-detective.md): mysteries and monsters, never a player's crime (F2). A case is
-// brought by one of the office's NPCs or by Vortex (F1), generated from the town's lives and the dark, or written by
-// an admin in God mode. It has a scene with clues (found by eye, the magnifier, the fingerprint kit, the torch's UV —
-// F4a), people to interview (Truth / Doubt / Lie, a lie needs a clue — F3a), and four questions on the board (the
-// Mind Place, mirrored on the War Room's wall — F1.3c): who was taken, what took them, what hurts it, where it is.
-// Answered, it's found; then faced (F1.2a): its weakness first, then guns — and the taken come back (F7a: never
-// dead). The world-server decides every step (features/detective.ts); this is the ground both sides share.
+// The detective's cases (docs/plan/149-detective.md, made fair in plan 155): mysteries and monsters, never a player's
+// crime (F2). A case is brought by one of the office's NPCs or by Vortex (F1), generated from the town's lives and the
+// dark, or written by an admin in God mode. It has a scene with clues (found by eye, the magnifier, the fingerprint
+// kit, the torch's UV — F4a), people to interview (Truth / Doubt / Lie, a lie needs a clue — F3a; a misjudged one
+// pressed again once, at a cost — plan 155 F2a), and four questions on the board (the Mind Place, mirrored on the War
+// Room's wall — F1.3c): who was taken, what took them, what hurts it, where it is. Nothing gives an answer away (plan
+// 155 phase 1): a name's initial, a creature's signs, a rhyme, a bearing and a confession — the detective puts them
+// together. Answered, it's found; then faced (F1.2a): its weakness first, then guns — and the taken freed at its lair
+// (F7a: never dead; plan 155 F6b). The write-up grades it A–D (plan 155 phase 7). The world-server decides every step
+// (features/detective.ts); this is the ground both sides share.
 
 export type L = readonly [string, string];
 
@@ -27,14 +30,30 @@ export const WEAKNESS_NAME: Record<Weakness, L> = {
   rhyme: ["Its nursery rhyme, said aloud", "Sua cantiga, dita em voz alta"],
 };
 
-/** Where a creature lives (its lair's kind: the generator's lair spots). */
+/** Where a creature lives (its lair's kind: the generator's lair spots) */
 export type Zone = "woods" | "street" | "water" | "nest";
+/** Every place the generator knows by its kind: the lairs' four, the herds' fields, the town's edges */
+export type SpotZone = Zone | "field" | "edge";
+/** (plan 155) How a witness says it went, by the kind of place it went to (the "where" question's second half) */
+export const ZONE_WAY: Record<SpotZone, L> = {
+  woods: ["into the trees", "para dentro das árvores"],
+  street: ["up along the lamps", "ao longo dos postes"],
+  water: ["down to the water", "para a beira d'água"],
+  nest: ["into the dark under the campus trees", "para o escuro debaixo das árvores do campus"],
+  field: ["out across the fields", "pelos campos afora"],
+  edge: ["out past the last houses", "para além das últimas casas"],
+};
 
 export interface CreatureDef {
   kind: CreatureKind;
   name: L;
-  /** what's known of it: a lore page's lines, the Mind Place's profile */
+  /** (plan 155) the name's a plural ("The Shadowed" → "Os Sombreados levaram") */
+  many?: boolean;
+  /** what the town tells of it — its signs, never its weakness (the Mind Place's profiles: all four before "What
+   *  took them?" is answered) */
   lore: L;
+  /** (plan 155) how it's hurt (shown once "What hurts it?" is answered) */
+  hurt: L;
   weak: Weakness;
   zone: Zone;
   /** its health (as the shadowed's: a round's damage comes off it once the shroud is gone) */
@@ -44,21 +63,31 @@ export interface CreatureDef {
   reach: number;
   hit: number;
   every: number;
-  /** its height (m): where a shot meets it */
+  /** its height (m): where a shot meets it; (plan 155) its body's radius (m): the moth's wings are wide */
   h: number;
-  /** its mark (the generator's kind clue: what it leaves), the tool that finds it */
-  mark: { kind: ClueKind; tool: ClueTool; name: L; text: L };
-  /** its trail to its lair (eye) */
-  trail: { kind: ClueKind; name: L };
+  r: number;
+  /** its mark (the generator's kind clue: what it leaves), the tool that finds it, its 3D prop */
+  mark: { kind: ClueKind; tool: ClueTool; name: L; text: L; prop: string };
+  /** its trail to its lair (eye), its prop */
+  trail: { kind: ClueKind; name: L; prop: string };
+  /** (plan 155) what a second witness saw of it (true: shows what-a) */
+  seen: L;
+  /** (plan 155) what a witness heard (a doubt: shows what-b) */
+  heard: L;
 }
 
 export const CREATURES: Record<CreatureKind, CreatureDef> = {
   shadowed: {
     kind: "shadowed",
     name: ["The Shadowed", "Os Sombreados"],
+    many: true,
     lore: [
-      "Office people with the dark worn over them like a coat. They sleep in nests by day and walk at night; a focused beam burns the dark off them.",
-      "Gente do escritório com a escuridão vestida como um casaco. Dormem em ninhos de dia e andam à noite; um facho focado queima a escuridão deles.",
+      "Office people with the dark worn over them like a coat. They sleep in nests by day and walk at night. Where they've been, hands smear the walls — hands only another light shows — and they leave black ash behind.",
+      "Gente do escritório com a escuridão vestida como um casaco. Dormem em ninhos de dia e andam à noite. Por onde passam, mãos borram as paredes — mãos que só outra luz mostra — e deixam cinza preta para trás.",
+    ],
+    hurt: [
+      "A focused beam burns the dark off them; bare, they can be shot.",
+      "Um facho focado queima a escuridão deles; descobertos, podem ser baleados.",
     ],
     weak: "beam",
     zone: "nest",
@@ -68,6 +97,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     hit: 18,
     every: 1500,
     h: 1.8,
+    r: 0.45,
     mark: {
       kind: "mark",
       tool: "uv",
@@ -76,15 +106,28 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
         "Under the UV: hands, dozens, smeared along the wall — the dark's own marks. They glow where the light never was.",
         "Sob o UV: mãos, dezenas, borradas na parede — as marcas da própria escuridão. Brilham onde a luz nunca esteve.",
       ],
+      prop: "post",
     },
-    trail: { kind: "ash", name: ["A line of black ash", "Uma linha de cinza preta"] },
+    trail: { kind: "ash", name: ["A line of black ash", "Uma linha de cinza preta"], prop: "ash" },
+    seen: [
+      "A man in a dark coat. Except the coat had no edges — it just went on into the dark.",
+      "Um homem de casaco escuro. Só que o casaco não tinha borda — ia continuando escuro adentro.",
+    ],
+    heard: [
+      "Nothing. That's what I mean — no wind, no dogs. Nothing at all, for a minute.",
+      "Nada. É isso — sem vento, sem cachorro. Nada mesmo, por um minuto.",
+    ],
   },
   hollow: {
     kind: "hollow",
     name: ["The Hollow Man", "O Homem Oco"],
     lore: [
-      "A woodcutter lost in a whiteout, they say, who walked on after his heart stopped. Bark for skin, nothing inside. Children's rhymes keep him off: say his and he stands still, solid, to be hurt.",
-      "Um lenhador perdido numa nevasca, dizem, que seguiu andando depois que o coração parou. Casca no lugar da pele, nada por dentro. As cantigas de criança o seguram: diga a dele e ele para, sólido, para ser ferido.",
+      "A woodcutter lost in a whiteout, they say, who walked on after his heart stopped. Bark for skin, nothing inside, too tall by half. He scratches the trees as he goes and walks barefoot in the snow.",
+      "Um lenhador perdido numa nevasca, dizem, que seguiu andando depois que o coração parou. Casca no lugar da pele, nada por dentro, alto demais. Arranha as árvores por onde passa e anda descalço na neve.",
+    ],
+    hurt: [
+      "Children's rhymes keep him off: say his and he stands still, solid, to be hurt.",
+      "As cantigas de criança o seguram: diga a dele e ele para, sólido, para ser ferido.",
     ],
     weak: "rhyme",
     zone: "woods",
@@ -94,6 +137,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     hit: 22,
     every: 1800,
     h: 2.5,
+    r: 0.5,
     mark: {
       kind: "bark",
       tool: "magnifier",
@@ -102,15 +146,25 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
         "Under the glass: birch bark, but grown into the shape of a fingernail. Something scratched with it.",
         "Sob a lupa: casca de bétula, mas crescida no formato de uma unha. Algo arranhou com isso.",
       ],
+      prop: "bark",
     },
-    trail: { kind: "prints", name: ["Bare prints in the snow", "Pegadas descalças na neve"] },
+    trail: { kind: "prints", name: ["Bare prints in the snow", "Pegadas descalças na neve"], prop: "tracks" },
+    seen: [
+      "Something tall in the trees. Too tall. It moved like a man on stilts.",
+      "Uma coisa alta entre as árvores. Alta demais. Andava como um homem de pernas de pau.",
+    ],
+    heard: ["Wood cracking — like a branch, but walking.", "Madeira estalando — como um galho, mas andando."],
   },
   moth: {
     kind: "moth",
     name: ["The Lantern Moth", "A Mariposa-Lampião"],
     lore: [
-      "It eats light. A street goes dark one lamp at a time and something the size of a man flutters above it. Fire's too much for it: a flare burns its wings to ash.",
-      "Ela come luz. Uma rua escurece um poste de cada vez e algo do tamanho de um homem esvoaça acima. Fogo é demais para ela: um sinalizador queima suas asas até virarem cinza.",
+      "It eats light. A street goes dark one lamp at a time and something the size of a man flutters above it, shedding grey scales like dust.",
+      "Ela come luz. Uma rua escurece um poste de cada vez e algo do tamanho de um homem esvoaça acima, soltando escamas cinzentas como poeira.",
+    ],
+    hurt: [
+      "Fire's too much for it: a burning flare draws it in and burns its wings to ash.",
+      "Fogo é demais para ela: um sinalizador aceso a atrai e queima suas asas até virarem cinza.",
     ],
     weak: "flare",
     zone: "street",
@@ -120,6 +174,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     hit: 15,
     every: 1200,
     h: 2.2,
+    r: 1.25,
     mark: {
       kind: "dust",
       tool: "magnifier",
@@ -128,15 +183,28 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
         "Under the glass: scales from a wing, each the size of a coin, still warm.",
         "Sob a lupa: escamas de uma asa, cada uma do tamanho de uma moeda, ainda mornas.",
       ],
+      prop: "scale",
     },
-    trail: { kind: "lamp", name: ["Lamps gone dark, one by one", "Postes apagados, um por um"] },
+    trail: { kind: "lamp", name: ["Lamps gone dark, one by one", "Postes apagados, um por um"], prop: "bulb" },
+    seen: [
+      "Something big over the lamps — wings, I'd swear, wide as a car.",
+      "Uma coisa grande sobre os postes — asas, eu juro, largas como um carro.",
+    ],
+    heard: [
+      "Something like wings. Big ones. And the lamps clicking off.",
+      "Algo como asas. Grandes. E os postes estalando ao apagar.",
+    ],
   },
   drowned: {
     kind: "drowned",
     name: ["The Drowned", "A Afogada"],
     lore: [
-      "She went through the ice one winter and never stopped looking for the shore. Water runs off her that never freezes. Under ultraviolet she's all there, and can be hurt.",
-      "Ela caiu no gelo num inverno e nunca parou de procurar a margem. Escorre dela uma água que nunca congela. Sob o ultravioleta ela está inteira, e pode ser ferida.",
+      "She went through the ice one winter and never stopped looking for the shore. Water runs off her that never freezes; it glows where she's walked, for those who can see it.",
+      "Ela caiu no gelo num inverno e nunca parou de procurar a margem. Escorre dela uma água que nunca congela; brilha por onde ela andou, para quem consegue ver.",
+    ],
+    hurt: [
+      "Under ultraviolet she's all there, and can be hurt.",
+      "Sob o ultravioleta ela está inteira, e pode ser ferida.",
     ],
     weak: "uv",
     zone: "water",
@@ -146,36 +214,49 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     hit: 20,
     every: 1600,
     h: 1.7,
+    r: 0.42,
     mark: {
       kind: "weed",
-      tool: "magnifier",
-      name: ["Pondweed, not frozen", "Alga de lagoa, sem congelar"],
+      tool: "uv",
+      name: ["Water that glows", "Água que brilha"],
       text: [
-        "Under the glass: pondweed, green and soft in this cold — as if it had just come out of warm water.",
-        "Sob a lupa: alga de lagoa, verde e mole neste frio — como se tivesse saído de água morna.",
+        "Under the UV: puddles glowing green-white, and pondweed in them — soft, unfrozen, as if just out of warm water.",
+        "Sob o UV: poças brilhando branco-esverdeado, e alga de lagoa nelas — mole, sem congelar, como se acabasse de sair de água morna.",
       ],
+      prop: "rag",
     },
-    trail: { kind: "wet", name: ["A wet trail that won't freeze", "Um rastro molhado que não congela"] },
+    trail: { kind: "wet", name: ["A wet trail that won't freeze", "Um rastro molhado que não congela"], prop: "wet" },
+    seen: [
+      "A woman by the water, soaked through, in this cold. She didn't shiver.",
+      "Uma mulher na beira d'água, encharcada, neste frio. Ela não tremia.",
+    ],
+    heard: [
+      "Water dripping. In this cold. And someone humming down by the ice.",
+      "Água pingando. Neste frio. E alguém cantarolando lá no gelo.",
+    ],
   },
 };
+/** "took" with its subject (plan 155: "Os Sombreados levaram", "O Homem Oco levou") */
+export const tookOf = (k: CreatureKind): L => (CREATURES[k].many ? ["took", "levaram"] : ["took", "levou"]);
 
-/** Each creature's nursery rhyme (AW2): the hollow's is its weakness; the others' only lore. */
+/** Each creature's nursery rhyme (AW2): its weakness in it, for those who listen (plan 155: the page gives the rhyme
+ *  only); the hollow's, said near him, is his weakness itself. */
 export const RHYMES: Record<CreatureKind, L> = {
   shadowed: [
-    "Lights out, lights out, who walks the hall? / A coat of night and no face at all.",
-    "Apaga a luz, quem anda no salão? / Um casaco de noite e cara não.",
+    "Lights out, lights out, who walks the hall? / Shine your light narrow, it can't stand at all.",
+    "Apaga a luz, quem anda no salão? / Luz bem focada e ele vai ao chão.",
   ],
   hollow: [
-    "Woodman, woodman, hollow and tall, / count your rings and stand by the wall.",
-    "Lenhador, lenhador, oco e alto, / conte seus anéis e fique no asfalto.",
+    "Woodman, woodman, hollow and tall, / sing him this song and he won't move at all.",
+    "Lenhador, lenhador, oco e alto, / cante esta canção e ele não dá um salto.",
   ],
   moth: [
-    "Little moth, little moth, the lamp's not for you, / the fire's your mother, go home to it too.",
-    "Mariposa, mariposa, o poste não é teu, / o fogo é tua mãe, volta pro que é teu.",
+    "Little moth, little moth, the lamp's not for you, / the fire's your mother, she'll burn you right through.",
+    "Mariposa, mariposa, o poste não é teu, / o fogo é tua mãe, e queima o que é seu.",
   ],
   drowned: [
-    "Down by the water the cold girl sings, / give her the light and she'll show you things.",
-    "Lá na água a menina fria canta, / dá-lhe a luz e ela se levanta.",
+    "Down by the water the cold girl hums, / shine past the violet and solid she comes.",
+    "Lá na água a menina fria canta, / à luz roxa que não se vê, ela se espanta.",
   ],
 };
 
@@ -206,6 +287,9 @@ export const CLUE_KINDS = [
   "bark",
   "weed",
   "hand",
+  // (plan 155) a red herring; a witness's own trace (the proof of their lie)
+  "stray",
+  "trace",
 ] as const;
 export type ClueKind = (typeof CLUE_KINDS)[number];
 
@@ -232,8 +316,10 @@ export interface Clue {
   tool: ClueTool;
   name: L;
   text: L;
-  /** the facts it shows */
+  /** the facts it shows (none: a red herring — linked, it's a stretch) */
   facts: string[];
+  /** (plan 155 F3b) its 3D thing (public/life/clues/clues.glb's node; none: a decal or nothing) */
+  prop?: string;
 }
 export interface Statement {
   id: string;
@@ -243,6 +329,8 @@ export interface Statement {
   is: Verdict;
   /** a lie: the clue that proves it */
   proof?: string;
+  /** (plan 155) a lie pressed right: what they own up to */
+  confess?: L;
   facts: string[];
 }
 export interface Person {
@@ -255,7 +343,8 @@ export interface Person {
 export interface Question {
   id: QuestionId;
   q: L;
-  options: { id: string; name: L }[];
+  /** (plan 155) a place's `dir`: its bearing and distance from the scene (the "where" question) */
+  options: { id: string; name: L; dir?: L }[];
   answer: string;
 }
 export const CASE_KINDS = ["missing", "lights", "prints", "nest", "herd", "lake", "written"] as const;
@@ -297,6 +386,13 @@ export const QUESTION_TEXT: Record<QuestionId, L> = {
 
 // ── progress (server-side; each detective's own, the War Room's helpers) ────────────────────────────────────────
 export type Stage = "open" | "found" | "won" | "lapsed";
+export interface Judged {
+  v: Verdict;
+  right: boolean;
+  /** (plan 155 F2a) how many times it's been pressed (a second only when the first was wrong), the proof given */
+  n?: number;
+  proof?: string;
+}
 export interface CaseRun {
   def: CaseDef;
   /** the detective it's theirs (uid) — the helpers who worked on it on the War Room's wall */
@@ -307,17 +403,27 @@ export interface CaseRun {
   photos: string[];
   /** statements heard, judged (right or wrong) */
   heard: string[];
-  judged: Record<string, { v: Verdict; right: boolean }>;
+  judged: Record<string, Judged>;
   /** what's pinned on the board (clue and statement ids), and what's linked to each question */
   pins: string[];
   links: Partial<Record<QuestionId, string[]>>;
   answers: Partial<Record<QuestionId, string>>;
+  /** wrong answers on the board — and (F2a) each lie pressed a second time */
   wrong: number;
+  /** (plan 155 F1b) links that didn't support the question they were strung to, counted as each was answered */
+  stretch?: number;
+  /** (plan 155) the damage the creature did to its detectives; the taken freed at its lair (F6b) */
+  hurt?: number;
+  freed?: boolean;
+  /** (plan 155 F7a) the weakness's tool handed over */
+  tools?: boolean;
+  /** (plan 155 phase 7) what was paid (§) so far: the solve and the facing at the win, the saved share on freeing */
+  paid?: number;
   stage: Stage;
   at: number;
   /** when the questions were all answered (the creature's out from then) */
   foundAt?: number;
-  /** the creature beaten, the taken back */
+  /** the creature beaten (the closed case kept to be read — plan 155) */
   wonAt?: number;
 }
 
@@ -367,41 +473,140 @@ export function pinnable(run: CaseRun, id: string): boolean {
   return (!!clueOf(run.def, id) && run.found.includes(id)) || (!!statementOf(run.def, id) && run.heard.includes(id));
 }
 
-/** A statement judged (F3a): right or not — a lie needs its proof (a clue found, given as `proof`). */
-export function judge(run: CaseRun, id: string, v: Verdict, proof?: string): "unheard" | "judged" | "proof" | boolean {
+/** (plan 155 F2a) Pressed as far as it goes: judged wrong twice — what it would have shown is lost */
+const burned = (j: Judged | undefined) => !!j && !j.right && (j.n ?? 1) >= 2;
+/** May a statement judged wrong be pressed again (once, with something else) */
+export const mayPress = (j: Judged | undefined) => !!j && !j.right && (j.n ?? 1) < 2;
+
+/** A statement judged (F3a): right or not — a lie needs its proof (a clue found, given as `proof`). (plan 155 F2a) A
+ *  wrong verdict may be pressed again once, with another verdict or another proof ("same": nothing new) — the second
+ *  try costs a wrong answer on the write-up. */
+export function judge(
+  run: CaseRun,
+  id: string,
+  v: Verdict,
+  proof?: string,
+): "unheard" | "judged" | "proof" | "same" | boolean {
   const st = statementOf(run.def, id);
   if (!st || !run.heard.includes(id)) return "unheard";
-  if (run.judged[id]) return "judged";
+  const was = run.judged[id];
+  if (was && !mayPress(was)) return "judged";
   if (v === "lie" && (!proof || !run.found.includes(proof))) return "proof";
+  if (was && was.v === v && (v !== "lie" || was.proof === proof)) return "same";
   const right = v === st.s.is && (v !== "lie" || proof === st.s.proof);
-  run.judged[id] = { v, right };
+  if (was) run.wrong++;
+  run.judged[id] = { v, right, n: (was?.n ?? 0) + 1, ...(v === "lie" && proof ? { proof } : {}) };
   return right;
 }
 
+/** (plan 155 F2a) The facts that can't be had any more: every source of them a statement pressed as far as it goes.
+ *  A question doesn't need those (no case is ever stuck) — it's answered on less, and the write-up shows it. */
+export function lostFacts(run: CaseRun): Set<string> {
+  const ok = new Set<string>();
+  const all = new Set<string>();
+  for (const c of run.def.clues)
+    for (const f of c.facts) {
+      ok.add(f);
+      all.add(f);
+    }
+  for (const p of run.def.people)
+    for (const s of p.says)
+      for (const f of s.facts) {
+        all.add(f);
+        if (!burned(run.judged[s.id])) ok.add(f);
+      }
+  return new Set([...all].filter((f) => !ok.has(f)));
+}
+/** What a question needs linked now (its facts, less those lost) */
+export function needsOf(run: CaseRun, qid: QuestionId): string[] {
+  const lost = lostFacts(run);
+  return NEEDS[qid].filter((f) => !lost.has(f));
+}
+
 /** A question answered on the board: "linked" — not enough linked to it yet (no cost); "wrong" (counted); null:
- *  right. Linked facts are those of its links (pins). */
+ *  right. Linked facts are those of its links (pins). (plan 155 F1b) Right: each link that showed nothing it needs is
+ *  a stretch on the write-up. */
 export function answer(run: CaseRun, qid: QuestionId, option: string): "linked" | "wrong" | "done" | "none" | null {
   const q = run.def.questions.find((x) => x.id === qid);
   if (!q || !q.options.some((o) => o.id === option)) return "none";
   if (run.answers[qid] === q.answer) return "done";
-  const have = new Set((run.links[qid] ?? []).flatMap((id) => pinFacts(run, id)));
-  if (!NEEDS[qid].every((f) => have.has(f))) return "linked";
+  const links = run.links[qid] ?? [];
+  const have = new Set(links.flatMap((id) => pinFacts(run, id)));
+  const need = needsOf(run, qid);
+  if (!need.every((f) => have.has(f))) return "linked";
   if (option !== q.answer) {
     run.wrong++;
     return "wrong";
   }
   run.answers[qid] = option;
+  const wanted = new Set(NEEDS[qid]);
+  run.stretch = (run.stretch ?? 0) + links.filter((id) => !pinFacts(run, id).some((f) => wanted.has(f))).length;
   return null;
 }
 export const allAnswered = (run: CaseRun) => run.def.questions.every((q) => run.answers[q.id] === q.answer);
 
-/** The pay's parts (F1.2a: the solve pays more than the kill): the solve (less a tenth a wrong answer, at most half),
- *  the facing, the taken saved */
+/** (plan 155 F7a) What the agency hands a detective once "What hurts it?" is answered, for what's already in their pack:
+ *  flares up to `flares` for a fire-hater, a torch for the beam or the UV if they've none, nothing for the rhyme */
+export function toolsFor(
+  weak: Weakness,
+  has: { flare: number; torch: number },
+  flares = 3,
+): { flare: number; torch: number } {
+  if (weak === "flare") return { flare: Math.max(0, flares - has.flare), torch: 0 };
+  if (weak === "uv" || weak === "beam") return { flare: 0, torch: has.torch < 1 ? 1 : 0 };
+  return { flare: 0, torch: 0 };
+}
+
+// ── the write-up's grade (plan 155 phase 7) ──────────────────────────────────────────────────────────────────────
+export type GradeLetter = "A" | "B" | "C" | "D";
+export const GRADE_PART_IDS = ["wrong", "verdicts", "stretch", "photos", "hurt", "freed"] as const;
+export type GradePartId = (typeof GRADE_PART_IDS)[number];
+export interface Grade {
+  letter: GradeLetter;
+  score: number;
+  /** each part: how many, and the points it cost (≤ 0) */
+  parts: { id: GradePartId; n: number; pts: number }[];
+}
+export const GRADE_PART_NAME: Record<GradePartId, L> = {
+  wrong: ["Wrong answers (and lies pressed twice)", "Respostas erradas (e mentiras pressionadas duas vezes)"],
+  verdicts: ["Statements misjudged", "Depoimentos mal julgados"],
+  stretch: ["Stretches on the board", "Ligações forçadas no quadro"],
+  photos: ["Clues not photographed", "Pistas sem foto"],
+  hurt: ["Damage taken", "Dano sofrido"],
+  freed: ["The taken left at its lair", "Quem foi levado deixado no covil"],
+};
+/** The multiplier of the solve's and the facing's pay by grade */
+export const GRADE_PAY: Record<GradeLetter, number> = { A: 1, B: 0.85, C: 0.7, D: 0.55 };
+/** A run graded: 100 less what each slip cost — A from 85, B 70, C 50, else D */
+export function gradeOf(run: CaseRun, saved = !!run.freed): Grade {
+  const verdicts = Object.values(run.judged).filter((j) => !j.right || (j.n ?? 1) > 1).length;
+  const unphoto = run.found.filter((id) => !run.photos.includes(id)).length;
+  const hurt = run.hurt ?? 0;
+  const parts: Grade["parts"] = [
+    { id: "wrong", n: run.wrong, pts: -12 * run.wrong },
+    { id: "verdicts", n: verdicts, pts: -6 * verdicts },
+    { id: "stretch", n: run.stretch ?? 0, pts: -Math.min(15, 3 * (run.stretch ?? 0)) },
+    { id: "photos", n: unphoto, pts: -Math.min(10, 2 * unphoto) },
+    { id: "hurt", n: hurt, pts: -Math.min(20, Math.round(hurt / 10)) },
+    { id: "freed", n: saved ? 0 : 1, pts: saved ? 0 : -15 },
+  ];
+  const score = Math.max(0, 100 + parts.reduce((s, p) => s + p.pts, 0));
+  const letter: GradeLetter = score >= 85 ? "A" : score >= 70 ? "B" : score >= 50 ? "C" : "D";
+  return { letter, score, parts };
+}
+
+/** The pay's parts (F1.2a: the solve pays more than the kill): the solve and the facing (by the grade — plan 155),
+ *  the taken saved */
 export const PAY_PARTS = { solve: 0.6, face: 0.25, saved: 0.15 } as const;
-export function payOf(run: CaseRun, saved: boolean): number {
+/** The solve and the facing, by the grade */
+export function payWon(run: CaseRun, saved = !!run.freed): number {
   const p = run.def.pay;
-  const solve = p * PAY_PARTS.solve * Math.max(0.5, 1 - run.wrong * 0.1);
-  return Math.round(solve + p * PAY_PARTS.face + (saved ? p * PAY_PARTS.saved : 0));
+  return Math.round(p * (PAY_PARTS.solve + PAY_PARTS.face) * GRADE_PAY[gradeOf(run, saved).letter]);
+}
+/** The saved share (the taken freed) */
+export const paySaved = (run: CaseRun) => Math.round(run.def.pay * PAY_PARTS.saved);
+export function payOf(run: CaseRun, saved: boolean): number {
+  return payWon(run, saved) + (saved ? paySaved(run) : 0);
 }
 
 /** A case's numbers */
@@ -419,14 +624,29 @@ export const CASE = {
   /** the creature: out at its lair once found; sees a case member within (m), gives up past (m) */
   sight: 28,
   leash: 60,
-  /** a weakness on it: how much shroud a second (beam/uv: in the beam; flare: within flareR; rhyme: all of it, for
-   *  rhymeMs) */
+  /** a weakness on it: how much shroud a second (beam/uv: in the beam; flare: within flareR; rhyme: while stilled) */
   burn: 55,
   flareR: 5,
+  /** (plan 155) a lit flare draws the moth within this (m) */
+  lure: 16,
   rhymeR: 10,
-  rhymeMs: 15_000,
+  /** (plan 155) the rhyme stills it this long, and works again only after this */
+  stillMs: 6000,
+  rhymeEveryMs: 20_000,
   /** the shroud grows back this much a second when nothing's on it */
   regrow: 12,
+  /** (plan 155) the fight's tells: a blow's wind-up (ms), and how far past its reach it still lands (×) */
+  windupMs: 500,
+  reachSlack: 1.15,
+  /** (plan 155) a blow shown this long after it lands (ms); out of its lair this long (ms) when first it sees prey */
+  strikeMs: 450,
+  emergeMs: 1600,
+  /** (plan 155) at half its health it flees once (ms), its shroud growing back twice as fast — then returns */
+  fleeAt: 0.5,
+  fleeMs: 6000,
+  /** (plan 155 F6b) the taken freed within this (m); a won case kept to be read this long (ms) */
+  freeR: 2.4,
+  keepWonMs: 15 * 60_000,
   /** how many cases at once a detective holds */
   max: 1,
 } as const;
@@ -468,7 +688,106 @@ export function checkCase(def: CaseDef): string | null {
   return null;
 }
 
-// ── generated cases (F1, phase 10): from the town's lives and the dark ─────────────────────────────────────────
+/** (plan 155 phase 1) What gives an answer away (none: it's fair) — no clue names the lair or the weakness, the
+ *  title and the brief don't name the taken, no Portuguese "(a)"/"(s)" or a raw key. For the generator's cases. */
+export function giveaways(def: CaseDef): string[] {
+  const out: string[] = [];
+  const lair = def.creature.lair.name;
+  const weak = WEAKNESS_NAME[CREATURES[def.creature.kind].weak];
+  for (const c of def.clues)
+    for (const i of [0, 1] as const) {
+      const t = c.text[i].toLowerCase();
+      if (t.includes(lair[i].toLowerCase())) out.push(`${c.id} names the lair`);
+      if (t.includes(weak[i].toLowerCase())) out.push(`${c.id} names the weakness`);
+    }
+  for (const t of def.taken) {
+    const named = new RegExp(`(^|[^\\p{L}])${t.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "u");
+    for (const i of [0, 1] as const)
+      if (named.test(def.title[i]) || named.test(def.brief[i])) out.push("the title or brief names the taken");
+  }
+  const texts: string[] = [
+    ...def.title,
+    ...def.brief,
+    ...def.truth,
+    ...def.clues.flatMap((c) => [...c.name, ...c.text]),
+    ...def.people.flatMap((p) => p.says.flatMap((s) => [...s.q, ...s.a, ...(s.confess ?? [])])),
+    ...def.questions.flatMap((q) => q.options.flatMap((o) => [...o.name, ...(o.dir ?? [])])),
+  ];
+  for (const t of texts) {
+    if (/\((a|s|as|os|e)\)/.test(t)) out.push(`a placeholder: ${t.slice(0, 40)}`);
+    if (/\b(undefined|null|NaN)\b/.test(t)) out.push(`a hole: ${t.slice(0, 40)}`);
+    if (/(^|[\s—(])(de|em) (a|o|as|os) /.test(t)) out.push(`uncontracted: ${t.slice(0, 50)}`);
+  }
+  return out;
+}
+
+// ── the places in words (plan 155: Portuguese with their articles, contracted) ───────────────────────────────────
+/** The town's buildings in Portuguese, with their article ("perto da padaria", not "perto de Bakery") */
+export const PT_PLACE: Record<string, string> = {
+  Headquarters: "a sede",
+  "East block": "o bloco leste",
+  "South block": "o bloco sul",
+  Gatehouse: "a guarita",
+  Boathouse: "a casa de barcos",
+  "Grounds shed": "o galpão",
+  "Bus shelter": "o abrigo do ônibus",
+  "Gas station": "o posto de gasolina",
+  Diner: "a lanchonete",
+  Market: "o mercado",
+  Bookshop: "a livraria",
+  Bar: "o bar",
+  Hardware: "a loja de ferragens",
+  Motors: "a oficina",
+  "Post office": "os correios",
+  Laundromat: "a lavanderia",
+  "Town hall": "a prefeitura",
+  Hotel: "o hotel",
+  Bakery: "a padaria",
+  Depot: "o depósito",
+  "Police station": "a delegacia",
+  Clinic: "a clínica",
+  Church: "a igreja",
+  Barn: "o celeiro",
+  Silo: "o silo",
+  Farmhouse: "a casa da fazenda",
+  "Salvage yard": "o ferro-velho",
+  "Site office": "o escritório da obra",
+  Sawmill: "a serraria",
+  "Skate hall": "a pista de skate",
+  Townhouse: "o sobrado",
+  "Rest area hut": "a cabana do mirante",
+  "Silver Lake boathouse": "a casa de barcos do lago",
+  Cabin: "a cabana",
+};
+/** A building's name as a place in both languages: ["the Bakery", "a padaria"] */
+export const placeName = (en: string): L => [/^the /i.test(en) ? en : `the ${en}`, PT_PLACE[en] ?? en];
+/** "de" + a place named with its article, contracted: a saída → da saída */
+export const de = (pt: string) => {
+  const m = /^(as|os|a|o) (.*)$/i.exec(pt);
+  return m ? `d${m[1].toLowerCase()} ${m[2]}` : `de ${pt}`;
+};
+/** "em" + a place, contracted: a mata → na mata */
+export const em = (pt: string) => {
+  const m = /^(as|os|a|o) (.*)$/i.exec(pt);
+  return m ? `n${m[1].toLowerCase()} ${m[2]}` : `em ${pt}`;
+};
+/** The eight ways (x east, y south — the land's), in words */
+export const BEARINGS: readonly L[] = [
+  ["east", "leste"],
+  ["south-east", "sudeste"],
+  ["south", "sul"],
+  ["south-west", "sudoeste"],
+  ["west", "oeste"],
+  ["north-west", "noroeste"],
+  ["north", "norte"],
+  ["north-east", "nordeste"],
+];
+export const bearingIndex = (dx: number, dy: number) =>
+  (((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8) as number;
+export const bearingOf = (dx: number, dy: number): L => BEARINGS[bearingIndex(dx, dy)];
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ── generated cases (F1, phase 10; plan 155 phase 1): from the town's lives and the dark ────────────────────────
 export interface Spot {
   x: number;
   y: number;
@@ -476,7 +795,8 @@ export interface Spot {
 }
 /** What the generator knows of the world (the server gathers it: features/detective.ts) */
 export interface CaseWorld {
-  /** the town's people (cast NPCs with a home or work) — the taken and the witnesses */
+  /** the town's people (cast NPCs with a home or work) — the taken and the witnesses (home: its door, named; work:
+   *  the building's English name) */
   people: { npc: string; name: string; home?: Spot; work?: string }[];
   /** the office's NPCs (placed in the HQ): the clients */
   office: { npc: string; name: string }[];
@@ -516,64 +836,159 @@ const near = (r: () => number, s: { x: number; y: number }, d0: number, d1: numb
   return { x: Math.round((s.x + Math.cos(a) * d) * 10) / 10, y: Math.round((s.y + Math.sin(a) * d) * 10) / 10 };
 };
 const ln = (en: string, pt: string): L => [en, pt];
-/** "perto de" + a place named with its article, contracted: a saída → perto da saída */
-const de = (pt: string) => {
-  const m = /^(as|os|a|o) (.*)$/i.exec(pt);
-  return m ? `d${m[1].toLowerCase()} ${m[2]}` : `de ${pt}`;
-};
-/** "em" + a place, contracted: a mata → na mata */
-const em = (pt: string) => {
-  const m = /^(as|os|a|o) (.*)$/i.exec(pt);
-  return m ? `n${m[1].toLowerCase()} ${m[2]}` : `em ${pt}`;
-};
 
 /** The kinds a world can make now (each needs its places) */
 export function kindsFor(w: CaseWorld): CaseKind[] {
   const out: CaseKind[] = [];
   const homes = w.people.filter((p) => p.home).length;
-  if (homes >= 1 && w.people.length >= 3 && w.nests.length + w.woods.length > 0) out.push("missing");
+  if (homes >= 1 && w.people.length >= 3 && w.nests.length + w.woods.length + w.lamps.length + w.shores.length > 0)
+    out.push("missing");
   if (w.lamps.length >= 3 && w.people.length >= 3) out.push("lights");
-  if (w.edges.length && w.woods.length && w.people.length >= 3) out.push("prints");
+  if (w.edges.length && w.woods.length + w.shores.length > 0 && w.people.length >= 3) out.push("prints");
   if (w.nests.length && w.people.length >= 3) out.push("nest");
-  if (w.herds.length && w.woods.length && w.people.length >= 3) out.push("herd");
+  if (w.herds.length && w.woods.length + w.nests.length > 0 && w.people.length >= 3) out.push("herd");
   if (w.shores.length && w.people.length >= 3) out.push("lake");
   return out;
 }
+
+type Kind6 = Exclude<CaseKind, "written">;
+/** (plan 155) Which creatures fit each kind's story (the lore allows more than one where it can) */
+const CREATURES_FOR: Record<Kind6, readonly CreatureKind[]> = {
+  missing: ["shadowed", "hollow", "moth", "drowned"],
+  lights: ["moth", "shadowed"],
+  prints: ["hollow", "drowned"],
+  nest: ["shadowed"],
+  herd: ["hollow", "shadowed"],
+  lake: ["drowned"],
+};
+/** What a taken person dropped: the "who" clue — the name's first letters only (enough among the three asked of) */
+const ITEMS: { prop: string; name: L; worn: L; text: (m: string) => L }[] = [
+  {
+    prop: "scarf",
+    name: ["A scarf in the snow", "Um cachecol na neve"],
+    worn: ["a wool scarf", "um cachecol de lã"],
+    text: (m) => [
+      `A wool scarf, dropped, not put down — half buried where someone fell. Sewn on the label: “${m}.”`,
+      `Um cachecol de lã, largado, não deixado — meio enterrado onde alguém caiu. Bordado na etiqueta: “${m}.”`,
+    ],
+  },
+  {
+    prop: "glove",
+    name: ["A glove in the snow", "Uma luva na neve"],
+    worn: ["leather gloves", "luvas de couro"],
+    text: (m) => [
+      `A leather glove, dropped, not put down — half buried where someone fell. Inked inside the cuff: “${m}.”`,
+      `Uma luva de couro, largada, não deixada — meio enterrada onde alguém caiu. Escrito a tinta no punho: “${m}.”`,
+    ],
+  },
+  {
+    prop: "phone",
+    name: ["A phone, screen cracked", "Um celular, tela rachada"],
+    worn: ["a phone they never put down", "um celular que nunca larga"],
+    text: (m) => [
+      `A phone, screen cracked, half buried where someone fell. It lights up: eleven missed calls to “${m}…”`,
+      `Um celular, tela rachada, meio enterrado onde alguém caiu. A tela acende: onze chamadas perdidas para “${m}…”`,
+    ],
+  },
+  {
+    prop: "keys",
+    name: ["Keys in the snow", "Chaves na neve"],
+    worn: ["a big ring of keys", "um molho de chaves enorme"],
+    text: (m) => [
+      `A ring of keys, dropped where someone fell. A tag on the ring: “${m}.”`,
+      `Um molho de chaves, largado onde alguém caiu. Uma etiqueta no chaveiro: “${m}.”`,
+    ],
+  },
+  {
+    prop: "hat",
+    name: ["A hat in the snow", "Um gorro na neve"],
+    worn: ["a knitted hat", "um gorro de tricô"],
+    text: (m) => [
+      `A knitted hat, half buried where someone fell. Sewn inside: “${m}.”`,
+      `Um gorro de tricô, meio enterrado onde alguém caiu. Costurado por dentro: “${m}.”`,
+    ],
+  },
+];
+/** (plan 155) Red herrings: true things that show nothing — linked, a stretch */
+const STRAYS: { prop: string; name: L; text: L }[] = [
+  {
+    prop: "cigarette",
+    name: ["A cigarette end", "Uma ponta de cigarro"],
+    text: [
+      "A cigarette end, smoked down to the filter. People wait about here; it's nothing.",
+      "Uma ponta de cigarro, fumada até o filtro. Gente espera por aqui; não é nada.",
+    ],
+  },
+  {
+    prop: "bottle",
+    name: ["A broken bottle", "Uma garrafa quebrada"],
+    text: [
+      "A broken bottle — frost in the cracks. Days old. Nothing to do with it.",
+      "Uma garrafa quebrada — geada nas rachaduras. De dias atrás. Nada a ver.",
+    ],
+  },
+  {
+    prop: "receipt",
+    name: ["A receipt", "Um recibo"],
+    text: [
+      "A receipt for coffee, three days old. Blown here.",
+      "Um recibo de café, de três dias atrás. O vento trouxe.",
+    ],
+  },
+  {
+    prop: "dogprints",
+    name: ["A dog's prints", "Pegadas de cachorro"],
+    text: [
+      "A dog's prints, circling, then off home. Somebody's dog off its lead.",
+      "Pegadas de cachorro, rodando, depois para casa. Um cachorro solto, só isso.",
+    ],
+  },
+];
+const STRAY_UV = {
+  prop: "bottle",
+  name: ln("Something that glows", "Algo que brilha"),
+  text: ln(
+    "Under the UV: a splash glowing blue-white — sugar, from a spilled soda. Nothing to do with it.",
+    "Sob o UV: um respingo brilhando branco-azulado — açúcar, de um refrigerante derramado. Nada a ver.",
+  ),
+};
+/** The shortest start of `name` none of the others start with (the dropped thing's initials) */
+const markOf = (name: string, others: string[]) => {
+  for (let n = 1; n <= name.length; n++) {
+    const p = name.slice(0, n).toLowerCase();
+    if (!others.some((o) => o.toLowerCase().startsWith(p))) return name.slice(0, n);
+  }
+  return name;
+};
 
 /** A case made from the world (null: it can't make that kind now). Pure: the same seed and world, the same case. */
 export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWorld): CaseDef | null {
   const r = rng(seed);
   if (!kindsFor(w).includes(kind) || kind === "written") return null;
-  const creature: CreatureKind =
-    kind === "lights"
-      ? "moth"
-      : kind === "lake"
-        ? "drowned"
-        : kind === "nest"
-          ? "shadowed"
-          : kind === "prints" || kind === "herd"
-            ? "hollow"
-            : pick(r, w.nests.length ? (["shadowed", "hollow"] as const) : (["hollow"] as const));
+  const k6 = kind as Kind6;
+  const lairsOf = (z: Zone): Spot[] =>
+    z === "woods" ? w.woods : z === "water" ? w.shores : z === "street" ? w.lamps : w.nests;
+  const kinds = CREATURES_FOR[k6].filter((k) => lairsOf(CREATURES[k].zone).length > 0);
+  if (!kinds.length) return null;
+  const creature = pick(r, kinds);
   const cr = CREATURES[creature];
-  const lairs =
-    cr.zone === "woods" ? w.woods : cr.zone === "water" ? w.shores : cr.zone === "street" ? w.lamps : w.nests;
-  const others = cr.zone === "woods" ? [...w.shores, ...w.nests] : [...w.woods, ...w.edges];
-  if (!lairs.length) return null;
-  // the people: the taken (one with a home, for "missing"), a witness, the client (the office's, or Vortex for the
-  // strange ones)
+  const lairs = lairsOf(cr.zone);
+  // the people: the taken (one with a home, for "missing"), one or two witnesses, the client (the office's, or
+  // Vortex for the strange ones)
   const folk = shuffled(r, w.people);
   const takenP = kind === "missing" ? (folk.find((p) => p.home) ?? folk[0]) : folk[0];
   const rest = folk.filter((p) => p !== takenP);
-  const witness = rest[0];
-  const third = rest[1];
-  if (!takenP || !witness || !third) return null;
+  if (!takenP || rest.length < 2) return null;
+  const nW = rest.length >= 3 && r() < 0.5 ? 2 : 1;
+  const witnesses = rest.slice(0, nW);
   const strange = kind === "lights" || kind === "lake" || kind === "nest";
-  const vortex = strange && (!w.office.length || r() < 0.5);
-  const client = vortex
-    ? { npc: "vortex", name: "Vortex" }
-    : w.office.length
-      ? pick(r, w.office)
-      : { npc: "vortex", name: "Vortex" };
+  const client =
+    strange && (!w.office.length || r() < 0.5)
+      ? { npc: "vortex", name: "Vortex" }
+      : w.office.length
+        ? pick(r, w.office)
+        : { npc: "vortex", name: "Vortex" };
+  const vortex = client.npc === "vortex";
   // where: the scene (by kind), the lair (the creature's), two other places for the board
   const sceneSpot: Spot =
     kind === "missing"
@@ -589,14 +1004,35 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
               : pick(r, w.shores);
   const lairs2 = lairs.filter((l) => Math.hypot(l.x - sceneSpot.x, l.y - sceneSpot.y) > 25);
   const lairSpot = pick(r, lairs2.length ? lairs2 : lairs);
-  const decoys = shuffled(
+  // (plan 155) the decoys: one of its own kind of place another way from the scene, one of another kind — so only the
+  // lair fits both the trail's bearing and the confession's kind of place
+  const bear = (s: { x: number; y: number }) => bearingIndex(s.x - sceneSpot.x, s.y - sceneSpot.y);
+  const lairBear = bear(lairSpot);
+  const tagged: (Spot & { zone: SpotZone })[] = [
+    ...w.woods.map((s) => ({ ...s, zone: "woods" as const })),
+    ...w.lamps.map((s) => ({ ...s, zone: "street" as const })),
+    ...w.shores.map((s) => ({ ...s, zone: "water" as const })),
+    ...w.nests.map((s) => ({ ...s, zone: "nest" as const })),
+    ...w.herds.map((s) => ({ ...s, zone: "field" as const })),
+    ...w.edges.map((s) => ({ ...s, zone: "edge" as const })),
+  ];
+  const pool = shuffled(
     r,
-    [...lairs, ...others].filter((l) => l !== lairSpot && l.name[0] !== lairSpot.name[0]),
-  ).filter((l, i, a) => a.findIndex((q) => q.name[0] === l.name[0]) === i);
-  if (decoys.length < 2) return null;
+    tagged.filter(
+      (s) =>
+        s.name[0] !== lairSpot.name[0] &&
+        s.name[0] !== sceneSpot.name[0] &&
+        Math.hypot(s.x - sceneSpot.x, s.y - sceneSpot.y) > 12,
+    ),
+  );
+  const d1 =
+    pool.find((s) => s.zone === cr.zone && bear(s) !== lairBear) ??
+    pool.find((s) => s.zone !== cr.zone && bear(s) !== lairBear);
+  const d2Ok = (s: (typeof pool)[number]) => s !== d1 && s.zone !== cr.zone && s.name[0] !== d1?.name[0];
+  const d2 = pool.find((s) => d2Ok(s) && bear(s) === lairBear) ?? pool.find(d2Ok);
+  if (!d1 || !d2) return null;
   const level = 0;
   const T = takenP.name;
-  const W = witness.name;
   const at = (s: { x: number; y: number }) => ({ x: s.x, y: s.y, level });
   // toward the lair from the scene: the trail's clue on the way
   const dx = lairSpot.x - sceneSpot.x;
@@ -607,6 +1043,7 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     y: Math.round((sceneSpot.y + (dy / d) * Math.min(m, CASE.sceneR - 2)) * 10) / 10,
   });
   const lairName = lairSpot.name;
+  const S = sceneSpot.name;
   // clues on open ground: tried again (the same seed, the same tries) till one's out of the buildings
   const open = w.open ?? (() => true);
   const nearOpen = (d0: number, d1: number) => {
@@ -625,36 +1062,27 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
   };
   // ── the clues ──
   const clues: Clue[] = [];
-  const add = (c: Omit<Clue, "id" | "level">) => clues.push({ ...c, id: `c${clues.length + 1}`, level });
-  // who: something of theirs dropped (eye)
-  // (each with its article and its agreement: a glove, keys; uma luva, as chaves)
-  const theirs = pick(r, [
-    { a: ln("A scarf", "Um cachecol"), n: ln("scarf", "cachecol"), the: "O cachecol", many: false, fem: false },
-    { a: ln("A glove", "Uma luva"), n: ln("glove", "luva"), the: "A luva", many: false, fem: true },
-    {
-      a: ln("A phone, screen cracked", "Um celular, tela rachada"),
-      n: ln("phone", "celular"),
-      the: "O celular",
-      many: false,
-      fem: false,
-    },
-    { a: ln("Keys", "Chaves"), n: ln("keys", "chaves"), the: "As chaves", many: true, fem: true },
-    { a: ln("A hat", "Um gorro"), n: ln("hat", "gorro"), the: "O gorro", many: false, fem: false },
-  ]);
-  const buried = `meio enterrad${theirs.fem ? "a" : "o"}${theirs.many ? "s" : ""}`;
+  const add = (c: Omit<Clue, "id" | "level">) => {
+    const one = { ...c, id: `c${clues.length + 1}`, level };
+    clues.push(one);
+    return one;
+  };
+  // who: something of theirs dropped (eye) — the name's first letters, enough among the three on the board
+  const whoPeople = [takenP, rest[0], rest[1]];
+  const item = pick(r, ITEMS);
+  const mark = markOf(
+    T,
+    whoPeople.slice(1).map((p) => p.name),
+  );
   add({
     kind: "dropped",
     ...nearOpen(1.5, 4),
     z: 0,
     tool: "eye",
-    name: ln(`${theirs.a[0]} in the snow`, `${theirs.a[1]} na neve`),
-    text: ln(
-      `${T}'s ${theirs.n[0]} — the name's written inside. Dropped, not put down: ${theirs.many ? "they're" : "it's"} half buried where they fell.`,
-      theirs.many
-        ? `${theirs.the} de ${T} — o nome está escrito por dentro. Caíram, não foram deixad${theirs.fem ? "a" : "o"}s: estão ${buried} onde ${T} caiu.`
-        : `${theirs.the} de ${T} — o nome está escrito por dentro. Caiu, não foi deixad${theirs.fem ? "a" : "o"}: está ${buried} onde ${T} caiu.`,
-    ),
+    name: item.name,
+    text: item.text(mark),
     facts: ["who"],
+    prop: item.prop,
   });
   // what-a: a hand on the door, the post, the bark — the fingerprint kit's (whose hand: not a person's)
   const handText: Record<CreatureKind, L> = {
@@ -683,6 +1111,7 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     name: ln("A handprint", "Uma marca de mão"),
     text: handText[creature],
     facts: ["what-a"],
+    prop: "post",
   });
   // what-b: the creature's own mark (its tool)
   add({
@@ -693,101 +1122,181 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     name: cr.mark.name,
     text: cr.mark.text,
     facts: ["what-b"],
+    prop: cr.mark.prop,
   });
-  // where-a: its trail toward the lair (eye)
-  add({
+  // where-a: its trail toward the lair (eye) — a bearing, never the place (plan 155)
+  const way = BEARINGS[lairBear];
+  const trail = add({
     kind: cr.trail.kind,
     ...towardOpen(9 + r() * 3),
     z: 0,
     tool: "eye",
     name: cr.trail.name,
-    text: ln(
-      `It leads away from here — toward ${lairName[0]}.`,
-      `Leva para longe daqui — na direção ${de(lairName[1])}.`,
-    ),
+    text: ln(`It leads off to the ${way[0]}, on out of sight.`, `Segue para o ${way[1]}, até sumir de vista.`),
     facts: ["where-a"],
+    prop: cr.trail.prop,
   });
-  // weak: a page of the rhyme, its lore (eye) — Vortex's a glitch instead
+  // weak: a page with its rhyme (eye) — the rhyme only (plan 155); Vortex's a glitch instead
+  const rhyme = RHYMES[creature];
   add({
     kind: vortex ? "glitch" : "page",
     ...nearOpen(4, 10),
     z: vortex ? 1 : 0,
     tool: "eye",
     name: vortex ? ln("A glitch in the air", "Uma falha no ar") : ln("A torn page", "Uma página rasgada"),
-    text: ln(
-      `${vortex ? "*kkzzt* — the air stutters and shows a page: " : "A page torn from a children's book: "}"${RHYMES[creature][0]}" In the margin, in pencil: ${WEAKNESS_NAME[cr.weak][0].toLowerCase()}.`,
-      `${vortex ? "*kkzzt* — o ar gagueja e mostra uma página: " : "Uma página arrancada de um livro infantil: "}"${RHYMES[creature][1]}" Na margem, a lápis: ${WEAKNESS_NAME[cr.weak][1].toLowerCase()}.`,
-    ),
+    text: vortex
+      ? ln(
+          `*kkzzt* — the air stutters and shows a page: “${rhyme[0]}”`,
+          `*kkzzt* — o ar gagueja e mostra uma página: “${rhyme[1]}”`,
+        )
+      : ln(
+          `A page torn from a children's book, one rhyme on it: “${rhyme[0]}”`,
+          `Uma página arrancada de um livro infantil, com uma cantiga só: “${rhyme[1]}”`,
+        ),
     facts: ["weak"],
+    ...(vortex ? {} : { prop: "page" }),
   });
-  const trailId = clues[3].id;
-  // ── the people (F3a): answers from their day (home, work) ──
-  const clientSays: Statement[] = [
-    {
-      id: "s1",
-      q: ln(`When did you last see ${T}?`, `Quando você viu ${T} pela última vez?`),
-      a: vortex
+  // (plan 155) a red herring: true, and nothing to do with it
+  const stray = pick(r, STRAYS);
+  const strayClue = add({
+    kind: "stray",
+    ...nearOpen(2, 11),
+    z: 0,
+    tool: r() < 0.5 ? "eye" : "magnifier",
+    name: stray.name,
+    text: stray.text,
+    facts: [],
+    prop: stray.prop,
+  });
+  // ── the people (F3a; plan 155: one or two witnesses, the lie in any slot with its own proof) ──
+  const liar = pick(r, witnesses);
+  const L0 = liar.name;
+  const shapeB = r() < 0.5;
+  let proofId = trail.id;
+  if (shapeB) {
+    const uvProof = r() < 0.5;
+    proofId = add({
+      kind: "trace",
+      ...nearOpen(2, 7),
+      z: 1,
+      tool: uvProof ? "uv" : "printkit",
+      name: uvProof
+        ? ln("A hand stamp, smeared", "Um carimbo de mão, borrado")
+        : ln("A clean print", "Uma digital nítida"),
+      text: uvProof
         ? ln(
-            `*kkzzt* ${T.toLowerCase()} walked out of my cameras. didn't walk back in.`,
-            `*kkzzt* ${T.toLowerCase()} saiu das minhas câmeras. não voltou.`,
+            `Under the UV: a club's hand stamp, rubbed off on the rail — the ink only UV shows. ${L0} had one on last night. ${L0} was here.`,
+            `Sob o UV: um carimbo de mão de boate, esfregado no corrimão — a tinta que só o UV mostra. ${L0} estava com um ontem à noite. ${L0} esteve aqui.`,
           )
         : ln(
-            `${T} left${takenP.work ? ` the ${takenP.work}` : ""} last night${takenP.home ? `, for ${takenP.home.name[0]}` : ""}. Never got there.`,
-            `${T} saiu${takenP.work ? ` do(a) ${takenP.work}` : ""} ontem à noite${takenP.home ? `, para ${takenP.home.name[1]}` : ""}. Nunca chegou.`,
+            `Dusted: a person's hand, every line sharp — it matches ${L0}'s, on the agency's file. ${L0} was here last night.`,
+            `Pó revelador: a mão de uma pessoa, cada linha nítida — bate com a de ${L0}, no arquivo da agência. ${L0} esteve aqui ontem à noite.`,
           ),
-      is: "truth",
-      facts: ["who"],
-    },
-  ];
-  const wh = witness.home?.name ?? ln("home", "casa");
-  const witnessSays: Statement[] = [
-    {
-      id: "s2",
+      facts: [],
+      prop: "post",
+    }).id;
+  }
+  // (at least one UV clue a case: the red herring under the UV if none)
+  if (!clues.some((c) => c.tool === "uv"))
+    Object.assign(strayClue, { tool: "uv", name: STRAY_UV.name, text: STRAY_UV.text, prop: STRAY_UV.prop });
+  const zoneWay = ZONE_WAY[cr.zone];
+  const opp = BEARINGS[(lairBear + 4) % 8];
+  const workName = (p: (typeof folk)[number]) => (p.work ? placeName(p.work) : null);
+  const alibi = (p: (typeof folk)[number]): Omit<Statement, "id"> => {
+    const wk = workName(p);
+    const home = p.home?.name;
+    return {
       q: ln("Where were you last night?", "Onde você estava ontem à noite?"),
       a: ln(
-        `${witness.work ? `At the ${witness.work} till late, then` : "Out, then"} ${witness.home ? `home to ${wh[0]}` : "home"}.`,
-        `${witness.work ? `No(a) ${witness.work} até tarde, depois` : "Fora, depois"} ${witness.home ? `para casa, em ${wh[1]}` : "para casa"}.`,
+        `${wk ? `At ${wk[0]} till late, then` : "Out, then"} home${home ? ` to ${home[0]}` : ""}.`,
+        `${wk ? `No trabalho, ${em(wk[1])}, até tarde; depois` : "Fora; depois"} para casa${home ? `, ${em(home[1])}` : ""}.`,
       ),
       is: "truth",
       facts: [],
-    },
+    };
+  };
+  const liarSays: Omit<Statement, "id">[] = [
+    { q: ln("Did you hear anything?", "Você ouviu alguma coisa?"), a: cr.heard, is: "doubt", facts: ["what-b"] },
+    shapeB
+      ? {
+          q: ln(`Were you out by ${S[0]} last night?`, `Você esteve perto ${de(S[1])} ontem à noite?`),
+          a: ln("No. Home by nine, door locked.", "Não. Em casa às nove, porta trancada."),
+          is: "lie",
+          proof: proofId,
+          confess: ln(
+            `…Yes. I was there. I saw it — it went ${zoneWay[0]}, carrying someone. I didn't tell anyone. Who'd believe me?`,
+            `…Sim. Eu estava lá. Eu vi — foi ${zoneWay[1]}, carregando alguém. Não contei a ninguém. Quem ia acreditar?`,
+          ),
+          facts: ["where-b"],
+        }
+      : {
+          q: ln("Did you see which way they went?", "Você viu para que lado foram?"),
+          a: ln(
+            `Back toward town — ${opp[0]}. I'm sure of it.`,
+            `De volta para a cidade — para o ${opp[1]}. Tenho certeza.`,
+          ),
+          is: "lie",
+          proof: proofId,
+          confess: ln(
+            `…All right. Not toward town. It went ${zoneWay[0]}, with someone over its shoulder. I ran.`,
+            `…Está bem. Não foi para a cidade. Foi ${zoneWay[1]}, com alguém no ombro. Eu corri.`,
+          ),
+          facts: ["where-b"],
+        },
+    ...(shapeB ? [] : [alibi(liar)]),
+  ];
+  let sn = 1;
+  const sid = () => `s${++sn}`;
+  const clientSays: Statement[] = [
     {
-      id: "s3",
-      q: ln("Did you hear anything?", "Você ouviu alguma coisa?"),
-      a: ln(
-        creature === "moth"
-          ? "Something like wings. Big ones. And the lamps clicking off."
-          : creature === "drowned"
-            ? "Water dripping. In this cold. And someone humming down by the ice."
-            : creature === "hollow"
-              ? "Wood cracking — like a branch, but walking."
-              : "Nothing. That's what I mean — no wind, no dogs. Nothing at all, for a minute.",
-        creature === "moth"
-          ? "Algo como asas. Grandes. E os postes estalando ao apagar."
-          : creature === "drowned"
-            ? "Água pingando. Neste frio. E alguém cantarolando lá no gelo."
-            : creature === "hollow"
-              ? "Madeira estalando — como um galho, mas andando."
-              : "Nada. É isso — sem vento, sem cachorro. Nada mesmo, por um minuto.",
-      ),
-      is: "doubt",
-      facts: ["what-b"],
-    },
-    {
-      id: "s4",
-      q: ln(`Did anyone go toward ${lairName[0]}?`, `Alguém foi na direção ${de(lairName[1])}?`),
-      a: ln(`No. Nobody goes out there at night. I'd have seen.`, `Não. Ninguém vai pra lá à noite. Eu teria visto.`),
-      is: "lie",
-      proof: trailId,
-      facts: ["where-b"],
+      id: "s1",
+      q: ln("What happened?", "O que aconteceu?"),
+      a: vortex
+        ? ln(
+            `*kkzzt* somebody walked out of my cameras by ${S[0]}. ${item.worn[0]}, that's all the tape shows. didn't walk back in.`,
+            `*kkzzt* alguém saiu das minhas câmeras perto ${de(S[1])}. ${item.worn[1]}, é só o que a fita mostra. não voltou.`,
+          )
+        : ln(
+            `Someone from round here — I only know them to nod to — walked past ${S[0]} last night and never got home. ${cap(item.worn[0])}, always.`,
+            `Alguém daqui — só conheço de vista — passou perto ${de(S[1])} ontem à noite e nunca chegou em casa. Sempre com ${item.worn[1]}.`,
+          ),
+      is: "truth",
+      facts: [],
     },
   ];
-  const people: Person[] = [
-    { npc: client.npc, name: client.name, role: "client", says: clientSays },
-    { npc: witness.npc, name: W, role: "witness", says: witnessSays },
-  ];
+  const people: Person[] = [{ npc: client.npc, name: client.name, role: "client", says: clientSays }];
+  for (const wp of witnesses) {
+    const says: Omit<Statement, "id">[] =
+      wp === liar
+        ? shuffled(r, liarSays)
+        : shuffled(r, [
+            alibi(wp),
+            r() < 0.5
+              ? {
+                  q: ln("Did you see anything?", "Você viu alguma coisa?"),
+                  a: cr.seen,
+                  is: "truth" as const,
+                  facts: ["what-a"],
+                }
+              : {
+                  q: ln("Do you know who's missing?", "Você sabe quem sumiu?"),
+                  a: ln(
+                    `I think so. ${T} — always had ${item.worn[0]}. Haven't seen ${T} since yesterday.`,
+                    `Acho que sim. ${T} — sempre com ${item.worn[1]}. Não vejo ${T} desde ontem.`,
+                  ),
+                  is: "truth" as const,
+                  facts: ["who"],
+                },
+          ]);
+    people.push({ npc: wp.npc, name: wp.name, role: "witness", says: says.map((s) => ({ ...s, id: sid() })) });
+  }
   // ── the board ──
-  const whoOpts = shuffled(r, [takenP, witness, third]).map((p) => ({ id: p.npc, name: ln(p.name, p.name) }));
+  const whoOpts = shuffled(r, whoPeople).map((p) => ({ id: p.npc, name: ln(p.name, p.name) }));
+  const dirOf = (s: { x: number; y: number }): L => {
+    const b = BEARINGS[bear(s)];
+    const m = Math.max(10, Math.round(Math.hypot(s.x - sceneSpot.x, s.y - sceneSpot.y) / 10) * 10);
+    return ln(`${b[0]}, ~${m} m from the scene`, `para o ${b[1]}, a ~${m} m da cena`);
+  };
   const questions: Question[] = [
     { id: "who", q: QUESTION_TEXT.who, options: whoOpts, answer: takenP.npc },
     {
@@ -806,68 +1315,159 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
       id: "where",
       q: QUESTION_TEXT.where,
       options: shuffled(r, [
-        { id: "lair", name: lairName },
-        { id: "d1", name: decoys[0].name },
-        { id: "d2", name: decoys[1].name },
+        { id: "lair", name: lairName, dir: dirOf(lairSpot) },
+        { id: "d1", name: d1.name, dir: dirOf(d1) },
+        { id: "d2", name: d2.name, dir: dirOf(d2) },
       ]),
       answer: "lair",
     },
   ];
-  const titles: Record<Exclude<CaseKind, "written">, L> = {
-    missing: ln(`${T} didn't come home`, `${T} não voltou para casa`),
-    lights: ln("The lamps that go out", "Os postes que apagam"),
-    prints: ln("Prints that end in the snow", "Pegadas que terminam na neve"),
-    nest: ln(`A nest where none should be`, `Um ninho onde não devia haver`),
-    herd: ln("The herd gone quiet", "O rebanho calado"),
-    lake: ln("Something under the ice", "Algo debaixo do gelo"),
-  };
-  const briefs: Record<Exclude<CaseKind, "written">, L> = {
-    missing: ln(
-      `${T} never got home last night. The last anyone saw was by ${sceneSpot.name[0]}. Please — find them.`,
-      `${T} não chegou em casa ontem à noite. A última vez que alguém viu foi perto ${de(sceneSpot.name[1])}. Por favor — encontre.`,
-    ),
+  // (plan 155) two or three ways each kind is brought — the place named, never the taken
+  const s0 = S[0];
+  const s1 = S[1];
+  const told: Record<Kind6, [L, L][]> = {
+    missing: [
+      [
+        ln("Someone didn't come home", "Alguém não voltou para casa"),
+        ln(
+          `Someone from my street never got home last night. They were last seen by ${s0}. Please — find them.`,
+          `Alguém da minha rua não chegou em casa ontem à noite. Foi visto pela última vez perto ${de(s1)}. Por favor — encontre essa pessoa.`,
+        ),
+      ],
+      [
+        ln("The empty house", "A casa vazia"),
+        ln(
+          `A house on my street stayed dark all night, the door unlocked. Whoever lives there walked by ${s0} and never got home.`,
+          `Uma casa da minha rua ficou apagada a noite toda, a porta destrancada. Quem mora lá passou perto ${de(s1)} e nunca chegou.`,
+        ),
+      ],
+      [
+        ln("Gone between two streets", "Sumiu entre duas ruas"),
+        ln(
+          `Someone left work last night, walked past ${s0}, and just… stopped. Nobody's seen them since.`,
+          `Alguém saiu do trabalho ontem à noite, passou perto ${de(s1)} e simplesmente… parou. Ninguém viu mais.`,
+        ),
+      ],
+    ],
     lights: vortex
-      ? ln(
-          `*kkzzt* ${sceneSpot.name[0].toLowerCase()} go out one by one. something's eating them. and ${T.toLowerCase()}.`,
-          `*kkzzt* ${sceneSpot.name[1].toLowerCase()} apagam um por um. algo está comendo eles. e ${T.toLowerCase()}.`,
-        )
-      : ln(
-          `Every night ${sceneSpot.name[0]} go out. Last night ${T} walked under them and didn't come out the other side.`,
-          `Toda noite ${sceneSpot.name[1]} apagam. Ontem ${T} passou debaixo deles e não saiu do outro lado.`,
+      ? [
+          [
+            ln("The lamps that go out", "Os postes que apagam"),
+            ln(
+              `*kkzzt* ${s0.toLowerCase()} go dark one by one. something's eating them. and somebody.`,
+              `*kkzzt* ${s1.toLowerCase()} apagam um por um. algo está comendo eles. e alguém.`,
+            ),
+          ],
+        ]
+      : [
+          [
+            ln("The lamps that go out", "Os postes que apagam"),
+            ln(
+              `Every night ${s0} go out, one by one. Last night someone walked under them and didn't come out the other side.`,
+              `Toda noite ${s1} apagam, um por um. Ontem alguém passou debaixo deles e não saiu do outro lado.`,
+            ),
+          ],
+          [
+            ln("A street gone dark", "Uma rua no escuro"),
+            ln(
+              `${cap(s0)} were out again last night — and someone who walked home under them hasn't been seen since.`,
+              `${cap(s1)} ficaram apagados de novo ontem à noite — e alguém que voltava para casa debaixo deles sumiu.`,
+            ),
+          ],
+        ],
+    prints: [
+      [
+        ln("Prints that end in the snow", "Pegadas que terminam na neve"),
+        ln(
+          `There are prints by ${s0} — someone's boots, and beside them something else. Both stop. Just stop.`,
+          `Há pegadas perto ${de(s1)} — as botas de alguém e, ao lado, outra coisa. As duas param. Simplesmente param.`,
         ),
-    prints: ln(
-      `There are prints by ${sceneSpot.name[0]} — bare feet, in this snow — and ${T}'s beside them. Both stop. Just stop.`,
-      `Há pegadas perto ${de(sceneSpot.name[1])} — pés descalços, nesta neve — e as de ${T} ao lado. As duas param. Simplesmente param.`,
-    ),
+      ],
+      [
+        ln("Two sets of prints", "Dois pares de pegadas"),
+        ln(
+          `Two sets of prints went out past ${s0} last night. One was a person's. Only the other came back.`,
+          `Dois pares de pegadas passaram perto ${de(s1)} ontem à noite. Um era de gente. Só o outro voltou.`,
+        ),
+      ],
+    ],
     nest: vortex
-      ? ln(
-          `*kkzzt* a nest at ${sceneSpot.name[0].toLowerCase()}. wasn't there yesterday. ${T.toLowerCase()} went to look.`,
-          `*kkzzt* um ninho ${em(sceneSpot.name[1].toLowerCase())}. ontem não estava. ${T.toLowerCase()} foi olhar.`,
-        )
-      : ln(
-          `There's one of those nests by ${sceneSpot.name[0]} — new. ${T} went over to see it and that's the last of them.`,
-          `Tem um daqueles ninhos perto ${de(sceneSpot.name[1])} — novo. ${T} foi ver e foi a última vez.`,
+      ? [
+          [
+            ln("A nest where none should be", "Um ninho onde não devia haver"),
+            ln(
+              `*kkzzt* a nest at ${s0.toLowerCase()}. wasn't there yesterday. somebody went to look.`,
+              `*kkzzt* um ninho ${em(s1.toLowerCase())}. ontem não estava. alguém foi olhar.`,
+            ),
+          ],
+        ]
+      : [
+          [
+            ln("A nest where none should be", "Um ninho onde não devia haver"),
+            ln(
+              `There's one of those nests by ${s0} — new. Someone went over to see it and that's the last of them.`,
+              `Tem um daqueles ninhos perto ${de(s1)} — novo. Alguém foi ver e foi a última vez.`,
+            ),
+          ],
+          [
+            ln("Something sleeps in the wood", "Algo dorme na mata"),
+            ln(
+              `Something sleeps by ${s0} in the day. Last night it woke — and someone walking by is gone.`,
+              `Algo dorme perto ${de(s1)} de dia. Ontem à noite acordou — e alguém que passava sumiu.`,
+            ),
+          ],
+        ],
+    herd: [
+      [
+        ln("The herd gone quiet", "O rebanho calado"),
+        ln(
+          `The animals at ${s0} have gone quiet — not a sound for two days. Someone went to check on them.`,
+          `Os animais ${em(s1)} ficaram quietos — nem um som há dois dias. Alguém foi ver.`,
         ),
-    herd: ln(
-      `The animals by ${sceneSpot.name[0]} have gone quiet — not a sound for two days. ${T} went to check on them.`,
-      `Os animais perto ${de(sceneSpot.name[1])} ficaram quietos — nem um som há dois dias. ${T} foi ver.`,
-    ),
+      ],
+      [
+        ln("Nothing grazes", "Nada pasta"),
+        ln(
+          `Nothing grazes at ${s0} any more. The last person who went out there didn't come back.`,
+          `Nada mais pasta ${em(s1)}. A última pessoa que foi lá não voltou.`,
+        ),
+      ],
+    ],
     lake: vortex
-      ? ln(
-          `*kkzzt* the ice hums. someone's under it. ${T.toLowerCase()} heard it too, went closer.`,
-          `*kkzzt* o gelo zumbe. tem alguém embaixo. ${T.toLowerCase()} ouviu também, chegou mais perto.`,
-        )
-      : ln(
-          `Someone's singing under the ice by ${sceneSpot.name[0]}. ${T} went down to look and didn't come back up.`,
-          `Alguém canta debaixo do gelo perto ${de(sceneSpot.name[1])}. ${T} desceu para ver e não voltou.`,
-        ),
+      ? [
+          [
+            ln("Something under the ice", "Algo debaixo do gelo"),
+            ln(
+              "*kkzzt* the ice hums. someone's under it. somebody heard it too, went closer.",
+              "*kkzzt* o gelo zumbe. tem alguém embaixo. alguém ouviu também, chegou mais perto.",
+            ),
+          ],
+        ]
+      : [
+          [
+            ln("Something under the ice", "Algo debaixo do gelo"),
+            ln(
+              `Someone's singing under the ice by ${s0}. Someone from round here went down to look and didn't come back up.`,
+              `Alguém canta debaixo do gelo perto ${de(s1)}. Alguém daqui desceu para ver e não voltou.`,
+            ),
+          ],
+          [
+            ln("Wet footprints", "Pegadas molhadas"),
+            ln(
+              `Wet footprints come up from ${s0} every night — in this frost. Someone followed them back down.`,
+              `Pegadas molhadas sobem ${de(s1)} toda noite — com esta geada. Alguém as seguiu de volta.`,
+            ),
+          ],
+        ],
   };
+  const [title, brief] = pick(r, told[k6]);
+  const took = tookOf(creature);
   const def: CaseDef = {
     id,
     kind,
     source: "generated",
-    title: titles[kind],
-    brief: briefs[kind],
+    title,
+    brief,
     client,
     scene: { ...at(sceneSpot), r: CASE.sceneR },
     clues,
@@ -876,8 +1476,8 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     creature: { kind: creature, lair: { ...at(lairSpot), name: lairName } },
     taken: [{ npc: takenP.npc, name: T }],
     truth: ln(
-      `${cr.name[0]} took ${T} by ${sceneSpot.name[0]} and carried them to ${lairName[0]}. ${cr.lore[0]}`,
-      `${cr.name[1]} levou ${T} de perto ${de(sceneSpot.name[1])} até ${lairName[1]}. ${cr.lore[1]}`,
+      `${cr.name[0]} ${took[0]} ${T} by ${s0} and carried them to ${lairName[0]}. ${cr.lore[0]} ${cr.hurt[0]}`,
+      `${cr.name[1]} ${took[1]} ${T} de perto ${de(s1)} até ${lairName[1]}. ${cr.lore[1]} ${cr.hurt[1]}`,
     ),
     pay: CASE.pay,
     xp: CASE.xp,
@@ -953,12 +1553,21 @@ export function parseWritten(v: unknown): WrittenCase | null {
     return null;
   return w;
 }
-/** A written case as a case (its own words in both languages; the generator's where it left them empty) */
+/** (plan 155) An admin's words in both languages: "English || Português" (one text: the same in both) */
+export const bothOf = (s: string): L => {
+  const i = s.indexOf("||");
+  if (i < 0) return [s, s];
+  const en = s.slice(0, i).trim();
+  const pt = s.slice(i + 2).trim();
+  return [en || pt, pt || en];
+};
+/** A written case as a case (its own words, "en || pt" for both languages; the generator's where it left them empty) */
 export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
   const cr = CREATURES[w.creature];
-  const both = (s: string): L => [s, s];
+  const both = bothOf;
   const C = (i: number, en: L) => (w.clues[i].text ? both(w.clues[i].text) : en);
-  const cl = (i: number, kind: ClueKind, tool: ClueTool, name: L, text: L, facts: string[]): Clue => ({
+  const lair = both(w.lair.name);
+  const cl = (i: number, kind: ClueKind, tool: ClueTool, name: L, text: L, facts: string[], prop?: string): Clue => ({
     id: `c${i + 1}`,
     kind,
     x: w.clues[i].at.x,
@@ -969,15 +1578,20 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
     name,
     text: C(i, text),
     facts,
+    ...(prop ? { prop } : {}),
   });
+  const sc = w.scene;
+  const bearing = bearingOf(w.lair.x - sc.x, w.lair.y - sc.y);
+  const dist = (x: number, y: number) => Math.max(10, Math.round(Math.hypot(x - sc.x, y - sc.y) / 10) * 10);
   const clues: Clue[] = [
     cl(
       0,
       "dropped",
       "eye",
-      ["Something of theirs", "Algo deles"],
-      [`${w.takenName}'s — dropped where they fell.`, `De ${w.takenName} — caiu onde caíram.`],
+      ["Something of theirs", "Algo de quem foi levado"],
+      [`${w.takenName}'s — dropped where they fell.`, `De ${w.takenName} — caiu onde a pessoa caiu.`],
       ["who"],
+      "scarf",
     ),
     cl(
       1,
@@ -986,28 +1600,30 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
       ["A handprint", "Uma marca de mão"],
       ["Dusted: not a person's hand.", "Pó revelador: não é mão de gente."],
       ["what-a"],
+      "post",
     ),
-    cl(2, cr.mark.kind, cr.mark.tool, cr.mark.name, cr.mark.text, ["what-b"]),
+    cl(2, cr.mark.kind, cr.mark.tool, cr.mark.name, cr.mark.text, ["what-b"], cr.mark.prop),
     cl(
       3,
       cr.trail.kind,
       "eye",
       cr.trail.name,
-      [`It leads toward ${w.lair.name}.`, `Leva na direção de ${w.lair.name}.`],
+      [`It leads off to the ${bearing[0]}, on out of sight.`, `Segue para o ${bearing[1]}, até sumir de vista.`],
       ["where-a"],
+      cr.trail.prop,
     ),
     cl(
       4,
       "page",
       "eye",
       ["A torn page", "Uma página rasgada"],
-      [
-        `"${RHYMES[w.creature][0]}" — ${WEAKNESS_NAME[cr.weak][0].toLowerCase()}.`,
-        `"${RHYMES[w.creature][1]}" — ${WEAKNESS_NAME[cr.weak][1].toLowerCase()}.`,
-      ],
+      [`“${RHYMES[w.creature][0]}”`, `“${RHYMES[w.creature][1]}”`],
       ["weak"],
+      "page",
     ),
   ];
+  const zoneWay = ZONE_WAY[cr.zone];
+  const took = tookOf(w.creature);
   const def: CaseDef = {
     id,
     kind: "written",
@@ -1047,16 +1663,20 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
           {
             id: "s3",
             q: ["Did you hear anything?", "Você ouviu alguma coisa?"],
-            a: w.says.heard ? both(w.says.heard) : ["Something. I'm not sure what.", "Alguma coisa. Não sei o quê."],
+            a: w.says.heard ? both(w.says.heard) : cr.heard,
             is: "doubt",
             facts: ["what-b"],
           },
           {
             id: "s4",
-            q: [`Did anyone go toward ${w.lair.name}?`, `Alguém foi na direção de ${w.lair.name}?`],
-            a: w.says.lie ? both(w.says.lie) : ["No. Nobody.", "Não. Ninguém."],
+            q: ["Did you see which way it went?", "Você viu para que lado foi?"],
+            a: w.says.lie ? both(w.says.lie) : ["No. Nobody went anywhere.", "Não. Ninguém foi a lugar nenhum."],
             is: "lie",
             proof: "c4",
+            confess: [
+              `…All right. I saw it. It went ${zoneWay[0]}, carrying someone.`,
+              `…Está bem. Eu vi. Foi ${zoneWay[1]}, carregando alguém.`,
+            ],
             facts: ["where-b"],
           },
         ],
@@ -1089,16 +1709,25 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
         id: "where",
         q: QUESTION_TEXT.where,
         options: [
-          { id: "lair", name: both(w.lair.name) },
+          {
+            id: "lair",
+            name: lair,
+            dir: [
+              `${bearing[0]}, ~${dist(w.lair.x, w.lair.y)} m from the scene`,
+              `para o ${bearing[1]}, a ~${dist(w.lair.x, w.lair.y)} m da cena`,
+            ] as L,
+          },
           { id: "d1", name: both(w.decoys[0]) },
           { id: "d2", name: both(w.decoys[1]) },
         ],
         answer: "lair",
       },
     ],
-    creature: { kind: w.creature, lair: { x: w.lair.x, y: w.lair.y, level: w.lair.level, name: both(w.lair.name) } },
+    creature: { kind: w.creature, lair: { x: w.lair.x, y: w.lair.y, level: w.lair.level, name: lair } },
     taken: [{ npc: w.taken, name: w.takenName || w.taken }],
-    truth: w.truth ? both(w.truth) : [`${cr.name[0]} took ${w.takenName}.`, `${cr.name[1]} levou ${w.takenName}.`],
+    truth: w.truth
+      ? both(w.truth)
+      : [`${cr.name[0]} ${took[0]} ${w.takenName}.`, `${cr.name[1]} ${took[1]} ${w.takenName}.`],
     pay: CASE.pay,
     xp: CASE.xp,
   };
@@ -1114,7 +1743,7 @@ export interface CaseView {
   client: { npc: string; name: string };
   scene: { x: number; y: number; level: number; r: number };
   /** every clue's place and kind (the chime finds them; what each says only once found) */
-  clues: (Pick<Clue, "id" | "kind" | "x" | "y" | "z" | "level" | "tool"> & {
+  clues: (Pick<Clue, "id" | "kind" | "x" | "y" | "z" | "level" | "tool" | "prop"> & {
     found: boolean;
     photo: boolean;
     name?: L;
@@ -1124,14 +1753,34 @@ export interface CaseView {
     npc: string;
     name: string;
     role: Person["role"];
-    says: { id: string; q: L; a?: L; judged?: { v: Verdict; right: boolean } }[];
+    /** (plan 155) where they are now (the server's, every few seconds; a waypoint), and their day's place */
+    at?: { x: number; y: number; level: number; usual?: L };
+    says: {
+      id: string;
+      q: L;
+      a?: L;
+      judged?: { v: Verdict; right: boolean };
+      /** (plan 155 F2a) judged wrong, and may be pressed again once */
+      retry?: boolean;
+      /** (plan 155) a lie pressed right: what they owned up to */
+      confess?: L;
+    }[];
   }[];
-  questions: { id: QuestionId; q: L; options: { id: string; name: L }[]; answered?: string; links: string[] }[];
+  questions: {
+    id: QuestionId;
+    q: L;
+    options: { id: string; name: L; dir?: L }[];
+    answered?: string;
+    links: string[];
+    /** (plan 155) what it still needs, of what's lost (the board shows it) */
+    lost?: number;
+  }[];
   pins: string[];
   creature: { kind: CreatureKind | null; lair: Place | null; weak: Weakness | null };
   taken: { npc: string; name: string }[];
   stage: Stage;
   wrong: number;
+  stretch: number;
   by: number;
   byName: string;
   helpers: number[];
@@ -1139,12 +1788,17 @@ export interface CaseView {
   rhyme?: L;
   truth?: L;
   pay: number;
+  /** (plan 155) the taken freed at the lair; the write-up's grade and what was paid (won) */
+  freed?: boolean;
+  grade?: Grade;
+  paid?: number;
 }
 export function viewOf(run: CaseRun): CaseView {
   const d = run.def;
   const found = new Set(run.found);
   const done = (q: QuestionId) => run.answers[q] === d.questions.find((x) => x.id === q)?.answer;
   const weakPage = d.clues.find((c) => c.facts.includes("weak"));
+  const lost = lostFacts(run);
   return {
     id: d.id,
     kind: d.kind,
@@ -1160,6 +1814,7 @@ export function viewOf(run: CaseRun): CaseView {
       z: c.z,
       level: c.level,
       tool: c.tool,
+      ...(c.prop ? { prop: c.prop } : {}),
       found: found.has(c.id),
       photo: run.photos.includes(c.id),
       ...(found.has(c.id) ? { name: c.name, text: c.text } : {}),
@@ -1168,20 +1823,29 @@ export function viewOf(run: CaseRun): CaseView {
       npc: p.npc,
       name: p.name,
       role: p.role,
-      says: p.says.map((s) => ({
-        id: s.id,
-        q: s.q,
-        ...(run.heard.includes(s.id) ? { a: s.a } : {}),
-        ...(run.judged[s.id] ? { judged: run.judged[s.id] } : {}),
-      })),
+      says: p.says.map((s) => {
+        const j = run.judged[s.id];
+        return {
+          id: s.id,
+          q: s.q,
+          ...(run.heard.includes(s.id) ? { a: s.a } : {}),
+          ...(j ? { judged: { v: j.v, right: j.right } } : {}),
+          ...(mayPress(j) ? { retry: true } : {}),
+          ...(j?.right && s.confess ? { confess: s.confess } : {}),
+        };
+      }),
     })),
-    questions: d.questions.map((q) => ({
-      id: q.id,
-      q: q.q,
-      options: q.options,
-      ...(done(q.id) ? { answered: q.answer } : {}),
-      links: run.links[q.id] ?? [],
-    })),
+    questions: d.questions.map((q) => {
+      const n = NEEDS[q.id].filter((f) => lost.has(f)).length;
+      return {
+        id: q.id,
+        q: q.q,
+        options: q.options,
+        ...(done(q.id) ? { answered: q.answer } : {}),
+        links: run.links[q.id] ?? [],
+        ...(n ? { lost: n } : {}),
+      };
+    }),
     pins: run.pins,
     creature: {
       kind: done("what") ? d.creature.kind : null,
@@ -1191,17 +1855,33 @@ export function viewOf(run: CaseRun): CaseView {
     taken: d.taken,
     stage: run.stage,
     wrong: run.wrong,
+    stretch: run.stretch ?? 0,
     by: run.by,
     byName: run.byName,
     helpers: run.helpers,
     ...(weakPage && found.has(weakPage.id) ? { rhyme: RHYMES[d.creature.kind] } : {}),
-    ...(run.stage === "won" ? { truth: d.truth } : {}),
+    ...(run.stage === "won" ? { truth: d.truth, grade: gradeOf(run), paid: run.paid ?? 0 } : {}),
+    ...(run.freed ? { freed: true } : {}),
     pay: d.pay,
   };
 }
 
-// ── the creature out (phase 9): its mind, simple and server-side ────────────────────────────────────────────────
-export const CREATURE_STATES = ["lurk", "stalk", "strike", "recoil", "gone"] as const;
+// ── the creature out (phase 9; plan 155 phase 5): its mind, simple and server-side ──────────────────────────────
+/** Its states on the wire (Creature.s: the index — new ones only ever added at the end) */
+export const CREATURE_STATES = [
+  "lurk",
+  "stalk",
+  "strike",
+  "recoil",
+  "gone",
+  // (plan 155) its tells and its moods: the blow wound up (0.5 s: step out of reach), fleeing at half, stilled by its
+  // rhyme, out of its lair, flinching in the UV
+  "windup",
+  "flee",
+  "stilled",
+  "emerge",
+  "flinch",
+] as const;
 export type CreatureState = (typeof CREATURE_STATES)[number];
 export interface CreatureBody {
   x: number;
@@ -1215,9 +1895,23 @@ export interface CreatureBody {
   /** when it last struck, when the rhyme stilled it till */
   hitAt: number;
   still: number;
+  /** (plan 155) a blow being wound up since (0: none) at whom; fleeing till (0: never yet); fled once already */
+  wind?: number;
+  aim?: string;
+  fled?: number;
+  back?: boolean;
+  /** (plan 155) seen prey once: out of its lair */
+  woke?: boolean;
 }
-/** A tick of it: toward the nearest member it sees (within leash of its lair), a blow in reach, back off when burned.
- *  Returns whom it hit (an id) or null. */
+const setState = (b: CreatureBody, s: CreatureState, now: number) => {
+  if (b.s !== s) {
+    b.s = s;
+    b.at = now;
+  }
+};
+/** A tick of it: toward the nearest member it sees (within leash of its lair), a blow wound up in reach and landed if
+ *  they're still in reach (plan 155: the tell), back off when burned — each weakness its way —, flee once at half.
+ *  `lure`: (the moth) a lit flare it's drawn to. Returns whom it hit (an id) or null. */
 export function creatureStep(
   b: CreatureBody,
   def: CreatureDef,
@@ -1226,11 +1920,21 @@ export function creatureStep(
   burning: boolean,
   dt: number,
   now: number,
+  lure: { x: number; y: number } | null = null,
 ): string | null {
   if (b.s === "gone") return null;
-  b.sh = Math.max(0, Math.min(100, b.sh + (burning ? -CASE.burn : now < b.still ? -CASE.burn : CASE.regrow) * dt));
+  const fleeing = (b.fled ?? 0) > now;
+  b.sh = Math.max(
+    0,
+    Math.min(100, b.sh + (burning || now < b.still ? -CASE.burn : CASE.regrow * (fleeing ? 2 : 1)) * dt),
+  );
+  const move = (a: number, speed: number) => {
+    b.x += Math.cos(a) * speed * dt;
+    b.y += Math.sin(a) * speed * dt;
+  };
   if (now < b.still) {
-    b.s = "lurk";
+    b.wind = 0;
+    setState(b, "stilled", now);
     return null;
   }
   let best: (typeof prey)[number] | null = null;
@@ -1242,23 +1946,77 @@ export function creatureStep(
       best = q;
     }
   }
+  // out of its lair the first time it sees one of them
+  if (!b.woke) {
+    if (!best) {
+      setState(b, "lurk", now);
+      return null;
+    }
+    b.woke = true;
+    setState(b, "emerge", now);
+  }
+  if (b.s === "emerge" && now - b.at < CASE.emergeMs) return null;
+  // flee once at half its health (its shroud growing back), then come again
+  if (!b.back && b.hp <= def.hp * CASE.fleeAt) {
+    b.back = true;
+    b.fled = now + CASE.fleeMs;
+    b.wind = 0;
+  }
+  if ((b.fled ?? 0) > now) {
+    setState(b, "flee", now);
+    const from = best ?? lair;
+    const a = best ? Math.atan2(b.y - from.y, b.x - from.x) : Math.atan2(lair.y - b.y, lair.x - b.x);
+    if (Math.hypot(b.x - lair.x, b.y - lair.y) < CASE.leash - 4) move(a, def.speed * 1.3);
+    b.yaw = a;
+    return null;
+  }
+  // its weakness on it: each its way (the beam's and the flare's: it shies off; the UV's: she flinches and comes on,
+  // slowly, no blows)
   if (burning && best) {
-    // (burned: it shies away, slowly)
-    b.s = "recoil";
-    const a = Math.atan2(b.y - best.y, b.x - best.x);
-    b.x += Math.cos(a) * def.speed * 0.4 * dt;
-    b.y += Math.sin(a) * def.speed * 0.4 * dt;
+    b.wind = 0;
+    if (def.weak === "uv") {
+      setState(b, "flinch", now);
+      const a = Math.atan2(best.y - b.y, best.x - b.x);
+      b.yaw = a;
+      if (bd > def.reach) move(a, def.speed * 0.25);
+      return null;
+    }
+    setState(b, "recoil", now);
+    const a = Math.atan2(b.y - best.y, b.x - best.x) + (def.weak === "flare" ? Math.sin(now / 300) * 0.9 : 0);
+    move(a, def.speed * 0.4);
     b.yaw = a + Math.PI;
     return null;
   }
+  // (the moth) a lit flare draws it in — to burn
+  if (lure && def.weak === "flare" && Math.hypot(lure.x - lair.x, lure.y - lair.y) < CASE.leash) {
+    b.wind = 0;
+    setState(b, "stalk", now);
+    const a = Math.atan2(lure.y - b.y, lure.x - b.x);
+    b.yaw = a;
+    if (Math.hypot(lure.x - b.x, lure.y - b.y) > 1) move(a, def.speed);
+    return null;
+  }
+  // a blow wound up: it lands if they're still in reach when it comes down
+  if (b.wind) {
+    const t = prey.find((q) => q.id === b.aim);
+    if (t) b.yaw = Math.atan2(t.y - b.y, t.x - b.x);
+    if (now - b.wind < CASE.windupMs) {
+      setState(b, "windup", now);
+      return null;
+    }
+    b.wind = 0;
+    b.hitAt = now;
+    setState(b, "strike", now);
+    return t && Math.hypot(t.x - b.x, t.y - b.y) <= def.reach * CASE.reachSlack ? t.id : null;
+  }
+  if (b.s === "strike" && now - b.at < CASE.strikeMs) return null;
   if (!best) {
     // home to its lair
     const d = Math.hypot(lair.x - b.x, lair.y - b.y);
-    b.s = "lurk";
+    setState(b, "lurk", now);
     if (d > 1) {
       const a = Math.atan2(lair.y - b.y, lair.x - b.x);
-      b.x += Math.cos(a) * def.speed * 0.5 * dt;
-      b.y += Math.sin(a) * def.speed * 0.5 * dt;
+      move(a, def.speed * 0.5);
       b.yaw = a;
     }
     return null;
@@ -1266,14 +2024,14 @@ export function creatureStep(
   const a = Math.atan2(best.y - b.y, best.x - b.x);
   b.yaw = a;
   if (bd <= def.reach) {
-    b.s = "strike";
     if (now - b.hitAt >= def.every) {
-      b.hitAt = now;
-      return best.id;
-    }
+      b.wind = now;
+      b.aim = best.id;
+      setState(b, "windup", now);
+    } else setState(b, "stalk", now);
     return null;
   }
-  b.s = "stalk";
+  setState(b, "stalk", now);
   const step = Math.min(bd - def.reach * 0.8, def.speed * dt);
   b.x += Math.cos(a) * step;
   b.y += Math.sin(a) * step;

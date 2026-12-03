@@ -84,6 +84,8 @@ export type PanelKind =
   | "lockpick" // (plan 147 F6a) a car on the contact's list, its lock picked — objectId: the car's
   | "mind" // (plan 149 F1.3c) the Mind Place: my case's board, notebook, profiles, write-up — objectId "wall": the War Room's
   | "case-editor" // (plan 149 phase 5) God mode's cases: an admin writes one (positions from where they stand)
+  | "atm" // (plan 150 F2a) at a cash machine: its own screen — objectId: the ATM's street key
+  | "job-offer" // (plan 156 phase B) at a job's place, not hired: its offer before the hire — objectId: the job's id
   | null;
 
 // A pet in the room (shared/pets.ts), as the panel and the menus see it.
@@ -333,6 +335,8 @@ export const GOD_TOOLS = [
   "animals",
   // (plan 130: home lots members claim; H picks it)
   "lots",
+  // (plan 156: Transport's depots — a kit each; K picks it)
+  "depots",
 ] as const;
 export type GodTool = (typeof GOD_TOOLS)[number];
 /** The tools built so far (the rest: phases 7–9 of plan 53). */
@@ -350,6 +354,7 @@ export const GOD_READY: ReadonlySet<GodTool> = new Set<GodTool>([
   "npcs",
   "animals",
   "lots",
+  "depots",
 ]);
 /** One of my drafts, as the list has it (the API's row: no data). */
 export interface GodDraftRow {
@@ -490,6 +495,9 @@ export interface GodHud {
     /** placing the picked lot's For Sale sign: the next click on the land puts it there */
     signing?: boolean;
   };
+  /** (plan 156) the Depots tool: the way the next one faces, its name; the picked one; why the one under the pointer
+   *  can't go there */
+  depots: { face: "n" | "s" | "e" | "w"; name: string; sel: string | null; why: string | null };
   /** (plan 126) the Animals tool: the kind of place to put down, its species, how many, how far round (an empty
    *  place's, a den's territory), its young; the place picked */
   animals: {
@@ -709,12 +717,17 @@ export interface HudState {
   /** (plan 145) Transport: the board and my run as the server last told it, and when that was (performance.now) */
   transport: import("@yutopia/shared/transport").TransportView | null;
   transportAt: number;
+  /** (plan 151) the last load done — the done card's (shown a while from `at`, performance.now); every load aboard every
+   *  vehicle (F1a: drawn on them for everyone) */
+  transportDone: (import("@yutopia/shared/transport").LoadDone & { at: number }) | null;
+  transportSeen: import("@yutopia/shared/transport").TransportSeen["cars"];
   /** (plan 146) my own law as the server last told it (stars, circle, cuffs, the cell); the police board (everyone's);
    *  a crime I saw (R reports it till its `until`, server ms); my cuffing someone (an officer: whom, done at — ms) */
   law: import("@yutopia/shared/law").LawSelf | null;
   lawBoard: import("@yutopia/shared/law").LawBoard | null;
   lawSaw: import("@yutopia/shared/law").LawSaw | null;
-  lawCuffing: { sid: string; name: string; at: number; until: number } | null;
+  /** (plan 152: `what` — the cuffs, a drag out of a car, a booking) */
+  lawCuffing: { sid: string; name: string; at: number; until: number; what?: "cuff" | "drag" | "book" } | null;
   /** (plan 147) my crimes as the server last told them (hot cash, my order, the bag, cars picked and wired); the
    *  burner's list; someone with a gun on me (who, till when — ms); hotwiring at the wheel (0–1, null: not) */
   crime: import("@yutopia/shared/crime").CrimeSelf | null;
@@ -950,6 +963,8 @@ const initial: HudState = {
   jobs: [],
   transport: null,
   transportAt: 0,
+  transportDone: null,
+  transportSeen: {},
   law: null,
   lawBoard: null,
   lawSaw: null,
@@ -1096,6 +1111,7 @@ const initial: HudState = {
     },
     npcs: { cast: null, failed: false, q: "", held: null, a: 0, sel: null, step: "", floor: null, blocked: null },
     lots: { w: 22, d: 28, name: "", area: "", sel: null, why: null },
+    depots: { face: "s", name: "", sel: null, why: null },
     animals: {
       kind: "herd",
       species: "deer",

@@ -283,7 +283,7 @@ export async function runSheet(el: HTMLElement): Promise<() => void> {
       Math.sin(st.yaw) * Math.cos(st.pitch) * st.dist,
     );
     cam.lookAt(target);
-    if (car && st.night) car.setBeacon(true, performance.now() / 1000);
+    if (car && st.night) car.setBeacon(true, performance.now() / 1000, 1);
     car?.root.updateMatrixWorld();
     light();
     renderer.render(scene, cam);

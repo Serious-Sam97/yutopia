@@ -69,6 +69,17 @@ export const CATALOG = {
     variants: 2,
     look: 0,
   },
+  // (plan 150 phase 4: the clinic's — an exam bed, a curtain screen on castors, a glass-fronted medicine cabinet)
+  exam_bed: { label: "Exam bed", w: 2, h: 1, solid: true, buildable: true, variants: 2, look: 0 },
+  curtain_screen: { label: "Curtain screen", w: 2, h: 1, solid: true, buildable: true, variants: 2, look: 0 },
+  medicine_cabinet: {
+    label: "Medicine cabinet",
+    w: 1,
+    h: 1,
+    solid: false,
+    wall: true,
+    buildable: true,
+  },
   sorting_desk: {
     label: "Mail sorting desk",
     w: 2,
@@ -95,6 +106,9 @@ export const SHAPES = {
   fire_extinguisher: one(box(0.36, 0.1, 0.62, 0.31, 0.55, 1.53)),
   first_aid_cabinet: one(box(0.26, 0.1, 0.74, 0.27, 1.18, 1.64)),
   sorting_desk: one(box(0.05, 0.05, 1.95, 0.95, 0, 0.9), box(0.07, 0.05, 1.93, 0.37, 0.9, 1.64)),
+  exam_bed: one(box(0.07, 0.14, 1.94, 0.86, 0, 0.78), box(1.42, 0.14, 1.94, 0.86, 0.78, 1.0)),
+  curtain_screen: one(box(0.04, 0.3, 1.96, 0.7, 0, 1.86)),
+  medicine_cabinet: one(box(0.25, 0.1, 0.75, 0.28, 1.1, 1.82)),
 } satisfies Record<string, KindShape>;
 
 export const SEATS: Record<string, SeatSpec> = {};
@@ -107,4 +121,5 @@ export const HANGS: Record<string, [number, number, number]> = {
   punch_clock: [4, 0.9952, 1.6587],
   fire_extinguisher: [2, 0.5359, 1.5311],
   first_aid_cabinet: [2, 1.1738, 1.6587],
+  medicine_cabinet: [2, 1.1, 1.82],
 };

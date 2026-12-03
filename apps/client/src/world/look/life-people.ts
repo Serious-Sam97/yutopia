@@ -1557,7 +1557,8 @@ function armOf(geo: BufferGeometry, over = 0.5): (i: number) => boolean {
  *  walkman's wire. The rest — a bag on its joint, a watch — is clear of it. */
 function clothUnder(name: string): ("top" | "outer")[] {
   if (
-    /^wear-extra-(necklace|tie|lanyard)(-|$)/.test(name) ||
+    // (plan 152: the police's duty kit — its belt, badge and letters over the shirt and the vest)
+    /^wear-extra-(necklace|tie|lanyard|duty)(-|$)/.test(name) ||
     // (and pieces merged by their shared material at load — "-made" and a letter: a satchel's strap with its buckles'
     // straps; by the strap's own name it was never fitted, and lay under a tee)
     /^wear-extra-[a-z]+-(strap|stitch|wire|made[a-j])$/.test(name) ||

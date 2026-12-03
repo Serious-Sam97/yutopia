@@ -914,13 +914,16 @@ registerFeature((room: WorldRoom) => {
     p.wm = 100;
     s.awayOut = 0;
     const c = clientOf(p.sid);
+    // (plan 150: the fee said on waking — what they have of it)
+    const fee = room.economy.costs.clinic;
+    const w = fee.on && fee.fee > 0 && !p.bot ? room.money?.wallet(p.uid) : null;
+    const due = w ? Math.min(fee.fee, w.cash + w.bank) : 0;
     if (c) {
-      room.send(c, "dark:awake", {}); // (first: the move's snap that follows is no put-back)
+      room.send(c, "dark:awake", due > 0 ? { fee: due } : {}); // (first: the move's snap that follows is no put-back)
       room.moveTo(c, p, room.clinicSpot(p));
     }
     room.law?.woke(p);
-    const fee = room.economy.costs.clinic;
-    if (fee.on && fee.fee > 0 && !p.bot) void room.money?.charge(p.uid, fee.fee, "clinic");
+    if (due > 0) void room.money?.charge(p.uid, due, "clinic");
   }
   // someone holding to get them up: within reach, on their own feet
   room.on("dark:revive", (client, m) => {

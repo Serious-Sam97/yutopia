@@ -88,6 +88,8 @@ export const TREE_KINDS = {
   farBirch: 14,
   farBare: 15,
   cover: Object.fromEntries(COVERS.map((c, i) => [c, 16 + i])) as Record<Cover, number>,
+  /** (plan 154) a stump freshly felled, by its age's third (woods3d freshStumpGeometry) — after, the cover's old one */
+  fresh: [16 + COVERS.length, 17 + COVERS.length, 18 + COVERS.length],
 };
 
 /** The land round each of a block's (n + 1)² vertices, `step` apart, for the green under the snow
@@ -316,7 +318,7 @@ export function blockData(a: BlockAsk, v: number): BlockData {
   for (const t of stumps) {
     const w = (t.kind === "pine" ? 0.3 * 1.45 : t.kind === "birch" ? 0.17 : 0.2 * 1.7) * t.s;
     const k = Math.max(0.35, w / 0.3);
-    put(K.cover.stump, t, k, Math.min(1, 0.55 + w), -0.12, false);
+    put(t.age < 3 ? (K.fresh[t.age] ?? K.cover.stump) : K.cover.stump, t, k, Math.min(1, 0.55 + w), -0.12, false);
   }
   // the woods' floor, near you (kept where it was round a felled tree: its stump counted as the tree)
   if (near && chunk)

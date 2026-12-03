@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Group, Quaternion, Vector3 } from "three";
-import { CargoBed } from "./transport-bed";
+import { bedHolds, bedOf, CargoBed, maxBoxes, StillLoad } from "./transport-bed";
 
 // (plan 145 F2a) the load's boxes in a vehicle's back on Jolt: a hard turn throws them over an open pickup's side
 // (spilled) and slams them into a van's wall (knocked) — a gentle drive does neither.
@@ -111,4 +111,98 @@ test("a lorry: the load in its trailer's box, kept through a hard stop", async (
   const r = await drive("lorry", { side: 3, secs: 1, stop: true });
   assert.equal(r.spilled, 0);
   assert.equal(r.left, 6);
+});
+
+// ── plan 151 (docs/plan/151-transport-quality.md) ──
+
+test("phase 0: the boxes drawn by tiers — a lorry's 40 parcels drawn (not 24), never past a shut back's roof", async () => {
+  assert.equal(maxBoxes("van"), 24);
+  assert.equal(maxBoxes("boxtruck"), 32);
+  assert.equal(maxBoxes("lorry"), 44);
+  const bed = new CargoBed("v1", "car1", "lorry", "parcel", 0, { spill: () => {}, knock: () => {} });
+  await bed.start(physics);
+  const root = new Group();
+  bed.setCount(40, root);
+  assert.equal(bed.count(), Math.min(40, bedHolds(bedOf("lorry"), "parcel")));
+  assert.ok(bed.count() > 24, `${bed.count()}`);
+  bed.dispose();
+  // (hay in a van: as many as fit under its roof)
+  assert.ok(bedHolds(bedOf("van"), "hay") < 24);
+  assert.equal(bedHolds(bedOf("pickup"), "hay"), Number.POSITIVE_INFINITY);
+});
+
+test("cost: 20 boxes in a box truck's back, on the move, step well inside a frame", async () => {
+  const bed = new CargoBed("v1", "car1", "boxtruck", "crate", 0, { spill: () => {}, knock: () => {} });
+  await bed.start(physics);
+  const root = new Group();
+  bed.setCount(20, root);
+  assert.equal(bed.count(), Math.min(20, bedHolds(bedOf("boxtruck"), "crate")));
+  const q = new Quaternion();
+  const v = new Vector3(10, 0, 0);
+  for (let i = 0; i < 60; i++) bed.frame(1 / 60, q, v, root);
+  const t = performance.now();
+  for (let i = 0; i < 600; i++) {
+    v.z = Math.sin(i / 40) * 3;
+    bed.frame(1 / 60, q, v, root);
+  }
+  const each = (performance.now() - t) / 600;
+  const n = bed.count();
+  bed.dispose();
+  console.log(`bed frame with ${n} crates: ${each.toFixed(3)} ms`);
+  assert.ok(each < 1.5, `${each.toFixed(3)} ms a frame`);
+});
+
+test("memcheck: 10 rounds of load, spill, dispose — nothing kept, the heap flat", async () => {
+  const round = async () => {
+    let spilled = 0;
+    const bed = new CargoBed("v1", "car1", "pickup", "hay", 0, {
+      spill: (n) => {
+        spilled += n;
+      },
+      knock: () => {},
+    });
+    await bed.start(physics);
+    const root = new Group();
+    bed.setCount(6, root);
+    const q = new Quaternion();
+    const v = new Vector3(12, 0, 0);
+    for (let i = 0; i < 120; i++) {
+      v.z -= 9 / 60;
+      bed.frame(1 / 60, q, v, root);
+    }
+    bed.dispose();
+    assert.equal(root.children.length, 0, "its group taken off the model");
+    return spilled;
+  };
+  // (two to warm up: the wasm's heap grows once)
+  await round();
+  await round();
+  const gc = (globalThis as { gc?: () => void }).gc;
+  gc?.();
+  const before = process.memoryUsage().heapUsed;
+  let spilled = 0;
+  for (let i = 0; i < 10; i++) spilled += await round();
+  gc?.();
+  const grew = (process.memoryUsage().heapUsed - before) / 1e6;
+  console.log(`10 load/spill/dispose rounds: spilled ${spilled}, heap ${grew.toFixed(1)} MB`);
+  assert.ok(spilled > 0, "the hard turns spilled");
+  assert.ok(grew < 40, `heap grew ${grew.toFixed(1)} MB`);
+});
+
+test("F1a: a load seen still in another's van — one instanced draw, made again only on change", () => {
+  const sl = new StillLoad("van", "parcel");
+  const root = new Group();
+  root.add(sl.group);
+  sl.set(10, 0);
+  assert.equal(sl.n, 10);
+  assert.equal(sl.group.children.length, 1);
+  const mesh = sl.group.children[0];
+  sl.set(10, 0);
+  assert.equal(sl.group.children[0], mesh, "the same count: kept");
+  sl.set(30, 0);
+  assert.equal(sl.n, Math.min(24, bedHolds(bedOf("van"), "parcel")));
+  sl.set(0, 0);
+  assert.equal(sl.group.children.length, 0);
+  sl.dispose();
+  assert.equal(root.children.length, 0);
 });

@@ -64,6 +64,9 @@ export interface Tag {
   /** (plan 146) their stars over the name, for the police on duty */
   stars: HTMLDivElement;
   starsKey: number;
+  /** (plan 150) the jobs they're on duty in: a glyph each, before the name */
+  duty: HTMLSpanElement;
+  dutyKey: string;
   dotKey: string;
   emoteKey: string;
   bubbleUntil: number;

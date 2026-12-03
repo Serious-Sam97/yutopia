@@ -142,3 +142,12 @@ Hired at the **builders' yard** (a new place by the woods: a sawmill, a timber s
   (1/12), then a wall (2/12) standing with its window holes; Give up. Found and fixed: the tool pictures were square
   (tiny in a 4–5-cell slot). Seen: at night the woods' shadows (plan 127) find whoever's chopping there — the yard
   sits on the woods' edge (F7a), so night felling is dangerous, as the dark means it to be.
+
+### Double-check, 2026-12-02 (after 149)
+- Fixed: a tree's cell key made canonical (no felling again as "01,2"); the sledge keeps a wall holding a storey up and
+  a locked room's walls (supportEditWhy, lockBreak); the mill load only by its driver or one at its back; a posted job
+  whose lot isn't its poster's any more comes off with its § back, and the poster can take one off (Blueprints panel,
+  `builder:unpost`) while nobody's on it; a build charge in flight counts as spent; the saw bar runs from the run's
+  start.
+- Left (costs are off by default): refunds for pieces never paid for, painting that changes a wall's material free,
+  openings taken out with a wall not refunded; BOARD_MAX not enforced; logs aboard and falling trees not saved.

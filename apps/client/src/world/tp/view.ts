@@ -1,13 +1,14 @@
 import type { Structure } from "@yutopia/shared/structure";
 // (first: the fog chunks swapped before anything below makes a material — fog3d.ts; lights-off.ts, below, adds the
 // lights that are off skipped to its hook, there before any material is compiled: that's at the first render)
-import { cargoOfHeld } from "@yutopia/shared/transport";
+import { cargoOfHeld, trolleyStack } from "@yutopia/shared/transport";
 import { panOf, setEarYaw } from "../ear";
 import { hairLit } from "../look/hair-pass";
 import { setBoardRenderer } from "../skate/board3d";
-import { cargoModel, trolleyModel } from "./cargo3d";
+import { adoptLife as adoptLifeCargo, cargoModel, trolleyModel } from "./cargo3d";
 import { isHandTool, toolModel } from "./tools3d";
-import { cellBars } from "./cell3d";
+import { cellGateModel, swingGate } from "./cell3d";
+import { HIRING, hiringSign } from "./hiring3d";
 import { taserModel } from "./taser3d";
 import "./fog3d";
 import {
@@ -55,6 +56,7 @@ import {
 } from "@yutopia/shared";
 import { BEAM, type Beam, beamOf } from "@yutopia/shared/beam";
 import { type StreetThing, terrainAt } from "@yutopia/shared/grounds";
+import { JOBS, jobLevel } from "@yutopia/shared/jobs";
 import { ALOFT, KH_MOVE, MV_AIM, MV_CROUCH } from "@yutopia/shared/move";
 import {
   cellOf,
@@ -961,6 +963,8 @@ export class ThirdPersonView {
   battery = 100;
   /** (plan 149 F4a) my torch's UV on (the server's word, case:uv): its light and beam a deep violet */
   uvMine = false;
+  /** (plan 155) others' torches on UV (their sessions, the server's case:uvs): seen violet too */
+  uvSids: ReadonlySet<string> = new Set();
   private lensAt = new Vector3();
   breathAt = new Map<string, number>();
   stormFog = new Color();
@@ -1702,7 +1706,7 @@ void main() {
   }
   // (plan 146) the police station's holding cell: its bars (tp/cell3d.ts) drawn with the station's ground storey —
   // mine, or near and shown — up or down from mine as that storey is
-  private cell: Mesh | null = null;
+  private cell: Group | null = null;
   private cellFrame() {
     const L = spaceGroundOf("station")?.index;
     const on = L !== undefined && (L === this.level || (this.floorShown(L) && !!this.floors.get(L)?.world.root.parent));
@@ -1711,11 +1715,39 @@ void main() {
       return;
     }
     if (!this.cell) {
-      this.cell = cellBars();
+      // (plan 152: its bars the station's furniture now; here its gate, swung as someone's put in or let out)
+      this.cell = cellGateModel();
       this.scene.add(this.cell);
     }
     this.cell.visible = true;
     this.cell.position.y = this.upTo(L);
+    swingGate(this.cell, performance.now());
+  }
+  // (plan 150) a "now hiring" sign at each job's place (tp/hiring3d.ts): on its floor — mine, or one shown — beside the
+  // spot on the land, hung over it inside
+  private hiring = new Map<string, Group>();
+  private hiringFrame() {
+    for (const job of HIRING) {
+      const pl = JOBS[job].place;
+      if (!pl) continue;
+      const L = jobLevel(pl, homeOf(this.map));
+      const on = L === this.level || (L >= 0 && this.floorShown(L) && !!this.floors.get(L)?.world.root.parent);
+      let s = this.hiring.get(job);
+      if (!on) {
+        if (s) s.visible = false;
+        continue;
+      }
+      const land = L === 0;
+      if (!s) {
+        s = hiringSign(job, land);
+        // (on the land a step aside, square to the way in)
+        s.position.set(pl.x + (land ? 1.3 : 0), 0, pl.y);
+        this.scene.add(s);
+        this.hiring.set(job, s);
+      }
+      s.visible = true;
+      s.position.y = this.upTo(L) + (land ? terrainAt(pl.x + 1.3, pl.y) : 0);
+    }
   }
   /** God mode (world/god, docs/plan/53-the-god-mode.md): the ground point its camera looks at, my
    *  floor's frame (the land, the lamps and the sun round it, not round me), how far the camera
@@ -2863,6 +2895,8 @@ void main() {
       this.arms3 = new Arms3(this.scene);
       // (a gun dropped lies as its own life model, once loaded — plan 79 phase 8)
       if (isLife()) this.arms3.lifeGun = (k) => this.lifeGun(k);
+      // (plan 152: a taser's wires held to whoever they bit)
+      this.arms3.chestOf = (id, out) => (this.people3.get(id) ?? this.people3.get(`npc:${id}`))?.chestAt(out) ?? false;
     }
     return this.arms3;
   }
@@ -2907,6 +2941,7 @@ void main() {
     this.warmUp(performance.now());
     this.syncLifts(performance.now());
     this.cellFrame();
+    this.hiringFrame();
     // everyone where they are (the world's frame): the floors below down where they are, above not drawn
     bodies = bodies.flatMap((b) => {
       // (on the earbud — on a call, the phone put away: no phone in the hand, a bud in the ear)
@@ -3652,7 +3687,7 @@ void main() {
           // (plan 119: the Strike Park's knife and charge are the body's own gear — person3d strikeHands — not a toy)
           if (kind === "knife" || kind === "charge") return null;
           // (plan 146: the police taser)
-          if (kind === "taser") return taserModel(prop);
+          if (kind === "taser") return taserModel(prop, () => this.lifeGun("taser"));
           const P = petsArt();
           return P ? P.toyMesh(kind, (c) => prop(`#${new Color(c).getHexString()}`)) : null;
         },
@@ -3661,8 +3696,14 @@ void main() {
         gear: (name) => this.lifeGear(name),
         // (plan 145) a Transport load in the hands, or the hand trolley (a stack of parcels on it)
         cargo: (kind) => {
-          const c = cargoOfHeld(kind);
-          const g = kind === "trolley" ? trolleyModel("parcel", 3) : c ? cargoModel(c) : null;
+          // (plan 151: the trolley's stack — its load and how many — from its pusher's heldAt; a load in the hands the
+          // life look's own model once it's come, tools/art/cargo/cargo.py)
+          const [k, code] = kind.split("|");
+          const st = k === "trolley" ? trolleyStack(Number(code)) : null;
+          const c = cargoOfHeld(k);
+          const life = c ? this.lifeCargo(c) : (this.lifeCargo("parcel"), null);
+          if (life) return life;
+          const g = k === "trolley" ? trolleyModel(st?.cargo ?? "parcel", st?.n ?? 3) : c ? cargoModel(c) : null;
           if (!g) return null;
           const m = new Mesh(g, prop("vertex"));
           m.castShadow = true;
@@ -3672,6 +3713,10 @@ void main() {
         tool: (kind) => {
           // (plan 149: and the detective's kit — the magnifier, the fingerprint kit)
           if (!isHandTool(kind)) return null;
+          // (plan 154: the Blender ones once loaded — tools/art/tools/build_tools.py; till then, and the detective's
+          // kit, the vertex-coloured fallback)
+          const life = kind === "axe" || kind === "hammer" || kind === "sledge" ? this.lifeTool(kind) : null;
+          if (life) return life;
           const m = new Mesh(toolModel(kind), prop("vertex"));
           m.castShadow = true;
           return m;
@@ -4107,7 +4152,7 @@ void main() {
       // the map swapped, never taken off)
       tc.spot.penumbra = 0.5 - 0.28 * f;
       // (plan 149: mine with its UV on — a deep violet, dimmer; the colours set each frame: no recompile)
-      const uv = i === 0 && b.id === meId && this.uvMine;
+      const uv = b.id === meId ? i === 0 && this.uvMine : this.uvSids.has(b.id);
       tc.spot.color.setHex(uv ? 0x8a4dff : 0xfff1dc);
       tc.mat.uniforms.color.value.setHex(uv ? 0x7a3cff : 0xfff3e0);
       tc.coreMat.uniforms.color.value.setHex(uv ? 0xb08cff : 0xffffff);
@@ -4185,6 +4230,70 @@ void main() {
     if (typeof this.gearScene === "string") return null;
     const node = this.gearScene.getObjectByName(name);
     return node ? node.clone(true) : null;
+  }
+  // (plan 151 F7a) Transport's loads (tools/art/cargo/cargo.py → /life/cargo.glb): one file, loaded the first time
+  // a hand (or the cargo's own layer) asks; its loads merged for the beds and piles too (cargo3d adoptLife), a fresh
+  // copy of one for the hands
+  private cargoScene: Object3D | "loading" | "failed" | null = null;
+  lifeCargo(name: string): Object3D | null {
+    if (this.cargoScene === null) {
+      this.cargoScene = "loading";
+      void import("../look/life-assets")
+        .then((A) => A.loadLifeGLTF(this.renderer, asset("/life/cargo.glb")))
+        .then(async (gltf) => {
+          adoptLifeCargo(gltf.scene);
+          gltf.scene.traverse((o) => {
+            o.castShadow = true;
+            const m = (o as Mesh).material;
+            if (!m || Array.isArray(m)) return;
+            this.light.patch(m);
+            if ((m as MeshStandardMaterial).isMeshStandardMaterial) adoptLife(m as MeshStandardMaterial);
+          });
+          await this.compileAhead(gltf.scene).catch(() => undefined);
+          this.cargoScene = gltf.scene;
+        })
+        .catch(() => {
+          this.cargoScene = "failed";
+        });
+      return null;
+    }
+    if (typeof this.cargoScene === "string") return null;
+    const node = this.cargoScene.getObjectByName(name);
+    if (!node) return null;
+    const o = node.clone(true);
+    o.position.set(0, 0, 0);
+    return o;
+  }
+  // (plan 154) the builder's tools (tools/art/tools/build_tools.py → /life/tools/tools.glb): one file, loaded the first
+  // time a hand asks, lit as the gear is; a fresh copy each ask (its root node by the tool's name, at the grip)
+  private toolScene: Object3D | "loading" | "failed" | null = null;
+  lifeTool(name: "axe" | "hammer" | "sledge"): Object3D | null {
+    if (this.toolScene === null) {
+      this.toolScene = "loading";
+      void import("../look/life-assets")
+        .then((A) => A.loadLifeGLTF(this.renderer, asset("/life/tools/tools.glb")))
+        .then(async (gltf) => {
+          gltf.scene.traverse((o) => {
+            o.castShadow = true;
+            const m = (o as Mesh).material;
+            if (!m || Array.isArray(m)) return;
+            this.light.patch(m);
+            if ((m as MeshStandardMaterial).isMeshStandardMaterial) adoptLife(m as MeshStandardMaterial);
+          });
+          await this.compileAhead(gltf.scene).catch(() => undefined);
+          this.toolScene = gltf.scene;
+        })
+        .catch(() => {
+          this.toolScene = "failed";
+        });
+      return null;
+    }
+    if (typeof this.toolScene === "string") return null;
+    const node = this.toolScene.getObjectByName(name);
+    if (!node) return null;
+    const o = node.clone(true);
+    o.position.set(0, 0, 0);
+    return o;
   }
   private lifeGun(kind: string): Object3D | null {
     const have = this.lifeGuns.get(kind);
@@ -4389,7 +4498,7 @@ void main() {
     this.gone = true;
     this.shroud?.dispose();
     this.arms3?.dispose();
-    this.cell?.geometry.dispose();
+    this.cell?.traverse((o) => (o as Mesh).geometry?.dispose());
     const c = this.renderer.domElement;
     c.removeEventListener("pointerdown", this.pointerPart.onDown);
     c.removeEventListener("pointermove", this.pointerPart.onMove);

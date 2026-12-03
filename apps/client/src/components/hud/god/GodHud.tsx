@@ -450,6 +450,7 @@ const TOOL_WORDS: Record<GodTool, [string, string]> = {
   npcs: ["NPCs", "NPCs"],
   animals: ["Animals", "Animais"],
   lots: ["Lots", "Terrenos"],
+  depots: ["Depots", "Depósitos"],
 };
 const TOOL_ICONS: Record<GodTool, IconName> = {
   select: "cursor",
@@ -465,6 +466,7 @@ const TOOL_ICONS: Record<GodTool, IconName> = {
   animals: "paw",
   grow: "map",
   lots: "flag",
+  depots: "bWarehouse",
 };
 const READY = GOD_READY;
 const MODE_WORDS: Record<LandMode, [string, string]> = {
@@ -500,6 +502,7 @@ export function GodHud() {
       {g.tool === "roads" && <RoadOptions g={g} />}
       {g.tool === "bridges" && <BridgeOptions g={g} />}
       {g.tool === "lots" && <LotOptions g={g} />}
+      {g.tool === "depots" && <DepotOptions g={g} />}
       {(g.tool === "bridges" || (g.tool === "select" && g.picked === "bridge")) && g.bridges.sel && (
         <BridgesPanel g={g} />
       )}
@@ -729,7 +732,17 @@ function Tools({ g }: { g: GodState }) {
           onClick={() => w?.god?.setTool(k)}
         >
           <span className="absolute top-1 right-1.5 text-[9px] opacity-60 hidden sm:block">
-            {k === "bridges" ? "B" : k === "npcs" ? "N" : k === "animals" ? "J" : k === "lots" ? "H" : i + 1}
+            {k === "bridges"
+              ? "B"
+              : k === "npcs"
+                ? "N"
+                : k === "animals"
+                  ? "J"
+                  : k === "lots"
+                    ? "H"
+                    : k === "depots"
+                      ? "K"
+                      : i + 1}
           </span>
           <Icon name={TOOL_ICONS[k]} size={18} />
           <span className="text-[11px]">{TOOL_WORDS[k][pt ? 1 : 0]}</span>
@@ -1264,6 +1277,75 @@ const BRIDGE_COLOURS = [
   0x56606a, 0x8e3b2f, 0x3f5e4a, 0x3d5a7a, 0x5a4636, 0x7a5c3e, 0x9aa0a6, 0xc9c3b6, 0x8a8174, 0x6d5f52,
 ] as const;
 const hex6 = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
+// (plan 156) the Depots tool: the way the next one faces and its name; the picked one turned, renamed, taken away
+const DEPOT_WORDS: Record<string, [string, string]> = {
+  hint: [
+    "A depot is a kit: shed, yard, fleet, the dispatcher's window · click the land to put one down · drag one to move it · R turns it · Delete takes the picked one away",
+    "Um depósito é um kit: galpão, pátio, frota, a janela do atendente · clique no chão para pôr um · arraste para mover · R gira · Delete remove o escolhido",
+  ],
+  faces: ["Door to the", "Porta para o"],
+  n: ["north", "norte"],
+  e: ["east", "leste"],
+  s: ["south", "sul"],
+  w: ["west", "oeste"],
+  turn: ["Turn (R)", "Girar (R)"],
+  name: ["Name", "Nome"],
+  rename: ["Name it", "Renomear"],
+  remove: ["Take it away", "Remover"],
+  town: ["The town's depot: moved, never taken away", "O depósito da cidade: move, nunca sai"],
+  notThere: ["Not there: {why}", "Aí não: {why}"],
+};
+function DepotOptions({ g }: { g: GodState }) {
+  const pt = useLang() === "pt";
+  const w = useWorld();
+  const o = g.depots;
+  const L = (k: string) => DEPOT_WORDS[k][pt ? 1 : 0];
+  const set = (p: Partial<GodState["depots"]>) =>
+    hud.set((s) => ({ god: { ...s.god, depots: { ...s.god.depots, ...p } } }));
+  const depot = o.sel ? w?.G?.DEPOTS.find((k) => k.key === o.sel) : null;
+  const tool = (
+    w?.god as unknown as {
+      depotsTool?: () => { turn(): void; rename(n: string): void; removePicked(): void } | null;
+    }
+  )?.depotsTool?.();
+  return (
+    <div
+      className="pointer-events-auto cabinet absolute bottom-[86px] left-3 right-3 sm:right-auto sm:left-1/2 sm:-translate-x-1/2 px-3 py-2 flex flex-col gap-1.5 max-w-[calc(100vw-24px)]"
+      data-testid="god-depots"
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
+        <span className="mono text-xs opacity-70">
+          {L("faces")} {L(o.face)}
+        </span>
+        <button type="button" className="chip" data-testid="god-depot-turn" onClick={() => tool?.turn()}>
+          {L("turn")}
+        </button>
+        <input
+          className="field !w-40 !py-1"
+          placeholder={L("name")}
+          value={o.name}
+          maxLength={40}
+          onChange={(e) => set({ name: e.target.value })}
+        />
+        {depot && (
+          <>
+            <button type="button" className="chip" onClick={() => tool?.rename(o.name)}>
+              ✓ {L("rename")}
+            </button>
+            {depot.key === "depot" ? (
+              <span className="text-xs opacity-70">{L("town")}</span>
+            ) : (
+              <button type="button" className="chip" onClick={() => tool?.removePicked()}>
+                {L("remove")}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+      <div className="text-xs opacity-70">{o.why && !depot ? L("notThere").replace("{why}", o.why) : L("hint")}</div>
+    </div>
+  );
+}
 // (plan 130) the home lots tool: the next lot's size, its name and neighbourhood; the picked one sized, renamed, taken
 // away; who has it (claims are the structure's: a claimed lot stays where it is)
 const LOT_WORDS: Record<string, [string, string]> = {
@@ -3478,6 +3560,9 @@ function PublishDialog({ g }: { g: GodState }) {
       ? [[TOOL_WORDS.bridges[pt ? 1 : 0], moves(c.bridges)] as [string, string]]
       : []),
     // (plan 130: home lots laid, moved, their signs placed, taken away)
+    ...(c.depots.add || c.depots.change || c.depots.remove
+      ? [[TOOL_WORDS.depots?.[pt ? 1 : 0] ?? "Depots", moves(c.depots)] as [string, string]]
+      : []),
     ...(c.homeLots.add || c.homeLots.change || c.homeLots.remove
       ? [[TOOL_WORDS.lots?.[pt ? 1 : 0] ?? "Lots", moves(c.homeLots)] as [string, string]]
       : []),

@@ -152,3 +152,9 @@ plan (F1b); locked town doors at night (phase 4's last line) wait with burglary 
   Not checked live: a till robbery's bag, the lockpick and hotwire, a car to order (all in crime.test). Seen, plan 146's:
   officers on Main Street cuff a hold-up within seconds of the aim (they witness it); the Jobs app shows the police
   board to everyone (146's choice). Bia ends with §69 cash (the fenced §121 less two downs' drops), no job, no stars.
+
+### Double-check, 2026-12-02 (after 149)
+- Fixed: a player's cash taken only with a gun out, by no officer, once a pair in 30 min; the aim test sees walls
+  (room.sight) and skips on-duty officers; the "draw" temper is a hold-up crime too; `crime:wire` only for one's own
+  order's car; a dropped or lapsed order forgets its picked/wired car; the car-order toast says what was paid.
+- Left: dead code (crime:rob, TAKE_MS, CrimeHooks.hot); the order's `where` English only.

@@ -16,7 +16,7 @@ import {
   thingMiddle,
 } from "@yutopia/shared";
 import { layoutOf } from "@yutopia/shared/building-styles";
-import { homesOf, SEATS_OF } from "@yutopia/shared/car";
+import { CAR_FLAGS, homesOf, SEATS_OF } from "@yutopia/shared/car";
 import { nightness } from "@yutopia/shared/dark";
 import { buildingsFor, busKerbAt, busShelterAt, editsNow, groundAt, pavedAt, STREET } from "@yutopia/shared/grounds";
 import { thingAtOf } from "@yutopia/shared/grounds-things";
@@ -285,8 +285,14 @@ function nearestOn(c: readonly (readonly [number, number])[], x: number, y: numb
 
 registerFeature((room: WorldRoom) => {
   const lives = new Map<string, Life>();
+  /** (plan 152) when they next look round for a siren */
+  let sirenLookAt = 0;
   /** (plan 145) the bus lines on a player's shift: the line's key → the player's uid */
   const shifts = new Map<string, number>();
+  /** (plan 151 F5a) when each shift was taken: its driver hands the bus over at the next stop — or, not there in a
+   *  while (stuck, a long way round), pulls up where it is */
+  const shiftAt = new Map<string, number>();
+  const HANDOVER_MS = 20_000;
   /** (plan 123) bonds changed since they were last kept ("<npc>|u:<uid>", "<npc>|n:<key>") */
   const bondsDirty = new Set<string>();
   // every NPC's bonds, by their key (the API's, loaded once; an NPC placed later has theirs) — a Life's `bonds` is
@@ -1657,12 +1663,15 @@ registerFeature((room: WorldRoom) => {
     runFrom: () => {},
     draw: () => false,
     letGo: () => {},
+    face: () => {},
+    duck: () => {},
     // (plan 149: the detective's — detectiveApi below)
     people: () => [],
     come: () => false,
     sayLine: () => {},
     take: () => false,
     giveBack: () => {},
+    holdTaken: () => {},
   };
 
   // ── (plan 123) what's done with them: the menu (F4c) ──
@@ -2164,6 +2173,49 @@ registerFeature((room: WorldRoom) => {
     },
   };
   if (room.npcMind) Object.assign(room.npcMind, fareApi);
+  // ── (plan 151) the delivery moment: one at home comes to their door for it; a cook hands the order over the counter ──
+  const deliveryApi = {
+    answerDoor(key: string, at: Point, face: Point, sid: string, ms: number): string | null {
+      const l = lives.get(key);
+      if (!l || l.taken || l.npc.car || l.fare || l.bus || l.mode === "down" || l.visit || isDriver(l)) return null;
+      if (!l.inHome) return null;
+      standUp(l);
+      if (l.plan) endPlan(l);
+      l.inHome = false;
+      l.legs = [];
+      // (out on their doorstep, turned to whoever rang — the hand-over — then in again with their life)
+      const spot = room.gridFor(0, 0).nearestOpen(at.x, at.y, 2) ?? at;
+      Object.assign(l.npc, { x: spot.x, y: spot.y, z: 0, level: 0, a: ANIM.idle });
+      l.npc.yaw = faceByte(face.x - spot.x, face.y - spot.y, l.npc.yaw);
+      l.visit = { level: 0, x: spot.x, y: spot.y, ms, until: 0, face };
+      l.mode = "life";
+      setAct(l, "take", 1500, sid);
+      return l.npc.id;
+    },
+    handOver(building: string, sid: string, x: number, y: number): { key: string; id: string } | null {
+      let best: Life | null = null;
+      let bd = 14;
+      for (const l of lives.values()) {
+        if (l.mode !== "work" || !l.inWork || l.place.work?.building !== building || l.npc.level !== 0) continue;
+        const d = Math.hypot(l.npc.x - x, l.npc.y - y);
+        if (d < bd) [best, bd] = [l, d];
+      }
+      if (!best) return null;
+      best.npc.yaw = faceByte(x - best.npc.x, y - best.npc.y, best.npc.yaw);
+      setAct(best, "give", 1500, sid);
+      return { key: best.key, id: best.npc.id };
+    },
+    /** (plan 151) the hand-over's other side: an NPC out and about takes it from a courier (food come to them) */
+    takeFrom(key: string, sid: string, x: number, y: number): string | null {
+      const l = lives.get(key);
+      if (!l || l.taken || l.npc.car || l.fare || l.bus || l.inHome || l.npc.level !== 0) return null;
+      if (Math.hypot(l.npc.x - x, l.npc.y - y) > 4) return null;
+      l.npc.yaw = faceByte(x - l.npc.x, y - l.npc.y, l.npc.yaw);
+      setAct(l, "take", 1500, sid);
+      return l.npc.id;
+    },
+  };
+  if (room.npcMind) Object.assign(room.npcMind, deliveryApi);
 
   // ── (plan 146) the law's (lawApi): witnesses phoning it in; hit (F8a: down a while, never dead — then back at their place);
   // tased (down where they stand, up again); whose car a parked one is ──
@@ -2272,11 +2324,35 @@ registerFeature((room: WorldRoom) => {
       l.npc.level = TAKEN_LEVEL;
       return true;
     },
-    giveBack: (key: string, at: { level: number; x: number; y: number } | null) => {
+    // (plan 155 F6b) a taken one held where it keeps them — its lair: down, shaken, to be freed — or out of sight again
+    holdTaken: (key: string, at: { level: number; x: number; y: number } | null) => {
+      const l = lives.get(key);
+      if (!l?.taken) return;
+      if (at) {
+        if (l.npc.level === at.level && Math.hypot(l.npc.x - at.x, l.npc.y - at.y) < 0.5) return;
+        Object.assign(l.npc, { x: at.x, y: at.y, z: 0, level: at.level });
+        l.npc.yaw = faceByte(1, 0.4, l.npc.yaw);
+        setAct(l, "down", 0);
+        l.npc.mood = "shaken";
+      } else if (l.npc.level !== TAKEN_LEVEL) {
+        setAct(l, "", 0);
+        l.npc.mood = "";
+        l.npc.level = TAKEN_LEVEL;
+      }
+    },
+    // (plan 155 F6b: `stand` — freed by a detective: up, shaken, and off home on their own feet)
+    giveBack: (key: string, at: { level: number; x: number; y: number } | null, stand = false) => {
       const l = lives.get(key);
       if (!l?.taken) return;
       l.taken = false;
-      if (at) {
+      if (at && stand) {
+        Object.assign(l.npc, { x: at.x, y: at.y, z: 0, level: at.level });
+        setAct(l, "", 0);
+        l.npc.mood = "shaken";
+        l.moodUntil = Date.now() + 20_000;
+        l.mode = "life";
+        l.until = Date.now() + 2500;
+      } else if (at) {
         Object.assign(l.npc, { x: at.x, y: at.y, z: 0, level: at.level });
         fallDown(l, 20_000, at.x + 1, at.y, false);
         l.npc.mood = "shaken";
@@ -2296,10 +2372,10 @@ registerFeature((room: WorldRoom) => {
         [...lives.values()]
           .filter((l) => !busyForLaw(l) && l.npc.level === level && Math.hypot(l.npc.x - x, l.npc.y - y) <= r)
           .map((l) => ({ key: l.key, id: l.npc.id, name: l.def.name, x: l.npc.x, y: l.npc.y })),
-      phone: (key: string, ms: number) => {
+      phone: (key: string, ms: number, force = false) => {
         const l = lives.get(key);
-        // (ducking or running from it: no call — those who stood their ground make it)
-        if (!l || busyForLaw(l) || l.mode === "flee" || l.mode === "duck") return false;
+        // (ducking or running from it: no call — those who stood their ground make it; plan 153: a runner once away)
+        if (!l || busyForLaw(l) || (!force && (l.mode === "flee" || l.mode === "duck"))) return false;
         standUp(l);
         l.legs = [];
         l.mode = "duck";
@@ -2318,7 +2394,11 @@ registerFeature((room: WorldRoom) => {
         const l = lives.get(key);
         return l ? { level: l.npc.level, x: l.npc.x, y: l.npc.y, down: l.mode === "down" } : null;
       },
-      carOwner: (objId: string) => [...lives.values()].find((l) => l.place.car === objId)?.key ?? null,
+      carOwner: (objId: string, uid?: number) => {
+        const l = [...lives.values()].find((q) => q.place.car === objId);
+        // (plan 145: the line's bus taken by the one on its shift — lent, not stolen)
+        return l && !(uid !== undefined && shifts.get(l.key) === uid) ? l.key : null;
+      },
       // (plan 147) a gun on them: who, and whether they're at work at a till or counter (its building, their job)
       held: (id: string) => {
         const l = id.startsWith("place:") ? lives.get(id.slice(6)) : undefined;
@@ -2386,8 +2466,23 @@ registerFeature((room: WorldRoom) => {
       letGo: (key: string) => {
         const l = lives.get(key);
         if (!l || l.mode !== "duck") return;
-        if (l.npc.act === "hands" || l.npc.act === "fill" || l.npc.act === "draw") setAct(l, "", 0);
+        if (["hands", "fill", "draw", "wad"].includes(l.npc.act)) setAct(l, "", 0);
         l.moodUntil = Date.now();
+      },
+      // (plan 153) turned to whoever holds them up, each think
+      face: (key: string, x: number, y: number) => {
+        const l = lives.get(key);
+        if (l && !busyForLaw(l)) l.npc.yaw = faceByte(x - l.npc.x, y - l.npc.y, l.npc.yaw);
+      },
+      // (plan 153) down behind the counter (or whatever's near) a while: a robbery's end, seen
+      duck: (key: string, ms: number) => {
+        const l = lives.get(key);
+        if (!l || busyForLaw(l) || l.mode === "flee") return;
+        standUp(l);
+        l.legs = [];
+        l.mode = "duck";
+        setMood(l, "duck", ms);
+        l.npc.a = ANIM.idle;
       },
     });
   room.npcShots.push({
@@ -2428,20 +2523,39 @@ registerFeature((room: WorldRoom) => {
   // ── (plan 145) the bus line's shift: a player at its wheel, its NPC driver home ──
   const firstLine = () =>
     [...lives.values()].find((d) => d.type === "bus" && (d.place.stops?.length ?? 0) >= 2) ?? null;
-  const stopName = (st: BusStop, i: number) => {
-    let best = "";
+  const stopBy = (st: BusStop) => {
+    let best: { name: string; key: string } | null = null;
     let bd = 80;
     for (const b of buildingsFor(editsNow())) {
       const d = Math.hypot((b.x0 + b.x1) / 2 - st.x, (b.z0 + b.z1) / 2 - st.z);
-      if (d < bd) [best, bd] = [b.name, d];
+      if (d < bd) [best, bd] = [{ name: b.name, key: b.key }, d];
     }
-    return best ? `Stop · ${best}` : `Stop ${i + 1}`;
+    return best as { name: string; key: string } | null;
   };
-  room.busStops = () => (firstLine()?.place.stops ?? []).map((st, i) => ({ x: st.x, z: st.z, name: stopName(st, i) }));
+  room.busStops = () =>
+    (firstLine()?.place.stops ?? []).map((st, i) => {
+      const b = stopBy(st);
+      // (plan 151: its building's key too — named in Portuguese on the client)
+      return { x: st.x, z: st.z, name: b ? `Stop · ${b.name}` : `Stop ${i + 1}`, building: b?.key };
+    });
+  // (plan 151 F5a) the shift's stop `i`: who's waiting there for the line, who's aboard to get off there
+  room.busNeed = (i) => {
+    const d = firstLine();
+    if (!d) return 0;
+    let n = 0;
+    for (const l of lives.values())
+      if (
+        l.bus?.line === d.key &&
+        ((l.bus.phase === "on" && l.bus.to === i) || (l.bus.phase !== "on" && l.bus.from === i))
+      )
+        n++;
+    return n;
+  };
   room.busTake = (p) => {
     const d = firstLine();
     if (!d || [...shifts.values()].includes(p.uid)) return false;
     shifts.set(d.key, p.uid);
+    shiftAt.set(d.key, Date.now());
     return true;
   };
   room.busGive = (who) => {
@@ -2518,6 +2632,15 @@ registerFeature((room: WorldRoom) => {
       n.a = ANIM.sit;
       n.yaw = faceByte(Math.cos(w.a), Math.sin(w.a), n.yaw);
       if (!out && !l.homeward && p.car) {
+        // (plan 151 F5a: a player's taken the line's shift — on to the next stop, the doors open there, and out: the
+        // bus is theirs where it stands; not there in a while — home with it, as before)
+        if (l.type === "bus" && shifts.has(l.key)) {
+          // (held at a stop now — or not at the next in a while, stuck: pulled up and out where it is)
+          if (drivers.stopOf(n.id) === null && Date.now() - (shiftAt.get(l.key) ?? 0) < HANDOVER_MS) return;
+          l.homeward = true;
+          drivers.setJob(n.id, { k: "halt" });
+          return;
+        }
         l.homeward = true;
         const h = homeOfCar(p.car);
         drivers.setJob(n.id, h ? { k: "to", x: h.x, z: h.z, a: h.a } : { k: "halt" });
@@ -2665,6 +2788,12 @@ registerFeature((room: WorldRoom) => {
       const k = keyOf(who);
       busAt(k, vid, i);
       const l = lives.get(k);
+      // (plan 151 F5a) the shift's handover: pulled in at the stop, out — the bus left there for the player
+      if (l && shifts.has(k) && !l.homeward) {
+        l.homeward = true;
+        drivers.setJob(who, { k: "halt" });
+        return;
+      }
       if (l && Math.random() < 0.15 && nearBy(l, NEAR_TALK).length) {
         const line = lineFor(l.def, "bus:stop", Math.random);
         if (line) say(l, line);
@@ -2720,6 +2849,19 @@ registerFeature((room: WorldRoom) => {
     },
     tick(dt, now) {
       drivers.tick(dt, now);
+      // (plan 152 phase 2) a police siren going by: the town's people standing about turn to look at it
+      if (now >= sirenLookAt) {
+        sirenLookAt = now + 1000;
+        const sirens: { x: number; z: number }[] = [];
+        for (const v of room.state.vehicles.values()) if (v.fl & CAR_FLAGS.siren) sirens.push({ x: v.x, z: v.z });
+        if (sirens.length)
+          for (const l of lives.values()) {
+            const n = l.npc;
+            if (n.level !== 0 || n.car || l.legs.length || l.taken || l.mode === "down" || l.mode === "home") continue;
+            const s = sirens.find((c) => Math.hypot(c.x - n.x, c.z - n.y) < 25);
+            if (s) n.yaw = faceByte(s.x - n.x, s.z - n.y, n.yaw);
+          }
+      }
       const hour = room.state.hour;
       const night = nightness(hour);
       const w = room.state.weather;
@@ -2815,7 +2957,7 @@ registerFeature((room: WorldRoom) => {
       }
     },
     dispose() {
-      room.busStops = room.busTake = room.busGive = room.busServe = room.busWhere = null;
+      room.busStops = room.busTake = room.busGive = room.busServe = room.busWhere = room.busNeed = null;
       offLaid();
       drivers.dispose();
       clearInterval(keeping);

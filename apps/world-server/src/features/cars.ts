@@ -76,6 +76,7 @@ import {
   vehicleSteps,
   wireCar,
 } from "@yutopia/shared/car";
+import { GOD_FLEET_ID } from "@yutopia/shared/depots";
 import {
   atPump,
   BUILDINGS,
@@ -422,6 +423,13 @@ registerFeature((room: WorldRoom) => {
   };
   room.npcCars = hub;
 
+  // (plan 145 F3a: the depot's vehicles lent to Transport on duty; plan 146 F9a: the station's patrol cars to Police)
+  const lentWhy = (p: Player, props: { role?: unknown } | undefined): "depot" | "police" | null => {
+    if (p.admin) return null;
+    if (props?.role === "depot" && !room.jobs?.onDuty(p, "transport")) return "depot";
+    if (props?.role === "police" && !room.jobs?.onDuty(p, "police")) return "police";
+    return null;
+  };
   room.on("car:enter", (client, m) => {
     const p = room.state.players.get(client.sessionId);
     const seat = Number(m?.seat) | 0;
@@ -431,6 +439,9 @@ registerFeature((room: WorldRoom) => {
     // (plan 146) cuffed or in the cell: no wheel (a back seat, put there)
     if (seat === 0 && room.law?.noDrive(client.sessionId)) return no(client, "busy");
     const id = String(m?.id ?? "");
+    // (and only into the car the officer chose — nobody else's back seat as a way off)
+    const only = room.law?.seatOnly(client.sessionId);
+    if (only != null && only !== id) return no(client, "busy");
     let l = live.get(id) ?? live.get(`car:${id}`);
     if (!l) {
       const o = room.state.objects.get(id);
@@ -440,12 +451,10 @@ registerFeature((room: WorldRoom) => {
       // (MOTORS' vehicles on show are looked at; a car on its way out, gone soon: docs/plan/43)
       if (def.props?.role === "show") return no(client, "show");
       if (def.props?.retire) return no(client, "gone");
-      // (plan 145 F3a) the depot's vehicles: lent to Transport on duty
-      if (seat === 0 && def.props?.role === "depot" && !p.admin && !room.jobs?.onDuty(p, "transport"))
-        return no(client, "depot");
-      // (plan 146 F9a) the station's patrol cars: lent to Police on duty
-      if (seat === 0 && def.props?.role === "police" && !p.admin && !room.jobs?.onDuty(p, "police"))
-        return no(client, "police");
+      if (seat === 0) {
+        const why = lentWhy(p, def.props);
+        if (why) return no(client, why);
+      }
       if (seat === 0 && !mayDrive(def.props, p.uid, Date.now())) return notYours(client, def.props);
       const pose = parkedPose(def);
       // (gone down in the water: nobody gets in — it's towed in a minute or two)
@@ -454,9 +463,15 @@ registerFeature((room: WorldRoom) => {
       // (plan 143: a bus's doors along its side — reached from its middle as far as its length)
       const reach = carKindOf(def.props?.model) === "bus" ? BUS_REACH : REACH;
       if (Math.hypot(p.x - pose.x, p.y - pose.y, room.upOff(p, pose, CAR_H)) > reach) return no(client, "far");
-      // (plan 147 F6a) a car on the contact's list: locked — the lockpick's (its game on their screen)
-      if (room.crime?.lockedTo(o.id, p)) {
+      // (plan 147 F6a) a car on the contact's list: locked — the lockpick's (its game on their screen) for its order's
+      // taker alone; (plan 153) anyone else: locked, its alarm
+      const crook = room.crime?.lock(o.id, p) ?? "";
+      if (crook === "pick") {
         room.send(client, "crime:locked", { id: o.id });
+        return no(client, "locked");
+      }
+      if (crook === "shut") {
+        alarm(o.id, "door");
         return no(client, "locked");
       }
       // (plan 93 S9: locked — its doors don't open but to its keys; a stranger's try sets its alarm off)
@@ -468,7 +483,7 @@ registerFeature((room: WorldRoom) => {
       l = outOf(o.id) ?? undefined;
       if (!l) return no(client, "gone");
       // (plan 146) one of the town's people's own car driven off: car theft
-      if (seat === 0 && room.npcMind?.carOwner(o.id)) room.law?.crime("theft", p, { car: l.veh.id });
+      if (seat === 0 && room.npcMind?.carOwner(o.id, p.uid)) room.law?.crime("theft", p, { car: l.veh.id });
     } else {
       const at = { x: l.veh.x, y: l.veh.z };
       // (plan 143: a bus's doors are along its side — reached from its middle as far as its length)
@@ -503,6 +518,9 @@ registerFeature((room: WorldRoom) => {
       if (seat === 0 && !jacked) {
         const od = room.state.objects.get(l.veh.obj);
         const props = od ? fromSchema(od).props : undefined;
+        // (a live one too — a fare aboard keeps it live: the depot's and the station's still lent alone)
+        const why = lentWhy(p, props);
+        if (why) return no(client, why);
         if (!mayDrive(props, p.uid, Date.now())) return notYours(client, props);
       }
     }
@@ -924,8 +942,12 @@ registerFeature((room: WorldRoom) => {
     if (!l || !p) return;
     const i = l.seats.indexOf(client.sessionId);
     if (i <= 0 || l.seats[0]) return no(client, "taken");
+    // (plan 146: cuffed or in the cell — no wheel, a seat across or not)
+    if (room.law?.noDrive(client.sessionId)) return no(client, "busy");
     const od = room.state.objects.get(l.veh.obj);
     const props = od ? fromSchema(od).props : undefined;
+    const why = lentWhy(p, props);
+    if (why) return no(client, why);
     if (!mayDrive(props, p.uid, Date.now())) return notYours(client, props);
     l.seats[i] = "";
     l.seats[0] = client.sessionId;
@@ -1464,7 +1486,7 @@ registerFeature((room: WorldRoom) => {
       }
     // (plan 102: one of the town's God mode took away, or one it placed and no longer has — gone)
     for (const o of cars)
-      if (!homeOf.has(o.id) && (HOME_IDS.has(o.id) || GOD_ID.test(o.id)) && !inUse(o.id)) {
+      if (!homeOf.has(o.id) && (HOME_IDS.has(o.id) || GOD_ID.test(o.id) || GOD_FLEET_ID.test(o.id)) && !inUse(o.id)) {
         dropCar(o.id);
         made++;
       }
@@ -2155,16 +2177,27 @@ registerFeature((room: WorldRoom) => {
       return out;
     },
     // (plan 147) chopped at the chop shop: whoever's in it out, parked, then home and made new
-    chop: (objId) => {
+    chop: (objId, stay = false) => {
       const l = [...live.values()].find((q) => q.veh.obj === objId);
       if (l) {
         for (const sid of l.seats) if (sid && !isNpc(sid)) leaveSeat(sid, false);
         if (live.has(l.veh.id)) park(l);
       }
+      // (plan 153: out and parked where it stands — the chop shop's winch has it next)
+      if (stay) return;
       const h = homeOf.get(objId);
       const o = room.state.objects.get(objId);
       if (h && o) putHome(h, fromSchema(o).props ?? {}, true);
     },
+    // (plan 153) a parked car moved where it's put (the chop shop's winch: not saved — it's home again in a moment)
+    place: (objId, x, z, a) => {
+      const o = room.state.objects.get(objId);
+      if (!o || o.kind !== "car" || [...live.values()].some((q) => q.veh.obj === objId)) return;
+      const def = fromSchema(o);
+      const spot = parkAt(x, z, a, heightAt(x, z), { ...(def.props ?? {}), level: 0 });
+      room.state.objects.set(objId, toSchema({ ...def, ...spot }));
+    },
+    alarm: (objId) => alarm(objId, "door"),
   };
   room.carShot = {
     seatOf(sid) {

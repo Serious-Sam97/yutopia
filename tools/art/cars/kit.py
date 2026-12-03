@@ -41,6 +41,16 @@ MAT = {
     "emit_beacon_r": ((0.4, 0.02, 0.02), 0.0, 0.2, {"emit": (1.0, 0.05, 0.03), "es": 0.0}),
     "emit_beacon_b": ((0.02, 0.05, 0.4), 0.0, 0.2, {"emit": (0.05, 0.2, 1.0), "es": 0.0}),
     "emit_sign": ((0.9, 0.75, 0.2), 0.0, 0.4, {"emit": (1.0, 0.85, 0.4), "es": 0.0}),
+    # (plan 152) the police light bar's LED modules, each its own (the game flashes them in a pattern: car/lightbar.ts):
+    # red on the left (driver's) half, blue on the right, by their place out from the middle; the white takedown
+    # lights at the front middle, the alley lights at the ends; the push bar's pods
+    **{f"emit_lb_r{i}": ((0.35, 0.02, 0.02), 0.0, 0.25, {"emit": (1.0, 0.04, 0.03), "es": 0.0}) for i in range(4)},
+    **{f"emit_lb_b{i}": ((0.02, 0.04, 0.35), 0.0, 0.25, {"emit": (0.05, 0.2, 1.0), "es": 0.0}) for i in range(4)},
+    "emit_lb_w": ((0.8, 0.8, 0.8), 0.0, 0.25, {"emit": (1.0, 1.0, 1.0), "es": 0.0}),
+    "emit_lb_alley": ((0.8, 0.8, 0.8), 0.0, 0.25, {"emit": (1.0, 1.0, 1.0), "es": 0.0}),
+    "emit_lb_pr": ((0.35, 0.02, 0.02), 0.0, 0.25, {"emit": (1.0, 0.04, 0.03), "es": 0.0}),
+    "emit_lb_pb": ((0.02, 0.04, 0.35), 0.0, 0.25, {"emit": (0.05, 0.2, 1.0), "es": 0.0}),
+    "lb_reflector": ((0.55, 0.56, 0.58), 1.0, 0.15, {}),
     "plate": ((0.85, 0.84, 0.78), 0.0, 0.45, {}),  # the game writes the plate's text on it (UV 0..1)
     "steel": ((0.42, 0.43, 0.44), 1.0, 0.38, {}),
     "steel_paint": ((0.55, 0.56, 0.57), 0.6, 0.35, {}),  # painted steel wheels

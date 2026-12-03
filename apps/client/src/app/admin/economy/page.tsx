@@ -1,11 +1,21 @@
 "use client";
 
-import { DEFAULT_ECONOMY, type Economy, fmtMoney, JOB_IDS, JOBS, parseEconomy, whyName } from "@yutopia/shared/jobs";
+import {
+  DEFAULT_ECONOMY,
+  type Economy,
+  fmtMoney,
+  JOB_IDS,
+  JOBS,
+  parseEconomy,
+  payAt,
+  whyName,
+} from "@yutopia/shared/jobs";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Brand } from "@/components/Brand";
-import { ApiError, getToken, type LedgerLine, type LedgerPerson, yutopia } from "@/lib/api";
+import { ApiError, getToken, type LedgerFlow, type LedgerLine, type LedgerPerson, yutopia } from "@/lib/api";
 import { useLang } from "@/lib/i18n";
+import { RATES } from "./rates";
 
 // The Economy (docs/plan/144-the-jobs.md phase 3b — the user: "all these options about costs and money on the admin
 // panel so I have control"): each job's pay, the ranks' bonuses, the drop when someone goes down, and every cost — all
@@ -84,6 +94,23 @@ const W = {
   short: ["That would leave them below nothing.", "Deixaria a pessoa com menos que nada."],
   paid: ["Paid.", "Pago."],
   by: ["by", "por"],
+  rates: ["Base rates", "Valores base"],
+  ratesS: [
+    "What each job pays for, as its code pays it — at rank 1 and rank 5, times the pay set above.",
+    "O que cada emprego paga, como o código paga — no nível 1 e no 5, vezes o pagamento acima.",
+  ],
+  rank1: ["Rank 1", "Nível 1"],
+  rank5: ["Rank 5", "Nível 5"],
+  flow: ["The money's flow", "O fluxo do dinheiro"],
+  flowS: [
+    "Paid by each job (pay and rank bonuses), what's out there now, and today's in and out (the ATM's moves left out).",
+    "Pago por cada emprego (pagamento e bônus), o que existe agora, e o que entrou e saiu hoje (sem o caixa eletrônico).",
+  ],
+  today: ["Today", "Hoje"],
+  allTime: ["In all", "No total"],
+  out: ["Out there", "Em circulação"],
+  todayIn: ["In today", "Entrou hoje"],
+  todayOut: ["Out today", "Saiu hoje"],
 } as const;
 type Word = keyof typeof W;
 
@@ -97,6 +124,7 @@ export default function EconomyPage() {
   const [saved, setSaved] = useState<string>("");
   const [people, setPeople] = useState<LedgerPerson[]>([]);
   const [log, setLog] = useState<LedgerLine[]>([]);
+  const [flow, setFlow] = useState<LedgerFlow | null>(null);
   const [who, setWho] = useState(0);
   const [pay, setPay] = useState({ user: 0, amount: "", to: "bank" as "cash" | "bank", note: "" });
   const [said, setSaid] = useState("");
@@ -124,6 +152,7 @@ export default function EconomyPage() {
       .then((r) => {
         setPeople(r.people);
         setLog(r.log);
+        setFlow(r.flow ?? null);
       })
       .catch(() => setFailed(true));
   }, [who]);
@@ -206,6 +235,42 @@ export default function EconomyPage() {
                 />
               ))}
             </Section>
+            <section className="cabinet p-4" data-economy-rates>
+              <h2 className="title text-[19px]">{w("rates")}</h2>
+              <p className="text-xs mt-1 mb-3" style={{ color: "var(--cream-dim)" }}>
+                {w("ratesS")}
+              </p>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="mono text-xs text-left" style={{ color: "var(--cream-dim)" }}>
+                    <th className="py-1 pr-2 font-normal" />
+                    <th className="py-1 pr-2 font-normal" />
+                    <th className="py-1 pr-2 font-normal text-right">{w("rank1")}</th>
+                    <th className="py-1 font-normal text-right">{w("rank5")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {JOB_IDS.flatMap((j) =>
+                    RATES[j].map((r, i) => (
+                      <tr
+                        key={`${j}-${r.what[0]}`}
+                        data-economy-rate={j}
+                        style={{ borderTop: i ? undefined : "1px solid var(--line, rgba(255,255,255,.08))" }}
+                      >
+                        <td className="py-1 pr-2">{i ? "" : JOBS[j].name[L]}</td>
+                        <td className="py-1 pr-2" style={{ color: "var(--cream-dim)" }}>
+                          {r.what[L]}
+                        </td>
+                        <td className="py-1 pr-2 mono text-right">
+                          {r.base ? fmtMoney(payAt(r.base, 1, e.pay[j])) : "—"}
+                        </td>
+                        <td className="py-1 mono text-right">{r.base ? fmtMoney(payAt(r.base, 5, e.pay[j])) : "—"}</td>
+                      </tr>
+                    )),
+                  )}
+                </tbody>
+              </table>
+            </section>
             <Section title={w("rankBonus")} sub={w("rankBonusS")}>
               <Num
                 label="×"
@@ -431,6 +496,48 @@ export default function EconomyPage() {
               </span>
             </div>
           </div>
+        )}
+        {allowed && flow && (
+          <section className="cabinet p-4 mt-10" data-economy-flow>
+            <h2 className="title text-[19px]">{w("flow")}</h2>
+            <p className="text-xs mt-1 mb-3" style={{ color: "var(--cream-dim)" }}>
+              {w("flowS")}
+            </p>
+            <div className="grid gap-6 md:grid-cols-[1.4fr_1fr]">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="mono text-xs text-left" style={{ color: "var(--cream-dim)" }}>
+                    <th className="py-1 pr-2 font-normal" />
+                    <th className="py-1 pr-2 font-normal text-right">{w("today")}</th>
+                    <th className="py-1 font-normal text-right">{w("allTime")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {JOB_IDS.map((j) => (
+                    <tr key={j} data-economy-flow-job={j}>
+                      <td className="py-1 pr-2">{JOBS[j].name[L]}</td>
+                      <td className="py-1 pr-2 mono text-right">{fmtMoney(flow.jobs[j]?.today ?? 0)}</td>
+                      <td className="py-1 mono text-right">{fmtMoney(flow.jobs[j]?.total ?? 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm content-start">
+                <dt style={{ color: "var(--cream-dim)" }}>
+                  {w("out")} · {w("cash")}
+                </dt>
+                <dd className="mono text-right">{fmtMoney(flow.cash)}</dd>
+                <dt style={{ color: "var(--cream-dim)" }}>
+                  {w("out")} · {w("bank")}
+                </dt>
+                <dd className="mono text-right">{fmtMoney(flow.bank)}</dd>
+                <dt style={{ color: "var(--cream-dim)" }}>{w("todayIn")}</dt>
+                <dd className="mono text-right">{fmtMoney(flow.today.in)}</dd>
+                <dt style={{ color: "var(--cream-dim)" }}>{w("todayOut")}</dt>
+                <dd className="mono text-right">{fmtMoney(flow.today.out)}</dd>
+              </dl>
+            </div>
+          </section>
         )}
         {allowed && (
           <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr] mt-10 items-start">

@@ -214,6 +214,26 @@ export function busyPose(what: string, t: number): { pose: Pose; lift: Euler3 } 
       p.spine = [0.07, 0, 0];
       p.head = [0.18, 0, 0];
       break;
+    case "picklock": {
+      // (plan 153 F2a) knelt at a car's door, working its lock: the left knee down, both hands up at the keyhole —
+      // the right's pick jiggling, the left holding the wrench's tension — the head cocked to listen
+      const j = 0.05 * Math.sin(t * 9) + 0.03 * Math.sin(t * 13.7);
+      p.thighL = [-1.45, 0, 0.05];
+      p.kneeL = [1.55, 0, 0];
+      p.ankleL = [-0.1, 0, 0];
+      p.thighR = [0.12, 0, -0.04];
+      p.kneeR = [1.85, 0, 0];
+      p.ankleR = [0.9, 0, 0];
+      p.shoulderR = [-1.25 + j, 0, -0.18];
+      p.elbowR = [-0.55, 0, 0];
+      p.wristR = [0.2 + j, 0, 0];
+      p.shoulderL = [-1.1, 0, 0.22];
+      p.elbowL = [-0.7, 0, 0];
+      p.spine = [0.18, 0, 0];
+      p.head = [0.05, 0.25, 0.12];
+      lift = [0, -0.44, 0];
+      break;
+    }
     case "throw":
       // the follow-through: the arm out and up, the body leaning in
       p.shoulderR = [-2.45, 0, -0.25];

@@ -734,7 +734,7 @@ export function streetCorners(w: Way, ctx: Ctx, nearLine: (u: Way, x: number, z:
   // (main: the crosswalks and the square's side keep clear of snowed-in bays)
   const clearBay = (x: number, s: number) => Math.abs(x - 420) < 10.5 || (s > 0 && x > 397 && x < 443);
   const carAt = (x: number, z: number, s: number) =>
-    TOWN_CARS.some((c) => c.dir === s && Math.abs(c.x - x) < 3.1 && Math.abs(c.z - z) < 8);
+    TOWN_CARS.some((c) => !c.bay && c.dir === s && Math.abs(c.x - x) < 3.1 && Math.abs(c.z - z) < 8);
   for (const s of [1, -1]) {
     const row: Station[] = [];
     const bays: Station[] = [];

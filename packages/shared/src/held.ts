@@ -49,7 +49,7 @@ export const HELD = {
     linger: 0,
     from: ["transport"],
     toy: true,
-    carry: true,
+    // (plan 151) flat on one hand, a run allowed — food's clock assumes one
   },
   load_parcel: { label: "Parcel", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true, carry: true },
   load_crate: { label: "Crate", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true, carry: true },
@@ -92,7 +92,19 @@ export const HELD = {
   sledge: { label: "Sledgehammer", uses: 1, first: 0, every: 0, linger: 0, from: ["builder"], toy: true, tool: true },
   // (plan 149 F4a) the detective's kit in the hand
   magnifier: { label: "Magnifier", uses: 1, first: 0, every: 0, linger: 0, from: ["detective"], toy: true, tool: true },
-  printkit: { label: "Fingerprint kit", uses: 1, first: 0, every: 0, linger: 0, from: ["detective"], toy: true, tool: true },
+  printkit: {
+    label: "Fingerprint kit",
+    uses: 1,
+    first: 0,
+    every: 0,
+    linger: 0,
+    from: ["detective"],
+    toy: true,
+    tool: true,
+  },
+  // (plan 153 F1a) the criminal's loot sack, in the left hand while there's hot cash (its § in Player.heldAt): the
+  // server's (features/crime.ts) to give and take — a toy kind, so held.ts's sweep never puts it away
+  sack: { label: "Loot sack", uses: 1, first: 0, every: 0, linger: 0, from: ["crime"], toy: true },
 } as const satisfies Record<string, HeldDef>;
 /** (plans 148–149) a job's tool in the hand (an item in the pack too: features/admin.ts gives it as one) */
 export const isToolHeld = (k: unknown): boolean => isHeld(k) && !!(HELD[k] as HeldDef).tool;

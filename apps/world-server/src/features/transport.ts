@@ -1,23 +1,33 @@
 import { isLoadHeld } from "@yutopia/shared";
-import { carKindOf, parkedPose } from "@yutopia/shared/car";
-import { BUILDINGS, type Building } from "@yutopia/shared/grounds";
+import { carKindOf, parkedPose, parseDamage } from "@yutopia/shared/car";
+import { buildLanes, nearestLane, pointOn } from "@yutopia/shared/car/lanes";
+import { BUILDINGS, type Building, busKerbAt, DEPOTS, WAYS } from "@yutopia/shared/grounds";
 import { JOBS, payAt, rankOf } from "@yutopia/shared/jobs";
+import { biOf } from "@yutopia/shared/npc";
 import { doorOf, route } from "@yutopia/shared/route";
+import { bi } from "@yutopia/shared/say";
 import {
   BOARD_MAX,
   BOARD_MS,
   BOOT_REACH,
   type BoardLoad,
+  BUS_HOLD_MS,
   backPoint,
+  busStopPay,
   CARGO,
   type CargoKind,
+  CHAIN_MAX,
   cargoOfDrop,
   carries,
+  chainNext,
   classFor,
   DOCK_REACH,
   DOCKS,
+  type Dock,
   DROP_REACH,
+  fitsIn,
   GIVE_UP_AFTER,
+  HARD_BRAKE,
   heldOfCargo,
   isLoadDrop,
   isLoadKind,
@@ -30,6 +40,8 @@ import {
   type LoadKind,
   loadDrop,
   loadLine,
+  loadLines,
+  meter as meterPay,
   type Orderer,
   payFor,
   placesOf,
@@ -38,8 +50,12 @@ import {
   STOP_REACH,
   STOPPED,
   type Stop,
+  stopName,
+  type TransportSeen,
   type TransportView,
+  trolleyCode,
   trolleyTakes,
+  VEHICLE_NAME,
 } from "@yutopia/shared/transport";
 import { Drop, type Player, type Vehicle } from "../schema.ts";
 import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
@@ -59,7 +75,7 @@ export interface TransportHooks {
   /** (F8a, plans 146/147) someone took another's load: who from, who, what */
   onStolen: ((from: number, by: number, cargo: CargoKind, n: number) => void) | null;
   /** (plan 148) a loose load laid on the land (a felled tree's logs): nobody's, anyone's to carry off */
-  lay(cargo: CargoKind, n: number, x: number, y: number): void;
+  lay(cargo: CargoKind, n: number, x: number, y: number, yaw?: number): void;
   /** (plan 148) the loose load in someone's hands (none: null) — and taken out of them (the saw's) */
   hands(p: Player): Loose | null;
   takeHands(p: Player): Loose | null;
@@ -69,7 +85,14 @@ export interface TransportHooks {
   /** (plan 148) a car's loose loads changed: every car's of `cargo` (features/builder.ts tells the clients) */
   onAboard: ((cargo: CargoKind, byCar: Record<string, number>) => void) | null;
   /** a car of this key now (its kind, its back, stopped) */
-  car(key: string): { key: string; kind: string; back: { x: number; z: number }; stopped: boolean } | null;
+  car(key: string): {
+    key: string;
+    kind: string;
+    back: { x: number; z: number };
+    stopped: boolean;
+    /** (its driver, or at its back — a locked one its owner's alone) */
+    may: (p: Player) => boolean;
+  } | null;
 }
 
 interface Run {
@@ -93,6 +116,20 @@ interface Run {
   fareUid: number;
   meterM: number;
   meterAt: { x: number; z: number } | null;
+  /** (plan 151) taxi: hard brakes and hits with the fare aboard; the speed last seen (its state's time), its dents */
+  brakes: number;
+  hits: number;
+  lastV: number;
+  lastAt: number;
+  dents: number;
+  roughAt: number;
+  /** (plan 151 F5a) bus: held at a stop since (its index), what the stops have paid (§ at my rank) */
+  holdAt: number;
+  holdStop: number;
+  paid: number;
+  late: number;
+  /** (plan 151 F4a) parcels left on mats */
+  mat: number;
 }
 
 /** Someone with a load in their hands that's no run's (a thief's; plan 148: a log). */
@@ -112,6 +149,25 @@ const MEAL = "meat_cooked";
 /** (tests: YUTOPIA_COURIER_MS shortens the wait for the courier and its ride, read when it's needed) */
 const courierAfter = () => Number(process.env.YUTOPIA_COURIER_MS) || COURIER_AFTER;
 const LOOSE_MS = 10 * 60_000;
+/** (plan 151) the fare's words: on getting in (where to), on a hard brake, on a hit, on getting out */
+const FARE = {
+  in: (to: Stop): [string, string] => [`${stopName(to)}, please.`, `${stopName(to, true)}, por favor.`],
+  brake: [
+    ["Whoa — easy!", "Opa — calma!"],
+    ["Mind the brakes, will you?", "Vai com calma no freio, tá?"],
+    ["I'd like to get there in one piece.", "Quero chegar inteiro."],
+  ] as [string, string][],
+  hit: [
+    ["Hey! Watch where you're going!", "Ei! Olha por onde anda!"],
+    ["Are you even looking at the road?", "Você está olhando a estrada?"],
+  ] as [string, string][],
+  out: (smooth: boolean): [string, string] =>
+    smooth
+      ? ["Lovely ride — keep the change.", "Ótima corrida — fica com o troco."]
+      : ["Here's your fare.", "Tá aqui a corrida."],
+};
+/** (plan 151 F4a) a parcel on a mat this long: taken in */
+const MAT_MS = 4 * 60_000;
 /** (plan 148) a felled tree's logs lie longer */
 const looseMs = (c: CargoKind) => (c === "log" ? 45 * 60_000 : LOOSE_MS);
 const KNOCK_EVERY = 250;
@@ -119,11 +175,47 @@ const KNOCK_EVERY = 250;
 const SHARE: Record<LoadKind, number> = { food: 3, parcels: 3, cargo: 3, taxi: 2, bus: 1 };
 
 const pick1 = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
+/** (plan 151) what one says taking their order at the door: [en, pt] */
+const THANKS: readonly [string, string][] = [
+  ["Thanks — just what I was waiting for.", "Obrigado — era isso que eu estava esperando."],
+  ["Oh, that was quick. Thank you!", "Nossa, que rápido. Obrigado!"],
+  ["Lovely, thanks.", "Ótimo, valeu."],
+  ["Cheers — mind the step.", "Valeu — cuidado com o degrau."],
+];
 const bOf = (key: string): Building | undefined => BUILDINGS.find((b) => b.key === key);
 const stopAt = (b: Building, out = 2): Stop => {
   const [x, z] = doorOf(b, out);
-  return { x, z, name: b.name, building: b.key };
+  return { x, z, name: b.name, building: b.key, tag: "door" };
 };
+/** (plan 151) a building's dock: its door, a vehicle's length out */
+const dockAt = (b: Building): Stop => ({ ...stopAt(b, 4), name: `${b.name} dock`, tag: "dock" });
+/** (plan 151) a cargo's name (en, pt), lower case */
+const cargoNames = (c: CargoKind): [string, string] => [CARGO[c].name[0].toLowerCase(), CARGO[c].name[1].toLowerCase()];
+const kindNames = (k: LoadKind): [string, string] => [KIND_NAME[k][0], KIND_NAME[k][1]];
+/** (plan 151 phase 0) the road's edge nearest (x, y): a lane's point, out to its kerb (where a cab can stop by them) */
+let lanes: ReturnType<typeof buildLanes> | null = null;
+function kerbNear(x: number, y: number): { x: number; z: number } | null {
+  try {
+    lanes ??= buildLanes(WAYS);
+    const at = nearestLane(lanes, x, y, 60);
+    if (!at) return null;
+    const p = pointOn(lanes.lanes[at.lane].r, at.s);
+    return busKerbAt({ x: p.x, z: p.z, a: p.a });
+  } catch {
+    return null;
+  }
+}
+/** (plan 156 F2a) The docks as laid: the code's, and every depot God mode put down (a depot's makes the town's). */
+const docksNow = (): Dock[] => {
+  const town = DOCKS.find((d) => d.building === "depot");
+  return [
+    ...DOCKS,
+    ...DEPOTS.filter((k) => k.key !== "depot").map((k) => ({ building: k.key, makes: town?.makes ?? [] })),
+  ];
+};
+const isDepot = (key: string) => DEPOTS.some((k) => k.key === key);
+/** How far a depot's cargo goes at most when a dock's that near (m): the doors round it (F2a). */
+const DEPOT_ROUND = 1500;
 const homesOfTown = () =>
   BUILDINGS.filter((b) => b.kind === "house" || b.kind === "farmhouse" || b.kind === "hotel").filter(
     (b) => !b.key.startsWith("strike-"),
@@ -180,8 +272,28 @@ registerFeature((room: WorldRoom) => {
     hooks.onAboard(cargo, out);
   };
   const dropRun = new Map<string, number>(); // a Drop's id → its run's uid
+  /** (plan 151 F2a) each runner's chain: its bonus share, when their last run was done */
+  const chains = new Map<number, { k: number; at: number }>();
+  const chainOf = (uid: number, now: number) => {
+    const c = chains.get(uid);
+    return c ? chainNext(c.k, c.at, now) : 0;
+  };
+  /** (plan 151 F4a) parcels left on mats: a Drop's id → when, whose run it was (lifted by anyone: a theft) */
+  const mats = new Map<string, { at: number; from: number }>();
   const knockAt = new Map<number, number>();
   let seq = 0;
+  let seenAt = 0;
+  let seenSig = "";
+  /** (plan 151 F1a) what's aboard each vehicle (a run's load, a loose one), as everyone draws it */
+  const seenNow = (): TransportSeen["cars"] => {
+    const out: TransportSeen["cars"] = {};
+    const put = (key: string, c: CargoKind, n: number) => {
+      if (n > 0 && (!out[key] || out[key][1] < n)) out[key] = [c, n];
+    };
+    for (const r of runs.values()) if (r.load.cargo) for (const [k, n] of r.aboard) put(k, r.load.cargo, n);
+    for (const [k, m] of looseAboard) for (const [c, n] of m) put(k, c, n);
+    return out;
+  };
   let boardAt = 0;
   let sendAt = 0;
   let dirty = true;
@@ -190,14 +302,17 @@ registerFeature((room: WorldRoom) => {
   const playerOf = (uid: number) => players().find((q) => q.uid === uid);
   const clientOf = (p: Player) => room.clients.getById(p.sid) as WorldClient | undefined;
   /** (plan 140 Eat & drink) a player's food come: a hot meal in their pack (or at their feet, the pack full) */
-  const fed = (q: Player) => {
+  const fed = (q: Player, meal: { item: string; n: number } = { item: MEAL, n: 1 }) => {
     const sv = room.survival;
-    if (sv && !sv.give(q.sid, MEAL, 1)) sv.give(q.sid, MEAL, 1, true);
+    if (sv && !sv.give(q.sid, meal.item, meal.n)) sv.give(q.sid, meal.item, meal.n, true);
   };
-  const say = (p: Player, text: string, tone: "info" | "warn" = "info") => {
+  /** (plan 150 F6a, plan 151 phase 1) a toast in both languages */
+  const say = (p: Player, en: string, pt: string, tone: "info" | "warn" = "info") => {
     const c = clientOf(p);
-    if (c) room.send(c, "toast", { text, tone });
+    if (c) room.send(c, "toast", { ...bi(en, pt), tone });
   };
+  /** (plan 151) an NPC's line, both languages (over their head) */
+  const npcSay = (key: string, en: string, pt: string) => room.npcMind?.sayLine(key, biOf({ en, pt }));
   const onDuty = (p: Player) => !!room.jobs?.onDuty(p, "transport");
   const xpOf = (uid: number) => room.jobs?.of(uid).find((j) => j.job === "transport")?.xp ?? 0;
   const newId = (k: string) => `${k[0]}${(++seq).toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
@@ -237,7 +352,14 @@ registerFeature((room: WorldRoom) => {
     const h = pick1(hungry.length ? hungry : homes.length ? homes : [null]);
     const b = h ? bOf(h.home) : pick1(homesOfTown());
     if (!b || b.key === kitchen.key) return null;
-    const to = { ...stopAt(b), name: h ? `${h.name} · ${b.name}` : b.name, npc: h?.key };
+    const to: Stop = {
+      ...stopAt(b),
+      name: h ? `${h.name} · ${b.name}` : b.name,
+      npc: h?.key,
+      tag: h ? "home" : "door",
+      who: h?.name,
+    };
+    // (plan 151: the bakery's a bag of bread; the bar's and the diner's pizza boxes or a bag)
     const cargo: CargoKind = kitchen.key === "bakery" || Math.random() < 0.6 ? "bag" : "pizza";
     return make(
       "food",
@@ -251,14 +373,19 @@ registerFeature((room: WorldRoom) => {
   const makeParcels = (): Load | null => {
     const post = bOf("post");
     if (!post) return null;
-    const doors = townDoors().filter((b) => b.key !== "post" && b.key !== "depot" && b.key !== "station");
+    const doors = townDoors().filter((b) => b.key !== "post" && !isDepot(b.key) && b.key !== "station");
     const n = 3 + Math.floor(Math.random() * 4);
     const pickd: Building[] = [];
     while (pickd.length < n && doors.length) pickd.push(doors.splice(Math.floor(Math.random() * doors.length), 1)[0]);
     // (round in an order a postman would walk it: nearest next)
     const to: Stop[] = [];
     let at = stopAt(post);
-    const rest = pickd.map((b) => stopAt(b));
+    // (plan 151 F4a: a home whose NPC is out, or one door in four: nobody in — left on the mat)
+    const homes = room.npcMind?.homes() ?? [];
+    const rest = pickd.map((b) => {
+      const h = homes.find((q) => q.home === b.key);
+      return { ...stopAt(b), out: h ? !h.inHome : Math.random() < 0.25 };
+    });
     while (rest.length) {
       rest.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z));
       at = rest.shift() as Stop;
@@ -267,10 +394,20 @@ registerFeature((room: WorldRoom) => {
     return make("parcels", { town: true, name: "Post office" }, stopAt(post), to, "parcel", to.length);
   };
   const makeCargo = (): Load | null => {
-    const froms = DOCKS.filter((d) => d.makes.length && bOf(d.building));
+    const docks = docksNow();
+    const froms = docks.filter((d) => d.makes.length && bOf(d.building));
     const f = pick1(froms);
-    const tos = DOCKS.filter((d) => d.building !== f.building && bOf(d.building));
-    const t = pick1(tos);
+    const tos = docks.filter((d) => d.building !== f.building && bOf(d.building));
+    // (plan 156 F2a: a depot's cargo to the doors round it, when there are any)
+    const from = bOf(f.building);
+    const near =
+      from && isDepot(f.building)
+        ? tos.filter((d) => {
+            const b = bOf(d.building);
+            return !!b && Math.hypot(b.x0 - from.x0, b.z0 - from.z0) < DEPOT_ROUND;
+          })
+        : [];
+    const t = pick1(near.length ? near : tos);
     const fb = bOf(f.building);
     const tb = bOf(t.building);
     if (!fb || !tb) return null;
@@ -279,14 +416,7 @@ registerFeature((room: WorldRoom) => {
     // (a car's boot, a van's, a box truck's or a lorry's worth)
     const room_ = pick1([4, 4, 8, 10, 16, 18, 30, 40]);
     const n = Math.max(1, Math.floor(room_ / size));
-    return make(
-      "cargo",
-      { town: true, name: tb.name },
-      { ...stopAt(fb, 4), name: `${fb.name} dock` },
-      [{ ...stopAt(tb, 4), name: `${tb.name} dock` }],
-      cargo,
-      n,
-    );
+    return make("cargo", { town: true, name: tb.name }, dockAt(fb), [dockAt(tb)], cargo, n);
   };
   const makeTaxi = (): Load | null => {
     const about = room.npcMind?.about() ?? [];
@@ -304,11 +434,16 @@ registerFeature((room: WorldRoom) => {
     });
     if (!far.length) return null;
     const b = pick1(far);
-    const kerb = room.gridFor(0, 0).nearestOpen(a.x, a.y, 4) ?? { x: a.x, y: a.y };
+    // (plan 151: at the road's edge nearest them — where a cab can pull in — not just open ground)
+    const edge = kerbNear(a.x, a.y);
+    const kerb = (edge && Math.hypot(edge.x - a.x, edge.z - a.y) < 60
+      ? room.gridFor(0, 0).nearestOpen(edge.x, edge.z, 3)
+      : null) ??
+      room.gridFor(0, 0).nearestOpen(a.x, a.y, 4) ?? { x: a.x, y: a.y };
     return make(
       "taxi",
       { npc: a.key, name: a.name },
-      { x: kerb.x, z: kerb.y, name: a.name, npc: a.key },
+      { x: kerb.x, z: kerb.y, name: a.name, npc: a.key, tag: "kerb", who: a.name },
       [stopAt(b)],
       null,
       1,
@@ -351,7 +486,16 @@ registerFeature((room: WorldRoom) => {
   // ── the bus line (plan 143's stops) ──
   const busLine = (): Stop[] | null => {
     const stops = room.busStops?.() ?? [];
-    return stops.length >= 2 ? stops.map((s, i) => ({ x: s.x, z: s.z, name: s.name || `Stop ${i + 1}` })) : null;
+    return stops.length >= 2
+      ? stops.map((s, i) => ({
+          x: s.x,
+          z: s.z,
+          name: s.name || `Stop ${i + 1}`,
+          tag: "bus" as const,
+          no: i + 1,
+          building: s.building || undefined,
+        }))
+      : null;
   };
 
   // ── vehicles ──
@@ -368,6 +512,9 @@ registerFeature((room: WorldRoom) => {
     locked: boolean;
     vid: string;
   }
+  /** (the back-in's: its driver, or at its back — a locked one its owner's alone) */
+  const mayUse = (p: Player, car: Car): boolean =>
+    (!!car.vid && p.busy === `drive:${car.vid}`) || (near(p, car.back, 8) && (car.own(p.uid) || !car.locked));
   const carOf = (id: string): Car | null => {
     const v: Vehicle | undefined =
       room.state.vehicles.get(id) ?? [...room.state.vehicles.values()].find((q) => q.obj === id);
@@ -421,10 +568,28 @@ registerFeature((room: WorldRoom) => {
   // ── the views ──
   const near = (p: Player, s: { x: number; z: number }, r: number) =>
     p.level === 0 && Math.hypot(p.x - s.x, p.y - s.z) <= r;
+  /** (plan 151, F1) the kinds of my own vehicles (looked over every few seconds) */
+  const ownKinds = new Map<number, { at: number; kinds: string[] }>();
+  const kindsOwned = (uid: number): string[] => {
+    const now = Date.now();
+    const got = ownKinds.get(uid);
+    if (got && now - got.at < 5000) return got.kinds;
+    const kinds = new Set<string>();
+    for (const o of room.state.objects.values()) {
+      if (o.kind !== "car" || !o.props.includes(`"ownerId":${uid}`)) continue;
+      const d = fromSchema(o);
+      if (Number(d.props?.ownerId) === uid) kinds.add(carKindOf(d.props?.model));
+    }
+    const out = [...kinds].filter((k) => placesOf(k) > 0);
+    ownKinds.set(uid, { at: now, kinds: out });
+    if (ownKinds.size > 200) ownKinds.clear();
+    return out;
+  };
   const boardFor = (p: Player): BoardLoad[] => {
     const now = Date.now();
     const rank = rankOf(xpOf(p.uid));
     const scale = room.economy.pay.transport;
+    const mine = kindsOwned(p.uid);
     return [...board.values()]
       .filter((l) => !l.taken)
       .map((l) => ({
@@ -442,6 +607,9 @@ registerFeature((room: WorldRoom) => {
         player: "uid" in l.who,
         needs: l.needs,
         left: "uid" in l.who ? 0 : Math.max(0, BOARD_MS - (now - l.at)),
+        fits:
+          l.cargo && (l.kind === "cargo" || l.n > 1) ? mine.filter((k) => fitsIn(k, l.cargo as CargoKind, l.n)) : null,
+        mine: "uid" in l.who && l.who.uid === p.uid,
       }))
       .sort((a, b) => Number(b.player) - Number(a.player) || KIND_RANK[a.kind] - KIND_RANK[b.kind]);
   };
@@ -498,8 +666,12 @@ registerFeature((room: WorldRoom) => {
       to: l.to,
       fare: l.kind === "taxi" ? (f?.phase ?? (r.fareUid ? (r.meterAt ? "on" : "wait") : null)) : null,
       meterM: Math.round(r.meterM),
+      meter: r.meterAt ? payAt(meterPay(r.meterM), rank, room.economy.pay.transport) : 0,
       pay: payAt(l.pay, rank, room.economy.pay.transport),
       own: r.own,
+      chain: chainOf(r.uid, now),
+      hold: r.holdAt ? Math.max(0, BUS_HOLD_MS - (now - r.holdAt)) : 0,
+      rough: r.brakes + r.hits,
     };
   };
   const viewFor = (p: Player): TransportView => ({
@@ -528,7 +700,8 @@ registerFeature((room: WorldRoom) => {
       return;
     }
     p.held = trolley ? "trolley" : heldOfCargo(cargo);
-    p.heldAt = Date.now();
+    // (plan 151: a trolley's stack — its cargo and how many — rides in heldAt, so everyone draws it with its load)
+    p.heldAt = trolley ? trolleyCode(cargo, n) : Date.now();
   };
   const busyHands = (p: Player) => p.busy.startsWith("drive:") || p.busy.startsWith("ride:") || p.hp <= 0 || !!p.downAt;
   const mkDrop = (p: Player, cargo: CargoKind, n: number, owner: number, at?: { x: number; y: number }): Drop => {
@@ -551,6 +724,13 @@ registerFeature((room: WorldRoom) => {
   };
 
   // ── done, failed ──
+  /** (plan 151) what a food order is, eaten: the bakery's bread, the pizza boxes' slices, else a hot meal */
+  const mealOf = (l: Load): { item: "bread" | "pizza" | typeof MEAL; n: number } =>
+    l.cargo === "pizza"
+      ? { item: "pizza", n: 2 }
+      : l.from.building === "bakery"
+        ? { item: "bread", n: 2 }
+        : { item: MEAL, n: 1 };
   const finish = (r: Run, failed = false) => {
     const l = r.load;
     runs.delete(r.uid);
@@ -560,33 +740,64 @@ registerFeature((room: WorldRoom) => {
       dropRun.delete(id);
     }
     if (r.fareKey) room.npcMind?.fareOff(r.fareKey);
-    if (l.kind === "bus") room.busGive?.(r.uid);
+    if (l.kind === "bus") {
+      room.busGive?.(r.uid);
+      busDoors(r, false);
+    }
     const p = playerOf(r.uid);
     if (p && r.hand) setHands(p, null, 0);
     dirty = true;
     const now = Date.now();
     const ms = l.kind === "food" && r.hotAt ? now - r.hotAt : now - (l.taken?.at ?? now);
-    const done: LoadDone = { id: l.id, kind: l.kind, pay: 0, tip: 0, late: 0, damage: 0, given: r.given, n: l.n };
+    const last = l.to[l.to.length - 1];
+    const done: LoadDone = {
+      id: l.id,
+      kind: l.kind,
+      pay: 0,
+      tip: 0,
+      late: 0,
+      damage: 0,
+      given: r.given,
+      n: l.n,
+      from: l.from,
+      to: last,
+    };
+    // (plan 151 F5a: a bus shift's stops paid as they were served — the card sums them)
+    if (l.kind === "bus" && r.given > 0 && !failed) {
+      if (p) {
+        const c = clientOf(p);
+        if (c) room.send(c, "transport:done", { ...done, pay: r.paid, late: r.late });
+        sendTo(p);
+      }
+      return;
+    }
     if (failed || r.given <= 0) {
       done.failed = true;
       if (p) {
         const c = clientOf(p);
         if (c) room.send(c, "transport:done", done);
-        say(p, `${KIND_NAME[l.kind][0]}: not delivered — the load's gone back.`, "warn");
+        const [en, pt] = kindNames(l.kind);
+        say(p, `${en}: not delivered — the load's gone back.`, `${pt}: não entregue — a carga voltou.`, "warn");
         sendTo(p);
       }
       courierFor(l);
       return;
     }
     const share = r.given / l.n;
-    const sum = payFor(l, { ms, damage: r.damage, own: r.own });
-    const base = Math.round(sum.pay * share);
-    Object.assign(done, {
-      pay: base,
-      tip: Math.round(sum.tip * share),
-      late: Math.round(sum.late * share),
-      damage: Math.round(sum.damage * share),
+    // (F2a) the chain: a run done within its time of the last — this one's bonus, and the next's from here
+    const chain = chainOf(r.uid, now);
+    chains.set(r.uid, { k: chain, at: now });
+    const sum = payFor(l, {
+      ms,
+      damage: r.damage,
+      own: r.own,
+      meterM: l.kind === "taxi" && r.meterAt ? r.meterM : undefined,
+      brakes: r.brakes,
+      hits: r.hits,
+      mat: r.given > 0 ? r.mat / r.given : 0,
+      chain,
     });
+    const base = Math.round(sum.pay * share);
     // the orderer's side: an NPC fed, a player told
     if (l.kind === "food") {
       const to = l.to[0];
@@ -594,15 +805,35 @@ registerFeature((room: WorldRoom) => {
     }
     if ("uid" in l.who) {
       const q = playerOf(l.who.uid);
-      if (q && l.kind === "food") fed(q);
-      if (q && q.uid !== r.uid)
-        say(q, l.kind === "food" ? "Food: delivered — it's in your pack." : `${KIND_NAME[l.kind][0]}: delivered.`);
+      if (q && l.kind === "food") fed(q, mealOf(l));
+      if (q && q.uid !== r.uid) {
+        const [en, pt] = kindNames(l.kind);
+        if (l.kind === "food")
+          say(q, "Food: delivered — it's in your pack.", "Comida: entregue — está na sua mochila.");
+        else say(q, `${en}: delivered.`, `${pt}: entregue.`);
+      }
     }
     if (!p) return;
     const detail = loadLine(l);
     void room.jobs?.done(p, "transport", base, Math.round(l.xp * share), detail).then((paid) => {
+      // (plan 151 phase 0: every line at the rank's scale — what was really paid over what was asked)
+      const k = base > 0 ? paid / base : 0;
+      const at = (v: number) => Math.round(v * share * k);
       const c = clientOf(p);
-      if (c) room.send(c, "transport:done", { ...done, pay: paid });
+      if (c)
+        room.send(c, "transport:done", {
+          ...done,
+          pay: paid,
+          tip: at(sum.tip),
+          late: at(sum.late),
+          damage: at(sum.damage),
+          own: at(sum.own),
+          chain: at(sum.chain),
+          meter: at(sum.meter),
+          rough: at(sum.rough),
+          mat: at(sum.mat),
+          chainK: chain,
+        });
       sendTo(p);
     });
   };
@@ -625,14 +856,31 @@ registerFeature((room: WorldRoom) => {
       const to = l.to[0];
       if (c && to && near(q, l.from, 25) && !busyHands(q)) {
         room.moveTo(c, q, { x: to.x, y: to.z, level: 0 });
-        say(q, `The town's cab took you to ${to.name}.`);
-      } else say(q, "Your cab came and went — you weren't there.", "warn");
+        say(q, `The town's cab took you to ${stopName(to)}.`, `O táxi da cidade levou você até ${stopName(to, true)}.`);
+      } else
+        say(
+          q,
+          "Your cab came and went — you weren't there.",
+          "Seu táxi veio e foi embora — você não estava lá.",
+          "warn",
+        );
       return;
     }
     if (l.kind === "food") {
-      fed(q);
-      say(q, "A courier brought your food — it's in your pack.");
-    } else say(q, `A courier took your parcel to ${l.to[0]?.name ?? "its door"}.`);
+      fed(q, mealOf(l));
+      say(
+        q,
+        "A courier brought your food — it's in your pack.",
+        "Um entregador trouxe sua comida — está na sua mochila.",
+      );
+    } else {
+      const to = l.to[0];
+      say(
+        q,
+        `A courier took your parcel to ${to ? stopName(to) : "its door"}.`,
+        `Um entregador levou sua encomenda até ${to ? stopName(to, true) : "a porta"}.`,
+      );
+    }
   };
 
   // ── messages ──
@@ -650,16 +898,30 @@ registerFeature((room: WorldRoom) => {
     const p = ready(client);
     if (!p) return;
     const l = board.get(String(m?.id ?? ""));
-    if (!onDuty(p)) return say(p, "Go on duty at the depot's window first.", "warn");
-    if (runs.has(p.uid)) return say(p, "Finish (or give back) the load you have first.", "warn");
-    if (!l || l.taken) return say(p, "That one's been taken.", "warn");
+    if (!onDuty(p))
+      return say(
+        p,
+        "Go on duty at the depot's window first.",
+        "Entre de serviço na janela do depósito primeiro.",
+        "warn",
+      );
+    if (runs.has(p.uid))
+      return say(
+        p,
+        "Finish (or give back) the load you have first.",
+        "Termine (ou devolva) a carga que já tem primeiro.",
+        "warn",
+      );
+    if (!l || l.taken) return say(p, "That one's been taken.", "Essa já foi pega.", "warn");
     if (!kindsAt(xpOf(p.uid)).includes(l.kind))
       return say(
         p,
         `${KIND_NAME[l.kind][0]} opens at rank ${KIND_RANK[l.kind]}: ${JOBS.transport.ranks[KIND_RANK[l.kind] - 1][0]}.`,
+        `${KIND_NAME[l.kind][1]} abre no nível ${KIND_RANK[l.kind]}: ${JOBS.transport.ranks[KIND_RANK[l.kind] - 1][1] ?? JOBS.transport.ranks[KIND_RANK[l.kind] - 1][0]}.`,
         "warn",
       );
-    if ("uid" in l.who && l.who.uid === p.uid) return say(p, "That's your own order.", "warn");
+    if ("uid" in l.who && l.who.uid === p.uid)
+      return say(p, "That's your own order.", "Esse é o seu próprio pedido.", "warn");
     const r: Run = {
       load: l,
       uid: p.uid,
@@ -677,27 +939,52 @@ registerFeature((room: WorldRoom) => {
       fareUid: 0,
       meterM: 0,
       meterAt: null,
+      brakes: 0,
+      hits: 0,
+      lastV: 0,
+      lastAt: 0,
+      dents: -1,
+      roughAt: 0,
+      holdAt: 0,
+      holdStop: -1,
+      paid: 0,
+      late: 0,
+      mat: 0,
     };
     if (l.kind === "taxi") {
       if ("npc" in l.who) {
         if (!room.npcMind?.fare(l.who.npc, { x: l.from.x, y: l.from.z })) {
           board.delete(l.id);
           dirty = true;
-          return say(p, `${l.who.name} found another way.`, "warn");
+          return say(p, `${l.who.name} found another way.`, `${l.who.name} arrumou outro jeito.`, "warn");
         }
         r.fareKey = l.who.npc;
       } else if ("uid" in l.who) r.fareUid = l.who.uid;
     }
     if (l.kind === "bus" && !room.busTake?.(p))
-      return say(p, "The bus isn't at the depot's side of town — wait for it at a stop.", "warn");
+      // (plan 151: busTake says no only with no line running, or a shift of mine already on one)
+      return say(p, "No bus line is running just now.", "Nenhuma linha de ônibus está rodando agora.", "warn");
     l.taken = { uid: p.uid, at: Date.now() };
     runs.set(p.uid, r);
     dirty = true;
-    say(p, `Taken: ${loadLine(l)}.`);
+    const [len, lpt] = loadLines(l);
+    say(p, `Taken: ${len}.`, `Pegou: ${lpt}.`);
     if ("uid" in l.who) {
       const q = playerOf(l.who.uid);
-      if (q) say(q, `${p.name} took your ${KIND_NAME[l.kind][0].toLowerCase()} order.`);
+      if (q)
+        say(
+          q,
+          `${p.name} took your ${KIND_NAME[l.kind][0].toLowerCase()} order.`,
+          `${p.name} pegou seu pedido (${KIND_NAME[l.kind][1].toLowerCase()}).`,
+        );
     }
+    // (plan 151 F5a) the bus's NPC driver brings it to the next stop and steps out there
+    if (l.kind === "bus")
+      say(
+        p,
+        "The driver hands the bus over at the next stop — meet it there.",
+        "O motorista entrega o ônibus na próxima parada — encontre-o lá.",
+      );
     sendTo(p);
   });
   room.on("transport:quit", (client) => {
@@ -726,16 +1013,33 @@ registerFeature((room: WorldRoom) => {
     if (!p || !r || !r.load.cargo || busyHands(p)) return;
     const c = r.load.cargo;
     if (r.left <= 0 || r.hand > 0) return;
-    if (!near(p, r.load.from, DROP_REACH + 1.5)) return say(p, `Pick it up at ${r.load.from.name}.`, "warn");
+    if (!near(p, r.load.from, DROP_REACH + 1.5))
+      return say(p, `Pick it up at ${stopName(r.load.from)}.`, `Pegue em ${stopName(r.load.from, true)}.`, "warn");
     const many = !!m?.trolley && trolleyTakes(c) > 1 ? Math.min(r.left, trolleyTakes(c)) : 1;
     r.left -= many;
     r.hand = many;
     r.trolley = many > 1 || !!m?.trolley;
-    if (!r.hotAt) r.hotAt = Date.now();
+    if (!r.hotAt) {
+      r.hotAt = Date.now();
+      // (plan 151 phase 4: food — the cook at work there hands the order over the counter)
+      if (r.load.kind === "food" && r.load.from.building) {
+        const cook = room.npcMind?.handOver?.(r.load.from.building, p.sid, p.x, p.y);
+        if (cook) {
+          giveAct(p, cook.id, "take");
+          npcSay(cook.key, "Order up — still hot!", "Pedido pronto — ainda quente!");
+        }
+      }
+    }
     setHands(p, c, many, r.trolley && CARGO[c].carry);
     dirty = true;
     sendTo(p);
   });
+  /** (plan 151 phase 4) the hand-over's acts: arms out (give) — or taking (take) — with `withId` */
+  const giveAct = (p: Player, withId: string, act: "give" | "take" = "give") => {
+    p.act = act;
+    p.actAt = Date.now();
+    p.actWith = withId;
+  };
   room.on("transport:load", (client, m) => {
     const p = ready(client);
     const r = p ? runs.get(p.uid) : undefined;
@@ -744,10 +1048,9 @@ registerFeature((room: WorldRoom) => {
     const h = p && !r?.hand ? loose.get(p.uid) : undefined;
     if (p && car && h) {
       if (busyHands(p)) return;
-      if (!carries(car.kind, h.cargo))
-        return say(p, `A ${car.kind} can't carry ${CARGO[h.cargo].name[0].toLowerCase()}.`, "warn");
-      if (!near(p, car.back, BOOT_REACH + 0.4)) return say(p, "Stand at its back.", "warn");
-      if (h.n * CARGO[h.cargo].size > roomIn(car)) return say(p, "No room left in it.", "warn");
+      if (!carries(car.kind, h.cargo)) return cantCarry(p, car.kind, h.cargo);
+      if (!near(p, car.back, BOOT_REACH + 0.4)) return say(p, "Stand at its back.", "Fique atrás dele.", "warn");
+      if (h.n * CARGO[h.cargo].size > roomIn(car)) return say(p, "No room left in it.", "Não cabe mais nada.", "warn");
       const mm = looseAboard.get(car.key) ?? new Map<CargoKind, number>();
       mm.set(h.cargo, (mm.get(h.cargo) ?? 0) + h.n);
       looseAboard.set(car.key, mm);
@@ -758,7 +1061,7 @@ registerFeature((room: WorldRoom) => {
     }
     if (!p || !r || !car || !r.load.cargo) return;
     const c = r.load.cargo;
-    if (!carries(car.kind, c)) return say(p, `A ${car.kind} can't carry ${CARGO[c].name[0].toLowerCase()}.`, "warn");
+    if (!carries(car.kind, c)) return cantCarry(p, car.kind, c);
     const size = CARGO[c].size;
     // (F6a) the back-in: its back at the dock, stopped — all of it at once (as much as fits)
     const atDock =
@@ -767,20 +1070,24 @@ registerFeature((room: WorldRoom) => {
       car.stopped &&
       Math.hypot(car.back.x - r.load.from.x, car.back.z - r.load.from.z) <= DOCK_REACH;
     if (atDock) {
+      if (!mayUse(p, car)) return say(p, "That's not your car to load.", "Esse carro não é seu para carregar.", "warn");
       const n = Math.min(r.left, Math.floor(roomIn(car) / size));
-      if (n <= 0) return say(p, "It's full.", "warn");
+      if (n <= 0) return say(p, "It's full.", "Está cheio.", "warn");
       r.left -= n;
       r.aboard.set(car.key, (r.aboard.get(car.key) ?? 0) + n);
       if (!r.hotAt) r.hotAt = Date.now();
       if (car.own(p.uid)) r.own = true;
       dirty = true;
-      say(p, `Loaded ${n} × ${CARGO[c].name[0].toLowerCase()} from the dock.`);
+      const [cen, cpt] = cargoNames(c);
+      say(p, `Loaded ${n} × ${cen} from the dock.`, `Carregou ${n} × ${cpt} da doca.`);
+      lid(car.key);
       sendTo(p);
       return;
     }
     if (r.hand <= 0 || busyHands(p)) return;
-    if (!near(p, car.back, BOOT_REACH + 0.4)) return say(p, "Stand at its back.", "warn");
-    if (r.hand * size > roomIn(car)) return say(p, "No room left in it.", "warn");
+    if (!near(p, car.back, BOOT_REACH + 0.4)) return say(p, "Stand at its back.", "Fique atrás dele.", "warn");
+    if (r.hand * size > roomIn(car)) return say(p, "No room left in it.", "Não cabe mais nada.", "warn");
+    lid(car.key);
     r.aboard.set(car.key, (r.aboard.get(car.key) ?? 0) + r.hand);
     r.hand = 0;
     r.trolley = false;
@@ -798,11 +1105,18 @@ registerFeature((room: WorldRoom) => {
     if (r?.load.cargo && r.load.kind === "cargo" && car.stopped) {
       const to = r.load.to[0];
       const mine = r.aboard.get(car.key) ?? 0;
-      if (to && mine > 0 && r.hand === 0 && Math.hypot(car.back.x - to.x, car.back.z - to.z) <= DOCK_REACH) {
+      if (
+        to &&
+        mine > 0 &&
+        r.hand === 0 &&
+        mayUse(p, car) &&
+        Math.hypot(car.back.x - to.x, car.back.z - to.z) <= DOCK_REACH
+      ) {
         r.aboard.delete(car.key);
         r.given += mine;
         dirty = true;
-        say(p, `Unloaded ${mine} at ${to.name}.`);
+        say(p, `Unloaded ${mine} at ${stopName(to)}.`, `Descarregou ${mine} em ${stopName(to, true)}.`);
+        lid(car.key);
         if (r.given + r.lost >= r.load.n) finish(r);
         else sendTo(p);
         return;
@@ -853,7 +1167,9 @@ registerFeature((room: WorldRoom) => {
     setHands(p, cargo, n);
     hooks.onStolen?.(o.uid, p.uid, cargo, n);
     const victim = playerOf(o.uid);
-    if (victim) say(victim, `Someone took ${n} × ${CARGO[cargo].name[0].toLowerCase()} from your load!`, "warn");
+    const [cen, cpt] = cargoNames(cargo);
+    if (victim)
+      say(victim, `Someone took ${n} × ${cen} from your load!`, `Alguém pegou ${n} × ${cpt} da sua carga!`, "warn");
     dirty = true;
     if (o.given + o.lost >= o.load.n) finish(o, o.given === 0);
   };
@@ -871,7 +1187,34 @@ registerFeature((room: WorldRoom) => {
       }
       return near(p, s, reach);
     });
-    if (!at) return say(p, "Not here — follow the marker.", "warn");
+    if (!at) return say(p, "Not here — follow the marker.", "Aqui não — siga o marcador.", "warn");
+    // (plan 151 phase 4: the hand-over — whoever it's for takes it: one at home comes to the door, a player turns to
+    // you; a parcel for a door with nobody in is left on its mat, F4a)
+    const nobody =
+      l.kind === "parcels" &&
+      (at.npc ? !room.npcMind?.homes().find((h) => h.key === at.npc)?.inHome : !!at.out) &&
+      !at.uid;
+    if (nobody && l.cargo) {
+      const d = mkDrop(p, l.cargo, 1, 0, { x: at.x, y: at.z });
+      mats.set(d.id, { at: Date.now(), from: r.uid });
+      r.mat += 1;
+      say(p, "Nobody in — left on the mat.", "Ninguém em casa — deixada no capacho.");
+    } else {
+      const q = at.uid ? playerOf(at.uid) : undefined;
+      const npcKey = at.npc ?? (l.kind === "food" && "npc" in l.who ? l.who.npc : undefined);
+      let withId = "";
+      if (q) {
+        withId = q.sid;
+        giveAct(q, p.sid, "take");
+      } else if (npcKey) {
+        withId =
+          room.npcMind?.takeFrom?.(npcKey, p.sid, p.x, p.y) ??
+          room.npcMind?.answerDoor?.(npcKey, { x: at.x, y: at.z }, { x: p.x, y: p.y }, p.sid, 6000) ??
+          "";
+        if (withId) npcSay(npcKey, ...THANKS[Math.floor(Math.random() * THANKS.length)]);
+      }
+      giveAct(p, withId);
+    }
     if (l.kind === "parcels") {
       at.done = true;
       r.given += 1;
@@ -883,8 +1226,12 @@ registerFeature((room: WorldRoom) => {
     }
     if (r.hand <= 0) {
       r.trolley = false;
-      setHands(p, null, 0);
-    }
+      // (the hands empty as they meet — the arms out first)
+      const was = p.held;
+      room.clock.setTimeout(() => {
+        if (p.held === was && !runs.get(p.uid)?.hand) setHands(p, null, 0);
+      }, 600);
+    } else if (l.cargo) setHands(p, l.cargo, r.hand, r.trolley && CARGO[l.cargo].carry);
     dirty = true;
     if (r.given + r.lost >= l.n) {
       for (const s of l.to) s.done = true;
@@ -938,7 +1285,8 @@ registerFeature((room: WorldRoom) => {
       dropRun.set(d.id, r.uid);
       hurt(r, (CARGO[r.load.cargo].frail * 0.35 * n) / r.load.n);
       const q = playerOf(r.uid);
-      if (q) say(q, `${n} × ${CARGO[r.load.cargo].name[0].toLowerCase()} fell out of the back!`, "warn");
+      const [cen, cpt] = cargoNames(r.load.cargo);
+      if (q) say(q, `${n} × ${cen} fell out of the back!`, `${n} × ${cpt} caíram da traseira!`, "warn");
       return;
     }
   });
@@ -962,7 +1310,7 @@ registerFeature((room: WorldRoom) => {
     if (
       [...board.values(), ...[...runs.values()].map((r) => r.load)].some((l) => "uid" in l.who && l.who.uid === p.uid)
     )
-      return say(p, "You've an order out already.", "warn");
+      return say(p, "You've an order out already.", "Você já tem um pedido em aberto.", "warn");
     const me: Stop = { x: p.x, z: p.y, name: p.name, uid: p.uid };
     const who = { uid: p.uid, name: p.name };
     let l: Load | null = null;
@@ -978,24 +1326,40 @@ registerFeature((room: WorldRoom) => {
       if (!kitchen) return;
       l = make("food", who, stopAt(kitchen), [me], "bag", 1);
     } else {
-      const b = bOf(String(m?.to ?? ""));
-      if (!b) return say(p, "Where to?", "warn");
+      // (one of the town's doors — the list the phone offers; no Strike Park, no bus shelter)
+      const key = String(m?.to ?? "");
+      const b = townDoors().find((q) => q.key === key);
+      if (!b) return say(p, "Where to?", "Para onde?", "warn");
       l =
         kind === "parcels"
           ? make("parcels", who, { ...me, uid: undefined, name: `${p.name}'s parcel` }, [stopAt(b)], "parcel", 1)
           : make("taxi", who, { ...me, uid: undefined }, [stopAt(b)], null, 1);
     }
-    if (p.level !== 0) return say(p, "Order from outside, on the ground.", "warn");
+    if (p.level !== 0) return say(p, "Order from outside, on the ground.", "Peça do lado de fora, no térreo.", "warn");
     board.set(l.id, l);
     dirty = true;
     const anyone = players().some((q) => q.uid !== p.uid && onDuty(q));
-    say(
-      p,
-      anyone
-        ? `Ordered: ${KIND_NAME[kind][0]}. A driver on duty will take it.`
-        : `Ordered: ${KIND_NAME[kind][0]}. Nobody's on duty — a courier will see to it.`,
-    );
+    if (anyone)
+      say(
+        p,
+        `Ordered: ${KIND_NAME[kind][0]}. A driver on duty will take it.`,
+        `Pedido feito: ${KIND_NAME[kind][1]}. Um motorista de serviço vai pegar.`,
+      );
+    else
+      say(
+        p,
+        `Ordered: ${KIND_NAME[kind][0]}. Nobody's on duty — a courier will see to it.`,
+        `Pedido feito: ${KIND_NAME[kind][1]}. Ninguém de serviço — um entregador cuida disso.`,
+      );
   });
+  /** (plan 151) a vehicle's back can't take this load */
+  const cantCarry = (p: Player, kind: string, c: CargoKind) => {
+    const [cen, cpt] = cargoNames(c);
+    const v = VEHICLE_NAME[kind] ?? [kind, kind];
+    say(p, `A ${v[0]} can't carry ${cen}.`, `Um(a) ${v[1]} não leva ${cpt}.`, "warn");
+  };
+  /** (plan 151 phase 5) its back opened a moment, for everyone (a boot's lid, a roll-up door) as a load goes in or out */
+  const lid = (key: string) => room.broadcast("transport:lid", { car: key });
 
   const hooks: TransportHooks = {
     pick(client, p, d) {
@@ -1020,6 +1384,16 @@ registerFeature((room: WorldRoom) => {
         return;
       }
       if (mine?.hand || loose.has(p.uid)) return;
+      // (plan 151 F4a) a parcel on someone's mat: lifted — the courier's run was done, it's a theft all the same
+      const mat = mats.get(d.id);
+      if (mat) {
+        mats.delete(d.id);
+        room.state.drops.delete(d.id);
+        loose.set(p.uid, { cargo, n: 1 });
+        setHands(p, cargo, 1);
+        hooks.onStolen?.(mat.from, p.uid, cargo, 1);
+        return;
+      }
       // (F8a) someone else's, or nobody's now: theirs to carry off
       const n = 1;
       if (d.n > n) d.n -= n;
@@ -1039,10 +1413,13 @@ registerFeature((room: WorldRoom) => {
       void client;
     },
     onStolen: null,
-    lay(cargo, n, x, y) {
+    lay(cargo, n, x, y, yaw) {
       const d = new Drop();
       const now = Date.now();
-      d.id = `l${now.toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+      // (plan 154: a log lies the way its tree fell — its heading in its id, `~h<degrees>`, the land's atan2(z, x))
+      const h =
+        yaw !== undefined && Number.isFinite(yaw) ? `~h${Math.round((((yaw * 180) / Math.PI) % 360) + 360) % 360}` : "";
+      d.id = `l${now.toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}${h}`;
       d.item = loadDrop(cargo);
       d.n = Math.max(1, Math.min(255, n));
       d.x = x;
@@ -1075,7 +1452,7 @@ registerFeature((room: WorldRoom) => {
     onAboard: null,
     car(key) {
       const c = carOf(key);
-      return c ? { key: c.key, kind: c.kind, back: c.back, stopped: c.stopped } : null;
+      return c ? { key: c.key, kind: c.kind, back: c.back, stopped: c.stopped, may: (p) => mayUse(p, c) } : null;
     },
   };
   room.transport = hooks;
@@ -1089,10 +1466,17 @@ registerFeature((room: WorldRoom) => {
         for (const p of players())
           if (isLoadHeld(p.held) && !(runs.get(p.uid)?.hand ?? 0) && !loose.has(p.uid)) setHands(p, null, 0);
         // (load Drops nobody tracks — kept from before a restart — and a thief's left lying too long)
+        // (plan 151 F4a: a parcel on a mat a while: taken in)
+        for (const [id, m] of mats)
+          if (now - m.at > MAT_MS) {
+            mats.delete(id);
+            room.state.drops.delete(id);
+          }
         for (const d of [...room.state.drops.values()])
           if (
             isLoadDrop(d.item) &&
             !dropRun.has(d.id) &&
+            !mats.has(d.id) &&
             (!looseDrops.has(d.id) ||
               now - (looseDrops.get(d.id)?.at ?? 0) > looseMs(looseDrops.get(d.id)?.cargo ?? "crate"))
           ) {
@@ -1105,12 +1489,33 @@ registerFeature((room: WorldRoom) => {
             "uid" in l.who &&
             !l.taken &&
             now - l.at > courierAfter() &&
-            !players().some((q) => q.uid !== (l.who as { uid: number }).uid && onDuty(q) && !runs.has(q.uid))
+            // (drivers on duty idle but not taking it: the courier all the same, in a while)
+            (now - l.at > courierAfter() * 3 ||
+              !players().some((q) => q.uid !== (l.who as { uid: number }).uid && onDuty(q) && !runs.has(q.uid)))
           ) {
             board.delete(id);
             courierFor(l);
             dirty = true;
           }
+      }
+      // (a thief, a builder with a log, down: it falls where they lie)
+      for (const [uid, h] of loose) {
+        const q = playerOf(uid);
+        if (!q || !(q.downAt || q.hp <= 0)) continue;
+        const d = mkDrop(q, h.cargo, h.n, 0);
+        looseDrops.set(d.id, { cargo: h.cargo, at: now });
+        loose.delete(uid);
+        setHands(q, null, 0);
+      }
+      // (plan 151 F1a) every load aboard every vehicle, to everyone — when it changes
+      if (now - seenAt >= 500) {
+        seenAt = now;
+        const cars = seenNow();
+        const sig = JSON.stringify(cars);
+        if (sig !== seenSig) {
+          seenSig = sig;
+          room.broadcast("transport:seen", { cars });
+        }
       }
       for (let i = couriers.length - 1; i >= 0; i--)
         if (now >= couriers[i].at) {
@@ -1129,6 +1534,18 @@ registerFeature((room: WorldRoom) => {
           continue;
         }
         if (!p) continue;
+        // (plan 151 phase 0: down — knocked out, shot — what's in the hands falls where they lie; food's hurt by it)
+        if (r.hand > 0 && l.cargo && (p.downAt || p.hp <= 0)) {
+          const d = mkDrop(p, l.cargo, r.hand, p.uid);
+          r.dropped.add(d.id);
+          dropRun.set(d.id, r.uid);
+          hurt(r, l.kind === "food" ? 0.25 : (CARGO[l.cargo].frail * 0.3 * r.hand) / l.n);
+          r.hand = 0;
+          r.trolley = false;
+          setHands(p, null, 0);
+          dirty = true;
+          say(p, "You dropped the load.", "Você deixou a carga cair.", "warn");
+        }
         // (in a vehicle with a load in my hands: on the seat beside me if it fits — else set down where I got in)
         if (r.hand > 0 && l.cargo && busyHands(p)) {
           const vid = /^(?:drive|ride:car):(.+)$/.exec(p.busy)?.[1];
@@ -1179,9 +1596,19 @@ registerFeature((room: WorldRoom) => {
         loose.delete(p.uid);
       }
       if (isLoadHeld(p.held)) setHands(p, null, 0);
+      // (gone for good — no other tab of theirs: a run that holds others up fails — the bus's line, a fare waiting at
+      // the kerb — and their own orders nobody's taken come off the board)
+      if (players().some((q) => q.uid === p.uid && q !== p)) return;
+      if (r && (r.load.kind === "bus" || r.fareKey)) finish(r, true);
+      for (const [id, l] of board)
+        if ("uid" in l.who && l.who.uid === p.uid && !l.taken) {
+          board.delete(id);
+          dirty = true;
+        }
     },
-    join(_client, p) {
+    join(client, p) {
       if (runs.has(p.uid)) dirty = true;
+      room.send(client, "transport:seen", { cars: seenNow() });
     },
     dispose() {
       room.transport = null;
@@ -1189,6 +1616,43 @@ registerFeature((room: WorldRoom) => {
   };
 
   // ── the taxi: the fare aboard, the meter, let off ──
+  /** (plan 151) a hard brake or a hit with the fare aboard: counted (the smooth-ride tip's), the fare says so */
+  function roughRide(r: Run, car: Car, p: Player) {
+    const v = room.state.vehicles.get(car.vid);
+    if (!v) return;
+    const now = Date.now();
+    const at = Number(v.at) || now;
+    const speed = Math.abs(Number(v.v) || 0);
+    let what: "brake" | "hit" | null = null;
+    if (r.lastAt && at > r.lastAt) {
+      const dt = (at - r.lastAt) / 1000;
+      if (dt >= 0.04 && dt < 1.5 && r.lastV > 4 && (r.lastV - speed) / dt > HARD_BRAKE) what = "brake";
+    }
+    if (at > r.lastAt) {
+      r.lastAt = at;
+      r.lastV = speed;
+    }
+    const dm = parseDamage(v.dmg);
+    const dents = dm.zones.reduce((a, z) => a + z, 0);
+    if (r.dents >= 0 && dents > r.dents + 0.02) what = "hit";
+    r.dents = Math.max(r.dents, dents);
+    if (!what || now - r.roughAt < 1500) return;
+    r.roughAt = now;
+    if (what === "brake") r.brakes += 1;
+    else r.hits += 1;
+    dirty = true;
+    const line = pick1(FARE[what]);
+    if (r.fareKey) npcSay(r.fareKey, line[0], line[1]);
+    else if (r.fareUid) {
+      // (a player riding: the driver's told — the rider felt it)
+      say(
+        p,
+        what === "brake" ? "Hard brake — the fare felt that." : "A hit — the fare's shaken.",
+        what === "brake" ? "Freada brusca — o passageiro sentiu." : "Batida — o passageiro levou um susto.",
+        "warn",
+      );
+    }
+  }
   function taxiStep(r: Run, p: Player) {
     const l = r.load;
     const car = drivingOf(p);
@@ -1205,14 +1669,29 @@ registerFeature((room: WorldRoom) => {
         if (room.npcMind?.board(r.fareKey, car.vid)) {
           r.meterAt = { x: car.x, z: car.z };
           r.hotAt = Date.now();
-          say(p, `${l.who.name} got in. To ${to?.name ?? "town"}.`);
+          r.dents = -1;
+          r.lastAt = 0;
+          // (plan 151 phase 0: your own car pays its bonus on a cab too)
+          if (car.own(p.uid)) r.own = true;
+          if (to) {
+            const [en, pt] = FARE.in(to);
+            npcSay(r.fareKey, en, pt);
+          }
+          say(
+            p,
+            `${l.who.name} got in. To ${to ? stopName(to) : "town"}.`,
+            `${l.who.name} entrou. Para ${to ? stopName(to, true) : "a cidade"}.`,
+          );
           dirty = true;
         }
         return;
       }
       if (f.phase === "on" && car && f.vid === car.vid) {
         meter(r, car);
+        roughRide(r, car, p);
         if (to && car.stopped && Math.hypot(car.x - to.x, car.z - to.z) <= STOP_REACH) {
+          const [en, pt] = FARE.out(r.brakes + r.hits === 0);
+          npcSay(r.fareKey, en, pt);
           room.npcMind?.alight(r.fareKey, { x: to.x, y: to.z });
           r.fareKey = "";
           r.given = 1;
@@ -1229,12 +1708,22 @@ registerFeature((room: WorldRoom) => {
         if (!r.meterAt) {
           r.meterAt = { x: car.x, z: car.z };
           r.hotAt = Date.now();
+          r.dents = -1;
+          r.lastAt = 0;
+          if (car.own(p.uid)) r.own = true;
+          if (to)
+            say(
+              q,
+              `Off to ${stopName(to)} — the meter's running.`,
+              `Rumo a ${stopName(to, true)} — o taxímetro está rodando.`,
+            );
           dirty = true;
         }
         meter(r, car);
+        roughRide(r, car, p);
         if (to && car.stopped && Math.hypot(car.x - to.x, car.z - to.z) <= STOP_REACH) {
           r.given = 1;
-          say(q, `Here's ${to.name}.`);
+          say(q, `Here's ${stopName(to)}.`, `Chegamos: ${stopName(to, true)}.`);
           finish(r);
         }
       }
@@ -1248,24 +1737,96 @@ registerFeature((room: WorldRoom) => {
   }
 
   // ── the bus shift (F1a rank 4): the line driven by a player, a stop at a time (features/npc-drive.ts gives way) ──
+  /** (plan 151 F5a) its doors open at a stop (everyone sees them: Vehicle.stop), shut again */
+  function busDoors(r: Run, open: boolean, i = 0) {
+    const p = playerOf(r.uid);
+    const car = p ? drivingOf(p) : null;
+    const v = car?.vid ? room.state.vehicles.get(car.vid) : undefined;
+    if (v && v.kind === "bus") v.stop = open ? String(i) : "";
+  }
+  /** (plan 151 F5a) stop `i` served (or passed empty): its share paid now, at my rank — on time or late */
+  function busPay(r: Run, p: Player, i: number) {
+    const l = r.load;
+    const ms = Date.now() - (l.taken?.at ?? Date.now());
+    const sum = busStopPay(l, i, ms);
+    const xp = Math.round(l.xp / Math.max(1, l.to.length));
+    void room.jobs?.done(p, "transport", sum.pay, xp, `${loadLine(l)} · ${l.to[i]?.name ?? ""}`).then((paid) => {
+      r.paid += paid;
+      r.late += sum.pay > 0 ? Math.round((sum.late * paid) / sum.pay) : 0;
+    });
+  }
   function busStep(r: Run, p: Player) {
     const car = drivingOf(p);
     const l = r.load;
     if (!car || car.kind !== "bus") return;
-    const next = l.to.find((s) => !s.done);
-    if (!next) {
+    const i = l.to.findIndex((s) => !s.done);
+    if (i < 0) {
       finish(r);
       return;
     }
-    if (car.stopped && Math.hypot(car.x - next.x, car.z - next.z) <= STOP_REACH) {
+    const next = l.to[i];
+    // (an empty stop ahead — nobody to get on or off — passed by: done, paid as served, F5a)
+    const need = room.busNeed?.(i) ?? 1;
+    if (need === 0 && Math.hypot(car.x - next.x, car.z - next.z) <= STOP_REACH * 2.5 && !car.stopped) {
       next.done = true;
+      next.skipped = true;
       r.given += 1;
-      room.busServe?.(car.vid, l.to.indexOf(next));
+      busPay(r, p, i);
       dirty = true;
-      if (l.to.every((s) => s.done)) {
-        finish(r);
-      } else say(p, `${next.name} served — on to ${l.to.find((s) => !s.done)?.name ?? "the end"}.`);
+      return;
     }
+    // (stopped at a stop further on: the ones before it are behind me — empty ones paid, missed ones not)
+    const at = l.to.findIndex((s, k) => k >= i && !s.done && Math.hypot(car.x - s.x, car.z - s.z) <= STOP_REACH);
+    if (at < 0 || !car.stopped) {
+      if (r.holdAt) {
+        r.holdAt = 0;
+        r.holdStop = -1;
+        busDoors(r, false);
+        dirty = true;
+      }
+      return;
+    }
+    // (plan 151 F5a: held there, doors open, BUS_HOLD_MS — then served: riders off and on)
+    if (r.holdStop !== at) {
+      r.holdStop = at;
+      r.holdAt = Date.now();
+      busDoors(r, true, at);
+      room.busServe?.(car.vid, at);
+      dirty = true;
+      return;
+    }
+    if (Date.now() - r.holdAt < BUS_HOLD_MS) return;
+    for (let k = i; k < at; k++) {
+      const s = l.to[k];
+      if (s.done) continue;
+      s.done = true;
+      if ((room.busNeed?.(k) ?? 0) === 0) {
+        s.skipped = true;
+        r.given += 1;
+        busPay(r, p, k);
+      } else r.lost += 1;
+    }
+    const st = l.to[at];
+    st.done = true;
+    r.given += 1;
+    busPay(r, p, at);
+    room.busServe?.(car.vid, at);
+    r.holdAt = 0;
+    r.holdStop = -1;
+    busDoors(r, false);
+    dirty = true;
+    const rest = l.to.find((s) => !s.done);
+    if (!rest) {
+      // (the last one's pay in before the card: a moment)
+      room.clock.setTimeout(() => {
+        if (runs.get(r.uid) === r) finish(r);
+      }, 400);
+    } else
+      say(
+        p,
+        `${stopName(st)} served — on to ${stopName(rest)}.`,
+        `${stopName(st, true)} atendida — agora ${stopName(rest, true)}.`,
+      );
   }
 });
 

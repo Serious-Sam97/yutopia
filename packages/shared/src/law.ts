@@ -42,7 +42,8 @@ export const REPEAT_MS = 20_000;
 /** How far a witness sees a crime (m): by day, and at night (the dark's 1); in between eased. */
 export const WITNESS_DAY = 40;
 export const WITNESS_NIGHT = 22;
-export const witnessReach = (night: number) => WITNESS_DAY + (WITNESS_NIGHT - WITNESS_DAY) * Math.max(0, Math.min(1, night));
+export const witnessReach = (night: number) =>
+  WITNESS_DAY + (WITNESS_NIGHT - WITNESS_DAY) * Math.max(0, Math.min(1, night));
 /** shots are heard, not seen: this far, any light */
 export const SHOTS_HEARD = 55;
 /** An NPC who saw it phones it in: the call takes this long (the phone to the ear); hurt, downed, or the suspect this
@@ -71,6 +72,27 @@ export const CUFF_MS = 2000;
 /** the led walk behind their officer: this far behind, never further than LEAD_LOST (let go) */
 export const LEAD_GAP = 1.1;
 export const LEAD_LOST = 12;
+/** (plan 152 F2a) led: the suspect a step ahead of the officer, the officer's hand on their arm (this far before them,
+ *  a little to the officer's right), held to a walk */
+export const LEAD_AHEAD = 0.72;
+export const LEAD_SIDE = 0.18;
+/** (plan 152) an NPC officer shouts first, then tases only if they run (faster than this, m/s) or draw — or still
+ *  haven't given up this long after */
+export const SHOUT_MS = 2500;
+export const RUN_SPEED = 2.4;
+export const SHOUT_GIVEUP_MS = 7000;
+/** (plan 152 F1a) the pull-over: hands on the wheel in a car stopped (under this, m/s); an officer at the driver's door
+ *  holds E this long to drag them out — stiff on the ground this long after, to be cuffed */
+export const WHEEL_STOPPED = 1.2;
+export const DRAG_MS = 1500;
+export const DRAG_REACH = 2.6;
+export const DRAG_STIFF = 4500;
+/** (plan 152) kneeling with the hands on the head: hands up at this many stars or more (or ordered to) */
+export const KNEEL_STARS = 3;
+/** (plan 152) the booking act at the desk: this long (the mugshot's flash in it) */
+export const BOOK_ACT_MS = 3000;
+/** (plan 152 F3a) an NPC officer's arrest: walked this long toward the station, then a fade into the cell */
+export const NPC_WALK_MS = 8000;
 /** put in a car's back: the officer this near its door */
 export const SEAT_REACH = 3.2;
 /** booked: the officer at the station's desk, the suspect this near */
@@ -113,6 +135,37 @@ export const NPC_OFFICERS_UNDER = 2;
 export const NPC_OFFICERS = 2;
 export const OFFICER_RUN = 5.2;
 export const OFFICER_WALK = 1.5;
+/** (plan 152 F7a) NPC units by stars: 1 a star up to 4 — at 4★ and over even with players on duty */
+export const unitsFor = (stars: number) => Math.max(0, Math.min(4, stars | 0));
+export const UNITS_ALWAYS_AT = 4;
+/** (plan 152) the circle's middle is never the suspect: off them by up to a third of its radius, re-rolled this often */
+export const CIRCLE_SHIFT_MS = 9000;
+export const circleShift = (stars: number) => circleR(stars) / 3;
+
+/** (plan 152) A car's plate as the MDT and the car show it: its own, else one made from its id ("YTP·" + four). */
+export function plateFor(id: string, plate = ""): string {
+  if (plate) return plate;
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619);
+  const A = "ABCDEFGHJKLMNPRSTUVWXYZ0123456789";
+  let out = "";
+  for (let i = 0; i < 4; i++) {
+    out += A[(h >>> 0) % A.length];
+    h = Math.imul(h ^ (h >>> 13), 2246822519);
+  }
+  return `YTP·${out}`;
+}
+
+/** (plan 152 F6a) The dispatcher's line for a call (EN, PT): the crime, where, the stars, who. `where` "en\x1fpt". */
+export function dispatchLine(kind: CrimeKind, where: string, stars: number, name: string): [string, string] {
+  const [wen, wpt = wen] = where.split("\x1f");
+  const [cen, cpt] = CRIMES[kind].name;
+  const units = Math.max(1, unitsFor(stars));
+  return [
+    `All units: ${cen.toLowerCase()} ${wen}. Suspect ${name}, ${stars} star${stars === 1 ? "" : "s"}. ${units === 1 ? "One unit" : `${units} units`} responding.`,
+    `Todas as viaturas: ${cpt.toLowerCase()} ${wpt}. Suspeito ${name}, ${stars} estrela${stars === 1 ? "" : "s"}. ${units === 1 ? "Uma viatura" : `${units} viaturas`} a caminho.`,
+  ];
+}
 
 // ── what everyone sees (Player.law: one byte — the 64th field) ───────────────
 /** bits: the stars (0–5, three bits), hands up, cuffed, tased (down, stiff), jailed, led */
@@ -145,7 +198,7 @@ export interface LawCall {
   x: number;
   y: number;
   level: number;
-  /** the street's name, or the place (en) */
+  /** where (plan 152: "en\x1fpt" — by a building, on a street, or which side of town) */
   where: string;
   at: number;
   /** who called it in (an NPC's name, a player's, "an officer") */
@@ -164,6 +217,8 @@ export interface Wanted {
   /** seen by an officer just now (the circle on them) */
   seen: boolean;
   cuffed: boolean;
+  /** (plan 152) on their knees, the hands on the head (3★+ hands up, or ordered) */
+  kneel: boolean;
 }
 /** My own law, private: my stars and circle (flashing: out of it, being lost), cuffs, my cell's time */
 export interface LawSelf {
@@ -184,13 +239,33 @@ export interface LawSelf {
   strikes: number;
   /** told into a car's back (its vehicle id): my client gets in, cuffed */
   into: string;
+  /** (plan 152) the clocks as ms left when sent (the server's clock isn't mine): the cell's, fired's */
+  jailLeft: number;
+  firedLeft: number;
+  /** (plan 152) what I'm wanted for (crime kinds, the latest last); booked: by whom, for what */
+  charges: CrimeKind[];
+  booked: { by: string; charges: CrimeKind[]; stars: number } | null;
+  /** (plan 152) kneeling (hands up at 3★+, or ordered) */
+  kneel: boolean;
+}
+/** (plan 152) A booking on the record (the MDT's records): who, for what, by whom, when */
+export interface LawRecord {
+  uid: number;
+  name: string;
+  charges: CrimeKind[];
+  stars: number;
+  by: string;
+  at: number;
 }
 /** The police board: calls and the wanted — to everyone (the Jobs app), the plates too to officers */
 export interface LawBoard {
   calls: LawCall[];
   wanted: Wanted[];
-  /** cars reported stolen: their plate (the vehicle's id), what, where last seen */
-  plates: { id: string; kind: string; x: number; y: number; at: number }[];
+  /** cars reported stolen: their id, the plate on them (plan 152: the real one), what, taken at; where and when an
+   *  officer last saw them (`seen` 0: never — x, y where it was taken) */
+  plates: { id: string; plate: string; kind: string; x: number; y: number; at: number; seen: number }[];
+  /** (plan 152) the bookings on record (officers alone; the newest last) */
+  records: LawRecord[];
   /** officers on duty: players, and NPC officers filling in */
   officers: number;
   npcOfficers: number;

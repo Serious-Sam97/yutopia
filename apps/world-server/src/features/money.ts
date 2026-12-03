@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { STREET } from "@yutopia/shared/grounds";
 import {
   ATM_MAX,
-  ATM_REACH,
+  cashReach,
   CASH_DROP_MS,
   CASH_REACH,
   type Economy,
@@ -11,6 +12,7 @@ import {
   parseEconomy,
   type Wallet,
 } from "@yutopia/shared/jobs";
+import { bi } from "@yutopia/shared/say";
 import { ApiError, api } from "../api.ts";
 import { config } from "../config.ts";
 import { Drop, type Player } from "../schema.ts";
@@ -23,6 +25,9 @@ import { registerFeature } from "./index.ts";
 // refusal when it'd go below zero) and then to the player (`money`: what they have now, what moved and why).
 // Going down drops a share of the cash on you (F3a), lying where you fell for anyone to take (a Drop of "cash": its
 // sum kept here, never saved — gone after CASH_DROP_MS or a restart; the log has it). Offline (no API): kept here.
+// (plan 150) Each change carries its own op id: an answer lost (a timeout after the API's commit) is asked again with
+// the same id and moved once. A bundle nobody took goes back to its owner's bank (F5a) — on its expiry, and when the
+// room closes (a restart), told.
 
 export interface MoneyHooks {
   /** someone's money as we have it (null: not in, or not read yet) */
@@ -47,7 +52,7 @@ interface Bundle {
 }
 
 const nearAtm = (p: Player) =>
-  p.level === 0 && STREET.some((t) => t.kind === "atm" && Math.hypot(t.x - p.x, t.z - p.y) <= ATM_REACH);
+  p.level === 0 && STREET.some((t) => Math.hypot(t.x - p.x, t.z - p.y) <= cashReach(t.kind));
 
 registerFeature((room: WorldRoom) => {
   const wallets = new Map<number, Wallet>();
@@ -61,6 +66,20 @@ registerFeature((room: WorldRoom) => {
   const tell = (uid: number, note: MoneyNote) => {
     for (const c of clientsOf(uid)) room.send(c, "money", note);
   };
+  const toast = (c: WorldClient, en: string, pt: string, tone?: "warn") =>
+    room.send(c, "toast", { ...bi(en, pt), tone });
+  // (an answer lost on the way — a timeout, the network — asked again with the same op: the API moves it once)
+  const RETRY_MS = Number(process.env.YUTOPIA_MONEY_RETRY_MS) || 600;
+  const ask = async (c: Parameters<typeof api.moneyChange>[0]): Promise<Wallet> => {
+    for (let i = 0; ; i++) {
+      try {
+        return (await api.moneyChange(c)).wallet;
+      } catch (e) {
+        if (e instanceof ApiError || i >= 2) throw e;
+        await new Promise((r) => setTimeout(r, RETRY_MS * 2 ** i));
+      }
+    }
+  };
 
   const change = (uid: number, cash: number, bank: number, why: string, detail?: string, by?: number) => {
     const run = async (): Promise<Wallet | null> => {
@@ -73,7 +92,7 @@ registerFeature((room: WorldRoom) => {
         w = { cash: was.cash + cash, bank: was.bank + bank };
       } else {
         try {
-          w = (await api.moneyChange({ user_id: uid, cash, bank, why, detail, by })).wallet;
+          w = await ask({ user_id: uid, cash, bank, why, detail, by, op: randomUUID() });
         } catch (e) {
           if (!(e instanceof ApiError && e.status === 422)) console.warn(`[money] ${why} for ${uid}: ${String(e)}`);
           return null;
@@ -92,6 +111,19 @@ registerFeature((room: WorldRoom) => {
       if (queue.get(uid) === next) queue.delete(uid);
     });
     return next;
+  };
+
+  // (F5a) a bundle nobody took: back to its owner's bank, logged, them told if they're in
+  const giveBack = async (b: Bundle) => {
+    const w = await change(b.from, 0, b.amount, "drop:back");
+    if (!w) return console.warn(`[money] ${b.from}'s dropped ${b.amount} didn't go back`);
+    const sum = fmtMoney(b.amount);
+    for (const c of clientsOf(b.from))
+      toast(
+        c,
+        `Nobody took your dropped ${sum}: it's back in your bank.`,
+        `Ninguém pegou seus ${sum} caídos: voltaram ao banco.`,
+      );
   };
 
   const hooks: MoneyHooks = {
@@ -141,7 +173,7 @@ registerFeature((room: WorldRoom) => {
       const who = [...room.state.players.values()].find((q) => q.uid === b.from)?.name;
       void change(p.uid, b.amount, 0, "found", b.from === p.uid ? undefined : `from ${who ?? "someone"}`).then((ok) => {
         if (ok) {
-          room.send(client, "toast", { text: `Picked up ${fmtMoney(b.amount)}.` });
+          toast(client, `Picked up ${fmtMoney(b.amount)}.`, `Você pegou ${fmtMoney(b.amount)}.`);
           return;
         }
         // (the API down: it lies there still)
@@ -165,14 +197,17 @@ registerFeature((room: WorldRoom) => {
     const w = p && wallets.get(p.uid);
     if (!p || !w || !n || Math.abs(n) > ATM_MAX || p.downAt) return;
     if (!nearAtm(p)) {
-      room.send(client, "toast", { text: "Find an ATM first — there's one by the Market.", tone: "warn" });
+      toast(
+        client,
+        "Find an ATM first — there's one by the Market.",
+        "Ache um caixa eletrônico — há um no Mercado.",
+        "warn",
+      );
       return;
     }
     if ((n > 0 && w.bank < n) || (n < 0 && w.cash < -n)) {
-      room.send(client, "toast", {
-        text: n > 0 ? "Not that much in the bank." : "Not that much cash on you.",
-        tone: "warn",
-      });
+      if (n > 0) toast(client, "Not that much in the bank.", "Não tem tudo isso no banco.", "warn");
+      else toast(client, "Not that much cash on you.", "Você não tem tudo isso em dinheiro.", "warn");
       return;
     }
     void change(p.uid, n, -n, "atm");
@@ -201,12 +236,13 @@ registerFeature((room: WorldRoom) => {
       me.uid,
     ).then((w) => {
       if (!w) {
-        room.send(client, "toast", { text: "That would leave them below nothing.", tone: "warn" });
+        toast(client, "That would leave them below nothing.", "Isso os deixaria abaixo de zero.", "warn");
         return;
       }
-      room.send(client, "toast", {
-        text: `${n > 0 ? "Paid" : "Took"} ${fmtMoney(Math.abs(n))} ${n > 0 ? "to" : "from"} their ${to}.`,
-      });
+      const sum = fmtMoney(Math.abs(n));
+      const where = to === "cash" ? ["cash", "dinheiro"] : ["bank", "banco"];
+      if (n > 0) toast(client, `Paid ${sum} to their ${where[0]}.`, `Pago ${sum} no ${where[1]} da pessoa.`);
+      else toast(client, `Took ${sum} from their ${where[0]}.`, `Tirado ${sum} do ${where[1]} da pessoa.`);
       room.adminLog(me, "pay", target, `${n > 0 ? "+" : ""}${n} § to ${to}`, "", uid);
     });
   });
@@ -222,16 +258,28 @@ registerFeature((room: WorldRoom) => {
         room.jobs?.loaded(uid, []);
         return;
       }
-      void api
-        .money(uid)
-        .then(({ wallet, jobs }) => {
-          // (gone again before it came)
-          if (!clientsOf(uid).length) return;
-          wallets.set(uid, wallet);
-          tell(uid, { ...wallet });
-          room.jobs?.loaded(uid, jobs as JobState[]);
-        })
-        .catch((e: unknown) => console.warn(`[money] ${uid}'s wallet: ${String(e)}`));
+      // (read again a few times if the API's away: without it there's no wallet, no jobs, no pay this visit)
+      const read = (tries: number) =>
+        void api
+          .money(uid)
+          .then(({ wallet, jobs }) => {
+            // (gone again before it came)
+            if (!clientsOf(uid).length) return;
+            wallets.set(uid, wallet);
+            tell(uid, { ...wallet });
+            room.jobs?.loaded(uid, jobs as JobState[]);
+          })
+          .catch((e: unknown) => {
+            console.warn(`[money] ${uid}'s wallet: ${String(e)}`);
+            if (tries < 6 && clientsOf(uid).length && !wallets.has(uid))
+              setTimeout(
+                () => {
+                  if (clientsOf(uid).length && !wallets.has(uid)) read(tries + 1);
+                },
+                2000 * 2 ** tries,
+              );
+          });
+      read(0);
     },
     leave(_client, p) {
       // (their copy kept while a change is on its way, or another tab of theirs is in)
@@ -242,15 +290,22 @@ registerFeature((room: WorldRoom) => {
       if (now - swept < 1000) return;
       swept = now;
       for (const [id, b] of bundles)
-        if (now - b.at > CASH_DROP_MS || !room.state.drops.has(id)) {
+        if (now - b.at > (Number(process.env.YUTOPIA_CASH_DROP_MS) || CASH_DROP_MS) || !room.state.drops.has(id)) {
           bundles.delete(id);
           room.state.drops.delete(id);
+          void giveBack(b);
         }
       // (a bundle the room doesn't know: from before a restart — nothing in it)
       for (const d of room.state.drops.values())
         if (d.item === "cash" && !bundles.has(d.id)) room.state.drops.delete(d.id);
     },
     dispose() {
+      // (a restart: every bundle lying out back to its owner's bank — the room waits for these)
+      for (const [id, b] of bundles) {
+        bundles.delete(id);
+        room.state.drops.delete(id);
+        room.closing.push(giveBack(b));
+      }
       room.money = null;
     },
   };

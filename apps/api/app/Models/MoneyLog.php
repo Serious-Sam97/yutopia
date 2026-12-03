@@ -11,7 +11,7 @@ class MoneyLog extends Model
 {
     public const UPDATED_AT = null;
 
-    protected $fillable = ['user_id', 'cash', 'bank', 'cash_after', 'bank_after', 'why', 'detail', 'by_id'];
+    protected $fillable = ['user_id', 'cash', 'bank', 'cash_after', 'bank_after', 'why', 'detail', 'by_id', 'op'];
 
     protected function casts(): array
     {

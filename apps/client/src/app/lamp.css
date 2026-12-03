@@ -218,6 +218,29 @@ html:not(.lamp-film-on) .lamp-film {
 .lamp .l-moved.out {
   color: #e0705e;
 }
+/* (plan 150) each side its line, a short reason before it; the bank's smaller; a job's XP a gold chip */
+.lamp .l-moved small {
+  font: 500 13px / 1 var(--f-body, inherit);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.75;
+  margin-right: 8px;
+  vertical-align: 4px;
+}
+.lamp .l-moved.bank {
+  font-size: 20px;
+}
+.lamp .l-moved i {
+  font-style: normal;
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+.lamp .l-moved.xp {
+  color: #e8c46a;
+  font-size: 20px;
+}
 @keyframes l-moved {
   from {
     opacity: 0;
@@ -747,6 +770,37 @@ html.lamp-ui .auth button[type="submit"].deck-btn {
   margin-top: 4px;
 }
 
+/* (plan 151) the chain's badge; a load done, its lines counted up */
+.lamp .l-errand-chain {
+  font-size: 14px;
+  color: #f3d78c;
+}
+.lamp .l-errand-done {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+}
+.lamp .l-errand-pay {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  margin-top: 2px;
+}
+.lamp .l-errand-pay b {
+  font: 400 17px / 1.1 var(--f-num);
+}
+.lamp .l-errand-pay.minus b {
+  color: var(--l-red);
+}
+.lamp .l-errand-pay.total {
+  margin-top: 4px;
+  font-weight: 600;
+}
+.lamp .l-errand-pay.total b {
+  font-size: 22px;
+  color: #a6e08a;
+}
+
 /* (plan 145) the help (out of play: the pointer free) sits top left too: the errand card below it */
 .lamp:has([data-lamp-help]) .l-errand {
   top: 130px !important;
@@ -855,6 +909,35 @@ html.lamp-ui .auth button[type="submit"].deck-btn {
   gap: 8px;
   font: 600 14px / 1.2 var(--f-sans);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+/* (plan 153) a gun on me: the screen's edge red, beating with the heart */
+.lamp .l-crime-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 52%, rgba(150, 18, 12, 0.55) 100%);
+  animation: l-crime-beat 0.95s ease-out infinite;
+}
+@keyframes l-crime-beat {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  14% {
+    opacity: 1;
+  }
+  32% {
+    opacity: 0.7;
+  }
+  44% {
+    opacity: 0.92;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lamp .l-crime-vignette {
+    animation: none;
+    opacity: 0.75;
+  }
 }
 
 /* (plan 149) the detective: an offer top middle, a clue found / the case closed mid-left, the UV's chip */

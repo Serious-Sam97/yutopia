@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ROOM_NAME, spaceGroundOf } from "@yutopia/shared";
-import { heightAt, STATION } from "@yutopia/shared/grounds";
+import { ROOM_NAME, spaceGroundOf, spaceStoreyOf } from "@yutopia/shared";
+import { parkedPose } from "@yutopia/shared/car";
+import { BUILDINGS, heightAt, STATION } from "@yutopia/shared/grounds";
 import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
-import { LAW, type LawBoard, type LawSaw, type LawSelf, lawStars } from "@yutopia/shared/law";
+import { LAW, type LawBoard, type LawSaw, type LawSelf, lawStars, plateFor } from "@yutopia/shared/law";
 import { MV_AIM, packMv, yawToByte } from "@yutopia/shared/move";
 import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
 import { townCast } from "@yutopia/shared/npc/town";
@@ -152,7 +153,8 @@ test("no witness, no star (F2a); a player who saw it reports it: stars, the circ
   assert.equal(a.law?.stars ?? 0, 0, "not till it's reported");
   w.room.send("law:report", { id: w.saw[0].id });
   await waitFor(() => (a.law?.stars ?? 0) === 2);
-  assert.ok(a.law?.circle && Math.hypot(a.law.circle.x - FIELD.x, a.law.circle.y - FIELD.z) < 3);
+  // (plan 152: the circle round them, never centred on them — off by up to a third of its radius)
+  assert.ok(a.law?.circle && Math.hypot(a.law.circle.x - FIELD.x, a.law.circle.y - FIELD.z) <= a.law.circle.r / 3 + 1);
   await waitFor(() => lawStars(me(a.room).law) === 2);
   await waitFor(() => !!w.board?.calls.some((c) => c.kind === "down" && c.uid === 14601 && c.by === "P14602"));
   assert.ok(w.board?.wanted.some((x) => x.uid === 14601 && x.stars === 2));
@@ -349,4 +351,135 @@ test("a townsperson shot goes down (F8a), wakes later; NPC officers come for a w
   }
   // the townsperson up again, back at their place (30 s; not scaled — checked by the server's own clock here)
   lay({ rev: 1464 });
+});
+
+// ── (plan 152) the police, done well ──
+
+test("(152) upstairs in a building in the circle keeps the stars; the call's where and by in both languages; kneel on order", async () => {
+  const a = await person(15201, 15201);
+  const o = await person(15202, 15201);
+  await onPoliceDuty(o);
+  const clinic = BUILDINGS.find((b) => b.key === "clinic");
+  assert.ok(clinic);
+  const up = spaceStoreyOf("clinic", 1)?.index;
+  assert.ok(up !== undefined && up > 0, "the clinic's first floor is laid");
+  // (seen by the officer by the clinic's side: wanted at once)
+  const out = { x: clinic.x1 + 6, z: (clinic.z0 + clinic.z1) / 2 };
+  await standAt(a, out.x, out.z);
+  await standAt(o, out.x + 8, out.z);
+  const { r, q } = await schemaOf(a);
+  r.law?.crime("down", q);
+  await waitFor(() => (a.law?.stars ?? 0) === 2);
+  await waitFor(() => !!o.board?.calls.some((c) => c.uid === 15201));
+  const call = o.board?.calls.find((c) => c.uid === 15201);
+  assert.ok(call?.where.includes("\x1f"), `where in both languages: ${JSON.stringify(call?.where)}`);
+  assert.ok(call?.by.includes("\x1f"), `by in both languages: ${JSON.stringify(call?.by)}`);
+  // up the clinic's stairs, the officer gone off: still in the circle — the stars stay (lost in 2 s, scaled, outside)
+  await standAt(o, STATION.door.x, STATION.door.z + 6);
+  await standAt(a, (clinic.x0 + clinic.x1) / 2, (clinic.z0 + clinic.z1) / 2, up);
+  await sleep(3500);
+  assert.equal(a.law?.stars, 2, "upstairs in the circle: still wanted");
+  assert.ok(!a.law?.flash, "and not being lost");
+  // (back down by the officer: hands up, told to kneel)
+  await standAt(a, out.x, out.z);
+  await standAt(o, out.x + 2, out.z);
+  a.room.send("law:hands", { up: true });
+  await waitFor(() => (me(a.room).law & LAW.hands) !== 0);
+  assert.equal(a.law?.kneel, false, "two stars: hands up, standing");
+  o.room.send("law:kneel", { sid: a.room.sessionId });
+  await waitFor(() => !!a.law?.kneel);
+  await waitFor(() => me(a.room).act === "law-kneel");
+});
+
+test("(152) pull-over: hands on the wheel, pulled out stiff, cuffed; the plate the car wears, seen by the officer", async () => {
+  const o = await person(15211, 15211);
+  const s = await person(15212, 15211);
+  await onPoliceDuty(o);
+  const { r } = await schemaOf(s);
+  // a lot car, the suspect at its wheel (stopped: its client sends nothing)
+  type Obj = { id: string; kind: string; x: number; y: number; yaw: number; props: string };
+  const ob = ([...s.room.state.objects.values()] as Obj[]).find(
+    (x) => x.kind === "car" && !String(x.props).includes('"role":"depot"') && !String(x.props).includes("ownerId"),
+  );
+  assert.ok(ob);
+  const props = JSON.parse(ob.props);
+  const pose = parkedPose({ x: ob.x, y: ob.y, yaw: ob.yaw, props });
+  const door = { x: pose.x + Math.cos(pose.a) * 3.4, y: pose.y + Math.sin(pose.a) * 3.4 };
+  await standAt(s, door.x, door.y);
+  s.room.send("car:enter", { id: ob.id, seat: 0 });
+  const vid = `car:${ob.id}`;
+  await waitFor(() => me(s.room).busy === `drive:${vid}`, 4000);
+  // (by the driver's door, the officer sees it taken)
+  await standAt(o, pose.x + Math.cos(pose.a) * 2.2, pose.y + Math.sin(pose.a) * 2.2);
+  const { q } = await schemaOf(s);
+  r.law?.crime("theft", q, { car: vid });
+  await waitFor(() => (s.law?.stars ?? 0) === 2);
+  // the plate on the board: the one the car wears (its own, or the one made from its id), seen where the officer is
+  await waitFor(() => !!o.board?.plates.some((x) => x.id === vid && x.seen > 0), 4000);
+  const pl = o.board?.plates.find((x) => x.id === vid);
+  assert.equal(pl?.plate, plateFor(ob.id, String(props.plate ?? "")));
+  assert.ok(pl && Math.hypot(pl.x - pose.x, pl.y - pose.y) < 4);
+  // hands on the wheel (stopped): allowed; then pulled out
+  s.room.send("law:hands", { up: true });
+  await waitFor(() => (me(s.room).law & LAW.hands) !== 0);
+  o.room.send("law:drag", { sid: s.room.sessionId });
+  await waitFor(() => me(o.room).act === "law-drag");
+  await waitFor(() => !me(s.room).busy.startsWith("drive:"), 4000);
+  await waitFor(() => (me(s.room).law & LAW.tased) !== 0);
+  assert.ok(me(s.room).fellAt > 0, "down by the car, stiff");
+  // (set down by its door: the officer a step to them)
+  await standAt(o, me(s.room).x + 0.8, me(s.room).y);
+  o.room.send("law:cuff", { sid: s.room.sessionId });
+  await waitFor(() => !!s.law?.cuffed, 3000);
+});
+
+test("(152) NPC units by the stars; hands up at 3★+: told, knelt, never tased — walked in, booked, on the record", async () => {
+  const a = await person(15221, 15221);
+  const o = await person(15222, 15221);
+  process.env.YUTOPIA_LAW_COPS = "1";
+  try {
+    await waitFor(() => !!npc(a.room, "cop:0") && !!npc(a.room, "cop:1"), 3000);
+    await standAt(a, STATION.door.x, STATION.door.z + 14);
+    await waitFor(
+      () => Math.hypot(npc(a.room, "cop:0").x - STATION.door.x, npc(a.room, "cop:0").y - STATION.door.z) < 8,
+      5000,
+    );
+    const { r, q } = await schemaOf(a);
+    r.law?.crime("robbery", q);
+    await waitFor(() => (a.law?.stars ?? 0) >= 4, 3000);
+    // (four stars: four units)
+    await waitFor(() => !!npc(a.room, "cop:2") && !!npc(a.room, "cop:3"), 3000);
+    // the first up to them draws and tells them (shouts) — no dart yet; their hands up at once
+    const aiming = () => [0, 1, 2, 3].some((i) => npc(a.room, `cop:${i}`)?.act === "law-aim");
+    await waitFor(aiming, 8000);
+    assert.equal(me(a.room).law & LAW.tased, 0, "told first, not tased");
+    a.room.send("law:hands", { up: true });
+    await waitFor(() => !!a.law?.kneel);
+    let tased = false;
+    const watch = setInterval(() => {
+      if ((me(a.room).law & LAW.tased) !== 0) tased = true;
+    }, 30);
+    try {
+      await waitFor(() => (a.law?.jail ?? 0) > 0, 25_000).catch((e) => {
+        const c = npc(a.room, "cop:0");
+        throw new Error(
+          `${e}: cop0 ${c?.x?.toFixed(1)},${c?.y?.toFixed(1)} act ${c?.act}; law ${JSON.stringify(a.law)}`,
+        );
+      });
+    } finally {
+      clearInterval(watch);
+    }
+    assert.equal(tased, false, "hands up: never tased");
+    await waitFor(() => me(a.room).level === inside());
+    // (in the cell, at one of its spots — not on the gate)
+    const c = STATION.cell;
+    assert.ok(me(a.room).x > c.x0 && me(a.room).x < c.x1 - 0.3 && me(a.room).y > c.z0 && me(a.room).y < c.z1);
+    assert.equal(a.law?.booked?.charges[0], "robbery");
+    // on the record, for an officer on duty
+    await onPoliceDuty(o);
+    o.room.send("law:board", {});
+    await waitFor(() => !!o.board?.records.some((x) => x.uid === 15221 && x.charges.includes("robbery")));
+  } finally {
+    process.env.YUTOPIA_LAW_COPS = "0";
+  }
 });

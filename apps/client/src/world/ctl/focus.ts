@@ -259,14 +259,23 @@ export class Focus {
       const cur = hud.get().prompt;
       const id = atm ? atm.key : `job:${desk}`;
       const pt = lang() === "pt";
-      if (cur?.objectId !== id)
+      // (plan 150 phase 6: not hired there yet — the person at the desk asked for work, hired on the spot)
+      const ask = !!desk && !hud.get().jobs?.some((j) => j.job === desk && j.hired);
+      const jobsWord = ask ? (pt ? "Pedir emprego" : "Ask for work") : pt ? "Empregos" : "Jobs";
+      if (cur?.objectId !== id || (desk && !cur.label.startsWith(jobsWord)))
         hud.set({
           prompt: atm
-            ? { objectId: id, kind: "atm", label: pt ? "Caixa eletrônico" : "ATM" }
+            ? {
+                objectId: id,
+                kind: "atm",
+                // (plan 150 F4a: the teller's window — the same screen, a person behind it)
+                label:
+                  atm.kind === "teller" ? (pt ? "Caixa do banco" : "Bank teller") : pt ? "Caixa eletrônico" : "ATM",
+              }
             : {
                 objectId: id,
                 kind: "job:desk",
-                label: `${pt ? "Empregos" : "Jobs"} · ${JOBS[desk as JobId].name[pt ? 1 : 0]}`,
+                label: `${jobsWord} · ${JOBS[desk as JobId].name[pt ? 1 : 0]}`,
               },
         });
       return;
@@ -417,9 +426,16 @@ export class Focus {
     if (p && crimeAct(this.c, p.kind, p.objectId)) return;
     if (p && builderAct(this.c, p.kind, p.objectId)) return;
     if (p && caseAct(this.c, p.kind, p.objectId)) return;
-    // (plan 144) the phone out at its Bank, its Jobs
-    if (p?.kind === "atm" || p?.kind === "job:desk") {
-      const app = p.kind === "atm" ? "bank" : "jobs";
+    // (plan 150 F2a) the cash machine's own screen
+    if (p?.kind === "atm") return hud.set({ panel: { kind: "atm", objectId: p.objectId } });
+    // (plan 144) the phone out at its Jobs
+    if (p?.kind === "job:desk") {
+      // (plan 150 phase 6: asked at the desk — its person's; plan 156 B: the job's offer first, Hire there hires;
+      // once hired, the phone's Jobs)
+      const job = p.objectId.slice(4);
+      if (!hud.get().jobs?.some((j) => j.job === job && j.hired))
+        return hud.set({ panel: { kind: "job-offer", objectId: job } });
+      const app = "jobs";
       void this.c.ensurePhone().then((ph) => {
         if (!ph) return;
         ph.setOpen(true);

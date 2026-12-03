@@ -1,9 +1,9 @@
 "use client";
 
 import { fmtMoney } from "@yutopia/shared/jobs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { lang } from "@/lib/i18n";
-import { caseProgress, stageName } from "@/world/case-math";
+import { caseProgress, GRADE_TINT, stageName } from "@/world/case-math";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "../ctx";
 
@@ -11,6 +11,28 @@ import { useWorld } from "../ctx";
 // errand's look; J the Mind Place, U the UV), a client's offer in the top middle (who, the case, E by them or the
 // buttons — the phone's Jobs app answers it too — and its clock), a clue just found (L.A. Noire's: its name, what it
 // says, a photo for evidence), the case won (the pay, the truth), and the UV's chip while it's on.
+// (plan 155) The found card turns the clue's thing in a little window (tp/clue-peek.ts, loaded when shown); the won card
+// shows the grade and says to free the taken at the lair; the case stays (its write-up in the Mind Place) till filed.
+
+function CluePeek({ prop }: { prop: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    let stop: (() => void) | null = null;
+    let dead = false;
+    void import("@/world/tp/clue-peek").then((m) => {
+      if (!dead) stop = m.peek(cv, prop);
+    });
+    return () => {
+      dead = true;
+      stop?.();
+    };
+  }, [prop]);
+  return (
+    <canvas ref={ref} className="l-case-peek" style={{ width: 150, height: 110, float: "right", marginLeft: 10 }} />
+  );
+}
 
 export function LampDetective() {
   const v = useHud((s) => s.case);
@@ -96,6 +118,7 @@ export function LampDetective() {
       )}
       {found && (
         <div className="absolute l-case-found" data-case-found={found.clue}>
+          {found1?.prop && <CluePeek key={found.clue} prop={found1.prop} />}
           <div className="l-cap">{pt ? "Pista" : "Clue"}</div>
           <div className="l-case-title">{found.name[L]}</div>
           <div className="l-case-note">{found.text[L]}</div>
@@ -113,13 +136,25 @@ export function LampDetective() {
       {won && (
         <div className="absolute l-case-found l-case-won" data-case-won={won.pay}>
           <div className="l-cap">{pt ? "Caso encerrado" : "Case closed"}</div>
-          <div className="l-case-title">{fmtMoney(won.pay)}</div>
+          <div className="l-case-title">
+            {won.grade && (
+              <span style={{ color: GRADE_TINT[won.grade.letter], marginRight: 10 }} data-case-grade={won.grade.letter}>
+                {won.grade.letter}
+              </span>
+            )}
+            {fmtMoney(won.pay)}
+          </div>
           <div className="l-case-note">{won.truth[L]}</div>
           {won.saved.length > 0 && (
             <div className="l-case-hint">
-              {won.saved.join(", ")} {pt ? "de volta, abalado(s) — mas vivo(s)." : "back, shaken — but alive."}
+              {pt
+                ? `${won.saved.join(", ")} ainda ${won.saved.length > 1 ? "estão presos" : "está preso"} na toca — vá até lá e liberte (E): o resgate paga à parte.`
+                : `${won.saved.join(", ")} still held at the lair — go and free them (E): the rescue pays on top.`}
             </div>
           )}
+          <div className="l-case-hint">
+            {pt ? "O relatório está no Palácio da Mente (J)." : "The write-up is in the Mind Place (J)."}
+          </div>
           <button
             type="button"
             className="l-case-btn pointer-events-auto"

@@ -57,6 +57,9 @@ export const CAR_FLAGS = {
   radio1: 16384, // the radio's station: (fl >> 14) & 3, 0 off
   radio2: 32768,
   siren: 65536, // the police car's (its light bar flashing)
+  // (plan 152 phase 8) its siren's tone, two bits — (fl >>> 17) & 3: 0 silent (the lights alone), 1 wail, 2 yelp,
+  // 3 hi-lo. A car's only: bits 17–28 are a bike's own, and the police have no bikes
+  sirenTone: 1 << 17,
   // (plan 101: bits 17–28 a bike's own — bike/net.ts)
   // (plan 101) the last state of a vehicle that rolled on from someone's client (jumped out of, fallen off), come to
   // rest: parked now, from just this pose
