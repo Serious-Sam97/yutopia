@@ -51,6 +51,8 @@ export interface TargetHost {
   menuFor(t: ActTarget): { title: string; items: { act: string; ok: boolean }[] } | null;
   /** (plan 126) the animals near me (out on the land), nearest first */
   animals?(r: number): { id: string; x: number; y: number }[];
+  /** (plan 159 F3a) a load in both hands: nothing to take offered (a feed crate's food, a toy) */
+  handsFull?(): boolean;
 }
 
 /** How far each kind is in reach (tiles): a thing's own (the controller's INTERACT_RANGE), the rest. */
@@ -240,12 +242,15 @@ export class Targets {
         );
       });
       // (plan 126) the animals out on the land: their menu's first act (feed, skin, collect, ride, stroke)
+      const full = !!h.handsFull?.();
       if (h.level === 0)
         for (const a of h.animals?.(REACH.animal + 2) ?? []) {
           const menu: ActTarget = { type: "animal", id: a.id };
           const m = h.menuFor(menu);
           const first = m?.items.find((i) => i.ok);
           if (!m || !first) continue;
+          // (plan 159 F3a: a feed crate's food — taken — not with my hands full)
+          if (full && first.act.startsWith("animalTake_")) continue;
           add(
             { key: `animal:${a.id}`, kind: "animal", label: m.title, act: first.act, x: a.x, y: a.y, menu },
             Math.hypot(a.x - me.x, a.y - me.y),
@@ -254,7 +259,7 @@ export class Targets {
         }
       // toys lying about
       room.state.toys?.forEach((t) => {
-        if (t.state !== "floor") return;
+        if (t.state !== "floor" || full) return;
         const kind = (TOYS as readonly string[]).includes(t.kind) ? (t.kind as string) : "ball";
         add(
           {

@@ -7,7 +7,7 @@ import { heightAt, WAYS } from "@yutopia/shared/grounds";
 import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
 import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
 import { townCast } from "@yutopia/shared/npc/town";
-import { CARGO, type LoadDone, type TransportView } from "@yutopia/shared/transport";
+import { CARGO, type LoadDone, type TransportHanded, type TransportView } from "@yutopia/shared/transport";
 import { Client, type Room } from "colyseus.js";
 
 // Transport (docs/plan/145-transport.md): hired at the depot's window, the board by rank, a food run (picked up hot at
@@ -47,6 +47,8 @@ interface Person {
   view: TransportView | null;
   done: LoadDone[];
   toasts: string[];
+  /** (plan 159 F4b) each hand-over told as it's made */
+  handed: TransportHanded[];
 }
 async function person(uid: number, sandbox: number): Promise<Person> {
   const room = await new Client(`ws://localhost:${PORT}`).joinOrCreate(ROOM_NAME, {
@@ -54,7 +56,7 @@ async function person(uid: number, sandbox: number): Promise<Person> {
     token: `dev:${uid}:P${uid}:member,builder,admin`,
   });
   rooms.push(room);
-  const who: Person = { room, money: null, view: null, done: [], toasts: [] };
+  const who: Person = { room, money: null, view: null, done: [], toasts: [], handed: [] };
   room.onMessage("money", (m: MoneyNote) => {
     who.money = m;
   });
@@ -62,6 +64,7 @@ async function person(uid: number, sandbox: number): Promise<Person> {
     who.view = m;
   });
   room.onMessage("transport:done", (m: LoadDone) => who.done.push(m));
+  room.onMessage("transport:handed", (m: TransportHanded) => who.handed.push(m));
   room.onMessage("toast", (m: { text: string }) => who.toasts.push(m.text));
   room.onMessage("*", () => {});
   await waitFor(() => !!room.state?.players?.get(room.sessionId));
@@ -199,6 +202,10 @@ test("a food run: picked up hot at the kitchen, handed over at the door, paid in
   a.room.send("transport:drop", {});
   await waitFor(() => a.done.length === 1);
   assert.ok(a.done[0].pay > 0 && !a.done[0].failed, "paid");
+  // (plan 159 F4b: its one hand-over told too, the run's last)
+  assert.equal(a.handed.length, 1);
+  assert.equal(a.handed[0].last, true);
+  assert.equal(a.handed[0].i, 1);
   assert.ok(a.done[0].tip > 0, "early: a tip");
   await waitFor(() => (a.money?.bank ?? 0) === bank + a.done[0].pay);
   await waitFor(() => a.view?.run === null);
@@ -227,6 +234,15 @@ test("a parcel round on a trolley; a parcel set down is stolen by someone else (
   await standNear(a, first.x, first.z);
   a.room.send("transport:drop", {});
   await waitFor(() => a.view?.run?.given === 1);
+  // (plan 159 F4b: the hand-over told as it's made — its stamp's "1/n", the stop, its share of the pay)
+  await waitFor(() => a.handed.length === 1);
+  assert.equal(a.handed[0].i, 1);
+  assert.equal(a.handed[0].n, round.n);
+  assert.equal(a.handed[0].stop.name, first.name);
+  assert.ok(a.handed[0].pay > 0, `its share ${a.handed[0].pay}`);
+  assert.ok(!a.handed[0].last);
+  // (plan 159 F3a: its door is where the building is — the stop a step out from it)
+  assert.ok(first.door && Math.hypot(first.door[0] - first.x, first.door[1] - first.z) > 1.5);
   a.room.send("transport:put", {});
   await waitFor(() => a.view?.run?.hand === 0 && me(a.room).held === "");
   // someone else picks one up

@@ -106,3 +106,38 @@ test("a pet by its floor (its `level` is how far it's come on), not on another f
   up.update();
   assert.equal(up.focus, null);
 });
+
+// (plan 159 F3a) a load in both hands: a feed crate's food and a toy lying about aren't offered — an animal to feed
+// and the people still are
+test("hands full: nothing to take offered, the rest as before", () => {
+  const mk = (full: boolean): TargetHost => {
+    const h = host({ players: { pal: { x: 1.6, y: 0.4, name: "Pal" } } });
+    const state = h.room?.state as unknown as { toys: Map<string, unknown> };
+    state.toys = map({ b1: { id: "b1", kind: "ball", state: "floor", x: 1.2, y: -0.3 } });
+    return {
+      ...h,
+      animals: () => [
+        { id: "crate:farm", x: 1.0, y: 0.3 },
+        { id: "deer1", x: 1.4, y: -0.6 },
+      ],
+      menuFor: (t) =>
+        t.type === "animal"
+          ? t.id.startsWith("crate:")
+            ? { title: "Feed crate", items: [{ act: "animalTake_bread", ok: true }] }
+            : { title: "Deer", items: [{ act: "animalFeed", ok: true }] }
+          : t.type === "person"
+            ? { title: "", items: [{ act: "wave", ok: true }] }
+            : null,
+      handsFull: () => full,
+    };
+  };
+  const free = new Targets(mk(false));
+  free.update();
+  const keys = free.list.map((x) => x.key);
+  assert.ok(keys.includes("animal:crate:farm") && keys.includes("toy:b1"), keys.join());
+  const full = new Targets(mk(true));
+  full.update();
+  const kept = full.list.map((x) => x.key);
+  assert.ok(!kept.includes("animal:crate:farm") && !kept.includes("toy:b1"), kept.join());
+  assert.ok(kept.includes("animal:deer1") && kept.includes("p:pal"), kept.join());
+});

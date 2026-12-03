@@ -9,6 +9,7 @@ import { loadJolt } from "../physics/load.ts";
 import { PhysicsWorld, sizesFor } from "../physics/world.ts";
 import type { Solid3 } from "../shapes/index.ts";
 import { Drive, defOf } from "./drive.ts";
+import { hitchTrailer } from "./rig.ts";
 import type { CarSpec } from "./specs.ts";
 import {
   type CarState,
@@ -108,6 +109,17 @@ export class JoltCarWorld {
     return d;
   }
 
+  /** (plan 158) The lorry with its trailer on its fifth wheel, turned `rel` off straight behind, `load` kg aboard. */
+  addRig(spec: CarSpec, x: number, z: number, a = 0, rel = 0, load = 0): Drive {
+    const d = this.add(spec, x, z, a);
+    const t = hitchTrailer(this.world, d.car, spec, d.s, rel, load);
+    if (!t) throw new Error("no room for a trailer");
+    d.trailer = t;
+    // (a moment to settle: its kingpin's weight on the fifth wheel, its wheels on the ground)
+    d.prime();
+    return d;
+  }
+
   /** One frame: each car's driver, the world's step (two collision steps), each read back. */
   step(controls: Controls[] | Controls, dt = 1 / 60, helps: Helps = HELPS): void {
     this.drives.forEach((d, i) => {
@@ -118,6 +130,8 @@ export class JoltCarWorld {
     for (const d of this.drives) {
       d.post(this.cw, dt);
       this.around(d.s.p.x, d.s.p.z, 2);
+      // (plan 158: the land under a trailer, 9 m behind)
+      if (d instanceof Drive && d.trailer) this.around(d.trailer.st.p.x, d.trailer.st.p.z, 2);
     }
   }
 

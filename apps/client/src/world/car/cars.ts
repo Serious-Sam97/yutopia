@@ -29,16 +29,17 @@ import {
   doorSlot,
   FLATS,
   faceOf,
-  followTrailer,
   GLASS_BITS,
   GRIP,
   type Ground,
   groundsWorld,
   HELPS,
   type Helps,
+  HITCH,
   type Hole,
   headingOf,
   headK,
+  hitchable,
   isCarKind,
   knock,
   levelCar,
@@ -56,6 +57,7 @@ import {
   paneOf,
   parkedPose,
   parseDamage,
+  parseDrop,
   parseHoles,
   ploughCell,
   Ruts,
@@ -73,8 +75,15 @@ import {
   storeOf,
   TRAILER,
   TRAILER_BACK,
+  type TrailerDrop,
   toWire,
+  trailerAngles,
+  trailerClaimId,
+  trailerClaimOf,
   trailerHitch,
+  trailerKnock,
+  trailerKnockFace,
+  trailerPlace as trailerPlaceOf,
   unpackWheels,
   variantSpec,
   WRECK,
@@ -82,6 +91,7 @@ import {
 } from "@yutopia/shared/car";
 import { feel92 } from "@yutopia/shared/car/assist";
 import { Drive, defOf } from "@yutopia/shared/car/drive";
+import { hitchTrailer } from "@yutopia/shared/car/rig";
 import { GOD_FLEET_ID } from "@yutopia/shared/depots";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import { plateFor } from "@yutopia/shared/law";
@@ -134,7 +144,7 @@ import { Radio } from "../sound";
 import { hud, toast } from "../store";
 import { BikeModel } from "../tp/bike/model";
 import { CarCamera } from "../tp/car/camera";
-import { buildCar, buildFar, carManifest, hullPoints, loadCarManifest, preloadCars } from "../tp/car/glb";
+import { buildCar, buildFar, carManifest, hullPoints, loadCarManifest, modelBed, preloadCars } from "../tp/car/glb";
 import type { Sedan } from "../tp/car/model";
 import { CarRig } from "../tp/car/rig";
 import { carFit } from "../tp/car/seatfit";
@@ -142,6 +152,7 @@ import type { BrowserPhysics } from "../tp/physics3d";
 import { thrown } from "../tp/thrown";
 import type { ThirdPersonView } from "../tp/view";
 import { AT, growOf, SHOWN, wx, wxHold, wxNow } from "../tp/wx3d";
+import type { ModelBed } from "../transport-bed";
 import { doorMarksOn, doorwayOf, handsOnGrips, stepOf } from "./act-pose";
 import { CarInput, type Switch } from "./controls";
 import { swingDoor } from "./door";
@@ -181,7 +192,7 @@ import { probeLook, probeWarm } from "./probe-look";
 import { type CarExtras, CarSound, distanceGain, HEARD, preloadEngine } from "./sound";
 import { doorSlots, slotBuffers, voiceOf } from "./sound-bank";
 import { type SpotPrompt, Spots, spotNo } from "./spot";
-import { TRAILER_BOX, Trailers } from "./trailers";
+import { Flaps, fifthWheelOf, TRAILER_BOX, type TrailerAt, Trailers, type TrailerWear } from "./trailers";
 import { WarmModel } from "./warm-model";
 
 // MOTORS' panel, with the cars (the world page's panels are full): docs/plan/43-the-spot.md
@@ -220,6 +231,12 @@ addStrings(
     carNo_far: ["Too far from it", "Longe demais"],
     carNo_taken: ["That seat's taken", "Esse lugar está ocupado"],
     carNo_moving: ["It's moving", "Ele está andando"],
+    // (plan 158) the lorry's trailer: coupled, let down
+    carNo_hitchFar: ["Back the fifth wheel right under its kingpin", "Dê ré até a quinta roda ficar sob o pino-rei"],
+    carNo_trailerLoaded: ["Unload it first", "Descarregue antes"],
+    lorryHitch: ["Hitch the trailer", "Engatar a carreta"],
+    lorryUnhitch: ["Drop the trailer", "Soltar a carreta"],
+    lorryNear: ["A trailer: back under it", "Uma carreta: dê ré por baixo dela"],
     carNo_busy: ["Someone's driving it", "Alguém está dirigindo"],
     carNo_gone: ["It's gone", "Ele sumiu"],
     carNo_pump: ["Stop beside a pump", "Pare ao lado de uma bomba"],
@@ -523,9 +540,15 @@ interface LiveView {
    *  last frame (pulled from there), what I last said and when */
   trailer?: number;
   trailerTo?: number;
-  trailerAt?: { x: number; z: number; a: number };
+  /** (plan 158) its pitch and roll as drawn (the world's), eased to its driver's word */
+  trailerP?: number;
+  trailerR?: number;
   trailerSaid?: number;
+  trailerSaidP?: number;
+  trailerSaidR?: number;
   trailerSentAt?: number;
+  /** (plan 158 F7a) its mud flaps (a lorry's, a box truck's), null: none on its model */
+  flaps?: Flaps | null;
   /** the snow on it since it last moved (docs/plan/65), 0..1 — the world's when first seen */
   snowK?: number;
   kind: CarKind;
@@ -952,6 +975,9 @@ export class Cars {
     // its wear as I drive it (sent now and then: car:wear), the last knock counted
     grime: number;
     dmg: Damage;
+    /** (plan 158 phase 8) its trailer's, on its fifth wheel; its last knock (s) */
+    tdmg: Damage;
+    thitAt: number;
     wearSent: string;
     wearAt: number;
     hitAt: number;
@@ -1174,6 +1200,11 @@ export class Cars {
         room.onMessage("arms:shot", (m: { sid: string; yaw: number; pitch: number }) =>
           this.shotsBy.set(m.sid, { t: this.time, yaw: m.yaw, pitch: m.pitch }),
         ),
+        // (plan 158) a trailer hitched or let down somewhere: its legs wound, its lines on or off, heard there
+        room.onMessage("car:coupled", (m: { id: string; on: boolean; x: number; z: number }) => {
+          this.coupling.set(String(m.id), { on: !!m.on, at: this.time });
+          this.bodyShot("boot", 0.6, this.root.localToWorld(new Vector3(m.x, this.G.heightAt(m.x, m.z) + 1.1, m.z)));
+        }),
         room.onMessage("car:radio", () => {
           if (this.mine?.seat === 0) this.station = (this.station + 1) % 4;
         }),
@@ -1218,33 +1249,171 @@ export class Cars {
   // ── the Kart Park's karts (docs/plan/46-the-karts.md; kart/karts.ts, loaded near the park) ──
   /** (plan 145) the lorries' trailers drawn behind them */
   private trailers = new Trailers();
+  /** (plan 158) the coupling acts seen: a lorry's object id → when, and whether it was coupled or let down */
+  private coupling = new Map<string, { on: boolean; at: number }>();
+  /** its legs (1 down, 0 wound up) as a lorry's trailer is on (`on`) or dropped — wound through its act */
+  private legsOf(id: string, on: boolean): number {
+    const c = this.coupling.get(id);
+    const k = c && c.on === on ? Math.min(1, (this.time - c.at) / HITCH.act) : 1;
+    return on ? 1 - k : k;
+  }
+  private readonly tAt: TrailerAt = { kingpin: new Vector3(), yaw: 0, pitch: 0, roll: 0 };
+  /** a standing trailer's pitch and roll: its kingpin where it is, its axles on the ground */
+  private groundTilt(at: TrailerAt) {
+    const c = Math.cos(at.yaw);
+    const sn = Math.sin(at.yaw);
+    const ax = at.kingpin.x - c * TRAILER.axle;
+    const az = at.kingpin.z - sn * TRAILER.axle;
+    const half = TRAILER.track / 2;
+    // (its right: (−sin, cos) of its heading)
+    const hR = this.G.heightAt(ax - sn * half, az + c * half);
+    const hL = this.G.heightAt(ax + sn * half, az - c * half);
+    const k = (at.kingpin.y - TRAILER.pin - (hL + hR) / 2) / TRAILER.axle;
+    at.pitch = Math.asin(Math.max(-0.5, Math.min(0.5, k)));
+    at.roll = Math.atan2(hL - hR, TRAILER.track);
+  }
+  /** (plan 158) each lorry's dropped trailer's own key (its model's), by the lorry's object id */
+  private dropKeys = new Map<string, object>();
+  /** every dropped trailer about: its lorry's object id, where it stands */
+  private *drops(): Generator<[string, TrailerDrop]> {
+    for (const [id, p] of this.parked) {
+      if (p.kind !== "lorry") continue;
+      const d = parseDrop(this.propsOf(id)?.drop);
+      if (d) yield [id, d];
+    }
+    const room = this.host.room();
+    for (const l of this.live.values()) {
+      if (l.kind !== "lorry") continue;
+      const vw = room?.state.vehicles.get(l.id) as VehWire | undefined;
+      const d = vw?.rig === 1 ? parseDrop(vw.drop) : null;
+      if (d && vw?.obj) yield [vw.obj, d];
+    }
+  }
+  /** (plan 158 phase 8) a parked lorry's trailer's wear, from its props */
+  private trailerWearOf(pr: Record<string, unknown> | null | undefined): TrailerWear | null {
+    if (!pr) return null;
+    return {
+      grime: Number(pr.grime) || 0,
+      dmg: typeof pr.tdmg === "string" ? pr.tdmg : "",
+      holes: typeof pr.tholes === "string" ? pr.tholes : "",
+    };
+  }
+  /** …a driven one's, from its Vehicle — mine as I've counted it (the server's taken in) */
+  private trailerWearLive(vw: VehWire | undefined, mine: { grime: number; tdmg: Damage } | null): TrailerWear | null {
+    if (!vw) return null;
+    const dmg = mine ? damageString(mine.tdmg) : (vw.tdmg ?? "");
+    return { grime: mine ? mine.grime : (vw.grime ?? 0), dmg, holes: vw.tholes ?? "" };
+  }
+  /** the Vehicle driving the lorry `obj`, if it's driven */
+  private vehOfObj(obj: string): VehWire | undefined {
+    const room = this.host.room();
+    let out: VehWire | undefined;
+    room?.state.vehicles.forEach((v: VehWire) => {
+      if (v.obj === obj) out = v;
+    });
+    return out;
+  }
   private trailersFrame(dt: number) {
     const r = this.host.tp()?.renderer;
+    const room = this.host.room();
+    const at = this.tAt;
     if (r) {
       const lit = this.host.night() > 0.3;
-      for (const p of this.parked.values()) {
+      for (const [id, p] of this.parked) {
         if (p.kind !== "lorry") continue;
+        // (plan 158: dropped somewhere — drawn where it stands, below — or none of its own)
+        const pr = this.propsOf(id);
+        if (pr?.drop || pr?.bare) continue;
         // (plan 151 phase 7: far off — only its far model — a plain box for its trailer)
         if (!p.full && !p.old && p.far) this.trailers.showFar(p.far.root, p.trailer ?? 0);
         for (const m of [p.full, p.old])
-          if (m)
-            this.trailers.show(m, p.trailer ?? 0, {
+          if (m?.root.parent) {
+            fifthWheelOf(m.root, at);
+            at.yaw += p.trailer ?? 0;
+            this.groundTilt(at);
+            this.trailers.show(m, m.root.parent, at, {
               renderer: r,
               look: p.look,
               env: this.env,
               level: p.level === "near" ? "near" : "mid",
               lit,
+              visible: m.root.visible,
+              legs: this.legsOf(id, true),
+              wear: this.trailerWearOf(pr),
+              id,
             });
+          }
       }
       for (const l of this.live.values()) {
-        if (l.kind !== "lorry") continue;
-        // (another's: eased to what its driver last said; mine is pulled in drive())
-        if (this.mine?.vid !== l.id || this.mine.seat !== 0) {
-          const to = l.trailerTo ?? 0;
-          l.trailer = (l.trailer ?? to) + (to - (l.trailer ?? to)) * Math.min(1, dt * 8);
-          l.trailerAt = undefined;
+        // (plan 158 F7a) a tractor's mud flaps, the box truck's, swung as it goes
+        if ((l.kind === "lorry" || l.kind === "boxtruck") && l.model.root.parent) {
+          // (once its file's in: before that, none to find)
+          if (l.flaps === undefined && l.model.ready !== false) l.flaps = Flaps.of(l.model.root);
+          l.flaps?.follow(l.model.root);
         }
-        this.trailers.show(l.model, l.trailer ?? 0, { renderer: r, look: l.look, env: this.env, level: "near", lit });
+        if (l.kind !== "lorry") continue;
+        const vw = room?.state.vehicles.get(l.id) as VehWire | undefined;
+        if ((vw?.rig ?? 0) !== 0 || !l.model.root.parent) continue;
+        // (mine: as my Jolt has it; another's: eased to what its driver last said)
+        const d = this.mine?.vid === l.id && this.mine.seat === 0 ? this.mine.drive : null;
+        const tr = d instanceof Drive ? d.trailer : null;
+        if (d && tr) {
+          const a = trailerAngles(d.s.q, tr.st.q);
+          l.trailer = a.rel;
+          l.trailerP = a.pitch;
+          l.trailerR = a.roll;
+        } else {
+          const k = Math.min(1, dt * 8);
+          const to = l.trailerTo ?? 0;
+          l.trailer = (l.trailer ?? to) + (to - (l.trailer ?? to)) * k;
+          l.trailerP = (l.trailerP ?? 0) + ((vw?.tp ?? 0) - (l.trailerP ?? 0)) * k;
+          l.trailerR = (l.trailerR ?? 0) + ((vw?.tr ?? 0) - (l.trailerR ?? 0)) * k;
+        }
+        fifthWheelOf(l.model.root, at);
+        at.yaw += l.trailer ?? 0;
+        at.pitch = l.trailerP ?? 0;
+        at.roll = l.trailerR ?? 0;
+        this.trailers.show(l.model, l.model.root.parent, at, {
+          renderer: r,
+          look: l.look,
+          env: this.env,
+          level: "near",
+          lit,
+          visible: l.model.root.visible,
+          legs: this.legsOf(String(vw?.obj ?? ""), true),
+          brake: tr ? tr.brake : 0,
+          wear: this.trailerWearLive(vw, d && tr ? this.mine : null),
+          id: String(vw?.obj ?? ""),
+        });
+      }
+      // (plan 158) the dropped ones, on their legs where they were let down
+      const me = this.host.me();
+      for (const [id, d] of this.drops()) {
+        let key = this.dropKeys.get(id);
+        if (!key) {
+          key = { drop: id };
+          this.dropKeys.set(id, key);
+        }
+        at.kingpin.set(d.x, this.G.heightAt(d.x, d.z) + TRAILER.pin, d.z);
+        at.yaw = d.a;
+        this.groundTilt(at);
+        const far = Math.hypot(d.x - me.x, d.z - me.y);
+        const look = this.parked.get(id)?.look ?? [...this.live.values()].find((l) => l.id === `car:${id}`)?.look;
+        if (far > 260 || !look) this.trailers.showFarAt(key, this.root, at);
+        else
+          this.trailers.show(key, this.root, at, {
+            renderer: r,
+            look,
+            env: this.env,
+            level: far < 90 ? "near" : "mid",
+            lit: false,
+            visible: true,
+            legs: this.legsOf(id, false),
+            wear: this.parked.has(id)
+              ? this.trailerWearOf(this.propsOf(id))
+              : this.trailerWearLive(this.vehOfObj(id), null),
+            id,
+          });
       }
     }
     this.trailerBodies(dt);
@@ -1253,13 +1422,15 @@ export class Cars {
   /** (plan 151 phase 7) the trailers' boxes on my Jolt world, pulled where they're drawn: another's, a parked one's —
    *  never the one I pull (its tractor's my own body) */
   private trailerPulled = new Map<object, { pc: PulledCar; p: Vector3 }>();
+  /** (plan 158) trailers' boxes just taken off for my own hitched one: not made again this frame */
+  private trailerSkip = new Set<object>();
   private trailerBodies(dt: number) {
     const ph = this.physics();
     const keep = new Set<object>();
     const mine = this.mine ? this.live.get(this.mine.vid)?.model : undefined;
     if (ph)
       for (const [tr, box] of this.trailers.boxes()) {
-        if (tr === mine) continue;
+        if (tr === mine || this.trailerSkip.has(tr)) continue;
         keep.add(tr);
         const q: [number, number, number, number] = [box.q.x, box.q.y, box.q.z, box.q.w];
         let e = this.trailerPulled.get(tr);
@@ -1284,6 +1455,7 @@ export class Cars {
         e.pc.pull(box.p.x, box.p.y, box.p.z, q, fast ? [0, 0, 0] : [vx, 0, vz], 0, dt);
         e.p.copy(box.p);
       }
+    this.trailerSkip.clear();
     for (const [k, e] of this.trailerPulled)
       if (!keep.has(k)) {
         ph?.carWorld.removePulled(e.pc);
@@ -1452,6 +1624,15 @@ export class Cars {
       this.input.keyUp(e.code);
       return false;
     }
+    // (plan 158 phase 8: E is a gear up in here — but with its prompt up, E does what the prompt says: hitched to the
+    // trailer backed under, across to the empty wheel; the focus's E never gets it while I'm in a car)
+    if (e.code === "KeyE" && !e.repeat) {
+      const p = hud.get().prompt;
+      if (p && (p.kind === "car:hitch" || p.kind === "car:swap")) {
+        this.act(p.kind, p.objectId);
+        return true;
+      }
+    }
     if (e.repeat && e.code !== "KeyW" && e.code !== "KeyS") return this.input.keyDown(e.code) || true;
     const used = this.input.keyDown(e.code);
     void mixer.resume();
@@ -1530,6 +1711,17 @@ export class Cars {
       const wheelFree = this.mine.seat > 0 && !String(vw?.seats ?? "").split("|")[0];
       if (wheelFree && sp <= 1.5)
         return { objectId: this.mine.vid, kind: "car:swap", label: t("carSwap"), key: "E", padKey: "A" };
+      // (plan 158 F6a) my lorry with no trailer on, backed under a dropped one: hitched by E
+      if (l?.kind === "lorry" && this.mine.seat === 0 && (vw?.rig ?? 0) !== 0 && sp <= HITCH.slow) {
+        const a = headingFromQ(l.pose.q);
+        let near = false;
+        for (const [id, d] of this.drops()) {
+          if (hitchable(l.pose.p.x, l.pose.p.z, a, d) !== null)
+            return { objectId: id, kind: "car:hitch", label: t("lorryHitch"), key: "E", padKey: "A" };
+          near ||= Math.hypot(d.x - l.pose.p.x, d.z - l.pose.p.z) < 14;
+        }
+        if (near && sp > 0.05) return { objectId: this.mine.vid, kind: "car:hint", label: t("lorryNear") };
+      }
       return sp > 1.5
         ? { objectId: this.mine.vid, kind: "car:moving", label: "" }
         : // (out by the car's own key, X — or the pad's X button —, not the walker's use key: plan 94 P9)
@@ -1750,6 +1942,16 @@ export class Cars {
       room?.send(kind, { bay: id.replace(/^bay-/, "") });
       return true;
     }
+    // (plan 158 F6a) a trailer hitched (from my seat) or let down (on foot)
+    if (kind === "car:hitch") {
+      room?.send("car:hitch", { from: id });
+      return true;
+    }
+    if (kind === "car:unhitch") {
+      room?.send("car:unhitch", { id });
+      return true;
+    }
+    if (kind === "car:hint") return true;
     if (kind === "car:working") {
       room?.send("car:chain-stop", {});
       this.job = null;
@@ -4470,6 +4672,13 @@ export class Cars {
       // (plan 101: a bike has no boot, bonnet, chains or tow eye)
       if (p.spec.bike) continue;
       const dm = dmgOf(props?.dmg);
+      // (plan 158 F6a) a lorry's fifth wheel, its trailer on: let down there (stood beside it)
+      if (p.kind === "lorry") {
+        if (!props?.drop && !props?.bare) {
+          const fw = at(-TRAILER.hitch, 0);
+          offer(fw.x, fw.y, HITCH.hand, { objectId: id, kind: "car:unhitch", label: t("lorryUnhitch") });
+        }
+      }
       // the boot
       const bk = at(-(b.behind + 0.35), 0);
       offer(bk.x, bk.y, 1.5, { objectId: id, kind: "car:boot", label: t("carBoot") });
@@ -4722,7 +4931,20 @@ export class Cars {
       }
       cands.push({ id, roots, at: levelCar(p.pose.x, p.pose.z, p.pose.y, p.pose.a, p.spec) });
     }
-    if (!cands.length) return blind ? null : 0;
+    // (plan 158 phase 8) the lorries' trailers drawn here — each by its tractor's object; not the one behind me
+    const trs: { id: string; root: Object3D }[] = [];
+    const tw = new Vector3();
+    this.root.updateMatrixWorld();
+    for (const [id, root] of this.trailers.drawn()) {
+      if (skip === `car:${id}` || !shownAll(root)) continue;
+      // (its kingpin and its tail, the Grounds' frame: either near the round's line)
+      const k = this.root.worldToLocal(root.getWorldPosition(tw));
+      const kx = k.x;
+      const kz = k.z;
+      const tail = this.root.worldToLocal(tw.set(TRAILER_BACK, 0, 0).applyMatrix4(root.matrixWorld));
+      if (near(kx, kz) || near(tail.x, tail.z)) trs.push({ id, root });
+    }
+    if (!cands.length && !trs.length) return blind ? null : 0;
     // (its line in the view: the cars' group's frame — the Grounds' — to the world)
     this.root.updateMatrixWorld();
     const from = this.root.localToWorld(new Vector3(o.x, o.z, o.y));
@@ -4742,6 +4964,21 @@ export class Cars {
           for (const h of hits)
             if (h.distance <= rc.far && (!best || h.distance < best.hit.distance)) best = { hit: h, c };
         });
+    // (a trailer's skin nearer than any car's: it, struck)
+    let bestT: { hit: import("three").Intersection; id: string; root: Object3D } | null = null;
+    for (const c of trs)
+      c.root.traverseVisible((x) => {
+        const m = x as Mesh;
+        if (!m.isMesh || (m as { isInstancedMesh?: boolean }).isInstancedMesh || !m.layers.test(cam.layers)) return;
+        hits.length = 0;
+        m.raycast(rc, hits);
+        for (const h of hits)
+          if (h.distance <= rc.far && (!bestT || h.distance < bestT.hit.distance))
+            bestT = { hit: h, id: c.id, root: c.root };
+      });
+    const bt = bestT as { hit: import("three").Intersection; id: string; root: Object3D } | null;
+    if (bt && (!best || bt.hit.distance < (best as { hit: import("three").Intersection }).hit.distance))
+      return { claim: this.trailerClaim(bt.hit, bt.id, bt.root, dir), t: bt.hit.distance };
     if (!best) return blind ? null : 0;
     const { hit, c } = best as { hit: import("three").Intersection; c: (typeof cands)[number] };
     const at = c.at;
@@ -4810,6 +5047,51 @@ export class Cars {
     return { claim, t: hit.distance };
   }
   private rc: Raycaster | null = null;
+  /** (plan 158 phase 8) A round's hit on a trailer's skin as the server's claim (shared car/trailer-hit.ts claimTrailer):
+   *  in its own frame — u along it from the kingpin (+ ahead), w to its right, h off the ground under it —, what it
+   *  struck (a tyre, a tail lamp, else its box) and the face. */
+  private trailerClaim(hit: import("three").Intersection, id: string, root: Object3D, dir: Vector3): CarClaim {
+    const inv = new Matrix4().copy(root.matrixWorld).invert();
+    const lp = hit.point.clone().applyMatrix4(inv);
+    // (the model's frame: its nose −x, its right −z, y up — the holes' frame, p = (−u, h, −w))
+    const u = -lp.x;
+    const w = -lp.z;
+    const h = lp.y;
+    const nw3 = (hit.face?.normal.clone() ?? new Vector3(0, 1, 0)).transformDirection(hit.object.matrixWorld);
+    if (nw3.dot(dir) > 0) nw3.negate();
+    const nl = nw3.transformDirection(inv);
+    const nu = -nl.x;
+    const nr = -nl.z;
+    const nh = nl.y;
+    const m = hit.object as Mesh;
+    const mats = m.material;
+    const mat = Array.isArray(mats) ? mats[hit.face?.materialIndex ?? 0] : mats;
+    const name = mat?.name ?? "";
+    let inWheel = false;
+    for (let x: Object3D | null = m; x && !inWheel; x = x.parent)
+      inWheel = /^(spin_|wheel_|p:wheel)|^wheel/.test(x.name);
+    const cm = (x: number) => Math.round(x * 100) / 100;
+    const claim: CarClaim = { id: trailerClaimId(id), u: cm(u), w: cm(w), h: cm(h), f: 0, s: "panel" };
+    // (its tail lamps on its rear sill's corners; a side marker's lens, a reflector elsewhere: its box — as the
+    // server takes it, shared claimTrailer)
+    if (/lens|emit_|reflector/.test(name) && u < -TRAILER_BACK + 0.4 && h < 1.6) {
+      claim.s = "lamp";
+      claim.f = 1;
+      claim.n = w < 0 ? 0 : 1;
+    } else if (inWheel || /tyre|tire|alloy|rim|hubcap|spoke/.test(name)) {
+      claim.s = "tyre";
+      claim.f = w < 0 ? 2 : 3;
+      claim.n = (u > -TRAILER.axle ? 0 : 2) + (w < 0 ? 0 : 1);
+    } else {
+      const au = Math.abs(nu);
+      const ar = Math.abs(nr);
+      claim.f = nh > 0.7 ? 4 : au > ar ? (nu > 0 ? 0 : 1) : nr < 0 ? 2 : 3;
+    }
+    claim.nu = Math.round(nu * 100);
+    claim.nw = Math.round(nr * 100);
+    claim.nh = Math.round(nh * 100);
+    return claim;
+  }
   /** (plan 95 F4a) the car I sit in (its live vehicle's id), if I do */
   myCarId(): string | null {
     return this.mine?.vid ?? null;
@@ -4827,6 +5109,8 @@ export class Cars {
     v: Vector3;
     /** a lorry's trailer: its model (drawn) and its angle to the tractor */
     trailer: { root: Object3D; rel: number } | null;
+    /** (plan 159 F1) its back as measured on its model (a lorry's: its trailer's) */
+    bed: ModelBed | null;
   } | null {
     const m = this.mine;
     const l = m && m.seat === 0 ? this.live.get(m.vid) : undefined;
@@ -4843,6 +5127,7 @@ export class Cars {
       q: l.pose.q,
       v: l.pose.v,
       trailer: tr ? { root: tr, rel: l.trailer ?? 0 } : null,
+      bed: modelBed(l.kind, l.look.variant),
     };
   }
 
@@ -4854,18 +5139,27 @@ export class Cars {
   /** (plan 151) A vehicle by its transport key (a parked car's object id, a live one's id or object id): where it is,
    *  its kind, its model's root as drawn now (null: far, not drawn near) — a lorry's trailer's for its load — and if
    *  it's the one I drive. */
-  vehicleAt(key: string): { x: number; z: number; kind: CarKind; root: Object3D | null; mine: boolean } | null {
+  vehicleAt(
+    key: string,
+  ): { x: number; z: number; kind: CarKind; root: Object3D | null; mine: boolean; bed: ModelBed | null } | null {
     const p = this.parked.get(key);
     if (p) {
       const root = p.full ? (p.kind === "lorry" ? this.trailers.rootOf(p.full) : p.full.root) : null;
-      return { x: p.pose.x, z: p.pose.z, kind: p.kind, root, mine: false };
+      return { x: p.pose.x, z: p.pose.z, kind: p.kind, root, mine: false, bed: modelBed(p.kind, p.look.variant) };
     }
     const room = this.host.room();
     for (const l of this.live.values()) {
       const obj = String((room?.state.vehicles.get(l.id) as VehWire | undefined)?.obj ?? "");
       if (l.id !== key && obj !== key) continue;
       const root = l.kind === "lorry" ? this.trailers.rootOf(l.model) : l.model.root;
-      return { x: l.pose.p.x, z: l.pose.p.z, kind: l.kind, root, mine: this.mine?.vid === l.id };
+      return {
+        x: l.pose.p.x,
+        z: l.pose.p.z,
+        kind: l.kind,
+        root,
+        mine: this.mine?.vid === l.id,
+        bed: modelBed(l.kind, l.look.variant),
+      };
     }
     return null;
   }
@@ -4883,6 +5177,12 @@ export class Cars {
     for (const [id, p] of this.parked)
       if ((/^depot-\d+$/.test(id) || GOD_FLEET_ID.test(id)) && p.full) add(p.full, p.kind);
     for (const l of this.live.values()) if (l.role === "depot") add(l.model, l.kind);
+    // (plan 158: their trailers let down somewhere)
+    for (const [id, key] of this.dropKeys) {
+      if (!/^depot-\d+$/.test(id) && !GOD_FLEET_ID.test(id)) continue;
+      const tr = this.trailers.rootOf(key);
+      if (tr) out.push({ root: tr, kind: "trailer" });
+    }
     return out;
   }
   /** (plan 151 F6a) The load aboard the car I drive, in kg: added to its body's mass on Jolt — nothing else of how it
@@ -4894,11 +5194,56 @@ export class Cars {
   private payloadApply() {
     const d = this.mine?.drive;
     const car = d instanceof Drive ? d.car : null;
-    if (!car) return;
+    if (!car || !(d instanceof Drive)) return;
+    // (plan 158 F5a) a lorry's load is its trailer's: its tractor as built; the trailer made again round it when
+    // stopped (its mass and its centre's height both), else its mass for now
+    const tr = d.trailer;
+    const kg = d.s.spec.kind === "lorry" ? 0 : this.payloadKg;
+    const on = tr ? tr.car : car;
+    const want = tr ? this.payloadKg : kg;
     const was = this.payloadOn;
-    if (was && was.car === car && was.kg === this.payloadKg) return;
-    car.setPayload(this.payloadKg);
-    this.payloadOn = { car, kg: this.payloadKg };
+    if (was && was.car === on && was.kg === want) return;
+    if (tr && Math.abs(want - tr.st.load) > 50 && Math.hypot(d.s.v.x, d.s.v.z) < 0.5) {
+      this.rigUnhitch(d);
+      this.rigSync(this.mine as NonNullable<Cars["mine"]>, this.live.get(this.mine?.vid ?? ""), d);
+      return;
+    }
+    if (on !== car) car.setPayload(0);
+    on.setPayload(tr ? Math.max(0, want - tr.st.load) : want);
+    this.payloadOn = { car: on, kg: want };
+  }
+  /** (plan 158) My lorry's trailer on my Jolt as the server has it: on its fifth wheel (made, turned as it was last
+   *  drawn, its load aboard) or let down / none (gone from it). */
+  private rigSync(m: NonNullable<Cars["mine"]>, l: LiveView | undefined, d: Drive) {
+    if (d.s.spec.kind !== "lorry" || m.seat !== 0) return;
+    const ph = this.physics();
+    if (!ph) return;
+    const vw = this.host.room()?.state.vehicles.get(m.vid) as VehWire | undefined;
+    const on = (vw?.rig ?? 0) === 0;
+    if (on && !d.trailer) {
+      const rel = l?.trailer ?? l?.trailerTo ?? Number(vw?.trailer ?? 0);
+      // (its stand-in box — or a dropped one's, just hooked — off my world first: two bodies in one place fly apart)
+      const tp = trailerPlaceOf(d.s.spec, d.s, rel, this.payloadKg);
+      for (const [k, e] of this.trailerPulled) {
+        const b = e.p;
+        if (Math.hypot(b.x - tp.p[0], b.z - tp.p[2]) < 9) {
+          ph.carWorld.removePulled(e.pc);
+          this.trailerPulled.delete(k);
+          this.trailerSkip.add(k);
+        }
+      }
+      d.trailer = hitchTrailer(ph.carWorld, d.car, d.s.spec, d.s, rel, this.payloadKg);
+      if (d.trailer) {
+        d.trailer.prime();
+        this.payloadOn = { car: d.trailer.car, kg: this.payloadKg };
+      }
+    } else if (!on && d.trailer) this.rigUnhitch(d);
+  }
+  private rigUnhitch(d: Drive) {
+    if (!d.trailer) return;
+    this.physics()?.carWorld.removeCar(d.trailer.car);
+    d.trailer = null;
+    this.payloadOn = null;
   }
 
   /** (plan 95 F1a) A window's motor heard: by its car's sound (its door's side), mine or another's. */
@@ -5541,6 +5886,8 @@ export class Cars {
         started: false,
         grime: 0,
         dmg: noDamage(),
+        tdmg: noDamage(),
+        thitAt: -1,
         wearSent: "",
         wearAt: 0,
         hitAt: -1,
@@ -5555,7 +5902,8 @@ export class Cars {
         sim.fuel = Math.max(0, Math.min(1, v.fuel ?? 0.7)) * spec.fuel.litres;
         this.mine.grime = v.grime ?? 0;
         this.mine.dmg = dmgOf(v.dmg);
-        this.mine.wearSent = `${this.mine.grime}|${damageString(this.mine.dmg)}`;
+        this.mine.tdmg = dmgOf(v.tdmg);
+        this.mine.wearSent = `${Math.round(this.mine.grime * 100)}|${damageString(this.mine.dmg)}|${damageString(this.mine.tdmg)}`;
         l.parts = this.mine.dmg.parts;
         // (the car I last drove: on the minimap after)
         const obj = v.obj ?? "";
@@ -5782,6 +6130,7 @@ export class Cars {
       const d = this.joltUp(m);
       const ph = this.physics();
       this.helps.auto = !prefs().carManual;
+      if (d instanceof Drive && ph) this.rigSync(m, l, d);
       if (d && ph) {
         ph.drivingAt(s.p.x, s.p.z, s.v.x, s.v.z);
         // (a bad front pulls the steering a little: docs/plan/92 phase 9)
@@ -5834,15 +6183,45 @@ export class Cars {
         m.sentAt = now;
         room.send("car:state", toWire(s, ++m.seq, this.flags(s), m.simMs));
       }
-      // (plan 145) a lorry's trailer: pulled along by my tractor (shared car/trailer.ts), its angle said five times a second
-      if (l.kind === "lorry" && m.seat === 0) {
-        const at = { x: s.p.x, z: s.p.z, a: headingFromQ(s.q) };
-        l.trailer = l.trailerAt ? followTrailer(l.trailer ?? 0, l.trailerAt, at) : (l.trailerTo ?? 0);
-        l.trailerAt = at;
-        if (now - (l.trailerSentAt ?? 0) >= 200 && Math.abs(l.trailer - (l.trailerSaid ?? 0)) > 0.003) {
+      // (plan 158) a lorry's trailer: its own body on my Jolt (rigSync), its angles to the tractor said ten times a second
+      if (l.kind === "lorry" && m.seat === 0 && d instanceof Drive && d.trailer) {
+        const a = trailerAngles(s.q, d.trailer.st.q);
+        l.trailer = a.rel;
+        const moved =
+          Math.abs(a.rel - (l.trailerSaid ?? 0)) > 0.003 ||
+          Math.abs(a.pitch - (l.trailerSaidP ?? 0)) > 0.01 ||
+          Math.abs(a.roll - (l.trailerSaidR ?? 0)) > 0.01;
+        if (now - (l.trailerSentAt ?? 0) >= 100 && moved) {
           l.trailerSentAt = now;
-          l.trailerSaid = l.trailer;
-          room.send("car:trailer", { a: l.trailer });
+          l.trailerSaid = a.rel;
+          l.trailerSaidP = a.pitch;
+          l.trailerSaidR = a.roll;
+          room.send("car:trailer", { a: a.rel, p: a.pitch, r: a.roll });
+        }
+        // (its trailer struck something: heard and felt as the rig's own knock, sparks where it struck — not dented
+        // into the tractor)
+        const th = d.trailer.st.hit;
+        if (th && !s.hit && th.j > 2500) {
+          s.hit = { j: th.j, x: th.x, z: th.z, what: "wall", at: s.t, v: th.j / 4000 };
+          if (th.j > 6000)
+            this.scrape(th.x, s.p.y, th.z, d.trailer.st.v.x, d.trailer.st.v.z, 0, 0, Math.min(1, th.j / 30000));
+        }
+        // (plan 158 phase 8) …and dented into the trailer, where it was struck: by how fast it was stopped (its own
+        // weight's knock, as a car's by its), the face from the way it was pushed — on its side or roof, its roof
+        const tm = this.mine;
+        if (th && tm && th.j > 2500 && s.t - tm.thitAt > 0.3) {
+          const dv = Math.hypot(th.dvx ?? 0, th.dvz ?? 0);
+          const k = Math.min(0.35, (dv - 1.67) / 10.7);
+          if (k > 0) {
+            tm.thitAt = s.t;
+            const tq = d.trailer.st.q;
+            const up = 1 - 2 * (tq.x * tq.x + tq.z * tq.z);
+            if (up < 0.35) trailerKnock(tm.tdmg, 4, k, 0);
+            else {
+              const f = trailerKnockFace(th.dvx ?? 0, th.dvz ?? 0, headingOf(tq));
+              trailerKnock(tm.tdmg, f.zone, k, f.across);
+            }
+          }
         }
       }
       // sound, the pad's rumble
@@ -6733,7 +7112,9 @@ export class Cars {
       // the face it came in by, out of the car: its heading's axes
       const l = this.live.get(h.id);
       const pk = l ? null : this.parked.get(h.id);
-      const a = l ? headingFromQ(l.pose.q) : (pk?.pose.a ?? 0);
+      // (plan 158 phase 8: a trailer's — its own heading, as drawn)
+      const trId = trailerClaimOf(h.id);
+      const a = trId ? (this.trailers.headingOf(trId) ?? 0) : l ? headingFromQ(l.pose.q) : (pk?.pose.a ?? 0);
       const fx = Math.cos(a);
       const fz = Math.sin(a);
       const n: [number, number] =
@@ -6919,15 +7300,33 @@ export class Cars {
       m.drive.chains = vw?.chains ?? 0;
     }
     if (m.rig) m.rig.flats = fl;
+    // (plan 158 phase 8) its trailer's: what the server's put on it (shot: holes' dents, a lamp, a tyre) taken in; a
+    // tyre just shot out kicks it
+    const tr = m.drive instanceof Drive ? m.drive.trailer : null;
+    if (vw?.tdmg) {
+      const sv = dmgOf(vw.tdmg);
+      for (let i = 0; i < 5; i++) m.tdmg.zones[i] = Math.max(m.tdmg.zones[i] ?? 0, sv.zones[i] ?? 0);
+      m.tdmg.parts |= sv.parts;
+    }
+    if (tr) {
+      const tf = FLATS.reduce((a, b, i) => (m.tdmg.parts & b ? a | (1 << i) : a), 0);
+      if (tf & ~tr.flats) tr.burst(tf & ~tr.flats);
+    }
     // (washed at the pump: the server's count)
     if (vw?.filling) m.grime = Math.min(m.grime, vw.grime ?? 0);
     l.model.setWear(m.grime, m.dmg.zones, m.dmg.parts, m.dmg.wreck, m.dmg.fire);
     this.rimSparks(l, dt);
-    const key = `${Math.round(m.grime * 100)}|${damageString(m.dmg)}`;
+    const key = `${Math.round(m.grime * 100)}|${damageString(m.dmg)}|${damageString(m.tdmg)}`;
     if (key !== m.wearSent && now - m.wearAt > 1000 && !vw?.filling) {
       m.wearSent = key;
       m.wearAt = now;
-      room.send("car:wear", { grime: m.grime, dmg: m.dmg.zones, parts: m.dmg.parts, wreck: m.dmg.wreck });
+      room.send("car:wear", {
+        grime: m.grime,
+        dmg: m.dmg.zones,
+        parts: m.dmg.parts,
+        wreck: m.dmg.wreck,
+        ...(tr ? { tdmg: m.tdmg.zones, tparts: m.tdmg.parts } : {}),
+      });
     }
   }
 
@@ -6981,6 +7380,9 @@ export class Cars {
       this.physics()?.drivingAt(s.p.x, s.p.z, 0, 0);
       d.car.place(s.p.x, s.p.y, s.p.z, [s.q.x, s.q.y, s.q.z, s.q.w], [s.v.x, s.v.y, s.v.z], [0, s.w.y, 0]);
       d.prime();
+      // (plan 158 phase 8: its trailer put back on its fifth wheel behind it, straight — not left where it was, the
+      // joint dragging it across)
+      if (d instanceof Drive && d.trailer) d.placeTrailer(0);
     }
     this.mine?.rig?.snap();
   }
@@ -7607,6 +8009,11 @@ interface VehWire {
   kind: string;
   /** (plan 145) a lorry's trailer's angle to it (rad) */
   trailer?: number;
+  /** (plan 158) the trailer's pitch and roll (its driver's), the rig (0 on, 1 dropped, 2 none), where it's dropped */
+  tp?: number;
+  tr?: number;
+  rig?: number;
+  drop?: string;
   /** (plan 143) a bus at a stop: its number ("" not at one) */
   stop?: string;
   x: number;
@@ -7638,6 +8045,9 @@ interface VehWire {
   fuel?: number;
   grime?: number;
   dmg?: string;
+  /** (plan 158 phase 8) a lorry's trailer's dents, tail lamps and tyres (damage.ts), its holes */
+  tdmg?: string;
+  tholes?: string;
   filling?: boolean;
   wc?: number;
   obj?: string;

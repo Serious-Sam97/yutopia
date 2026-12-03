@@ -10,6 +10,7 @@ import {
   PART,
   WRECK,
 } from "@yutopia/shared/car";
+import { type ModelBed, modelBedOf } from "@yutopia/shared/car/beds";
 import {
   AdditiveBlending,
   Box3,
@@ -59,8 +60,8 @@ import { litMaterial } from "../../look/lit";
 import { BikeModel, isBikeVariant, loadBikeManifest } from "../bike/model";
 import { mergeWith } from "../merge-static";
 import { lampPatch, tailPatch } from "../tail-glow";
-import { type BarLamps, barLamps, barPattern } from "./lightbar";
 import { layerShader } from "../wx3d";
+import { type BarLamps, barLamps, barPattern } from "./lightbar";
 import { type Door, type Lights, type Opening, parkedDash, type Sedan, skyLit, type Wheel, type Wiper } from "./model";
 import { plateTexture } from "./screen-tex";
 import { type Cluster, drawCluster, drawRadio } from "./vfd";
@@ -115,6 +116,8 @@ export interface ManifestCar {
   morphs?: string[];
   /** (docs/plan/92 phase 9) its collider's points: the Jolt hull */
   hull?: V3[];
+  /** (plan 159 F1) its back as measured on it (tools/art/cars/beds.py): what its load lies in */
+  bed?: ModelBed | null;
 }
 export interface CarManifest {
   version: number;
@@ -158,6 +161,10 @@ export function hullPoints(variant: string, cog: number): number[] | undefined {
   for (const p of h) out.push(p[0], p[1] - cog, p[2]);
   return out;
 }
+
+/** (plan 159 F1) A vehicle's back as measured on its model — a lorry's trailer's; none measured: null (shared's
+ *  table, from the same measure as the manifest's "bed": the server counts what fits from it). */
+export const modelBed = (kind: string, variant: string): ModelBed | null => modelBedOf(kind, variant);
 
 /** The manifest's entry for a variant (or the work vehicle of that kind); the saloon's if it has none. */
 export function entryOf(variant: string): ManifestCar | null {
@@ -1222,6 +1229,8 @@ class GlbCar implements Sedan {
       if (!m.isMesh) return;
       const mat = m.material as MeshStandardMaterial;
       if (!mat || Array.isArray(mat)) return;
+      // (its dents: the paint's — and, plan 158, whatever else the file dents (a trailer's box, its skirts))
+      if (m.morphTargetDictionary?.dent_front !== undefined && !this.paintMeshes.includes(m)) this.paintMeshes.push(m);
       const n = mat.name;
       if (n === "paint" || n === "paint2") {
         // (the police's doors white; a second colour on the line of those that have one — plan 146: not a van's
@@ -1239,7 +1248,6 @@ class GlbCar implements Sedan {
           this.paint.push(p);
         }
         m.material = p;
-        if (m.morphTargetDictionary) this.paintMeshes.push(m);
       } else if (n.startsWith("emit_")) {
         // (an indicator's side: by the lamp it's in)
         let key = n;

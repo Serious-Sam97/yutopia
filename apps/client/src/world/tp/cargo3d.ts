@@ -1,4 +1,4 @@
-import { CARGO, type CargoKind } from "@yutopia/shared/transport";
+import { CARGO, CARGO_BOX, type CargoKind } from "@yutopia/shared/transport";
 import {
   BoxGeometry,
   BufferAttribute,
@@ -22,19 +22,8 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number, c
 const can = (r: number, h: number, x: number, y: number, z: number, c: number, r2 = r): Part =>
   tinted(new CylinderGeometry(r, r2, h, 14).translate(x, y, z), c);
 
-/** each load's box: width (across the chest), height, depth (m) */
-export const CARGO_SIZE: Record<CargoKind, [number, number, number]> = {
-  bag: [0.28, 0.32, 0.16],
-  pizza: [0.36, 0.15, 0.36],
-  parcel: [0.4, 0.3, 0.3],
-  crate: [0.6, 0.4, 0.42],
-  milk: [0.34, 0.6, 0.34],
-  hay: [0.8, 0.42, 0.45],
-  timber: [0.36, 0.15, 1.4],
-  tools: [0.6, 0.32, 0.3],
-  // (plan 148) a log off a felled tree: lying along its depth
-  log: [0.32, 0.32, 2.4],
-};
+/** each load's box: width (across the chest), height, depth (m) — shared's (the server counts what fits from them) */
+export const CARGO_SIZE: Record<CargoKind, [number, number, number]> = CARGO_BOX;
 export const cargoSize = (c: CargoKind): [number, number, number] => CARGO_SIZE[c];
 
 const KRAFT = 0xb8925e;

@@ -6,10 +6,10 @@ import { panOf, setEarYaw } from "../ear";
 import { hairLit } from "../look/hair-pass";
 import { setBoardRenderer } from "../skate/board3d";
 import { adoptLife as adoptLifeCargo, cargoModel, trolleyModel } from "./cargo3d";
-import { isHandTool, toolModel } from "./tools3d";
 import { cellGateModel, swingGate } from "./cell3d";
 import { HIRING, hiringSign } from "./hiring3d";
 import { taserModel } from "./taser3d";
+import { isHandTool, toolModel } from "./tools3d";
 import "./fog3d";
 import {
   across,
@@ -921,6 +921,17 @@ export class ThirdPersonView {
   get lookYaw(): number {
     return this.yaw + (this.aimOn ? this.aimTurn : 0);
   }
+  /** (plan 159 F2a) which way the camera that's on looks (world radians, as yaw): a game camera's while it's in (the
+   *  car's, a kart's — the radar turns with it, as GTA's does), else mine */
+  viewYaw(): number {
+    if (this.gcMix > 0.5) {
+      const d = this.camera.getWorldDirection(this.viewDir);
+      // (looking near straight down — a board's camera — its heading's unsteady: mine instead)
+      if (Math.hypot(d.x, d.z) > 0.2) return Math.atan2(d.z, d.x);
+    }
+    return this.yaw;
+  }
+  private readonly viewDir = new Vector3();
   aimOn = false;
   aimTurn = 0;
   aimUp = 0;

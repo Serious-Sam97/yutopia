@@ -238,3 +238,63 @@
 .later:hover {
   border-color: rgba(255, 255, 255, 0.6);
 }
+
+/* (plan 159 F5a) the counter: its two pages (tabs), its rows, the job's board in the phone's own parts */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.tab,
+.tabOn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  font: 800 12.5px / 1 var(--f-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.tab {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--l-soft);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.tabOn {
+  background: var(--l-row-on);
+  color: #111;
+  border: 2px solid var(--l-gold);
+}
+.tabKey {
+  margin-left: 4px;
+}
+.deskRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  font: 600 15px / 1.3 var(--f-sans);
+  color: #fff;
+}
+.onDuty {
+  color: var(--l-cash);
+}
+.board {
+  --mag: #ff2d95;
+  --vio: #7a3bdc;
+  --cya: #00e5d0;
+  --glass: rgba(255, 255, 255, 0.06);
+  --hair: rgba(255, 255, 255, 0.14);
+  --txt: #f6f2ff;
+  --dim: #c9c2b4;
+  --mute: #a39a88;
+  --holo: linear-gradient(110deg, #f3d27a 0%, #e0a84a 100%);
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: 4px 2px;
+  color: var(--txt);
+  font-family: var(--f-sans);
+}

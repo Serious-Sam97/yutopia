@@ -3,6 +3,7 @@ import test from "node:test";
 import { BUILDINGS, DEPOT } from "./grounds.ts";
 import { JOBS } from "./jobs.ts";
 import {
+  atStop,
   BUS_HOLD_MS,
   busStopPay,
   CARGO,
@@ -225,4 +226,15 @@ test("(2026-12-03) Main Street's loading bays: one at each dock's door on the st
         !(Math.abs(h.x - k.x) < KERB_BAY_HALF + 2 && Math.abs(h.z - (-405 + k.s * 5.7)) < 1.5),
         `${h.id} parked in the bay at x ${k.x}`,
       );
+});
+
+// (plan 159 F3a) a hand-over's reach: the stop's point a step out from the door, or the door itself; a dock's only its
+test("at a stop: its point, or its door itself — a dock's its point only", () => {
+  const s = { x: 10, z: 0, name: "Home", door: [8, 0] as [number, number] };
+  assert.ok(atStop(s, 12, 0, 3.5));
+  assert.ok(!atStop(s, 14, 0, 3.5));
+  // (round the corner by the door: past the point's reach, by the door)
+  assert.ok(atStop(s, 6.5, 1.5, 3.5), "by its door");
+  assert.ok(!atStop(s, 6.5, 1.5, 3.5, false), "a dock: not by a door");
+  assert.ok(!atStop({ ...s, door: undefined }, 6.5, 1.5, 3.5));
 });

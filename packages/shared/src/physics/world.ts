@@ -1211,7 +1211,12 @@ export class PhysicsWorld {
     return car;
   }
   removeCar(car: WorldCar): void {
-    if (!this.cars.delete(car)) return;
+    if (!this.cars.has(car)) return;
+    // (plan 158: a tractor takes its trailer with it; a trailer leaves its tractor's jaws empty)
+    const child = this.unhitch(car);
+    for (const [a, h] of this.hitches) if (h.b === car) this.unhitch(a);
+    if (child) this.removeCar(child);
+    this.cars.delete(car);
     this.named.delete(car.id.GetIndexAndSequenceNumber());
     car.destroy();
   }
@@ -1245,6 +1250,87 @@ export class PhysicsWorld {
   /** Cars on Jolt here, driven or pulled. */
   carCount(): number {
     return this.cars.size + this.pulled.size;
+  }
+
+  // ── (plan 158) a trailer's kingpin locked in a tractor's fifth wheel: one six-way joint at `at` (the world's) — its
+  // moves held, its turn about the tractor's up free to ±`yaw` (the cab's stop), rocked fore and aft ±`pitch`, rolled
+  // ±`roll`; the two never meet each other (a group filter of their own: the trailer's nose over the chassis). The
+  // trailer's the tractor's child: the tractor removed (removeCar), its trailer goes with it ──
+  private readonly hitches = new Map<
+    WorldCar,
+    { b: WorldCar; joint: Jolt.Constraint; filter: Jolt.GroupFilterTable }
+  >();
+  // (its group ids far above the ragdolls' and the proxies': a filter only weighs two bodies of the same id)
+  private nextHitch = 0x40000000;
+  hitch(
+    a: WorldCar,
+    b: WorldCar,
+    at: [number, number, number],
+    up: [number, number, number],
+    fwd: [number, number, number],
+    lim: { yaw: number; pitch: number; roll: number; friction?: number },
+  ): boolean {
+    if (!this.cars.has(a) || !this.cars.has(b) || this.hitches.has(a) || a === b) return false;
+    const J = this.J;
+    const filter = new J.GroupFilterTable(2);
+    filter.AddRef();
+    filter.DisableCollision(0, 1);
+    const id = this.nextHitch++;
+    for (const [c, sub] of [
+      [a, 0],
+      [b, 1],
+    ] as const) {
+      const g = new J.CollisionGroup(filter, id, sub);
+      this.bodies.SetCollisionGroup(c.id, g);
+      J.destroy(g);
+    }
+    const s = new J.SixDOFConstraintSettings();
+    s.mSpace = J.EConstraintSpace_WorldSpace;
+    this.r.Set(at[0], at[1], at[2]);
+    s.mPosition1 = s.mPosition2 = this.r;
+    // (its x the tractor's up — the turn about the kingpin its twist —, its y the tractor's nose)
+    const X = new J.Vec3(up[0], up[1], up[2]);
+    const Y = new J.Vec3(fwd[0], fwd[1], fwd[2]);
+    s.mAxisX1 = s.mAxisX2 = X;
+    s.mAxisY1 = s.mAxisY2 = Y;
+    J.destroy(X);
+    J.destroy(Y);
+    s.MakeFixedAxis(J.SixDOFConstraintSettings_EAxis_TranslationX);
+    s.MakeFixedAxis(J.SixDOFConstraintSettings_EAxis_TranslationY);
+    s.MakeFixedAxis(J.SixDOFConstraintSettings_EAxis_TranslationZ);
+    s.mSwingType = J.ESwingType_Pyramid;
+    s.SetLimitedAxis(J.SixDOFConstraintSettings_EAxis_RotationX, -lim.yaw, lim.yaw);
+    s.SetLimitedAxis(J.SixDOFConstraintSettings_EAxis_RotationY, -lim.roll, lim.roll);
+    s.SetLimitedAxis(J.SixDOFConstraintSettings_EAxis_RotationZ, -lim.pitch, lim.pitch);
+    // (the plate's grease: a little friction against its turn)
+    s.set_mMaxFriction(J.SixDOFConstraintSettings_EAxis_RotationX, lim.friction ?? 0);
+    const joint = s.Create(a.body, b.body);
+    J.destroy(s);
+    joint.AddRef();
+    this.system.AddConstraint(joint);
+    this.hitches.set(a, { b, joint, filter });
+    this.bodies.ActivateBody(a.id);
+    this.bodies.ActivateBody(b.id);
+    return true;
+  }
+  /** The tractor's trailer let go of (its kingpin out of the jaws): the joint gone, the two meeting again as any two
+   *  bodies do. The trailer stays (its own to remove). */
+  unhitch(a: WorldCar): WorldCar | null {
+    const h = this.hitches.get(a);
+    if (!h) return null;
+    const J = this.J;
+    this.hitches.delete(a);
+    this.system.RemoveConstraint(h.joint);
+    h.joint.Release();
+    const none = new J.CollisionGroup();
+    for (const c of [a, h.b]) if (this.cars.has(c)) this.bodies.SetCollisionGroup(c.id, none);
+    J.destroy(none);
+    h.filter.Release();
+    return h.b;
+  }
+  /** The trailer on this tractor's fifth wheel, if any. */
+  hitchedTo(a: WorldCar): WorldCar | null {
+    return this.hitches.get(a)?.b ?? null;
   }
   private carHost() {
     return {

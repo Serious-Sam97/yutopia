@@ -39,8 +39,9 @@ export const DEPOT_BAYS_LOCAL: readonly { x: number; z: number; a: number }[] = 
     nosedIn(292.0, 2.0),
     nosedIn(295.2, 2.0),
     nosedIn(298.4, 2.36),
-    nosedIn(316.0, 3.1),
-    // (its nose at kit x −1.5: the trailer's back at ~−15.9 — trailer.ts)
+    // (plan 158: the box truck's bonnet 4.25 ahead of its centre)
+    nosedIn(316.0, 4.25),
+    // (its bumper at kit x −0.15 — plan 158's bonnet —: the trailer's back at ~−15.9, trailer.ts)
     { x: 302.6 - TOWN_DEPOT.x, z: DEPOT_YARD.z1 - 2.3, a: 0 },
     nosedIn(309.6, 0.92),
     nosedIn(310.9, 0.92),

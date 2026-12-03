@@ -46,6 +46,8 @@ export interface Stop {
   npc?: string;
   /** the player it's for */
   uid?: number;
+  /** (plan 159 F3a) its building's door itself (world x/z) — the stop's a step out from it */
+  door?: [number, number];
   /** done (a parcel route's stop handed over, a bus stop served) */
   done?: boolean;
 }
@@ -72,6 +74,20 @@ export const CARGO: Record<
   tools: { name: ["Tool chests", "Caixas de ferramentas"], size: 2, frail: 0.15, carry: true, kg: 28 },
   // (plan 148) a log off a felled tree: on the shoulder, or hauled in a pickup's bed, a truck, a trailer
   log: { name: ["Logs", "Toras"], size: 3, frail: 0, carry: true, kg: 110 },
+};
+/** each load's box: width (across the chest), height, depth (m) — drawn (cargo3d), on Jolt, and what fits in a back
+ *  (car/beds.ts, plan 159) */
+export const CARGO_BOX: Record<CargoKind, [number, number, number]> = {
+  bag: [0.28, 0.32, 0.16],
+  pizza: [0.36, 0.15, 0.36],
+  parcel: [0.4, 0.3, 0.3],
+  crate: [0.6, 0.4, 0.42],
+  milk: [0.34, 0.6, 0.34],
+  hay: [0.8, 0.42, 0.45],
+  timber: [0.36, 0.15, 1.4],
+  tools: [0.6, 0.32, 0.3],
+  // (plan 148) a log off a felled tree: lying along its depth
+  log: [0.32, 0.32, 2.4],
 };
 
 /** (held.ts) what a cargo's held as in the hands; and back */
@@ -142,6 +158,11 @@ export const BOARD_MAX = 12;
 export const GIVE_UP_AFTER = 3;
 /** Within this of a stop (m), on foot, a hand-over counts; a bus stop's from the bus's door. */
 export const DROP_REACH = 3.5;
+/** (plan 159 F3a) Within this of a stop's door itself (m), on foot, a hand-over counts too: the reach to the door. */
+export const DOOR_REACH = 2.4;
+/** Am I at this stop on foot: within `reach` of its point, or (a door's, not a dock's) at its door. */
+export const atStop = (s: Stop, x: number, z: number, reach: number, door = true): boolean =>
+  Math.hypot(x - s.x, z - s.z) <= reach || (door && !!s.door && Math.hypot(x - s.door[0], z - s.door[1]) <= DOOR_REACH);
 export const STOP_REACH = 9;
 
 /** Where a vehicle's load goes in and out (world x/z): `out` m behind its back — a lorry's, its trailer's doors (its
@@ -606,6 +627,22 @@ export interface LoadDone {
   from?: Stop;
   to?: Stop;
 }
+/** (plan 159 F4b) One hand-over at a stop, told to the courier as it's made: the stamp ("DELIVERED · 2/3"), its share
+ *  of the run's pay (at rank 1 — the done card pays the run at its rank), whether it was left on the mat. */
+export interface TransportHanded {
+  /** handed over so far, of n */
+  i: number;
+  n: number;
+  stop: Stop;
+  pay: number;
+  /** nobody in: left on the mat */
+  out?: boolean;
+  /** someone took it from my hands (an NPC come to the door, a player) */
+  taken?: boolean;
+  /** the run's last: its done card follows */
+  last?: boolean;
+}
+
 /** (plan 151 F1a) Every load aboard every vehicle, for all to see (sent on change): by the vehicle's key (its object's
  *  id) — [cargo, n]. (A trolley's stack rides in Player.heldAt: trolleyCode.) */
 export interface TransportSeen {

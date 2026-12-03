@@ -207,10 +207,10 @@ def rim(name, style, r_tyre, w, grp):
     obs = []
     # the barrel and the lip
     barrel = [(rr - 0.012, -hw * 0.8), (rr - 0.01, hw * 0.55), (rr + 0.006, hw * 0.75), (rr + 0.01, hw * 0.82), (rr - 0.006, hw * 0.85)]
-    kind = {"steel": "steel_paint", "cover": "steel_paint", "lattice": "alloy", "turbine": "alloy", "sport": "alloy_dark", "winter": "trim", "offroad": "steel_paint", "chrome": "chrome"}[style]
+    kind = {"steel": "steel_paint", "cover": "steel_paint", "lattice": "alloy", "turbine": "alloy", "sport": "alloy_dark", "winter": "trim", "offroad": "steel_paint", "chrome": "chrome", "truck": "chrome"}[style]
     obs.append(kit.lathe(name + ".barrel", barrel, 48, kind if style not in ("cover",) else "steel_paint", grp, axis="y", cap=False))
     face_y = hw * 0.45
-    if style in ("steel", "winter", "offroad", "cover"):
+    if style in ("steel", "winter", "offroad", "cover", "truck"):
         # a pressed dish: the centre out, a ring of holes (dark discs), the nuts, a small cap
         dish = [(rr - 0.01, face_y - 0.02), (rr * 0.82, face_y), (rr * 0.7, face_y + 0.012), (rr * 0.5, face_y + 0.012), (rr * 0.42, face_y + 0.03), (0.0, face_y + 0.03)]
         obs.append(kit.lathe(name + ".dish", dish, 40, kind, grp, axis="y"))
@@ -220,8 +220,9 @@ def rim(name, style, r_tyre, w, grp):
             c = (math.cos(a) * rr * 0.62, face_y + 0.0135, math.sin(a) * rr * 0.62)
             h = kit.cyl(f"{name}.hole{i}", c, rr * (0.09 if style != "offroad" else 0.07), 0.004, "under", grp, axis="y", n=10)
             obs.append(h)
-        for i in range(4 if style != "offroad" else 6):
-            a = 2 * math.pi * i / (4 if style != "offroad" else 6)
+        nn = 10 if style == "truck" else 4 if style != "offroad" else 6
+        for i in range(nn):
+            a = 2 * math.pi * i / nn
             obs.append(kit.cyl(f"{name}.nut{i}", (math.cos(a) * rr * 0.3, face_y + 0.04, math.sin(a) * rr * 0.3), 0.011, 0.022, "chrome", grp, axis="y", n=6))
         obs.append(kit.cyl(name + ".cap", (0, face_y + 0.04, 0), rr * 0.2, 0.025, "chrome" if style != "winter" else "trim", grp, axis="y", n=24, bevel_r=0.004))
         if style == "cover":
@@ -281,7 +282,7 @@ def wheel(tag, style, r, w, aggressive=False):
     if not NEAR:
         # (the mid level: the tyre's eight-point section, the wheel's face one dish and its cap)
         rr = r - 0.13 * (r / 0.317)
-        kind = {"steel": "steel_paint", "cover": "steel_paint", "lattice": "alloy", "turbine": "alloy", "sport": "alloy_dark", "winter": "trim", "offroad": "steel_paint", "chrome": "chrome"}.get(style, "steel_paint")
+        kind = {"steel": "steel_paint", "cover": "steel_paint", "lattice": "alloy", "turbine": "alloy", "sport": "alloy_dark", "winter": "trim", "offroad": "steel_paint", "chrome": "chrome", "truck": "chrome"}.get(style, "steel_paint")
         face_y = w / 2 * 0.45
         dish = [(rr + 0.008, face_y - 0.03), (rr * 0.8, face_y + 0.005), (rr * 0.3, face_y + 0.02), (0.0, face_y + 0.035)]
         obs = [tyre_mid(f"tyre_{tag}", r, w, spin), kit.lathe(f"rim_{tag}", dish, 32, kind, spin, axis="y")]

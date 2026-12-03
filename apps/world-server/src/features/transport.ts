@@ -1,5 +1,6 @@
 import { isLoadHeld } from "@yutopia/shared";
-import { carKindOf, parkedPose, parseDamage } from "@yutopia/shared/car";
+import { type CarKind, carKindOf, lookFor, parkedPose, parseDamage } from "@yutopia/shared/car";
+import { modelHolds } from "@yutopia/shared/car/beds";
 import { buildLanes, nearestLane, pointOn } from "@yutopia/shared/car/lanes";
 import { BUILDINGS, type Building, busKerbAt, DEPOTS, WAYS } from "@yutopia/shared/grounds";
 import { JOBS, payAt, rankOf } from "@yutopia/shared/jobs";
@@ -7,6 +8,7 @@ import { biOf } from "@yutopia/shared/npc";
 import { doorOf, route } from "@yutopia/shared/route";
 import { bi } from "@yutopia/shared/say";
 import {
+  atStop,
   BOARD_MAX,
   BOARD_MS,
   BOOT_REACH,
@@ -41,6 +43,7 @@ import {
   loadDrop,
   loadLine,
   loadLines,
+  MAT_PAY,
   meter as meterPay,
   type Orderer,
   payFor,
@@ -82,6 +85,8 @@ export interface TransportHooks {
   /** (plan 148) loose loads aboard a car (by its key): how many of a cargo, and taken out (all) */
   aboard(car: string, cargo: CargoKind): number;
   takeAboard(car: string, cargo: CargoKind): number;
+  /** (plan 158) everything aboard a car (by its key): every run's load and the loose ones, in places */
+  held(car: string): number;
   /** (plan 148) a car's loose loads changed: every car's of `cargo` (features/builder.ts tells the clients) */
   onAboard: ((cargo: CargoKind, byCar: Record<string, number>) => void) | null;
   /** a car of this key now (its kind, its back, stopped) */
@@ -185,7 +190,7 @@ const THANKS: readonly [string, string][] = [
 const bOf = (key: string): Building | undefined => BUILDINGS.find((b) => b.key === key);
 const stopAt = (b: Building, out = 2): Stop => {
   const [x, z] = doorOf(b, out);
-  return { x, z, name: b.name, building: b.key, tag: "door" };
+  return { x, z, name: b.name, building: b.key, tag: "door", door: doorOf(b, 0) };
 };
 /** (plan 151) a building's dock: its door, a vehicle's length out */
 const dockAt = (b: Building): Stop => ({ ...stopAt(b, 4), name: `${b.name} dock`, tag: "dock" });
@@ -511,6 +516,10 @@ registerFeature((room: WorldRoom) => {
     own: (uid: number) => boolean;
     locked: boolean;
     vid: string;
+    /** (plan 158) a lorry with no trailer on its fifth wheel: nothing goes in */
+    bare: boolean;
+    /** (plan 159 F1) its model (the look's variant): what fits in its back is its measured back's */
+    variant: string;
   }
   /** (the back-in's: its driver, or at its back — a locked one its owner's alone) */
   const mayUse = (p: Player, car: Car): boolean =>
@@ -533,6 +542,8 @@ registerFeature((room: WorldRoom) => {
         own: (uid) => Number(def?.props?.ownerId) === uid,
         locked: !!def?.props?.locked,
         vid: v.id,
+        bare: kind === "lorry" && v.rig !== 0,
+        variant: lookFor(o?.id ?? v.id, kind as CarKind, def?.props ?? { variant: v.colour, role: v.role }).variant,
       };
     }
     if (!def || def.props?.driven) return null;
@@ -549,6 +560,8 @@ registerFeature((room: WorldRoom) => {
       own: (uid) => Number(def.props?.ownerId) === uid,
       locked: !!def.props?.locked,
       vid: "",
+      bare: kind === "lorry" && (!!def.props?.bare || !!def.props?.drop),
+      variant: lookFor(id, kind, def.props ?? {}).variant,
     };
   };
   const aboardOf = (key: string): number => {
@@ -559,7 +572,18 @@ registerFeature((room: WorldRoom) => {
     }
     return n;
   };
-  const roomIn = (c: Car) => placesOf(c.kind) - aboardOf(c.key) - looseIn(c.key);
+  /** (plan 159 F1) how many of a cargo's boxes are in a car's back (every run's and the loose ones) */
+  const boxesIn = (key: string, c: CargoKind): number => {
+    let n = looseAboard.get(key)?.get(c) ?? 0;
+    for (const r of runs.values()) if (r.load.cargo === c) n += r.aboard.get(key) ?? 0;
+    return n;
+  };
+  /** (plan 159 F1) how many more of a cargo its model's back takes, laid in between its walls under its roof — the
+   *  client lays them in the same (shared/car/beds.ts); none measured: no limit but its places */
+  const roomFor = (car: Car, c: CargoKind): number => modelHolds(car.kind, car.variant, c) - boxesIn(car.key, c);
+  /** (plan 159 F1) may this load go in this car's back at all: its kind carries it, its model's back is big enough */
+  const takes = (car: Car, c: CargoKind): boolean => carries(car.kind, c) && modelHolds(car.kind, car.variant, c) > 0;
+  const roomIn = (c: Car) => (c.bare ? 0 : placesOf(c.kind)) - aboardOf(c.key) - looseIn(c.key);
   const drivingOf = (p: Player): Car | null => {
     const m = /^drive:(.+)$/.exec(p.busy);
     return m ? carOf(m[1]) : null;
@@ -569,19 +593,21 @@ registerFeature((room: WorldRoom) => {
   const near = (p: Player, s: { x: number; z: number }, r: number) =>
     p.level === 0 && Math.hypot(p.x - s.x, p.y - s.z) <= r;
   /** (plan 151, F1) the kinds of my own vehicles (looked over every few seconds) */
-  const ownKinds = new Map<number, { at: number; kinds: string[] }>();
-  const kindsOwned = (uid: number): string[] => {
+  /** a player's own cars: each one's kind and model (plan 159: what fits is its model's back) */
+  const ownKinds = new Map<number, { at: number; cars: { kind: string; variant: string }[] }>();
+  const carsOwned = (uid: number): { kind: string; variant: string }[] => {
     const now = Date.now();
     const got = ownKinds.get(uid);
-    if (got && now - got.at < 5000) return got.kinds;
-    const kinds = new Set<string>();
+    if (got && now - got.at < 5000) return got.cars;
+    const out: { kind: string; variant: string }[] = [];
     for (const o of room.state.objects.values()) {
       if (o.kind !== "car" || !o.props.includes(`"ownerId":${uid}`)) continue;
       const d = fromSchema(o);
-      if (Number(d.props?.ownerId) === uid) kinds.add(carKindOf(d.props?.model));
+      if (Number(d.props?.ownerId) !== uid) continue;
+      const kind = carKindOf(d.props?.model);
+      if (placesOf(kind) > 0) out.push({ kind, variant: lookFor(o.id, kind, d.props ?? {}).variant });
     }
-    const out = [...kinds].filter((k) => placesOf(k) > 0);
-    ownKinds.set(uid, { at: now, kinds: out });
+    ownKinds.set(uid, { at: now, cars: out });
     if (ownKinds.size > 200) ownKinds.clear();
     return out;
   };
@@ -589,7 +615,11 @@ registerFeature((room: WorldRoom) => {
     const now = Date.now();
     const rank = rankOf(xpOf(p.uid));
     const scale = room.economy.pay.transport;
-    const mine = kindsOwned(p.uid);
+    const mine = carsOwned(p.uid);
+    // (the kinds of mine a load fits all at once: its places, and its model's back — plan 159)
+    const fits = (c: CargoKind, n: number) => [
+      ...new Set(mine.filter((k) => fitsIn(k.kind, c, n) && modelHolds(k.kind, k.variant, c) >= n).map((k) => k.kind)),
+    ];
     return [...board.values()]
       .filter((l) => !l.taken)
       .map((l) => ({
@@ -607,8 +637,7 @@ registerFeature((room: WorldRoom) => {
         player: "uid" in l.who,
         needs: l.needs,
         left: "uid" in l.who ? 0 : Math.max(0, BOARD_MS - (now - l.at)),
-        fits:
-          l.cargo && (l.kind === "cargo" || l.n > 1) ? mine.filter((k) => fitsIn(k, l.cargo as CargoKind, l.n)) : null,
+        fits: l.cargo && (l.kind === "cargo" || l.n > 1) ? fits(l.cargo, l.n) : null,
         mine: "uid" in l.who && l.who.uid === p.uid,
       }))
       .sort((a, b) => Number(b.player) - Number(a.player) || KIND_RANK[a.kind] - KIND_RANK[b.kind]);
@@ -1048,9 +1077,10 @@ registerFeature((room: WorldRoom) => {
     const h = p && !r?.hand ? loose.get(p.uid) : undefined;
     if (p && car && h) {
       if (busyHands(p)) return;
-      if (!carries(car.kind, h.cargo)) return cantCarry(p, car.kind, h.cargo);
+      if (!takes(car, h.cargo)) return cantCarry(p, car.kind, h.cargo);
       if (!near(p, car.back, BOOT_REACH + 0.4)) return say(p, "Stand at its back.", "Fique atrás dele.", "warn");
-      if (h.n * CARGO[h.cargo].size > roomIn(car)) return say(p, "No room left in it.", "Não cabe mais nada.", "warn");
+      if (h.n * CARGO[h.cargo].size > roomIn(car) || h.n > roomFor(car, h.cargo))
+        return say(p, "No room left in it.", "Não cabe mais nada.", "warn");
       const mm = looseAboard.get(car.key) ?? new Map<CargoKind, number>();
       mm.set(h.cargo, (mm.get(h.cargo) ?? 0) + h.n);
       looseAboard.set(car.key, mm);
@@ -1059,9 +1089,11 @@ registerFeature((room: WorldRoom) => {
       aboardChanged(h.cargo);
       return;
     }
+    if (p && car?.bare && (h || r?.load.cargo))
+      return say(p, "No trailer on it: hitch one first.", "Sem carreta: engate uma antes.", "warn");
     if (!p || !r || !car || !r.load.cargo) return;
     const c = r.load.cargo;
-    if (!carries(car.kind, c)) return cantCarry(p, car.kind, c);
+    if (!takes(car, c)) return cantCarry(p, car.kind, c);
     const size = CARGO[c].size;
     // (F6a) the back-in: its back at the dock, stopped — all of it at once (as much as fits)
     const atDock =
@@ -1071,7 +1103,7 @@ registerFeature((room: WorldRoom) => {
       Math.hypot(car.back.x - r.load.from.x, car.back.z - r.load.from.z) <= DOCK_REACH;
     if (atDock) {
       if (!mayUse(p, car)) return say(p, "That's not your car to load.", "Esse carro não é seu para carregar.", "warn");
-      const n = Math.min(r.left, Math.floor(roomIn(car) / size));
+      const n = Math.min(r.left, Math.floor(roomIn(car) / size), roomFor(car, c));
       if (n <= 0) return say(p, "It's full.", "Está cheio.", "warn");
       r.left -= n;
       r.aboard.set(car.key, (r.aboard.get(car.key) ?? 0) + n);
@@ -1086,7 +1118,8 @@ registerFeature((room: WorldRoom) => {
     }
     if (r.hand <= 0 || busyHands(p)) return;
     if (!near(p, car.back, BOOT_REACH + 0.4)) return say(p, "Stand at its back.", "Fique atrás dele.", "warn");
-    if (r.hand * size > roomIn(car)) return say(p, "No room left in it.", "Não cabe mais nada.", "warn");
+    if (r.hand * size > roomIn(car) || r.hand > roomFor(car, c))
+      return say(p, "No room left in it.", "Não cabe mais nada.", "warn");
     lid(car.key);
     r.aboard.set(car.key, (r.aboard.get(car.key) ?? 0) + r.hand);
     r.hand = 0;
@@ -1179,14 +1212,17 @@ registerFeature((room: WorldRoom) => {
     if (!p || !r || r.hand <= 0 || busyHands(p)) return;
     const l = r.load;
     const reach = l.kind === "cargo" ? DOCK_REACH : DROP_REACH + 0.6;
-    const at = l.to.find((s) => {
-      if (s.done) return false;
-      if (s.uid) {
-        const q = playerOf(s.uid);
-        return !!q && q.level === p.level && Math.hypot(q.x - p.x, q.y - p.y) <= reach;
-      }
-      return near(p, s, reach);
-    });
+    // (plan 159: the nearest stop I'm at — terraced doors side by side: the one I stand at, not the first listed)
+    const at = l.to
+      .filter((s) => {
+        if (s.done) return false;
+        if (s.uid) {
+          const q = playerOf(s.uid);
+          return !!q && q.level === p.level && Math.hypot(q.x - p.x, q.y - p.y) <= reach;
+        }
+        return p.level === 0 && atStop(s, p.x, p.y, reach, l.kind !== "cargo");
+      })
+      .sort((a, b) => Math.hypot(a.x - p.x, a.z - p.y) - Math.hypot(b.x - p.x, b.z - p.y))[0];
     if (!at) return say(p, "Not here — follow the marker.", "Aqui não — siga o marcador.", "warn");
     // (plan 151 phase 4: the hand-over — whoever it's for takes it: one at home comes to the door, a player turns to
     // you; a parcel for a door with nobody in is left on its mat, F4a)
@@ -1194,6 +1230,7 @@ registerFeature((room: WorldRoom) => {
       l.kind === "parcels" &&
       (at.npc ? !room.npcMind?.homes().find((h) => h.key === at.npc)?.inHome : !!at.out) &&
       !at.uid;
+    let taken = false;
     if (nobody && l.cargo) {
       const d = mkDrop(p, l.cargo, 1, 0, { x: at.x, y: at.z });
       mats.set(d.id, { at: Date.now(), from: r.uid });
@@ -1214,7 +1251,9 @@ registerFeature((room: WorldRoom) => {
         if (withId) npcSay(npcKey, ...THANKS[Math.floor(Math.random() * THANKS.length)]);
       }
       giveAct(p, withId);
+      taken = !!withId;
     }
+    const gave = l.kind === "parcels" ? 1 : r.hand;
     if (l.kind === "parcels") {
       at.done = true;
       r.given += 1;
@@ -1224,6 +1263,23 @@ registerFeature((room: WorldRoom) => {
       r.hand = 0;
       if (l.kind === "food") at.done = true;
     }
+    // (plan 159 F4b: each hand-over seen — the stamp, its share of the pay, the stop ticked)
+    const hc = clientOf(p);
+    if (hc)
+      room.send(hc, "transport:handed", {
+        i: r.given,
+        n: l.n,
+        stop: at,
+        // (its share at my rank, as the board shows it — on the mat at MAT_PAY; the done card counts time, damage
+        // and the chain on the whole)
+        pay: Math.round(
+          (payAt(l.pay, rankOf(xpOf(p.uid)), room.economy.pay.transport) * gave * (nobody ? MAT_PAY : 1)) /
+            Math.max(1, l.n),
+        ),
+        out: nobody || undefined,
+        taken: taken || undefined,
+        last: r.given + r.lost >= l.n || undefined,
+      });
     if (r.hand <= 0) {
       r.trolley = false;
       // (the hands empty as they meet — the arms out first)
@@ -1449,6 +1505,9 @@ registerFeature((room: WorldRoom) => {
       aboardChanged(cargo);
       return n;
     },
+    held(key) {
+      return aboardOf(key) + looseIn(key);
+    },
     onAboard: null,
     car(key) {
       const c = carOf(key);
@@ -1550,7 +1609,12 @@ registerFeature((room: WorldRoom) => {
         if (r.hand > 0 && l.cargo && busyHands(p)) {
           const vid = /^(?:drive|ride:car):(.+)$/.exec(p.busy)?.[1];
           const car = vid ? carOf(vid) : null;
-          if (car && carries(car.kind, l.cargo) && r.hand * CARGO[l.cargo].size <= roomIn(car)) {
+          if (
+            car &&
+            takes(car, l.cargo) &&
+            r.hand * CARGO[l.cargo].size <= roomIn(car) &&
+            r.hand <= roomFor(car, l.cargo)
+          ) {
             r.aboard.set(car.key, (r.aboard.get(car.key) ?? 0) + r.hand);
             if (car.own(p.uid)) r.own = true;
           } else {

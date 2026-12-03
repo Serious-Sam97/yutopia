@@ -16,6 +16,7 @@
       "!**/.next",
       "!**/next-env.d.ts",
       "!**/world/art/vortex/vortexArt.ts",
+      "!packages/shared/src/car/beds-measured.ts",
       "!apps/api"
     ]
   },

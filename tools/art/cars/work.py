@@ -707,101 +707,433 @@ def toboggan(car):
         car.pt(f"hub_{tag}", (x, s * 0.22, 0.1))
 
 
-# ── plan 145: the depot's box truck, the lorry's tractor unit and its trailer ──────────────────────────────
+# ── plan 158: the conventional tractor (F1a), the box truck on the same cab (F8a), the trailer made real (F7a) ──────
 
 
-def flat_cab(car, nose, back, hw, zb, zt, seat_x, seat_y, seat_z, eye_z, hinge_x):
-    """A cab-over cab (the box truck's, the lorry's): flat-fronted, its windscreen, grille and bumper, its
-    doors over the front wheels, the dash, the seats and the wheel; mirrors on arms, markers on its roof."""
+def lofted_y(name, stations, kind, grp="body", n=4, angle=40):
+    """A body lofted through stations (x, y-centre, half-width, bottom, top, corner radius), capped: a fender,
+    a fairing off the middle."""
+    rings = [(x, [(yc + y, z) for y, z in section(hw, zb, zt, r, n)]) for x, yc, hw, zb, zt, r in stations]
+    m = len(rings[0][1])
+    verts, faces = [], []
+    for x, sec in rings:
+        verts += [(x, y, z) for y, z in sec]
+    for i in range(len(rings) - 1):
+        for k in range(m):
+            a, c = i * m + k, i * m + (k + 1) % m
+            faces.append((a, c, c + m, a + m))
+    faces.append(tuple(range(m)))
+    last = (len(rings) - 1) * m
+    faces.append(tuple(range(last + m - 1, last - 1, -1)))
+    o = kit.mk(name, verts, faces, kind, grp, smooth=True, angle=angle)
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
+def front_fender(name, side, xf, xb, xw, rw, yin, yout, top, kind="paint"):
+    """A conventional's front fender, one side: a swept shell from the bumper (xf) over its wheel (centre xw,
+    radius rw) down to the step (xb) — its underside the wheel's arch cut out, its top rising over the wheel."""
+    k = 26 if parts.NEAR else 12
+    R = rw + 0.15
+    st = []
+    for i in range(k + 1):
+        x = xf - (xf - xb) * i / k
+        u = (xf - x) / (xf - xb)
+        # (the crown over the wheel, low at the nose, swept down at the back into the step)
+        zt = top - 0.2 * max(0.0, 1 - u / 0.18) ** 2 - 0.55 * max(0.0, (u - 0.62) / 0.38) ** 1.6
+        dx = x - xw
+        zb = rw + math.sqrt(max(0.0, R * R - dx * dx)) if abs(dx) < R else (0.78 if x > xw else 0.7)
+        zb = max(zb, 0.72 if x > xw else 0.68)
+        zb = min(zb, zt - 0.06)
+        # (narrower at the nose: the bonnet's line)
+        hw = (yout - yin) / 2 * (0.82 + 0.18 * min(1.0, u / 0.15))
+        yc = side * (yout - hw)
+        st.append((x, yc, hw, zb, zt, 0.12 if parts.NEAR else 0.08))
+    return lofted_y(name, st, kind, n=4 if parts.NEAR else 2)
+
+
+def gladhand_lines(name, a, b_, colour, turns=7, r=0.1, grp="body"):
+    """A coiled air or light line from a (the cab's back) to b_ (its glad hand, on the pogo arm)."""
+    a, b_ = Vector(a), Vector(b_)
+    d = b_ - a
+    side = d.cross(Vector((0, 0, 1)))
+    side = side.normalized() if side.length > 1e-4 else Vector((0, 1, 0))
+    up = side.cross(d).normalized()
+    pts = []
+    n = turns * (10 if parts.NEAR else 5)
+    for i in range(n + 1):
+        t = i / n
+        ang = t * turns * 2 * math.pi
+        sag = -0.18 * math.sin(math.pi * t)
+        rr = r * math.sin(math.pi * min(1.0, t * 6, (1 - t) * 6) / 2)
+        pts.append(a + d * t + side * (rr * math.cos(ang)) + up * (rr * math.sin(ang)) + Vector((0, 0, sag)))
+    return [kit.tube(name, pts, 0.011, colour, grp, n=6, cap=False)]
+
+
+def west_coast_mirror(car, name, x, y, z, grp="body"):
+    """A tall West Coast mirror on two arms off the door's frame: its chrome back, its glass, the spot mirror
+    under it."""
+    s = 1 if y > 0 else -1
+    yo = y + s * 0.24
+    obs = [kit.tube(f"{name}.arm0", [(x, y, z + 0.3), (x + 0.05, yo, z + 0.26)], 0.013, "chrome", grp, n=6)]
+    obs.append(kit.tube(f"{name}.arm1", [(x, y, z - 0.25), (x + 0.05, yo, z - 0.2)], 0.013, "chrome", grp, n=6))
+    obs.append(kit.box(f"{name}.head", (x + 0.07, yo, z + 0.04), (0.05, 0.19, 0.46), "chrome", grp, r=0.02))
+    obs.append(kit.box(f"{name}.glass", (x + 0.04, yo, z + 0.04), (0.006, 0.17, 0.43), "reflector", grp, r=0.01))
+    obs.append(kit.cyl(f"{name}.spot", (x + 0.05, yo, z - 0.33), 0.08, 0.04, "chrome", grp, axis="x", n=20))
+    obs.append(kit.cyl(f"{name}.spotg", (x + 0.028, yo, z - 0.33), 0.07, 0.006, "reflector", grp, axis="x", n=20))
+    return obs
+
+
+def tank(name, x0, x1, y, z, r, kind="chrome"):
+    """A saddle tank: its drum, two straps round it, the tread plate step on its top, its filler cap."""
+    s = 1 if y > 0 else -1
+    obs = [kit.cyl(name, ((x0 + x1) / 2, y, z), r, x1 - x0, kind, axis="x", n=28 if parts.NEAR else 14, bevel_r=0.02 if parts.NEAR else 0.0)]
+    for k, xx in enumerate((x0 + 0.18, x1 - 0.18)):
+        obs.append(kit.cyl(f"{name}.strap{k}", (xx, y, z), r + 0.008, 0.05, "trim", axis="x", n=28 if parts.NEAR else 14))
+        obs.append(kit.box(f"{name}.bkt{k}", (xx, y - s * (r * 0.7), z), (0.07, r * 0.8, 0.12), "under"))
+    obs.append(kit.cyl(f"{name}.cap", (x1 - 0.35, y + s * r * 0.55, z + r * 0.82), 0.055, 0.04, "chrome", axis="z", n=16))
+    obs.append(kit.box(f"{name}.tread", ((x0 + x1) / 2 + 0.25, y, z + r + 0.015), (0.5, r * 1.1, 0.025), "steel", r=0.005))
+    return obs
+
+
+def conv_cab(car, nose, back, hw, roof, seat_x, seat_y, seat_z, eye_z, fx, wheel_r, top=1.42, bonnet_l=None, air=True):
+    """A conventional cab (plan 158 F1a, the box truck's too: F8a): the long bonnet with its chrome grille, the
+    swept fenders over the front wheels, the headlamps in them, the bumper; the cab behind with its raked two-piece
+    screen, the doors with their windows, the visor, the cab lights; mirrors, grab handles, steps; inside, a dash
+    that wraps round the driver, the gauges, the seats, the wheel, the gear lever, the back wall, the headliner."""
     ap = car.objs.extend
-    st = [(nose, hw - 0.06, zb + 0.1, zt - 0.08, 0.1), (nose - 0.06, hw, zb, zt, 0.13), (nose - 0.5, hw + 0.01, zb, zt, 0.12), (back, hw + 0.01, zb, zt, 0.12)]
-    ap([lofted("cab", st, "paint", n=4 if parts.NEAR else 2)])
-    # the windscreen in two halves round the pillar; the back window
-    ws0, ws1 = zt - 1.05, zt - 0.22
-    for sd in (1, -1):
-        ap([glass_box(f"ws{sd}", nose + 0.005, nose + 0.015, sd * 0.02, sd * (hw - 0.12), ws0, ws1)])
-    ap([kit.box("ws.post", (nose + 0.012, 0, (ws0 + ws1) / 2), (0.02, 0.05, ws1 - ws0), "trim")])
-    ap([glass_box("cab.back", back - 0.015, back - 0.005, -0.5, 0.5, zt - 0.85, zt - 0.4)])
-    # the grille, its bars, the badge plate; the bumper and its lamps; the step under the screen
-    gz0, gz1 = zb + 0.42, ws0 - 0.12
-    ap([kit.box("grille", (nose + 0.01, 0, (gz0 + gz1) / 2), (0.04, hw * 1.3, gz1 - gz0), "grille_mesh", r=0.03)])
-    for i in range(int((gz1 - gz0) / 0.09)):
-        ap([kit.box(f"gbar{i}", (nose + 0.035, 0, gz0 + 0.05 + i * 0.09), (0.02, hw * 1.26, 0.025), "trim")])
-    ap([kit.box("bumper", (nose + 0.06, 0, zb + 0.12), (0.22, hw * 2 + 0.04, 0.32), "trim", r=0.04)])
+    near = parts.NEAR
+    cowl = back + (seat_x - back) + 0.85 if bonnet_l is None else nose - 0.2 - bonnet_l
+    gx = nose - 0.2  # (the grille's face)
+    bz0 = 0.98  # (the bonnet's foot)
+    # the bonnet: narrow at the grille, crowned, wider at the cowl
+    st = [
+        (gx, 0, 0.58, bz0, top + 0.6, 0.07),
+        (gx - 0.1, 0, 0.62, bz0, top + 0.66, 0.12),
+        (gx - (gx - cowl) * 0.45, 0, 0.7, bz0, top + 0.74, 0.17),
+        (cowl + 0.05, 0, 0.78, bz0, top + 0.8, 0.18),
+        (cowl - 0.02, 0, 0.8, bz0, top + 0.8, 0.18),
+    ]
+    ap([lofted_y("bonnet", st, "paint", n=5 if near else 2)])
+    # its centre crease, the vents in its sides, the ornament on its nose
+    ap([kit.box("bonnet.crease", ((gx + cowl) / 2 - 0.05, 0, top + 0.77), (gx - cowl - 0.25, 0.04, 0.02), "chrome", r=0.008)])
+    if near:
+        for sd in (1, -1):
+            for k in range(5):
+                ap([kit.box(f"louvre{sd}{k}", (cowl + 0.25 + k * 0.09, sd * 0.765, top + 0.35), (0.035, 0.02, 0.3), "gloss", r=0.006)])
+    ap(parts.grille("grille", (gx + 0.03, 0, (bz0 + top + 0.58) / 2 + 0.02), 1.02, top + 0.46 - bz0, "horizontal" if not air else "vertical", "chrome"))
+    ap([kit.box("grille.crown", (gx + 0.02, 0, top + 0.6), (0.09, 1.12, 0.07), "chrome", r=0.025)])
+    ap([kit.cyl("ornament", (gx - 0.05, 0, top + 0.68), 0.05, 0.03, "chrome", axis="x", n=16)])
+    # the fenders, their headlamps and the turn lamps outboard, the hood mirrors on their tops
+    xw = fx
     for sd in (1, -1):
         tag = "l" if sd > 0 else "r"
-        ap(parts.headlamp(f"head{sd}", (nose + 0.16, sd * (hw - 0.3), zb + 0.14), 0.34, 0.16, "lamp_head"))
-        car.pt(f"headlight_{tag}", (nose + 0.18, sd * (hw - 0.3), zb + 0.14))
-        ap(marker(f"indf{sd}", (nose + 0.17, sd * (hw - 0.06), zb + 0.14), grp=f"lamp_ind_{tag}", size=(0.03, 0.12, 0.08)))
-        ap(marker(f"roof{sd}", (nose - 0.05, sd * (hw - 0.2), zt + 0.03), grp=f"lamp_ind_{tag}", size=(0.05, 0.12, 0.04)))
-        ap(mirror_arm(car, nose - 0.12, sd * (hw + 0.02), ws0 + 0.45))
-    ap([kit.box("visor", (nose + 0.04, 0, zt - 0.05), (0.14, hw * 2 - 0.1, 0.05), "trim", r=0.02)])
-    for sd in (0.45, -0.45):
-        ap([kit.tube(f"wiper{sd}", [(nose + 0.02, sd, ws0 + 0.04), (nose + 0.025, sd - 0.35, ws0 + 0.5)], 0.008, "trim", n=6)])
-    # the doors (hinged at their front edges, over the front wheels), their windows, handles and steps up
-    dx0, dx1 = back + 0.35, hinge_x
+        ap([front_fender(f"fender{sd}", sd, gx + 0.05, min(cowl - 0.35, xw - wheel_r - 0.27), xw, wheel_r, 0.62, hw, top)])
+        lx = gx + 0.055
+        ly = sd * (hw - 0.26)
+        ap(parts.headlamp(f"head{sd}", (lx, ly, top - 0.4), 0.34, 0.16, "lamp_head", bezel="chrome"))
+        car.pt(f"headlight_{tag}", (lx + 0.02, ly, top - 0.4))
+        ap(marker(f"indf{sd}", (gx - 0.08, ly, top - 0.16), grp=f"lamp_ind_{tag}", size=(0.14, 0.12, 0.05)))
+        ap([kit.tube(f"hm.arm{sd}", [(gx - 0.45, sd * (hw - 0.2), top - 0.05), (gx - 0.4, sd * (hw - 0.05), top + 0.2)], 0.01, "chrome", n=6)])
+        ap([kit.cyl(f"hm.head{sd}", (gx - 0.4, sd * (hw - 0.02), top + 0.26), 0.075, 0.04, "chrome", axis="x", n=18)])
+        ap([kit.cyl(f"hm.glass{sd}", (gx - 0.425, sd * (hw - 0.02), top + 0.26), 0.065, 0.006, "reflector", axis="x", n=18)])
+    # the bumper: chrome, its ends swept back, the tow pins, the step in the middle
+    ap([kit.box("bumper", (nose - 0.1, 0, 0.66), (0.2, hw * 2 - 0.36, 0.38), "chrome", r=0.05)])
+    for sd in (1, -1):
+        e = kit.box(f"bumper.end{sd}", (0, 0, 0), (0.2, 0.3, 0.38), "chrome", r=0.05)
+        kit.rot(e, "Z", sd * 0.45)
+        kit.move(e, (nose - 0.18, sd * (hw - 0.14), 0.66))
+        ap([e])
+        ap([kit.cyl(f"towpin{sd}", (nose - 0.02, sd * 0.42, 0.56), 0.035, 0.08, "steel", axis="x", n=12)])
+    if near:
+        for k in range(4):
+            ap([kit.box(f"bstep{k}", (nose - 0.02, -0.25 + k * 0.17, 0.83), (0.04, 0.12, 0.012), "steel", r=0.003)])
+    # the cab: its tub to the waist (open at the top, its walls a skin thick: seen into through the glass, and from
+    # inside), the roof over it, the pillars and panels round the windows
+    zb = 1.05
+    ws0 = top + 0.86  # (the screen's foot: the cowl's top, the waist)
+    ws_x0, ws_x1 = cowl, cowl - 0.32
+    rz = roof
+    st = [
+        (cowl + 0.05, 0, hw - 0.16, zb + 0.05, ws0 - 0.02, 0.1),
+        (ws_x0, 0, hw - 0.05, zb, ws0, 0.14),
+        (back + 0.08, 0, hw - 0.04, zb, ws0, 0.14),
+        (back, 0, hw - 0.08, zb + 0.04, ws0 - 0.04, 0.12),
+    ]
+    tub = lofted_y("cab", st, "paint", n=4 if near else 2)
+    bm = bmesh.new()
+    bm.from_mesh(tub.data)
+    bm.normal_update()
+    lid = [f for f in bm.faces if f.normal.z > 0.7 and f.calc_center_median().z > ws0 - 0.08]
+    bmesh.ops.delete(bm, geom=lid, context="FACES")
+    bm.to_mesh(tub.data)
+    bm.free()
+    kit.solidify(tub, 0.035)
+    ap([tub])
+    st = [
+        (ws_x1 + 0.03, 0, hw - 0.06, rz - 0.15, rz - 0.07, 0.03),
+        (ws_x1 - 0.12, 0, hw - 0.04, rz - 0.16, rz, 0.07),
+        (back + 0.08, 0, hw - 0.04, rz - 0.16, rz, 0.07),
+        (back, 0, hw - 0.08, rz - 0.14, rz - 0.04, 0.06),
+    ]
+    ap([lofted_y("cab.roof", st, "paint", n=3 if near else 2)])
+    ex, ez = ws_x1 - ws_x0, (rz - 0.08) - ws0
+    # (the door window's front edge: raked as the screen, a hand behind it)
+    dx1 = ws_x0 - 0.12
+    dx0 = back + 0.32
+    dz0, dz1 = zb + 0.1, ws0 + 0.02
+    def edge_x(z):
+        return dx1 - 0.05 + (z - dz1 - 0.06) * (ex / ez) * 0.9
+    for sd in (1, -1):
+        y0, y1 = sorted((sd * (hw - 0.065), sd * (hw - 0.03)))
+        # the A-pillar, the quarter panel between it and the door's window, the B/C panel behind the window
+        ap([kit.tube(f"apillar{sd}", [(ws_x0 + 0.02, sd * (hw - 0.11), ws0 - 0.03), (ws_x1 - 0.02, sd * (hw - 0.1), rz - 0.06)], 0.065, "paint", n=8 if near else 5)])
+        quarter = [(edge_x(ws0) - 0.04, ws0 - 0.03), (ws_x0 + 0.02, ws0 - 0.03), (ws_x1 - 0.02, rz - 0.12), (edge_x(rz - 0.12) - 0.04, rz - 0.12)]
+        ap([kit.prism(f"quarter{sd}", quarter, y0, y1, "paint")])
+        ap([kit.box(f"bpanel{sd}", ((back + dx0 + 0.06) / 2, (y0 + y1) / 2, (ws0 + rz - 0.12) / 2 - 0.01), (dx0 + 0.06 - back, y1 - y0, rz - 0.12 - ws0 + 0.04), "paint")])
+    # the back wall above the waist, round its window
+    for y_, w_ in ((0.45 + (hw - 0.45) / 2, hw - 0.5), (-(0.45 + (hw - 0.45) / 2), hw - 0.5)):
+        ap([kit.box(f"bwall{y_:.1f}", (back + 0.02, y_, (ws0 + rz - 0.12) / 2), (0.04, w_, rz - 0.12 - ws0 + 0.04), "paint")])
+    ap([kit.box("bwall.lo", (back + 0.02, 0, (ws0 + rz - 0.75) / 2), (0.04, 0.92, rz - 0.75 - ws0 + 0.02), "paint")])
+    ap([kit.box("bwall.hi", (back + 0.02, 0, (rz - 0.35 + rz - 0.12) / 2), (0.04, 0.92, 0.25), "paint")])
+    # the screen: two panes on the raked face, the post between, their rubber; the wipers below them
+    L = math.hypot(ex, ez)
+    nx, nz = ez / L, -ex / L
+    def on_face(t, y, out=0.012):
+        return (ws_x0 + ex * t + nx * out, y, ws0 + ez * t + nz * out)
+    for sd in (1, -1):
+        pts = [on_face(0.06, sd * 0.04), on_face(0.06, sd * (hw - 0.18)), on_face(0.9, sd * (hw - 0.2)), on_face(0.9, sd * 0.04)]
+        ap([parts.glass_pane(f"ws{sd}", pts, "glass")])
+        if near:
+            ap([parts.outline_tube(f"ws{sd}.seal", [on_face(t, y, 0.014) for t, y in ((0.06, sd * 0.04), (0.06, sd * (hw - 0.18)), (0.9, sd * (hw - 0.2)), (0.9, sd * 0.04))], 0.012, "rubber")])
+        w = kit.tube(f"wiper{sd}", [on_face(0.08, sd * 0.2, 0.03), on_face(0.7, sd * 0.45, 0.03)], 0.008, "trim", n=6)
+        ap([w])
+    ap([kit.tube("ws.post", [on_face(0.04, 0, 0.016), on_face(0.92, 0, 0.016)], 0.02, "trim", n=6)])
+    # the visor over the screen and its cab lights; the drip rails
+    vx = ws_x1 - 0.02
+    ap([kit.box("visor", (vx + 0.1, 0, rz - 0.04), (0.28, hw * 2 - 0.2, 0.04), "paint", r=0.015)])
+    for k in range(5):
+        y = -0.5 + k * 0.25
+        ap(marker(f"cablight{k}", (vx + 0.2, y, rz - 0.01), grp="lamp_ind_l" if y >= 0 else "lamp_ind_r", size=(0.06, 0.1, 0.04)))
+    for sd in (1, -1):
+        ap([kit.tube(f"drip{sd}", [(ws_x1 - 0.05, sd * (hw - 0.03), rz - 0.06), (back + 0.06, sd * (hw - 0.03), rz - 0.06)], 0.012, "trim", n=6)])
+    # the doors: their panels, windows (the front edge raked with the screen), handles; hinged at the front
     for sd in (1, -1):
         g = f"door_f{'l' if sd > 0 else 'r'}"
-        y = sd * (hw + 0.015)
-        ap([kit.box(f"door{sd}", ((dx0 + dx1) / 2, y, (zb + 0.25 + ws0) / 2), (dx1 - dx0, 0.03, ws0 - zb - 0.25), "paint", g, r=0.02)])
-        ap([glass_box(f"dwin{sd}", dx0 + 0.08, dx1 - 0.08, y, y + sd * 0.01, ws0, ws1 - 0.08, "glass", g)])
-        ap([kit.box(f"dh{sd}", (dx0 + 0.15, y + sd * 0.02, ws0 - 0.15), (0.16, 0.02, 0.035), "chrome", g, r=0.01)])
-        car.pivot(g, (dx1, y, (zb + ws0) / 2), (0, 0, 1), side=sd, kind="hinge")
+        y = sd * (hw - 0.025)
+        ap([kit.box(f"door{sd}", ((dx0 + dx1) / 2, y, (dz0 + dz1) / 2), (dx1 - dx0, 0.03, dz1 - dz0), "paint", g, r=0.02)])
+        top_y = rz - 0.2
+        poly = [(dx0 + 0.06, dz1 + 0.06), (dx1 - 0.05, dz1 + 0.06), (edge_x(top_y), top_y), (dx0 + 0.06, top_y)]
+        pts = [(x, y + sd * 0.012, z) for x, z in poly]
+        ap([parts.glass_pane(f"dwin{sd}", pts, "glass", g)])
+        if near:
+            ap([parts.outline_tube(f"dwin{sd}.frame", [(x, y + sd * 0.016, z) for x, z in poly], 0.014, "trim", g)])
+        ap([kit.box(f"dh{sd}", (dx0 + 0.16, y + sd * 0.025, dz1 - 0.12), (0.2, 0.025, 0.04), "chrome", g, r=0.012)])
+        ap([kit.box(f"dkey{sd}", (dx0 + 0.32, y + sd * 0.02, dz1 - 0.12), (0.03, 0.02, 0.03), "chrome", g, r=0.008)])
+        car.pivot(g, (dx1, y, (dz0 + dz1) / 2), (0, 0, 1), side=sd, kind="hinge")
+        # the West Coast mirrors on the door's frame (on the cab, not the door)
+        ap(west_coast_mirror(car, f"mir{sd}", dx1 + 0.05, sd * hw, ws0 + 0.45))
+        # the steps up behind the fender, the grab handles beside the door
         for k in range(2):
-            ap([kit.box(f"step{sd}{k}", ((dx0 + dx1) / 2, sd * (hw - 0.12), 0.45 + k * 0.38), (0.5, 0.22, 0.035), "steel", r=0.006)])
-        ap([kit.tube(f"grab{sd}", [(dx0 - 0.04, y + sd * 0.03, zb + 0.4), (dx0 - 0.04, y + sd * 0.03, ws0 + 0.3)], 0.016, "chrome", n=6)])
-    # inside: the dash, the cluster, seats and the wheel (a cab-over's: flat, close to the screen)
-    dash_x, dash_z = nose - 0.35, seat_z + 0.28
-    floor_z = seat_z - 0.42
-    ap([kit.box("dash", (dash_x, 0, dash_z - 0.2), (0.3, hw * 2 - 0.15, 0.4), "dash", r=0.04)])
-    ap(cab_kit(car, dash_x + 0.05, seat_y, dash_z, hw * 2 - 0.2, floor_z, back + 0.2, door_y=hw + 0.015))
-    ap([kit.box("cab.floor", ((nose + back) / 2, 0, floor_z - 0.03), (nose - back - 0.1, hw * 2 - 0.08, 0.04), "rubber")])
-    ap(seat_simple(car, 0, seat_x, seat_y, seat_z, 0.55, "vinyl"))
-    ap(seat_simple(car, 1, seat_x, -seat_y, seat_z, 0.55, "vinyl"))
+            ap([kit.box(f"step{sd}{k}", (dx1 - 0.65, sd * (hw - 0.14), 0.5 + k * 0.36), (0.42, 0.26, 0.035), "steel", r=0.006)])
+            if near:
+                for j in range(5):
+                    ap([kit.box(f"stepg{sd}{k}{j}", (dx1 - 0.83 + j * 0.09, sd * (hw - 0.14), 0.52 + k * 0.36), (0.02, 0.24, 0.006), "under")])
+        ap([kit.box(f"stepbox{sd}", (dx1 - 0.65, sd * (hw - 0.3), 0.7), (0.44, 0.05, 0.55), "trim", r=0.01)])
+        for gx_ in (dx1 + 0.06, dx0 - 0.03):
+            ap([kit.tube(f"grab{sd}{gx_:.1f}", [(gx_, y + sd * 0.01, dz0 + 0.1), (gx_, y + sd * 0.06, dz0 + 0.15), (gx_, y + sd * 0.06, dz1 + 0.3), (gx_, y + sd * 0.01, dz1 + 0.35)], 0.016, "chrome", n=6)])
+    # the back wall's window
+    ap([glass_box("cab.back", back + 0.01, back + 0.02, -0.45, 0.45, rz - 0.75, rz - 0.35)])
+    # the air cleaners at the cowl's sides (chrome canisters, their pipes into the cowl)
+    if air:
+        for sd in (1, -1):
+            ax = cowl + 0.15
+            ay = sd * (hw - 0.05)
+            ap([kit.box(f"aircl{sd}.foot", (ax, ay, top + 0.08), (0.3, 0.12, 0.3), "steel", r=0.01)])
+            ap([kit.cyl(f"aircl{sd}", (ax, ay, top + 0.55), 0.2, 0.62, "chrome", axis="z", n=28 if near else 12, bevel_r=0.02 if near else 0.0)])
+            for k, dz in enumerate((-0.18, 0.18)):
+                ap([kit.cyl(f"aircl{sd}.band{k}", (ax, ay, top + 0.55 + dz), 0.208, 0.04, "trim", axis="z", n=28 if near else 12)])
+            ap([kit.cyl(f"aircl{sd}.cap", (ax, ay, top + 0.89), 0.17, 0.06, "trim", axis="z", n=24 if near else 10)])
+    # inside: a dash wrapping round the driver, its gauges, the seats, the wheel, the lever, the walls
+    floor_z = seat_z - 0.45
+    dash_x, dash_z = cowl - 0.12, max(seat_z + 0.3, ws0 - 0.06)
+    ap([kit.box("cab.floor", ((cowl + back) / 2, 0, floor_z - 0.03), (cowl - back - 0.1, hw * 2 - 0.12, 0.04), "rubber")])
+    ap([kit.box("dash", (dash_x, 0, dash_z - 0.22), (0.34, hw * 2 - 0.16, 0.44), "dash", r=0.05)])
+    wing = kit.box("dash.wing", (0, 0, 0), (0.45, 0.32, 0.36), "dash", r=0.04)
+    kit.rot(wing, "Z", -0.55 * (1 if seat_y > 0 else -1))
+    kit.move(wing, (dash_x - 0.3, seat_y - (0.55 if seat_y > 0 else -0.55), dash_z - 0.3))
+    ap([wing])
+    ap(cab_kit(car, dash_x + 0.04, seat_y, dash_z, hw * 2 - 0.2, floor_z, back + 0.15, door_y=hw - 0.03))
+    if near:
+        for i in range(6):
+            c = (dash_x - 0.13, seat_y + (i - 2.5) * 0.075, dash_z + 0.05)
+            ap([kit.cyl(f"gauge{i}", c, 0.03, 0.012, "gauge", axis="x", n=16), kit.cyl(f"gaugering{i}", (c[0] + 0.004, c[1], c[2]), 0.034, 0.008, "chrome", axis="x", n=16)])
+    ap(seat_simple(car, 0, seat_x, seat_y, seat_z, 0.58, "vinyl"))
+    ap(seat_simple(car, 1, seat_x, -seat_y, seat_z, 0.58, "vinyl"))
+    for sd in (seat_y, -seat_y):
+        ap([kit.box(f"seatbase{sd:.1f}", (seat_x - 0.05, sd, (floor_z + seat_z) / 2 - 0.08), (0.36, 0.34, seat_z - floor_z - 0.2), "trim", r=0.02)])
     car.pt("eye", (seat_x + 0.05, seat_y, eye_z))
-    hub = Vector((seat_x + 0.5, seat_y, seat_z + 0.32))
-    ap(parts.steering_wheel(tuple(hub), math.radians(55), r=0.24))
-    car.pivot("steering", tuple(hub), (math.cos(0.96), 0, -math.sin(0.96)), ratio=20)
+    hub = Vector((seat_x + 0.48, seat_y, seat_z + 0.3))
+    ap(parts.steering_wheel(tuple(hub), math.radians(30), r=0.25))
+    car.pivot("steering", tuple(hub), (math.cos(0.52), 0, -math.sin(0.52)), ratio=20)
+    ap([kit.tube("column", [tuple(hub - Vector((-0.02, 0, 0.0))), (dash_x - 0.05, seat_y, dash_z - 0.35)], 0.03, "trim", n=8)])
+    ap([kit.tube("lever", [(seat_x + 0.28, 0.02, floor_z + 0.02), (seat_x + 0.2, 0.02, floor_z + 0.62)], 0.012, "chrome", n=6)])
+    ap([kit.cyl("lever.knob", (seat_x + 0.2, 0.02, floor_z + 0.66), 0.035, 0.07, "trim", axis="z", n=12)])
+    ap([kit.box("cab.backwall", (back + 0.06, 0, (floor_z + ws0) / 2), (0.03, hw * 2 - 0.14, ws0 - floor_z), "headliner")])
+    ap([kit.box("cab.liner", ((ws_x1 + back) / 2 - 0.05, 0, rz - 0.17), (ws_x1 - back - 0.12, hw * 2 - 0.16, 0.02), "headliner")])
+    ap([kit.box("cab.console", (back + 0.3, 0, rz - 0.3), (0.4, hw * 2 - 0.4, 0.2), "dash", r=0.03)])
+    return cowl
 
 
-def boxtruck(car):
-    """The depot's box truck (7.5 t): a cab-over cab, the tall box behind with its roll-up door, twin wheels."""
+def lorry(car):
+    """The lorry's tractor unit (plan 158 F1a): a conventional — the long bonnet, its fenders, the day cab and its
+    roof fairing and side extenders, the stacks, the saddle tanks, the fifth wheel with its jaws over the drive axle,
+    the deck plate and the coiled lines to the trailer, the quarter fenders and the flaps on their hangers."""
     ap = car.objs.extend
+    near = parts.NEAR
     b = car.b
     nose = b.ahead
     tail = b.ahead - b.L
     fx, rx = b.ahead - b.axle_f, b.ahead - b.axle_r
     hw = b.W / 2
-    # the chassis: two rails, the cross members, the tank and the battery box, the side guards between the axles
+    # the frame: two rails nose to tail, the cross members, the battery box
     for sd in (1, -1):
-        ap([kit.box(f"rail{sd}", ((nose - 0.5 + tail + 0.1) / 2, sd * 0.42, 0.72), (nose - 0.5 - tail - 0.1, 0.09, 0.24), "under")])
-        ap([kit.box(f"guard{sd}", ((fx + rx) / 2 - 0.15, sd * (hw - 0.06), 0.62), (fx - rx - 1.45, 0.03, 0.05), "steel_paint")])
-        ap([kit.box(f"guard2{sd}", ((fx + rx) / 2 - 0.15, sd * (hw - 0.06), 0.82), (fx - rx - 1.45, 0.03, 0.05), "steel_paint")])
-    for k in range(5):
-        ap([kit.box(f"xm{k}", (tail + 0.3 + k * 1.6, 0, 0.72), (0.08, 0.84, 0.18), "under")])
-    ap([kit.cyl("tank", (-0.2, -0.8, 0.72), 0.24, 0.9, "steel", axis="x", n=18)])
-    ap([kit.box("battery", (-0.2, 0.82, 0.72), (0.6, 0.34, 0.4), "trim", r=0.02)])
-    ap([kit.tube("exhaust", [(1.0, -0.3, 0.6), (-1.2, -0.55, 0.55), (-1.4, -0.95, 0.42)], 0.05, "steel", n=10)])
-    car.pt("exhaust_0", (-1.42, -0.98, 0.42))
+        ap([kit.box(f"rail{sd}", ((nose - 0.25 + tail + 0.05) / 2, sd * 0.43, 0.92), (nose - 0.25 - tail - 0.05, 0.1, 0.27), "under")])
+    for k in range(6):
+        ap([kit.box(f"xm{k}", (tail + 0.25 + k * 1.25, 0, 0.92), (0.08, 0.86, 0.2), "under")])
+    # the engine's sump and the gearbox under the bonnet, seen between the wheels
+    ap([kit.box("sump", (fx - 0.2, 0, 0.82), (1.3, 0.62, 0.32), "cast", r=0.04)])
+    ap([kit.box("gearbox", (fx - 1.4, 0, 0.88), (0.9, 0.45, 0.4), "cast", r=0.05)])
+    ap([kit.tube("shaft", [(fx - 1.85, 0, 0.85), (rx + 0.1, 0, 0.62)], 0.055, "steel", n=10)])
+    ap([kit.box("diff", (rx, 0, 0.6), (0.4, 0.42, 0.4), "cast", r=0.08)])
+    ap([kit.cyl("axle.r", (rx, 0, b.wheel_r), 0.08, b.track * 2 - 0.3, "under", axis="y", n=12)])
+    ap([kit.cyl("axle.f", (fx, 0, b.wheel_r + 0.05), 0.06, b.track * 2 - 0.3, "under", axis="y", n=12)])
     # the cab
-    flat_cab(car, nose, 1.05, 1.15, 0.62, 2.95, 1.95, 0.55, 1.72, 2.5, fx + 0.5)
+    cowl = conv_cab(car, nose, 0.6, hw, b.roof - 0.6, 1.65, 0.6, 1.85, 2.62, fx, b.wheel_r, top=1.42)
+    # the roof fairing (its top the trailer's), the side extenders closing the gap behind
+    rz = b.roof - 0.6
+    st = [(cowl - 0.42, 0, hw - 0.3, rz - 0.05, rz + 0.03, 0.02), (cowl - 0.8, 0, hw - 0.12, rz - 0.05, rz + 0.3, 0.1), (cowl - 1.2, 0, hw - 0.07, rz - 0.05, rz + 0.5, 0.14), (0.9, 0, hw - 0.05, rz - 0.05, b.roof - 0.01, 0.16), (0.58, 0, hw - 0.05, rz - 0.05, b.roof, 0.16)]
+    ap([lofted_y("fairing", st, "paint", n=4 if near else 2)])
+    for sd in (1, -1):
+        e = kit.box(f"extender{sd}", (0.5, sd * (hw - 0.04), (1.45 + b.roof - 0.05) / 2), (0.32, 0.03, b.roof - 1.5), "paint", r=0.012)
+        kit.rot(e, "Z", -sd * 0.08, about=(0.66, sd * (hw - 0.04), 0))
+        ap([e])
+    # the stacks behind the cab, their perforated heat shields, their clamps
+    for sd in (1, -1):
+        sx, sy = 0.2, sd * (hw - 0.17)
+        ap([kit.tube(f"stack{sd}", [(sx, sy, 1.15), (sx, sy, b.roof + 0.12)], 0.07, "chrome", n=16 if near else 8)])
+        ap([kit.cyl(f"shield{sd}", (sx, sy, 2.4), 0.085, 1.0, "steel", axis="z", n=16 if near else 8)])
+        if near:
+            for k in range(14):
+                ap([kit.cyl(f"shieldh{sd}{k}", (sx + 0.08 * math.cos(k * 0.9), sy + 0.08 * math.sin(k * 0.9), 2.0 + (k % 7) * 0.12), 0.015, 0.012, "gloss", axis="x", n=8)])
+        for z in (1.7, 3.1):
+            ap([kit.box(f"sclamp{sd}{z}", (sx + 0.1, sy, z), (0.2, 0.05, 0.05), "steel", r=0.01)])
+        cap = kit.cyl(f"stackcap{sd}", (sx, sy, b.roof + 0.13), 0.072, 0.02, "chrome", axis="z", n=16 if near else 8)
+        ap([cap])
+    car.pt("exhaust_0", (0.2, -(hw - 0.17), b.roof + 0.15))
+    # the saddle tanks under the doors, the battery box behind one
+    for sd in (1, -1):
+        ap(tank(f"tank{sd}", -0.35, 1.05 if sd > 0 else 0.6, sd * (hw - 0.36), 0.72, 0.32, "chrome" if sd > 0 else "alloy"))
+    ap([kit.box("batt", (0.85, -(hw - 0.36), 0.72), (0.45, 0.62, 0.55), "trim", r=0.02)])
+    # the deck plate behind the cab; the coiled lines (service blue, emergency red, the light line) to the pogo arm
+    ap([kit.box("deck", (-0.1, 0, 1.12), (1.2, 1.3, 0.03), "steel", r=0.005)])
+    if near:
+        for k in range(10):
+            ap([kit.box(f"deckg{k}", (-0.65 + k * 0.12, 0, 1.14), (0.02, 1.2, 0.006), "under")])
+    ap([kit.tube("pogo", [(0.05, -0.3, 1.14), (0.05, -0.3, 2.35), (-0.25, -0.3, 2.45)], 0.02, "steel", n=6)])
+    for k, (col, dy) in enumerate((("hose_red", -0.42), ("hose_blue", -0.3), ("hose_yellow", -0.18))):
+        ap(gladhand_lines(f"line{k}", (0.58, dy, 2.2), (-0.25, -0.3 + (k - 1) * 0.06, 2.4), col, r=0.08))
+        ap([kit.box(f"gh{k}", (-0.3, -0.3 + (k - 1) * 0.06, 2.4), (0.08, 0.05, 0.05), col, r=0.012)])
+    # the fifth wheel: its plate (greased), the slot and the jaws to the back, the ramps, the release handle
+    hx = -1.7
+    pin = 1.22
+    ap([kit.box("fw.mount", (hx, 0, pin - 0.17), (0.9, 1.1, 0.14), "under", r=0.02)])
+    for sd in (1, -1):
+        ap([kit.box(f"fw.bracket{sd}", (hx, sd * 0.38, pin - 0.1), (0.25, 0.08, 0.16), "steel_paint", r=0.01)])
+    ap([kit.cyl("fw.plate", (hx, 0, pin - 0.06), 0.52, 0.07, "steel", axis="z", n=32 if near else 14)])
+    ap([kit.cyl("fw.grease", (hx, 0, pin - 0.023), 0.45, 0.004, "gloss", axis="z", n=32 if near else 14)])
+    for sd in (1, -1):
+        jaw = kit.prism(f"fw.jaw{sd}", [(hx - 0.05, 0.0), (hx - 0.55, sd * 0.25), (hx - 0.55, sd * 0.08), (hx - 0.12, sd * 0.05)] if sd > 0 else [(hx - 0.05, 0.0), (hx - 0.12, sd * 0.05), (hx - 0.55, sd * 0.08), (hx - 0.55, sd * 0.25)], pin - 0.03, pin - 0.02, "under", axis="z")
+        ap([jaw])
+        r_ = kit.box(f"fw.ramp{sd}", (hx - 0.66, sd * 0.33, pin - 0.12), (0.38, 0.16, 0.04), "steel")
+        kit.rot(r_, "Y", -0.3, about=(hx - 0.66, sd * 0.33, pin - 0.12))
+        ap([r_])
+    ap([kit.tube("fw.handle", [(hx + 0.05, -0.45, pin - 0.06), (hx + 0.05, -0.85, pin - 0.1), (hx + 0.15, -0.9, pin - 0.1)], 0.015, "lens_red", n=6)])
+    car.pt("fifth_wheel", (hx, 0, pin))
+    # the back: quarter fenders over the drive wheels, the frame end's lamps, the flaps on their hangers (they swing)
+    for sd in (1, -1):
+        tag = "l" if sd > 0 else "r"
+        qf = kit.box(f"qfender{sd}", (rx + 0.3, sd * (b.track), b.wheel_r * 2 + 0.06), (0.7, 0.68, 0.03), "trim", r=0.01)
+        kit.rot(qf, "Y", 0.2, about=(rx + 0.3, sd * b.track, b.wheel_r * 2 + 0.06))
+        ap([qf])
+        hy = sd * b.track
+        ap([kit.tube(f"hanger{sd}", [(rx - 0.4, sd * 0.45, 0.98), (rx - 0.62, sd * 0.45, 0.98), (rx - 0.62, hy, 0.98)], 0.025, "chrome", n=8)])
+        g = f"flap_{tag}"
+        ap([kit.box(f"mflap{sd}", (rx - 0.63, hy, 0.98 - 0.36), (0.012, 0.6, 0.68), "rubber", g, r=0.004)])
+        ap([kit.box(f"mflapw{sd}", (rx - 0.635, hy, 0.98 - 0.06), (0.012, 0.6, 0.08), "chrome", g, r=0.004)])
+        car.pivot(g, (rx - 0.63, hy, 0.98), (0, 1, 0))
+        ap(tail_lamp(car, tail + 0.04, sd * 0.6, 0.95, 0.2, 0.1))
+    ap([kit.box("lampbar", (tail + 0.06, 0, 0.92), (0.1, 1.5, 0.14), "steel_paint", r=0.02)])
+    pr = kit.plate("plate_r", (tail + 0.005, 0.0, 0.82), 0.52, 0.11, "plate", "plate_r", normal="-x")
+    ap([pr])
+    car.pivot("plate_r", (tail + 0.005, 0.0, 0.82), (-1, 0, 0), w=0.52, h=0.11)
+    # the wheels: polished, the steer axle singles, the drive axle twins
+    ap(wheel_at(car, "fl", fx, b.track, b.wheel_r, b.wheel_w, "truck", aggressive=False))
+    ap(wheel_at(car, "fr", fx, -b.track, b.wheel_r, b.wheel_w, "truck", aggressive=False))
+    ap(wheel_at(car, "rl", rx, b.track, b.wheel_r, b.wheel_w * 0.85, "truck", aggressive=True, dual=True))
+    ap(wheel_at(car, "rr", rx, -b.track, b.wheel_r, b.wheel_w * 0.85, "truck", aggressive=True, dual=True))
+
+
+def boxtruck(car):
+    """The depot's box truck (plan 158 F8a): the lorry's conventional cab on a medium chassis — a shorter bonnet,
+    no stacks; the tall box behind with its roll-up door, twin wheels behind."""
+    ap = car.objs.extend
+    near = parts.NEAR
+    b = car.b
+    nose = b.ahead
+    tail = b.ahead - b.L
+    fx, rx = b.ahead - b.axle_f, b.ahead - b.axle_r
+    hw = b.W / 2
+    for sd in (1, -1):
+        ap([kit.box(f"rail{sd}", ((nose - 0.25 + tail + 0.1) / 2, sd * 0.42, 0.74), (nose - 0.25 - tail - 0.1, 0.09, 0.24), "under")])
+        ap([kit.box(f"guard{sd}", ((0.95 + rx) / 2 + 0.2, sd * (hw - 0.06), 0.62), (0.95 - rx - 1.1, 0.03, 0.05), "steel_paint")])
+        ap([kit.box(f"guard2{sd}", ((0.95 + rx) / 2 + 0.2, sd * (hw - 0.06), 0.82), (0.95 - rx - 1.1, 0.03, 0.05), "steel_paint")])
+    for k in range(6):
+        ap([kit.box(f"xm{k}", (tail + 0.3 + k * 1.5, 0, 0.74), (0.08, 0.84, 0.18), "under")])
+    ap([kit.box("sump", (fx - 0.2, 0, 0.7), (1.0, 0.55, 0.28), "cast", r=0.04)])
+    ap([kit.tube("shaft", [(fx - 1.3, 0, 0.72), (rx + 0.1, 0, 0.55)], 0.05, "steel", n=10)])
+    ap([kit.box("diff", (rx, 0, 0.52), (0.36, 0.38, 0.36), "cast", r=0.07)])
+    ap(tank("tank", 0.1, 1.0, -(hw - 0.34), 0.62, 0.27, "alloy"))
+    ap([kit.box("battery", (0.55, hw - 0.34, 0.66), (0.6, 0.4, 0.42), "trim", r=0.02)])
+    ap([kit.tube("exhaust", [(fx - 0.6, -0.3, 0.6), (rx + 1.2, -0.55, 0.55), (rx + 1.0, -0.95, 0.42)], 0.05, "steel", n=10)])
+    car.pt("exhaust_0", (rx + 0.98, -0.98, 0.42))
+    # the cab: the lorry's, its bonnet shorter, no air cleaners
+    conv_cab(car, nose, 1.0, hw, 3.0, 1.95, 0.55, 1.72, 2.5, fx, b.wheel_r, top=1.28, bonnet_l=1.25, air=False)
     # the box: GRP sides on a floor over the wheels, its corner posts and rails, the rub strip in the paint
-    bx0, bx1 = 0.95, tail + 0.04
+    bx0, bx1 = 0.92, tail + 0.04
     zb, zt = 1.05, b.roof
     ap([kit.box("box", ((bx0 + bx1) / 2, 0, (zb + zt) / 2), (bx0 - bx1, b.W - 0.02, zt - zb), "fibre", r=0.03)])
     for x in (bx0, bx1):
         for sd in (1, -1):
-            ap([kit.box(f"post{x:.1f}{sd}", (x, sd * (hw - 0.01), (zb + zt) / 2), (0.07, 0.04, zt - zb + 0.02), "steel", r=0.01)])
+            ap([kit.box(f"post{x:.1f}{sd}", (x, sd * (hw - 0.01), (zb + zt) / 2), (0.08, 0.05, zt - zb + 0.02), "steel", r=0.01)])
     for z in (zb + 0.03, zt - 0.02):
         for sd in (1, -1):
-            ap([kit.box(f"rail{z:.1f}{sd}", ((bx0 + bx1) / 2, sd * (hw - 0.0), z), (bx0 - bx1 + 0.04, 0.03, 0.06), "steel", r=0.005)])
+            ap([kit.box(f"brail{z:.1f}{sd}", ((bx0 + bx1) / 2, sd * hw, z), (bx0 - bx1 + 0.04, 0.03, 0.06), "steel", r=0.005)])
+    if near:
+        for sd in (1, -1):
+            for k in range(1, 7):
+                x = bx0 - k * (bx0 - bx1) / 7
+                ap([kit.box(f"bpost{sd}{k}", (x, sd * (hw + 0.003), (zb + zt) / 2), (0.05, 0.008, zt - zb - 0.1), "fibre", r=0.003)])
     for sd in (1, -1):
-        ap([kit.box(f"stripe{sd}", ((bx0 + bx1) / 2, sd * (hw + 0.002), zb + 0.42), (bx0 - bx1 - 0.2, 0.01, 0.22), "paint")])
-        # the side markers along it, amber
         for k in range(3):
             ap(marker(f"side{sd}{k}", (bx0 - 0.4 - k * 2.0, sd * (hw + 0.01), zb + 0.12), size=(0.07, 0.02, 0.035), grp=f"lamp_ind_{'l' if sd > 0 else 'r'}"))
-    ap([kit.box("box.front", (bx0 + 0.02, 0, zt - 0.25), (0.04, b.W - 0.1, 0.4), "fibre", r=0.02)])
-    # the roll-up door: its slats (a lid that lifts at its top: "boot"), its handle and its frame
+    # the box's front cap over the cab roof (an aero nose), its marker lamps
+    ap([lofted_y("boxnose", [(bx0 + 0.42, 0, hw - 0.3, 3.0, 3.05, 0.02), (bx0 + 0.2, 0, hw - 0.12, 2.98, zt - 0.25, 0.1), (bx0 + 0.02, 0, hw - 0.05, 2.95, zt - 0.05, 0.12)], "fibre", n=3 if near else 2)])
+    # the roll-up door, its handle and frame (as plan 145)
     door = []
     dz0, dz1 = zb + 0.05, zt - 0.12
     n = int((dz1 - dz0) / 0.16)
@@ -815,156 +1147,176 @@ def boxtruck(car):
         ap([kit.box(f"jamb{sd}", (tail - 0.015, sd * (hw - 0.06), (zb + zt) / 2), (0.05, 0.1, zt - zb), "steel", r=0.01)])
     ap([kit.box("header", (tail - 0.015, 0, zt - 0.06), (0.05, b.W - 0.04, 0.12), "steel", r=0.01)])
     ap([kit.box("sill", (tail - 0.02, 0, zb + 0.02), (0.06, b.W - 0.04, 0.06), "steel", r=0.01)])
-    # the back: the underrun bar, the lamps on it, the plate, the mud flaps and the wings over the twins
-    ap([kit.box("underrun", (tail + 0.08, 0, 0.55), (0.12, b.W - 0.2, 0.14), "steel_paint", r=0.02)])
+    ap([kit.box("underrun", (tail + 0.08, 0, 0.5), (0.12, b.W - 0.2, 0.14), "steel_paint", r=0.02)])
     for sd in (1, -1):
-        ap([kit.box(f"ubrace{sd}", (tail + 0.2, sd * 0.42, 0.72), (0.3, 0.06, 0.32), "under")])
+        tag = "l" if sd > 0 else "r"
+        ap([kit.box(f"ubrace{sd}", (tail + 0.2, sd * 0.42, 0.7), (0.3, 0.06, 0.32), "under")])
         ap(tail_lamp(car, tail + 0.0, sd * (hw - 0.25), 0.78, 0.22, 0.1))
         ap([kit.box(f"wing{sd}", (rx, sd * (hw - 0.3), 1.0), (1.2, 0.58, 0.04), "trim", r=0.01)])
-        ap([kit.box(f"mflap{sd}", (rx - 0.62, sd * (hw - 0.3), 0.62), (0.012, 0.55, 0.62), "rubber", r=0.004)])
+        g = f"flap_{tag}"
+        ap([kit.box(f"mflap{sd}", (rx - 0.62, sd * (hw - 0.3), 0.62), (0.012, 0.55, 0.62), "rubber", g, r=0.004)])
+        car.pivot(g, (rx - 0.62, sd * (hw - 0.3), 0.93), (0, 1, 0))
     pr = kit.plate("plate_r", (tail + 0.01, 0.0, 0.72), 0.52, 0.11, "plate", "plate_r", normal="-x")
     ap([pr])
     car.pivot("plate_r", (tail + 0.01, 0.0, 0.72), (-1, 0, 0), w=0.52, h=0.11)
-    # the wheels: singles in front, twins behind
     ap(wheel_at(car, "fl", fx, b.track, b.wheel_r, b.wheel_w, "steel"))
     ap(wheel_at(car, "fr", fx, -b.track, b.wheel_r, b.wheel_w, "steel"))
     ap(wheel_at(car, "rl", rx, b.track, b.wheel_r, b.wheel_w, "steel", dual=True))
     ap(wheel_at(car, "rr", rx, -b.track, b.wheel_r, b.wheel_w, "steel", dual=True))
 
 
-def lorry(car):
-    """The lorry's tractor unit (plan 145): a sleeper cab-over cab, its fifth wheel behind, two stacks, tanks."""
-    ap = car.objs.extend
-    b = car.b
-    nose = b.ahead
-    tail = b.ahead - b.L
-    fx, rx = b.ahead - b.axle_f, b.ahead - b.axle_r
-    hw = b.W / 2
-    for sd in (1, -1):
-        ap([kit.box(f"rail{sd}", ((nose - 0.4 + tail + 0.05) / 2, sd * 0.43, 0.88), (nose - 0.4 - tail - 0.05, 0.1, 0.28), "under")])
-    for k in range(4):
-        ap([kit.box(f"xm{k}", (tail + 0.2 + k * 1.4, 0, 0.88), (0.08, 0.86, 0.2), "under")])
-    # the fifth wheel: its plate on its mount, the jaws' slot opening to the back, the ramps
-    hx = -1.7
-    ap([kit.box("fw.mount", (hx, 0, 1.06), (0.9, 1.1, 0.12), "under", r=0.02)])
-    ap([kit.cyl("fw.plate", (hx, 0, 1.16), 0.48, 0.08, "steel", axis="z", n=28)])
-    ap([kit.box("fw.slot", (hx - 0.3, 0, 1.2), (0.6, 0.09, 0.02), "under")])
-    for sd in (1, -1):
-        r = kit.box(f"fw.ramp{sd}", (hx - 0.62, sd * 0.3, 1.1), (0.4, 0.14, 0.04), "steel")
-        kit.rot(r, "Y", -0.28, about=(hx - 0.62, sd * 0.3, 1.1))
-        ap([r])
-    car.pt("fifth_wheel", (hx, 0, 1.2))
-    # the catwalk behind the cab, its air lines coiled up to the trailer's sockets
-    ap([kit.box("catwalk", (0.25, 0, 1.08), (0.55, 1.4, 0.04), "steel", r=0.01)])
-    for k, (col, sd) in enumerate((("lens_red", 0.12), ("lens_amber", -0.12))):
-        pts = [(0.3, sd, 1.3 + 0.08 * i) for i in range(1)]
-        for i in range(8):
-            a = i * 1.2
-            pts.append((0.15 - i * 0.07, sd + 0.12 * math.sin(a), 1.4 + 0.1 * math.cos(a)))
-        ap([kit.tube(f"airline{k}", pts, 0.012, "hose", n=6)])
-    # the tanks, the battery box, the stacks behind the cab
-    for sd in (1, -1):
-        ap([kit.cyl(f"tank{sd}", (-0.35, sd * 0.86, 0.75), 0.3, 1.2, "chrome" if sd > 0 else "steel", axis="x", n=22)])
-        ap([kit.tube(f"stack{sd}", [(0.42, sd * 1.02, 1.1), (0.42, sd * 1.02, b.roof + 0.25)], 0.065, "chrome", n=14)])
-    car.pt("exhaust_0", (0.42, -1.02, b.roof + 0.27))
-    # the cab (a sleeper: its back well behind the seats), the visor on top
-    flat_cab(car, nose, 0.55, hw - 0.04, 0.78, b.roof, 1.65, 0.6, 1.85, 2.62, fx + 0.55)
-    ap([kit.box("cab.vent", (1.0, 0, b.roof + 0.02), (0.6, 0.6, 0.05), "trim", r=0.02)])
-    # the back: the lamp bar, the plate, the mud flaps, the wings over the drive wheels
-    ap([kit.box("lampbar", (tail + 0.06, 0, 0.75), (0.1, b.W - 0.3, 0.12), "steel_paint", r=0.02)])
-    for sd in (1, -1):
-        ap(tail_lamp(car, tail, sd * (hw - 0.3), 0.85, 0.2, 0.1))
-        ap([kit.box(f"wing{sd}", (rx, sd * (hw - 0.3), 1.15), (1.2, 0.62, 0.04), "trim", r=0.01)])
-        ap([kit.box(f"mflap{sd}", (rx - 0.62, sd * (hw - 0.3), 0.72), (0.012, 0.58, 0.7), "rubber", r=0.004)])
-    pr = kit.plate("plate_r", (tail + 0.005, 0.0, 0.6), 0.52, 0.11, "plate", "plate_r", normal="-x")
-    ap([pr])
-    car.pivot("plate_r", (tail + 0.005, 0.0, 0.6), (-1, 0, 0), w=0.52, h=0.11)
-    ap(wheel_at(car, "fl", fx, b.track, b.wheel_r, b.wheel_w, "steel", aggressive=True))
-    ap(wheel_at(car, "fr", fx, -b.track, b.wheel_r, b.wheel_w, "steel", aggressive=True))
-    ap(wheel_at(car, "rl", rx, b.track, b.wheel_r, b.wheel_w * 0.85, "steel", aggressive=True, dual=True))
-    ap(wheel_at(car, "rr", rx, -b.track, b.wheel_r, b.wheel_w * 0.85, "steel", aggressive=True, dual=True))
-
-
 def lorry_trailer(car):
-    """The lorry's box trailer: its origin on the ground under the kingpin (the client hangs it on the
-    tractor's fifth wheel, shared car/trailer.ts TRAILER); the box, its landing legs, the tandem behind,
-    the barn doors at its back (boot_l / boot_r, hinged at the sides: the docks back onto them)."""
+    """The lorry's 11 m box trailer (plan 158 F7a): its origin on the ground under the kingpin (car/trailer.ts
+    TRAILER); the box on extruded corner posts with its rails and logistic posts, the aero skirts, the landing legs
+    (their feet and inner legs the `legs` node: wound up when hitched), the crank; the tandem on air bags, twin tyres;
+    the ICC bar, its lamps and tape; the barn doors (boot_l / boot_r) with their locking bars and hinges; the front
+    wall's glad hands and socket; the flaps on their hangers (flap_l / flap_r: they swing)."""
     ap = car.objs.extend
+    near = parts.NEAR
     b = car.b
     nose = b.ahead
     tail = b.ahead - b.L
     a1, a2 = b.ahead - b.axle_f, b.ahead - b.axle_r
     hw = b.W / 2
     zb, zt = 1.25, b.roof
-    # the box, its rails and posts, the stripe in the tractor's paint
-    ap([kit.box("box", ((nose + tail) / 2, 0, (zb + zt) / 2), (b.L - 0.04, b.W - 0.02, zt - zb), "fibre", r=0.03)])
-    for z in (zb + 0.04, zt - 0.03):
+    # the box: its skin a little in from the posts; the corner posts, the top and bottom rails
+    ap([kit.box("box", ((nose + tail) / 2, 0, (zb + zt) / 2), (b.L - 0.1, b.W - 0.03, zt - zb - 0.06), "fibre", r=0.012)])
+    for x in (nose - 0.04, tail + 0.04):
         for sd in (1, -1):
-            ap([kit.box(f"rail{z:.1f}{sd}", ((nose + tail) / 2, sd * hw, z), (b.L, 0.03, 0.08), "steel", r=0.005)])
-    for x in (nose, tail + 0.02):
+            ap([kit.box(f"post{x:.1f}{sd}", (x, sd * (hw - 0.04), (zb + zt) / 2), (0.1, 0.09, zt - zb), "steel", r=0.015)])
+    for z, h in ((zb + 0.06, 0.14), (zt - 0.05, 0.1)):
         for sd in (1, -1):
-            ap([kit.box(f"post{x:.1f}{sd}", (x, sd * (hw - 0.01), (zb + zt) / 2), (0.08, 0.05, zt - zb + 0.02), "steel", r=0.01)])
+            ap([kit.box(f"rail{z:.1f}{sd}", ((nose + tail) / 2, sd * (hw - 0.005), z), (b.L - 0.02, 0.035, h), "steel", r=0.008)])
+    # the roof's bows, the front's rails
     for sd in (1, -1):
-        ap([kit.box(f"stripe{sd}", ((nose + tail) / 2, sd * (hw + 0.002), zb + 0.35), (b.L - 0.6, 0.01, 0.25), "paint")])
-        for k in range(5):
-            ap(marker(f"side{sd}{k}", (nose - 1.0 - k * 2.2, sd * (hw + 0.01), zb + 0.08), size=(0.07, 0.02, 0.035), grp="body"))
-    # the front: its bulkhead plate, the air and light sockets the tractor's lines reach
-    ap([kit.box("front.plate", (nose + 0.02, 0, zb + 0.35), (0.03, 0.6, 0.3), "steel", r=0.01)])
-    for k, col in enumerate(("lens_red", "lens_amber", "trim")):
-        ap([kit.cyl(f"sock{k}", (nose + 0.05, -0.18 + k * 0.18, zb + 0.35), 0.045, 0.05, col, axis="x", n=12)])
-    # under the front: the coupler plate and the kingpin (at the origin), the landing legs and their crank
-    ap([kit.box("coupler", (-0.6, 0, zb - 0.02), (2.6, 1.6, 0.04), "under")])
-    ap([kit.cyl("kingpin", (0, 0, zb - 0.09), 0.045, 0.1, "steel", axis="z", n=12)])
+        ap([kit.box(f"frail{sd}", (nose - 0.005, 0, zb + 0.06 if sd > 0 else zt - 0.05), (0.035, b.W - 0.05, 0.12), "steel", r=0.008)])
+    if near:
+        # the logistic posts along each side (a rivet line each), and rivets along the rails
+        for sd in (1, -1):
+            k = int((b.L - 0.6) / 0.61)
+            for i in range(1, k):
+                x = nose - 0.3 - i * (b.L - 0.6) / k
+                ap([kit.box(f"lpost{sd}{i}", (x, sd * (hw - 0.012), (zb + zt) / 2), (0.045, 0.01, zt - zb - 0.3), "fibre", r=0.004)])
+        for k in range(1, 9):
+            x = nose - k * b.L / 9
+            ap([kit.box(f"bow{k}", (x, 0, zt - 0.01), (0.04, b.W - 0.1, 0.012), "fibre")])
+    # the red and white tape along the bottom rail and the back (conspicuity)
+    n_tape = 14 if near else 6
+    for sd in (1, -1):
+        for i in range(n_tape):
+            x = nose - 0.4 - i * (b.L - 0.8) / n_tape
+            ap([kit.box(f"tape{sd}{i}", (x, sd * (hw + 0.008), zb + 0.06), ((b.L - 0.8) / n_tape * 0.48, 0.004, 0.05), "lens_red" if i % 2 else "reflector")])
+    # the side markers: amber ahead, red behind (lit with the tail lamps)
+    for sd in (1, -1):
+        tag = "l" if sd > 0 else "r"
+        ap(marker(f"sidef{sd}", (nose - 0.3, sd * (hw + 0.012), zb + 0.22), size=(0.08, 0.02, 0.04), grp=f"lamp_ind_{tag}"))
+        ap(marker(f"sidem{sd}", ((nose + tail) / 2, sd * (hw + 0.012), zb + 0.22), size=(0.08, 0.02, 0.04), grp=f"lamp_ind_{tag}"))
+        ap(marker(f"sider{sd}", (tail + 0.3, sd * (hw + 0.012), zb + 0.22), kind="lens_red", emit="emit_tail", grp="lamp_tail", size=(0.08, 0.02, 0.04)))
+        ap(marker(f"topr{sd}", (tail + 0.02, sd * (hw - 0.12), zt - 0.04), kind="lens_red", emit="emit_tail", grp="lamp_tail", size=(0.03, 0.08, 0.05)))
+        ap(marker(f"topf{sd}", (nose + 0.02, sd * (hw - 0.12), zt - 0.04), size=(0.03, 0.08, 0.05), grp=f"lamp_ind_{tag}"))
+    # the front wall: the glad hands (red emergency, blue service) and the light socket on their plate
+    ap([kit.box("front.plate", (nose + 0.02, -0.25, zb + 0.35), (0.03, 0.5, 0.26), "steel", r=0.01)])
+    for k, col in enumerate(("hose_red", "hose_blue")):
+        y = -0.42 + k * 0.16
+        ap([kit.box(f"glad{k}", (nose + 0.06, y, zb + 0.35), (0.06, 0.1, 0.06), col, r=0.012)])
+        ap([kit.cyl(f"gladc{k}", (nose + 0.09, y, zb + 0.35), 0.022, 0.03, "rubber", axis="x", n=10)])
+    ap([kit.cyl("sock7", (nose + 0.06, -0.1, zb + 0.35), 0.05, 0.08, "trim", axis="x", n=14)])
+    ap([kit.cyl("sock7c", (nose + 0.1, -0.1, zb + 0.35), 0.042, 0.01, "hose_yellow", axis="x", n=14)])
+    # under the front: the upper coupler plate, the kingpin
+    ap([kit.box("coupler", (-0.4, 0, zb - 0.03), (2.6, 1.7, 0.05), "under")])
+    ap([kit.cyl("kingpin", (0, 0, zb - 0.1), 0.045, 0.12, "steel", axis="z", n=12)])
+    ap([kit.cyl("kingpin.collar", (0, 0, zb - 0.06), 0.07, 0.03, "steel", axis="z", n=12)])
+    # the frame: two main beams, cross members to the slider
     lx = -2.4
     for sd in (1, -1):
-        ap([kit.box(f"leg{sd}", (lx, sd * 0.95, (0.32 + zb) / 2), (0.14, 0.14, zb - 0.32), "steel_paint", r=0.01)])
-        ap([kit.box(f"legin{sd}", (lx, sd * 0.95, 0.22), (0.1, 0.1, 0.25), "steel", r=0.01)])
-        ap([kit.box(f"foot{sd}", (lx, sd * 0.95, 0.05), (0.32, 0.26, 0.06), "steel", r=0.01)])
-        ap([kit.tube(f"legbrace{sd}", [(lx, sd * 0.95, 0.75), (lx + 0.9, sd * 0.6, zb - 0.05)], 0.03, "steel_paint", n=6)])
-    ap([kit.tube("legx", [(lx, 0.95, 0.75), (lx, -0.95, 0.75)], 0.03, "steel_paint", n=6)])
-    ap([kit.tube("crank", [(lx, -1.02, 0.9), (lx, -1.15, 0.9), (lx + 0.02, -1.15, 0.72), (lx + 0.02, -1.22, 0.72)], 0.015, "steel", n=6)])
-    # the frame under the box, the side guards from the legs to the axles, the spare
+        ap([kit.box(f"frame{sd}", ((nose - 0.3 + tail) / 2, sd * 0.5, zb - 0.16), (nose - 0.3 - tail, 0.08, 0.3), "under")])
+    for k in range(9):
+        ap([kit.box(f"xm{k}", (nose - 0.6 - k * 1.1, 0, zb - 0.1), (0.07, 2.2, 0.12), "under")])
+    # the landing legs: their outer tubes fixed, the inner legs and feet (`legs`) wound up and down; the brace, the crank
     for sd in (1, -1):
-        ap([kit.box(f"frame{sd}", ((lx - 0.4 + tail) / 2, sd * 0.5, zb - 0.12), (lx - 0.4 - tail, 0.1, 0.22), "under")])
-        ap([kit.box(f"sguard{sd}", ((lx + a1) / 2 - 0.1, sd * (hw - 0.05), 0.65), (lx - a1 - 1.0, 0.03, 0.06), "steel_paint")])
-        ap([kit.box(f"sguard2{sd}", ((lx + a1) / 2 - 0.1, sd * (hw - 0.05), 0.95), (lx - a1 - 1.0, 0.03, 0.06), "steel_paint")])
-    ap([kit.cyl("spare", (-4.8, 0, 0.85), 0.45, 0.3, "tyre", axis="z", n=24)])
-    # the tandem: two axles, their springs, the wings over both and the flaps behind
+        y = sd * 0.95
+        ap([kit.box(f"leg{sd}", (lx, y, (0.55 + zb) / 2), (0.15, 0.15, zb - 0.55), "steel_paint", r=0.01)])
+        ap([kit.box(f"leggear{sd}", (lx, y, zb - 0.35), (0.22, 0.2, 0.2), "steel_paint", r=0.02)])
+        ap([kit.box(f"legin{sd}", (lx, y, 0.36), (0.11, 0.11, 0.42), "steel", "legs", r=0.01)])
+        ap([kit.box(f"foot{sd}", (lx, y, 0.04), (0.36, 0.3, 0.06), "steel", "legs", r=0.012)])
+        ap([kit.box(f"footp{sd}", (lx, y, 0.09), (0.08, 0.08, 0.08), "steel", "legs")])
+        ap([kit.tube(f"legbrace{sd}", [(lx, y, 0.75), (lx + 1.0, sd * 0.55, zb - 0.12)], 0.035, "steel_paint", n=6)])
+        ap([kit.tube(f"legbrace2{sd}", [(lx, y, 0.75), (lx, sd * 0.5, zb - 0.12)], 0.03, "steel_paint", n=6)])
+    car.pivot("legs", (lx, 0, 0.3), (0, 0, 1))
+    ap([kit.tube("legx", [(lx, 0.95, 0.8), (lx, -0.95, 0.8)], 0.03, "steel_paint", n=6)])
+    ap([kit.tube("legshaft", [(lx, 0.95, zb - 0.35), (lx, -0.95, zb - 0.35)], 0.022, "steel", n=6)])
+    ap([kit.tube("crank", [(lx, -1.05, zb - 0.35), (lx, -1.15, zb - 0.35), (lx + 0.03, -1.15, zb - 0.62), (lx + 0.03, -1.24, zb - 0.62)], 0.016, "steel", n=6)])
+    ap([kit.cyl("crankknob", (lx + 0.03, -1.27, zb - 0.62), 0.025, 0.07, "trim", axis="y", n=10)])
+    # the aero skirts between the legs and the tandem, on their struts
+    sx0, sx1 = lx - 0.35, a1 + 0.75
+    for sd in (1, -1):
+        ap([kit.box(f"skirt{sd}", ((sx0 + sx1) / 2, sd * (hw - 0.04), 0.78), (sx0 - sx1, 0.02, 0.8), "trim", r=0.01)])
+        if near:
+            for k in range(5):
+                x = sx0 - 0.3 - k * (sx0 - sx1 - 0.6) / 4
+                ap([kit.tube(f"strut{sd}{k}", [(x, sd * (hw - 0.06), 1.05), (x, sd * 0.55, zb - 0.2)], 0.012, "steel", n=6)])
+    # the spare in its cradle
+    ap([kit.cyl("spare", (-4.9, 0, zb - 0.42), 0.48, 0.28, "tyre", axis="z", n=24 if near else 12)])
+    ap([kit.box("cradle", (-4.9, 0, zb - 0.58), (1.05, 0.9, 0.04), "steel")])
+    # the slider (the tandem's frame), its trailing arms, air bags, the axles; the twin tyres
+    ap([kit.box("slider", ((a1 + a2) / 2, 0, zb - 0.32), (a1 - a2 + 1.4, 1.15, 0.12), "under")])
     for x, front in ((a1, True), (a2, False)):
         tag = ("fl", "fr") if front else ("rl", "rr")
-        ap(wheel_at(car, tag[0], x, b.track, b.wheel_r, b.wheel_w, "steel"))
-        ap(wheel_at(car, tag[1], x, -b.track, b.wheel_r, b.wheel_w, "steel"))
-        ap([kit.cyl(f"axle{x:.1f}", (x, 0, b.wheel_r), 0.06, b.track * 2 - 0.2, "under", axis="y", n=10)])
+        ap(wheel_at(car, tag[0], x, b.track, b.wheel_r, b.wheel_w * 0.5, "steel", dual=True))
+        ap(wheel_at(car, tag[1], x, -b.track, b.wheel_r, b.wheel_w * 0.5, "steel", dual=True))
+        ap([kit.cyl(f"axle{x:.1f}", (x, 0, b.wheel_r), 0.065, b.track * 2 - 0.3, "under", axis="y", n=10)])
         for sd in (1, -1):
-            ap([kit.box(f"spring{x:.1f}{sd}", (x, sd * 0.5, b.wheel_r + 0.25), (1.0, 0.08, 0.06), "steel", r=0.01)])
+            ap([kit.box(f"arm{x:.1f}{sd}", (x + 0.3, sd * 0.5, b.wheel_r + 0.1), (0.8, 0.09, 0.08), "steel", r=0.01)])
+            ap([kit.cyl(f"bag{x:.1f}{sd}", (x - 0.25, sd * 0.5, b.wheel_r + 0.32), 0.13, 0.26, "rubber", axis="z", n=16 if near else 8)])
+            ap([kit.cyl(f"chamber{x:.1f}{sd}", (x + 0.15, sd * 0.35, b.wheel_r + 0.05), 0.08, 0.2, "steel_paint", axis="y", n=12)])
+    # the flaps behind the tandem on their hangers (they swing)
     for sd in (1, -1):
-        ap([kit.box(f"wing{sd}", ((a1 + a2) / 2, sd * (b.track), b.wheel_r * 2 + 0.12), (a1 - a2 + 1.1, 0.45, 0.03), "trim", r=0.01)])
-        ap([kit.box(f"mflap{sd}", (a2 - 0.65, sd * b.track, 0.55), (0.012, 0.5, 0.6), "rubber", r=0.004)])
-    # the back: barn doors (hinged at the sides), their locking bars, the frame, the underrun, the lamps, the plate
-    dz0, dz1 = zb + 0.06, zt - 0.1
+        tag = "l" if sd > 0 else "r"
+        hy = sd * b.track
+        ap([kit.tube(f"hanger{sd}", [(a2 - 0.62, sd * 0.55, zb - 0.2), (a2 - 0.62, hy, zb - 0.2)], 0.022, "steel", n=6)])
+        g = f"flap_{tag}"
+        ap([kit.box(f"mflap{sd}", (a2 - 0.63, hy, zb - 0.2 - 0.38), (0.012, 0.6, 0.72), "rubber", g, r=0.004)])
+        car.pivot(g, (a2 - 0.63, hy, zb - 0.2), (0, 1, 0))
+    # the back: the barn doors, their locking bars (cams, keepers, handles), the hinges; the frame round them
+    dz0, dz1 = zb + 0.09, zt - 0.12
     for sd in (1, -1):
         g = "boot_l" if sd > 0 else "boot_r"
-        y0, y1 = sd * 0.012, sd * (hw - 0.08)
-        ap([kit.box(f"bdoor{sd}", (tail - 0.01, (y0 + y1) / 2, (dz0 + dz1) / 2), (0.03, abs(y1 - y0), dz1 - dz0), "fibre", g, r=0.006)])
-        for k in (0.3, 0.75):
+        y0, y1 = sd * 0.012, sd * (hw - 0.1)
+        ap([kit.box(f"bdoor{sd}", (tail - 0.01, (y0 + y1) / 2, (dz0 + dz1) / 2), (0.035, abs(y1 - y0), dz1 - dz0), "fibre", g, r=0.006)])
+        for k in (0.28, 0.72):
             y = sd * (abs(y1 - y0) * k)
-            ap([kit.tube(f"lock{sd}{k}", [(tail - 0.04, y, dz0 + 0.05), (tail - 0.04, y, dz1 - 0.05)], 0.016, "chrome", g, n=6)])
-            ap([kit.box(f"lockh{sd}{k}", (tail - 0.06, y - sd * 0.08, dz0 + 1.0), (0.03, 0.16, 0.04), "chrome", g, r=0.01)])
-        for z in (dz0 + 0.3, dz1 - 0.3):
-            ap([kit.box(f"hinge{sd}{z:.1f}", (tail - 0.03, sd * (hw - 0.1), z), (0.04, 0.12, 0.06), "steel", g, r=0.01)])
-        car.pivot(g, (tail - 0.02, sd * (hw - 0.06), (dz0 + dz1) / 2), (0, 0, 1), kind="hinge")
-        ap([kit.box(f"bjamb{sd}", (tail - 0.01, sd * (hw - 0.03), (zb + zt) / 2), (0.05, 0.08, zt - zb), "steel", r=0.01)])
-        ap(tail_lamp(car, tail + 0.05, sd * (hw - 0.3), 0.85, 0.24, 0.1))
-        ap([kit.box(f"ubrace{sd}", (tail + 0.25, sd * 0.5, 0.95), (0.4, 0.06, 0.4), "under")])
-    ap([kit.box("bheader", (tail - 0.01, 0, zt - 0.05), (0.05, b.W - 0.04, 0.1), "steel", r=0.01)])
-    ap([kit.box("bsill", (tail - 0.01, 0, zb + 0.03), (0.06, b.W - 0.04, 0.08), "steel", r=0.01)])
-    ap([kit.box("underrun", (tail + 0.1, 0, 0.72), (0.12, b.W - 0.3, 0.14), "steel_paint", r=0.02)])
-    pr = kit.plate("plate_r", (tail + 0.04, 0.0, 0.6), 0.52, 0.11, "plate", "plate_r", normal="-x")
+            ap([kit.tube(f"lock{sd}{k}", [(tail - 0.05, y, dz0 + 0.02), (tail - 0.05, y, dz1 - 0.02)], 0.017, "chrome", g, n=6)])
+            for z in (dz0 + 0.03, dz1 - 0.03):
+                ap([kit.box(f"keep{sd}{k}{z:.1f}", (tail - 0.05, y, z), (0.06, 0.07, 0.06), "steel", g, r=0.008)])
+            for z in (dz0 + 0.5, dz0 + 1.4) if near else ():
+                ap([kit.box(f"guide{sd}{k}{z:.1f}", (tail - 0.04, y, z), (0.03, 0.06, 0.05), "steel", g, r=0.006)])
+            h = kit.box(f"lockh{sd}{k}", (tail - 0.07, y - sd * 0.1, dz0 + 0.95), (0.03, 0.22, 0.045), "chrome", g, r=0.01)
+            ap([h])
+        for z in (dz0 + 0.2, (dz0 + dz1) / 2, dz1 - 0.2) if near else (dz0 + 0.3, dz1 - 0.3):
+            ap([kit.box(f"hinge{sd}{z:.1f}", (tail - 0.035, sd * (hw - 0.12), z), (0.04, 0.16, 0.07), "steel", g, r=0.01)])
+        ap([kit.box(f"dseal{sd}", (tail - 0.03, sd * 0.012, (dz0 + dz1) / 2), (0.02, 0.025, dz1 - dz0), "rubber", g)])
+        car.pivot(g, (tail - 0.02, sd * (hw - 0.07), (dz0 + dz1) / 2), (0, 0, 1), kind="hinge")
+        ap([kit.box(f"bjamb{sd}", (tail - 0.01, sd * (hw - 0.04), (zb + zt) / 2), (0.06, 0.08, zt - zb), "steel", r=0.01)])
+    ap([kit.box("bheader", (tail - 0.01, 0, zt - 0.06), (0.06, b.W - 0.04, 0.12), "steel", r=0.01)])
+    ap([kit.box("bsill", (tail - 0.01, 0, zb + 0.04), (0.08, b.W - 0.04, 0.1), "steel", r=0.01)])
+    for k in range(3):
+        ap(marker(f"idlamp{k}", (tail - 0.02, -0.15 + k * 0.15, zt - 0.06), kind="lens_red", emit="emit_tail", grp="lamp_tail", size=(0.03, 0.06, 0.04)))
+    # the ICC bar: its uprights to the frame, its tape; the lamp panel on the sill with the plate
+    ap([kit.box("icc", (tail + 0.12, 0, 0.5), (0.1, b.W - 0.35, 0.12), "steel_paint", r=0.02)])
+    for sd in (1, -1):
+        ap([kit.box(f"iccup{sd}", (tail + 0.2, sd * 0.5, 0.82), (0.12, 0.08, 0.62), "steel_paint", r=0.01)])
+        ap([kit.box(f"iccbr{sd}", (tail + 0.55, sd * 0.5, 0.95), (0.7, 0.06, 0.06), "under")])
+    for i in range(8):
+        ap([kit.box(f"icct{i}", (tail + 0.065, -0.95 + i * 0.27, 0.5), (0.004, 0.13, 0.05), "lens_red" if i % 2 else "reflector")])
+    for sd in (1, -1):
+        for k in range(2):
+            ap(tail_lamp(car, tail + 0.06, sd * (hw - 0.3 - k * 0.3), zb - 0.12, 0.14, 0.09))
+    pr = kit.plate("plate_r", (tail + 0.04, 0.0, 0.78), 0.52, 0.11, "plate", "plate_r", normal="-x")
     ap([pr])
-    car.pivot("plate_r", (tail + 0.04, 0.0, 0.6), (-1, 0, 0), w=0.52, h=0.11)
+    car.pivot("plate_r", (tail + 0.04, 0.0, 0.78), (-1, 0, 0), w=0.52, h=0.11)
     # (no one rides it: the eye a point the client's cab code reads, high at its front)
     car.pt("eye", (nose - 0.5, 0, zt - 0.5))
-    car.pt("kingpin", (0, 0, zb - 0.14))
+    car.pt("kingpin", (0, 0, zb - 0.16))
     car.pt("doors", (tail - 0.05, 0, zb))
 
 
@@ -974,12 +1326,13 @@ BUILD = {
     "ploughtruck": (ploughtruck, Spec(id="ploughtruck", kind="ploughtruck", L=6.6, W=2.5, roof=3.0, ahead=3.6, cog=1.1, axle_f=1.8, axle_r=6.0, wheel_r=0.5, wheel_w=0.3, track=0.95, doors=["door_fl", "door_fr"])),
     "tractor": (tractor, Spec(id="tractor", kind="tractor", L=3.3, W=1.9, roof=2.4, ahead=1.75, cog=0.9, axle_f=0.4, axle_r=2.7, wheel_r=0.6, wheel_w=0.4, track=0.8, doors=["door_fl", "door_fr"])),
     "toboggan": (toboggan, Spec(id="toboggan", kind="toboggan", L=1.8, W=0.6, roof=0.35, ahead=0.75, cog=0.2, axle_f=0.2, axle_r=1.4, wheel_r=0.1, wheel_w=0.08, track=0.22)),
-    # (plan 145) the depot's: the box truck (shared car/specs.ts BOXTRUCK: its axles 1.9 ahead of and 2.1 behind
-    # its centre), the lorry's tractor unit (LORRY: 1.6 / 2.0) and its trailer (car/trailer.ts TRAILER: its origin
-    # the kingpin, the box 1.2 ahead of it to 9.8 behind, the tandem's middle 7.6 behind, 1.31 apart)
-    "boxtruck": (boxtruck, Spec(id="boxtruck", kind="boxtruck", L=7.6, W=2.46, roof=3.45, ahead=3.1, cog=1.15, axle_f=1.2, axle_r=5.2, wheel_r=0.46, wheel_w=0.24, track=0.975, doors=["door_fl", "door_fr"])),
-    "lorry": (lorry, Spec(id="lorry", kind="lorry", L=5.8, W=2.5, roof=3.3, ahead=2.9, cog=1.15, axle_f=1.3, axle_r=4.9, wheel_r=0.52, wheel_w=0.3, track=1.0, doors=["door_fl", "door_fr"])),
-    "lorry-trailer": (lorry_trailer, Spec(id="lorry-trailer", kind="lorry-trailer", L=11.0, W=2.5, roof=3.95, ahead=1.2, cog=1.6, axle_f=8.145, axle_r=9.455, wheel_r=0.45, wheel_w=0.36, track=1.02)),
+    # (plan 158) the depot's: the box truck on the conventional cab (shared car/specs.ts BOXTRUCK: its axles 3.3 ahead of
+    # and 2.1 behind its centre), the lorry's conventional tractor (LORRY: 3.0 / 2.0, the fifth wheel 1.7 behind) and
+    # its trailer (car/trailer.ts TRAILER: its origin the kingpin, the box 1.2 ahead of it to 9.8 behind, the tandem's
+    # middle 7.6 behind, 1.31 apart; twin tyres, each half the width)
+    "boxtruck": (boxtruck, Spec(id="boxtruck", kind="boxtruck", L=8.75, W=2.46, roof=3.45, ahead=4.25, cog=1.15, axle_f=0.95, axle_r=6.35, wheel_r=0.46, wheel_w=0.24, track=0.975, doors=["door_fl", "door_fr"])),
+    "lorry": (lorry, Spec(id="lorry", kind="lorry", L=7.15, W=2.5, roof=3.95, ahead=4.25, cog=1.15, axle_f=1.25, axle_r=6.25, wheel_r=0.52, wheel_w=0.3, track=1.0, doors=["door_fl", "door_fr"])),
+    "lorry-trailer": (lorry_trailer, Spec(id="lorry-trailer", kind="lorry-trailer", L=11.0, W=2.5, roof=3.95, ahead=1.2, cog=1.6, axle_f=8.145, axle_r=9.455, wheel_r=0.45, wheel_w=0.56, track=1.02)),
 }
 WORK = list(BUILD) + ["shuttle"]
 

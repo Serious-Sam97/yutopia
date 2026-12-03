@@ -76,9 +76,54 @@ function DoneCard({ d, pt }: { d: LoadDone & { at: number }; pt: boolean }) {
   );
 }
 
+/** (plan 159 F4b) A hand-over at a stop: a rubber stamp slammed across the screen — "DELIVERED · 2/3" —, the stop
+ *  under it, its share of the pay counted (or "left on the mat"); gone after ~2.6 s (transport.ts clears it). */
+export function LampStamp() {
+  const h = useHud((s) => s.transportHanded);
+  if (!h) return null;
+  const pt = lang() === "pt";
+  const word = h.out ? (pt ? "No capacho" : "On the mat") : pt ? "Entregue" : "Delivered";
+  return (
+    <div className="absolute l-stamp-wrap" data-lamp-stamp="" key={h.at}>
+      <div className={`l-stamp${h.out ? " out" : ""}`}>
+        <div className="l-stamp-word">
+          {word} · {h.i}/{h.n}
+        </div>
+        <div className="l-stamp-sub">
+          {stopName(h.stop, pt)}
+          {h.pay > 0 && (
+            <>
+              {" · "}
+              <b>+{fmtMoney(h.pay)}</b>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** (plan 159 F4b) A run's stops, each ticked as it's handed over; the one I'm headed for lit. */
+function Stops({ run, pt }: { run: NonNullable<ReturnType<typeof useRun>>; pt: boolean }) {
+  if (run.to.length < 2 || (run.kind !== "parcels" && run.kind !== "cargo")) return null;
+  const next = run.to.find((s) => !s.done);
+  return (
+    <div className="l-errand-stops" data-errand-stops="">
+      {run.to.slice(0, 8).map((s, i) => (
+        <div key={`${s.name}|${i}`} className={s.done ? "done" : s === next ? "next" : ""}>
+          <i>{s.done ? "✓" : s === next ? "●" : "○"}</i>
+          <span>{stopName(s, pt)}</span>
+          {s.done && s.out ? <small>{pt ? "capacho" : "mat"}</small> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+const useRun = () => useHud((s) => s.transport?.run ?? null);
+
 export function LampErrand() {
   const done = useHud((s) => s.transportDone);
-  const run = useHud((s) => s.transport?.run ?? null);
+  const run = useRun();
   const at = useHud((s) => s.transportAt);
   const held = useHud((s) => s.held?.kind ?? "");
   const [, tick] = useState(0);
@@ -167,6 +212,7 @@ export function LampErrand() {
           <small>{cargo}</small>
         </div>
       )}
+      <Stops run={run} pt={pt} />
       {run.kind === "taxi" && run.fare === "on" && (
         <div className="l-errand-count" data-errand-meter="">
           {pt ? "taxímetro" : "meter"} <b>{fmtMoney(run.meter)}</b> · {(run.meterM / 1000).toFixed(1)} km

@@ -569,6 +569,16 @@ export class Vehicle extends Schema {
   // (plan 145) a lorry's trailer: its yaw less the tractor's (rad, ±80° at most — shared car/trailer.ts), as its driver's
   // client pulls it; kept on its object parked (props.trailer)
   @type("float32") trailer = 0;
+  // (plan 158) the trailer, its own body on Jolt: its pitch and roll (the world's, rad: as its driver's Jolt has them);
+  // the lorry's rig — 0 its trailer on its fifth wheel, 1 its trailer dropped (`drop`: its kingpin "x,z,a" — where it
+  // stands on its legs and its heading), 2 no trailer of its own (another lorry took it)
+  @type("float32") tp = 0;
+  @type("float32") tr = 0;
+  @type("uint8") rig = 0;
+  @type("string") drop = "";
+  /** (plan 158 phase 8) its trailer's own damage and where it's been shot (shared car/trailer-hit.ts): a lorry's */
+  @type("string") tdmg = "";
+  @type("string") tholes = "";
 }
 
 // The Strike Park (docs/plan/114-the-strike-park.md, features/strike.ts): who's in the match, the match's

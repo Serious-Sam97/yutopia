@@ -106,7 +106,9 @@ export class CarCamera {
       const yaw = this.yaw + this.look.yaw;
       // (sized to the vehicle: the sedan's 1; the plough truck's further back and up, a sled's close)
       const b = s.spec.body;
-      const k = Math.max(0.6, Math.min(1.8, ((b.ahead + b.behind) / 4.9 + b.height / 1.53) / 2));
+      // (plan 158: a lorry framed with its trailer — the rig ~9 m longer behind it)
+      const rig = s.spec.kind === "lorry" ? 9 : 0;
+      const k = Math.max(0.6, Math.min(rig ? 2.5 : 1.8, ((b.ahead + b.behind + rig) / 4.9 + b.height / 1.53) / 2));
       // (lower and closer than plan 28's, a little further out as it goes)
       let dist = (5.6 + Math.min(1.3, speed * 0.032)) * k;
       // (on a slope: behind it down (or up) the slope with it, most of the way — uphill the road ahead not hidden)

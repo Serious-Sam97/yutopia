@@ -32,7 +32,7 @@ const WORDS: Record<string, [string, string]> = {
   colPay: ["Pay", "Pagamento"],
 };
 
-export function JobOffer({ objectId }: { objectId: string }) {
+export function JobOffer({ objectId, stay = false }: { objectId: string; stay?: boolean }) {
   const pt = useLang() === "pt";
   const w = useWorld();
   const jobs = useHud((h) => h.jobs);
@@ -45,7 +45,8 @@ export function JobOffer({ objectId }: { objectId: string }) {
   const hire = () => {
     if (!w || !job || !can) return;
     w.send("jobs:hire", { job });
-    close();
+    // (plan 159 F5a: at the counter (JobDesk) it stays open — the job's page once hired)
+    if (!stay) close();
   };
 
   // (walked off from the place — or hired some other way, the phone's: closed)
@@ -54,10 +55,10 @@ export function JobOffer({ objectId }: { objectId: string }) {
     const id = setInterval(() => {
       if (!w) return;
       const off = jobPlaceNear(w.map, { level: w.level, x: w.me.x, y: w.me.y }) !== job;
-      if (off || hud.get().jobs?.some((j) => j.job === job && j.hired)) hud.set({ panel: { kind: null } });
+      if (off || (!stay && hud.get().jobs?.some((j) => j.job === job && j.hired))) hud.set({ panel: { kind: null } });
     }, 400);
     return () => clearInterval(id);
-  }, [w, job]);
+  }, [w, job, stay]);
   // Esc: closed; Enter: hired (when it can be)
   // biome-ignore lint/correctness/useExhaustiveDependencies: read fresh each key
   useEffect(() => {

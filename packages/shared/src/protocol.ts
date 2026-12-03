@@ -2,17 +2,17 @@ import type { Roof, StructOp, Structure } from "./structure/index.ts";
 // Messages between client and world-server (Colyseus room "world": the one world).
 
 import type { Social } from "./actions.ts";
+import type { AvatarLayers } from "./avatar";
 import type { BlueprintData } from "./blueprints.ts";
 import type { BoardContract, BuilderSelf, Debris, SawRun, Site, Timber, Tool, TreeFall } from "./builder.ts";
-import type { CaseView, Grade, KitItem, L, QuestionId, Verdict, WrittenCase } from "./cases.ts";
-import type { AvatarLayers } from "./avatar";
 import type { CarLook } from "./car/look.ts";
 import type { CarWire } from "./car/net.ts";
 import type { CarClaim } from "./car/shot.ts";
+import type { CaseView, Grade, KitItem, L, QuestionId, Verdict, WrittenCase } from "./cases.ts";
 import type { CrimeAimed, CrimeBoard, CrimeSelf } from "./crime.ts";
 import type { LootItem } from "./dark/loot.ts";
-import type { GroundsEdits } from "./grounds-edits.ts";
 import type { TreeCut } from "./grounds.ts";
+import type { GroundsEdits } from "./grounds-edits.ts";
 import type { Inventory } from "./inventory.ts";
 import type { Economy, JobId, JobState, MoneyNote } from "./jobs.ts";
 import type { JumpKind } from "./jump.ts";
@@ -22,7 +22,7 @@ import type { MediaItem } from "./media.ts";
 import type { VerbKind } from "./move/verbs.ts";
 import type { Command, Move, Needs, Species, Toy, Trick } from "./pets.ts";
 import type { CallEnd, CallInfo, GpsFriend } from "./phone.ts";
-import type { LoadDone, TransportSeen, TransportView } from "./transport.ts";
+import type { LoadDone, TransportHanded, TransportSeen, TransportView } from "./transport.ts";
 
 export const ROOM_NAME = "world";
 export const TICK_HZ = 20;
@@ -744,7 +744,12 @@ export interface ClientMessages {
   "car:state": CarWire;
   // (plan 145) the lorry's trailer: its driver's client pulls it (shared car/trailer.ts followTrailer) and says its angle to
   // the tractor (rad, clamped ±80°) a few times a second — the Vehicle's `trailer`, kept on its object parked
-  "car:trailer": { a: number };
+  "car:trailer": { a: number; p?: number; r?: number };
+  // (plan 158) the lorry I drive backed under a dropped trailer (`from`: the lorry whose it is — mine, or another's):
+  // its kingpin into my fifth wheel; on foot at a stopped lorry's (`id`: its object) fifth wheel: its trailer let down
+  // on its legs and left
+  "car:hitch": { from: string };
+  "car:unhitch": { id: string };
   // the Kart Park (docs/plan/46-the-karts.md): take a kart at the desk (its colour), give it back;
   // the next race's setup (anyone in a kart, between races); ready; start; my kart's state; an item
   "kart:take": { colour?: number };
@@ -799,7 +804,15 @@ export interface ClientMessages {
   // a parked car I knocked, come to rest: where it ended up (the Grounds' coords, its middle)
   "car:shove": { id: string; x: number; z: number; a: number };
   // my car's dirt (0..1) and dents (front, rear, left, right: 0..1), as my sim has counted them
-  "car:wear": { grime: number; dmg: number[]; parts?: number; wreck?: number };
+  "car:wear": {
+    grime: number;
+    dmg: number[];
+    parts?: number;
+    wreck?: number;
+    // (plan 158) its trailer's, on its fifth wheel: its zones, its tail lamps and tyres
+    tdmg?: number[];
+    tparts?: number;
+  };
   // at a pump, stopped: filling it (on), or not
   "car:fill": { on: boolean };
   // (plan 93 S5) my seat's window: down, or up
@@ -1001,6 +1014,8 @@ export interface ServerMessages {
   // my car put back where the server has it (a state it couldn't believe)
   "car:snap": CarWire & { id: string };
   "car:no": { why: string; who?: string }; // (who: whose it is, "owned")
+  // (plan 158) a lorry's trailer coupled (`on`) or let down (its lorry's object `id`), at its fifth wheel: the act heard
+  "car:coupled": { id: string; on: boolean; x: number; z: number };
   // (plan 93 S9) to a car's owner: its alarm went off — a door tried, its boot, shot, knocked
   "car:alarm": { id: string; why: string; plate: string };
   // the Kart Park: my kart put where the server has it (a grid slot, a spawn, a state it couldn't
@@ -1093,6 +1108,7 @@ export interface ServerMessages {
   // (plan 145) the Transport board and my run; a load done (or failed)
   transport: TransportView;
   "transport:done": LoadDone;
+  "transport:handed": TransportHanded;
   /** (plan 151 F1a) every load aboard every vehicle (on change); a back opened as a load goes in or out */
   "transport:seen": TransportSeen;
   "transport:lid": { car: string };

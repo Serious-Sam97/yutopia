@@ -22,8 +22,9 @@ export const CAR_BODY = {
   // (plan 145 F6a) the depot's: the food scooter (its rider sat on it), the 7.5 t box truck, the lorry's tractor unit
   // (its trailer's its own: car/trailer.ts — drawn, not in this box)
   scooter: { ahead: 0.92, behind: 0.9, width: 0.72, height: 1.5 },
-  boxtruck: { ahead: 3.1, behind: 4.5, width: 2.46, height: 3.45 },
-  lorry: { ahead: 2.9, behind: 2.9, width: 2.5, height: 3.3 },
+  // (plan 158: both on the conventional cab — its bonnet ahead; the lorry's roof fairing as high as its trailer)
+  boxtruck: { ahead: 4.25, behind: 4.5, width: 2.46, height: 3.45 },
+  lorry: { ahead: 4.25, behind: 2.9, width: 2.5, height: 3.95 },
 };
 
 /** A car object's model (its props.model): which car it is (none: the sedan). */

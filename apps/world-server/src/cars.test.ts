@@ -7,6 +7,8 @@ import {
   CHAIN_ON_MS,
   carKindOf,
   chainSpot,
+  clampTrailer,
+  dropOfRig,
   FIRE,
   HOME_CARS,
   headingQuat,
@@ -16,8 +18,11 @@ import {
   PART,
   parkedPose,
   parseDamage,
+  RIG,
   SEATS_OF,
   SPECS,
+  TRAILER,
+  trailerAtDrop,
 } from "@yutopia/shared/car";
 import { heightAt, POND, POND_LEVEL } from "@yutopia/shared/grounds";
 import { QUICK_SLOT } from "@yutopia/shared/inventory";
@@ -1388,6 +1393,170 @@ test("(plan 145) the depot's lorry: its driver says its trailer's angle (held at
   // (home again: straight behind it)
   r.send("mod:cars", {});
   await waitFor(() => !r.state.vehicles.get(vid) && props(r.state.objects.get(id)).trailer === undefined, 8000);
+});
+
+test("(plan 158 F6a) the lorry's trailer let down at its fifth wheel (not from afar), driven bare, hooked again; home puts it back", async () => {
+  const r = await new Client(`ws://localhost:${PORT}`).joinOrCreate(ROOM_NAME, {
+    sandbox: 9,
+    token: "dev:59:P59:member,builder,admin",
+  });
+  rooms.push(r);
+  await waitFor(() => r.state.players?.size > 0 && r.state.objects?.size > 0);
+  const id = HOME_CARS.find((h) => h.model === "lorry")?.id ?? "";
+  await waitFor(() => !!r.state.objects.get(id));
+  const o = r.state.objects.get(id);
+  const pose = parkedPose({ x: o.x, y: o.y, yaw: o.yaw, props: props(o) });
+  const at = (u: number, w: number) => ({
+    x: pose.x + Math.cos(pose.a) * u - Math.sin(pose.a) * w,
+    y: pose.y + Math.sin(pose.a) * u + Math.cos(pose.a) * w,
+  });
+  const no: string[] = [];
+  const coupled: { id: string; on: boolean }[] = [];
+  r.onMessage("car:no", (m: { why: string }) => no.push(m.why));
+  r.onMessage("car:coupled", (m: { id: string; on: boolean }) => coupled.push(m));
+  // (from across the yard: refused)
+  const far = at(-1.7, -9);
+  r.send("teleport", { to: { ...far, level: 0 } });
+  await waitFor(() => Math.hypot(me(r).x - far.x, me(r).y - far.y) < 2.5);
+  r.send("car:unhitch", { id });
+  await waitFor(() => no.includes("far"));
+  // (beside the fifth wheel: let down where it stands, its heading the lorry's)
+  const fw = at(-1.7, -2);
+  r.send("teleport", { to: { ...fw, level: 0 } });
+  await waitFor(() => Math.hypot(me(r).x - fw.x, me(r).y - fw.y) < 2.5);
+  r.send("car:unhitch", { id });
+  await waitFor(() => typeof props(r.state.objects.get(id)).drop === "string");
+  const drop = String(props(r.state.objects.get(id)).drop)
+    .split(",")
+    .map(Number);
+  const k = at(-1.7, 0);
+  assert.ok(Math.hypot(drop[0] - k.x, drop[1] - k.y) < 0.05, "its kingpin where the fifth wheel was");
+  assert.ok(Math.abs(Math.atan2(Math.sin(drop[2] - pose.a), Math.cos(drop[2] - pose.a))) < 0.05, "its heading");
+  await waitFor(() => coupled.some((c) => c.id === id && !c.on));
+  // in it bare: no trailer on, its drop said on the vehicle
+  const door = at(1.7, -2);
+  r.send("teleport", { to: { ...door, level: 0 } });
+  await waitFor(() => Math.hypot(me(r).x - door.x, me(r).y - door.y) < 2.5);
+  r.send("car:enter", { id, seat: 0 });
+  const vid = `car:${id}`;
+  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles.get(vid));
+  // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  const v = (): any => r.state.vehicles.get(vid);
+  assert.equal(v().rig, 1, "its trailer let down");
+  assert.ok(v().drop.length > 0);
+  // (its trailer's pose not taken while it has none)
+  r.send("car:trailer", { a: 0.5 });
+  await sleep(300);
+  assert.equal(v().trailer, 0);
+  // hooked again where it stands (the fifth wheel under its kingpin)
+  r.send("car:hitch", { from: id });
+  await waitFor(() => v().rig === 0 && v().drop === "");
+  await waitFor(() => coupled.some((c) => c.id === id && c.on));
+  r.send("car:trailer", { a: 0.2, p: 0.05, r: 9 });
+  await waitFor(() => Math.abs(v().trailer - 0.2) < 1e-3);
+  assert.ok(Math.abs(v().tp - 0.05) < 1e-3 && Math.abs(v().tr) <= 1.6 + 1e-6, "pitch said, roll clamped");
+  r.send("car:leave", {});
+  await waitFor(() => me(r).busy === "");
+  await waitFor(() => !r.state.vehicles.get(vid), 8000);
+  assert.equal(props(r.state.objects.get(id)).drop, undefined, "parked with its trailer on");
+  // let down again, then home: on again
+  const o2 = r.state.objects.get(id);
+  const p2 = parkedPose({ x: o2.x, y: o2.y, yaw: o2.yaw, props: props(o2) });
+  const fw2 = {
+    x: p2.x - Math.cos(p2.a) * 1.7 + Math.sin(p2.a) * 2,
+    y: p2.y - Math.sin(p2.a) * 1.7 - Math.cos(p2.a) * 2,
+  };
+  r.send("teleport", { to: { ...fw2, level: 0 } });
+  await waitFor(() => Math.hypot(me(r).x - fw2.x, me(r).y - fw2.y) < 2.5);
+  r.send("car:unhitch", { id });
+  await waitFor(() => typeof props(r.state.objects.get(id)).drop === "string");
+  r.send("mod:cars", {});
+  await waitFor(() => props(r.state.objects.get(id)).drop === undefined, 8000);
+});
+
+test("(plan 158 phase 8) the parked lorry's trailer shot: a tyre flat, its box holed — kept on it, gone at home", async () => {
+  const r = await new Client(`ws://localhost:${PORT}`).joinOrCreate(ROOM_NAME, {
+    sandbox: 21,
+    token: "dev:72:P72:member,builder,admin",
+  });
+  rooms.push(r);
+  await waitFor(() => r.state.players?.size > 0 && r.state.objects?.size > 0);
+  r.send("mod:cars", {});
+  const id = HOME_CARS.find((h) => h.model === "lorry")?.id ?? "";
+  await waitFor(() => !!r.state.objects.get(id) && !props(r.state.objects.get(id)).tdmg);
+  const o = r.state.objects.get(id);
+  const pose = parkedPose({ x: o.x, y: o.y, yaw: o.yaw, props: props(o) });
+  const at = trailerAtDrop(dropOfRig(pose.x, pose.y, pose.a, clampTrailer(Number(props(o).trailer ?? 0))), heightAt);
+  // (a spot on the trailer by its own frame: u along it, w to its right, h up)
+  const on = (u: number, w: number, h: number) => ({
+    x: at.x + at.fwd[0] * u + at.right[0] * w + at.up[0] * h,
+    y: at.y + at.fwd[1] * u + at.right[1] * w + at.up[1] * h,
+    z: at.z + at.fwd[2] * u + at.right[2] * w + at.up[2] * h,
+  });
+  // Bia 6 m off its left, by its front axle, armed and aiming
+  const ax = -TRAILER.axle + TRAILER.axles / 2;
+  const stand = on(ax, -RIG.twinZ - 6, 0);
+  r.send("teleport", { to: { x: stand.x, y: stand.y, level: 0 } });
+  await waitFor(() => Math.hypot(me(r).x - stand.x, me(r).y - stand.y) < 1.5);
+  r.send("dark:hello", {});
+  r.send("mod:refill", { kit: true });
+  await sleep(400);
+  r.send("arms:draw", { slot: 0 });
+  await waitFor(() => me(r).gun === "revolver");
+  await sleep(700);
+  const shots: { id?: string; struck?: string }[] = [];
+  r.onMessage("car:shot", (m: { hits: { id: string; struck: string }[] }) => shots.push(...m.hits));
+  r.send("pos", { x: me(r).x, y: me(r).y, z: me(r).z, yaw: 0, a: 0, seq: 1, mv: packMv("still") | MV_AIM });
+  await waitFor(() => (me(r).mv & MV_AIM) !== 0);
+  const fire = (to: { x: number; y: number; z: number }, seed: number) => {
+    const m = me(r);
+    const oz = m.z + 1.35;
+    const dist = Math.hypot(to.x - m.x, to.y - m.y);
+    r.send("arms:fire", {
+      ox: m.x,
+      oy: m.y,
+      oz,
+      yaw: Math.atan2(to.y - m.y, to.x - m.x),
+      pitch: Math.atan2(to.z - oz, dist),
+      lag: 0,
+      seed,
+    });
+  };
+  // its front left tyre: flat (its outer twin's middle)
+  fire(on(ax, -RIG.twinZ, TRAILER.wheelR), 4);
+  await waitFor(() => (parseDamage(props(r.state.objects.get(id)).tdmg).parts & PART.flatFL) !== 0, 3000);
+  assert.ok(
+    shots.some((s) => s.id === `tr:${id}` && s.struck === "tyre"),
+    `the shooter told: ${JSON.stringify(shots)}`,
+  );
+  // its box's side, high: a hole in it, a little dent; the tractor not touched
+  await sleep(900);
+  fire(on(-6, -TRAILER.width / 2, 2.6), 5);
+  await waitFor(() => typeof props(r.state.objects.get(id)).tholes === "string", 3000);
+  const dm = parseDamage(props(r.state.objects.get(id)).tdmg);
+  assert.ok(dm.zones[2] > 0, `its left dented ${props(r.state.objects.get(id)).tdmg}`);
+  assert.equal(props(r.state.objects.get(id)).holes, undefined, "the tractor not holed");
+  // in it: its trailer's dents on the vehicle for everyone
+  const door = {
+    x: pose.x + Math.cos(pose.a) * 1.2 + Math.sin(pose.a) * 2.6,
+    y: pose.y + Math.sin(pose.a) * 1.2 - Math.cos(pose.a) * 2.6,
+  };
+  r.send("teleport", { to: { ...door, level: 0 } });
+  await waitFor(() => Math.hypot(me(r).x - door.x, me(r).y - door.y) < 2.5);
+  r.send("car:enter", { id, seat: 0 });
+  const vid = `car:${id}`;
+  await waitFor(() => !!r.state.vehicles.get(vid));
+  assert.equal(r.state.vehicles.get(vid).tdmg, props(r.state.objects.get(id)).tdmg);
+  assert.ok(r.state.vehicles.get(vid).tholes.length > 0);
+  r.send("car:leave", {});
+  await waitFor(() => !r.state.vehicles.get(vid), 8000);
+  assert.ok(typeof props(r.state.objects.get(id)).tdmg === "string", "kept parked");
+  // home: mended
+  r.send("mod:cars", {});
+  await waitFor(
+    () => props(r.state.objects.get(id)).tdmg === undefined && props(r.state.objects.get(id)).tholes === undefined,
+    8000,
+  );
 });
 
 test("(plan 146) the station's patrol cars: a member off duty refused the wheel, a passenger seat not; an admin drives", async () => {

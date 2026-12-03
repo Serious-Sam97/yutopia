@@ -83,6 +83,9 @@ export interface CarSpec {
   blade?: boolean;
   aero: { cda: number };
   fuel: { litres: number; perKm: number }; // tank, and use at a steady 80 km/h
+  /** (plan 158) its springs (Hz at the wheel, front and back) where the cars' own (drive.ts FEEL.hz) won't do: a
+   *  tractor's back, under a trailer's kingpin */
+  springs?: [number, number];
   /** (plan 101) a bicycle: ridden on two wheels (shared bike/drive.ts BikeDrive), pedalled */
   bike?: BikeSpec;
 }
@@ -514,15 +517,15 @@ export const BUS: CarSpec = {
   fuel: { litres: 250, perKm: 0.35 },
 };
 
-/** (plan 145 F6a) The depot's box truck: a 7.5 t cab-over with a tall box behind and a roll-up door at its back (the
+/** (plan 145 F6a) The depot's box truck: a 7.5 t conventional (plan 158 F8a: the lorry's cab) with a tall box behind and a roll-up door at its back (the
  *  cargo runs' ~18 boot places); a six-cylinder diesel on six speeds, twin wheels at the back. */
 export const BOXTRUCK: CarSpec = {
   kind: "boxtruck",
   mass: 7500,
-  inertia: [8000, 40000, 39000],
+  inertia: [8000, 48000, 47000],
   cog: 1.15,
-  wheelbase: 4.0,
-  front: 1.9,
+  wheelbase: 5.4,
+  front: 3.3,
   track: 1.95,
   clearance: 0.28,
   body: CAR_BODY.boxtruck,
@@ -558,18 +561,20 @@ export const BOXTRUCK: CarSpec = {
   fuel: { litres: 150, perKm: 0.25 },
 };
 
-/** (plan 145 F6a) The depot's lorry: an 8 t cab-over tractor unit — a 12 L six on nine speeds, the fifth wheel over
- *  its back axle; its trailer (11 m, box) follows the hitch kinematically (car/trailer.ts), not on Jolt. */
+/** (plan 145 F6a) The depot's lorry: an 8 t conventional tractor (plan 158 F1a: its bonnet ahead of the cab, the front axle under it) — a 12 L six on nine speeds, the fifth wheel over
+ *  its back axle; its trailer (11 m, box) its own Jolt body on it (plan 158: car/rig.ts). */
 export const LORRY: CarSpec = {
   kind: "lorry",
   mass: 8000,
-  inertia: [10000, 28000, 27000],
+  inertia: [10000, 36000, 35000],
   cog: 1.15,
-  wheelbase: 3.6,
-  front: 1.6,
+  wheelbase: 5.0,
+  front: 3.0,
   track: 2.0,
   clearance: 0.3,
   body: CAR_BODY.lorry,
+  // (plan 158: its back on air bags under the fifth wheel — stiff: a loaded trailer's kingpin is ~10 t on it)
+  springs: [1.75, 2.6],
   wheel: { r: 0.52, width: 0.3, inertia: 9 },
   axles: [
     { k: 320000, bump: 22000, rebound: 28000, travel: 0.12, droop: 0.08, arb: 110000, roll: 0.45, brake: 12000 },

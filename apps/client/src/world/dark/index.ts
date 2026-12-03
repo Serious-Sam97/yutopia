@@ -10,7 +10,6 @@ import {
   SEARCH_MS,
 } from "@yutopia/shared/dark";
 import { heightAt, STATION } from "@yutopia/shared/grounds";
-import { fmtMoney } from "@yutopia/shared/jobs";
 import {
   count,
   findStack,
@@ -24,13 +23,14 @@ import {
   type StackId,
   WEAPONS,
 } from "@yutopia/shared/inventory";
+import { fmtMoney } from "@yutopia/shared/jobs";
 import { type BoardVariant, variantOfItem } from "@yutopia/shared/skate/spec";
 import { STICKERS } from "@yutopia/shared/stickers";
 import { Vector3 } from "three";
 import { addStrings, trMaybe } from "@/lib/i18n";
 import { lampWanted } from "@/lib/lamp";
-import type { WorldController } from "../controller";
 import { builderPrompt } from "../builder";
+import type { WorldController } from "../controller";
 import { crimePrompt } from "../crime";
 import { casePrompt } from "../detective";
 import { eyesOf, glareOf, stepEyes } from "../eyes";
@@ -41,6 +41,7 @@ import { jobSound } from "../jobs-sound";
 import { lawHandsKey, lawPrompt } from "../law";
 import { hud, lampBig, lampFeed } from "../store";
 import { strikeKeys } from "../strike/flag";
+import { handsFull } from "../transport";
 import { ARMS_CSS, Arms } from "./arms";
 import { DOWN_CSS, Down } from "./down";
 import { artVersion, itemArt, preloadArt } from "./icons";
@@ -558,6 +559,8 @@ class Dark implements DarkHooks {
     if (this.downs.use()) return true;
     if (this.vxf.use()) return true;
     if (!this.target || this.walker.down) return false;
+    // (plan 159 F3a: a load in my hands — its hand-over, its back — before a drop picked up)
+    if (handsFull() || hud.get().prompt?.kind.startsWith("load:")) return false;
     // (plan 146: the law's own prompt here — the station's locker's taser, cuffs — before a search of the spot)
     if (lawPrompt(this.ctl)) return false;
     // (plan 147: someone held up near — their cash —, the fence: the criminal's prompt, before a search)
@@ -1106,7 +1109,8 @@ class Dark implements DarkHooks {
       });
     if (ctl.tp && (lying.length || this.hadLying)) ctl.tp.arms().drops(lying);
     this.hadLying = lying.length > 0;
-    this.target = best;
+    // (plan 159 F3a: my hands full of a load, or its prompt up: no drop to pick up offered over it)
+    this.target = best && (handsFull() || hud.get().prompt?.kind.startsWith("load:")) ? null : best;
 
     // a search under way: the ring fills, then ask; walked off, it stops
     const s = this.search;

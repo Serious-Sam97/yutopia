@@ -10,9 +10,11 @@
 import type { CarDef, CarRead, WorldCar } from "../physics/car.ts";
 import { ASSIST, type AssistState, assist, assistOut, assistState } from "./assist.ts";
 import { blend, footGrip, GRIP, type Grip, type Ground } from "./grip.ts";
+import type { TrailerDrive } from "./rig.ts";
 import type { RutHit } from "./ruts.ts";
 import type { CarSpec } from "./specs.ts";
 import { type CarState, type CarWorld, type Controls, HELPS, type Helps, type Hit, type Solid, SUNK } from "./state.ts";
+import { RIG, trailerMass as trailerMassOf, trailerPlace as trailerPlaceOf } from "./trailer.ts";
 
 const G = 9.81;
 const AIR = 1.29;
@@ -67,7 +69,7 @@ export function defOf(spec: CarSpec): CarDef {
       const ax = spec.axles[front ? 0 : 1];
       const travel = ax.travel; // (from the bump stop to rest)
       const max = travel + ax.droop;
-      const hz = FEEL.hz[front ? 0 : 1];
+      const hz = spec.springs?.[front ? 0 : 1] ?? FEEL.hz[front ? 0 : 1];
       const w2 = (2 * Math.PI * hz) ** 2;
       // (at rest it hangs `droop` above full droop: preloaded for what's left of its weight)
       const preload = Math.max(0, G / w2 - ax.droop);
@@ -221,6 +223,12 @@ export class Drive {
   private engineDrag = 0;
   /** may be righted (R, on its roof or side, still) */
   canRight = false;
+  /** (plan 158) a lorry's trailer on its fifth wheel: stepped with it (rig.ts) */
+  trailer: TrailerDrive | null = null;
+  /** (plan 158 phase 8) how long its trailer's lain over at a stand (s) */
+  private trailerUpset = 0;
+  /** (plan 158) its aids this step: the roll's (0..1), the jack-knife's (0..1) — for the dash's lamp */
+  rigAid = { roll: 0, jack: 0 };
 
   constructor(
     readonly s: CarState,
@@ -485,6 +493,39 @@ export class Drive {
       }
     }
 
+    // ── (plan 158 F4a) the rig's aids, as a modern tractor's: a tip coming (its trailer turning hard for how high its
+    // load sits) — the throttle off, the rig braked; a jack-knife coming under the brakes (the tractor turning off its
+    // trailer, faster and faster) — the tractor's own brakes eased, the trailer's held: it pulls the rig straight ──
+    const tr = this.trailer;
+    let trailerBrake = brake;
+    this.rigAid.roll = 0;
+    this.rigAid.jack = 0;
+    if (tr && helps.esc) {
+      const t = tr.st;
+      const tsp = Math.hypot(t.v.x, t.v.z);
+      const lat = Math.abs(tsp * t.w.y);
+      const m = trailerMassOf(t.load);
+      const tip = (G * RIG.twinZ) / Math.max(0.5, m.up);
+      const k = clamp((lat / tip - 0.62) / 0.25, 0, 1);
+      if (k > 0) {
+        thr *= 1 - k;
+        brake = Math.max(brake, 0.4 * k);
+        trailerBrake = Math.max(trailerBrake, 0.55 * k);
+        this.rigAid.roll = k;
+        s.helping |= 4;
+      }
+      const Xt = axis(t.q, 1, 0, 0);
+      const rel = Math.atan2(Xt[2] * X[0] - Xt[0] * X[2], Xt[0] * X[0] + Xt[2] * X[2]);
+      const relRate = -(t.w.y - s.w.y);
+      if (brake > 0.15 && Math.abs(vf) > 3 && Math.abs(rel) > 0.1 && relRate * rel < 0 && Math.abs(relRate) > 0.2) {
+        const j = clamp((Math.abs(relRate) - 0.2) / 0.4, 0, 1);
+        brake *= 1 - 0.6 * j;
+        trailerBrake = Math.max(trailerBrake, s.brk);
+        this.rigAid.jack = j;
+        s.helping |= 4;
+      }
+    }
+
     // ── to Jolt: forward (back in reverse), the steering, the brakes ──
     if (helps.auto) {
       if (this.gearWant === -1 && s.gear !== -1 && Math.abs(vf) < 1) {
@@ -516,6 +557,8 @@ export class Drive {
       this.engineDrag = (-Math.sign(vf) * ENGINE_DECEL * (0.35 + 0.65 * rev)) / g ** 0.7;
     }
     this.car.input(this.engineOn || spec.pushed ? fwd : 0, steer / spec.steer.max, brk, s.hb);
+    // (plan 158: its trailer's brakes on the same pedal — the hold's too, at a stop)
+    if (tr) tr.pre(world, Math.max(trailerBrake, brk), s.hb, dt, helps.abs);
 
     // ── the arcade layer ──
     const ao = assist(
@@ -546,6 +589,15 @@ export class Drive {
       this.ao,
     );
     this.canRight = ao.canRight;
+    // (plan 158 phase 8: its trailer over on its side or its roof, the rig stopped — the tractor on its wheels or not:
+    // the rig stuck, righted as one, its trailer straight behind)
+    const tr0 = this.trailer;
+    if (tr0) {
+      const t = tr0.st;
+      const up = axis(t.q, 0, 1, 0)[1];
+      this.trailerUpset = up < 0.45 && Math.hypot(t.v.x, t.v.z) < 2.5 ? this.trailerUpset + dt : 0;
+      if (this.trailerUpset > ASSIST.rightAfter) this.canRight = true;
+    } else this.trailerUpset = 0;
     for (let i = 0; i < r.wheels.length; i++) {
       this.side[i] = i < 2 ? ao.front : ao.rear * (ASSIST.tyreLed ? (REAR_BIAS[spec.kind] ?? 1) : 1);
       this.along[i] = 1;
@@ -629,6 +681,7 @@ export class Drive {
   prime() {
     const s = this.s;
     const r = this.read;
+    this.trailer?.prime();
     this.car.read(r);
     s.p.x = r.p[0];
     s.p.y = r.p[1];
@@ -652,9 +705,28 @@ export class Drive {
     const h = world.height(s.p.x, s.p.z);
     const q = { x: 0, y: Math.sin(-a / 2), z: 0, w: Math.cos(-a / 2) };
     this.car.place(s.p.x, h + s.spec.cog + 0.6, s.p.z, [q.x, q.y, q.z, q.w]);
+    // (plan 158: its trailer righted with it, straight behind)
+    const tr = this.trailer;
+    if (tr) {
+      const at = trailerPlaceOf(s.spec, { p: { x: s.p.x, y: h + s.spec.cog + 0.6, z: s.p.z }, q }, 0, tr.st.load);
+      tr.car.place(at.p[0], at.p[1], at.p[2], at.q);
+      tr.prime();
+    }
     this.as.upset = 0;
+    this.trailerUpset = 0;
     this.canRight = false;
     return true;
+  }
+
+  /** (plan 158) The tractor just put somewhere (the server's snap, pulled out when stuck): its trailer put behind it
+   *  too, turned `rel` off it as it was — never left where it was, the joint yanking the two together. */
+  placeTrailer(rel: number) {
+    const tr = this.trailer;
+    if (!tr) return;
+    const s = this.s;
+    const at = trailerPlaceOf(s.spec, s, rel, tr.st.load);
+    tr.car.place(at.p[0], at.p[1], at.p[2], at.q, [s.v.x, s.v.y, s.v.z], [0, 0, 0]);
+    tr.prime();
   }
 
   /** People and pets in its way (never hurt: they're knocked, the car pushed off them softly) and
@@ -665,6 +737,7 @@ export class Drive {
   /** After the world's step: Jolt's car read back into the state; a hard knock found. */
   post(world: CarWorld, dt: number, named?: (body: number) => string | undefined) {
     this.postDrive(world, dt, named);
+    this.trailer?.post(dt);
   }
   private postDrive(world: CarWorld, dt: number, named?: (body: number) => string | undefined) {
     const s = this.s;

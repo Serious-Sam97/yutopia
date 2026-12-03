@@ -1,6 +1,7 @@
 import { isLoadHeld, type ServerMessages } from "@yutopia/shared";
 import { fmtMoney } from "@yutopia/shared/jobs";
 import {
+  atStop,
   BOOT_REACH,
   backPoint,
   CARGO,
@@ -16,6 +17,7 @@ import {
 } from "@yutopia/shared/transport";
 import { lang } from "@/lib/i18n";
 import type { WorldController } from "./controller";
+import { jobSound } from "./jobs-sound";
 import { hud, lampBig, lampFeed } from "./store";
 
 // (plan 145) Transport on my side: the server's board and my run into the HUD (its leg the waypoint), the prompts by
@@ -72,6 +74,15 @@ export function transportMessages(room: NonNullable<WorldController["room"]>) {
       return wp && wp.name === legName ? { lamp: { ...s.lamp, waypoint: null } } : {};
     });
   });
+  // (plan 159 F4b) one hand-over at a stop: its stamp, the register's sound, the stop ticked on the card
+  room.onMessage("transport:handed", (m: ServerMessages["transport:handed"]) => {
+    const at = performance.now();
+    hud.set({ transportHanded: { ...m, at } });
+    jobSound("pay");
+    setTimeout(() => {
+      if (hud.get().transportHanded?.at === at) hud.set({ transportHanded: null });
+    }, 2600);
+  });
   room.onMessage("transport:done", (m: ServerMessages["transport:done"]) => {
     const P = pt();
     const kind = KIND_NAME[m.kind][P ? 1 : 0];
@@ -110,8 +121,19 @@ const near = (c: Host, s: { x: number; z: number }, r: number) =>
 function stopHere(c: Host, r: RunView): Stop | null {
   const reach = r.kind === "cargo" ? DOCK_REACH : DROP_REACH;
   if (r.leg?.uid && near(c, r.leg, reach)) return r.leg;
-  return r.to.find((s) => !s.done && !s.uid && near(c, s, reach)) ?? null;
+  // (plan 159 F3a: at its door itself too — not only the point a step out from it)
+  // (the nearest I'm at: terraced doors side by side — the one I stand at, as the server picks)
+  const d = (s: Stop) => Math.hypot(s.x - c.me.x, s.z - c.me.y);
+  return (
+    r.to
+      .filter((s) => !s.done && !s.uid && c.level === 0 && atStop(s, c.me.x, c.me.y, reach, r.kind !== "cargo"))
+      .sort((a, b) => d(a) - d(b))[0] ?? null
+  );
 }
+
+/** (plan 159 F3a) A load in my hands (a parcel, a crate, a trolley's stack, a log): nothing else is offered to take
+ *  — a feed crate, a drop on the snow, a toy, an umbrella, a board off a rack. */
+export const handsFull = (): boolean => isLoadHeld(hud.get().held?.kind);
 
 /** What E does here for my run, if anything: pick up, into a vehicle's back, out of it, hand over. */
 export function transportPrompt(c: Host): Prompt | null {
@@ -235,10 +257,18 @@ function bedSync(c: WorldController) {
       bedOn = on;
       if (bed) return;
       // (every model's origin is on the ground — a car's under its centre of gravity, the trailer's under its kingpin)
-      const b = new CargoBed(car.vid, key, car.kind, cargo, 0, {
-        spill: (k, x, y) => told && c.send("transport:spill", { car: key, n: k, x, y }),
-        knock: (j) => told && c.send("transport:knock", { car: key, j }),
-      });
+      const b = new CargoBed(
+        car.vid,
+        key,
+        car.kind,
+        cargo,
+        0,
+        {
+          spill: (k, x, y) => told && c.send("transport:spill", { car: key, n: k, x, y }),
+          knock: (j) => told && c.send("transport:knock", { car: key, j }),
+        },
+        car.bed,
+      );
       bed = b;
       void b
         .start(() => import("@yutopia/shared/physics"))

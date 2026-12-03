@@ -692,7 +692,8 @@ function TownMap() {
     }
     {
       const [x, y] = toS(me.x, me.y);
-      const yaw = w.tp?.yaw ?? 0;
+      // (plan 159: the camera that's on — in a car, the way it goes)
+      const yaw = w.tp?.viewYaw() ?? 0;
       g.save();
       g.translate(x, y);
       g.rotate(yaw + Math.PI / 2);

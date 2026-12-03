@@ -12,7 +12,7 @@ import { useWorld } from "../ctx";
 import { LampBuilder } from "./LampBuilder";
 import { HotCash, LampCrime } from "./LampCrime";
 import { LampDetective } from "./LampDetective";
-import { LampErrand } from "./LampErrand";
+import { LampErrand, LampStamp } from "./LampErrand";
 import { LampLaw, LawStars } from "./LampLaw";
 import { LampPrompt } from "./LampPrompt";
 import { LampWheel } from "./LampWheel";
@@ -71,6 +71,7 @@ export function LampHud() {
           <Radar />
           <TopRight />
           <LampErrand />
+          <LampStamp />
           <LampLaw />
           <LampCrime />
           <LampBuilder />
@@ -141,7 +142,8 @@ function Radar() {
       last = now;
       const G = w.G;
       const me = w.meAt();
-      const yaw = w.tp?.yaw ?? 0;
+      // (plan 159 F2a: the camera that's on — the car's while driving, so the map turns with the car)
+      const yaw = w.tp?.viewYaw() ?? 0;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, R_W, R_H);
       g.fillStyle = "rgba(10,12,14,.78)";

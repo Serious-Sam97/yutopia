@@ -28,6 +28,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(__file__))
 import dress  # noqa: E402
+import beds  # noqa: E402
 import kit  # noqa: E402
 import variants  # noqa: E402
 
@@ -103,6 +104,65 @@ def dents(o, b):
             p = v.co
             crumple = 0.6 + 0.4 * math.sin(p.x * 23.0 + p.y * 17.0) * math.sin(p.z * 19.0 + p.x * 7.0)
             k.data[i].co = p + push[name] * (0.09 * w * w * crumple)
+
+
+DENT_NAMES = ["dent_front", "dent_rear", "dent_left", "dent_right", "dent_roof"]
+
+
+def dents_work(groups, wid):
+    """(plan 158) A work vehicle's dent morphs, as a car's (`dents`) but from its own panels' bounds: its painted
+    skin — a trailer's box, its skirts and its frame's paint — pushed in at the nose, the tail, each side and the
+    roof. A trailer's sides only low down (its skirts, its rail, the box's foot): the depot's wrap is a flat picture
+    over the box from 1.38 m up (transport3d.ts decal), which a dent under it would leave standing off the side.
+    True if any were made."""
+    trailer = wid == "lorry-trailer"
+    kinds = {"paint", "paint2"} | ({"fibre", "steel_paint"} if trailer else set())
+    obs = [
+        o
+        for g, os_ in groups.items()
+        if g == "body" or g.startswith(("door_", "boot", "bonnet"))
+        for o in os_
+        if o["kind"] in kinds
+    ]
+    if not obs:
+        return False
+    vs = [o.matrix_world @ v.co for o in obs for v in o.data.vertices]
+    xf = max(v.x for v in vs)
+    xr = min(v.x for v in vs)
+    hw = max(abs(v.y) for v in vs)
+    top = max(v.z for v in vs)
+    xc = (xf + xr) / 2
+    span = max(1.6, (xf - xr) * 0.4)
+    low = (lambda z: max(0.0, min(1.0, (1.38 - z) / 0.3))) if trailer else (lambda z: 1.0)
+    along = lambda p: max(0.0, 1 - abs(p.x - xc) / span)  # noqa: E731
+    zones = {
+        "dent_front": lambda p: max(0.0, (p.x - (xf - 0.7)) / 0.7),
+        "dent_rear": lambda p: max(0.0, ((xr + 0.7) - p.x) / 0.7),
+        "dent_left": lambda p: max(0.0, (p.y - (hw - 0.45)) / 0.45) * along(p) * low(p.z),
+        "dent_right": lambda p: max(0.0, (-p.y - (hw - 0.45)) / 0.45) * along(p) * low(p.z),
+        "dent_roof": lambda p: max(0.0, (p.z - (top - 0.25)) / 0.25),
+    }
+    push = {
+        "dent_front": Vector((-1, 0, -0.25)),
+        "dent_rear": Vector((1, 0, -0.2)),
+        "dent_left": Vector((0, -1, 0)),
+        "dent_right": Vector((0, 1, 0)),
+        "dent_roof": Vector((0, 0, -1)),
+    }
+    for o in obs:
+        if not o.data.shape_keys:
+            o.shape_key_add(name="Basis")
+        mw = o.matrix_world
+        for name in DENT_NAMES:
+            k = o.shape_key_add(name=name, from_mix=False)
+            for i, v in enumerate(o.data.vertices):
+                p = mw @ v.co
+                w = min(1.0, zones[name](p))
+                if w <= 0:
+                    continue
+                crumple = 0.6 + 0.4 * math.sin(p.x * 23.0 + p.y * 17.0) * math.sin(p.z * 19.0 + p.x * 7.0)
+                k.data[i].co = v.co + push[name] * (0.09 * w * w * crumple)
+    return True
 
 
 def hang(car, groups, root_name):
@@ -256,6 +316,8 @@ def build_variant(vid):
     col = dress.collider(car)
     # (its points, the game's Jolt hull: docs/plan/92 phase 9)
     hull = [gl(col.matrix_world @ v.co) for v in col.data.vertices]
+    # (plan 159 F1: its back measured on it, before its parts are merged — beds.py)
+    bed = beds.measure(b, spec.get("kind", "sedan"), vid)
     groups = merged(car)
     near_tris = tri_count(groups) - sum(kit.tris(o) for o in groups.get("collider", []))
     for g, obs in groups.items():
@@ -287,6 +349,7 @@ def build_variant(vid):
         "materials": sorted({o["kind"] for obs in groups.values() for o in obs}),
         "morphs": ["dent_front", "dent_rear", "dent_left", "dent_right", "dent_roof"],
         "hull": hull,
+        "bed": bed,
     }
     # ── mid: the cabin's small parts gone, everything thinned ──
     if "--no-mid" not in argv:
@@ -378,7 +441,10 @@ def build_work(wid):
             bm.free()
             col = kit.obj("collider", me, "collider", "collider", smooth=False)
             hull = [gl(col.matrix_world @ v.co) for v in col.data.vertices]
+        if lod == "near":
+            bed = beds.measure(b, b.kind, wid)
         groups = merged(car)
+        dented = lod == "near" and dents_work(groups, wid)
         if lod != "near":
             for g in list(groups):
                 if g in ("steering",) or g.startswith("pedal"):
@@ -430,8 +496,9 @@ def build_work(wid):
                 "tris": {"near": tris},
                 "bytes": {"near": size},
                 "materials": sorted({o["kind"] for obs in groups.values() for o in obs}),
-                "morphs": [],
+                "morphs": DENT_NAMES if dented else [],
                 "hull": hull,
+                "bed": bed,
             }
         else:
             entry["tris"][lod] = tris
@@ -502,6 +569,8 @@ def main():
     with open(MANIFEST, "w") as f:
         json.dump(man, f, indent=1)
     print("wrote", MANIFEST)
+    # (plan 159: the backs for the server too)
+    beds.write_shared(man)
 
 
 main()

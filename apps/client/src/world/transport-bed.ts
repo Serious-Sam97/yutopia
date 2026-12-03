@@ -1,4 +1,5 @@
 import { CAR_BODY } from "@yutopia/shared/car";
+import { bedHolds, bedSpace, type ModelBed } from "@yutopia/shared/car/beds";
 import type { PhysicsWorld } from "@yutopia/shared/physics";
 import { box3 } from "@yutopia/shared/shapes";
 import { CARGO, type CargoKind, LORRY_BACK } from "@yutopia/shared/transport";
@@ -23,18 +24,60 @@ const G = 9.81;
 const KNOCK_DV = 2.2;
 
 export interface Bed {
-  /** the back's floor's length (from its tail forward), width, floor height over the ground, walls' height; open: a
-   *  pickup's bed (its load can go over its sides) */
+  /** the back's floor's length (from its tail forward), the width boxes are laid in (about zc: clear of what stands
+   *  in from its sides), floor height over the ground, walls' height; open: a pickup's bed (its load can go over its
+   *  sides) */
   x0: number;
   x1: number;
   w: number;
+  zc: number;
   floor: number;
   wall: number;
   open: boolean;
+  /** its side walls' inner faces (z: right +) — wider than w where something stands in from them (a wheel tub) */
+  zl: number;
+  zr: number;
+  /** (plan 159 F1) the model's own floor, walls, roof and what stands in, as Jolt boxes [x0, y0, z0, x1, y1, z1] —
+   *  none: the hand numbers' box — and its tailgate's or doors' (let down for a load longer than an open bed) */
+  solids?: number[][];
+  tail?: number[];
 }
-/** The back of each kind, in its own frame from the ground under its centre of gravity (x ahead) — floors measured on
- *  the models (2026-12-02: a pickup's bed 0.95 m, a van's 0.54, a box truck's 1.05). */
-export function bedOf(kind: string): Bed {
+/** (plan 159 F1) A model's back as measured on the model (tools/art/cars/beds.py): shared/car/beds.ts's — the
+ *  server counts what fits from the same numbers. */
+export type { ModelBed };
+/** how thick the Jolt walls are (outward from the model's inner faces: a box can't tunnel them) */
+const WALL = 0.3;
+/** (plan 159 F1) The back of a model as measured on it: the boxes laid between its walls, its walls on Jolt. */
+export function bedFromModel(m: ModelBed): Bed {
+  const sp = bedSpace(m);
+  const top = (h: number) => (sp.open ? h : (m.roof as number));
+  const solids: number[][] = [
+    // (its floor, its front wall or headboard (open: up its cab's back), its tailgate or doors, its sides)
+    [m.x0 - WALL, m.floor - WALL, m.zl - WALL, m.x1 + WALL, m.floor, m.zr + WALL],
+    [m.x1, m.floor, m.zl - WALL, m.x1 + WALL, top(m.walls.front), m.zr + WALL],
+    [m.x0 - WALL, m.floor, m.zl - WALL, m.x1 + WALL, top(m.walls.left), m.zl],
+    [m.x0 - WALL, m.floor, m.zr, m.x1 + WALL, top(m.walls.right), m.zr + WALL],
+    ...m.blocks,
+  ];
+  if (!sp.open)
+    solids.push([m.x0 - WALL, m.roof as number, m.zl - WALL, m.x1 + WALL, (m.roof as number) + WALL, m.zr + WALL]);
+  return {
+    ...sp,
+    zl: m.zl,
+    zr: m.zr,
+    solids,
+    tail: [m.x0 - WALL, m.floor, m.zl - WALL, m.x0, top(m.walls.back), m.zr + WALL],
+  };
+}
+/** The back of a vehicle: its model's as measured on it (plan 159), or its kind's from the hand numbers below. */
+export function bedOf(kind: string, model?: ModelBed | null): Bed {
+  if (model) return bedFromModel(model);
+  const h = handBed(kind);
+  return { ...h, zc: 0, zl: -h.w / 2, zr: h.w / 2 };
+}
+/** The back of each kind, in its own frame from the ground under its centre of gravity (x ahead) — the hand numbers
+ *  of 2026-12-02, kept for a model with none measured (a scooter's box). */
+function handBed(kind: string): Omit<Bed, "zc" | "zl" | "zr"> {
   const b =
     (CAR_BODY as Record<string, { ahead: number; behind: number; width: number; height: number }>)[kind] ??
     CAR_BODY.van;
@@ -69,26 +112,39 @@ export function bedSlot(
   const half: [number, number, number] = [sz / 2, sy / 2, sx / 2];
   // (a hand's width between them: each box its own, not one slab)
   const GAP = 0.03;
-  const across = Math.max(1, Math.floor((b.w + GAP) / (sx + GAP)));
-  const along = Math.max(1, Math.floor((b.x1 - b.x0 + GAP) / (sz + GAP)));
+  const across = Math.max(1, Math.floor((b.w - 0.04 + GAP) / (sx + GAP)));
+  const along = Math.max(1, Math.floor((b.x1 - b.x0 - 0.04 + GAP) / (sz + GAP)));
   const col = i % across;
   const row = Math.floor(i / across) % along;
   const tier = Math.floor(i / (across * along));
   const x = b.x1 - half[0] - 0.02 - row * (sz + GAP);
-  const z = -b.w / 2 + half[2] + 0.02 + col * (sx + GAP);
+  const z = b.zc - b.w / 2 + half[2] + 0.02 + col * (sx + GAP);
   const y = b.floor + half[1] + 0.01 + tier * (sy + 0.01);
   return { x, y, z, half };
 }
-/** how many of a cargo's boxes a shut back holds laid in under its roof (an open bed: stacked as high as it goes —
- *  what's over its sides can go over them) */
-export function bedHolds(b: Bed, c: CargoKind): number {
-  if (b.open) return Number.POSITIVE_INFINITY;
-  const [sx, sy, sz] = cargoSize(c);
-  const GAP = 0.03;
-  const across = Math.max(1, Math.floor((b.w + GAP) / (sx + GAP)));
-  const along = Math.max(1, Math.floor((b.x1 - b.x0 + GAP) / (sz + GAP)));
-  const tiers = Math.max(1, Math.floor(b.wall / (sy + 0.01)));
-  return across * along * tiers;
+/** how many of a cargo's boxes a back holds (shared/car/beds.ts: the server's count is the same) */
+export { bedHolds };
+
+/** (plan 159 F1) The Jolt bed's statics: the model's own walls (bedFromModel), or the hand numbers' box — the floor,
+ *  the front wall, the sides, the tail; shut: a roof too. Open: the sides and tailgate a bed's height. */
+export function bedSolids(b: Bed, c?: CargoKind) {
+  // (a load longer than an open bed rides with its tailgate down, over it: a pickup's logs)
+  const down = !!c && b.open && cargoSize(c)[2] > b.x1 - b.x0 - 0.04;
+  if (b.solids) {
+    const all = down || !b.tail ? b.solids : [...b.solids, b.tail];
+    return all.map(([x0, y0, z0, x1, y1, z1]) => box3(x0, z0, x1, z1, y0, y1));
+  }
+  const t = 0.1;
+  const { zl, zr } = b;
+  const solids = [
+    box3(b.x0 - 0.3, zl - 0.3, b.x1 + 0.3, zr + 0.3, b.floor - t, b.floor),
+    box3(b.x1, zl - t, b.x1 + t, zr + t, b.floor, b.floor + b.wall + (b.open ? 0.9 : 0)),
+    box3(b.x0 - t, zl - t, b.x1, zl, b.floor, b.floor + b.wall),
+    box3(b.x0 - t, zr, b.x1, zr + t, b.floor, b.floor + b.wall),
+  ];
+  if (!down) solids.push(box3(b.x0 - t, zl - t, b.x0, zr + t, b.floor, b.floor + b.wall));
+  if (!b.open) solids.push(box3(b.x0 - t, zl - t, b.x1 + t, zr + t, b.floor + b.wall, b.floor + b.wall + t));
+  return solids;
 }
 
 /** (plan 151 F1a) A load seen still in a vehicle that isn't on my Jolt bed — someone else's, a parked one: its boxes
@@ -98,16 +154,20 @@ export class StillLoad {
   private mesh: InstancedMesh | null = null;
   n = 0;
   private rev = -1;
+  private readonly bed: Bed;
   constructor(
     readonly kind: string,
     readonly cargo: CargoKind,
+    /** (plan 159) its model's back as measured (none: its kind's hand numbers) */
+    readonly model: ModelBed | null = null,
   ) {
+    this.bed = bedOf(kind, model);
     this.group.name = "cargo-still";
     this.group.rotation.y = Math.PI;
   }
   /** `rev`: cargo3d's model revision (the life GLB in: made again with it) */
   set(n: number, rev: number) {
-    const want = Math.min(maxBoxes(this.kind), bedHolds(bedOf(this.kind), this.cargo), Math.max(0, n));
+    const want = Math.min(maxBoxes(this.kind), bedHolds(this.bed, this.cargo), Math.max(0, n));
     if (want === this.n && rev === this.rev) return;
     this.n = want;
     this.rev = rev;
@@ -117,7 +177,7 @@ export class StillLoad {
     if (!want) return;
     CargoBed.mat ??= new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
     const m = new InstancedMesh(cargoModel(this.cargo), CargoBed.mat, want);
-    const b = bedOf(this.kind);
+    const b = this.bed;
     const M = new Matrix4();
     const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
     const one = new Vector3(1, 1, 1);
@@ -195,9 +255,11 @@ export class CargoBed {
       spill: (n: number, x: number, y: number) => void;
       knock: (j: number) => void;
     },
+    /** (plan 159) its model's back as measured (none: its kind's hand numbers) */
+    model: ModelBed | null = null,
   ) {
     this.key = key;
-    this.bed = bedOf(kind);
+    this.bed = bedOf(kind, model);
     this.cog = cog;
     this.group.name = "cargo-bed";
     // (the body's frame in the model's: turned half round)
@@ -209,7 +271,7 @@ export class CargoBed {
     if (this.dead) return;
     const w = await P.PhysicsWorld.create(
       P.loadJolt,
-      P.sizesFor({ statics: 8, things: maxBoxes(this.kind) + 4 }),
+      P.sizesFor({ statics: 12, things: maxBoxes(this.kind) + 4 }),
       () => {},
     );
     if (this.dead) {
@@ -217,19 +279,7 @@ export class CargoBed {
       return;
     }
     this.world = w;
-    const b = this.bed;
-    const hw = b.w / 2;
-    const t = 0.1;
-    // (the floor, the front wall, the sides, the tail; shut: a roof too. Open: the sides and tailgate a bed's height)
-    const solids = [
-      box3(b.x0 - 0.3, -hw - 0.3, b.x1 + 0.3, hw + 0.3, b.floor - t, b.floor),
-      box3(b.x1, -hw - t, b.x1 + t, hw + t, b.floor, b.floor + b.wall + (b.open ? 0.9 : 0)),
-      box3(b.x0 - t, -hw - t, b.x1, -hw, b.floor, b.floor + b.wall),
-      box3(b.x0 - t, hw, b.x1, hw + t, b.floor, b.floor + b.wall),
-      box3(b.x0 - t, -hw - t, b.x0, hw + t, b.floor, b.floor + b.wall),
-    ];
-    if (!b.open) solids.push(box3(b.x0 - t, -hw - t, b.x1 + t, hw + t, b.floor + b.wall, b.floor + b.wall + t));
-    w.setStatic("bed", solids);
+    w.setStatic("bed", bedSolids(this.bed, this.cargo));
   }
 
   /** As many boxes as the server says are aboard (up to maxBoxes drawn): more laid in from the front, fewer taken. */
@@ -305,7 +355,7 @@ export class CargoBed {
       if (!w.thingPose(bx.id, this.pose)) continue;
       const [x, y, z] = this.pose;
       // out over an open bed's side or tail, or fallen through: spilled
-      const out = y < b.floor - 0.6 || x < b.x0 - 0.35 || Math.abs(z) > b.w / 2 + 0.35;
+      const out = y < b.floor - 0.6 || x < b.x0 - 0.35 || z < b.zl - 0.35 || z > b.zr + 0.35;
       if (out) {
         spilled++;
         sx += x;

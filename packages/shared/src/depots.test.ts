@@ -14,12 +14,13 @@ test("(plan 156) the town depot's kit is plan 145's numbers, exactly", () => {
   assert.deepEqual([DEPOT.x0, DEPOT.z0, DEPOT.x1, DEPOT.z1], [296, -446, 318, -432]);
   assert.deepEqual(DEPOT.yard, { x0: 290, z0: -431, x1: 324, z1: -417 });
   assert.ok(near(DEPOT.window.x, 302.85) && near(DEPOT.window.z, -429.25));
-  // (the bays as plan 145 laid them: nosed in to the shed, the lorry along the yard's far side)
+  // (the bays as plan 145 laid them: nosed in to the shed, the lorry along the yard's far side; plan 158: the box
+  // truck's centre 1.15 further out, its bonnet ahead of its cab)
   const was = [
     [292.0, -428.4],
     [295.2, -428.4],
     [298.4, -428.04],
-    [316.0, -427.3],
+    [316.0, -426.15],
     [302.6, -419.3],
     [309.6, -429.48],
     [310.9, -429.48],

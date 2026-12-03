@@ -213,7 +213,7 @@ export function homesOf(e: GroundsEdits | null | undefined): HomeCar[] {
  *  (an older look, role or plate dropped — plan 102's rollbacks), and set down standing (a bike that lay where it fell
  *  stands at home). Its place is parkAt's. */
 export function homeProps(h: HomeCar, was: Record<string, unknown> = {}): Record<string, unknown> {
-  // (plan 145: a lorry home again, its trailer straight behind it)
+  // (plan 145: a lorry home again, its trailer straight behind it — plan 158: on it, wherever it was dropped)
   const {
     model: _m,
     wagon: _w,
@@ -225,6 +225,9 @@ export function homeProps(h: HomeCar, was: Record<string, unknown> = {}): Record
     lie: _q,
     ly: _y,
     trailer: _t,
+    // (plan 158: home with its trailer on again)
+    drop: _dr,
+    bare: _ba,
     ...rest
   } = was;
   const props: Record<string, unknown> = { ...rest, level: 0, variant: h.colour, home: 1 };

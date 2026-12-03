@@ -86,6 +86,7 @@ export type PanelKind =
   | "case-editor" // (plan 149 phase 5) God mode's cases: an admin writes one (positions from where they stand)
   | "atm" // (plan 150 F2a) at a cash machine: its own screen — objectId: the ATM's street key
   | "job-offer" // (plan 156 phase B) at a job's place, not hired: its offer before the hire — objectId: the job's id
+  | "job-desk" // (plan 159 F5a) a job's counter: the offer (not hired), else my job's page and its board — the job's id
   | null;
 
 // A pet in the room (shared/pets.ts), as the panel and the menus see it.
@@ -720,6 +721,8 @@ export interface HudState {
   /** (plan 151) the last load done — the done card's (shown a while from `at`, performance.now); every load aboard every
    *  vehicle (F1a: drawn on them for everyone) */
   transportDone: (import("@yutopia/shared/transport").LoadDone & { at: number }) | null;
+  /** (plan 159 F4b) the last hand-over at a stop: the stamp across the screen a moment */
+  transportHanded: (import("@yutopia/shared/transport").TransportHanded & { at: number }) | null;
   transportSeen: import("@yutopia/shared/transport").TransportSeen["cars"];
   /** (plan 146) my own law as the server last told it (stars, circle, cuffs, the cell); the police board (everyone's);
    *  a crime I saw (R reports it till its `until`, server ms); my cuffing someone (an officer: whom, done at — ms) */
@@ -964,6 +967,7 @@ const initial: HudState = {
   transport: null,
   transportAt: 0,
   transportDone: null,
+  transportHanded: null,
   transportSeen: {},
   law: null,
   lawBoard: null,

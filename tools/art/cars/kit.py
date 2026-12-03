@@ -62,6 +62,10 @@ MAT = {
     "cast": ((0.25, 0.25, 0.26), 0.9, 0.55, {}),  # the engine's block
     "cam": ((0.55, 0.06, 0.04), 0.3, 0.4, {}),  # its cam cover (painted)
     "hose": ((0.02, 0.02, 0.02), 0.0, 0.7, {}),
+    # (plan 158) the lorry's coiled lines and glad hands: emergency red, service blue, the light line's yellow
+    "hose_red": ((0.5, 0.03, 0.02), 0.0, 0.5, {}),
+    "hose_blue": ((0.03, 0.08, 0.45), 0.0, 0.5, {}),
+    "hose_yellow": ((0.75, 0.55, 0.03), 0.0, 0.5, {}),
     "battery": ((0.08, 0.08, 0.09), 0.0, 0.5, {}),
     "copper": ((0.62, 0.3, 0.16), 1.0, 0.35, {}),
     "dash": ((0.035, 0.034, 0.033), 0.0, 0.6, {}),  # the dashboard's moulded plastic

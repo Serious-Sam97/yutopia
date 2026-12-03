@@ -15,8 +15,8 @@ import { rackBoard, rackNear } from "@yutopia/shared/skate/racks";
 import { wears } from "@yutopia/shared/worn";
 import { type Key, lang, tr } from "@/lib/i18n";
 import { prefs, setPrefs } from "@/lib/prefs";
-import type { WorldController } from "../controller";
 import { builderAct, builderPrompt } from "../builder";
+import type { WorldController } from "../controller";
 import { crimeAct, crimePrompt } from "../crime";
 import { caseAct, casePrompt, caseWallPrompt } from "../detective";
 import { atmNear, jobPlaceNear } from "../jobs-near";
@@ -24,7 +24,7 @@ import { thingLabel } from "../labels";
 import { lawAct, lawHold, lawPrompt } from "../law";
 import { activePad } from "../pads";
 import { type ActTarget, hud } from "../store";
-import { transportAct, transportPrompt } from "../transport";
+import { handsFull, transportAct, transportPrompt } from "../transport";
 import { INTERACT_RANGE } from "./common";
 
 /** What Focus reads of the WorldController (plan 72 phase 4: its dependencies, said). */
@@ -206,6 +206,14 @@ export class Focus {
       if (hud.get().prompt) hud.set({ prompt: null });
       return;
     }
+    // (plan 159 F3a) a load in my hands at its stop: the hand-over wins everything
+    const full = handsFull();
+    const drop = full ? transportPrompt(this.c) : null;
+    if (drop?.kind === "load:drop") {
+      const cur = hud.get().prompt;
+      if (cur?.objectId !== drop.objectId || cur.label !== drop.label) hud.set({ prompt: drop });
+      return;
+    }
     // (plan 149) the detective's: the kit at the reception, a client come up with a case, a clue, a witness, the rhyme
     const cs = casePrompt(this.c);
     if (cs) {
@@ -244,7 +252,9 @@ export class Focus {
     if (this.c.cars?.prompt(hud)) return; // (a car: in by its door, or out — car/cars.ts)
     // (plan 103) by a skate park's rack, on foot: its nearest board to take
     const rack =
-      this.c.level === 0 && !this.c.skateRide?.riding() ? rackNear(this.c.me.x, this.c.me.y, this.c.height.z) : null;
+      this.c.level === 0 && !full && !this.c.skateRide?.riding()
+        ? rackNear(this.c.me.x, this.c.me.y, this.c.height.z)
+        : null;
     const rb = rack ? rackBoard(rack, this.c.me.x) : null;
     if (rack && rb) {
       const cur = hud.get().prompt;
@@ -290,7 +300,7 @@ export class Focus {
     }
     // (plan 123 F9a) by an umbrella stand on my floor: one to take — not with one on me already (the server's rule:
     // one each), and not over what I'm looking at (a door, someone: theirs first)
-    const stand = this.standNear();
+    const stand = full ? null : this.standNear();
     // (what's in front of me looked at again here too: the stand's prompt mustn't hold it as it was)
     const tg0 = this.c.walker?.targets;
     if (stand && tg0 && performance.now() - this.standFocusAt > 120) {
@@ -372,6 +382,7 @@ export class Focus {
     inLift: () => !!hud.get().lift,
     menuFor: (t) => this.c.menu.menuFor(t),
     animals: (r) => this.c.animals?.near(this.c.me.x, this.c.me.y, r) ?? [],
+    handsFull,
   };
 
   // (plan 123) the umbrella stand near me, looked for a few times a second, not every frame
@@ -428,22 +439,9 @@ export class Focus {
     if (p && caseAct(this.c, p.kind, p.objectId)) return;
     // (plan 150 F2a) the cash machine's own screen
     if (p?.kind === "atm") return hud.set({ panel: { kind: "atm", objectId: p.objectId } });
-    // (plan 144) the phone out at its Jobs
-    if (p?.kind === "job:desk") {
-      // (plan 150 phase 6: asked at the desk — its person's; plan 156 B: the job's offer first, Hire there hires;
-      // once hired, the phone's Jobs)
-      const job = p.objectId.slice(4);
-      if (!hud.get().jobs?.some((j) => j.job === job && j.hired))
-        return hud.set({ panel: { kind: "job-offer", objectId: job } });
-      const app = "jobs";
-      void this.c.ensurePhone().then((ph) => {
-        if (!ph) return;
-        ph.setOpen(true);
-        ph.home();
-        ph.open(app);
-      });
-      return;
-    }
+    // (plan 159 F5a) the job's counter: its offer (not hired — plan 156's, Hire there hires), else my job's page and
+    // its board — a modal, not the phone (which keeps its Jobs app for when I'm away)
+    if (p?.kind === "job:desk") return hud.set({ panel: { kind: "job-desk", objectId: p.objectId.slice(4) } });
     if (p && this.c.cars?.act(p.kind, p.objectId)) return;
     const f = this.lock ?? this.c.walker?.targets?.focus;
     if (p && (!f || this.aimedObject())) return this.c.menu.activateObject(p.objectId, false);

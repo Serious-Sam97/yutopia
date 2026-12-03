@@ -1,4 +1,13 @@
-import { type CarLook, TRAILER, TRAILER_BACK } from "@yutopia/shared/car";
+import {
+  type CarLook,
+  type Damage,
+  FLATS,
+  parseDamage,
+  parseHoles,
+  TRAILER,
+  TRAILER_BACK,
+  trailerQuat,
+} from "@yutopia/shared/car";
 import {
   BoxGeometry,
   type BufferGeometry,
@@ -26,6 +35,9 @@ import type { Sedan } from "../tp/car/model";
 // axles go; its tail lamps with the tractor's.
 // (plan 151 phase 7) Its box on Jolt too (another's, a parked one's — never the one I pull: cars.ts trailerBodies), from
 // its pose here; and far off, where the tractor's a far model, a plain box in the depot's white for it.
+// (plan 158) Its own body now: hung at its kingpin by its own heading, pitch and roll — mine as my Jolt has it, another's
+// as its driver says, a parked one's and a dropped one's (let down on its legs) as the ground has it. Its legs wound up
+// on a fifth wheel, down on their own.
 
 export const TRAILER_VARIANT = "lorry-trailer";
 
@@ -37,6 +49,25 @@ interface On {
   /** where its axles were last frame (to roll its wheels) */
   at: Vector3 | null;
   turn: number;
+  /** (plan 158) its legs' node (its feet: wound up hitched, down dropped), where the model has them */
+  legs?: Object3D | null;
+  legsY?: number;
+  /** (plan 158 F7a) its mud flaps on their hangers: swung by its speeding up and slowing, a bump, and back */
+  /** (looked for once its file's in: undefined till then) */
+  flaps?: Flaps | null;
+  /** (plan 158 phase 8) its wear as last drawn: its dents and parts' string, its holes' */
+  dmgKey?: string;
+  dm?: Damage;
+  /** (plan 158 phase 8) its tractor's object (a shot's claim: `tr:` and it) */
+  id?: string;
+  holesKey?: string;
+}
+
+/** (plan 158 phase 8) A trailer's wear: its dirt, its dents and broken bits (damage.ts's string), its holes'. */
+export interface TrailerWear {
+  grime: number;
+  dmg: string;
+  holes: string;
 }
 
 const tmp = new Matrix4();
@@ -45,11 +76,13 @@ const v1 = new Vector3();
 const fwd = new Vector3();
 
 /** its box's middle in the model's frame (+x behind the kingpin, from the ground) — and its half sizes */
-// (its front 1.6 m behind the kingpin: clear of its own tractor's hull, which is pulled on Jolt too)
-const BOX_X = (TRAILER_BACK + 1.6) / 2;
+// (its front 2 m behind the kingpin: clear of a tractor's hull under it at any angle — the tractor's back corners
+// ~1.73 m off the fifth wheel — its own, pulled on Jolt too, or mine backing out from under one let down)
+const BOX_FRONT = 2;
+const BOX_X = (TRAILER_BACK + BOX_FRONT) / 2;
 const BOX_Y = (TRAILER.floor + TRAILER.height) / 2;
 export const TRAILER_BOX = {
-  hx: (TRAILER_BACK - 1.6) / 2,
+  hx: (TRAILER_BACK - BOX_FRONT) / 2,
   hy: (TRAILER.height - TRAILER.floor) / 2,
   hz: TRAILER.width / 2,
 } as const;
@@ -92,21 +125,88 @@ function farBox(): BufferGeometry {
   return g;
 }
 
+/** (plan 158) Where a trailer hangs: its kingpin (the world's), its heading (as a car's `a`), pitch (+ nose up) and
+ *  roll (+ its right side down). */
+export interface TrailerAt {
+  kingpin: Vector3;
+  yaw: number;
+  pitch: number;
+  roll: number;
+}
+const flip = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
+const qt = new Quaternion();
+/** The fifth wheel of a tractor's model (its root: the model's frame, +x behind, from the ground under its centre of
+ *  gravity) in the world, and its heading. */
+export function fifthWheelOf(tractor: Object3D, out: TrailerAt): TrailerAt {
+  tractor.updateMatrix();
+  out.kingpin.set(TRAILER.hitch, TRAILER.pin, 0).applyMatrix4(tractor.matrix);
+  fwd.set(-1, 0, 0).applyQuaternion(tractor.quaternion);
+  out.yaw = Math.atan2(fwd.z, fwd.x);
+  return out;
+}
+/** (plan 158 F7a) A model's mud flaps (`flap_l`, `flap_r` on their hangers), each a pendulum: kicked back as it speeds
+ *  up, forward as it brakes, up by a bump; damped, and back to hang. A trailer's, a tractor's, the box truck's. */
+export class Flaps {
+  private a = 0;
+  private v = 0;
+  private lastD = 0;
+  private at: Vector3 | null = null;
+  private constructor(private flaps: Object3D[]) {}
+  static of(root: Object3D): Flaps | null {
+    const f = ["flap_l", "flap_r"].map((n) => root.getObjectByName(n)).filter((x): x is Object3D => !!x);
+    return f.length ? new Flaps(f) : null;
+  }
+  /** this frame's way along it (m, + ahead) and up (m) */
+  swing(d: number, up: number) {
+    this.v += (d - this.lastD) * 6 + up * 4 - this.a * 0.12;
+    this.v *= 0.86;
+    this.a = Math.max(-0.7, Math.min(0.7, this.a + this.v));
+    this.lastD = d;
+    for (const f of this.flaps) f.rotation.z = this.a;
+  }
+  /** …from its root as it's moved (its frame: the nose −x): where it went since last frame */
+  follow(root: Object3D) {
+    root.updateMatrix();
+    v1.setFromMatrixPosition(root.matrix);
+    if (this.at) {
+      fwd.set(-1, 0, 0).applyQuaternion(root.quaternion);
+      const d = (v1.x - this.at.x) * fwd.x + (v1.z - this.at.z) * fwd.z;
+      if (Math.abs(d) < 5) this.swing(d, v1.y - this.at.y);
+    }
+    this.at = (this.at ?? new Vector3()).copy(v1);
+  }
+}
+
+/** (plan 158 phase 8) a trailer's flat tyres' bits */
+const FLAT_BITS = FLATS.reduce((a: number, b) => a | b, 0);
+/** (the legs' feet: wound up this far on a fifth wheel, m) */
+const LEGS_UP = 0.32;
+
 export class Trailers {
-  private on = new Map<Sedan, On>();
-  private far = new Map<Object3D, { mesh: Mesh; seen: number }>();
+  private on = new Map<object, On>();
+  private far = new Map<object, { mesh: Mesh; seen: number }>();
   private frame = 0;
 
-  /** A lorry's model shown this frame, its trailer at `rel` (rad): made the first time (once the manifest has it), hung
-   *  behind it. */
+  /** A trailer shown this frame (`key`: its tractor's model, or a dropped one's own key) at `at`, in `parent`: made the
+   *  first time (once the manifest has it). `legs`: 1 down on the ground, 0 wound up. */
   show(
-    tractor: Sedan,
-    rel: number,
-    o: { renderer: WebGLRenderer; look: CarLook; env: Texture | null; level: "near" | "mid"; lit: boolean },
+    key: object,
+    parent: Object3D,
+    at: TrailerAt,
+    o: {
+      renderer: WebGLRenderer;
+      look: CarLook;
+      env: Texture | null;
+      level: "near" | "mid";
+      lit: boolean;
+      visible: boolean;
+      legs: number;
+      brake?: number;
+      wear?: TrailerWear | null;
+      id?: string;
+    },
   ) {
-    const parent = tractor.root.parent;
-    if (!parent) return;
-    let t = this.on.get(tractor);
+    let t = this.on.get(key);
     if (!t) {
       if (!carManifest()?.cars[TRAILER_VARIANT]) return;
       // (its box the depot's white, its frame in the tractor's paint)
@@ -117,37 +217,75 @@ export class Trailers {
         renderer: o.renderer,
       });
       m.setEnv(o.env);
-      t = { m, seen: 0, at: null, turn: 0, box: { p: new Vector3(), q: new Quaternion() } };
-      this.on.set(tractor, t);
+      t = {
+        m,
+        seen: 0,
+        at: null,
+        turn: 0,
+        box: { p: new Vector3(), q: new Quaternion() },
+      };
+      this.on.set(key, t);
     }
     t.seen = this.frame;
+    if (o.id) t.id = o.id;
     const m = t.m;
+    // (its flaps and legs looked for once its file's in: before that, none to find)
+    if (t.flaps === undefined && m.ready !== false) {
+      t.flaps = Flaps.of(m.root);
+      t.legs = m.root.getObjectByName("legs") ?? null;
+      t.legsY = t.legs?.position.y ?? 0;
+    }
     if (m.root.parent !== parent) parent.add(m.root);
-    m.root.visible = tractor.root.visible;
-    // the tractor's frame (in their shared parent's), back to the fifth wheel (the model's +x is behind), turned by the
-    // trailer's angle (the model's y turns the other way to the world's heading: placeModel's π − a)
-    tractor.root.updateMatrix();
-    local.makeRotationY(-rel).setPosition(TRAILER.hitch, 0, 0);
-    tmp.multiplyMatrices(tractor.root.matrix, local);
-    tmp.decompose(m.root.position, m.root.quaternion, m.root.scale);
+    m.root.visible = o.visible;
+    // its turn (the world's: a heading, pitch, roll — the model's nose −x, a half turn from the car's own frame), its
+    // root on the ground under the kingpin (as its turn has the ground: down its own up)
+    const q = trailerQuat(at.yaw, at.pitch, at.roll);
+    qt.set(q.x, q.y, q.z, q.w);
+    m.root.quaternion.copy(qt).multiply(flip);
+    v1.set(0, -TRAILER.pin, 0).applyQuaternion(qt);
+    m.root.position.copy(at.kingpin).add(v1);
+    m.root.updateMatrix();
     // (its wheels rolled by how far its axles went along it)
-    v1.set(TRAILER.axle, 0, 0).applyMatrix4(tmp);
+    v1.set(TRAILER.axle, 0, 0).applyMatrix4(m.root.matrix);
     if (t.at) {
       fwd.set(-1, 0, 0).applyQuaternion(m.root.quaternion);
       const d = (v1.x - t.at.x) * fwd.x + (v1.z - t.at.z) * fwd.z;
-      if (Math.abs(d) < 5) t.turn += d / TRAILER.wheelR;
+      const up = v1.y - t.at.y;
+      if (Math.abs(d) < 5) {
+        t.turn += d / TRAILER.wheelR;
+        t.flaps?.swing(d, up);
+      }
     }
     t.at = (t.at ?? new Vector3()).copy(v1);
     for (const w of m.wheels) w.spin.rotation.z = t.turn * (w.turnK ?? 1);
+    if (t.legs) t.legs.position.y = (t.legsY ?? 0) + LEGS_UP * (1 - Math.max(0, Math.min(1, o.legs)));
     // (its box's middle: back from the kingpin half its length behind it, up half its height — the model's +x behind)
     m.root.updateMatrixWorld(true);
     t.box.p.set(BOX_X, BOX_Y, 0).applyMatrix4(m.root.matrixWorld);
     m.root.getWorldQuaternion(t.box.q);
-    m.setLights({ beams: "off", tail: o.lit, brake: 0, reverse: false, ind: 0, dash: 0, dome: false });
+    m.setLights({ beams: "off", tail: o.lit, brake: o.brake ?? 0, reverse: false, ind: 0, dash: 0, dome: false });
+    // (plan 158 phase 8) its dents, tail lamps and flat tyres, its dirt up its sides (in its own frame: each frame, as
+    // it moves), its holes where they were shot
+    const w = o.wear;
+    if (w && (w.dmg || w.grime > 0 || t.dm)) {
+      if (!t.dm || w.dmg !== t.dmgKey) {
+        t.dmgKey = w.dmg;
+        t.dm = parseDamage(w.dmg, t.dm);
+      }
+      m.setWear(w.grime, t.dm.zones, t.dm.parts, 0, 0);
+      // (a flat's squash: its hubs where they are this frame, the wheel down on its rim — nothing else poses a
+      // trailer's wheels; a car's are cars.ts's, per frame, for the same reason)
+      if (t.dm.parts & FLAT_BITS) m.flatsTick?.(true);
+    }
+    const holes = w?.holes ?? "";
+    if (holes !== (t.holesKey ?? "")) {
+      t.holesKey = holes;
+      m.setHoles?.(parseHoles(holes));
+    }
   }
 
-  /** (plan 151) the trailers drawn this frame: their tractor and their box's pose (cars.ts puts them on Jolt) */
-  *boxes(): Generator<[Sedan, { p: Vector3; q: Quaternion }]> {
+  /** (plan 151) the trailers drawn this frame: their key and their box's pose (cars.ts puts them on Jolt) */
+  *boxes(): Generator<[object, { p: Vector3; q: Quaternion }]> {
     for (const [k, t] of this.on) if (t.seen === this.frame) yield [k, t.box];
   }
 
@@ -172,9 +310,43 @@ export class Trailers {
     tmp.decompose(f.mesh.position, f.mesh.quaternion, f.mesh.scale);
   }
 
-  /** (the cargo bed's: a tractor's trailer model, if it's drawn) */
-  rootOf(tractor: Sedan) {
-    return this.on.get(tractor)?.m.root ?? null;
+  /** (plan 158) A far dropped trailer: its plain box where it stands. */
+  showFarAt(key: object, parent: Object3D, at: TrailerAt) {
+    let f = this.far.get(key);
+    if (!f) {
+      FAR_GEO ??= farBox();
+      FAR_MAT ??= new MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.1 });
+      f = { mesh: new Mesh(FAR_GEO, FAR_MAT), seen: 0 };
+      f.mesh.userData.still = true;
+      this.far.set(key, f);
+    }
+    f.seen = this.frame;
+    if (f.mesh.parent !== parent) parent.add(f.mesh);
+    f.mesh.visible = true;
+    const q = trailerQuat(at.yaw, at.pitch, at.roll);
+    f.mesh.quaternion.set(q.x, q.y, q.z, q.w).multiply(flip);
+    v1.set(0, -TRAILER.pin, 0).applyQuaternion(f.mesh.quaternion);
+    f.mesh.position.copy(at.kingpin).add(v1);
+  }
+
+  /** (plan 158 phase 8) the trailers drawn (those kept from the last frame): their tractor's object, their model's root
+   *  (its frame: on the ground under the kingpin, its nose −x, its right −z) */
+  *drawn(): Generator<[string, Object3D]> {
+    for (const t of this.on.values()) if (t.id && t.m.root.parent) yield [t.id, t.m.root];
+  }
+  /** …one's heading in the world (as a car's `a`), drawn */
+  headingOf(id: string): number | null {
+    for (const t of this.on.values())
+      if (t.id === id) {
+        fwd.set(-1, 0, 0).applyQuaternion(t.m.root.getWorldQuaternion(qt));
+        return Math.atan2(fwd.z, fwd.x);
+      }
+    return null;
+  }
+
+  /** (the cargo bed's: a tractor's trailer model — or a dropped one's —, if it's drawn) */
+  rootOf(key: object) {
+    return this.on.get(key)?.m.root ?? null;
   }
 
   /** After the frame's lorries: the trailers of those not shown let go. */

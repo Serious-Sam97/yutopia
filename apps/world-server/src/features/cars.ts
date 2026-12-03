@@ -23,18 +23,24 @@ import {
   chainSpot,
   chainsOf,
   claimShot,
+  claimTrailer,
   clampTrailer,
   type Damage,
   damageString,
+  dropOfRig,
+  dropString,
   FIRE,
   FLATS,
   finiteState,
+  followTrailer,
   freeSpot,
   glassless,
   groundsWorld,
+  HITCH,
   HOME_CARS,
   type HomeCar,
   headingQuat,
+  hitchable,
   holesWithout,
   homeProps,
   homesOf,
@@ -58,6 +64,7 @@ import {
   parkedBody,
   parkedPose,
   parseDamage,
+  parseDrop,
   parseHoles,
   plateOf,
   putIn,
@@ -72,6 +79,16 @@ import {
   shotWreck,
   spareOf,
   storeOf,
+  TRAILER_PARTS,
+  type TrailerDrop,
+  type TrailerFrame,
+  trailerAlong,
+  trailerAtDrop,
+  trailerAtRig,
+  trailerClaimId,
+  trailerClaimOf,
+  trailerHitch,
+  trailerShotDamage,
   variantSpec,
   vehicleSteps,
   wireCar,
@@ -174,6 +191,8 @@ interface Live {
 }
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 const num = (x: unknown, or: number) => (typeof x === "number" && Number.isFinite(x) ? x : or);
+/** (plan 158) a lorry's rig from its object's props: 0 its trailer on, 1 dropped (`drop`), 2 none of its own (`bare`) */
+const rigOfProps = (p: Record<string, unknown> | undefined): number => (p?.bare ? 2 : parseDrop(p?.drop) ? 1 : 0);
 
 registerFeature((room: WorldRoom) => {
   const live = new Map<string, Live>();
@@ -310,6 +329,12 @@ registerFeature((room: WorldRoom) => {
     v.towedBy = typeof def.props?.towedBy === "string" ? def.props.towedBy : "";
     // (plan 145: a lorry's trailer as it was left)
     v.trailer = kind === "lorry" ? clampTrailer(num(def.props?.trailer, 0)) : 0;
+    // (plan 158: its rig as it was left — its trailer on, dropped somewhere, or none of its own)
+    v.rig = kind === "lorry" ? rigOfProps(def.props) : 0;
+    v.drop = v.rig === 1 ? String(def.props?.drop) : "";
+    // (plan 158 phase 8: its trailer's dents and holes as they were left)
+    v.tdmg = kind === "lorry" && typeof def.props?.tdmg === "string" ? def.props.tdmg : "";
+    v.tholes = kind === "lorry" && typeof def.props?.tholes === "string" ? def.props.tholes : "";
     v.role = typeof def.props?.role === "string" ? def.props.role : "";
     v.plate = typeof def.props?.plate === "string" ? def.props.plate : "";
     const l: Live = {
@@ -400,7 +425,12 @@ registerFeature((room: WorldRoom) => {
       });
       v.fuel = Math.max(0.2, v.fuel); // (the cast's tanks are never let run dry)
       const f = forward(v);
+      // (plan 158: an NPC's lorry's trailer pulled along as plan 145's was — its axles rolling along it — here, not on
+      // anyone's Jolt; everyone draws it from `trailer` as they draw a player's)
+      const was = { x: l.last?.x ?? v.x, z: l.last?.z ?? v.z, a: v.a };
       v.a = Math.atan2(f.z, f.x);
+      if (v.kind === "lorry" && v.rig === 0 && l.last)
+        v.trailer = followTrailer(v.trailer, was, { x: v.x, z: v.z, a: v.a });
       v.v = v.vx * Math.cos(v.a) + v.vz * Math.sin(v.a);
       l.sp = Math.max(Math.hypot(w.vx, w.vz), Math.hypot(v.vx, v.vz));
       l.last = w;
@@ -631,6 +661,17 @@ registerFeature((room: WorldRoom) => {
       else if (dm.fire >= FIRE.smoke && rise > 0.15) fireUp(dm, v.obj, 1.5, null);
       v.dmg = damageString(dm);
     }
+    // (plan 158 phase 8: a lorry's trailer, knocked as its driver's client counted it — its zones, its tail lamps)
+    const td = Array.isArray(m.tdmg) ? m.tdmg.map(Number) : [];
+    if (v.kind === "lorry" && v.rig === 0 && td.length === 5 && td.every(Number.isFinite)) {
+      const tp = Number(m.tparts);
+      const dm = mergeDamage(parseDamage(v.tdmg), {
+        zones: td,
+        parts: Number.isFinite(tp) ? tp & TRAILER_PARTS : 0,
+        wreck: 0,
+      });
+      v.tdmg = damageString(dm);
+    }
   });
   // at a pump, stopped: F fills it (and washes it) till it's full or it moves
   room.on("car:fill", (client, m) => {
@@ -648,9 +689,119 @@ registerFeature((room: WorldRoom) => {
   // (plan 145) a lorry's trailer: its driver's client pulls it and says its angle to the tractor (clamped to the stop)
   room.on("car:trailer", (client, m) => {
     const l = driven(client.sessionId);
-    if (!l || l.veh.kind !== "lorry") return;
+    if (!l || l.veh.kind !== "lorry" || l.veh.rig !== 0) return;
     const a = Number(m?.a);
     if (Number.isFinite(a)) l.veh.trailer = clampTrailer(a);
+    // (plan 158: its own pitch and roll, as its Jolt has them — a tipped one lies on its side)
+    const tp = Number(m?.p);
+    const tr = Number(m?.r);
+    if (Number.isFinite(tp)) l.veh.tp = Math.max(-1.6, Math.min(1.6, tp));
+    if (Number.isFinite(tr)) l.veh.tr = Math.max(-1.6, Math.min(1.6, tr));
+  });
+
+  // ── (plan 158 F6a) coupling: a lorry's trailer let down on its legs and left, backed under again — mine or another's
+  // (each lorry has one trailer of its own at most: on it, dropped somewhere, or none — another lorry took it; taking
+  // another's, my own dropped one becomes theirs) ──
+  /** A lorry by its object's id: live (its vehicle) or parked (its object) — where, its rig. */
+  const lorryOf = (
+    id: string,
+  ): {
+    l: Live | null;
+    x: number;
+    z: number;
+    a: number;
+    rig: number;
+    drop: TrailerDrop | null;
+    trailer: number;
+    moving: boolean;
+  } | null => {
+    const l = [...live.values()].find((x) => x.veh.obj === id) ?? null;
+    if (l) {
+      const v = l.veh;
+      if (v.kind !== "lorry") return null;
+      return {
+        l,
+        x: v.x,
+        z: v.z,
+        a: v.a,
+        rig: v.rig,
+        drop: parseDrop(v.drop),
+        trailer: v.trailer,
+        moving: Math.hypot(v.vx, v.vz) > 0.5,
+      };
+    }
+    const o = room.state.objects.get(id);
+    if (!o || o.kind !== "car") return null;
+    const def = fromSchema(o);
+    if (def.props?.driven || carKindOf(def.props?.model) !== "lorry") return null;
+    const pose = parkedPose(def);
+    return {
+      l: null,
+      x: pose.x,
+      z: pose.y,
+      a: pose.a,
+      rig: rigOfProps(def.props),
+      drop: parseDrop(def.props?.drop),
+      trailer: clampTrailer(num(def.props?.trailer, 0)),
+      moving: false,
+    };
+  };
+  /** A lorry's rig set (its vehicle's, or its object's props parked). */
+  const setRig = (id: string, rig: number, drop: TrailerDrop | null) => {
+    const L = lorryOf(id);
+    if (!L) return;
+    if (L.l) {
+      L.l.veh.rig = rig;
+      L.l.veh.drop = rig === 1 && drop ? dropString(drop) : "";
+      return;
+    }
+    const o = room.state.objects.get(id);
+    if (!o) return;
+    const def = fromSchema(o);
+    const { drop: _d, bare: _b, ...props } = def.props ?? {};
+    if (rig === 1 && drop) props.drop = dropString(drop);
+    if (rig === 2) props.bare = 1;
+    if (rig !== 0) delete props.trailer;
+    room.state.objects.set(id, toSchema({ ...def, props }));
+  };
+  room.on("car:hitch", (client, m) => {
+    const l = driven(client.sessionId);
+    if (!l || l.veh.kind !== "lorry" || l.veh.rig === 0) return;
+    const v = l.veh;
+    if (Math.hypot(v.vx, v.vz) > HITCH.slow) return no(client, "moving");
+    const from = String(m?.from ?? "");
+    const other = lorryOf(from);
+    if (!other || other.rig !== 1 || !other.drop) return;
+    const rel = hitchable(v.x, v.z, v.a, other.drop);
+    if (rel === null) return no(client, "hitchFar");
+    // (another's: my own dropped trailer — if I'd one — theirs now, where it stands; else they've none)
+    if (from !== v.obj) setRig(from, v.rig === 1 ? 1 : 2, v.rig === 1 ? parseDrop(v.drop) : null);
+    v.rig = 0;
+    v.drop = "";
+    v.trailer = clampTrailer(rel);
+    v.tp = 0;
+    v.tr = 0;
+    const h = trailerHitch(v.x, v.z, v.a);
+    room.broadcast("car:coupled", { id: v.obj, on: true, x: h.x, z: h.z });
+  });
+  room.on("car:unhitch", (client, m) => {
+    const sid = client.sessionId;
+    const p = room.state.players.get(sid);
+    if (!p || p.level !== 0 || bySid.has(sid) || p.hp <= 0 || p.downAt) return;
+    const id = String(m?.id ?? "");
+    const L = lorryOf(id);
+    if (!L || L.rig !== 0) return;
+    if (L.moving) return no(client, "moving");
+    const h = trailerHitch(L.x, L.z, L.a);
+    if (Math.hypot(p.x - h.x, p.y - h.z) > HITCH.hand) return no(client, "far");
+    // (a load in it stays in it: emptied first)
+    if ((room.transport?.held(id) ?? 0) > 0) return no(client, "trailerLoaded");
+    setRig(id, 1, dropOfRig(L.x, L.z, L.a, L.trailer));
+    if (L.l) {
+      L.l.veh.tp = 0;
+      L.l.veh.tr = 0;
+    }
+    room.broadcast("car:coupled", { id, on: false, x: h.x, z: h.z });
   });
   // (plan 93 S5) my seat's own window switch: down or up (everyone hears what it lets in and out)
   room.on("car:window", (client, m) => {
@@ -1031,13 +1182,24 @@ registerFeature((room: WorldRoom) => {
     }
     if (!v.chains) delete props.chains;
     // (plan 145: a lorry's trailer left at its angle)
-    if (v.kind === "lorry" && Math.abs(v.trailer) > 0.001) props.trailer = Math.round(v.trailer * 1000) / 1000;
+    if (v.kind === "lorry" && v.rig === 0 && Math.abs(v.trailer) > 0.001)
+      props.trailer = Math.round(v.trailer * 1000) / 1000;
     else delete props.trailer;
+    // (plan 158: its trailer dropped somewhere, or none of its own — kept on its object)
+    delete props.drop;
+    delete props.bare;
+    if (v.kind === "lorry" && v.rig === 1 && v.drop) props.drop = v.drop;
+    if (v.kind === "lorry" && v.rig === 2) props.bare = 1;
     if (!v.towing) delete props.towing;
     if (!v.towedBy) delete props.towedBy;
     if (!v.grime) delete props.grime;
     if (!v.dmg) delete props.dmg;
     if (!v.holes) delete props.holes;
+    // (plan 158 phase 8: its trailer's, on its object as its own are)
+    if (v.kind === "lorry" && v.tdmg) props.tdmg = v.tdmg;
+    else delete props.tdmg;
+    if (v.kind === "lorry" && v.tholes) props.tholes = v.tholes;
+    else delete props.tholes;
     const lot = lotLayout();
     const bay = bayFor(lot.bays, v.x, v.z, v.a);
     const b = bay ? lot.bays[bay.i] : null;
@@ -1113,6 +1275,8 @@ registerFeature((room: WorldRoom) => {
       delete spot.props.grime;
       delete spot.props.dmg;
       delete spot.props.holes;
+      delete spot.props.tdmg;
+      delete spot.props.tholes;
       const next = { ...def, ...spot };
       room.state.objects.set(def.id, toSchema(next));
       if (!config.offline) void api.putObject(next).catch((e) => console.warn("[cars] tow", e.message));
@@ -1464,6 +1628,8 @@ registerFeature((room: WorldRoom) => {
       delete props.grime;
       delete props.dmg;
       delete props.holes;
+      delete props.tdmg;
+      delete props.tholes;
     } else props.fuel = Math.max(0.3, num(props.fuel, 0.7));
     const spot = parkAt(h.x, h.z, h.a, heightAt(h.x, h.z), props);
     const next = { id: h.id, kind: "car", ...spot };
@@ -1544,6 +1710,8 @@ registerFeature((room: WorldRoom) => {
       delete props.grime;
       delete props.dmg;
       delete props.holes;
+      delete props.tdmg;
+      delete props.tholes;
       putHome(h, props);
       return true;
     }
@@ -1560,6 +1728,8 @@ registerFeature((room: WorldRoom) => {
     delete props.grime;
     delete props.dmg;
     delete props.holes;
+    delete props.tdmg;
+    delete props.tholes;
     putHome(h, props);
     return true;
   };
@@ -2302,6 +2472,74 @@ registerFeature((room: WorldRoom) => {
             if (props.locked) alarm(ob.id, "shot");
           },
         };
+      }
+      // (plan 158 phase 8) the lorries' trailers: on a fifth wheel, let down somewhere, a parked lorry's — each by its
+      // tractor's object (a claim's id `tr:` and it); its own dents, its tyres, its tail lamps, its holes
+      const trailerHit = (obj: string, at: TrailerFrame, save: (f: (dm: Damage, holes: string) => string) => void) => {
+        const id = trailerClaimId(obj);
+        const h = claimed
+          ? trailerClaimOf(claimed.id) === obj
+            ? claimTrailer(o, d, at, claimed, range, gun)
+            : null
+          : trailerAlong(o, d, at, range, gun);
+        if (!h || (best && h.t >= best.t)) return;
+        best = {
+          ...h,
+          id,
+          apply() {
+            save((dm, holes) => {
+              trailerShotDamage(dm, h);
+              return h.struck === "panel" ? addHole(holes, h) : holes;
+            });
+          },
+        };
+      };
+      const ground = (x: number, y: number) => heightAt(x, y);
+      for (const l of live.values()) {
+        const v = l.veh;
+        // (not the trailer behind the shooter's own seat — the client skips it too)
+        if (v.kind !== "lorry" || v.rig === 2 || v.id === skip) continue;
+        const drop = v.rig === 1 ? parseDrop(v.drop) : null;
+        if (v.rig === 1 && !drop) continue;
+        const kx = drop ? drop.x : v.x;
+        const kz = drop ? drop.z : v.z;
+        if (!near(kx, kz) && !near(kx - Math.cos(drop?.a ?? v.a) * 8, kz - Math.sin(drop?.a ?? v.a) * 8)) continue;
+        const at = drop
+          ? trailerAtDrop(drop, ground)
+          : trailerAtRig(
+              l.spec,
+              { x: v.x, y: v.y, z: v.z },
+              { x: v.qx, y: v.qy, z: v.qz, w: v.qw },
+              v.trailer,
+              v.tp,
+              v.tr,
+            );
+        trailerHit(v.obj, at, (f) => {
+          const dm = parseDamage(v.tdmg);
+          v.tholes = f(dm, v.tholes);
+          v.tdmg = damageString(dm);
+        });
+      }
+      for (const ob of room.state.objects.values()) {
+        if (ob.kind !== "car") continue;
+        const def = fromSchema(ob);
+        const pr = def.props ?? {};
+        if (pr.driven || pr.model !== "lorry" || pr.bare || num(pr.level, 0) !== 0) continue;
+        const pose = parkedPose(def);
+        const drop = parseDrop(pr.drop) ?? dropOfRig(pose.x, pose.y, pose.a, clampTrailer(num(pr.trailer, 0)));
+        if (!near(drop.x, drop.z) && !near(drop.x - Math.cos(drop.a) * 8, drop.z - Math.sin(drop.a) * 8)) continue;
+        trailerHit(ob.id, trailerAtDrop(drop, ground), (f) => {
+          const cur = room.state.objects.get(ob.id);
+          if (!cur) return;
+          const was = fromSchema(cur);
+          const props: Record<string, unknown> = { ...(was.props ?? {}) };
+          const dm = parseDamage(props.tdmg);
+          const holes = f(dm, typeof props.tholes === "string" ? props.tholes : "");
+          props.tdmg = damageString(dm);
+          if (holes) props.tholes = holes;
+          room.state.objects.set(ob.id, toSchema({ ...was, props }));
+          saveLater(ob.id);
+        });
       }
       // (plan 95 F4a: the claim not taken — not on that car here, or too far off this round's line: the box's)
       if (!best && claimed) return room.carShot?.along(level, o, d, range, gun, skip) ?? null;

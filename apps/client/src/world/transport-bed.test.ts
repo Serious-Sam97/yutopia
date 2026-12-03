@@ -206,3 +206,93 @@ test("F1a: a load seen still in another's van — one instanced draw, made again
   sl.dispose();
   assert.equal(root.children.length, 0);
 });
+
+// (plan 159 F1) every model's back, as measured on it: each box laid between its walls, off what stands in from its
+// sides, under its roof — none through the flatbed's headboard (the user's still, 2026-12-03)
+test("each model's boxes are laid inside its own walls", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { CARGO, carries, placesOf } = await import("@yutopia/shared/transport");
+  const { bedSlot, bedFromModel } = await import("./transport-bed");
+  const man = JSON.parse(readFileSync(new URL("../../public/life/cars/manifest.json", import.meta.url), "utf8")) as {
+    cars: Record<string, { kind: string; bed?: import("./transport-bed").ModelBed | null }>;
+  };
+  let models = 0;
+  for (const [vid, e] of Object.entries(man.cars)) {
+    if (!e.bed) continue;
+    models++;
+    const kind = e.kind === "lorry-trailer" ? "lorry" : e.kind;
+    const b = bedFromModel(e.bed);
+    assert.ok(b.x1 - b.x0 > 0.3 && b.w > 0.3, `${vid}: a back ${b.x1 - b.x0} × ${b.w}`);
+    for (const c of Object.keys(CARGO) as (keyof typeof CARGO)[]) {
+      if (!carries(kind, c)) continue;
+      const n = Math.min(maxBoxes(kind), bedHolds(b, c), Math.floor(placesOf(kind) / CARGO[c].size) || 1);
+      for (let i = 0; i < n; i++) {
+        const { x, y, z, half } = bedSlot(b, c, i);
+        const at = `${vid} ${c} #${i}`;
+        const longer = b.open && half[0] * 2 > b.x1 - b.x0 - 0.04;
+        assert.ok(x + half[0] <= b.x1 + 1e-6, `${at}: through its front ${x + half[0]} > ${b.x1}`);
+        if (!longer) assert.ok(x - half[0] >= b.x0 - 1e-6, `${at}: through its tail`);
+        assert.ok(
+          z - half[2] >= b.zc - b.w / 2 - 1e-6 && z + half[2] <= b.zc + b.w / 2 + 1e-6,
+          `${at}: through a side`,
+        );
+        assert.ok(y - half[1] >= b.floor, `${at}: under its floor`);
+        if (!b.open) assert.ok(y + half[1] <= b.floor + b.wall + 1e-6, `${at}: through its roof`);
+        for (const [x0, , z0, x1, y1, z1] of e.bed.blocks)
+          assert.ok(
+            x + half[0] <= x0 || x - half[0] >= x1 || z + half[2] <= z0 || z - half[2] >= z1 || y - half[1] >= y1,
+            `${at}: in a wheel tub`,
+          );
+      }
+    }
+  }
+  assert.ok(models >= 15, `measured backs: ${models}`);
+  // (the flatbed's headboard: its front row behind it)
+  const fb = bedFromModel(man.cars["pickup-flatbed"].bed as import("./transport-bed").ModelBed);
+  assert.ok(bedSlot(fb, "parcel", 0).x + 0.15 <= fb.x1 && fb.x1 < -1.1, `flatbed's front ${fb.x1}`);
+});
+
+test("a measured bed's Jolt walls hold its boxes: settled, none spilled or through", async () => {
+  const { readFileSync } = await import("node:fs");
+  const man = JSON.parse(readFileSync(new URL("../../public/life/cars/manifest.json", import.meta.url), "utf8")) as {
+    cars: Record<string, { bed?: import("./transport-bed").ModelBed | null }>;
+  };
+  for (const vid of ["pickup-flatbed", "pickup-single", "van-panel"]) {
+    let spilled = 0;
+    const kind = vid.split("-")[0];
+    const bed = new CargoBed(
+      "v1",
+      "car1",
+      kind,
+      "parcel",
+      0,
+      {
+        spill: (n) => {
+          spilled += n;
+        },
+        knock: () => {},
+      },
+      man.cars[vid].bed,
+    );
+    await bed.start(physics);
+    const root = new Group();
+    bed.setCount(8, root);
+    assert.equal(bed.count(), 8, vid);
+    const q = new Quaternion();
+    const v = new Vector3(0, 0, 0);
+    for (let i = 0; i < 180; i++) bed.frame(1 / 60, q, v, root);
+    assert.equal(spilled, 0, `${vid}: spilled ${spilled}`);
+    assert.equal(bed.count(), 8, vid);
+    const b = bedOf(kind, man.cars[vid].bed);
+    const g = root.children[0];
+    for (const h of g.children) {
+      const p = h.position;
+      assert.ok(
+        p.x < b.x1 && p.x > b.x0 && p.z > b.zl && p.z < b.zr,
+        `${vid}: a box at ${p.x.toFixed(2)},${p.z.toFixed(2)}`,
+      );
+      assert.ok(p.y > b.floor && p.y < b.floor + 0.4, `${vid}: a box at height ${p.y.toFixed(2)}`);
+    }
+    bed.dispose();
+  }
+});

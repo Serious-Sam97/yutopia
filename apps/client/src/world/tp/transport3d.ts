@@ -301,12 +301,12 @@ export class Transport3 {
         if (at.mine && driving) continue;
         keep.add(key);
         let sl = this.still.get(key);
-        if (sl && (sl.kind !== at.kind || sl.cargo !== cargo)) {
+        if (sl && (sl.kind !== at.kind || sl.cargo !== cargo || sl.model !== at.bed)) {
           sl.dispose();
           sl = undefined;
         }
         if (!sl) {
-          sl = new StillLoad(at.kind, cargo as CargoKind);
+          sl = new StillLoad(at.kind, cargo as CargoKind, at.bed);
           this.still.set(key, sl);
           // (the life look's loads asked for: the piles made again with them when in)
           this.tp.lifeCargo(cargo);
