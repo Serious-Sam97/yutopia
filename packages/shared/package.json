@@ -78,6 +78,7 @@
     "./car/drive": "./src/car/drive.ts",
     "./car/rig": "./src/car/rig.ts",
     "./car/beds": "./src/car/beds.ts",
+    "./car/livery": "./src/car/livery.ts",
     "./car/assist": "./src/car/assist.ts",
     "./bike": "./src/bike/index.ts",
     "./skate": "./src/skate/index.ts",

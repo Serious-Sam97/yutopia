@@ -1,5 +1,6 @@
 import { BIKE_PALETTE, BIKE_VARIANTS, type BikeKind, bikeVariantsOf, isBikeKind } from "../bike/specs.ts";
 import { CAR_COLOURS } from "../lot.ts";
+import { fleetLivery, type Livery, validLivery } from "./livery.ts";
 import { type CarKind, type CarSpec, SPECS } from "./specs.ts";
 
 // What a car looks like (docs/plan/92-the-cars.md, F10b and F13b): which of its body's variants it is
@@ -25,6 +26,8 @@ export interface CarLook {
   extras: string[];
   /** its wheels (WHEELS) */
   wheels: string;
+  /** (plan 160) its livery: the one chosen at the dealer, or its fleet's by its role (lookFor) */
+  livery?: Livery;
 }
 
 /** The extras a car may have (the police's light bar and the taxi's sign go with their role, not here). */
@@ -370,6 +373,12 @@ export function validLook(kind: CarKind, x: unknown): CarLook | null {
   const colour = Number(o.colour);
   if (!Number.isInteger(colour) || colour < 0 || colour > 0xffffff) return null;
   const look: CarLook = { variant, colour, extras: [], wheels: "steel" };
+  // (plan 160: its livery, checked — a made one's words too)
+  if (o.livery !== undefined && o.livery !== null) {
+    const l = validLivery(o.livery);
+    if (!l || isBikeKind(kind)) return null;
+    look.livery = l;
+  }
   // (plan 143: the bus's second colour, its band)
   if (kind === "bus" && o.colour2 !== undefined && o.colour2 !== null) {
     const c2 = Number(o.colour2);
@@ -452,15 +461,19 @@ export function lookTo(look: CarLook, variant: string): CarLook {
     wheels: (wheelsOf(variant) as string[]).includes(look.wheels) ? look.wheels : (def?.wheels ?? "steel"),
   };
   if (look.colour2 !== undefined && twoToneOf(variant)) next.colour2 = look.colour2;
+  if (look.livery) next.livery = look.livery;
   return next;
 }
 
 /** A car object's look: the one chosen for it (`props.look`, checked) or its seeded one. */
 export function lookFor(id: string, kind: CarKind, props: LookProps = {}): CarLook {
   const chosen = validLook(kind, props.look);
+  const role = typeof props.role === "string" ? props.role : "";
   // (the police's and the taxi's livery whatever was chosen)
-  if (chosen && props.role !== "police" && props.role !== "taxi") return chosen;
-  return seededLook(id, kind, props);
+  const look = chosen && role !== "police" && role !== "taxi" ? chosen : seededLook(id, kind, props);
+  // (plan 160: a fleet's — the depot's, the police's, the taxi's — its own, whatever was chosen)
+  const fleet = fleetLivery(role);
+  return fleet ? { ...look, livery: fleet } : look;
 }
 
 // ── the variant's numbers ───────────────────────────────────────────────────────────────────────

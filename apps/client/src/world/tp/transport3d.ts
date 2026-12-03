@@ -3,7 +3,6 @@ import type * as GroundsModule from "@yutopia/shared/grounds";
 import { backPoint, type CargoKind, DOCK_REACH, DOCKS, type RunView } from "@yutopia/shared/transport";
 import {
   AdditiveBlending,
-  Box3,
   BoxGeometry,
   type BufferGeometry,
   CanvasTexture,
@@ -11,19 +10,14 @@ import {
   CylinderGeometry,
   DoubleSide,
   Group,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  type Object3D,
   PlaneGeometry,
-  Raycaster,
   RingGeometry,
   SphereGeometry,
   Sprite,
   SpriteMaterial,
-  type Texture,
-  Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { lang } from "@/lib/i18n";
@@ -42,7 +36,6 @@ import {
   depotModelsRev,
   dropDepotLook,
   groundKey,
-  liveryTex,
   sayOnBoard,
 } from "./depot3d";
 import type { ThirdPersonView } from "./view";
@@ -58,8 +51,7 @@ import type { ThirdPersonView } from "./view";
 // - the depot: its dock's bumpers and painted bay, the yard's bays painted, pallets, roll cages of parcels, the
 //   dispatcher's lit board over her window, a yard light (its lamp and glow emissive — no real light: an idle light
 //   costs every lit draw); every other dock's bay painted, its bumpers on the wall;
-// - the depot's livery on its fleet: a white band with a navy pinstripe down each side, "DEPOT" on a navy panel (a
-//   box truck's box, the vans', the lorry's trailer).
+// (the depot's livery on its fleet: its models' own zones, painted by tp/car/livery-paint.ts — plan 160)
 // Land coords: x, z; y up.
 
 type G = typeof GroundsModule;
@@ -190,9 +182,7 @@ export class Transport3 {
   >();
   /** the fleet's models wrapped (plan 157 F9a): their wrap (null: none yet), `done` both sides on (or a kind not
    *  wrapped), else tried again from `at` (ms) — a door open, say — less often each time; dropped with them */
-  private readonly liveried = new Map<Object3D, { g: Group | null; done: boolean; n: number; at: number }>();
   /** a material a wrap picture (shared by every model of a kind and size) */
-  private readonly liveryMats = new Map<Texture, MeshStandardMaterial>();
   private readonly decalMats: MeshStandardMaterial[] = [];
   private readonly texes: CanvasTexture[] = [];
   private tick = 0;
@@ -271,7 +261,6 @@ export class Transport3 {
     this.backIn(c, r);
     if (this.tick++ % 15 === 0) {
       this.places(c);
-      this.liveries(c);
     }
     if (this.depots.size) {
       const night = c.model?.getDaylight().night ?? 0;
@@ -730,163 +719,6 @@ export class Transport3 {
     return { g, glow };
   }
 
-  // ── the depot's livery on its fleet ──
-  private liveries(c: WorldController) {
-    const list = c.cars?.depotModels() ?? [];
-    const now = new Set<Object3D>();
-    const t = performance.now();
-    const drop = (g: Group | null) => {
-      if (!g) return;
-      g.removeFromParent();
-      for (const m of g.children) (m as Mesh).geometry.dispose();
-    };
-    for (const { root, kind } of list) {
-      now.add(root);
-      const had = this.liveried.get(root);
-      if (had && (had.done || t < had.at)) continue;
-      if (kind !== "van" && kind !== "boxtruck" && kind !== "trailer") {
-        this.liveried.set(root, { g: null, done: true, n: 0, at: 0 });
-        continue;
-      }
-      const d = this.decal(root, kind);
-      // (its meshes not in yet: asked again next time)
-      if (d === undefined) continue;
-      // (a side that didn't fit — its door open, a load against it — tried again in 1, 2, 4… s, every 30 s at most)
-      const n = (had?.n ?? 0) + 1;
-      const got = d?.children.length ?? 0;
-      if (got < (had?.g?.children.length ?? 0)) {
-        drop(d);
-        this.liveried.set(root, {
-          ...(had as { g: Group | null }),
-          done: false,
-          n,
-          at: t + Math.min(30_000, 500 * 2 ** n),
-        });
-        continue;
-      }
-      drop(had?.g ?? null);
-      if (d) root.add(d);
-      this.liveried.set(root, { g: d, done: got >= 2, n, at: t + Math.min(30_000, 500 * 2 ** n) });
-    }
-    // (a model gone — parked away, made again: its wrap's planes with it; the materials are the pictures', kept)
-    for (const [root, e] of this.liveried) {
-      if (now.has(root)) continue;
-      drop(e.g);
-      this.liveried.delete(root);
-    }
-  }
-  /** the band and panel on both sides of a model, fitted to its own size (its meshes' bounds in its frame) */
-  private decal(root: Object3D, kind: string): Group | null | undefined {
-    root.updateMatrixWorld(true);
-    const inv = new Matrix4().copy(root.matrixWorld).invert();
-    const box = new Box3();
-    const one = new Box3();
-    const rel = new Matrix4();
-    root.traverse((o) => {
-      const m = o as Mesh;
-      if (!m.isMesh || !m.geometry) return;
-      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-      const bb = m.geometry.boundingBox;
-      if (!bb) return;
-      one.copy(bb).applyMatrix4(rel.multiplyMatrices(inv, m.matrixWorld));
-      box.union(one);
-    });
-    if (box.isEmpty()) return undefined;
-    const len = box.max.x - box.min.x;
-    const h = box.max.y - box.min.y;
-    if (len < 1 || h < 0.5) return undefined;
-    // (the model's nose is −x: a box truck's box the back 60% of it; a van's and a trailer's all of it) — (plan 157 F9a)
-    // one wrap a side over its box, from the swoosh at its foot to near its roof: where its side really is found by
-    // rays at it (the bounds take in its mirrors and whatever sticks out), the wrap as long as the side runs flat there
-    const y0 = box.min.y + h * (kind === "van" ? 0.22 : 0.35);
-    const y1 = box.min.y + h * (kind === "van" ? 0.6 : 0.93);
-    const H = y1 - y0;
-    const xa = kind === "boxtruck" ? box.max.x - len * 0.62 : box.min.x + len * 0.03;
-    const xb = box.max.x - len * 0.02;
-    const meshes: Mesh[] = [];
-    root.traverse((o) => {
-      const m = o as Mesh;
-      if (m.isMesh && m.visible && m.name !== "depot-livery") meshes.push(m);
-    });
-    const ray = new Raycaster();
-    const o = new Vector3();
-    const d = new Vector3();
-    const toWorld = root.matrixWorld;
-    const back = new Matrix4().copy(toWorld).invert();
-    const sideAt = (x: number, y: number, s: number): number | null => {
-      o.set(x, y, s * (Math.max(Math.abs(box.max.z), Math.abs(box.min.z)) + 2)).applyMatrix4(toWorld);
-      d.set(0, 0, -s).transformDirection(toWorld);
-      ray.set(o, d);
-      const hit = ray.intersectObjects(meshes, false)[0];
-      return hit ? hit.point.clone().applyMatrix4(back).z : null;
-    };
-    const g = new Group();
-    g.name = "depot-livery";
-    const pt = lang() === "pt";
-    for (const s of [-1, 1]) {
-      const N = 40;
-      // (rays low and high on the wrap: a cab the box's side lines up with at its waist is lower and set in up top)
-      const zs: { x: number; lo: number | null; hi: number | null }[] = [];
-      for (let i = 0; i <= N; i++) {
-        const x = xa + ((xb - xa) * i) / N;
-        zs.push({ x, lo: sideAt(x, y0 + H * 0.2, s), hi: sideAt(x, y0 + H * 0.85, s) });
-      }
-      const got = zs.filter((q) => q.lo !== null).map((q) => (q.lo as number) * s);
-      if (got.length < 4) continue;
-      // (the side's plane: the outermost the most of it reaches — mirrors and steps are short)
-      got.sort((a, b) => a - b);
-      const side = got[Math.floor(got.length * 0.4)];
-      const on = (v: number | null) => v !== null && Math.abs(v * s - side) < 0.06;
-      // (the longest unbroken run flat at both heights: the box's side, not the cab beyond a gap)
-      let best = [0, -1];
-      let from = -1;
-      for (let i = 0; i <= N + 1; i++) {
-        const ok = i <= N && on(zs[i].lo) && on(zs[i].hi);
-        if (ok && from < 0) from = i;
-        if (!ok && from >= 0) {
-          if (i - 1 - from > best[1] - best[0]) best = [from, i - 1];
-          from = -1;
-        }
-      }
-      if (best[1] - best[0] < 3) continue;
-      const fx0 = zs[best[0]].x;
-      const fx1 = zs[best[1]].x;
-      const L = fx1 - fx0;
-      if (L < 1) continue;
-      // (sat on the outermost of the side's own trims across it — a body-coloured stripe stood proud shows through)
-      let out = side;
-      for (let i = best[0]; i <= best[1]; i += 2)
-        for (let f = 0.05; f < 1; f += 0.15) {
-          const v = sideAt(zs[i].x, y0 + H * f, s);
-          if (v !== null && v * s > out && v * s - side < 0.06) out = v * s;
-        }
-      const z = s * (out + 0.012);
-      // (the far side's nose on its picture's right: its own picture, mirrored round)
-      const tex = liveryTex(kind, pt, L / H, s < 0);
-      if (!tex) continue;
-      let mat = this.liveryMats.get(tex);
-      if (!mat) {
-        mat = new MeshStandardMaterial({
-          map: tex,
-          transparent: true,
-          alphaTest: 0.04,
-          roughness: 0.42,
-          metalness: 0,
-          polygonOffset: true,
-          polygonOffsetFactor: -2,
-        });
-        this.tp.light.patch(mat);
-        this.liveryMats.set(tex, mat);
-      }
-      const m = new Mesh(new PlaneGeometry(L, H), mat);
-      m.name = "depot-livery";
-      m.position.set((fx0 + fx1) / 2, (y0 + y1) / 2, z);
-      if (s < 0) m.rotation.y = Math.PI;
-      g.add(m);
-    }
-    return g.children.length ? g : null;
-  }
-
   dispose() {
     this.dead = true;
     for (const sl of this.still.values()) sl.dispose();
@@ -904,12 +736,6 @@ export class Transport3 {
     this.guideTex?.dispose();
     (this.guideSign.material as MeshBasicMaterial).dispose();
     for (const m of this.decalMats) m.dispose();
-    for (const m of this.liveryMats.values()) m.dispose();
-    for (const e of this.liveried.values()) {
-      e.g?.removeFromParent();
-      for (const m of e.g?.children ?? []) (m as Mesh).geometry.dispose();
-    }
-    this.liveried.clear();
     // (the life looks' own: their faces' materials and the board's picture)
     for (const d of this.depots.values()) this.dropDepot(d);
     this.depots.clear();

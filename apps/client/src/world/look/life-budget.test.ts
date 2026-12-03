@@ -426,9 +426,12 @@ const CAR_DIR = join(DIR, "cars");
  *  URI to a shared KTX2 (tex/ beside the cars, or the life library's ../mat/), checked to exist. Measured
  *  2026-11-16 (the quality pass): the road cars' near 66–89k triangles, 1.23–1.53 MB; mid 13.6–20k from the
  *  generators (no decimation), ~0.4–0.5 MB; far ~1.7k; the shuttle 95.9k → trimmed to its budget. */
+// (2026-12-03, plan 160: the livery's zones — copies of the paint's own faces on its big panels, dented with it — on
+// every level: near +75–100 kB a car, the minibus 1.61 MB, the sport saloon 1.60 and 92.5k triangles; mid +20–40 kB,
+// the estate GL's 18.04k triangles; hidden unless a livery's painted on them)
 const CAR = {
-  near: { mb: 1.6, tris: 90000 },
-  mid: { mb: 0.6, tris: 18000 },
+  near: { mb: 1.7, tris: 95000 },
+  mid: { mb: 0.6, tris: 19000 },
   far: { mb: 0.12, tris: 2600 },
   extra: { mb: 0.05, tris: 2600 },
   wheel: { mb: 0.12, tris: 6000 },

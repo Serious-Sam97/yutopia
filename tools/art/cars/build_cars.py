@@ -162,7 +162,62 @@ def dents_work(groups, wid):
                     continue
                 crumple = 0.6 + 0.4 * math.sin(p.x * 23.0 + p.y * 17.0) * math.sin(p.z * 19.0 + p.x * 7.0)
                 k.data[i].co = v.co + push[name] * (0.09 * w * w * crumple)
+    follow_dents(groups, kinds)
     return True
+
+
+def follow_dents(groups, kinds=("paint",)):
+    """(plan 160) Each livery zone dents as the paint under it does: each of its points moved as the point of the
+    paint nearest it (its triangle's dents mixed by where it falls in it), not by the dent fields themselves — the
+    crumple's 30 cm wave sampled on the zone's own grid would leave the paint showing through it in a dented car.
+    A zone follows the paint of its own part (a door's, the body's)."""
+    from mathutils.bvhtree import BVHTree
+    from mathutils.geometry import barycentric_transform
+
+    for g, obs in groups.items():
+        zs = [o for o in obs if o["kind"].startswith("zone_")]
+        # (the nearest surface of any kind — a box of fibre under a zone isn't dented, so neither is the zone; only
+        # the dented kinds move it)
+        ps = [o for o in obs if not o["kind"].startswith(("zone_", "glass", "collider")) and o.type == "MESH"]
+        if not zs or not any(o["kind"] in kinds and o.data.shape_keys for o in ps):
+            continue
+        verts, tris, disp = [], [], {n: [] for n in DENT_NAMES}
+        for o in ps:
+            mw = o.matrix_world
+            R = mw.to_3x3()
+            base = len(verts)
+            kb = o.data.shape_keys.key_blocks if o["kind"] in kinds and o.data.shape_keys else {}
+            verts += [mw @ v.co for v in o.data.vertices]
+            for n in DENT_NAMES:
+                k = kb.get(n)
+                disp[n] += [R @ (k.data[i].co - v.co) if k else Vector() for i, v in enumerate(o.data.vertices)]
+            for p in o.data.polygons:
+                vi = list(p.vertices)
+                for j in range(1, len(vi) - 1):
+                    tris.append((base + vi[0], base + vi[j], base + vi[j + 1]))
+        bvh = BVHTree.FromPolygons(verts, tris)
+        for z in zs:
+            if not z.data.shape_keys:
+                z.shape_key_add(name="Basis")
+            mw = z.matrix_world
+            Ri = mw.to_3x3().inverted()
+            near = []
+            for v in z.data.vertices:
+                p = mw @ v.co
+                loc, _n, idx, _d = bvh.find_nearest(p, 0.25)
+                near.append((loc, tris[idx]) if loc is not None else None)
+            for n in DENT_NAMES:
+                k = z.shape_key_add(name=n, from_mix=False)
+                D = disp[n]
+                for i, v in enumerate(z.data.vertices):
+                    hit = near[i]
+                    if hit is None:
+                        continue
+                    loc, (a, b, c) = hit
+                    # (the dent at that point of the triangle: its corners' dents mixed by where it falls)
+                    d = barycentric_transform(loc, verts[a], verts[b], verts[c], verts[a] + D[a], verts[b] + D[b], verts[c] + D[c]) - loc
+                    if d.length_squared > 0:
+                        k.data[i].co = v.co + Ri @ d
 
 
 def hang(car, groups, root_name):
@@ -322,8 +377,10 @@ def build_variant(vid):
     near_tris = tri_count(groups) - sum(kit.tris(o) for o in groups.get("collider", []))
     for g, obs in groups.items():
         for o in obs:
-            if o["kind"] == "paint" and g in ("body",) or (o["kind"] == "paint" and g.startswith(("door_", "bonnet", "boot"))):
+            if o["kind"] == "paint" and (g == "body" or g.startswith(("door_", "bonnet", "boot"))):
                 dents(o, b)
+    # (plan 160: the livery's zones dent with the paint they lie on)
+    follow_dents(groups)
     root = hang(car, groups, vid)
     path = os.path.join(OUT, f"{vid}.glb")
     size = export(path, root)
@@ -350,6 +407,8 @@ def build_variant(vid):
         "morphs": ["dent_front", "dent_rear", "dent_left", "dent_right", "dent_roof"],
         "hull": hull,
         "bed": bed,
+        # (plan 160 F1a: its livery zones, their size in metres)
+        "zones": getattr(car, "zones", {}),
     }
     # ── mid: the cabin's small parts gone, everything thinned ──
     if "--no-mid" not in argv:
@@ -379,7 +438,8 @@ def build_far(body):
         obs = groups[g]
         kept = []
         for o in obs:
-            if o["kind"] not in keep_kinds or g in ("steering", "lever", "handbrake") or g.startswith(("pedal", "wiper", "mirror", "screen")):
+            zone = o["kind"].startswith("zone_")
+            if (o["kind"] not in keep_kinds and not zone) or g in ("steering", "lever", "handbrake") or g.startswith(("pedal", "wiper", "mirror", "screen")):
                 kit.kill(o)
             else:
                 kept.append(o)
@@ -396,6 +456,9 @@ def build_far(body):
         out["body"].append(j)
     total = tri_count(out)
     for o in out["body"]:
+        # (plan 160: a livery zone kept whole — a few dozen faces; thinned, its picture would tear)
+        if o["kind"].startswith("zone_"):
+            continue
         share = {"paint": 0.55, "glass": 0.1, "tyre": 0.15}.get(o["kind"], 0.04)
         want = 1500 * share
         if kit.tris(o) > want:
@@ -406,7 +469,7 @@ def build_far(body):
     path = os.path.join(OUT, f"{body}-far.glb")
     size = export(path, root)
     print(f"wrote {path} ({size / 1e6:.2f} MB), {tri_count(out)} triangles")
-    return {"file": f"{body}-far.glb", "tris": tri_count(out), "bytes": size}
+    return {"file": f"{body}-far.glb", "tris": tri_count(out), "bytes": size, "zones": getattr(car, "zones", {})}
 
 
 def build_work(wid):
@@ -456,7 +519,7 @@ def build_work(wid):
             if ratio < 1.0:
                 for g, obs in groups.items():
                     for o in obs:
-                        if kit.tris(o) > 40:
+                        if kit.tris(o) > 40 and not o["kind"].startswith("zone_"):
                             decimate(o, ratio)
         if lod == "far":
             car.pivots = {}
@@ -499,6 +562,8 @@ def build_work(wid):
                 "morphs": DENT_NAMES if dented else [],
                 "hull": hull,
                 "bed": bed,
+                # (plan 160 F1a: its livery zones, their size in metres)
+                "zones": getattr(car, "zones", {}),
             }
         else:
             entry["tris"][lod] = tris
@@ -569,8 +634,9 @@ def main():
     with open(MANIFEST, "w") as f:
         json.dump(man, f, indent=1)
     print("wrote", MANIFEST)
-    # (plan 159: the backs for the server too)
-    beds.write_shared(man)
+    # (plan 159: the backs for the server too — the game's own files only, not a trial build's --out)
+    if os.path.abspath(OUT) == os.path.abspath(os.path.join(ROOT, "apps/client/public/life/cars")):
+        beds.write_shared(man)
 
 
 main()

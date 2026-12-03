@@ -483,110 +483,6 @@
      ],
      "parent": "body"
     },
-    "livery_police_door_fl": {
-     "at": [
-      0.61,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fl"
-    },
-    "livery_taxi_door_fl": {
-     "at": [
-      0.61,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fl"
-    },
-    "livery_police_door_fr": {
-     "at": [
-      0.61,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fr"
-    },
-    "livery_taxi_door_fr": {
-     "at": [
-      0.61,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fr"
-    },
-    "livery_police_door_rl": {
-     "at": [
-      -0.505,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rl"
-    },
-    "livery_taxi_door_rl": {
-     "at": [
-      -0.505,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rl"
-    },
-    "livery_police_door_rr": {
-     "at": [
-      -0.505,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rr"
-    },
-    "livery_taxi_door_rr": {
-     "at": [
-      -0.505,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rr"
-    },
     "wheel_fl": {
      "at": [
       1.37,
@@ -778,12 +674,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 84155,
-    "mid": 16124
+    "near": 86753,
+    "mid": 16582
    },
    "bytes": {
-    "near": 1451480,
-    "mid": 410596
+    "near": 1525760,
+    "mid": 431772
    },
    "materials": [
     "battery",
@@ -814,8 +710,6 @@
     "lens",
     "lens_amber",
     "lens_red",
-    "livery_police",
-    "livery_taxi",
     "needle",
     "paint",
     "plate",
@@ -830,7 +724,14 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_bonnet",
+    "zone_boot",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -1036,6 +937,43 @@
       0.903
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.44,
+     "h": 1.405,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.16,
+     "h": 0.67,
+     "nose": ""
+    },
+    "boot": {
+     "w": 1.14,
+     "h": 0.73,
+     "nose": ""
+    }
    }
   },
   "saloon-gl": {
@@ -1519,110 +1457,6 @@
      ],
      "parent": "body"
     },
-    "livery_police_door_fl": {
-     "at": [
-      0.61,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fl"
-    },
-    "livery_taxi_door_fl": {
-     "at": [
-      0.61,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fl"
-    },
-    "livery_police_door_fr": {
-     "at": [
-      0.61,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fr"
-    },
-    "livery_taxi_door_fr": {
-     "at": [
-      0.61,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fr"
-    },
-    "livery_police_door_rl": {
-     "at": [
-      -0.505,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rl"
-    },
-    "livery_taxi_door_rl": {
-     "at": [
-      -0.505,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rl"
-    },
-    "livery_police_door_rr": {
-     "at": [
-      -0.505,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rr"
-    },
-    "livery_taxi_door_rr": {
-     "at": [
-      -0.505,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rr"
-    },
     "wheel_fl": {
      "at": [
       1.37,
@@ -1814,12 +1648,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 84435,
-    "mid": 16260
+    "near": 87033,
+    "mid": 16718
    },
    "bytes": {
-    "near": 1440116,
-    "mid": 424652
+    "near": 1514296,
+    "mid": 445840
    },
    "materials": [
     "alloy",
@@ -1851,8 +1685,6 @@
     "lens",
     "lens_amber",
     "lens_red",
-    "livery_police",
-    "livery_taxi",
     "needle",
     "paint",
     "plate",
@@ -1868,7 +1700,14 @@
     "velvet",
     "vinyl",
     "walnut",
-    "webbing"
+    "webbing",
+    "zone_bonnet",
+    "zone_boot",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -2074,6 +1913,43 @@
       0.903
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.44,
+     "h": 1.405,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.16,
+     "h": 0.67,
+     "nose": ""
+    },
+    "boot": {
+     "w": 1.14,
+     "h": 0.73,
+     "nose": ""
+    }
    }
   },
   "saloon-sport": {
@@ -2557,110 +2433,6 @@
      ],
      "parent": "body"
     },
-    "livery_police_door_fl": {
-     "at": [
-      0.61,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fl"
-    },
-    "livery_taxi_door_fl": {
-     "at": [
-      0.61,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fl"
-    },
-    "livery_police_door_fr": {
-     "at": [
-      0.61,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fr"
-    },
-    "livery_taxi_door_fr": {
-     "at": [
-      0.61,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fr"
-    },
-    "livery_police_door_rl": {
-     "at": [
-      -0.505,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rl"
-    },
-    "livery_taxi_door_rl": {
-     "at": [
-      -0.505,
-      0.6,
-      -0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rl"
-    },
-    "livery_police_door_rr": {
-     "at": [
-      -0.505,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rr"
-    },
-    "livery_taxi_door_rr": {
-     "at": [
-      -0.505,
-      0.6,
-      0.92
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rr"
-    },
     "wheel_fl": {
      "at": [
       1.37,
@@ -2852,12 +2624,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 89867,
-    "mid": 16688
+    "near": 92469,
+    "mid": 17150
    },
    "bytes": {
-    "near": 1525000,
-    "mid": 430260
+    "near": 1600644,
+    "mid": 451508
    },
    "materials": [
     "alloy_dark",
@@ -2890,8 +2662,6 @@
     "lens",
     "lens_amber",
     "lens_red",
-    "livery_police",
-    "livery_taxi",
     "needle",
     "paint",
     "plate",
@@ -2905,7 +2675,14 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_bonnet",
+    "zone_boot",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -3111,6 +2888,43 @@
       0.903
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.44,
+     "h": 1.405,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.16,
+     "h": 0.67,
+     "nose": ""
+    },
+    "boot": {
+     "w": 1.14,
+     "h": 0.73,
+     "nose": ""
+    }
    }
   },
   "estate-base": {
@@ -3785,12 +3599,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 82902,
-    "mid": 16733
+    "near": 86488,
+    "mid": 17527
    },
    "bytes": {
-    "near": 1453368,
-    "mid": 403552
+    "near": 1549088,
+    "mid": 441380
    },
    "materials": [
     "battery",
@@ -3835,7 +3649,13 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -4041,6 +3861,38 @@
       0.892
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.44,
+     "h": 1.405,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.16,
+     "h": 2.0,
+     "nose": ""
+    }
    }
   },
   "estate-gl": {
@@ -4715,12 +4567,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 85646,
-    "mid": 17245
+    "near": 89232,
+    "mid": 18039
    },
    "bytes": {
-    "near": 1496912,
-    "mid": 434196
+    "near": 1598912,
+    "mid": 472040
    },
    "materials": [
     "alloy",
@@ -4768,7 +4620,13 @@
     "vinyl",
     "walnut",
     "webbing",
-    "woodgrain"
+    "woodgrain",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -4974,6 +4832,38 @@
       0.892
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.44,
+     "h": 1.405,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.16,
+     "h": 2.0,
+     "nose": ""
+    }
    }
   },
   "estate-utility": {
@@ -5628,12 +5518,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 77772,
-    "mid": 15176
+    "near": 81598,
+    "mid": 16018
    },
    "bytes": {
-    "near": 1378944,
-    "mid": 379044
+    "near": 1477608,
+    "mid": 417348
    },
    "materials": [
     "battery",
@@ -5677,7 +5567,13 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -5903,6 +5799,38 @@
       0.802
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.44,
+     "h": 1.405,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.16,
+     "h": 2.04,
+     "nose": ""
+    }
    }
   },
   "hatch-base": {
@@ -6545,12 +6473,12 @@
     "door_fr"
    ],
    "tris": {
-    "near": 77979,
-    "mid": 14844
+    "near": 80609,
+    "mid": 15472
    },
    "bytes": {
-    "near": 1413716,
-    "mid": 360524
+    "near": 1488508,
+    "mid": 386816
    },
    "materials": [
     "battery",
@@ -6595,7 +6523,13 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -6801,6 +6735,38 @@
       0.811
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.56,
+     "h": 0.555,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 3.45,
+     "h": 0.185,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.56,
+     "h": 0.555,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 3.45,
+     "h": 0.185,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.26,
+     "h": 0.99,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.03,
+     "h": 0.91,
+     "nose": ""
+    }
    }
   },
   "hatch-gl": {
@@ -7475,12 +7441,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 82902,
-    "mid": 16502
+    "near": 85496,
+    "mid": 17150
    },
    "bytes": {
-    "near": 1465792,
-    "mid": 402892
+    "near": 1551880,
+    "mid": 436060
    },
    "materials": [
     "alloy",
@@ -7526,7 +7492,13 @@
     "under",
     "velvet",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -7732,6 +7704,38 @@
       0.811
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.56,
+     "h": 0.555,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 3.45,
+     "h": 0.185,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.56,
+     "h": 0.555,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 3.45,
+     "h": 0.185,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.26,
+     "h": 0.99,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.03,
+     "h": 0.91,
+     "nose": ""
+    }
    }
   },
   "hatch-hot": {
@@ -8374,12 +8378,12 @@
     "door_fr"
    ],
    "tris": {
-    "near": 84089,
-    "mid": 15472
+    "near": 86755,
+    "mid": 16122
    },
    "bytes": {
-    "near": 1448860,
-    "mid": 381756
+    "near": 1529360,
+    "mid": 411524
    },
    "materials": [
     "alloy_dark",
@@ -8425,7 +8429,13 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -8631,6 +8641,38 @@
       0.811
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.56,
+     "h": 0.555,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 3.45,
+     "h": 0.185,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.56,
+     "h": 0.555,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 3.45,
+     "h": 0.185,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.26,
+     "h": 0.99,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.03,
+     "h": 0.91,
+     "nose": ""
+    }
    }
   },
   "4x4-short": {
@@ -9273,12 +9315,12 @@
     "door_fr"
    ],
    "tris": {
-    "near": 74474,
-    "mid": 15153
+    "near": 76654,
+    "mid": 15683
    },
    "bytes": {
-    "near": 1291092,
-    "mid": 366628
+    "near": 1352204,
+    "mid": 388376
    },
    "materials": [
     "battery",
@@ -9324,7 +9366,13 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_back",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -9503,6 +9551,38 @@
      "right": 1.679
     },
     "blocks": []
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.16,
+     "h": 0.6,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 3.3,
+     "h": 0.23,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.16,
+     "h": 0.6,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 3.3,
+     "h": 0.23,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.3,
+     "h": 0.96,
+     "nose": ""
+    },
+    "back": {
+     "w": 1.24,
+     "h": 0.26,
+     "nose": ""
+    }
    }
   },
   "4x4-long": {
@@ -9973,110 +10053,6 @@
      "side": -1,
      "kind": "hinge"
     },
-    "livery_police_door_fl": {
-     "at": [
-      0.91,
-      0.6,
-      -0.85
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fl"
-    },
-    "livery_taxi_door_fl": {
-     "at": [
-      0.91,
-      0.6,
-      -0.85
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fl"
-    },
-    "livery_police_door_fr": {
-     "at": [
-      0.91,
-      0.6,
-      0.85
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fr"
-    },
-    "livery_taxi_door_fr": {
-     "at": [
-      0.91,
-      0.6,
-      0.85
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fr"
-    },
-    "livery_police_door_rl": {
-     "at": [
-      -0.155,
-      0.6,
-      -0.85
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rl"
-    },
-    "livery_taxi_door_rl": {
-     "at": [
-      -0.155,
-      0.6,
-      -0.85
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rl"
-    },
-    "livery_police_door_rr": {
-     "at": [
-      -0.155,
-      0.6,
-      0.85
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rr"
-    },
-    "livery_taxi_door_rr": {
-     "at": [
-      -0.155,
-      0.6,
-      0.85
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_rr"
-    },
     "wheel_fl": {
      "at": [
       1.4,
@@ -10268,12 +10244,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 83689,
-    "mid": 16819
+    "near": 85051,
+    "mid": 17025
    },
    "bytes": {
-    "near": 1464212,
-    "mid": 417288
+    "near": 1513588,
+    "mid": 424044
    },
    "materials": [
     "battery",
@@ -10305,8 +10281,6 @@
     "lens",
     "lens_amber",
     "lens_red",
-    "livery_police",
-    "livery_taxi",
     "needle",
     "paint",
     "plate",
@@ -10321,7 +10295,13 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_back",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -10517,6 +10497,38 @@
       0.822
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.71,
+     "h": 0.6,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 3.95,
+     "h": 0.23,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.71,
+     "h": 0.6,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 3.95,
+     "h": 0.23,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.3,
+     "h": 0.96,
+     "nose": ""
+    },
+    "back": {
+     "w": 1.24,
+     "h": 0.26,
+     "nose": ""
+    }
    }
   },
   "4x4-expedition": {
@@ -11178,12 +11190,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 85863,
-    "mid": 16998
+    "near": 88473,
+    "mid": 17572
    },
    "bytes": {
-    "near": 1464672,
-    "mid": 410960
+    "near": 1538860,
+    "mid": 436172
    },
    "materials": [
     "battery",
@@ -11228,7 +11240,13 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_back",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -11424,6 +11442,38 @@
       0.822
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.65,
+     "h": 0.6,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 3.95,
+     "h": 0.2,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.65,
+     "h": 0.6,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 3.95,
+     "h": 0.2,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.3,
+     "h": 0.96,
+     "nose": ""
+    },
+    "back": {
+     "w": 1.24,
+     "h": 0.26,
+     "nose": ""
+    }
    }
   },
   "pickup-single": {
@@ -12046,12 +12096,12 @@
     "door_fr"
    ],
    "tris": {
-    "near": 74091,
-    "mid": 14355
+    "near": 77523,
+    "mid": 15165
    },
    "bytes": {
-    "near": 1301424,
-    "mid": 350464
+    "near": 1387256,
+    "mid": 380428
    },
    "materials": [
     "battery",
@@ -12095,7 +12145,14 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_back",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -12301,6 +12358,43 @@
       0.854
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.83,
+     "h": 0.6,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.7,
+     "h": 0.17,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.83,
+     "h": 0.6,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.7,
+     "h": 0.17,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.48,
+     "h": 1.4,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.24,
+     "h": 0.76,
+     "nose": ""
+    },
+    "back": {
+     "w": 1.4,
+     "h": 0.28,
+     "nose": ""
+    }
    }
   },
   "pickup-crew": {
@@ -12975,12 +13069,12 @@
     "door_rr"
    ],
    "tris": {
-    "near": 85771,
-    "mid": 16048
+    "near": 89611,
+    "mid": 16894
    },
    "bytes": {
-    "near": 1449816,
-    "mid": 390712
+    "near": 1551396,
+    "mid": 425884
    },
    "materials": [
     "alloy",
@@ -13026,7 +13120,14 @@
     "under",
     "velvet",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_back",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -13232,6 +13333,43 @@
       0.854
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 2.35,
+     "h": 0.6,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 5.0,
+     "h": 0.17,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 2.35,
+     "h": 0.6,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 5.0,
+     "h": 0.17,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.48,
+     "h": 1.4,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.24,
+     "h": 1.51,
+     "nose": ""
+    },
+    "back": {
+     "w": 1.4,
+     "h": 0.28,
+     "nose": ""
+    }
    }
   },
   "pickup-flatbed": {
@@ -13840,12 +13978,12 @@
     "door_fr"
    ],
    "tris": {
-    "near": 67957,
-    "mid": 12981
+    "near": 70743,
+    "mid": 13595
    },
    "bytes": {
-    "near": 1245340,
-    "mid": 322144
+    "near": 1324892,
+    "mid": 349572
    },
    "materials": [
     "battery",
@@ -13890,7 +14028,13 @@
     "under",
     "vinyl",
     "webbing",
-    "wood"
+    "wood",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -14079,6 +14223,38 @@
      "right": 1.31
     },
     "blocks": []
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.67,
+     "h": 0.6,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 2.92,
+     "h": 0.17,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.67,
+     "h": 0.6,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 2.92,
+     "h": 0.17,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.48,
+     "h": 1.4,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.24,
+     "h": 0.76,
+     "nose": ""
+    }
    }
   },
   "van-panel": {
@@ -14527,84 +14703,6 @@
      ],
      "parent": "body"
     },
-    "livery_police_door_fl": {
-     "at": [
-      1.07,
-      0.6,
-      -0.93
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fl"
-    },
-    "livery_taxi_door_fl": {
-     "at": [
-      1.07,
-      0.6,
-      -0.93
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fl"
-    },
-    "livery_police_door_fr": {
-     "at": [
-      1.07,
-      0.6,
-      0.93
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fr"
-    },
-    "livery_taxi_door_fr": {
-     "at": [
-      1.07,
-      0.6,
-      0.93
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_fr"
-    },
-    "livery_police_door_sr": {
-     "at": [
-      0.1,
-      0.6,
-      0.93
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_sr"
-    },
-    "livery_taxi_door_sr": {
-     "at": [
-      0.1,
-      0.6,
-      0.93
-     ],
-     "axis": [
-      0,
-      1,
-      0
-     ],
-     "parent": "door_sr"
-    },
     "wheel_fl": {
      "at": [
       1.28,
@@ -14809,12 +14907,12 @@
     "door_sr"
    ],
    "tris": {
-    "near": 77957,
-    "mid": 13936
+    "near": 79959,
+    "mid": 14130
    },
    "bytes": {
-    "near": 1396384,
-    "mid": 361372
+    "near": 1479776,
+    "mid": 379800
    },
    "materials": [
     "battery",
@@ -14845,8 +14943,6 @@
     "lens",
     "lens_amber",
     "lens_red",
-    "livery_police",
-    "livery_taxi",
     "needle",
     "paint",
     "plate",
@@ -14860,7 +14956,16 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_back",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_panel_l",
+    "zone_panel_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -15066,6 +15171,53 @@
       0.865
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.98,
+     "h": 0.64,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.1,
+     "h": 0.27,
+     "nose": "l"
+    },
+    "panel_l": {
+     "w": 2.5,
+     "h": 0.73,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.98,
+     "h": 0.64,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.1,
+     "h": 0.27,
+     "nose": "r"
+    },
+    "panel_r": {
+     "w": 2.5,
+     "h": 0.73,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.46,
+     "h": 0.62,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.4,
+     "h": 2.79,
+     "nose": ""
+    },
+    "back": {
+     "w": 1.4,
+     "h": 0.24,
+     "nose": ""
+    }
    }
   },
   "van-minibus": {
@@ -15778,12 +15930,12 @@
     "door_sr"
    ],
    "tris": {
-    "near": 86107,
-    "mid": 15728
+    "near": 89015,
+    "mid": 16180
    },
    "bytes": {
-    "near": 1513220,
-    "mid": 384512
+    "near": 1608008,
+    "mid": 409956
    },
    "materials": [
     "battery",
@@ -15828,7 +15980,14 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_back",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -16017,6 +16176,43 @@
      "right": 1.925
     },
     "blocks": []
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.98,
+     "h": 0.64,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.1,
+     "h": 0.27,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.98,
+     "h": 0.64,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.1,
+     "h": 0.27,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.46,
+     "h": 0.62,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.4,
+     "h": 2.79,
+     "nose": ""
+    },
+    "back": {
+     "w": 1.4,
+     "h": 0.24,
+     "nose": ""
+    }
    }
   },
   "van-camper": {
@@ -16689,12 +16885,12 @@
     "door_sr"
    ],
    "tris": {
-    "near": 82701,
-    "mid": 15822
+    "near": 85393,
+    "mid": 16256
    },
    "bytes": {
-    "near": 1490548,
-    "mid": 400328
+    "near": 1582480,
+    "mid": 425508
    },
    "materials": [
     "alloy",
@@ -16743,7 +16939,14 @@
     "under",
     "velvet",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_back",
+    "zone_bonnet",
+    "zone_flank_l",
+    "zone_flank_r",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -16949,6 +17152,43 @@
       0.912
      ]
     ]
+   },
+   "zones": {
+    "side_l": {
+     "w": 1.98,
+     "h": 0.64,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.1,
+     "h": 0.27,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.98,
+     "h": 0.64,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.1,
+     "h": 0.27,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.46,
+     "h": 0.62,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.4,
+     "h": 2.79,
+     "nose": ""
+    },
+    "back": {
+     "w": 1.4,
+     "h": 0.24,
+     "nose": ""
+    }
    }
   },
   "snowmobile": {
@@ -17180,7 +17420,7 @@
     "far": 1569
    },
    "bytes": {
-    "near": 202564,
+    "near": 224532,
     "mid": 112152,
     "far": 60504
    },
@@ -17208,7 +17448,13 @@
     "trim",
     "vinyl"
    ],
-   "morphs": [],
+   "morphs": [
+    "dent_front",
+    "dent_rear",
+    "dent_left",
+    "dent_right",
+    "dent_roof"
+   ],
    "hull": [
     [
      1.2,
@@ -17750,7 +17996,9 @@
      0.645,
      0.477
     ]
-   ]
+   ],
+   "bed": null,
+   "zones": {}
   },
   "snowcat": {
    "file": "snowcat.glb",
@@ -18128,7 +18376,7 @@
     "far": 1631
    },
    "bytes": {
-    "near": 397256,
+    "near": 420036,
     "mid": 206536,
     "far": 70196
    },
@@ -18158,7 +18406,13 @@
     "trim",
     "vinyl"
    ],
-   "morphs": [],
+   "morphs": [
+    "dent_front",
+    "dent_rear",
+    "dent_left",
+    "dent_right",
+    "dent_roof"
+   ],
    "hull": [
     [
      -2.14,
@@ -18775,7 +19029,9 @@
      2.4,
      -0.856
     ]
-   ]
+   ],
+   "bed": null,
+   "zones": {}
   },
   "ploughtruck": {
    "file": "ploughtruck.glb",
@@ -19166,7 +19422,7 @@
     "far": 1910
    },
    "bytes": {
-    "near": 539796,
+    "near": 561740,
     "mid": 181124,
     "far": 75936
    },
@@ -19201,7 +19457,13 @@
     "under",
     "vinyl"
    ],
-   "morphs": [],
+   "morphs": [
+    "dent_front",
+    "dent_rear",
+    "dent_left",
+    "dent_right",
+    "dent_roof"
+   ],
    "hull": [
     [
      -3.3,
@@ -19768,7 +20030,9 @@
      1.6,
      1.4606
     ]
-   ]
+   ],
+   "bed": null,
+   "zones": {}
   },
   "tractor": {
    "file": "tractor.glb",
@@ -20082,7 +20346,7 @@
     "far": 1665
    },
    "bytes": {
-    "near": 397408,
+    "near": 411724,
     "mid": 124260,
     "far": 65800
    },
@@ -20114,7 +20378,13 @@
     "under",
     "vinyl"
    ],
-   "morphs": [],
+   "morphs": [
+    "dent_front",
+    "dent_rear",
+    "dent_left",
+    "dent_right",
+    "dent_roof"
+   ],
    "hull": [
     [
      1.95,
@@ -20896,7 +21166,9 @@
      0.8787,
      -0.0
     ]
-   ]
+   ],
+   "bed": null,
+   "zones": {}
   },
   "toboggan": {
    "file": "toboggan.glb",
@@ -21231,7 +21503,9 @@
      0.207,
      0.3361
     ]
-   ]
+   ],
+   "bed": null,
+   "zones": {}
   },
   "shuttle-bus": {
    "file": "shuttle-bus.glb",
@@ -21947,12 +22221,12 @@
     "door_mr"
    ],
    "tris": {
-    "near": 87367,
-    "mid": 18970
+    "near": 89011,
+    "mid": 19334
    },
    "bytes": {
-    "near": 1368428,
-    "mid": 391488
+    "near": 1404604,
+    "mid": 402164
    },
    "materials": [
     "caliper",
@@ -21991,7 +22265,10 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_roof",
+    "zone_side_l",
+    "zone_side_r"
    ],
    "morphs": [
     "dent_front",
@@ -22161,7 +22438,25 @@
      1.06,
      1.19
     ]
-   ]
+   ],
+   "bed": null,
+   "zones": {
+    "side_l": {
+     "w": 4.44,
+     "h": 0.6,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 4.44,
+     "h": 0.6,
+     "nose": "r"
+    },
+    "roof": {
+     "w": 2.0,
+     "h": 9.2,
+     "nose": ""
+    }
+   }
   },
   "boxtruck": {
    "file": "boxtruck.glb",
@@ -22560,14 +22855,14 @@
     "door_fr"
    ],
    "tris": {
-    "near": 54324,
-    "mid": 10290,
-    "far": 1782
+    "near": 55266,
+    "mid": 11232,
+    "far": 2599
    },
    "bytes": {
-    "near": 743360,
-    "mid": 229964,
-    "far": 82988
+    "near": 764080,
+    "mid": 243488,
+    "far": 93980
    },
    "materials": [
     "alloy",
@@ -22603,7 +22898,12 @@
     "tyre",
     "under",
     "vinyl",
-    "webbing"
+    "webbing",
+    "zone_back",
+    "zone_box_l",
+    "zone_box_r",
+    "zone_cab_l",
+    "zone_cab_r"
    ],
    "morphs": [
     "dent_front",
@@ -23507,6 +23807,33 @@
      "right": 3.435
     },
     "blocks": []
+   },
+   "zones": {
+    "box_l": {
+     "w": 5.14,
+     "h": 2.22,
+     "nose": "l"
+    },
+    "box_r": {
+     "w": 5.14,
+     "h": 2.22,
+     "nose": "r"
+    },
+    "back": {
+     "w": 2.16,
+     "h": 1.85,
+     "nose": ""
+    },
+    "cab_l": {
+     "w": 1.16,
+     "h": 0.69,
+     "nose": "l"
+    },
+    "cab_r": {
+     "w": 1.16,
+     "h": 0.69,
+     "nose": "r"
+    }
    }
   },
   "lorry": {
@@ -23898,14 +24225,14 @@
     "door_fr"
    ],
    "tris": {
-    "near": 57960,
-    "mid": 11048,
-    "far": 1976
+    "near": 58020,
+    "mid": 11108,
+    "far": 2025
    },
    "bytes": {
-    "near": 790900,
-    "mid": 243712,
-    "far": 88076
+    "near": 798612,
+    "mid": 247560,
+    "far": 91668
    },
    "materials": [
     "alloy",
@@ -23942,7 +24269,9 @@
     "trim",
     "tyre",
     "under",
-    "vinyl"
+    "vinyl",
+    "zone_cab_l",
+    "zone_cab_r"
    ],
    "morphs": [
     "dent_front",
@@ -24967,7 +25296,20 @@
      0.9841,
      -0.73
     ]
-   ]
+   ],
+   "bed": null,
+   "zones": {
+    "cab_l": {
+     "w": 1.26,
+     "h": 0.83,
+     "nose": "l"
+    },
+    "cab_r": {
+     "w": 1.26,
+     "h": 0.83,
+     "nose": "r"
+    }
+   }
   },
   "lorry-trailer": {
    "file": "lorry-trailer.glb",
@@ -25295,14 +25637,14 @@
    },
    "doors": [],
    "tris": {
-    "near": 51364,
-    "mid": 8340,
-    "far": 1728
+    "near": 53212,
+    "mid": 10188,
+    "far": 3296
    },
    "bytes": {
-    "near": 578044,
-    "mid": 155080,
-    "far": 57132
+    "near": 605576,
+    "mid": 169876,
+    "far": 66784
    },
    "materials": [
     "caliper",
@@ -25325,7 +25667,10 @@
     "steel_paint",
     "trim",
     "tyre",
-    "under"
+    "under",
+    "zone_back",
+    "zone_box_l",
+    "zone_box_r"
    ],
    "morphs": [
     "dent_front",
@@ -26129,44 +26474,290 @@
      "right": 3.915
     },
     "blocks": []
+   },
+   "zones": {
+    "box_l": {
+     "w": 10.7,
+     "h": 2.42,
+     "nose": "l"
+    },
+    "box_r": {
+     "w": 10.7,
+     "h": 2.42,
+     "nose": "r"
+    },
+    "back": {
+     "w": 2.22,
+     "h": 2.0,
+     "nose": ""
+    }
    }
   }
  },
  "far": {
   "saloon": {
    "file": "saloon-far.glb",
-   "tris": 1578,
-   "bytes": 47536
+   "tris": 2404,
+   "bytes": 69932,
+   "zones": {
+    "side_l": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.44,
+     "h": 1.405,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.16,
+     "h": 0.67,
+     "nose": ""
+    },
+    "boot": {
+     "w": 1.14,
+     "h": 0.73,
+     "nose": ""
+    }
+   }
   },
   "estate": {
    "file": "estate-far.glb",
-   "tris": 1579,
-   "bytes": 48248
+   "tris": 2373,
+   "bytes": 68500,
+   "zones": {
+    "side_l": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.95,
+     "h": 0.597,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.4,
+     "h": 0.188,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.44,
+     "h": 1.405,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.16,
+     "h": 2.0,
+     "nose": ""
+    }
+   }
   },
   "hatch": {
    "file": "hatch-far.glb",
-   "tris": 1577,
-   "bytes": 47108
+   "tris": 2205,
+   "bytes": 65312,
+   "zones": {
+    "side_l": {
+     "w": 1.56,
+     "h": 0.555,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 3.45,
+     "h": 0.185,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.56,
+     "h": 0.555,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 3.45,
+     "h": 0.185,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.26,
+     "h": 0.99,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.03,
+     "h": 0.91,
+     "nose": ""
+    }
+   }
   },
   "4x4": {
    "file": "4x4-far.glb",
-   "tris": 1689,
-   "bytes": 51804
+   "tris": 2201,
+   "bytes": 66508,
+   "zones": {
+    "side_l": {
+     "w": 1.71,
+     "h": 0.6,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 3.95,
+     "h": 0.23,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.71,
+     "h": 0.6,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 3.95,
+     "h": 0.23,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.3,
+     "h": 0.96,
+     "nose": ""
+    }
+   }
   },
   "pickup": {
    "file": "pickup-far.glb",
-   "tris": 1628,
-   "bytes": 49704
+   "tris": 2438,
+   "bytes": 71424,
+   "zones": {
+    "side_l": {
+     "w": 1.83,
+     "h": 0.6,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.7,
+     "h": 0.17,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.83,
+     "h": 0.6,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.7,
+     "h": 0.17,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.48,
+     "h": 1.4,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.24,
+     "h": 0.76,
+     "nose": ""
+    },
+    "back": {
+     "w": 1.4,
+     "h": 0.28,
+     "nose": ""
+    }
+   }
   },
   "van": {
    "file": "van-far.glb",
-   "tris": 1577,
-   "bytes": 47132
+   "tris": 2047,
+   "bytes": 70016,
+   "zones": {
+    "side_l": {
+     "w": 1.98,
+     "h": 0.64,
+     "nose": "l"
+    },
+    "flank_l": {
+     "w": 4.1,
+     "h": 0.27,
+     "nose": "l"
+    },
+    "panel_l": {
+     "w": 2.5,
+     "h": 0.73,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 1.98,
+     "h": 0.64,
+     "nose": "r"
+    },
+    "flank_r": {
+     "w": 4.1,
+     "h": 0.27,
+     "nose": "r"
+    },
+    "panel_r": {
+     "w": 2.5,
+     "h": 0.73,
+     "nose": "r"
+    },
+    "bonnet": {
+     "w": 1.46,
+     "h": 0.62,
+     "nose": ""
+    },
+    "roof": {
+     "w": 1.4,
+     "h": 2.79,
+     "nose": ""
+    },
+    "back": {
+     "w": 1.4,
+     "h": 0.24,
+     "nose": ""
+    }
+   }
   },
   "shuttle": {
    "file": "shuttle-far.glb",
-   "tris": 1632,
-   "bytes": 50560
+   "tris": 1996,
+   "bytes": 59568,
+   "zones": {
+    "side_l": {
+     "w": 4.44,
+     "h": 0.6,
+     "nose": "l"
+    },
+    "side_r": {
+     "w": 4.44,
+     "h": 0.6,
+     "nose": "r"
+    },
+    "roof": {
+     "w": 2.0,
+     "h": 9.2,
+     "nose": ""
+    }
+   }
   }
  },
  "extras": {
@@ -26209,8 +26800,8 @@
   "lightbar": {
    "file": "extras/lightbar.glb",
    "socket": "x_roof",
-   "tris": 2808,
-   "bytes": 40724
+   "tris": 1144,
+   "bytes": 30204
   },
   "taxisign": {
    "file": "extras/taxisign.glb",
@@ -26221,8 +26812,8 @@
   "pushpods": {
    "file": "extras/pushpods.glb",
    "socket": "x_front",
-   "tris": 648,
-   "bytes": 10372
+   "tris": 264,
+   "bytes": 7804
   }
  },
  "wheels": {

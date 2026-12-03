@@ -17,6 +17,7 @@ from mathutils import Matrix, Vector
 import kit
 import parts
 from dress import Car
+import zones  # noqa: E402
 
 
 class Spec:
@@ -886,6 +887,8 @@ def conv_cab(car, nose, back, hw, roof, seat_x, seat_y, seat_z, eye_z, fx, wheel
     dx1 = ws_x0 - 0.12
     dx0 = back + 0.32
     dz0, dz1 = zb + 0.1, ws0 + 0.02
+    # (plan 160: its doors' lower panels, their outer face — the livery's "cab" zone)
+    car.cab_door = (dx0, dx1, dz0, dz1, hw - 0.01)
     def edge_x(z):
         return dx1 - 0.05 + (z - dz1 - 0.06) * (ex / ez) * 0.9
     for sd in (1, -1):
@@ -1086,6 +1089,8 @@ def lorry(car):
     ap(wheel_at(car, "fr", fx, -b.track, b.wheel_r, b.wheel_w, "truck", aggressive=False))
     ap(wheel_at(car, "rl", rx, b.track, b.wheel_r, b.wheel_w * 0.85, "truck", aggressive=True, dual=True))
     ap(wheel_at(car, "rr", rx, -b.track, b.wheel_r, b.wheel_w * 0.85, "truck", aggressive=True, dual=True))
+    # (plan 160) the livery's zones: the cab's doors
+    ap(zones.cab_doors(car))
 
 
 def boxtruck(car):
@@ -1163,6 +1168,8 @@ def boxtruck(car):
     ap(wheel_at(car, "fr", fx, -b.track, b.wheel_r, b.wheel_w, "steel"))
     ap(wheel_at(car, "rl", rx, b.track, b.wheel_r, b.wheel_w, "steel", dual=True))
     ap(wheel_at(car, "rr", rx, -b.track, b.wheel_r, b.wheel_w, "steel", dual=True))
+    # (plan 160) the livery's zones: the box's sides and door, the cab's doors
+    ap(zones.boxtruck(car, bx0, bx1, zb, zt, hw, tail))
 
 
 def lorry_trailer(car):
@@ -1318,6 +1325,8 @@ def lorry_trailer(car):
     car.pt("eye", (nose - 0.5, 0, zt - 0.5))
     car.pt("kingpin", (0, 0, zb - 0.16))
     car.pt("doors", (tail - 0.05, 0, zb))
+    # (plan 160) the livery's zones: the box's sides and its barn doors
+    ap(zones.trailer(car, nose, tail, zb, zt, hw))
 
 
 BUILD = {

@@ -3,6 +3,7 @@ export * from "./body.ts";
 export * from "./damage.ts";
 export * from "./grip.ts";
 export * from "./homes.ts";
+export * from "./livery.ts";
 export * from "./look.ts";
 export * from "./net.ts";
 export * from "./own.ts";

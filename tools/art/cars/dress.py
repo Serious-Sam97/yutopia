@@ -861,9 +861,11 @@ def dress(spec, v, lod="near"):
     ap(detail.outside(car, skin, near))
     ap(detail.arch_lips(car, skin, near))
     ap(detail.inside(car, near))
-    # (plan 146 F9a: the police's SUV and van wear the livery too — the 4×4's and the van's doors)
-    if b.id in ("saloon", "4x4", "van"):
-        ap(detail.liveries(car, skin))
+    # (plan 160 F1a: the livery zones on every body — the police's, the taxi's, the depot's, a dealer's, one made
+    # by its owner, all painted by the game on them)
+    import zones
+
+    ap(zones.road(car, skin))
 
     # ── the wheels ──
     r, w = b.wheel_r, b.wheel_w

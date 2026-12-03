@@ -1,3 +1,4 @@
+import { fleetLivery, type Livery } from "@yutopia/shared/car/livery";
 import {
   DEPOT_ANNEX,
   DEPOT_BAYS_LOCAL,
@@ -39,6 +40,7 @@ import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometr
 import { asset } from "@/lib/asset";
 import { adoptLife } from "../look/lit";
 import { tinted } from "./campus";
+import { drawEmblem, fitText, SANS } from "./car/livery-paint";
 import type { ThirdPersonView } from "./view";
 
 // (docs/plan/157-depot-looks.md) A depot as it's seen, in its kit's frame (shared depots.ts: +x along the shed's front,
@@ -156,21 +158,6 @@ function picture(key: string, w: number, h: number, draw: (g: CanvasRenderingCon
   pictures.set(key, t);
   return t;
 }
-const SANS = `"Helvetica Neue", "Arial Narrow", Arial, sans-serif`;
-/** A line of text drawn no wider than `max` (squeezed across if it must be: never cut off). */
-function fitText(g: CanvasRenderingContext2D, s: string, x: number, y: number, max: number) {
-  const w = g.measureText(s).width;
-  if (w <= max) {
-    g.fillText(s, x, y);
-    return;
-  }
-  const k = max / w;
-  g.save();
-  g.translate(x, y);
-  g.scale(k, 1);
-  g.fillText(s, 0, 0);
-  g.restore();
-}
 /** A seeded random (the same scuffs on every depot's paving each time). */
 function rng(seed: number) {
   let s = seed >>> 0;
@@ -179,106 +166,16 @@ function rng(seed: number) {
     return s / 4294967296;
   };
 }
-/** The depot's mark: a navy box with an arrow round it (the pylon's, the poster's, the fleet's). */
-export function drawMark(
-  g: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  s: number,
-  ink = "#f4f1e6",
-  on = "#1f2f4f",
-) {
-  g.save();
-  g.translate(x, y);
-  g.fillStyle = on;
-  g.beginPath();
-  g.arc(0, 0, s, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = ink;
-  g.fillStyle = ink;
-  g.lineWidth = s * 0.12;
-  // (a parcel, in three-quarter view)
-  const b = s * 0.42;
-  g.beginPath();
-  g.moveTo(-b, -b * 0.3);
-  g.lineTo(0, -b * 0.75);
-  g.lineTo(b, -b * 0.3);
-  g.lineTo(b, b * 0.55);
-  g.lineTo(0, b);
-  g.lineTo(-b, b * 0.55);
-  g.closePath();
-  g.moveTo(-b, -b * 0.3);
-  g.lineTo(0, b * 0.15);
-  g.lineTo(b, -b * 0.3);
-  g.moveTo(0, b * 0.15);
-  g.lineTo(0, b);
-  g.stroke();
-  // (the arrow sweeping round it)
-  g.lineWidth = s * 0.1;
-  g.beginPath();
-  g.arc(0, 0, s * 0.76, Math.PI * 0.95, Math.PI * 1.85);
-  g.stroke();
-  const a = Math.PI * 1.85;
-  const ax = Math.cos(a) * s * 0.76;
-  const ay = Math.sin(a) * s * 0.76;
-  g.beginPath();
-  g.moveTo(ax + s * 0.2, ay + s * 0.02);
-  g.lineTo(ax - s * 0.06, ay - s * 0.14);
-  g.lineTo(ax - s * 0.02, ay + s * 0.2);
-  g.closePath();
-  g.fill();
-  g.restore();
-}
+/** (plan 160 F6b) The depot's design — its fleet's livery (shared car/livery.ts) —: its signs drawn from it, its mark by
+ *  the livery painter, so the pylon, the dispatch band, the plates and the vans say one name with one mark. */
+const DEPOT: Livery = fleetLivery("depot") as Livery;
+const css = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
+const NAVY = css(DEPOT.c1);
+const GOLD = css(DEPOT.c2);
 
-/** (plan 157 F9a) The fleet's wrap: one picture a side of a vehicle's box (`aspect`: its length over its height) — a navy
- *  swoosh rising to the back under a yellow line, the mark and the depot's name by the nose. `flip`: the side whose
- *  nose is on the picture's right (the swoosh and the words mirrored round, the letters not). */
-export function liveryTex(kind: string, pt: boolean, aspect: number, flip: boolean): CanvasTexture | null {
-  const w = 1024;
-  const h = Math.max(128, Math.min(640, Math.round(w / Math.max(0.5, aspect))));
-  return picture(`livery|${kind}|${pt}|${h}|${flip}`, w, h, (g) => {
-    g.clearRect(0, 0, w, h);
-    const X = (x: number) => (flip ? w - x : x);
-    const curve = (lift: number) => {
-      g.moveTo(X(0), h * (0.82 - lift));
-      g.bezierCurveTo(X(w * 0.45), h * (0.86 - lift), X(w * 0.7), h * (0.62 - lift), X(w), h * (0.36 - lift));
-    };
-    g.fillStyle = "#1f2f4f";
-    g.beginPath();
-    g.moveTo(X(0), h);
-    curve(0);
-    g.lineTo(X(w), h);
-    g.closePath();
-    g.fill();
-    g.strokeStyle = "#e8be32";
-    g.lineWidth = Math.max(4, h * 0.035);
-    g.beginPath();
-    curve(0.07);
-    g.stroke();
-    const r = h * 0.2;
-    const mx = X(w * 0.03 + r * 1.2);
-    drawMark(g, mx, h * 0.36, r);
-    g.fillStyle = "#1f2f4f";
-    g.textBaseline = "middle";
-    g.textAlign = flip ? "right" : "left";
-    g.font = `900 ${Math.round(h * 0.25)}px ${SANS}`;
-    const tx = flip ? mx - r * 1.35 : mx + r * 1.35;
-    fitText(g, pt ? "DEPÓSITO" : "DEPOT", tx, h * 0.3, w * 0.5);
-    g.font = `700 ${Math.round(h * 0.1)}px ${SANS}`;
-    g.fillStyle = "#3a4458";
-    fitText(g, pt ? "Cargas · Encomendas · Comida" : "Cargo · Parcels · Food", tx, h * 0.5, w * 0.5);
-    // (the fleet's word at the back, on the swoosh)
-    g.fillStyle = "#fbf6e8";
-    g.font = `800 ${Math.round(h * 0.09)}px ${SANS}`;
-    g.textAlign = flip ? "left" : "right";
-    fitText(
-      g,
-      kind === "van" ? (pt ? "ENTREGAS" : "DELIVERIES") : pt ? "FROTA DO DEPÓSITO" : "DEPOT FLEET",
-      X(w * 0.97),
-      h * 0.9,
-      w * 0.4,
-    );
-  });
+/** The depot's mark (its livery's emblem: a parcel with an arrow round it, cream on navy). */
+function drawMark(g: CanvasRenderingContext2D, x: number, y: number, s: number, ink = "#f4f1e6", on = NAVY) {
+  drawEmblem(g, DEPOT.emblem ?? "parcel", x, y, s, ink, on);
 }
 
 // ── the paving's picture: the plot round the shed (DEPOT_SPAN, 34 × 29 m) ──
@@ -534,7 +431,7 @@ function mouthPicture(len: number): CanvasTexture | null {
 function signBox(pt: boolean) {
   // (plan 157) the annex's fascia band, 3.76 × 0.38 m: the mark, the word, what's done there, the way to the window
   return picture(`depot-sign|${pt}`, 1536, 156, (g) => {
-    g.fillStyle = "#1f2f4f";
+    g.fillStyle = NAVY;
     g.fillRect(0, 0, 1536, 156);
     drawMark(g, 78, 78, 52);
     g.fillStyle = "#fbf6e8";
@@ -542,7 +439,7 @@ function signBox(pt: boolean) {
     g.textAlign = "left";
     g.textBaseline = "middle";
     fitText(g, pt ? "DESPACHO" : "DISPATCH", 146, 82, 540);
-    g.fillStyle = "#e8be32";
+    g.fillStyle = GOLD;
     g.fillRect(712, 34, 6, 88);
     g.font = `600 42px ${SANS}`;
     fitText(g, pt ? "Motoristas · Cargas · Contratações" : "Drivers · Loads · Hiring", 744, 80, 480);
@@ -557,9 +454,9 @@ function poster(pt: boolean) {
   return picture(`depot-poster|${pt}`, 300, 420, (g) => {
     g.fillStyle = "#f3efe2";
     g.fillRect(0, 0, 300, 420);
-    g.fillStyle = "#e8be32";
+    g.fillStyle = GOLD;
     g.fillRect(0, 0, 300, 120);
-    g.fillStyle = "#1f2f4f";
+    g.fillStyle = NAVY;
     g.font = `900 46px ${SANS}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
@@ -591,7 +488,7 @@ function poster(pt: boolean) {
 }
 function pylonFace(name: string, pt: boolean) {
   return picture(`depot-pylon|${name}|${pt}`, 512, 640, (g) => {
-    g.fillStyle = "#1f2f4f";
+    g.fillStyle = NAVY;
     g.fillRect(0, 0, 512, 640);
     drawMark(g, 256, 128, 92);
     g.fillStyle = "#fbf6e8";
@@ -601,7 +498,7 @@ function pylonFace(name: string, pt: boolean) {
     fitText(g, pt ? "DEPÓSITO" : "DEPOT", 256, 276, 470);
     g.font = `700 40px ${SANS}`;
     fitText(g, name.toUpperCase(), 256, 336, 470);
-    g.fillStyle = "#e8be32";
+    g.fillStyle = GOLD;
     g.fillRect(40, 380, 432, 8);
     g.fillStyle = "#fbf6e8";
     g.font = `600 34px ${SANS}`;
@@ -1172,7 +1069,7 @@ export function buildDepotLook(
   face(mats.paintedFace(poster(pt), view), 0.42, 0.59, ax + 1.25, 1.6, az + 1.004, 0, FRONT);
   // the docks' numbers: on the side doors' head boxes, beside the big door
   DEPOT_DOCKS.forEach((x, i) => {
-    const tex = plate(`depot-dock-${i}|${pt}`, 256, 96, "#111", "#e8be32", [`${pt ? "DOCA" : "DOCK"} ${i + 1}`], [56]);
+    const tex = plate(`depot-dock-${i}|${pt}`, 256, 96, "#111", GOLD, [`${pt ? "DOCA" : "DOCK"} ${i + 1}`], [56]);
     if (x === 0) face(mats.paintedFace(tex, view), 0.7, 0.26, x + 3.5, 2.45, 7.04, 0, FRONT);
     else face(mats.paintedFace(tex, view), 0.8, 0.3, x, DEPOT_SIDE_DOOR.h + 0.56, 7.02 + 0.505, 0, FRONT);
   });
@@ -1205,7 +1102,7 @@ export function buildDepotLook(
     512,
     256,
     "#f4f1e6",
-    "#1f2f4f",
+    NAVY,
     pt ? ["MOTORISTAS", "apresentem-se no", "DESPACHO ◂"] : ["DRIVERS", "report to", "DISPATCH ◂"],
     [62, 40, 62],
   );

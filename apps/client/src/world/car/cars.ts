@@ -92,7 +92,6 @@ import {
 import { feel92 } from "@yutopia/shared/car/assist";
 import { Drive, defOf } from "@yutopia/shared/car/drive";
 import { hitchTrailer } from "@yutopia/shared/car/rig";
-import { GOD_FLEET_ID } from "@yutopia/shared/depots";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import { plateFor } from "@yutopia/shared/law";
 import type { PulledCar } from "@yutopia/shared/physics";
@@ -3160,7 +3159,7 @@ export class Cars {
         this.root.add(p.full.root);
       }
       if (r && (want === "far" || !p.full?.ready) && !p.far && body) {
-        p.far = buildFar(body, look.colour, r, camD);
+        p.far = buildFar(body, look.colour, r, camD, look.livery);
         placeModel(p.far.root, P.x, y + 0.02, P.z, P.a);
         p.far.root.userData.still = true;
         this.root.add(p.far.root);
@@ -5162,28 +5161,6 @@ export class Cars {
       };
     }
     return null;
-  }
-  /** (plan 151 phase 7) The depot's fleet as drawn near now (their livery's decals: tp/transport3d.ts): each model's
-   *  root, its kind — a lorry's trailer's too, as kind "trailer". */
-  depotModels(): { root: Object3D; kind: string }[] {
-    const out: { root: Object3D; kind: string }[] = [];
-    const add = (m: Sedan | null, kind: CarKind) => {
-      if (!m) return;
-      out.push({ root: m.root, kind });
-      const tr = kind === "lorry" ? this.trailers.rootOf(m) : null;
-      if (tr) out.push({ root: tr, kind: "trailer" });
-    };
-    // (the town depot's fleet, and God mode's depots' — plan 156's ids)
-    for (const [id, p] of this.parked)
-      if ((/^depot-\d+$/.test(id) || GOD_FLEET_ID.test(id)) && p.full) add(p.full, p.kind);
-    for (const l of this.live.values()) if (l.role === "depot") add(l.model, l.kind);
-    // (plan 158: their trailers let down somewhere)
-    for (const [id, key] of this.dropKeys) {
-      if (!/^depot-\d+$/.test(id) && !GOD_FLEET_ID.test(id)) continue;
-      const tr = this.trailers.rootOf(key);
-      if (tr) out.push({ root: tr, kind: "trailer" });
-    }
-    return out;
   }
   /** (plan 151 F6a) The load aboard the car I drive, in kg: added to its body's mass on Jolt — nothing else of how it
    *  drives touched. */

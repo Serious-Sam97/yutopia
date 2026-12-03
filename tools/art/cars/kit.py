@@ -167,7 +167,8 @@ def mat(kind):
         return MATS[kind]
     import texmap
 
-    c, metal, rough, x = MAT[kind]
+    # (plan 160: a livery zone — the game paints it; white here)
+    c, metal, rough, x = MAT[kind] if not kind.startswith("zone_") else ((1.0, 1.0, 1.0), 0.0, 0.4, {"coat": 1.0, "clip": True})
     m = bpy.data.materials.new(kind)
     m.use_nodes = True
     b = m.node_tree.nodes["Principled BSDF"]

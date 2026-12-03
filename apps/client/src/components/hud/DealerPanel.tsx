@@ -17,6 +17,7 @@ import {
   plateOf,
   startLook,
   twoToneOf,
+  validLivery,
   wheelsOf,
 } from "@yutopia/shared/car";
 import { useEffect, useRef, useState } from "react";
@@ -25,6 +26,7 @@ import { hud, useHud } from "@/world/store";
 import type { Stand } from "@/world/tp/car/stand";
 import { ItemThumb } from "./build/thumbs";
 import { useWorld } from "./ctx";
+import { LiveryPicker } from "./LiveryPicker";
 import { Panel } from "./Panel";
 
 // MOTORS, the car dealer on Main Street (docs/plan/43-the-spot.md, phase 2): every drivable vehicle, a plate
@@ -32,7 +34,8 @@ import { Panel } from "./Panel";
 // colour, its extras, its wheels, the car turning on a stand as it'll be in the world. "Take it" and it's
 // there beside you, in the collection bay (the server's `car:buy`). One each: a new one retires the old.
 // The same panel repaints the one you have, parked at home (`objectId` "repaint:<its id>", the server's
-// `car:look`), free for now. Loaded with the cars (car/cars.ts registers it: the world page is full).
+// `car:look`), free for now. Loaded with the cars (car/cars.ts registers it: the world page is full). (plan 160) A
+// road car's livery too: a ready one, or one made (LiveryPicker.tsx).
 
 addStrings(
   {
@@ -182,20 +185,30 @@ export function DealerPanel({ objectId }: { objectId: string }) {
       s?.dispose();
     };
   }, []);
+  // (a moment after the last change: typing a livery's words doesn't make the car again at each letter)
   useEffect(() => {
-    if (standOk) stand.current?.show(look);
+    if (!standOk) return;
+    const tm2 = setTimeout(() => stand.current?.show(look), 220);
+    return () => clearTimeout(tm2);
   }, [look, standOk]);
 
   const pickModel = (k: CarKind) => {
     setModel(k);
-    // (another body: its base, the paint kept)
-    setLook((l) => ({ ...startLook(k, mineKind === k ? mineLook : null), colour: l.colour }));
+    // (another body: its base, the paint kept — and its livery, on a body that has the zones for it)
+    setLook((l) => {
+      const n = { ...startLook(k, mineKind === k ? mineLook : null), colour: l.colour };
+      if (l.livery && !isBikeKind(k) && n.variant.includes("-")) n.livery = l.livery;
+      return n;
+    });
   };
   const set = (p: Partial<CarLook>) => setLook((l) => ({ ...l, ...p }));
   const variants = bodyVariants(model);
   const extras = extrasOf(look.variant) as string[];
   const wheels = wheelsOf(look.variant) as string[];
   const two = twoToneOf(look.variant);
+  // (plan 160: a livery on a road body — its model has the zones —, checked as the server will)
+  const liveryOk = !isBikeKind(model) && look.variant.includes("-");
+  const liveryBad = !!look.livery && !validLivery(look.livery);
 
   // (plan 98 phase 26) asked: waiting for the server's word — the button busy; a refusal shown here, not only as a toast;
   // an old car to be retired: asked once more first
@@ -427,6 +440,23 @@ export function DealerPanel({ objectId }: { objectId: string }) {
               </div>
             </div>
           )}
+          {liveryOk && (
+            <LiveryPicker
+              key={`${model}|${repaint}`}
+              value={look.livery}
+              onChange={(lv) =>
+                setLook((l) => {
+                  const n = { ...l };
+                  if (lv) n.livery = lv;
+                  else delete n.livery;
+                  return n;
+                })
+              }
+              chip={chip}
+              label={label}
+              swatch={swatch}
+            />
+          )}
           {!repaint && (
             <div>
               {label("motorsPlate")}
@@ -452,7 +482,7 @@ export function DealerPanel({ objectId }: { objectId: string }) {
               style={{ height: 42, padding: "0 26px" }}
               data-motors-take
               onClick={go}
-              disabled={pending}
+              disabled={pending || liveryBad}
               aria-busy={pending}
             >
               {pending ? "…" : tm(repaint ? "motorsRepaint" : confirm ? "motorsSwapSure" : "motorsTake")}

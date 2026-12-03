@@ -2816,7 +2816,10 @@ export function toSchema(o: WorldObjectDef): WorldObject {
   w.y = o.y;
   w.yaw = o.yaw ?? 0;
   w.refId = o.refId ?? 0;
-  w.props = JSON.stringify(o.props ?? {});
+  const props = JSON.stringify(o.props ?? {});
+  // (schema 3.0.76 sends a string of exactly 255 bytes as "": a space after it — a car's look with its livery, plan
+  // 160, is often about that long)
+  w.props = Buffer.byteLength(props) === 255 ? `${props} ` : props;
   return w;
 }
 

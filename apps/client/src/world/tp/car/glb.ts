@@ -5,10 +5,13 @@ import {
   doorSlot,
   FLATS,
   type Hole,
+  type Livery,
+  liveryZones,
   PANE_CRACK,
   PANE_GONE,
   PART,
   WRECK,
+  type ZoneInfo,
 } from "@yutopia/shared/car";
 import { type ModelBed, modelBedOf } from "@yutopia/shared/car/beds";
 import {
@@ -53,6 +56,7 @@ import {
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { asset } from "@/lib/asset";
+import { lang } from "@/lib/i18n";
 import { AssetQueue, loadLifeGLTF } from "../../look/life-assets";
 import { libMaterial } from "../../look/life-matlib";
 import { LIBRARY, type MatId } from "../../look/life-matlib-list";
@@ -62,6 +66,7 @@ import { mergeWith } from "../merge-static";
 import { lampPatch, tailPatch } from "../tail-glow";
 import { layerShader } from "../wx3d";
 import { type BarLamps, barLamps, barPattern } from "./lightbar";
+import { liveryTexture } from "./livery-paint";
 import { type Door, type Lights, type Opening, parkedDash, type Sedan, skyLit, type Wheel, type Wiper } from "./model";
 import { plateTexture } from "./screen-tex";
 import { type Cluster, drawCluster, drawRadio } from "./vfd";
@@ -118,11 +123,13 @@ export interface ManifestCar {
   hull?: V3[];
   /** (plan 159 F1) its back as measured on it (tools/art/cars/beds.py): what its load lies in */
   bed?: ModelBed | null;
+  /** (plan 160) its livery's zones (tools/art/cars/zones.py): each one's size in metres, its nose's end */
+  zones?: Record<string, ZoneInfo>;
 }
 export interface CarManifest {
   version: number;
   cars: Record<string, ManifestCar>;
-  far: Record<string, { file: string; tris?: number }>;
+  far: Record<string, { file: string; tris?: number; zones?: Record<string, ZoneInfo> }>;
   extras: Record<string, { file: string; socket: string }>;
   wheels: Record<string, { file: string; ref: { r: number; width: number } }>;
 }
@@ -457,6 +464,23 @@ function paintWear(m: MeshStandardMaterial, u: Wear) {
     layerShader(sh, "car");
   };
   m.customProgramCacheKey = () => "car-paint-glb";
+}
+
+/** (plan 160) A livery zone's material: its picture's clear parts cut away (no blending to sort), a hair in front of
+ *  the paint under it whatever the distance. */
+function zoneMaterial(map: Texture): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({
+    map,
+    roughness: 0.38,
+    metalness: 0,
+    alphaTest: 0.5,
+    alphaToCoverage: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -4,
+  });
+  m.name = "livery";
+  return m;
 }
 
 /** A material of the file's made this car's own (a clone: three's clone leaves the shader's patches out). */
@@ -807,6 +831,8 @@ class GlbCar implements Sedan {
   private readonly mine: Material[] = []; // (this car's own materials: let go with it)
   private readonly geos: BufferGeometry[] = [];
   private paint: MeshStandardMaterial[] = [];
+  /** (plan 160) its livery's zones' materials, by zone (null: nothing painted there) */
+  private readonly zoneMats = new Map<string, MeshStandardMaterial | null>();
   private paintMeshes: Mesh[] = [];
   private lampMats = new Map<string, MeshStandardMaterial[]>();
   private screenMat: MeshBasicMaterial | null = null;
@@ -1216,15 +1242,32 @@ class GlbCar implements Sedan {
     });
   }
 
+  /** (plan 160) A zone's material for its livery: the painter's shared picture on a material of this car's own (its
+   *  dirt and snow as its paint's), one a zone. Null: nothing painted there. */
+  private zoneMat(l: Livery, zone: string, z: ZoneInfo | undefined): MeshStandardMaterial | null {
+    if (!z) return null;
+    const had = this.zoneMats.get(zone);
+    if (had !== undefined) return had;
+    const tex = liveryTexture(l, zone, z, lang() === "pt", this.e.kind);
+    const m = tex ? this.mat(zoneMaterial(tex)) : null;
+    if (m) {
+      paintWear(m, this.wear);
+      skyLit(m);
+    }
+    this.zoneMats.set(zone, m);
+    return m;
+  }
+
   /** The car's own materials, under `root`: its paint (and the police's white doors, a second colour),
    *  its lamps, its dash, its plate; the rest shared with every car of its file. */
   private ownMaterials(root: Object3D) {
     const look = this.o.look;
     const colour = look?.colour ?? 0x6b2430;
     const role = this.o.role ?? "";
+    // (plan 160: its livery's zones — those it's painted on shown with their pictures, the rest hidden)
+    const zones = this.e.zones ?? {};
+    const used = look?.livery ? new Set(liveryZones(look.livery, Object.keys(zones))) : null;
     root.traverse((x) => {
-      // (the police's and the taxi's liveries: parts of their own, shown on a car of that role)
-      if (x.name.startsWith("livery_")) x.visible = !!role && x.name.startsWith(`livery_${role}`);
       const m = x as Mesh;
       if (!m.isMesh) return;
       const mat = m.material as MeshStandardMaterial;
@@ -1290,8 +1333,14 @@ class GlbCar implements Sedan {
           this.envMats.add(this.tyreMat);
         }
         m.material = this.tyreMat;
-      } else if (n.startsWith("livery")) {
-        m.visible = !!role && n.includes(role);
+      } else if (n.startsWith("zone_")) {
+        const zn = n.slice(5);
+        const zm = used?.has(zn) && look?.livery ? this.zoneMat(look.livery, zn, zones[zn]) : null;
+        m.visible = !!zm;
+        if (zm) {
+          m.material = zm;
+          m.castShadow = false;
+        }
       } else if (mat.isMeshStandardMaterial) this.envMats.add(mat);
       if (n === "glass" || n === "glass_tint") m.castShadow = false;
     });
@@ -3113,9 +3162,14 @@ export function buildFar(
   colour: number,
   renderer: WebGLRenderer,
   priority = 0,
+  livery?: Livery,
 ): { root: Group; ready: () => boolean; dispose: () => void } {
   const root = new Group();
   const f = carManifest()?.far[body];
+  // (plan 160: its livery's zones, as near)
+  const zones = f?.zones ?? {};
+  const used = livery ? new Set(liveryZones(livery, Object.keys(zones))) : null;
+  const pt = lang() === "pt";
   let ready = false;
   let gone = false;
   const mats: Material[] = [];
@@ -3137,6 +3191,17 @@ export function buildFar(
             skyLit(p);
             mats.push(p);
             m.material = p;
+          } else if (mat?.name?.startsWith("zone_")) {
+            const zn = mat.name.slice(5);
+            const tex = livery && used?.has(zn) && zones[zn] ? liveryTexture(livery, zn, zones[zn], pt, body) : null;
+            m.visible = !!tex;
+            if (tex) {
+              const z = zoneMaterial(tex);
+              skyLit(z);
+              mats.push(z);
+              m.material = z;
+              m.castShadow = false;
+            }
           }
         });
         root.add(c);
