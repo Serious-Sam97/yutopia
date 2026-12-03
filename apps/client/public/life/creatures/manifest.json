@@ -1,0 +1,89 @@
+{
+ "_note": "tools/art/creatures/build_creatures.py \u2014 nose along +X, feet (the moth's root) on y=0, metres",
+ "hollow": {
+  "file": "hollow.glb",
+  "bytes": 248324,
+  "tris": 8589,
+  "bones": 29,
+  "clips": {
+   "idle": 3.0,
+   "move": 1.0,
+   "strike": 1.083,
+   "recoil": 0.583,
+   "die": 2.167
+  },
+  "loop": [
+   "idle",
+   "move"
+  ],
+  "size_m": {
+   "length": 0.479,
+   "width": 0.607,
+   "height": 2.544
+  },
+  "materials": [
+   "hollow"
+  ],
+  "move_speed": 2.2,
+  "hit": 0.5,
+  "height_body": 2.28
+ },
+ "moth": {
+  "file": "moth.glb",
+  "bytes": 197416,
+  "tris": 7492,
+  "bones": 27,
+  "clips": {
+   "idle": 2.0,
+   "move": 1.0,
+   "strike": 0.917,
+   "recoil": 0.583,
+   "die": 2.5
+  },
+  "loop": [
+   "idle",
+   "move"
+  ],
+  "size_m": {
+   "length": 1.207,
+   "width": 2.696,
+   "height": 1.994
+  },
+  "materials": [
+   "moth",
+   "glow"
+  ],
+  "move_speed": 3.2,
+  "hit": 0.4,
+  "hover": 1.45,
+  "tilt": 50.0
+ },
+ "drowned": {
+  "file": "drowned.glb",
+  "bytes": 252552,
+  "tris": 9698,
+  "bones": 29,
+  "clips": {
+   "idle": 3.0,
+   "move": 0.833,
+   "strike": 1.083,
+   "recoil": 0.583,
+   "die": 2.333
+  },
+  "loop": [
+   "idle",
+   "move"
+  ],
+  "size_m": {
+   "length": 0.364,
+   "width": 0.55,
+   "height": 1.723
+  },
+  "materials": [
+   "drowned"
+  ],
+  "move_speed": 2.0,
+  "hit": 0.54,
+  "height_body": 1.7
+ }
+}

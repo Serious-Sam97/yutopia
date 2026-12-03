@@ -32,7 +32,7 @@ import type { Biome } from "@yutopia/shared/land";
 import { JOB_SPOTS, JOBS, type Job, type SpotKind } from "@yutopia/shared/npc/mind";
 import { PLACE_LIMITS, PLACED_TYPES, placesOf } from "@yutopia/shared/npc/places";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useLang } from "@/lib/i18n";
+import { lang, useLang } from "@/lib/i18n";
 import { buildingPicture, onPictures } from "@/world/god/building-pictures";
 import type { PublishSummary } from "@/world/god/controller";
 import { GOD_READY, GOD_TOOLS, type GodHud as GodState, type GodTool, hud, useHud } from "@/world/store";
@@ -555,6 +555,15 @@ function Plate({ g }: { g: GodState }) {
       >
         {t("npcs")}
       </a>
+      {/* (plan 149 phase 5) the written cases: the editor, a panel over God mode ("Here": where the camera looks) */}
+      <button
+        type="button"
+        className="deck-btn h-9 hidden sm:inline-flex items-center shrink-0"
+        onClick={() => hud.set({ panel: { kind: "case-editor" } })}
+        data-god-cases
+      >
+        {lang() === "pt" ? "Casos" : "Cases"}
+      </button>
       {/* (on a phone: the draft's name, opening the list — the mock 18-mobile-drafts) */}
       <button
         type="button"

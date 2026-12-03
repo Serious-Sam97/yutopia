@@ -1,5 +1,5 @@
 import type { Tool } from "@yutopia/shared/builder";
-import { BoxGeometry, type BufferGeometry, CylinderGeometry } from "three";
+import { BoxGeometry, type BufferGeometry, CylinderGeometry, TorusGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { tinted } from "./campus";
 
@@ -16,14 +16,22 @@ const box = (w: number, h: number, d: number, x: number, y: number, z: number, c
 const rod = (r: number, h: number, y: number, c: number, r2 = r) =>
   tinted(new CylinderGeometry(r, r2, h, 8).translate(0, y, 0), c);
 
+/** (plan 149) …and the detective's kit, held the same way: the magnifier (its lens up the handle), the fingerprint kit
+ *  (a little case hanging from its handle) */
+export type HandTool = Tool | "magnifier" | "printkit";
+export const isHandTool = (k: unknown): k is HandTool =>
+  k === "axe" || k === "hammer" || k === "sledge" || k === "magnifier" || k === "printkit";
+
 /** How long each is (m: grip to head), and where the other hand takes it two-handed (m up the handle; 0: one hand). */
-export const TOOL_LEN: Record<Tool, { len: number; other: number }> = {
+export const TOOL_LEN: Record<HandTool, { len: number; other: number }> = {
   axe: { len: 0.74, other: -0.04 },
   hammer: { len: 0.3, other: 0 },
   sledge: { len: 0.84, other: 0.3 },
+  magnifier: { len: 0.17, other: 0 },
+  printkit: { len: 0.2, other: 0 },
 };
 
-function parts(t: Tool): BufferGeometry[] {
+function parts(t: HandTool): BufferGeometry[] {
   const L = TOOL_LEN[t].len;
   switch (t) {
     case "axe":
@@ -55,12 +63,32 @@ function parts(t: Tool): BufferGeometry[] {
         box(0.082, 0.082, 0.02, 0, L, 0.115, STEEL),
         box(0.082, 0.082, 0.02, 0, L, -0.115, STEEL),
       ];
+    case "magnifier":
+      return [
+        // (a turned wooden handle, a brass collar, the brass ring round its lens — the lens facing +z)
+        rod(0.012, 0.11, 0.03, WOOD_DARK, 0.015),
+        rod(0.014, 0.02, 0.095, BRASS),
+        tinted(new TorusGeometry(0.048, 0.006, 8, 24).translate(0, L, 0), BRASS),
+        tinted(new CylinderGeometry(0.045, 0.045, 0.004, 24).rotateX(Math.PI / 2).translate(0, L, 0), GLASS),
+      ];
+    case "printkit":
+      return [
+        // (its handle in the fist, the little black case under it, a brush and a jar of powder clipped on its side)
+        box(0.07, 0.012, 0.016, 0, 0.004, 0, 0x1c1c1c),
+        box(0.012, 0.03, 0.014, -0.03, 0.02, 0, 0x1c1c1c),
+        box(0.012, 0.03, 0.014, 0.03, 0.02, 0, 0x1c1c1c),
+        box(0.2, 0.15, 0.07, 0, 0.11, 0, 0x26282c),
+        box(0.202, 0.012, 0.072, 0, 0.12, 0, STEEL),
+        rod(0.012, 0.05, 0.1, 0xd8d2c4).translate(0.08, 0, 0.042),
+      ];
   }
 }
+const BRASS = 0xb08a3e;
+const GLASS = 0xcfe6ef;
 
-const made = new Map<Tool, BufferGeometry>();
-/** A tool's model (cached; never disposed — three of them). */
-export function toolModel(t: Tool): BufferGeometry {
+const made = new Map<HandTool, BufferGeometry>();
+/** A tool's model (cached; never disposed — five of them). */
+export function toolModel(t: HandTool): BufferGeometry {
   let g = made.get(t);
   if (g) return g;
   const ps = parts(t);

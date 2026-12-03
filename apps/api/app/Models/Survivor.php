@@ -31,6 +31,8 @@ class Survivor extends Model
         // (plan 148) the builder's tools (one a slot) and the materials a house is built of
         'axe' => 1, 'hammer' => 1, 'sledge' => 1,
         'planks' => 20, 'bricks' => 20, 'glass' => 10,
+        // (plan 149) the detective's kit
+        'magnifier' => 1, 'printkit' => 1,
     ];
 
     // (plan 87) carried one at a time (shared/inventory.ts ONE_OF)

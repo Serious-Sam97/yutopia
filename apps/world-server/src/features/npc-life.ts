@@ -233,6 +233,10 @@ interface Life {
   ploughing: boolean;
   /** pulled up after a crash, to get out and have a word (F10a) */
   angry: boolean;
+  /** (plan 149) a client gone up to a detective: there, still till `until` (0: not there yet) */
+  visit?: { level: number; x: number; y: number; ms: number; until: number; face: { x: number; y: number } };
+  /** (plan 149 F7a) taken by a case's creature: out of sight (never dead) till brought back */
+  taken?: boolean;
   /** a bus ride (F7b, by distance — F7.1a): which line (its driver's key), from stop to stop, then on to where they
    *  were going; walking to the stop, waiting at it, on board (which seat) */
   bus: {
@@ -1653,6 +1657,12 @@ registerFeature((room: WorldRoom) => {
     runFrom: () => {},
     draw: () => false,
     letGo: () => {},
+    // (plan 149: the detective's — detectiveApi below)
+    people: () => [],
+    come: () => false,
+    sayLine: () => {},
+    take: () => false,
+    giveBack: () => {},
   };
 
   // ── (plan 123) what's done with them: the menu (F4c) ──
@@ -2158,6 +2168,8 @@ registerFeature((room: WorldRoom) => {
   // ── (plan 146) the law's (lawApi): witnesses phoning it in; hit (F8a: down a while, never dead — then back at their place);
   // tased (down where they stand, up again); whose car a parked one is ──
   const NPC_DOWN_MS = 30_000;
+  /** (plan 149) the floor the taken are on: none anyone stands on */
+  const TAKEN_LEVEL = -900;
   const npcHp = new Map<string, number>();
   /** down: to wake where they lie (a taser's), or back at their place (hurt) */
   const downHome = new Map<string, boolean>();
@@ -2189,6 +2201,95 @@ registerFeature((room: WorldRoom) => {
     }
     downHome.delete(l.key);
   };
+  // ── (plan 149) the detective's (detectiveApi): the town's people for its cases, a client walking up to a detective,
+  // the taken out of sight and back (F7a: never dead — found down and shaken where they're brought back) ──
+  const visitStep = (l: Life, dt: number, now: number) => {
+    const v = l.visit;
+    if (!v) return;
+    if (l.legs.length) {
+      walk(l, dt, l.v);
+      return;
+    }
+    if (l.finding) return;
+    if (!v.until) {
+      v.until = now + v.ms;
+      l.npc.a = ANIM.idle;
+      l.npc.yaw = faceByte(v.face.x - l.npc.x, v.face.y - l.npc.y, l.npc.yaw);
+      return;
+    }
+    if (now >= v.until) {
+      l.visit = undefined;
+      l.mode = "life";
+      l.until = now;
+    }
+  };
+  const busyForCase = (l: Life) => busyForLaw(l) || !!l.taken || !!l.visit || isDriver(l);
+  const detectiveApi = {
+    people: () =>
+      [...lives.values()].map((l) => ({
+        key: l.key,
+        id: l.npc.id,
+        name: l.def.name,
+        level: l.npc.level,
+        x: l.npc.x,
+        y: l.npc.y,
+        home: l.place.home ?? "",
+        work: l.place.work?.building ?? "",
+        taken: !!l.taken,
+      })),
+    come: (key: string, to: { level: number; x: number; y: number }, ms: number) => {
+      const l = lives.get(key);
+      if (!l || busyForCase(l) || l.npc.level !== to.level) return false;
+      if (l.plan) endPlan(l);
+      standUp(l);
+      setAct(l, "", 0);
+      l.legs = [];
+      // (a step short of them, on the line from where the client is)
+      const d = Math.hypot(to.x - l.npc.x, to.y - l.npc.y) || 1;
+      const at = { x: to.x - ((to.x - l.npc.x) / d) * 1.3, y: to.y - ((to.y - l.npc.y) / d) * 1.3 };
+      l.visit = { level: to.level, x: at.x, y: at.y, ms, until: 0, face: { x: to.x, y: to.y } };
+      if (d > 1.6) goTo(l, to.level, at);
+      return true;
+    },
+    sayLine: (key: string, line: string) => {
+      const l = lives.get(key);
+      if (l && !l.taken) say(l, line);
+    },
+    take: (key: string) => {
+      const l = lives.get(key);
+      if (!l || l.taken) return !!l;
+      if (l.npc.car || l.fare || l.bus) return false;
+      if (l.plan) endPlan(l);
+      standUp(l);
+      setAct(l, "", 0);
+      l.visit = undefined;
+      l.legs = [];
+      l.taken = true;
+      l.inHome = false;
+      l.npc.held = "";
+      l.npc.say = "";
+      // (out of sight: on no floor anyone stands on)
+      l.npc.level = TAKEN_LEVEL;
+      return true;
+    },
+    giveBack: (key: string, at: { level: number; x: number; y: number } | null) => {
+      const l = lives.get(key);
+      if (!l?.taken) return;
+      l.taken = false;
+      if (at) {
+        Object.assign(l.npc, { x: at.x, y: at.y, z: 0, level: at.level });
+        fallDown(l, 20_000, at.x + 1, at.y, false);
+        l.npc.mood = "shaken";
+        l.moodUntil = Date.now() + 20_000;
+      } else {
+        Object.assign(l.npc, { x: l.place.x, y: l.place.z, z: 0, level: l.place.level });
+        face(l.npc, l.place.a);
+        l.mode = "life";
+        l.until = Date.now();
+      }
+    },
+  };
+  if (room.npcMind) Object.assign(room.npcMind, detectiveApi);
   if (room.npcMind)
     Object.assign(room.npcMind, {
       lookers: (level: number, x: number, y: number, r: number) =>
@@ -2629,6 +2730,13 @@ registerFeature((room: WorldRoom) => {
           n.mood = "";
           l.moodUntil = 0;
           if (l.mode === "duck") l.mode = "life";
+        }
+        // (plan 149) taken (F7a): out of sight till a detective brings them back
+        if (l.taken) continue;
+        // (plan 149) a client gone up to a detective with a case: there, then still a while, then their life again
+        if (l.visit) {
+          visitStep(l, dt, now);
+          continue;
         }
         // (plan 146) down: on the ground till it's over
         if (l.mode === "down") {

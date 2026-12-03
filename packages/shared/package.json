@@ -24,6 +24,7 @@
     "./law": "./src/law.ts",
     "./crime": "./src/crime.ts",
     "./builder": "./src/builder.ts",
+    "./cases": "./src/cases.ts",
     "./glyphs": "./src/glyphs.ts",
     "./christmas": "./src/christmas.ts",
     "./games68/chess": "./src/games68/chess.ts",

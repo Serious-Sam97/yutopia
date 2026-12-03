@@ -82,6 +82,8 @@ export type PanelKind =
   | "wardrobe" // (plan 138) at a wardrobe: the Create-a-Sim screen, full screen — objectId: the wardrobe's
   | "outfits" // (plan 138 F6a) at a wardrobe: an outfit put on, from the few saved — objectId: the wardrobe's
   | "lockpick" // (plan 147 F6a) a car on the contact's list, its lock picked — objectId: the car's
+  | "mind" // (plan 149 F1.3c) the Mind Place: my case's board, notebook, profiles, write-up — objectId "wall": the War Room's
+  | "case-editor" // (plan 149 phase 5) God mode's cases: an admin writes one (positions from where they stand)
   | null;
 
 // A pet in the room (shared/pets.ts), as the panel and the menus see it.
@@ -732,6 +734,16 @@ export interface HudState {
   builderAboard: Record<string, number>;
   buildCost: { bill: import("@yutopia/shared/builder").Bill; money: number; why: string | null } | null;
   buildHammer: { at: number; until: number } | null;
+  /** (plan 149) the detective's: my case as the server last told it (null: none); a client's offer waiting (till —
+   *  server ms); the War Room wall's case (to whoever's in there); a clue found just now (its card); the case won (its
+   *  card); my torch's UV; God mode's written cases (admins, as last listed) */
+  case: import("@yutopia/shared/cases").CaseView | null;
+  caseOffer: import("@yutopia/shared").ServerMessages["case:offer"];
+  caseWall: import("@yutopia/shared/cases").CaseView | null;
+  caseFound: (import("@yutopia/shared").ServerMessages["case:found"] & { at: number }) | null;
+  caseWon: (import("@yutopia/shared").ServerMessages["case:won"] & { at: number }) | null;
+  caseUv: boolean;
+  caseWritten: import("@yutopia/shared/cases").WrittenCase[] | null;
   pickArrival: boolean; // choosing it on the map: the next floor click sets it
   panel: { kind: PanelKind; objectId?: string };
   /** (plan 70) the chess table I'm at: what the HUD strip shows (world/chess) */
@@ -952,6 +964,13 @@ const initial: HudState = {
   builderAboard: {},
   buildCost: null,
   buildHammer: null,
+  case: null,
+  caseOffer: null,
+  caseWall: null,
+  caseFound: null,
+  caseWon: null,
+  caseUv: false,
+  caseWritten: null,
   pickArrival: false,
   panel: { kind: null },
   chess: null,

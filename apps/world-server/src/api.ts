@@ -73,6 +73,7 @@ export interface WorldInfo {
   playlists?: unknown; // the YouTube playlists played here (features/media.ts)
   loot?: unknown; // the Grounds' loot: spots, the night's budget, drops (features/survival.ts)
   vortex?: unknown; // Vortex's memory: his scars, the grudge (features/vortex.ts, plan 88 phase 4)
+  detective?: unknown; // (plan 149) the detective's record (features/detective.ts)
   economy?: unknown; // (plan 144) the economy an admin set (features/money.ts; null: shared jobs.ts's defaults)
   karts?: unknown; // the Kart Park's record (features/karts.ts)
   strike?: unknown; // the Strike Park's ranks and stats, by account (features/strike.ts, plan 115 phase 96)
@@ -134,6 +135,7 @@ export const api = {
   putKarts: (record: unknown) => call("PUT", "/world/karts", { record }),
   putStrike: (record: unknown) => call("PUT", "/world/strike", { record }),
   putBuilder: (record: unknown) => call("PUT", "/world/builder", { record }),
+  putDetective: (record: unknown) => call("PUT", "/world/detective", { record }),
   putSound: (sound: {
     steps: number;
     by: string | null;
@@ -183,8 +185,8 @@ export const api = {
       `/games/${gameId}`,
     ),
   // the desk that's yours (among `desks`); `assign`: give you a free one if you have none
-  desk: (userId: number, desks: string[], assign = true) =>
-    call<{ desk: string | null }>("POST", "/desk", { user_id: userId, desks, assign }),
+  desk: (userId: number, desks: string[], assign = true, release = false) =>
+    call<{ desk: string | null }>("POST", "/desk", { user_id: userId, desks, assign, ...(release ? { release } : {}) }),
   // where this person arrives when they picked a spot of their own (null: the world's)
   spawn: (userId: number) =>
     call<{ spawn: { x: number; y: number; level?: number | null } | null }>("GET", `/spawn/${userId}`),

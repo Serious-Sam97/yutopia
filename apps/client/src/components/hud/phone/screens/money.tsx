@@ -22,6 +22,7 @@ import s from "../phone.module.css";
 import { cx, Head, Ic, Wallpaper, when } from "../ui";
 import { BuilderBoard } from "./builder";
 import { CrimeBurner } from "./crime";
+import { DetectiveBoard } from "./detective";
 import { PoliceBoard } from "./police";
 import { TransportBoard, TransportOrders } from "./transport";
 
@@ -251,6 +252,8 @@ export function Jobs() {
           {held.includes("criminal") && <CrimeBurner />}
           {/* (plan 148) the builders' board: the contracts, mine */}
           {held.includes("builder") && <BuilderBoard />}
+          {/* (plan 149) the detective's case: in hand, offered, the Mind Place */}
+          {held.includes("detective") && <DetectiveBoard />}
           <div className={s.sec}>{t("jbOthers")}</div>
           <div className={cx(s.glass, s.list)}>
             {others.map((id) => {

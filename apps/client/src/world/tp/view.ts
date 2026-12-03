@@ -6,7 +6,7 @@ import { panOf, setEarYaw } from "../ear";
 import { hairLit } from "../look/hair-pass";
 import { setBoardRenderer } from "../skate/board3d";
 import { cargoModel, trolleyModel } from "./cargo3d";
-import { toolModel } from "./tools3d";
+import { isHandTool, toolModel } from "./tools3d";
 import { cellBars } from "./cell3d";
 import { taserModel } from "./taser3d";
 import "./fog3d";
@@ -959,6 +959,8 @@ export class ThirdPersonView {
   }[] = [];
   /** my torch's battery (0 … 100, the walker's vitals): low, it flickers */
   battery = 100;
+  /** (plan 149 F4a) my torch's UV on (the server's word, case:uv): its light and beam a deep violet */
+  uvMine = false;
   private lensAt = new Vector3();
   breathAt = new Map<string, number>();
   stormFog = new Color();
@@ -2830,6 +2832,8 @@ void main() {
   extraBodies: (() => Body3[]) | null = null;
   /** (plan 121) God mode's people: the NPC held to place, the draft's placed ones */
   godBodies: (() => Body3[]) | null = null;
+  /** (plan 149) a case's shadowed creature, dressed in the dark as the shadowed are (world/creatures.ts) */
+  caseBodies: (() => Body3[]) | null = null;
   private shroud: Shroud3 | null = null;
   /** Who's down (crawling) and who's kneeling by them getting them up (world/dark says; D7). */
   downed = new Map<string, "down" | "kneel">();
@@ -2879,6 +2883,7 @@ void main() {
     }
     if (this.extraBodies) bodies = bodies.concat(this.extraBodies());
     if (this.godBodies) bodies = bodies.concat(this.godBodies());
+    if (this.caseBodies) bodies = bodies.concat(this.caseBodies());
     // the furniture's live parts (plan 68: flames, a lava lamp's blobs), on every floor shown, near
     // the camera
     {
@@ -3665,7 +3670,8 @@ void main() {
         },
         // (plan 148) a builder's tool in the hands
         tool: (kind) => {
-          if (kind !== "axe" && kind !== "hammer" && kind !== "sledge") return null;
+          // (plan 149: and the detective's kit — the magnifier, the fingerprint kit)
+          if (!isHandTool(kind)) return null;
           const m = new Mesh(toolModel(kind), prop("vertex"));
           m.castShadow = true;
           return m;
@@ -4100,8 +4106,13 @@ void main() {
       // (focused: a hard round spot where it lands, crisper — a teammate's focus is easy to read;
       // the map swapped, never taken off)
       tc.spot.penumbra = 0.5 - 0.28 * f;
+      // (plan 149: mine with its UV on — a deep violet, dimmer; the colours set each frame: no recompile)
+      const uv = i === 0 && b.id === meId && this.uvMine;
+      tc.spot.color.setHex(uv ? 0x8a4dff : 0xfff1dc);
+      tc.mat.uniforms.color.value.setHex(uv ? 0x7a3cff : 0xfff3e0);
+      tc.coreMat.uniforms.color.value.setHex(uv ? 0xb08cff : 0xffffff);
       tc.spot.map = f > 0.5 ? tc.crisp : tc.wide;
-      tc.spot.intensity = (1.8 + 26 * night) * (1 + 0.8 * f) * kick * flick;
+      tc.spot.intensity = (1.8 + 26 * night) * (1 + 0.8 * f) * kick * flick * (uv ? 0.6 : 1);
       tc.beam.position.copy(o);
       tc.beam.lookAt(tc.spot.target.position);
       const across = 1 + (FOCUS_ACROSS - 1) * f;

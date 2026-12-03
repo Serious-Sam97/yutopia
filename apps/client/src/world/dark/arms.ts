@@ -18,6 +18,7 @@ import {
 import { count, type Inventory, isUsable, isWeapon, QUICK_SLOT, STACKS, WEAPONS } from "@yutopia/shared/inventory";
 import { sprayAt, sprayReset } from "@yutopia/shared/strike/spray";
 import { builderQuick } from "../builder";
+import { caseQuick } from "../detective";
 import type { WorldController } from "../controller";
 import type { Press } from "../input/controls";
 import type { Walker } from "../input/walker";
@@ -385,7 +386,8 @@ export class Arms {
     const it = this.inv()?.quick[n];
     let ok = false;
     // (plan 148) a builder's tool: into my hands (again: away) — another slot puts one away first
-    if (builderQuick(this.ctl, it?.id)) ok = true;
+    // (plan 149) the detective's kit the same: the magnifier, the fingerprint kit
+    if (caseQuick(this.ctl, it?.id) || builderQuick(this.ctl, it?.id)) ok = true;
     else if (it && isWeapon(it.id)) {
       this.draw(n);
       ok = true;

@@ -55,6 +55,8 @@ export const STRINGS: Record<string, readonly [string, string]> = {
   dark_item_planks: ["Planks", "Tábuas"],
   dark_item_bricks: ["Bricks", "Tijolos"],
   dark_item_glass: ["Glass panes", "Vidros"],
+  dark_item_magnifier: ["Magnifier", "Lupa"],
+  dark_item_printkit: ["Fingerprint kit", "Kit de digitais"],
   // (plan 103) the skateboards: named by their shape, the maker and the model (invented: the skate manifest's)
   dark_item_board_vert_classic: ["Vert board (Varlow Comet)", "Skate vertical (Varlow Comet)"],
   dark_item_board_vert_fish: ["Vert board (Varlow Marlin)", "Skate vertical (Varlow Marlin)"],
@@ -373,6 +375,14 @@ export const STRINGS: Record<string, readonly [string, string]> = {
     "Serradas de toras na serraria. Pisos, telhados e paredes de madeira.",
   ],
   dark_desc_bricks: ["From the hardware store. Brick walls.", "Da loja de ferragens. Paredes de tijolo."],
+  dark_desc_magnifier: [
+    "For the clues too fine for the eye. Hold it from a quick slot near one and look (E).",
+    "Para as pistas finas demais para o olho. Segure-a num atalho perto de uma e examine (E).",
+  ],
+  dark_desc_printkit: [
+    "Powder and a brush: whose hand was here. Hold it from a quick slot and dust (E).",
+    "Pó e pincel: de quem era a mão aqui. Segure-o num atalho e passe o pó (E).",
+  ],
   dark_desc_glass: [
     "From the hardware store. Windows and glass walls.",
     "Da loja de ferragens. Janelas e paredes de vidro.",

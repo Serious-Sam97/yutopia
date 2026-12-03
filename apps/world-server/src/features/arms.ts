@@ -1,4 +1,4 @@
-import { ANIM, elevOf, onStreet, overFloor, sameStreet } from "@yutopia/shared";
+import { ANIM, elevOf, isToolHeld, onStreet, overFloor, sameStreet } from "@yutopia/shared";
 import {
   ARM,
   ARMS,
@@ -28,7 +28,6 @@ import {
   spreadOf,
 } from "@yutopia/shared/dark";
 import { heightAt, inDeepWater } from "@yutopia/shared/grounds";
-import { isTool } from "@yutopia/shared/builder";
 import { addStack, count, isWeapon, QUICK, takeStack, WEAPONS, weaponIn } from "@yutopia/shared/inventory";
 import { MV_AIM, MV_WINDED, unpackMv } from "@yutopia/shared/move";
 import { inStrikeCompound, rangeHit } from "@yutopia/shared/strike/land";
@@ -461,6 +460,13 @@ registerFeature((room: WorldRoom) => {
         room.send(client, "arms:hit", hit);
         continue;
       }
+      // (plan 149) a case's creature out at its lair: it takes the round (sparks off its shroud till that's burned)
+      const thing = street ? room.cases?.shoot(landRay, vt ?? (who ? who.t : cap), shadeDamage, client.sessionId, now) : null;
+      if (thing) {
+        const { t: _t, ...h } = thing;
+        room.send(client, "arms:hit", h);
+        continue;
+      }
       // (plan 126) an animal out on the land nearer than whoever's along it: it takes the round
       const beast = street
         ? room.animals?.shoot(landRay, vt ?? (who ? who.t : cap), shadeDamage, client.sessionId, now)
@@ -756,7 +762,7 @@ registerFeature((room: WorldRoom) => {
       // what each hand's doing, for everyone's screens
       for (const p of room.state.players.values()) {
         // (plan 148: a builder's tool in the hand — its swings count on `arm`, features/builder.ts)
-        if (!p.gun && isTool(p.held)) continue;
+        if (!p.gun && isToolHeld(p.held)) continue;
         const hd = p.gun ? hands.get(p.sid) : undefined;
         const arm = !hd
           ? ARM.idle

@@ -4,6 +4,7 @@ import type { Roof, StructOp, Structure } from "./structure/index.ts";
 import type { Social } from "./actions.ts";
 import type { BlueprintData } from "./blueprints.ts";
 import type { BoardContract, BuilderSelf, Debris, Tool, TreeFall } from "./builder.ts";
+import type { CaseView, KitItem, L, QuestionId, Verdict, WrittenCase } from "./cases.ts";
 import type { AvatarLayers } from "./avatar";
 import type { CarLook } from "./car/look.ts";
 import type { CarWire } from "./car/net.ts";
@@ -301,6 +302,28 @@ export interface ClientMessages {
   "builder:hammer": { piece: string };
   "builder:smash": { piece?: string; wall?: string; level?: number; obj?: string };
   "builder:post": { lot: string; data: BlueprintData; pay: number };
+  // (plan 149) the detective's: an offer taken or not; the kit at the agency's reception; a kit tool in the hand, the
+  // torch's UV; a clue looked at (with what's in the hand); clues photographed; a question asked of someone, their
+  // answer judged (a lie with its clue); the board's pins, links, answers; my case on the War Room's wall; the rhyme
+  // said; the case given up; (admins) God mode's written cases — kept, deleted, listed
+  "case:offer": { accept: boolean };
+  "case:kit": Record<string, never>;
+  "case:hold": { tool: KitItem | null };
+  "case:uv": { on: boolean };
+  "case:look": { clue: string };
+  "case:photo": { clues: string[] };
+  "case:ask": { id: string };
+  "case:judge": { id: string; v: Verdict; proof?: string };
+  "case:pin": { id: string; on: boolean };
+  "case:link": { q: QuestionId; id: string; on: boolean };
+  "case:answer": { q: QuestionId; option: string };
+  "case:wall": { on: boolean };
+  "case:rhyme": Record<string, never>;
+  "case:drop": Record<string, never>;
+  "case:mine": Record<string, never>;
+  "case:write": { case: WrittenCase };
+  "case:unwrite": { id: string };
+  "case:written": Record<string, never>;
   "obj:put": {
     id?: string;
     kind: string;
@@ -1068,6 +1091,16 @@ export interface ServerMessages {
   "builder:debris": Debris[];
   "builder:aboard": Record<string, number>;
   "builder:costs": { build: Economy["costs"]["build"]; shops: boolean };
+  // (plan 149) my case as I know it (null: none); an offer (a client with a case: null, gone); the War Room's wall (to
+  // whoever's in it; null: bare); a clue found just now (its moment); the case won (the pay, the truth); my UV; God
+  // mode's written cases (admins)
+  case: CaseView | null;
+  "case:offer": { id: string; title: L; brief: L; client: { npc: string; name: string }; until: number } | null;
+  "case:wall": CaseView | null;
+  "case:found": { clue: string; name: L; text: L };
+  "case:won": { pay: number; truth: L; saved: string[] };
+  "case:uv": { on: boolean };
+  "case:written": WrittenCase[];
   "crime:npcshot": {
     npc: string;
     sid: string;

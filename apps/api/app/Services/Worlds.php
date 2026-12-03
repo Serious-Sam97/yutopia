@@ -30,8 +30,15 @@ class Worlds
         });
     }
 
-    public function deskFor(int $userId, array $deskUids, bool $assign = true): ?string
+    public function deskFor(int $userId, array $deskUids, bool $assign = true, bool $release = false): ?string
     {
+        // (plan 149 F6a: a detective who quits gives their desk back)
+        if ($release) {
+            Desk::where('user_id', $userId)->delete();
+
+            return null;
+        }
+
         return DB::transaction(function () use ($userId, $deskUids, $assign) {
             $mine = Desk::where('user_id', $userId)->first();
             if ($mine && in_array($mine->desk_uid, $deskUids, true)) {

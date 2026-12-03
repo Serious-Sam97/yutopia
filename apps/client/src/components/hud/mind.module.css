@@ -1,0 +1,187 @@
+/* (plan 149) The Mind Place: the room dimmed (no blur: the 3D under it isn't drawn twice), a cork board in a walnut
+   frame (the lamp HUD's manuscript-in-wood), cards pinned to it. */
+.dim {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(10, 8, 6, 0.62), rgba(4, 3, 2, 0.9));
+  color: #f1e7cf;
+  font-family: var(--f-sans);
+  pointer-events: auto;
+}
+.frame {
+  width: min(1180px, 94vw);
+  height: min(760px, 90vh);
+  display: flex;
+  flex-direction: column;
+  border: 10px solid #4a3322;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 2px #6b4b31,
+    0 18px 60px rgba(0, 0, 0, 0.7);
+  background:
+    radial-gradient(circle at 20% 30%, rgba(0, 0, 0, 0.08) 0 2px, transparent 3px) 0 0 / 22px 22px,
+    linear-gradient(180deg, #8a6a46, #775a3a);
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 18px;
+  background: linear-gradient(180deg, rgba(20, 14, 9, 0.92), rgba(28, 20, 13, 0.88));
+  border-bottom: 2px solid #3a281a;
+}
+.title {
+  font: 400 24px / 1.1 var(--f-num);
+}
+.sub {
+  font-size: 12px;
+  opacity: 0.7;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.tab {
+  font: 600 13px / 1 var(--f-sans);
+  padding: 8px 12px;
+  border-radius: 4px;
+  border: 1px solid rgba(243, 215, 140, 0.25);
+  background: transparent;
+  color: #f1e7cf;
+  cursor: pointer;
+}
+.tab.on {
+  background: #f3d27a;
+  color: #1b150e;
+  border-color: #f3d27a;
+}
+.close {
+  margin-left: 6px;
+}
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  overflow: hidden;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.lane {
+  font: 600 11px / 1 var(--f-sans);
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #2a1c10;
+  opacity: 0.85;
+  margin-top: 4px;
+}
+.card {
+  position: relative;
+  background: #f4ecd8;
+  color: #2a2117;
+  border-radius: 2px;
+  padding: 10px 12px 9px;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.card::before {
+  content: "";
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: #b8322a;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+.card.sel {
+  outline: 3px solid #f3d27a;
+}
+.card.dark {
+  background: rgba(20, 14, 9, 0.85);
+  color: #f1e7cf;
+}
+.card.dark::before {
+  display: none;
+}
+.name {
+  font: 400 17px / 1.15 var(--f-num);
+}
+.note {
+  margin-top: 4px;
+  opacity: 0.85;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.btn {
+  font: 600 12px / 1 var(--f-sans);
+  padding: 6px 10px;
+  border-radius: 3px;
+  border: 1px solid rgba(42, 33, 23, 0.35);
+  background: rgba(42, 33, 23, 0.06);
+  color: inherit;
+  cursor: pointer;
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.btn.gold {
+  background: #2a2117;
+  color: #f3d27a;
+  border-color: #2a2117;
+}
+.chip {
+  font-size: 11px;
+  padding: 3px 7px;
+  border-radius: 10px;
+  background: rgba(42, 33, 23, 0.12);
+}
+.chip.ok {
+  background: #3f6b3a;
+  color: #f1f7e8;
+}
+.chip.bad {
+  background: #8c2f27;
+  color: #fbe9e5;
+}
+.chip.uv {
+  background: #5b33b8;
+  color: #efe8ff;
+}
+.string {
+  font-size: 11px;
+  padding: 3px 7px;
+  border-radius: 3px;
+  background: #b8322a;
+  color: #fff3ef;
+  border: 0;
+  cursor: pointer;
+}
+.foot {
+  padding: 8px 18px;
+  font-size: 12px;
+  opacity: 0.75;
+  background: rgba(20, 14, 9, 0.85);
+}

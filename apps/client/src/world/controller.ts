@@ -101,6 +101,7 @@ import { mixer } from "./audio";
 import type { BuildController } from "./build/controller";
 import { builderMessages, builderSwing, builderTick } from "./builder";
 import { crimeMessages, crimeTick } from "./crime";
+import { caseMessages, caseTick } from "./detective";
 import { Arrival } from "./ctl/arrival";
 import { Whiteboards } from "./ctl/boards";
 import { Cable } from "./ctl/cable";
@@ -604,6 +605,8 @@ export class WorldController {
     this.timers.push(setInterval(() => crimeTick(this), 250));
     // (plan 148) the builder's: the yard's pictures loaded near it, my hammer's swings through its act
     this.timers.push(setInterval(() => builderTick(this), 250));
+    // (plan 149) the detective's: the scene's and the creatures' pictures loaded, the chime near a clue, the offer's clock
+    this.timers.push(setInterval(() => caseTick(this), 200));
   }
 
   private async join(reconnectToken?: string) {
@@ -962,6 +965,8 @@ export class WorldController {
     crimeMessages(room, this);
     // (plan 148) the builder's: the trees cut, my work, the board, a tree falling, pieces knocked down, the costs
     builderMessages(room, this);
+    // (plan 149) the detective's: my case, a client's offer, the War Room wall, a clue found, the case won, my UV
+    caseMessages(room, this);
     room.onMessage("spawn:mine", (m: ServerMessages["spawn:mine"]) => {
       const was = hud.get().mySpawn;
       hud.set({ mySpawn: m.at });

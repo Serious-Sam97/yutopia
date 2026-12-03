@@ -1,5 +1,4 @@
-import { HELD, isHeld } from "@yutopia/shared";
-import { isTool } from "@yutopia/shared/builder";
+import { HELD, isHeld, isToolHeld } from "@yutopia/shared";
 import { FREEZE_MINUTES, isPower, NOTICE_MAX, POWERS, type PowerName } from "@yutopia/shared/admin";
 import { setCanPublish } from "../livekit.ts";
 import type { Player } from "../schema.ts";
@@ -126,7 +125,7 @@ registerFeature((room: WorldRoom) => {
     if (!p || !target) return;
     let ok = false;
     // (plan 148: the builder's tools are held kinds and items both — an item, given)
-    if (isHeld(item) && !isTool(item)) {
+    if (isHeld(item) && !isToolHeld(item)) {
       if (/^(drive|ride):/.test(target.busy)) return;
       target.held = item;
       target.heldAt = Date.now();
@@ -136,7 +135,7 @@ registerFeature((room: WorldRoom) => {
       room.send(client, "toast", { text: "That didn't go: no room for it, or not out there yet.", tone: "warn" });
       return;
     }
-    const what = isHeld(item) && !isTool(item) ? HELD[item].label.toLowerCase() : item;
+    const what = isHeld(item) && !isToolHeld(item) ? HELD[item].label.toLowerCase() : item;
     const n = Number(m?.n ?? 1);
     if (target !== p) room.adminLog(p, "give", target, `${n > 1 ? `${n} ` : ""}${what}`);
     else if (m?.drop) room.adminLog(p, "spawn", null, `${n > 1 ? `${n} ` : ""}${what}, dropped`);

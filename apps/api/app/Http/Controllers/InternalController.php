@@ -60,6 +60,8 @@ class InternalController extends Controller
             'strike' => $world->settings['strike'] ?? null,
             // (plan 148) the builders': the trees cut and when, the contracts
             'builder' => $world->settings['builder'] ?? null,
+            // (plan 149) the detectives': the cases open, the written ones
+            'detective' => $world->settings['detective'] ?? null,
             'sound' => $world->settings['sound'] ?? null,
             // the weather when last saved (docs/plan/65-the-weather.md): the ground, when, the call
             'weather' => $world->settings['weather'] ?? null,
@@ -107,9 +109,15 @@ class InternalController extends Controller
             'desks' => ['present', 'array'],
             'desks.*' => ['string', 'max:64'],
             'assign' => ['sometimes', 'boolean'],
+            'release' => ['sometimes', 'boolean'],
         ]);
 
-        return response()->json(['desk' => $this->worlds->deskFor((int) $data['user_id'], $data['desks'], (bool) ($data['assign'] ?? true))]);
+        return response()->json(['desk' => $this->worlds->deskFor(
+            (int) $data['user_id'],
+            $data['desks'],
+            (bool) ($data['assign'] ?? true),
+            (bool) ($data['release'] ?? false),
+        )]);
     }
 
     // Where this person arrives (null: the world's arrival point).
@@ -609,6 +617,22 @@ class InternalController extends Controller
         abort_if(strlen((string) json_encode($record)) > 1_500_000, 422, 'record too big');
         $world = World::current();
         $world->settings = array_merge($world->settings ?? [], ['builder' => $record]);
+        $world->save();
+
+        return response()->json(['ok' => true]);
+    }
+
+    // (plan 149) The detectives' record: the cases open (each its detective's, how far it's got) and God mode's
+    // written cases — the world-server's own shape (shared cases.ts), kept whole.
+    public function detective(Request $request): JsonResponse
+    {
+        $request->validate([
+            'record' => ['present', 'array'],
+        ]);
+        $record = $request->input('record');
+        abort_if(strlen((string) json_encode($record)) > 1_500_000, 422, 'record too big');
+        $world = World::current();
+        $world->settings = array_merge($world->settings ?? [], ['detective' => $record]);
         $world->save();
 
         return response()->json(['ok' => true]);

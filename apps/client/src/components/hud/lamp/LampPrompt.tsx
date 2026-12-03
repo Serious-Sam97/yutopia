@@ -45,7 +45,7 @@ export function LampPrompt() {
   // (a prompt E takes before the things in reach — focus.ts interact(): a car's, the jobs' (plans 144–147: the
   // law's, a load's, a crime's, the lockpick, an ATM, a job's desk) — named over them, or the box says "Talk" to
   // someone held up while E takes their cash)
-  const own = prompt && /^(car|ride|plug|law:|load:|crime:|builder:|lockpick|atm$|job:desk$)/.test(prompt.kind);
+  const own = prompt && /^(car|ride|plug|law:|load:|crime:|builder:|case:|lockpick|atm$|job:desk$)/.test(prompt.kind);
   const items = targets?.items ?? [];
   if (items.length && !own) {
     const focus = items[targets?.at ?? 0] ?? items[0];

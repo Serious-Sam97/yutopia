@@ -1,6 +1,5 @@
 import { drinkAs, faceOf, type HeldKind, heldState, isDrink, isHeld, isSocial, SOCIAL_MS } from "@yutopia/shared";
 import { AIM_BLADE, BEAM } from "@yutopia/shared/beam";
-import type { Tool } from "@yutopia/shared/builder";
 import { LAW } from "@yutopia/shared/law";
 import { flowOfCode, KH_FEEL, KH_MOVE, unpackMv } from "@yutopia/shared/move";
 import type { PhysicsWorld } from "@yutopia/shared/physics";
@@ -82,7 +81,7 @@ import { levelHands } from "./level3d";
 import { type LongSpec, longHold, longInHand, type SlingSpec } from "./long-hold";
 import { swingPose } from "./builder-poses";
 import type { PersonIn } from "./person-in";
-import { TOOL_LEN } from "./tools3d";
+import { type HandTool, TOOL_LEN } from "./tools3d";
 import {
   at,
   type BodyFrame,
@@ -393,7 +392,9 @@ const hs = new Vector3();
 // (plan 119) the gear pass's scratch
 const gV = Array.from({ length: 10 }, () => new Vector3());
 // (plan 148) a builder's tool held: its kinds (shared held.ts `tool`), a swing's length (shared builder.ts SWING_MS)
-const isToolHeld = (k: string): boolean => k === "axe" || k === "hammer" || k === "sledge";
+// (plan 149: and the detective's kit — the magnifier, the fingerprint kit: held the same way, never swung)
+const isToolHeld = (k: string): boolean =>
+  k === "axe" || k === "hammer" || k === "sledge" || k === "magnifier" || k === "printkit";
 const SWING_MS = 650;
 const toolUp = new Vector3(0, 1, 0);
 const toolHand = new Vector3();
@@ -2459,7 +2460,7 @@ export class Person3D {
     const rx = Math.sign(R.x - L.x) || 1;
     const inv = 1 / (this.root.getWorldScale(gV[2]).x || 1);
     const mid = gV[3].copy(R).add(L).multiplyScalar(0.5);
-    const tool = kind as Tool;
+    const tool = kind as HandTool;
     const since = p.swing !== undefined ? performance.now() - p.swing : -1;
     const u = since >= 0 && since < SWING_MS ? since / SWING_MS : null;
     const pose = swingPose(tool, u);

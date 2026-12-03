@@ -140,6 +140,8 @@ function PeopleTab() {
   const people = useHud((s) => s.people);
   const following = useHud((s) => s.following);
   const myBay = useHud((s) => s.myBay);
+  // (plan 149 F6a: the desks are the detectives' — and admins')
+  const desk = useHud((s) => s.isAdmin || s.jobs.some((j) => j.job === "detective" && j.hired));
   const keys = useHud((s) => s.keys);
   const heardBy = useHud((s) => s.heardBy);
   const rows = people.filter((p) => !p.bot);
@@ -202,10 +204,12 @@ function PeopleTab() {
     <>
       <Earshot />
       <div className="px-3 pt-2.5 flex gap-2 shrink-0">
-        <button type="button" className="ghost-btn flex items-center gap-1.5" onClick={() => w?.teleport("desk")}>
-          <Icon name="desk" size={15} />
-          {t("myDesk")}
-        </button>
+        {desk && (
+          <button type="button" className="ghost-btn flex items-center gap-1.5" onClick={() => w?.teleport("desk")}>
+            <Icon name="desk" size={15} />
+            {t("myDesk")}
+          </button>
+        )}
         {myBay && (
           <button
             type="button"

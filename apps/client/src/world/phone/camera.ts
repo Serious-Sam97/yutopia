@@ -240,6 +240,8 @@ export class Camera {
     this.set({ busy: true });
     ui("shutter", 0.9);
     this.ph.ctl.send("phone:shot", {});
+    // (plan 149 F4a) a detective's evidence: the clues found in the frame (world/detective.ts)
+    document.dispatchEvent(new CustomEvent("case:shot"));
     if (c.flash) document.dispatchEvent(new CustomEvent("phone:flash"));
     // the frame as the world shows it right now
     const shot = this.ph.ctl.snapshot();

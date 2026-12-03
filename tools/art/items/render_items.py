@@ -581,6 +581,85 @@ def item(name):
                 box(0.082, 0.02, 0.082, (0, sy * 0.115, L), m=steel, bevel=0.004)
             turn = LIE
         objs = list(bpy.data.objects)
+    elif name == "magnifier":
+        # (plan 149) the detective's hand glass: a turned walnut handle up z, the brass rim and its lens at the top —
+        # lying along the pack's long slot like the axe (the handle across, the glass facing out)
+        wood = mat("handle", (0.3, 0.16, 0.08), 0.45)
+        brass = mat("rim", (0.75, 0.55, 0.24), 0.28, 1.0)
+        lens = mat("lens", (0.82, 0.9, 0.95), 0.03, 0.0, alpha=0.35, trans=0.7)
+        R = 0.048
+        cyl(0.011, 0.1, (0, 0, 0.05), m=wood, verts=24)
+        for z, r in ((0.0, 0.0125), (0.035, 0.013), (0.07, 0.0125)):
+            bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=0.0028, location=(0, 0, z))
+            put(bpy.context.object, wood)
+        ball(0.012, (0, 0, -0.004), (1, 1, 0.7), m=wood)
+        cyl(0.0105, 0.018, (0, 0, 0.108), m=brass, verts=24)
+        cyl(0.0075, 0.016, (0, 0, 0.12), m=brass, verts=24)
+        # (the ring in the handle's plane, its axis across: seen face on from the camera once it lies down)
+        bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=0.0055, major_segments=64, minor_segments=16,
+                                         location=(0, 0, 0.128 + R), rotation=(0, math.pi / 2, 0))  # fmt: skip
+        bpy.ops.object.shade_smooth()
+        put(bpy.context.object, brass)
+        cyl(R, 0.006, (0, 0, 0.128 + R), rot=(0, math.pi / 2, 0), m=lens, verts=64)
+        objs = list(bpy.data.objects)
+        turn = (math.radians(90), 0, math.radians(90))
+        res = WIDE
+    elif name == "printkit":
+        # (plan 149) the fingerprint kit: a black case open, its lid up behind, two powder jars in the foam, the
+        # squirrel-hair brush across, a roll of lifting tape and a card with a lifted print
+        shell = mat("case", (0.06, 0.06, 0.065), 0.4, 0.2)
+        alu = mat("trim", (0.7, 0.71, 0.73), 0.3, 1.0)
+        foam = mat("foam", (0.13, 0.13, 0.14), 0.95)
+        glass = mat("jar", (0.85, 0.88, 0.9), 0.08, 0.0, alpha=0.5, trans=0.5)
+        black_p = mat("powder_black", (0.03, 0.03, 0.03), 0.95)
+        white_p = mat("powder_white", (0.88, 0.88, 0.86), 0.95)
+        lid = mat("lids", (0.55, 0.08, 0.06), 0.4)
+        hair = mat("bristle", (0.32, 0.22, 0.14), 0.95)
+        handle = mat("brush_handle", (0.08, 0.08, 0.09), 0.35)
+        card = mat("card", (0.93, 0.92, 0.88), 0.7)
+        ink = mat("print", (0.08, 0.08, 0.1), 0.8)
+        tape = mat("tape", (0.85, 0.85, 0.8), 0.3, 0.0, alpha=0.7)
+        W, D, H = 0.26, 0.18, 0.05
+        box(W, D, H, (0, 0, H / 2), m=shell, bevel=0.008)
+        box(W - 0.02, D - 0.02, 0.006, (0, 0, H - 0.002), m=foam)
+        box(W + 0.004, D + 0.004, 0.006, (0, 0, H - 0.004), m=alu, bevel=0.002)
+        # (the lid swung up behind, open past upright)
+        lidb = box(W, 0.035, D, (0, D / 2 + 0.01, H + D / 2 - 0.01), m=shell, bevel=0.008)
+        lidb.rotation_euler = (math.radians(-12), 0, 0)
+        for sx in (-1, 1):
+            box(0.03, 0.012, 0.016, (sx * 0.07, -D / 2 - 0.004, H - 0.01), m=alu, bevel=0.002)
+        # (the jars in the foam: black and white powder, their red lids — one open, its lid beside)
+        for x, p, open_ in ((-0.075, black_p, True), (-0.02, white_p, False)):
+            cyl(0.022, 0.05, (x, -0.035, H + 0.02), m=glass)
+            cyl(0.02, 0.03, (x, -0.035, H + 0.012), m=p)
+            if open_:
+                cyl(0.024, 0.014, (x - 0.01, 0.035, H + 0.007), m=lid)
+            else:
+                cyl(0.024, 0.016, (x, -0.035, H + 0.052), m=lid)
+        # (a spill of the black powder by the open jar)
+        ball(0.02, (-0.045, -0.072, H + 0.002), (1.4, 0.7, 0.08), m=black_p)
+        # (the brush across: a black handle, a ferrule, a fat round head of hair)
+        cyl(0.0055, 0.13, (0.04, 0.0, H + 0.012), rot=(0, math.pi / 2, math.radians(-25)), m=handle)
+        g = math.radians(-25)
+        fx, fy = 0.04 - math.cos(g) * 0.075, 0.0 - math.sin(g) * 0.075
+        cyl(0.0075, 0.022, (fx, fy, H + 0.012), rot=(0, math.pi / 2, g), m=alu)
+        ball(0.02, (fx - math.cos(g) * 0.03, fy - math.sin(g) * 0.03, H + 0.016), (1.5, 0.9, 0.9), m=hair,
+             rot=(0, 0, g))  # fmt: skip
+        # (the lifting tape on its roll, and a card with a print lifted: loops of black on white)
+        bpy.ops.mesh.primitive_torus_add(major_radius=0.02, minor_radius=0.007, location=(0.085, -0.045, H + 0.008))
+        put(bpy.context.object, tape)
+        cx, cy = 0.075, 0.045
+        box(0.07, 0.05, 0.002, (cx, cy, H + 0.003), m=card)
+        for i in range(6):
+            r = 0.004 + i * 0.0028
+            bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=0.0006, major_segments=40, minor_segments=4,
+                                             location=(cx, cy, H + 0.0045))  # fmt: skip
+            o = bpy.context.object
+            o.scale = (0.75, 1.0, 0.3)
+            put(o, ink)
+        objs = list(bpy.data.objects)
+        # (its open top toward the camera, three-quarter)
+        turn = (math.radians(48), 0, math.radians(-22))
     elif name == "planks":
         # (plan 148) sawn planks, stacked a little askew
         woods = [mat(f"plank{i}", c, 0.75) for i, c in enumerate(((0.77, 0.6, 0.38), (0.7, 0.54, 0.32), (0.8, 0.64, 0.42)))]
@@ -771,5 +850,7 @@ for n in ("revolver", "shotgun", "ak47", "sniper", "daybreak", "r38", "shell", "
           "hide_pelt", "hide_leather", "hide_wool", "hide_feathers", "egg", "milk",
           # (plan 148: the builder's)
           "axe", "hammer", "sledge", "planks", "bricks", "glass",
+          # (plan 149: the detective's kit)
+          "magnifier", "printkit",
           *(f"board_{v.replace('-', '_', 1)}" for v in BOARDS)):
     item(n)

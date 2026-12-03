@@ -10,6 +10,7 @@ import { hud, useHud } from "@/world/store";
 import { useWorld } from "../ctx";
 import { LampBuilder } from "./LampBuilder";
 import { HotCash, LampCrime } from "./LampCrime";
+import { LampDetective } from "./LampDetective";
 import { LampErrand } from "./LampErrand";
 import { LampLaw, LawStars } from "./LampLaw";
 import { LampPrompt } from "./LampPrompt";
@@ -72,6 +73,7 @@ export function LampHud() {
           <LampLaw />
           <LampCrime />
           <LampBuilder />
+          <LampDetective />
           <Place />
           <Subtitle />
           <Feed />

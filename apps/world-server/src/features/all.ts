@@ -58,3 +58,5 @@ import "./games68.ts";
 import "./wardrobe.ts";
 import "./ice.ts";
 import "./physics.ts";
+// (plan 149) the detectives — after npc-life (the clients, the taken), dark (its nests), arms, jobs and money
+import "./detective.ts";

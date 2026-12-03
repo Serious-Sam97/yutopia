@@ -120,4 +120,46 @@ arrival). **Not** tied to plans 146/147: the user — **"Detective is for myster
 
 ## Progress
 
-Nothing built yet.
+Built 2026-12-02 straight through (F8a); the user tests at the end.
+
+- **Shared** `packages/shared/src/cases.ts` (`@yutopia/shared/cases`): four creatures with lore and a weakness
+  (shadowed → the beam, nest; hollow → a rhyme, woods; moth → a flare, street; drowned → UV, water); the kit
+  (eye, magnifier, fingerprint kit, UV) and each clue's tool; a case = client, taken, witness, five clues, four
+  statements, four questions (who / what / weak / where) with options; `judge` (Truth/Doubt/Lie, a lie needs its
+  proof clue), `answer` (enough linked, a wrong one counted), `payOf` (solve .6, facing .25, the taken saved .15);
+  `generateCase` over six kinds from the world (missing, lights, prints, nest, herd, lake) and `writtenCase` from
+  God mode's `WrittenCase`; `checkCase` (consistent, solvable); `viewOf` (what isn't known stays hidden);
+  `creatureStep`/`creatureShot` (lurk → stalk → strike; its weakness burns the shroud; bullets hurt only bare);
+  `agencyLets` (tracking + War Room for detectives on duty, offices their owner's, admins anywhere).
+  Tests `cases.test.ts`: every kind × 40 seeds solvable and pure, the board's rules, a written case, the creature,
+  the agency.
+- **Server** `features/detective.ts`: offers every few minutes to a detective on duty with none (an office NPC
+  walks up on the HQ floor; else the phone); accepting takes the taken (`npcMind.take`, never dead, F7a) and
+  starts the run; the kit at the Lobby reception; tools held; UV on the torch; looking with the right tool in
+  reach; photos; interviews in person (3.2 m); the board (pins, links ≤ 12 a question, answers); once answered
+  the creature spawns at its lair (`@view() creatures`, members or within 45 m); the rhyme; shots through
+  `arms.ts` (`room.cases.shoot` before the animals); the win pays through `room.jobs.done` (helpers a quarter) and
+  gives the taken back at the lair, shaken. Cases lapse after a day (the taken come back). God-mode cases saved
+  in the world's `detective` setting (`PUT /world/detective`). The agency: `mayEnter` refuses the detectives'
+  rooms on the home floor; "desk" teleport only for detectives and admins; detectives on duty arrive at the HQ;
+  desks assigned on hiring. The fixed spots (lamps, woods, edges, shores) worked out once at boot (~300 ms).
+  Tests `detective.test.ts`: the agency; a God-mode case end to end (offer, taken, kit, clues, witness and the lie,
+  board, a wrong answer, the creature faced with the rhyme and shot, the taken back, paid).
+- **Art** `tools/art/creatures/build_creatures.py`: the Hollow Man and the Drowned on the Blender Studio bodies,
+  the Lantern Moth from parts; clips idle/move/strike/recoil/die; `public/life/creatures/*.glb` (~190–250 KB) +
+  `manifest.json`. Item pictures `magnifier.webp`, `printkit.webp` (`render_items.py`).
+- **Client**: `world/detective.ts` (messages, prompts, the chime), `case-math.ts` (+ tests), `tp/case3d.ts`
+  (tape, markers, UV marks), `world/creatures.ts` (lazy), `MindPlace.tsx` (board / notebook + interviews /
+  profiles / write-up; key **J**, the War Room wall in wall mode), `LampDetective.tsx` (the offer card),
+  `CaseEditor.tsx` (God mode's Cases), phone `screens/detective.tsx`; **U** the torch's UV; magnifier and kit in
+  the hand (`tp/tools3d.ts`); the walker's `shutBy` mirrors `agencyLets`; "My desk" only for detectives/admins.
+
+- **Live check** (2026-12-02, as Bia on a prod build, night): hired at the reception (desk given), the kit, the
+  magnifier/kit in the hand, a Vortex offer (E at him), the Mind Place (J; Esc closes with no pause menu), the
+  scene's tape and markers, clues with each tool, the found card, Maya's interview (bubble + subtitle), Truth /
+  Doubt / Lie with the proof picker, pins, links, a wrong answer counted, "Found — face it", the moth out at its
+  lair, the War Room wall put up, drop, quit. Fixed on the way: scenes/clues inside buildings (`CaseWorld.open`,
+  `fits` refuses footprints), lamp/nest names doubled in sentences, Portuguese "perto de a" (`de()`/`em()`), "A
+  keys", the wall button not flipping, the moth's eyes too dim at night, quitting gives the desk back. Not seen
+  live: the facing (no flares on Bia; the shadowed downed her twice in town at night), a second detective at the
+  wall, UV clues (none in the cases drawn), God mode's editor (admins only).

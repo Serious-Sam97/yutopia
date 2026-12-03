@@ -1,0 +1,374 @@
+"use client";
+
+import { CREATURE_KINDS, type CreatureKind, type WrittenCase } from "@yutopia/shared/cases";
+import { useEffect, useMemo, useState } from "react";
+import { lang } from "@/lib/i18n";
+import { hud, useHud } from "@/world/store";
+import { useWorld } from "./ctx";
+import s from "./mind.module.css";
+
+// (plan 149 phase 5) God mode's case editor (admins; the server refuses the rest): a case written by hand — its people
+// (cast NPCs by key, "vortex" for him), the creature, the scene and the lair, the five clues where they lie (who, what-a,
+// what-b, where-a, weak — the generator's order) and what each says, the witness's three answers, the truth. "Here"
+// takes the spot I'm at (God mode's camera's look on the land; on foot, my feet and floor). Kept (case:write), listed
+// (case:written), deleted (case:unwrite). The draft survives the panel shut (Esc, walk to the next spot, open again).
+
+const CLUE_ROLE: [string, string][] = [
+  ["Who was taken (their thing)", "Quem foi levado (algo dele)"],
+  ["What took them (its mark)", "O que levou (sua marca)"],
+  ["What took them (another sign)", "O que levou (outro sinal)"],
+  ["Where it went (its trail)", "Para onde foi (o rastro)"],
+  ["What hurts it (the page)", "O que o fere (a página)"],
+];
+
+const blank = (): WrittenCase => ({
+  id: "",
+  on: false,
+  title: "",
+  brief: "",
+  client: "vortex",
+  clientName: "vortex",
+  taken: "",
+  takenName: "",
+  witness: "",
+  witnessName: "",
+  creature: "hollow",
+  scene: { x: 0, y: 0, level: 0 },
+  lair: { x: 0, y: 0, level: 0, name: "" },
+  decoys: ["", ""],
+  clues: Array.from({ length: 5 }, () => ({ at: { x: 0, y: 0, level: 0, z: 0 }, text: "" })),
+  says: { alibi: "", heard: "", lie: "" },
+  truth: "",
+});
+
+// (kept while the chunk is: the panel shut to walk somewhere, opened again)
+let draft: WrittenCase = blank();
+
+export function CaseEditor(_: { objectId: string }) {
+  const w = useWorld();
+  const list = useHud((h) => h.caseWritten);
+  const admin = useHud((h) => h.isAdmin);
+  const [d, setD] = useState<WrittenCase>(draft);
+  const pt = lang() === "pt";
+  const close = () => hud.set({ panel: { kind: null } });
+  const set = (next: WrittenCase) => {
+    draft = next;
+    setD(next);
+  };
+
+  useEffect(() => {
+    w?.send("case:written", {});
+    const k = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        hud.set({ panel: { kind: null } });
+      }
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [w]);
+
+  // the cast NPCs (key → name) for the pickers
+  const cast = useMemo(() => {
+    const out: { key: string; name: string }[] = [{ key: "vortex", name: "vortex" }];
+    w?.room?.state.npcs.forEach((n) => {
+      if (n.id.startsWith("place:")) out.push({ key: n.id.slice(6), name: n.name || n.id.slice(6) });
+    });
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }, [w]);
+
+  /** Where I am: God mode's camera's look (the land), else my feet */
+  const here = (): { x: number; y: number; level: number } => {
+    const r = (n: number) => Math.round(n * 10) / 10;
+    if (w?.god?.on && !w.god.walking) {
+      const at = w.god.lookingAt();
+      return { x: r(at.x), y: r(at.z), level: 0 };
+    }
+    return { x: r(w?.me.x ?? 0), y: r(w?.me.y ?? 0), level: w?.level ?? 0 };
+  };
+
+  if (!admin)
+    return (
+      <div className={s.dim}>
+        <div className={`${s.card} ${s.dark}`}>{pt ? "Só administradores." : "Admins only."}</div>
+      </div>
+    );
+
+  const person = (role: "client" | "taken" | "witness", label: string) => {
+    const nameKey = `${role}Name` as "clientName" | "takenName" | "witnessName";
+    return (
+      <label style={lab}>
+        <span style={cap}>{label}</span>
+        <select
+          style={inp}
+          value={d[role]}
+          onChange={(e) => {
+            const c = cast.find((q) => q.key === e.target.value);
+            set({ ...d, [role]: e.target.value, [nameKey]: c?.name ?? e.target.value });
+          }}
+          data-case-ed={role}
+        >
+          <option value="">—</option>
+          {cast.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.name} ({c.key})
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  };
+  const spot = (
+    p: { x: number; y: number; level: number },
+    put: (q: { x: number; y: number; level: number }) => void,
+  ) => (
+    <span style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+      <code style={{ opacity: 0.8 }}>
+        {p.x.toFixed(1)}, {p.y.toFixed(1)} · {pt ? "andar" : "floor"} {p.level}
+      </code>
+      <button type="button" className={s.btn} style={dk} onClick={() => put(here())}>
+        {pt ? "Aqui" : "Here"}
+      </button>
+    </span>
+  );
+
+  return (
+    <div className={s.dim} data-case-editor="">
+      <div className={s.frame} style={{ background: "rgba(24,18,12,.96)" }}>
+        <div className={s.head}>
+          <div>
+            <div className={s.sub}>{pt ? "Modo Deus · casos escritos" : "God mode · written cases"}</div>
+            <div className={s.title}>{d.id ? `${d.title || "…"} (${d.id})` : pt ? "Um caso novo" : "A new case"}</div>
+          </div>
+          <div className={s.tabs}>
+            <button type="button" className={s.tab} onClick={() => set(blank())}>
+              {pt ? "Novo" : "New"}
+            </button>
+            <button
+              type="button"
+              className={`${s.tab} ${s.on}`}
+              onClick={() => w?.send("case:write", { case: d })}
+              data-case-ed-keep=""
+            >
+              {pt ? "Guardar" : "Keep"}
+            </button>
+            <button type="button" className={`${s.tab} ${s.close}`} onClick={close}>
+              Esc
+            </button>
+          </div>
+        </div>
+        <div className={s.body}>
+          {/* the cases kept */}
+          <div className={s.col} style={{ width: 240, flexShrink: 0 }}>
+            <div className={s.lane} style={{ color: "#f1e7cf" }}>
+              {pt ? "Guardados" : "Kept"} · {list?.length ?? "…"}
+            </div>
+            {(list ?? []).map((c) => (
+              <div key={c.id} className={`${s.card} ${s.dark} ${c.id === d.id ? s.sel : ""}`} data-case-ed-item={c.id}>
+                <div>{c.title}</div>
+                <div style={{ fontSize: 11, opacity: 0.7 }}>
+                  {c.creature} · {c.on ? (pt ? "ativo" : "on") : pt ? "desligado" : "off"}
+                </div>
+                <div className={s.row}>
+                  <button type="button" className={s.btn} style={dk} onClick={() => set(structuredClone(c))}>
+                    {pt ? "Editar" : "Edit"}
+                  </button>
+                  <button
+                    type="button"
+                    className={s.btn}
+                    style={{ ...dk, color: "#f2a59b" }}
+                    onClick={() => {
+                      if (window.confirm(pt ? `Apagar “${c.title}”?` : `Delete “${c.title}”?`))
+                        w?.send("case:unwrite", { id: c.id });
+                    }}
+                  >
+                    {pt ? "Apagar" : "Delete"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          {/* the case */}
+          <div className={s.col} style={{ flex: 1 }}>
+            <div style={grid}>
+              <label style={{ ...lab, gridColumn: "1 / -1" }}>
+                <span style={cap}>{pt ? "Título" : "Title"}</span>
+                <input
+                  style={inp}
+                  value={d.title}
+                  maxLength={80}
+                  onChange={(e) => set({ ...d, title: e.target.value })}
+                />
+              </label>
+              <label style={{ ...lab, gridColumn: "1 / -1" }}>
+                <span style={cap}>{pt ? "O pedido do cliente" : "The client's words"}</span>
+                <textarea
+                  style={inp}
+                  rows={2}
+                  value={d.brief}
+                  maxLength={400}
+                  onChange={(e) => set({ ...d, brief: e.target.value })}
+                />
+              </label>
+              {person("client", pt ? "Cliente" : "Client")}
+              {person("taken", pt ? "Levado" : "Taken")}
+              {person("witness", pt ? "Testemunha" : "Witness")}
+              <label style={lab}>
+                <span style={cap}>{pt ? "Criatura" : "Creature"}</span>
+                <select
+                  style={inp}
+                  value={d.creature}
+                  onChange={(e) => set({ ...d, creature: e.target.value as CreatureKind })}
+                >
+                  {CREATURE_KINDS.map((k) => (
+                    <option key={k} value={k}>
+                      {k}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div style={lab}>
+                <span style={cap}>{pt ? "Cena" : "Scene"}</span>
+                {spot(d.scene, (q) => set({ ...d, scene: q }))}
+              </div>
+              <label style={lab}>
+                <span style={cap}>{pt ? "Toca (nome e lugar)" : "Lair (name and spot)"}</span>
+                <input
+                  style={inp}
+                  value={d.lair.name}
+                  maxLength={60}
+                  onChange={(e) => set({ ...d, lair: { ...d.lair, name: e.target.value } })}
+                />
+                {spot(d.lair, (q) => set({ ...d, lair: { ...q, name: d.lair.name } }))}
+              </label>
+              <label style={lab}>
+                <span style={cap}>{pt ? "Lugares falsos (2)" : "Decoy places (2)"}</span>
+                <input
+                  style={inp}
+                  value={d.decoys[0]}
+                  maxLength={60}
+                  onChange={(e) => set({ ...d, decoys: [e.target.value, d.decoys[1]] })}
+                />
+                <input
+                  style={inp}
+                  value={d.decoys[1]}
+                  maxLength={60}
+                  onChange={(e) => set({ ...d, decoys: [d.decoys[0], e.target.value] })}
+                />
+              </label>
+              <label style={{ ...lab, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <input type="checkbox" checked={d.on} onChange={(e) => set({ ...d, on: e.target.checked })} />
+                <span>{pt ? "Ativo: os clientes trazem" : "On: the clients bring it"}</span>
+              </label>
+            </div>
+            <div className={s.lane} style={{ color: "#f1e7cf" }}>
+              {pt ? "As cinco pistas" : "The five clues"}
+            </div>
+            {d.clues.map((c, i) => (
+              <div
+                // biome-ignore lint/suspicious/noArrayIndexKey: the five clues are fixed slots
+                key={i}
+                style={grid}
+              >
+                <label style={lab}>
+                  <span style={cap}>{CLUE_ROLE[i][pt ? 1 : 0]}</span>
+                  {spot(c.at, (q) => {
+                    const clues = d.clues.slice();
+                    clues[i] = { ...c, at: { ...q, z: c.at.z } };
+                    set({ ...d, clues });
+                  })}
+                  <span style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
+                    {pt ? "altura (m)" : "height (m)"}
+                    <input
+                      style={{ ...inp, width: 70 }}
+                      type="number"
+                      step={0.1}
+                      min={0}
+                      max={3}
+                      value={c.at.z}
+                      onChange={(e) => {
+                        const clues = d.clues.slice();
+                        clues[i] = { ...c, at: { ...c.at, z: Number(e.target.value) || 0 } };
+                        set({ ...d, clues });
+                      }}
+                    />
+                  </span>
+                </label>
+                <label style={lab}>
+                  <span style={cap}>
+                    {pt ? "O que diz (vazio: o do gerador)" : "What it says (empty: the generator's)"}
+                  </span>
+                  <textarea
+                    style={inp}
+                    rows={2}
+                    maxLength={400}
+                    value={c.text}
+                    onChange={(e) => {
+                      const clues = d.clues.slice();
+                      clues[i] = { ...c, text: e.target.value };
+                      set({ ...d, clues });
+                    }}
+                  />
+                </label>
+              </div>
+            ))}
+            <div className={s.lane} style={{ color: "#f1e7cf" }}>
+              {pt ? "A testemunha (vazio: o do gerador)" : "The witness (empty: the generator's)"}
+            </div>
+            <div style={grid}>
+              {(
+                [
+                  ["alibi", pt ? "Onde estava (verdade)" : "Where they were (true)"],
+                  ["heard", pt ? "O que ouviu (verdade)" : "What they heard (true)"],
+                  [
+                    "lie",
+                    pt ? "A mentira (a pista 'para onde foi' prova)" : "The lie (the 'where it went' clue proves it)",
+                  ],
+                ] as const
+              ).map(([k, label]) => (
+                <label key={k} style={lab}>
+                  <span style={cap}>{label}</span>
+                  <textarea
+                    style={inp}
+                    rows={2}
+                    maxLength={300}
+                    value={d.says[k]}
+                    onChange={(e) => set({ ...d, says: { ...d.says, [k]: e.target.value } })}
+                  />
+                </label>
+              ))}
+              <label style={{ ...lab, gridColumn: "1 / -1" }}>
+                <span style={cap}>{pt ? "A verdade (o relatório)" : "The truth (the write-up)"}</span>
+                <textarea
+                  style={inp}
+                  rows={3}
+                  maxLength={600}
+                  value={d.truth}
+                  onChange={(e) => set({ ...d, truth: e.target.value })}
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+        <div className={s.foot}>
+          {pt
+            ? "“Aqui” pega onde a câmera do Modo Deus olha (ou seus pés, andando). Esc fecha — o rascunho fica."
+            : "“Here” takes where God mode's camera looks (or your feet, on foot). Esc closes — the draft stays."}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const grid = { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 } as const;
+const lab = { display: "flex", flexDirection: "column", gap: 4, fontSize: 13 } as const;
+const cap = { fontSize: 11, letterSpacing: "0.12em", textTransform: "uppercase", opacity: 0.7 } as const;
+const inp = {
+  background: "rgba(255,255,255,.06)",
+  color: "#f1e7cf",
+  border: "1px solid rgba(241,231,207,.25)",
+  borderRadius: 3,
+  padding: "6px 8px",
+  font: "400 13px/1.35 var(--f-sans)",
+} as const;
+const dk = { color: "#f3d27a", borderColor: "rgba(243,210,122,.4)" } as const;

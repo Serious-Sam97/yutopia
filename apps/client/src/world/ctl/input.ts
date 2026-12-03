@@ -2,6 +2,7 @@ import { lampWanted } from "@/lib/lamp";
 import { mixer } from "../audio";
 import type { WorldController } from "../controller";
 import { builderMouse } from "../builder";
+import { caseKey } from "../detective";
 import { lawHandsKey, lawKey, lawMouse } from "../law";
 import { hud } from "../store";
 import { strikeKeys } from "../strike/flag";
@@ -45,6 +46,8 @@ export type InputHost = Pick<
   | "structure"
   | "G"
   | "onFrame"
+  // (plan 149: U the torch's UV, J the Mind Place)
+  | "homeFloor"
 >;
 
 export class Input {
@@ -231,6 +234,11 @@ export class Input {
       return;
     }
     if (e.code === "KeyH" && !e.repeat && !e.metaKey && !e.ctrlKey && lawHandsKey(this.c)) {
+      e.preventDefault();
+      return;
+    }
+    // (plan 149) U: the torch's UV (a detective's, lit); J: the Mind Place (my case's board, anywhere)
+    if ((e.code === "KeyU" || e.code === "KeyJ") && caseKey(this.c, e)) {
       e.preventDefault();
       return;
     }

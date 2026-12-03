@@ -173,6 +173,8 @@ Route::middleware('internal')->prefix('internal')->group(function () {
     Route::put('/world/strike', [InternalController::class, 'strike']);
     // (plan 148) the builders': the trees cut (stumps, saplings) and the contracts on the board
     Route::put('/world/builder', [InternalController::class, 'builder']);
+    // (plan 149) the detectives': the cases open, God mode's written cases
+    Route::put('/world/detective', [InternalController::class, 'detective']);
     // the world's sound an admin set (docs/plan/63-the-steps.md): the steps' volume, who, when
     Route::put('/world/sound', [InternalController::class, 'sound']);
     // the weather as last saved (docs/plan/65-the-weather.md): the ground, when, an admin's call

@@ -101,7 +101,11 @@ export const ICON: Record<ItemId, string> = {
   bricks:
     '<svg viewBox="0 0 48 48"><rect x="4" y="30" width="19" height="9" rx="1" fill="#a04a32"/><rect x="25" y="30" width="19" height="9" rx="1" fill="#b0553a"/><rect x="13" y="20" width="19" height="9" rx="1" fill="#b0553a"/><rect x="14" y="10" width="19" height="9" rx="1" fill="#a04a32" transform="rotate(-6 24 14)"/></svg>',
   glass:
-    '<svg viewBox="0 0 48 48"><rect x="8" y="6" width="26" height="34" rx="1" fill="rgba(191,224,240,.75)" stroke="#8ab4c8" stroke-width="1.4"/><rect x="14" y="10" width="26" height="34" rx="1" fill="rgba(191,224,240,.9)" stroke="#8ab4c8" stroke-width="1.4"/><path d="M19 16l8-4M19 22l12-6" stroke="#fff" stroke-width="1.6" opacity=".8"/></svg>',
+    '<svg viewBox="0 0 48 48"><rect x="8" y="6" width="26" height="34" rx="1" fill="rgba(191,224,240,.75)" stroke="#8ab4c8" stroke-width="1.4"/><rect x="14" y="10" width="26" height="34" rx="1" fill="rgba(191,224,240,.9)" stroke="#8ab4c8" stroke-width="1.4"/><path d="M19 16l8-4M19 22l12-6" stroke="#fff" stroke-width="1.6" opacity=".8"/></svg>', // (plan 149 F4a) the detective's kit
+  magnifier:
+    '<svg viewBox="0 0 48 48"><circle cx="20" cy="20" r="12" fill="rgba(207,230,239,.55)" stroke="#b08a3e" stroke-width="3.5"/><path d="M14 16q4-5 9-4" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/><path d="M29 29l12 12" stroke="#5a3a24" stroke-width="6" stroke-linecap="round"/><path d="M28.5 28.5l3 3" stroke="#b08a3e" stroke-width="7"/></svg>',
+  printkit:
+    '<svg viewBox="0 0 48 48"><rect x="6" y="16" width="36" height="24" rx="3" fill="#26282c"/><rect x="6" y="24" width="36" height="2.5" fill="#8a9098"/><path d="M18 16v-5h12v5" stroke="#1c1c1c" stroke-width="3" fill="none"/><circle cx="33" cy="33" r="4.5" fill="none" stroke="#d8d2c4" stroke-width="1.2"/><path d="M30.5 33q2.5-3 5 0M31 35q2-2 4 0" stroke="#d8d2c4" stroke-width="1" fill="none"/></svg>',
 };
 
 // (plan 86 phase 1) …and as pictures of the things themselves: each rendered from its own model

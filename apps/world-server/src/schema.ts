@@ -145,6 +145,23 @@ export class Shadow extends Schema {
   @type("boolean") k = false; // dissolving because it was shot down (a burst of light)
 }
 
+// (plan 149) A case's creature out at its lair (features/detective.ts; shared cases.ts): its kind, where, its state
+// (CREATURE_STATES' index), its shroud and health (percentages), whose case. Seen by the case's detectives (and, as a
+// shadow only, by others near it — client.view)
+export class Creature extends Schema {
+  @type("string") id = "";
+  @type("string") k = "";
+  @type("float32") x = 0;
+  @type("float32") y = 0;
+  @type("uint8") yaw = 0;
+  @type("uint8") s = 0;
+  @type("float64") at = 0;
+  @type("uint8") sh = 100;
+  @type("uint8") hp = 100;
+  @type("string") c = "";
+  @type("float64") hitAt = 0;
+}
+
 // (plan 126) An animal out on the land (features/animals.ts; shared animals/): its species, where it is, what it's
 // doing. Each client sees only those near it (client.view), as the shadowed.
 export class Animal extends Schema {
@@ -846,6 +863,8 @@ export class WorldState extends Schema {
   @view() @type({ map: Shadow }) shadows = new MapSchema<Shadow>();
   // (plan 126) the animals out on the land: each client sees only those near it (features/animals.ts: client.view)
   @view() @type({ map: Animal }) animals = new MapSchema<Animal>();
+  // (plan 149) the detectives' cases' creatures, out once found (features/detective.ts)
+  @view() @type({ map: Creature }) creatures = new MapSchema<Creature>();
   @type({ map: Flare }) flares = new MapSchema<Flare>(); // flares burning (features/arms.ts)
   @type({ map: PetBattle }) battles = new MapSchema<PetBattle>();
   @type({ map: Toy }) toys = new MapSchema<Toy>();

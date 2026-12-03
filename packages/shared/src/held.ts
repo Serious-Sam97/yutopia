@@ -90,7 +90,12 @@ export const HELD = {
   axe: { label: "Axe", uses: 1, first: 0, every: 0, linger: 0, from: ["builder"], toy: true, tool: true },
   hammer: { label: "Hammer", uses: 1, first: 0, every: 0, linger: 0, from: ["builder"], toy: true, tool: true },
   sledge: { label: "Sledgehammer", uses: 1, first: 0, every: 0, linger: 0, from: ["builder"], toy: true, tool: true },
+  // (plan 149 F4a) the detective's kit in the hand
+  magnifier: { label: "Magnifier", uses: 1, first: 0, every: 0, linger: 0, from: ["detective"], toy: true, tool: true },
+  printkit: { label: "Fingerprint kit", uses: 1, first: 0, every: 0, linger: 0, from: ["detective"], toy: true, tool: true },
 } as const satisfies Record<string, HeldDef>;
+/** (plans 148–149) a job's tool in the hand (an item in the pack too: features/admin.ts gives it as one) */
+export const isToolHeld = (k: unknown): boolean => isHeld(k) && !!(HELD[k] as HeldDef).tool;
 /** (plan 145) carried in both hands: walk only, no gun, no door */
 export const isCarryHeld = (k: unknown): boolean => isHeld(k) && !!(HELD[k] as HeldDef).carry;
 /** (plan 145) a Transport load (or its trolley) — the job's, never a pet's toy */

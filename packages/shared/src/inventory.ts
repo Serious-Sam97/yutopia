@@ -83,6 +83,10 @@ export const STACKS = {
   planks: 20,
   bricks: 20,
   glass: 10,
+  // (plan 149 F4a) the detective's kit: a magnifier for the fine clues, a fingerprint kit for whose hand — kept, one a
+  // slot, held from a quick slot (shared held.ts; the UV's the torch's — plan 87)
+  magnifier: 1,
+  printkit: 1,
 } as const;
 export type StackId = keyof typeof STACKS;
 export type ItemId = WeaponId | StackId;
@@ -264,6 +268,9 @@ export const SIZE: Record<ItemId, [number, number]> = {
   planks: [4, 1],
   bricks: [2, 1],
   glass: [3, 2],
+  // (plan 149)
+  magnifier: [2, 1],
+  printkit: [2, 2],
 };
 /** A thing's cells lying at `r`. */
 export const sizeOf = (id: ItemId, r: 0 | 1): [number, number] => {

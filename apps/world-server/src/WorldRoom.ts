@@ -305,6 +305,10 @@ export class WorldRoom extends Room<WorldState> {
   savedEconomy: unknown = null;
   // (plan 148) the builders' record as last saved: the trees cut, the contracts (features/builder.ts)
   savedBuilder: unknown = null;
+  /** (plan 149) the detective's record as the API keeps it (features/detective.ts) */
+  savedDetective: unknown = null;
+  /** (plan 149) features/detective.ts: case creatures shot (features/arms.ts), the agency's rooms (mayEnter) */
+  cases: import("./features/detective.ts").CaseHooks | null = null;
   builder: import("./features/builder.ts").BuilderHooks | null = null;
   // (plan 148) the lots' own (features/homes.ts): a lot claimed for someone, freed — the builders' town plots
   homes: import("./features/homes.ts").HomesHooks | null = null;
@@ -366,6 +370,24 @@ export class WorldRoom extends Room<WorldState> {
     /** (plan 147) their own gun out at (x, y) for `ms` (act "draw") */
     draw(key: string, ms: number, x: number, y: number): boolean;
     letGo(key: string): void;
+    /** (plan 149) the town's people for the detective's cases: where each is, their home and work (buildings' keys) */
+    people(): {
+      key: string;
+      id: string;
+      name: string;
+      level: number;
+      x: number;
+      y: number;
+      home: string;
+      work: string;
+      taken: boolean;
+    }[];
+    /** (plan 149) a client walks up to a detective (on their floor) and stays `ms` there (false: busy, elsewhere) */
+    come(key: string, to: { level: number; x: number; y: number }, ms: number): boolean;
+    sayLine(key: string, line: string): void;
+    /** (plan 149 F7a) taken: out of sight till given back — down and shaken at `at`, or at their place (null) */
+    take(key: string): boolean;
+    giveBack(key: string, at: { level: number; x: number; y: number } | null): void;
   } | null = null;
   /** (plan 145) features/transport.ts: its load Drops picked up (survival's dark:pick hands them over) */
   transport: import("./features/transport.ts").TransportHooks | null = null;
@@ -637,6 +659,7 @@ export class WorldRoom extends Room<WorldState> {
     this.savedStrike = info?.strike ?? null;
     this.savedEconomy = info?.economy ?? null;
     this.savedBuilder = info?.builder ?? null;
+    this.savedDetective = info?.detective ?? null;
     // the steps' volume an admin set (kept in the world's settings)
     const sv = Number(info?.sound?.steps);
     if (Number.isFinite(sv)) {
@@ -1321,6 +1344,11 @@ export class WorldRoom extends Room<WorldState> {
       let target: Spot | null = null;
       if (m.to === "spawn") target = this.hqArrival(p);
       else if (m.to === "desk") {
+        // (plan 149 F6a) desks are the detectives' (admins' too)
+        if (!p.admin && !p.jobs.split(",").includes("detective")) {
+          this.send(client, "toast", { text: "Desks at the agency are the detectives'.", tone: "warn" });
+          return;
+        }
         const seat = p.desk ? this.state.objects.get(p.desk) : undefined;
         target = seat ? { x: seat.x + 0.5, y: seat.y + 0.5, level: objLevel(fromSchema(seat), this.map) } : null;
       } else if (m.to === "bay") {
@@ -1732,6 +1760,8 @@ export class WorldRoom extends Room<WorldState> {
     // (an admin going through walls: anywhere — shared admin.ts)
     if (p.admin && hasPower(p.powers, "clip")) return true;
     const area = this.areaByKey(areaKey);
+    // (plan 149 F5a) the HQ's agency rooms: detectives on duty (an office's owner, admins) — the Lobby open to all
+    if (area && this.cases && p.level === this.home && !this.cases.lets(p, area)) return false;
     // booths, and rooms an owner locked: knock to get in
     if (area?.kind !== "booth" && !this.state.locks.has(areaKey)) return true;
     // your own booth is yours: walk in whoever's talking in it (a project

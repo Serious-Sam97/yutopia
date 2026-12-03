@@ -18,6 +18,7 @@ import { prefs, setPrefs } from "@/lib/prefs";
 import type { WorldController } from "../controller";
 import { builderAct, builderPrompt } from "../builder";
 import { crimeAct, crimePrompt } from "../crime";
+import { caseAct, casePrompt, caseWallPrompt } from "../detective";
 import { atmNear, jobPlaceNear } from "../jobs-near";
 import { thingLabel } from "../labels";
 import { lawAct, lawHold, lawPrompt } from "../law";
@@ -58,6 +59,8 @@ export type FocusHost = Pick<
   | "objs"
   | "myUid"
   | "onFrame"
+  // (plan 149: the detective's)
+  | "homeFloor"
 >;
 
 export class Focus {
@@ -203,6 +206,13 @@ export class Focus {
       if (hud.get().prompt) hud.set({ prompt: null });
       return;
     }
+    // (plan 149) the detective's: the kit at the reception, a client come up with a case, a clue, a witness, the rhyme
+    const cs = casePrompt(this.c);
+    if (cs) {
+      const cur = hud.get().prompt;
+      if (cur?.objectId !== cs.objectId || cur.label !== cs.label) hud.set({ prompt: cs });
+      return;
+    }
     // (plan 146) an officer on duty: the locker's taser, cuffs, the lead, a car's back, booking — before a car's door
     const law = lawPrompt(this.c);
     if (law) {
@@ -322,6 +332,15 @@ export class Focus {
       (tg ? (fo?.objectId ? (this.c.model?.getObject(fo.objectId) ?? null) : null) : this.nearestInteractable());
     const o = near?.kind === "elevator" && hud.get().lift ? null : near;
     const cur = hud.get().prompt;
+    // (plan 149) in the War Room with nothing before me: its wall — the Mind Place mirrored (F1.3c)
+    const wall = !o && !tg?.focus ? caseWallPrompt(this.c) : null;
+    if (wall) {
+      if (cur?.objectId !== wall.objectId || cur.label !== wall.label) {
+        this.c.tp?.setHighlight(this.c.footprintOf(undefined));
+        hud.set({ prompt: wall });
+      }
+      return;
+    }
     // (a seat, my desk: no use of their own, only their menu's)
     const kind = !o ? "" : hud.get().cable ? "plug" : (entry(o.kind).interact ?? "menu");
     if ((o?.id ?? null) === (cur?.objectId ?? null) && kind === (cur?.kind ?? "")) return;
@@ -397,6 +416,7 @@ export class Focus {
     if (p && lawAct(this.c, p.kind, p.objectId)) return;
     if (p && crimeAct(this.c, p.kind, p.objectId)) return;
     if (p && builderAct(this.c, p.kind, p.objectId)) return;
+    if (p && caseAct(this.c, p.kind, p.objectId)) return;
     // (plan 144) the phone out at its Bank, its Jobs
     if (p?.kind === "atm" || p?.kind === "job:desk") {
       const app = p.kind === "atm" ? "bank" : "jobs";

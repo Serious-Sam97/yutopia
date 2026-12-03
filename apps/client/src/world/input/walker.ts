@@ -28,9 +28,11 @@ import type { Place } from "@yutopia/shared/physics/place";
 import { FULL_VITALS, freshClock, spendRoll, stepVitals } from "@yutopia/shared/vitals";
 import { anim137, root137, speeds137 } from "../chars/anim/switch";
 import type { WorldController } from "../controller";
+import { lang } from "@/lib/i18n";
+import { agencyLets } from "../case-math";
 import { lawKeys } from "../law-keys";
 import type { SkateRide } from "../skate/ride";
-import { hud } from "../store";
+import { hud, toast } from "../store";
 import { strikeKeys } from "../strike/flag";
 import { type Action, actionOf } from "./bindings";
 import { afterFirstStep, camKeys, HeldOver, MoveControls, type Press } from "./controls";
@@ -1014,14 +1016,30 @@ export class Walker {
     const map = this.ctl?.map;
     const st = room?.state;
     if (!room || !st || !map || uid === null) return null;
-    const closed = map.areas.some((a) => a.kind === "booth" || st.locks.has(a.key));
+    // (plan 149 F5a: the HQ's floor — its agency rooms the detectives' on duty, an office its owner's, admins anywhere;
+    // the server's mayEnter rule, shared cases.ts agencyLets)
+    const lp = st.players.get(room.sessionId) as { area?: string; admin?: boolean; jobs?: string } | undefined;
+    const who = { uid, admin: !!lp?.admin, jobs: String(lp?.jobs ?? "") };
+    const agency = this.ctl?.level === this.ctl?.homeFloor() && map.areas.some((a) => !agencyLets(a, who));
+    const closed = agency || map.areas.some((a) => a.kind === "booth" || st.locks.has(a.key));
     if (!closed) return null;
-    const here = st.players.get(room.sessionId)?.area ?? "";
+    const here = lp?.area ?? "";
     return (x, y) => {
       // (the floor's own room there: the one on top)
       let a: (typeof map.areas)[number] | null = null;
       for (const q of map.areas) if (inArea(q, x, y) && (!a || (q.priority ?? 0) > (a.priority ?? 0))) a = q;
       if (!a || a.key === here) return false;
+      if (agency && !agencyLets(a, who)) {
+        const now = performance.now();
+        if (now - this.knockedAt > 4000) {
+          this.knockedAt = now;
+          toast(
+            lang() === "pt" ? "Esta sala é dos detetives da agência." : "This room is the agency detectives'.",
+            "warn",
+          );
+        }
+        return true;
+      }
       const locked = st.locks.has(a.key);
       if (a.kind !== "booth" && !locked) return false;
       if (a.kind === "booth" && a.ownerId === uid && !locked) return false;

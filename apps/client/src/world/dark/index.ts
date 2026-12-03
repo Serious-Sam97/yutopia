@@ -31,6 +31,7 @@ import { lampWanted } from "@/lib/lamp";
 import type { WorldController } from "../controller";
 import { builderPrompt } from "../builder";
 import { crimePrompt } from "../crime";
+import { casePrompt } from "../detective";
 import { eyesOf, glareOf, stepEyes } from "../eyes";
 import { actionOf } from "../input/bindings";
 import type { Press } from "../input/controls";
@@ -556,6 +557,8 @@ class Dark implements DarkHooks {
     if (crimePrompt(this.ctl)) return false;
     // (plan 148: the builder's — the saw, the tools, Hardware, a tool at its work)
     if (builderPrompt(this.ctl)) return false;
+    // (plan 149: the detective's — a clue, a witness, the kit)
+    if (casePrompt(this.ctl)) return false;
     if (this.search?.target.id !== this.target.id) this.search = { target: this.target, at: performance.now() };
     return true;
   }
