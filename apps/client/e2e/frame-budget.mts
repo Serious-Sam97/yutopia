@@ -62,6 +62,34 @@ const knock = (test: string): [string, string] => [
   `(() => { const w = window; clearInterval(w.__knT); for (const g of w.__kn) g.setDrawRange(0, Infinity); })()`,
 ];
 const underCar = "for (let p = o; p; p = p.parent) if (/^car:/.test(p.name)) return true; return false;";
+/** (plan 163) a mesh's census name: its top-level scene group's name (or type), then the next level's, "a/b" */
+const groupOf = `const tp0 = __yutopia.tp; const L = (window.__gl ??= (() => { const L = new Map();
+    const tops = new Set(tp0.scene.children); const see = (o, k) => { if (o && o.isObject3D && tops.has(o) && !L.has(o)) L.set(o, k); };
+    for (const k of Object.keys(tp0)) { let v; try { v = tp0[k]; } catch { continue; } see(v, k); see(v?.root, k); }
+    for (const k of Object.keys(tp0)) { let v; try { v = tp0[k]; } catch { continue; } if (!v || typeof v !== "object") continue;
+      see(v, k); if (v.isObject3D) continue; for (const k2 of Object.keys(v)) { let w; try { w = v[k2]; } catch { continue; }
+        see(w, k2 === "root" ? k : k + "." + k2); if (w && typeof w === "object" && !w.isObject3D && !Array.isArray(w)) see(w.root, k + "." + k2); } }
+    return L; })());
+  const nm = (p) => (p.name || p.type).replace(/[:#@].*$/, "").replace(/-?[0-9]+$/, "");
+  const g = (o) => { const ch = []; for (let p = o; p && p.parent; p = p.parent) ch.push(p); ch.reverse(); if (!ch.length) return "?";
+    const top = L.get(ch[0]) ?? nm(ch[0]); const sub = ch.slice(1).find((p) => p.name); const mt = Array.isArray(o.material) ? o.material[0] : o.material; return top + "/" + (sub ? nm(sub) : "m:" + (mt?.name || mt?.type || "-").replace(/[0-9]+/g, "")); };`;
+/** (TRY=census, plan 163) every draw in the window counted by group, main and shadow passes apart: draws, triangles
+ *  (instances and draw range counted) and materials, printed as `census {...}` when the window ends */
+const census: [string, string] = [
+  `(() => { const r = __yutopia.tp.renderer; ${groupOf} const C = (window.__cs = { frames: 0, by: {} });
+    const raf = () => { C.frames++; C.raf = requestAnimationFrame(raf); }; raf();
+    r.__rbd = r.renderBufferDirect; r.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) {
+      const rt = r.getRenderTarget(); const pass = rt && rt.depthTexture == null && cam.isOrthographicCamera ? "shadow" : rt && /shadow/i.test(rt.texture?.name ?? "") ? "shadow" : (mat.isMeshDepthMaterial || mat.isMeshDistanceMaterial || /depth|shadow/i.test(mat.name ?? "")) ? "shadow" : "main";
+      const k = g(obj) + " " + pass; const e = (C.by[k] ??= { draws: 0, tris: 0, mats: new Set() });
+      const ix = geo.index ? geo.index.count : geo.attributes.position?.count ?? 0;
+      const n = Math.min(ix, geo.drawRange.count) / 3; const inst = obj.isInstancedMesh ? obj.count : geo.isInstancedBufferGeometry ? geo.instanceCount : 1;
+      e.draws++; e.tris += n * (grp ? 1 : inst); e.mats.add(mat.uuid);
+      return r.__rbd.call(this, cam, sc, geo, mat, obj, grp); }; })()`,
+  `(() => { const r = __yutopia.tp.renderer; r.renderBufferDirect = r.__rbd; const C = window.__cs; cancelAnimationFrame(C.raf);
+    const out = Object.entries(C.by).map(([k, e]) => [k, Math.round(e.draws / C.frames), Math.round(e.tris / C.frames), e.mats.size])
+      .sort((a, b) => b[2] - a[2]).slice(0, 60);
+    return "census " + JSON.stringify({ frames: C.frames, out }); })()`,
+];
 /** (TRY) a part of the frame switched off, and back on: [on, off] as page scripts. Plan 162's knock-outs (no…: a kind
  *  of asset not drawn) at the still places and the crowd; `none` a plain window between them —
  *  TRY=none,noshoes,none,nohair,none,nogarments,none,nopeople,none,nocars */
@@ -98,7 +126,20 @@ const TRIES: Record<string, [string, string]> = {
     "(() => { const tp = __yutopia.tp; tp._post = tp.post; tp.post = null; })()",
     "__yutopia.tp.post = __yutopia.tp._post",
   ],
+  census: [census[0], census[1]],
 };
+/** (TRY=no@<re>) every mesh under a top-level scene group whose census name matches <re> not drawn */
+for (const k of (process.env.TRY ?? "").split(",")) {
+  // (hide@<re>: the same meshes made invisible — three's per-draw work on the CPU gone too, what the M1's main thread pays)
+  if (k.startsWith("hide@"))
+    TRIES[k] = [
+      `(() => { ${groupOf} const re = new RegExp(${JSON.stringify(k.slice(5))}); const w = window; w.__hd = new Set();
+      const f = () => __yutopia.tp.scene.traverse((o) => { if (o.isMesh && o.visible && re.test(g(o))) { w.__hd.add(o); o.visible = false; } });
+      f(); w.__hdT = setInterval(f, 200); })()`,
+      "(() => { clearInterval(window.__hdT); for (const o of window.__hd) o.visible = true; })()",
+    ];
+  if (k.startsWith("no@")) TRIES[k] = knock(`${groupOf} return new RegExp(${JSON.stringify(k.slice(3))}).test(g(o));`);
+}
 const TRY = (process.env.TRY ?? "").split(",").filter((k) => k in TRIES);
 const RUN = (process.env.SETTINGS ?? "high,m1,medium120").split(",").filter((s) => s in SETTINGS) as Setting[];
 const SPOTS: Record<string, { x: number; y: number; level: number }> = {
@@ -561,7 +602,8 @@ for (const s of RUN) {
         await page.evaluate(TRIES[k][0]);
         await page.waitForTimeout(2000);
         res.places[`${place} still ${k}`] = note(`  · ${k}`, await measure(bcdp, page, SECS * 1000));
-        await page.evaluate(TRIES[k][1]);
+        const said = await page.evaluate(TRIES[k][1]);
+        if (typeof said === "string") console.log(said);
         await page.waitForTimeout(1000);
       }
       await pace(page);
@@ -580,7 +622,8 @@ for (const s of RUN) {
         await page.evaluate(TRIES[k][0]);
         await page.waitForTimeout(2000);
         res.places[`crowd ${k}`] = note(`  · ${k}`, await measure(bcdp, page, SECS * 1000));
-        await page.evaluate(TRIES[k][1]);
+        const said = await page.evaluate(TRIES[k][1]);
+        if (typeof said === "string") console.log(said);
         await page.waitForTimeout(1500);
       }
       for (const b of bots) await b.leave().catch(() => {});
