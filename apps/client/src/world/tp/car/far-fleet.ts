@@ -243,11 +243,14 @@ export function mergedFar(scene: Group): BufferGeometry {
     if (name.startsWith("zone_")) return;
     const src = m.geometry;
     const g = src.index ? src.toNonIndexed() : src.clone();
-    for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k);
+    // (plan 162 phase 6: a baked far file's points carry their own look — glb.ts baked)
+    const own = !!g.getAttribute("farRM");
+    const KEEP = own ? ["position", "normal", "color", "farRM", "farPaint"] : ["position", "normal"];
+    for (const k of Object.keys(g.attributes)) if (!KEEP.includes(k)) g.deleteAttribute(k);
     g.morphAttributes = {};
     if (!g.getAttribute("normal")) g.computeVertexNormals();
     g.applyMatrix4(_m.copy(inv).multiply(m.matrixWorld));
-    lookOn(g, mat, name === "paint");
+    if (!own) lookOn(g, mat, name === "paint");
     parts.push(g);
   });
   const out = mergeGeometries(parts, false) as BufferGeometry;
@@ -279,15 +282,19 @@ export function lookOn(g: BufferGeometry, mat: MeshStandardMaterial | undefined,
   g.setAttribute("farPaint", new BufferAttribute(pf, 1));
 }
 
-/** The far cars' one material: the points' own colour, roughness and metalness; the paint × each car's colour. */
-export function farMaterial(): MeshStandardMaterial {
+/** The far cars' one material: the points' own colour, roughness and metalness; the paint × each car's colour (the
+ *  instance's; one alone, `paint`'s — plan 162's baked far file on a car of its own, glb.ts buildFar). */
+export function farMaterial(paint?: Color): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 });
   m.name = "far-fleet";
+  const uPaint = { value: paint ?? new Color(1, 1, 1) };
+  m.userData.farPaint = uPaint;
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uFarPaint = uPaint;
     sh.vertexShader = sh.vertexShader
       .replace(
         "#include <common>",
-        "#include <common>\nattribute vec2 farRM;\nattribute float farPaint;\nvarying vec2 vFarRM;",
+        "#include <common>\nattribute vec2 farRM;\nattribute float farPaint;\nuniform vec3 uFarPaint;\nvarying vec2 vFarRM;",
       )
       .replace(
         "#include <color_vertex>",
@@ -295,6 +302,8 @@ export function farMaterial(): MeshStandardMaterial {
 vFarRM = farRM;
 #ifdef USE_INSTANCING_COLOR
 	vColor.xyz = mix( color.xyz, color.xyz * instanceColor.xyz, farPaint );
+#else
+	vColor.xyz = mix( color.xyz, color.xyz * uFarPaint, farPaint );
 #endif`,
       );
     sh.fragmentShader = sh.fragmentShader

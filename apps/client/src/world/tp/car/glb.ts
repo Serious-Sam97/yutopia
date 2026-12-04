@@ -66,9 +66,9 @@ import { BikeModel, isBikeVariant, loadBikeManifest } from "../bike/model";
 import { mergeWith } from "../merge-static";
 import { lampPatch, tailPatch } from "../tail-glow";
 import { layerShader } from "../wx3d";
+import { type FarExtra, type FarLook, farMaterial } from "./far-fleet";
 import { type BarLamps, barLamps, barPattern } from "./lightbar";
 import { liveryTexture } from "./livery-paint";
-import { type FarExtra, type FarLook, farMaterial } from "./far-fleet";
 import { type Door, type Lights, type Opening, parkedDash, type Sedan, skyLit, type Wheel, type Wiper } from "./model";
 import { plateTexture } from "./screen-tex";
 import { type Cluster, drawCluster, drawRadio } from "./vfd";
@@ -232,14 +232,105 @@ function prepare(scene: Group, r: WebGLRenderer): number {
     if (mat && !Array.isArray(mat)) {
       if (!mat.map && CLOTH.has(mat.name) && mat.name in LIBRARY && m.geometry.getAttribute("uv"))
         m.material = libFor(r, mat.name, mat.color);
+      else if (mat.name === "plain" || mat.name === "lamps") baked(m, mat);
       else skyLit(mat);
     }
-    m.castShadow = !(mat as MeshStandardMaterial)?.transparent && !mat?.name?.startsWith("emit_");
+    m.castShadow = !(mat as MeshStandardMaterial)?.transparent && !/^(emit_|lamps$)/.test(mat?.name ?? "");
     m.receiveShadow = true;
   });
   for (const o of gone) o.removeFromParent();
   splitLamps(scene);
+  splitZones(scene);
   return bytes;
+}
+
+/** (plan 162 phase 6) A mid or far file's baked mesh (build_cars.py bake_level) as the game draws it: its points'
+ *  colour (`_col`), roughness and metalness (`_rm`; its third the paint's mark, the far's) as collapse's and the far
+ *  fleet's (`color`, `farRM`, `farPaint`); `plain` on far-fleet's material (the file's, let go with it), `lamps` left
+ *  to each car (ownMaterials: lit by `_lamp`). */
+function baked(m: Mesh, mat: MeshStandardMaterial) {
+  const g = m.geometry;
+  const col = g.getAttribute("_col");
+  if (col) {
+    g.setAttribute("color", col);
+    g.deleteAttribute("_col");
+  }
+  const rm = g.getAttribute("_rm");
+  if (rm) {
+    const n = rm.count;
+    const a = new Float32Array(n * 2);
+    const p = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      a[i * 2] = rm.getX(i);
+      a[i * 2 + 1] = rm.getY(i);
+      p[i] = rm.getZ(i);
+    }
+    g.setAttribute("farRM", new BufferAttribute(a, 2));
+    g.setAttribute("farPaint", new BufferAttribute(p, 1));
+    g.deleteAttribute("_rm");
+  }
+  if (mat.name !== "plain") return;
+  const f = farMaterial();
+  f.name = "plain";
+  f.side = mat.side;
+  f.userData = { ...mat.userData, plain: true };
+  mat.dispose();
+  m.material = f;
+}
+
+/** (plan 162 phase 6) A baked file's livery zones — one mesh, each point its zone (`_zone`, an index into its
+ *  material's `ids`; the far's in its one `plain` mesh, −1 off a zone) — back as a mesh a zone, its material named
+ *  `zone_…` as the near files' are (ownMaterials, buildFar and farLivery find them so). Once a file. */
+function splitZones(scene: Group) {
+  const todo: Mesh[] = [];
+  scene.traverse((o) => {
+    const m = o as Mesh;
+    if (m.isMesh && m.geometry.getAttribute("_zone")) todo.push(m);
+  });
+  for (const m of todo) {
+    const g = m.geometry;
+    const z = g.getAttribute("_zone");
+    const mat = m.material as Material;
+    const ids = String(mat.userData.ids ?? "").split(",");
+    const idx = g.index;
+    const n = idx ? idx.count / 3 : g.getAttribute("position").count / 3;
+    const by = new Map<number, number[]>();
+    for (let t = 0; t < n; t++) {
+      const id = Math.round(z.getX(idx ? idx.getX(t * 3) : t * 3));
+      let list = by.get(id);
+      if (!list) {
+        list = [];
+        by.set(id, list);
+      }
+      list.push(
+        idx ? idx.getX(t * 3) : t * 3,
+        idx ? idx.getX(t * 3 + 1) : t * 3 + 1,
+        idx ? idx.getX(t * 3 + 2) : t * 3 + 2,
+      );
+    }
+    g.deleteAttribute("_zone");
+    for (const [id, list] of by) {
+      const h = new BufferGeometry();
+      for (const [name, a] of Object.entries(g.attributes)) h.setAttribute(name, a);
+      h.setIndex(list);
+      h.userData.shared = true;
+      let zm = mat;
+      if (id >= 0) {
+        zm = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+        zm.name = `zone_${ids[id] ?? id}`;
+      }
+      const c = new Mesh(h, zm);
+      c.name = id >= 0 ? `${m.name}-zone_${ids[id] ?? id}` : m.name;
+      c.position.copy(m.position);
+      c.quaternion.copy(m.quaternion);
+      c.scale.copy(m.scale);
+      c.castShadow = id < 0 && m.castShadow;
+      c.receiveShadow = m.receiveShadow;
+      m.parent?.add(c);
+    }
+    m.removeFromParent();
+    if (mat.name === "zones") mat.dispose();
+  }
 }
 
 /** The head and tail lamps' light are one mesh for both sides in the files: split by side (the file's −z
@@ -851,7 +942,11 @@ class GlbCar implements Sedan {
   /** (plan 160) its livery's zones' materials, by zone (null: nothing painted there) */
   private readonly zoneMats = new Map<string, MeshStandardMaterial | null>();
   private paintMeshes: Mesh[] = [];
-  private lampMats = new Map<string, MeshStandardMaterial[]>();
+  /** each lamp's light by its key (emit_head_l…): its materials' — or, a baked file's (plan 162), its place in
+   *  the one lamps material's uniforms */
+  private lampMats = new Map<string, { emissiveIntensity: number }[]>();
+  /** (plan 162 phase 6) a baked file's lamps' own material: each lamp's light by `_lamp` */
+  private lampsMat: MeshStandardMaterial | null = null;
   private screenMat: MeshBasicMaterial | null = null;
   private radioMat: MeshBasicMaterial | null = null;
   private radio: { c: HTMLCanvasElement; t: CanvasTexture } | null = null;
@@ -1308,6 +1403,8 @@ class GlbCar implements Sedan {
           this.paint.push(p);
         }
         m.material = p;
+      } else if (n === "lamps") {
+        m.material = this.bakedLamps(mat);
       } else if (n.startsWith("emit_")) {
         // (an indicator's side: by the lamp it's in)
         let key = n;
@@ -1361,6 +1458,59 @@ class GlbCar implements Sedan {
       } else if (mat.isMeshStandardMaterial) this.envMats.add(mat);
       if (n === "glass" || n === "glass_tint") m.castShadow = false;
     });
+  }
+
+  /** (plan 162 phase 6) A baked file's lamps (build_cars.py bake_level): one material of this car's own, each point
+   *  lit by its lamp (`_lamp`, an index into the material's `ids` — emit_head_l, emit_tail_r, emit_brake…) from a
+   *  uniform a lamp; each key's light set through lampMats as a lamp material's is (setLights, setBeacon). */
+  private bakedLamps(mat: MeshStandardMaterial): MeshStandardMaterial {
+    if (this.lampsMat) return this.lampsMat;
+    const ids = String(mat.userData.ids ?? "").split(",");
+    const N = Math.max(1, ids.length);
+    const k = { value: new Array<number>(N).fill(0) };
+    const c = {
+      value: ids.map((id) => new Color(LAMP[id.replace(/^(emit_(?:head|tail|ind))_[lr]$/, "$1")] ?? barColour(id))),
+    };
+    if (!c.value.length) c.value.push(new Color(0));
+    const lm = this.mat(own(mat));
+    lm.vertexColors = true;
+    lm.emissive.setHex(0);
+    lm.toneMapped = false;
+    lm.onBeforeCompile = (sh) => {
+      sh.uniforms.uLampK = k;
+      sh.uniforms.uLampC = c;
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>\nattribute float _lamp;\nuniform float uLampK[${N}];\nuniform vec3 uLampC[${N}];\nvarying vec3 vLampE;`,
+        )
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nint li = int(_lamp + 0.5);\nvLampE = uLampC[li] * uLampK[li];",
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vLampE;")
+        .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = vLampE;");
+    };
+    lm.customProgramCacheKey = () => `car-lamps-${N}`;
+    skyLit(lm);
+    ids.forEach((id, i) => {
+      let list = this.lampMats.get(id);
+      if (!list) {
+        list = [];
+        this.lampMats.set(id, list);
+      }
+      list.push({
+        get emissiveIntensity() {
+          return k.value[i];
+        },
+        set emissiveIntensity(v: number) {
+          k.value[i] = v;
+        },
+      });
+    });
+    this.lampsMat = lm;
+    return lm;
   }
 
   /** The windscreen from the file's glass: what faces ahead and up, in front of the cabin. */
@@ -2615,7 +2765,7 @@ class GlbCar implements Sedan {
   private collapse(own: Set<BufferGeometry>): number {
     this.root.updateMatrixWorld(true);
     const inv = new Matrix4().copy(this.root.matrixWorld).invert();
-    const special = new Set<Material>([...this.paint, ...[...this.lampMats.values()].flat()]);
+    const special = new Set<object>([...this.paint, ...[...this.lampMats.values()].flat()]);
     if (this.tyreMat) special.add(this.tyreMat);
     for (const m of this.zoneMats.values()) if (m) special.add(m);
     // (by side, and by whether it takes the sky's reflection: a piece that has none is kept without)
@@ -3040,7 +3190,7 @@ class GlbCar implements Sedan {
     this.glb.position.y = on ? -this.e.wheel.r * 0.3 : 0;
     this.glb.updateMatrix();
     this.glb.updateMatrixWorld(true);
-    const GONE = /glass|lens|emit|tyre|reflector/;
+    const GONE = /glass|lens|emit|lamps|tyre|reflector/;
     this.root.traverse((x) => {
       const m = x as Mesh;
       if (!m.isMesh || Array.isArray(m.material)) return;
@@ -3139,7 +3289,8 @@ class GlbCar implements Sedan {
   private splitRearBumper(scene: Object3D) {
     const body = scene.getObjectByName("body");
     if (!body || this.parts.has("bumper_r")) return;
-    const MATS = new Set(["chrome", "trim", "rubber"]);
+    // (plan 162: a baked mid file's trim is in its plain)
+    const MATS = new Set(["chrome", "trim", "rubber", "plain"]);
     let minX = Infinity;
     body.traverse((x) => {
       const m = x as Mesh;
@@ -3337,6 +3488,12 @@ export function buildFar(
             const p = own(mat);
             p.color.set(colour);
             skyLit(p);
+            mats.push(p);
+            m.material = p;
+          } else if (mat?.userData.plain && m.geometry.getAttribute("farPaint")) {
+            // (plan 162 phase 6: a baked far file — its paint's points marked, this car's colour on them)
+            const p = farMaterial(new Color(colour));
+            p.side = mat.side;
             mats.push(p);
             m.material = p;
           } else if (mat?.name?.startsWith("zone_")) {

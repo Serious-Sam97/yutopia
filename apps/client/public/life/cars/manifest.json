@@ -675,11 +675,11 @@
    ],
    "tris": {
     "near": 86753,
-    "mid": 16582
+    "mid": 16510
    },
    "bytes": {
     "near": 1525760,
-    "mid": 431772
+    "mid": 363284
    },
    "materials": [
     "battery",
@@ -1649,11 +1649,11 @@
    ],
    "tris": {
     "near": 87033,
-    "mid": 16718
+    "mid": 16646
    },
    "bytes": {
     "near": 1514296,
-    "mid": 445840
+    "mid": 366884
    },
    "materials": [
     "alloy",
@@ -2625,11 +2625,11 @@
    ],
    "tris": {
     "near": 92469,
-    "mid": 17150
+    "mid": 17078
    },
    "bytes": {
     "near": 1600644,
-    "mid": 451508
+    "mid": 382104
    },
    "materials": [
     "alloy_dark",
@@ -3600,11 +3600,11 @@
    ],
    "tris": {
     "near": 86488,
-    "mid": 17527
+    "mid": 17455
    },
    "bytes": {
     "near": 1549088,
-    "mid": 441380
+    "mid": 371956
    },
    "materials": [
     "battery",
@@ -4568,11 +4568,11 @@
    ],
    "tris": {
     "near": 89232,
-    "mid": 18039
+    "mid": 17967
    },
    "bytes": {
     "near": 1598912,
-    "mid": 472040
+    "mid": 384196
    },
    "materials": [
     "alloy",
@@ -5519,11 +5519,11 @@
    ],
    "tris": {
     "near": 81598,
-    "mid": 16018
+    "mid": 15946
    },
    "bytes": {
     "near": 1477608,
-    "mid": 417348
+    "mid": 348472
    },
    "materials": [
     "battery",
@@ -6474,11 +6474,11 @@
    ],
    "tris": {
     "near": 80609,
-    "mid": 15472
+    "mid": 15400
    },
    "bytes": {
     "near": 1488508,
-    "mid": 386816
+    "mid": 325752
    },
    "materials": [
     "battery",
@@ -7442,11 +7442,11 @@
    ],
    "tris": {
     "near": 85496,
-    "mid": 17150
+    "mid": 17078
    },
    "bytes": {
     "near": 1551880,
-    "mid": 436060
+    "mid": 365900
    },
    "materials": [
     "alloy",
@@ -8379,11 +8379,11 @@
    ],
    "tris": {
     "near": 86755,
-    "mid": 16122
+    "mid": 16050
    },
    "bytes": {
     "near": 1529360,
-    "mid": 411524
+    "mid": 347592
    },
    "materials": [
     "alloy_dark",
@@ -9316,11 +9316,11 @@
    ],
    "tris": {
     "near": 76654,
-    "mid": 15683
+    "mid": 15611
    },
    "bytes": {
     "near": 1352204,
-    "mid": 388376
+    "mid": 328912
    },
    "materials": [
     "battery",
@@ -10245,11 +10245,11 @@
    ],
    "tris": {
     "near": 85051,
-    "mid": 17025
+    "mid": 16953
    },
    "bytes": {
     "near": 1513588,
-    "mid": 424044
+    "mid": 363048
    },
    "materials": [
     "battery",
@@ -11191,11 +11191,11 @@
    ],
    "tris": {
     "near": 88473,
-    "mid": 17572
+    "mid": 17444
    },
    "bytes": {
     "near": 1538860,
-    "mid": 436172
+    "mid": 374212
    },
    "materials": [
     "battery",
@@ -12097,11 +12097,11 @@
    ],
    "tris": {
     "near": 77523,
-    "mid": 15165
+    "mid": 15093
    },
    "bytes": {
     "near": 1387256,
-    "mid": 380428
+    "mid": 318044
    },
    "materials": [
     "battery",
@@ -13070,11 +13070,11 @@
    ],
    "tris": {
     "near": 89611,
-    "mid": 16894
+    "mid": 16822
    },
    "bytes": {
     "near": 1551396,
-    "mid": 425884
+    "mid": 352544
    },
    "materials": [
     "alloy",
@@ -13979,11 +13979,11 @@
    ],
    "tris": {
     "near": 70743,
-    "mid": 13595
+    "mid": 13507
    },
    "bytes": {
     "near": 1324892,
-    "mid": 349572
+    "mid": 287636
    },
    "materials": [
     "battery",
@@ -14908,11 +14908,11 @@
    ],
    "tris": {
     "near": 79959,
-    "mid": 14130
+    "mid": 14058
    },
    "bytes": {
     "near": 1479776,
-    "mid": 379800
+    "mid": 314912
    },
    "materials": [
     "battery",
@@ -15931,11 +15931,11 @@
    ],
    "tris": {
     "near": 89015,
-    "mid": 16180
+    "mid": 16108
    },
    "bytes": {
     "near": 1608008,
-    "mid": 409956
+    "mid": 346540
    },
    "materials": [
     "battery",
@@ -16886,11 +16886,11 @@
    ],
    "tris": {
     "near": 85393,
-    "mid": 16256
+    "mid": 16184
    },
    "bytes": {
     "near": 1582480,
-    "mid": 425508
+    "mid": 357572
    },
    "materials": [
     "alloy",
@@ -17421,8 +17421,8 @@
    },
    "bytes": {
     "near": 224532,
-    "mid": 112152,
-    "far": 60504
+    "mid": 90608,
+    "far": 36648
    },
    "materials": [
     "chrome",
@@ -18377,8 +18377,8 @@
    },
    "bytes": {
     "near": 420036,
-    "mid": 206536,
-    "far": 70196
+    "mid": 191384,
+    "far": 41236
    },
    "materials": [
     "chrome",
@@ -19423,8 +19423,8 @@
    },
    "bytes": {
     "near": 561740,
-    "mid": 181124,
-    "far": 75936
+    "mid": 157528,
+    "far": 40780
    },
    "materials": [
     "blade",
@@ -20347,8 +20347,8 @@
    },
    "bytes": {
     "near": 411724,
-    "mid": 124260,
-    "far": 65800
+    "mid": 108184,
+    "far": 35876
    },
    "materials": [
     "caliper",
@@ -21301,8 +21301,8 @@
    },
    "bytes": {
     "near": 37948,
-    "mid": 28156,
-    "far": 25340
+    "mid": 23648,
+    "far": 19956
    },
    "materials": [
     "canvas",
@@ -22222,11 +22222,11 @@
    ],
    "tris": {
     "near": 89011,
-    "mid": 19334
+    "mid": 19262
    },
    "bytes": {
     "near": 1404604,
-    "mid": 402164
+    "mid": 351688
    },
    "materials": [
     "caliper",
@@ -22861,8 +22861,8 @@
    },
    "bytes": {
     "near": 764080,
-    "mid": 243488,
-    "far": 93980
+    "mid": 217268,
+    "far": 46048
    },
    "materials": [
     "alloy",
@@ -24231,8 +24231,8 @@
    },
    "bytes": {
     "near": 798612,
-    "mid": 247560,
-    "far": 91668
+    "mid": 220144,
+    "far": 45200
    },
    "materials": [
     "alloy",
@@ -25643,8 +25643,8 @@
    },
    "bytes": {
     "near": 605576,
-    "mid": 169876,
-    "far": 66784
+    "mid": 159116,
+    "far": 41460
    },
    "materials": [
     "caliper",
@@ -26498,7 +26498,7 @@
   "saloon": {
    "file": "saloon-far.glb",
    "tris": 2404,
-   "bytes": 69932,
+   "bytes": 47104,
    "zones": {
     "side_l": {
      "w": 1.95,
@@ -26540,7 +26540,7 @@
   "estate": {
    "file": "estate-far.glb",
    "tris": 2373,
-   "bytes": 68500,
+   "bytes": 47380,
    "zones": {
     "side_l": {
      "w": 1.95,
@@ -26577,7 +26577,7 @@
   "hatch": {
    "file": "hatch-far.glb",
    "tris": 2205,
-   "bytes": 65312,
+   "bytes": 44016,
    "zones": {
     "side_l": {
      "w": 1.56,
@@ -26614,7 +26614,7 @@
   "4x4": {
    "file": "4x4-far.glb",
    "tris": 2201,
-   "bytes": 66508,
+   "bytes": 44680,
    "zones": {
     "side_l": {
      "w": 1.71,
@@ -26646,7 +26646,7 @@
   "pickup": {
    "file": "pickup-far.glb",
    "tris": 2438,
-   "bytes": 71424,
+   "bytes": 46892,
    "zones": {
     "side_l": {
      "w": 1.83,
@@ -26688,7 +26688,7 @@
   "van": {
    "file": "van-far.glb",
    "tris": 2047,
-   "bytes": 70016,
+   "bytes": 43720,
    "zones": {
     "side_l": {
      "w": 1.98,
@@ -26740,7 +26740,7 @@
   "shuttle": {
    "file": "shuttle-far.glb",
    "tris": 1996,
-   "bytes": 59568,
+   "bytes": 41768,
    "zones": {
     "side_l": {
      "w": 4.44,
@@ -26762,42 +26762,42 @@
   "snowmobile": {
    "file": "snowmobile-far.glb",
    "tris": 1569,
-   "bytes": 60504
+   "bytes": 36648
   },
   "snowcat": {
    "file": "snowcat-far.glb",
    "tris": 1631,
-   "bytes": 70196
+   "bytes": 41236
   },
   "ploughtruck": {
    "file": "ploughtruck-far.glb",
    "tris": 1910,
-   "bytes": 75936
+   "bytes": 40780
   },
   "tractor": {
    "file": "tractor-far.glb",
    "tris": 1665,
-   "bytes": 65800
+   "bytes": 35876
   },
   "toboggan": {
    "file": "toboggan-far.glb",
    "tris": 824,
-   "bytes": 25340
+   "bytes": 19956
   },
   "boxtruck": {
    "file": "boxtruck-far.glb",
    "tris": 2599,
-   "bytes": 93980
+   "bytes": 46048
   },
   "lorry": {
    "file": "lorry-far.glb",
    "tris": 2025,
-   "bytes": 91668
+   "bytes": 45200
   },
   "lorry-trailer": {
    "file": "lorry-trailer-far.glb",
    "tris": 3296,
-   "bytes": 66784
+   "bytes": 41460
   }
  },
  "extras": {

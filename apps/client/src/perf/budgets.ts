@@ -130,8 +130,10 @@ export const ASSET_BUDGETS = {
   "shoes-lod1": { tris: 1_600, mats: 4, morphs: 4, prims: 4, mb: 0.25 },
   /** the near car, drawn within ~12 m or mine — F6 a: ≤ 60k; F5 b: ≤ 16 materials (the collider not counted) */
   car: { tris: 60_000, mats: 16, morphs: 6, prims: 60, mb: 1.5 },
-  /** F5 b: the mid ≤ 8 materials, ≤ 20 primitives */
-  "car-mid": { tris: 20_000, mats: 8, morphs: 6, prims: 20, mb: 0.5 },
+  /** F5 b: the mid ≤ 8 materials. Its primitives are its materials over its parts — 18 a car (doors, bonnet, boot,
+   *  bumper, mirrors, the wheels' spin and steer) kept for the shots that hang or throw them off a parked car —: ≤ 50
+   *  (plan 162 phase 6, 23–48); a parked one is merged by material where it stands (bakeStill), drawn in ≤ 8 */
+  "car-mid": { tris: 20_000, mats: 8, morphs: 6, prims: 50, mb: 0.5 },
   /** F5 b: the far one material (the far fleet draws it instanced) */
   "car-far": { tris: 4_000, mats: 1, prims: 4, mb: 0.1 },
   bike: { tris: 20_000, mats: 8, prims: 30, mb: 0.8 },
@@ -148,7 +150,7 @@ export type AssetKind = keyof typeof ASSET_BUDGETS;
 
 /** Kinds still over that a plan has left for later — `tools/asset-budgets.mts --strict` lists them but doesn't fail
  *  on them. Plan 162 (2026-12-04): its phases 2 (hats, beards), 4 (hair), 7 (near cars), 8 (bikes) and 9 (guns)
- *  deferred; garments until its phase 3, the mid and far cars until its phase 6. A phase that brings a kind in takes
+ *  deferred; garments until its phase 3 (the mid and far cars in since its phase 6). A phase that brings a kind in takes
  *  it off. */
 export const KNOWN_OVER = new Set<AssetKind>([
   "hat",
@@ -160,8 +162,6 @@ export const KNOWN_OVER = new Set<AssetKind>([
   "bike-far",
   "gun",
   "garment",
-  "car-mid",
-  "car-far",
 ]);
 
 /** The kind a GLB is, by where it is (a path under public/, or its URL with or without `/a/<version>`); null: none

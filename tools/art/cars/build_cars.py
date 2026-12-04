@@ -265,6 +265,8 @@ def hang(car, groups, root_name):
 
 
 NORMAL_BITS = int(arg("--normal-bits", "10"))
+# (plan 162 phase 6) the near files left as they are: the mid and far made again, the manifest's near numbers kept
+KEEP_NEAR = "--keep-near" in argv
 
 
 def _quantize_exporter():
@@ -324,7 +326,7 @@ def _quantize_exporter():
     C._q2 = True
 
 
-def export(path, root, depth=0):
+def export(path, root, depth=0, extras=False):
     _quantize_exporter()
     for o in bpy.data.objects:
         o.select_set(False)
@@ -337,7 +339,8 @@ def export(path, root, depth=0):
         export_yup=True,
         use_selection=True,
         export_meshopt_compression_enable=True,
-        export_extras=False,
+        export_extras=extras,
+        export_attributes=True,
         export_morph=True,
         export_morph_normal=False,
         export_apply=False,
@@ -363,6 +366,189 @@ def decimate(o, ratio):
 MID_DROP = {"pedal_0", "pedal_1", "pedal_2", "handbrake", "screen", "radio_screen"}
 MID_DROP_KINDS = {"emit_brake"}
 
+# ── (plan 162 phase 6, F5 b) the mid's and the far's materials by level ──
+# The mid (a parked car round you, merged by material where it stands — glb.ts bakeStill): paint, paint2, tyre,
+# glass and the windscreen as they are (the game finds each by name: its colour and wear, its flat, its panes); the
+# lamps and their coloured lenses one material, `lamps` (each point its lamp, `_lamp`, an index into the material's
+# `ids` — the game lights each by it); the livery's zones one, `zones` (`_zone`, an index into its `ids` — split
+# back into a mesh a zone by the game, a picture each); everything else one, `plain` (each point its kind's colour,
+# `_col`, its roughness and metalness, `_rm`: what the game's collapse made of them at runtime, the cabin's cloth
+# and wood their colour). The parts that never move on a parked car (lamps, plates, wipers, the steering, a lever, a
+# fuel flap, the gauges' needles) merged into what they hang on. The far (an outline past ~60 m): all of it one
+# material, `plain`, the paint's points white and marked (`_paint`: each car's colour on it), the zones in it.
+LVL_OWN = {"paint", "paint2", "tyre", "glass", "glass_ws"}
+LVL_AS = {"glass_tint": "glass"}
+LVL_GONE = {"lens"}  # (the clear lenses: the lamp's reflector and its light under them)
+LVL_INTO = ("lamp_", "plate_", "lever", "steering", "wiper_", "fuel_flap", "needle_")
+_LOOKS = {}
+
+
+def look_of(kind):
+    """A kind as one point colour (linear), roughness and metalness: its MAT's, its colour × its picture's mean."""
+    if kind in _LOOKS:
+        return _LOOKS[kind]
+    import numpy as np
+    import texmap
+
+    if kind.startswith("zone_"):
+        c, metal, rough = (1.0, 1.0, 1.0), 0.0, 0.4
+    else:
+        c, metal, rough, _x = kit.MAT.get(kind, ((0.5, 0.5, 0.5), 0.0, 0.5, {}))
+    c = list(c)
+    t = texmap.OWN.get(kind) or texmap.LIB_STILL.get(kind) or {}
+    im = kit._img(t["base"]) if t.get("base") else None
+    if im is not None and len(im.pixels):
+        px = np.empty(len(im.pixels), np.float32)
+        im.pixels.foreach_get(px)
+        rgb = px.reshape(-1, 4)[:, :3]
+        if im.colorspace_settings.name == "sRGB":
+            rgb = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+        c = [a * float(b) for a, b in zip(c, rgb.mean(0))]
+    _LOOKS[kind] = (c, rough, metal)
+    return _LOOKS[kind]
+
+
+def _attr(o, name, kind, vals):
+    a = o.data.attributes.get(name) or o.data.attributes.new(name, kind, "POINT")
+    a.data.foreach_set("vector" if kind != "FLOAT" else "value", vals)
+
+
+def _level_mat(name, ids=None):
+    m = bpy.data.materials.get(name)
+    if m is None:
+        m = bpy.data.materials.new(name)
+        m.use_nodes = True
+        b = m.node_tree.nodes["Principled BSDF"]
+        b.inputs["Base Color"].default_value = (1, 1, 1, 1)
+        b.inputs["Roughness"].default_value = 0.5
+    for k in list(m.keys()):
+        del m[k]
+    if ids is not None:
+        m["ids"] = ",".join(ids)
+    return m
+
+
+def _one(obs, name, grp, mat):
+    """Objects joined into one with `mat` alone (their point attributes kept)."""
+    j = kit.join(obs, f"{grp}-{name}")
+    j.data.materials.clear()
+    j.data.materials.append(mat)
+    for p in j.data.polygons:
+        p.material_index = 0
+    j["kind"] = name
+    j["grp"] = grp
+    return j
+
+
+def bake_level(car, groups, lod):
+    """(plan 162 phase 6) `groups` ({group: [object]}, merged by kind) made the mid's or the far's few materials."""
+    from mathutils.kdtree import KDTree
+
+    # the parts that don't move here, into what they hang on
+    piv = car.pivots
+
+    def home(g):
+        while g != "body" and (g.startswith(LVL_INTO) or g not in piv):
+            g = piv.get(g, {}).get("parent", "body")
+            g = "body" if g == "root" else g
+        return g
+
+    if lod == "far":
+        flat = [o for obs in groups.values() for o in obs]
+        groups.clear()
+        groups["body"] = flat
+    else:
+        for g in list(groups):
+            h = home(g)
+            if h != g:
+                groups.setdefault(h, []).extend(groups.pop(g))
+                piv.pop(g, None)
+    for g, obs in groups.items():
+        for o in obs:
+            k = o["kind"]
+            if k in LVL_AS:
+                o["kind"] = LVL_AS[k]
+                o.data.materials.clear()
+                o.data.materials.append(kit.mat(LVL_AS[k]))
+        # (what's now one kind in a group, one object)
+        by = {}
+        for o in obs:
+            by.setdefault(o["kind"], []).append(o)
+        obs[:] = [v[0] if len(v) == 1 else kit.join(v, f"{g}-{k}") for k, v in by.items()]
+    zones = sorted({o["kind"][5:] for obs in groups.values() for o in obs if o["kind"].startswith("zone_")})
+    # each lamp: its kind and, for the head, tail and indicator lamps, its side (the file's +y is the car's left)
+    lamp_ids = []
+    pts = []
+    if lod == "mid":
+        for obs in groups.values():
+            for o in obs:
+                if o["kind"].startswith("emit_"):
+                    for v in o.data.vertices:
+                        pts.append((o.matrix_world @ v.co, o["kind"]))
+        names = sorted({k + (("_l" if p.y > 0 else "_r") if k in ("emit_head", "emit_tail", "emit_ind") else "") for p, k in pts})
+        lamp_ids = names
+        tree = KDTree(max(1, len(pts)))
+        for i, (p, _k) in enumerate(pts):
+            tree.insert(p, i)
+        tree.balance()
+
+    def lamp_of(p, k):
+        if k.startswith("emit_"):
+            return k + (("_l" if p.y > 0 else "_r") if k in ("emit_head", "emit_tail", "emit_ind") else "")
+        q, k2 = pts[tree.find(p)[1]]
+        return lamp_of(q, k2)
+
+    plain_m = _level_mat("plain")
+    lamps_m = _level_mat("lamps", lamp_ids) if lamp_ids else None
+    zones_m = _level_mat("zones", zones) if zones else None
+    for g, obs in list(groups.items()):
+        plain, lamps, zs, keep = [], [], [], []
+        for o in obs:
+            k = o["kind"]
+            n = len(o.data.vertices)
+            if lod == "mid" and k in LVL_GONE and pts:
+                kit.kill(o)
+                continue
+            if k.startswith("zone_"):
+                _attr(o, "_zone", "FLOAT", [float(zones.index(k[5:]))] * n)
+                zs.append(o)
+                continue
+            if lod == "mid" and k in LVL_OWN:
+                keep.append(o)
+                continue
+            if lod == "mid" and (k.startswith("emit_") or (k.startswith("lens") and pts)):
+                ids = [float(lamp_ids.index(lamp_of(o.matrix_world @ v.co, k))) for v in o.data.vertices]
+                c, _r, _m = look_of(k)
+                _attr(o, "_col", "FLOAT_VECTOR", c * n)
+                _attr(o, "_lamp", "FLOAT", ids)
+                lamps.append(o)
+                continue
+            paint = lod == "far" and k == "paint"
+            c, r, m = ((1.0, 1.0, 1.0), *look_of(k)[1:]) if paint else look_of(k)
+            _attr(o, "_col", "FLOAT_VECTOR", list(c) * n)
+            _attr(o, "_rm", "FLOAT_VECTOR", [r, m, 1.0 if paint else 0.0] * n)
+            plain.append(o)
+        if lod == "far":
+            # (the zones in the one mesh: their points marked, the rest −1)
+            for o in plain:
+                _attr(o, "_zone", "FLOAT", [-1.0] * len(o.data.vertices))
+            for o in zs:
+                c, r, m = look_of("paint")
+                n = len(o.data.vertices)
+                _attr(o, "_col", "FLOAT_VECTOR", [1.0, 1.0, 1.0] * n)
+                _attr(o, "_rm", "FLOAT_VECTOR", [r, m, 1.0] * n)
+            plain += zs
+            zs = []
+        out = list(keep)
+        if plain:
+            out.append(_one(plain, "plain", g, plain_m))
+        if lamps:
+            out.append(_one(lamps, "lamps", g, lamps_m))
+        if zs:
+            out.append(_one(zs, "zones", g, zones_m))
+        groups[g] = out
+    return groups
+
 
 def build_variant(vid):
     spec, v = variants.get(vid)
@@ -375,16 +561,27 @@ def build_variant(vid):
     bed = beds.measure(b, spec.get("kind", "sedan"), vid)
     groups = merged(car)
     near_tris = tri_count(groups) - sum(kit.tris(o) for o in groups.get("collider", []))
-    for g, obs in groups.items():
-        for o in obs:
-            if o["kind"] == "paint" and (g == "body" or g.startswith(("door_", "bonnet", "boot"))):
-                dents(o, b)
-    # (plan 160: the livery's zones dent with the paint they lie on)
-    follow_dents(groups)
-    root = hang(car, groups, vid)
-    path = os.path.join(OUT, f"{vid}.glb")
-    size = export(path, root)
-    print(f"wrote {path} ({size / 1e6:.2f} MB), {near_tris} triangles")
+    if KEEP_NEAR:
+        # (plan 162 phase 6: the near file as it is — only its numbers read again)
+        path = os.path.join(OUT, f"{vid}.glb")
+        size = os.path.getsize(path)
+        near_tris = PREV.get("cars", {}).get(vid, {}).get("tris", {}).get("near", near_tris)
+        for obs in groups.values():
+            kit.kill(*obs)
+        groups = {"_": []}
+        mats_near = PREV.get("cars", {}).get(vid, {}).get("materials")
+    else:
+        for g, obs in groups.items():
+            for o in obs:
+                if o["kind"] == "paint" and (g == "body" or g.startswith(("door_", "bonnet", "boot"))):
+                    dents(o, b)
+        # (plan 160: the livery's zones dent with the paint they lie on)
+        follow_dents(groups)
+        root = hang(car, groups, vid)
+        path = os.path.join(OUT, f"{vid}.glb")
+        size = export(path, root)
+        print(f"wrote {path} ({size / 1e6:.2f} MB), {near_tris} triangles")
+        mats_near = None
     entry = {
         "file": f"{vid}.glb",
         "body": vid.split("-")[0],
@@ -403,7 +600,7 @@ def build_variant(vid):
         "doors": [d["grp"] for d in b.door_list()],
         "tris": {"near": near_tris},
         "bytes": {"near": size},
-        "materials": sorted({o["kind"] for obs in groups.values() for o in obs}),
+        "materials": mats_near or sorted({o["kind"] for obs in groups.values() for o in obs}),
         "morphs": ["dent_front", "dent_rear", "dent_left", "dent_right", "dent_roof"],
         "hull": hull,
         "bed": bed,
@@ -418,9 +615,10 @@ def build_variant(vid):
             if g in MID_DROP:
                 for o in groups.pop(g):
                     kit.kill(o)
+        bake_level(car, groups, "mid")
         root = hang(car, groups, vid)
         mid = os.path.join(OUT, f"{vid}-mid.glb")
-        msize = export(mid, root)
+        msize = export(mid, root, extras=True)
         entry["tris"]["mid"] = tri_count(groups)
         entry["bytes"]["mid"] = msize
         print(f"wrote {mid} ({msize / 1e6:.2f} MB), {entry['tris']['mid']} triangles")
@@ -465,9 +663,10 @@ def build_far(body):
             decimate(o, max(0.01, want / kit.tris(o)))
     car.pivots = {}
     car.points = {}
+    bake_level(car, out, "far")
     root = hang(car, out, f"{body}-far")
     path = os.path.join(OUT, f"{body}-far.glb")
-    size = export(path, root)
+    size = export(path, root, extras=True)
     print(f"wrote {path} ({size / 1e6:.2f} MB), {tri_count(out)} triangles")
     return {"file": f"{body}-far.glb", "tris": tri_count(out), "bytes": size, "zones": getattr(car, "zones", {})}
 
@@ -537,12 +736,26 @@ def build_work(wid):
                 j = kit.join(obs, f"far-{kind}")
                 j["grp"] = "body"
                 groups["body"].append(j)
-        root = hang(car, groups, wid if lod != "far" else f"{wid}-far")
+        if lod != "near":
+            bake_level(car, groups, lod)
+        if lod == "near" and KEEP_NEAR:
+            path = os.path.join(OUT, f"{wid}.glb")
+            size = os.path.getsize(path)
+            tris = PREV.get("cars", {}).get(wid, {}).get("tris", {}).get("near", 0)
+            mats_near = PREV.get("cars", {}).get(wid, {}).get("materials")
+            for obs in groups.values():
+                kit.kill(*obs)
+            groups = {}
+        else:
+            root = hang(car, groups, wid if lod != "far" else f"{wid}-far")
+            name = {"near": f"{wid}.glb", "mid": f"{wid}-mid.glb", "far": f"{wid}-far.glb"}[lod]
+            path = os.path.join(OUT, name)
+            size = export(path, root, extras=lod != "near")
+            mats_near = None
+        if not (lod == "near" and KEEP_NEAR):
+            tris = tri_count(groups) - (sum(kit.tris(o) for o in groups.get("collider", [])) if lod == "near" else 0)
+            print(f"wrote {path} ({size / 1e6:.2f} MB), {tris} triangles")
         name = {"near": f"{wid}.glb", "mid": f"{wid}-mid.glb", "far": f"{wid}-far.glb"}[lod]
-        path = os.path.join(OUT, name)
-        size = export(path, root)
-        tris = tri_count(groups) - (sum(kit.tris(o) for o in groups.get("collider", [])) if lod == "near" else 0)
-        print(f"wrote {path} ({size / 1e6:.2f} MB), {tris} triangles")
         if lod == "far":
             WORK_FAR[wid] = {"file": name, "tris": tris, "bytes": size}
         if lod == "near":
@@ -564,7 +777,7 @@ def build_work(wid):
                 "doors": [g for g in car.pivots if g.startswith("door_")],
                 "tris": {"near": tris},
                 "bytes": {"near": size},
-                "materials": sorted({o["kind"] for obs in groups.values() for o in obs}),
+                "materials": mats_near or sorted({o["kind"] for obs in groups.values() for o in obs}),
                 "morphs": DENT_NAMES if dented else [],
                 "hull": hull,
                 "bed": bed,
