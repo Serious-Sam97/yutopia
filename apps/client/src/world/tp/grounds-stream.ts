@@ -259,8 +259,10 @@ export class GroundsStream {
       shader.vertexShader = shader.vertexShader
         .replace(
           "#include <common>",
-          "#include <common>\nuniform vec3 fadeA;\nuniform vec3 fadeB;\nuniform float windT;\nuniform float windK;\nuniform float rimeK;\nvarying float vFade;",
+          "#include <common>\nuniform vec3 fadeA;\nuniform vec3 fadeB;\nuniform float windT;\nuniform float windK;\nuniform float rimeK;\nvarying float vFade;\nvarying float vCamD;",
         )
+        // (how far from the camera: the fronds in its lens go — plan 163)
+        .replace("#include <project_vertex>", "#include <project_vertex>\nvCamD = length(mvPosition.xyz);")
         // each tree its own green and bark (docs/plan/33-the-look.md); the snow on it stays white
         .replace(
           "#include <color_vertex>",
@@ -304,20 +306,28 @@ vFade = 1.0;
   float u = dot(io - fadeA.xz, ab) / max(dot(ab, ab), 1e-4);
   float t = clamp(u, 0.0, 1.0);
   float d = length(io - (fadeA.xz + ab * t));
-  float r = u > 1.0 ? 3.4 : mix(7.0, 3.6, sqrt(t)); // (wide at the camera: a big pine's canopy round it)
-  vFade = smoothstep(r * 0.62, r, d);
+  // (wide at the camera: a big pine's canopy round it; by its own size — the woods' spruces reach ~4 m; there or gone:
+  // half there, a crown's dither was a stipple over the view without a TAA to blend it — plan 163)
+  float r = (u > 1.0 ? 3.4 : mix(6.0, 4.4, sqrt(t))) * length(instanceMatrix[0].xyz);
+  vFade = step(r, d);
 }
 #endif`,
         );
-      // see-through as walls fade: a dither, finer the more it's gone
+      // see-through as walls fade: a dither, finer the more it's gone — and gone when it's gone (plan 163: a floor of
+      // 14% left a dot grid over the whole view once a broad spruce's branches were round the camera)
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying float vFade;")
+        .replace("#include <common>", "#include <common>\nvarying float vFade;\nvarying float vCamD;")
         .replace(
           "#include <clipping_planes_fragment>",
           `#include <clipping_planes_fragment>
-if (vFade < 0.999) {
-  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-  if (n > max(vFade, 0.14)) discard;
+{
+  // (and what's in the camera's lens cut clean: a dither there, without a TAA to blend it, is a stipple — plan 163)
+  if (vCamD < 2.2) discard;
+  float f = vFade;
+  if (f < 0.999) {
+    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (n >= f) discard;
+  }
 }`,
         );
     };

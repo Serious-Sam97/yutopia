@@ -182,8 +182,9 @@ def spruce(name, seed, H=10.5, w=1.0, snow=0.5, level="near"):
     s = Soup()
     near = level == "near"
     trunk(s, rng, H * 0.45, 0.26 * (H / 10.5) ** 0.5, rings=3 if near else 2, sides=8 if near else 5)
-    # its core: the solid's cones drawn in, darker — the crown's mass, the fronds its ragged edge round it
-    cones(s, np.random.default_rng(seed + 2000), H, w, snow, 7 if near else 5, shrink=0.72, seg=12 if near else 8, dark=0.85)
+    # its core: the solid's cones drawn in, darker — the crown's mass, the fronds its ragged edge round it (near: smaller
+    # and darker still, a shadowed inside — its facets up close were flat dark planes, plan 163)
+    cones(s, np.random.default_rng(seed + 2000), H, w, snow, 7 if near else 5, shrink=0.6 if near else 0.72, seg=12 if near else 8, dark=0.7 if near else 0.85)
     yb = 1.0 + rng.uniform(0, 0.35)
     dy = 0.62 * (H / 10.5) ** 0.45 * (1 if near else 1.8)
     snow_col = hexlin(0xeef2f5)
