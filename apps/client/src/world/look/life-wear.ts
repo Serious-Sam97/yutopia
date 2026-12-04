@@ -165,6 +165,40 @@ export function offsetPiece(then: Piece | null): Piece {
   };
 }
 
+/** (plan 162 phase 1) A made thing's plain parts merged in Blender — a shoe's sole, trims, eyelets and stitching as one
+ *  mesh: each point its part's colour (`_col`, linear) and its roughness, metalness and, on a row of stitches, how many
+ *  stitches along it it is (`_rms`; −1 off a stitch). The stitches are a strip along their row: a stitch is the dash
+ *  of it this cuts out (the plan's trim texture, drawn by the shader — no file). The material's own roughness and
+ *  metalness are 1, so each point's are its part's. */
+export const STITCH_DASH = 0.62;
+export function plainPiece(then: Piece | null): Piece {
+  return {
+    key: `life-plain${then ? `+${then.key}` : ""}`,
+    patch(sh: Shader, r) {
+      then?.patch(sh, r);
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nattribute vec3 _rms;\nattribute vec3 _col;\nvarying vec3 vLifeRms;\nvarying vec3 vLifeCol;",
+        )
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvLifeRms = _rms;\nvLifeCol = _col;");
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vLifeRms;\nvarying vec3 vLifeCol;")
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+diffuseColor.rgb *= vLifeCol;
+if ( vLifeRms.z >= 0.0 && fract( vLifeRms.z ) > ${STITCH_DASH} ) discard;`,
+        )
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor *= vLifeRms.x;")
+        .replace(
+          "#include <metalnessmap_fragment>",
+          "#include <metalnessmap_fragment>\nmetalnessFactor *= vLifeRms.y;",
+        );
+    },
+  };
+}
+
 /** Marks in `out` the points of `g` standing where one of `hides` is (within 1.5 mm: the files' quantising). */
 export function hiddenAt(g: BufferGeometry, hides: Float32Array[], out: Uint8Array): void {
   pointsAt(g, hides, 3, (i) => {

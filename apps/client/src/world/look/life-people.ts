@@ -66,6 +66,7 @@ import {
   offsetPiece,
   patternOf,
   patternPiece,
+  plainPiece,
   roleOf,
   SEWN_CLOTH,
   SHOE_WEAVE,
@@ -2614,6 +2615,14 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
         mine.push(material);
       }
       givePiece(material, offsetPiece((material.userData.lifePiece as Piece | undefined) ?? null));
+    }
+    // (plan 162: a made thing's plain parts as one mesh — each point's colour, roughness, metalness, its stitches cut)
+    if (p.name.startsWith("wear-") && p.geometry.getAttribute("_rms")) {
+      if (!mine.includes(material)) {
+        material = own(material);
+        mine.push(material);
+      }
+      givePiece(material, plainPiece((material.userData.lifePiece as Piece | undefined) ?? null));
     }
     if (a && p.name === "clothes") {
       material = own(p.material);

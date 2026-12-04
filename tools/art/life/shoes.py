@@ -229,6 +229,81 @@ def apply_mods(o):
     return V, Fc
 
 
+# ── plan 162 phase 1: the game's file made coarse at its source ─────────────────────────────────────────
+# (decimating the finished parts apart broke what lies on what — the foxing's stripe off the sole, a moc's cord, a
+# collar's roll; so the upper's surface is brought down as soon as it's cut, and everything sewn on it is made on that)
+UPPER_OUT = 420  # the upper's outer surface, triangles a shoe
+# (a strip a centimetre or two wide split twice: once, a hightop's heel strip still came out in shards)
+NARROW = {"sneakers": ("heel",), "hightops": ("heel",), "slipons": ("heel", "gore"), "runners": ("stripe",), "boots": ("stay",), "chelsea": ("gore",)}
+PANEL_SPLIT = 1  # (the game's panels: the coarse triangles their lines cross split this many times, for them alone)
+PANEL_ERR = 0.002  # (… where the corners' straight field is off by more than this, on the wrong side of a line)
+UPPER_OUT_OF = {"laceboots": 220, "runners": 180, "hightops": 250}  # (laces, eyelets, a tongue: the laced ones left the least)
+LINING = 0.03  # the lining kept within this of the opening (it's seen only there)
+
+
+def game_dec(V, Fc, want, keep=(), factor=1.0):
+    """V, Fc decimated to ~`want` triangles; the points in `keep` weighed to stay (blender's collapse costs an edge
+    more by its points' weights × `factor`: a soft hold — the count is still `want`, more of it there)"""
+    T = sum(len(f) - 2 for f in Fc)
+    if T <= want * 1.05:
+        return np.asarray(V), [tuple(f) for f in Fc]
+    ob = mesh_obj("dec", V, Fc)
+    # (the open edges not held: blender's collapse already weighs a boundary heavily, and held, a voxel edge's
+    # hundreds of points stayed — the surface became fans onto them)
+    dm = ob.modifiers.new("dec", "DECIMATE")
+    dm.ratio = want / T
+    dm.use_collapse_triangulate = True
+    if len(keep):
+        vg = ob.vertex_groups.new(name="keep")
+        vg.add([int(i) for i in keep], 1.0, "REPLACE")
+        dm.vertex_group = "keep"
+        dm.invert_vertex_group = True
+        dm.vertex_group_factor = factor
+    V2, F2 = apply_mods(ob)
+    bpy.data.objects.remove(ob)
+    return V2, F2
+
+
+def edges_of(F, V, Fc):
+    """the open edges of a surface and the opening's (above 2 cm), as open_upper gives them"""
+    from collections import defaultdict
+
+    ec = defaultdict(int)
+    nb = defaultdict(set)
+    for f in Fc:
+        for j in range(len(f)):
+            a, b = f[j], f[(j + 1) % len(f)]
+            ec[(min(a, b), max(a, b))] += 1
+    for (a, b), c in ec.items():
+        if c == 1:
+            nb[a].add(b)
+            nb[b].add(a)
+    Lp = local(F, V)
+    return set(i for i in nb if Lp[i, 2] > 0.02), nb
+
+
+def thin_path(P, sag=0.0003, most=0.01):
+    """a path's points where it bends past `sag` off its chord, at most `most` apart"""
+    P = np.asarray(P, float)
+    if len(P) < 3:
+        return P
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    keep = [0]
+    i = 0
+    while i < len(P) - 1:
+        j = i + 1
+        while j + 1 < len(P) and d[j + 1] - d[i] <= most:
+            ab = P[j + 1] - P[i]
+            L = np.linalg.norm(ab)
+            mid = P[i + 1 : j + 1]
+            if L > 1e-9 and len(mid) and np.linalg.norm(np.cross(mid - P[i], ab / L), axis=1).max() > sag:
+                break
+            j += 1
+        keep.append(j)
+        i = j
+    return P[keep]
+
+
 PROF = {}
 
 
@@ -581,6 +656,21 @@ def thicken(V, Fc, t, inward=True):
     return V2, F2
 
 
+def lining_near(V, Vt, Ft, top_edge):
+    """(plan 162) a thickened upper's lining — the solidify's copies, after the surface's own points — only within
+    LINING of the opening, where it can be seen; the rest of it is under the foot"""
+    n = len(V)
+    E = np.array([V[i] for i in top_edge]) if top_edge else np.zeros((0, 3))
+    if not len(E):
+        return Vt, Ft
+    far = np.array([np.linalg.norm(E - V[i], axis=1).min() > LINING for i in range(n)])
+    # (a face with any of the copies' points, all of its points far: the lining, or the rim along the bottom's edge)
+    out = [f for f in Ft if not (any(i >= n for i in f) and all(far[i % n] for i in f))]
+    used = sorted({i for f in out for i in f})
+    re = {o: j for j, o in enumerate(used)}
+    return np.asarray(Vt)[used], [tuple(re[i] for i in f) for f in out]
+
+
 # ── the sole ────────────────────────────────────────────────────────────────────────────────────────────
 SOLE_EXTRA = []
 
@@ -590,7 +680,8 @@ def sole(F, k, V_upper):
     the sides; the toe sprung up; its bottom treaded; a heel block for a heeled shoe"""
     th_h, th_b, wrap, welt = k["sole"]
     Lu = local(F, V_upper)
-    ns, nu = 80, 22
+    # (plan 162: the game's sole coarse at its source — decimated, its top edge tore and the foxing sank into it)
+    ns, nu = (14, 5) if GAME else (80, 22)
     # (the outline: the upper's footprint's hull, round it as a radius from its middle, smoothed, out by the welt)
     low = Lu[Lu[:, 2] < 0.03 + spring_at(k, F, Lu[:, 0])][:, :2]
     c = (low.min(0) + low.max(0)) / 2
@@ -631,7 +722,7 @@ def sole(F, k, V_upper):
     # (the tread: its bottom grooved — cups: shallow pockets; lugs: deep blocks; waffle: a grid; leather: smooth)
     tread = k.get("tread", "cups")
     bot = np.array(rings_bot)
-    if tread != "leather":
+    if tread != "leather" and not GAME:
         depth = {"cups": 0.0015, "lugs": 0.0045, "waffle": 0.0018}[tread]
         per = {"cups": 0.012, "lugs": 0.017, "waffle": 0.008}[tread]
         S_, U_ = np.meshgrid(ss, us, indexing="ij")
@@ -684,13 +775,22 @@ def sole(F, k, V_upper):
     def wall_off(h):
         """how far out the wall is at height h (0 bottom … 1 top): the bevel, a cupsole's groove, a boot's ribs"""
         o = 0.0015 * np.sin(np.pi * min(h * 1.4, 1.0)) * np.ones(len(loop))
-        if cup and 0.47 <= h <= 0.56:
+        if cup and 0.47 <= h <= 0.56 and not GAME:
             o = o - 0.0009
-        if k.get("tread") == "lugs" and 0.25 <= h <= 0.85:
+        if k.get("tread") == "lugs" and 0.25 <= h <= 0.85 and not GAME:
             o = o + 0.0005 * (np.sin(2 * np.pi * arc / 0.0036) > 0)
         return o
 
-    hs = [0.0, 0.06, 0.18, 0.32, 0.46, 0.47, 0.56, 0.57, 0.7, 0.86, 1.0]
+    hs = [0.0, 0.5, 1.0] if GAME else [0.0, 0.06, 0.18, 0.32, 0.46, 0.47, 0.56, 0.57, 0.7, 0.86, 1.0]
+
+    def wall_at(h):
+        """the wall as drawn at height h: between the game's few rings, straight"""
+        if not GAME:
+            return wall_off(h)
+        j = min(int(np.searchsorted(hs, h, side="right")) - 1, len(hs) - 2)
+        u = (h - hs[j]) / (hs[j + 1] - hs[j])
+        return wall_off(hs[j]) * (1 - u) + wall_off(hs[j + 1]) * u
+
     rings = []
     for h in hs:
         z = zbot + (ztop - zbot) * h
@@ -700,34 +800,40 @@ def sole(F, k, V_upper):
     # (the welt's ledge: from the wall's top in to the upper, then down inside it)
     inn = LP - nrm * (welt + 0.0015)
     rings.append(np.stack([inn[:, 0], inn[:, 1], ztop], 1))
-    rings.append(np.stack([inn[:, 0], inn[:, 1], np.array([wrap * 0.3 + spring[i] for i, j in loop])], 1))
+    if not GAME:
+        rings.append(np.stack([inn[:, 0], inn[:, 1], np.array([wrap * 0.3 + spring[i] for i, j in loop])], 1))
     SOLE_EXTRA.clear()
+    # (plan 162: the game's foxing and outsole one band each, on the coarse sole's own outline and wall)
+    sel = np.arange(nl)
+    nf = len(sel)
     if fox:
         # (the foxing stripe round a cupsole, a hair proud of it)
         fv, ff = [], []
-        for h in (0.62, 0.66, 0.78, 0.82):
-            z = zbot + (ztop - zbot) * h
-            xy = LP + nrm * (wall_off(h) + 0.00035 * (0.66 <= h <= 0.78))[:, None]
+        for h in ((0.64, 0.8) if GAME else (0.62, 0.66, 0.78, 0.82)):
+            z = (zbot + (ztop - zbot) * h)[sel]
+            xy = (LP + nrm * (wall_at(h) + 0.00035 * (0.66 <= h <= 0.78 or GAME))[:, None])[sel]
             fv += [tuple(map(float, (x_, y_, z_))) for (x_, y_), z_ in zip(xy, z, strict=True)]
-        for a_ in range(3):
-            for j in range(nl):
-                j2 = (j + 1) % nl
-                ff.append((a_ * nl + j, (a_ + 1) * nl + j, (a_ + 1) * nl + j2, a_ * nl + j2))
+        for a_ in range(len(fv) // nf - 1):
+            for j in range(nf):
+                j2 = (j + 1) % nf
+                ff.append((a_ * nf + j, (a_ + 1) * nf + j, (a_ + 1) * nf + j2, a_ * nf + j2))
         SOLE_EXTRA.append(("foxing", fv, ff))
     if k.get("outsole"):
         # (a runner's outsole: a darker rubber skin over the bottom and up the wall's foot)
         ov_, of_ = [], []
-        for h in (0.0, 0.06, 0.16, 0.2):
-            z = zbot + (ztop - zbot) * h
-            xy = LP + nrm * (wall_off(h) + 0.0003)[:, None]
+        for h in ((0.0, 0.2) if GAME else (0.0, 0.06, 0.16, 0.2)):
+            z = (zbot + (ztop - zbot) * h)[sel]
+            xy = (LP + nrm * (wall_at(h) + 0.0003)[:, None])[sel]
             ov_ += [tuple(map(float, (x_, y_, z_ - 0.0002 * (h == 0)))) for (x_, y_), z_ in zip(xy, z, strict=True)]
-        for a_ in range(3):
-            for j in range(nl):
-                j2 = (j + 1) % nl
-                of_.append((a_ * nl + j, (a_ + 1) * nl + j, (a_ + 1) * nl + j2, a_ * nl + j2))
+        for a_ in range(len(ov_) // nf - 1):
+            for j in range(nf):
+                j2 = (j + 1) % nf
+                of_.append((a_ * nf + j, (a_ + 1) * nf + j, (a_ + 1) * nf + j2, a_ * nf + j2))
         b_ = len(ov_)
-        R_, C_ = bot.shape[:2]
-        for r in bot:
+        # (the game's: the wall's foot only — its bottom, seen only as a foot lifts, is the sole's)
+        bot_ = bot[:0] if GAME else bot
+        R_, C_ = bot_.shape[:2]
+        for r in bot_:
             ov_ += [tuple(map(float, (p_[0], p_[1], p_[2] - 0.0003))) for p_ in r]
         for i in range(R_ - 1):
             for j in range(C_ - 1):
@@ -740,7 +846,10 @@ def sole(F, k, V_upper):
         P3 = np.stack([mid_[:, 0], mid_[:, 1], ztop + 0.0002], 1)
         sv, sf = [], []
         d_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P3, axis=0), axis=1))])
-        for u in np.arange(0, d_[-1] - 0.003, 0.0032):
+        if GAME:
+            Pd = resample(P3, 0.001)
+            sv, sf = strip_along(Pd + np.array([0, 0, 0.0006]), np.tile([0, 0, 1.0], (len(Pd), 1)), 0.0006, 0.0032)
+        for u in (np.arange(0, d_[-1] - 0.003, 0.0032) if not GAME else []):
             a3 = np.array([np.interp(u, d_, P3[:, c]) for c in range(3)])
             b3 = np.array([np.interp(u + 0.0022, d_, P3[:, c]) for c in range(3)])
             tg3 = b3 - a3
@@ -763,9 +872,11 @@ def sole(F, k, V_upper):
             j2 = (j + 1) % nl
             Ff.append((b0 + a * nl + j, b0 + (a + 1) * nl + j, b0 + (a + 1) * nl + j2, b0 + a * nl + j2))
     add_grid(bot, flip=True)
-    topg = bot.copy()
-    topg[:, :, 2] = np.array([wrap * 0.3 + spring[i] for i in range(ns)])[:, None]
-    add_grid(topg)
+    if not GAME:
+        # (the game's open on top: inside the upper, under the foot)
+        topg = bot.copy()
+        topg[:, :, 2] = np.array([wrap * 0.3 + spring[i] for i in range(ns)])[:, None]
+        add_grid(topg)
     Vw = to_world(F, np.array([p[0] for p in Vv]), np.array([p[1] for p in Vv]), np.array([p[2] for p in Vv]))
     return Vw, Ff, {"heel": float(th_h + k.get("heel", 0.0)), "ball": float(th_b), "spring": float(k["spring"]),
                     "len": float(s1 - s0), "s0": float(s0), "s1": float(s1), "width": float((hi_ - lo_).max())}
@@ -795,10 +906,20 @@ def on_top(tree, F, s, u, above=0.0):
 def tubes_along(paths, r, nr=8, flat=1.0):
     """tubes along paths; `flat` < 1 squashes them across their up (a flat lace's ribbon)"""
     V, Fc = [], []
+    if GAME:
+        nr = max(4, round(nr * 0.34))
     for P in paths:
         P = np.array(P)
         if len(P) < 2:
             continue
+        if GAME:
+            closed = len(P) > 3 and np.linalg.norm(P[0] - P[-1]) < 1e-6
+            # (a short loop — a bow's — thinned like a line: resampled it fell to two points on top of each other)
+            closed = closed and np.linalg.norm(np.diff(P, axis=0), axis=1).sum() > 0.017 * 8
+            # (a closed loop — a collar's roll, a binding — even every 1.7 cm (a thin binding's 1.1): on the voxels' edge thinning kept its jitter)
+            P = resample(P, 0.017 if r >= 0.004 else 0.011) if closed else thin_path(P, 0.0008, 0.016)
+            if closed and np.linalg.norm(P[0] - P[-1]) > 1e-6:
+                P = np.vstack([P, P[:1]])
         rings = []
         for i in range(len(P)):
             d = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]
@@ -813,6 +934,28 @@ def tubes_along(paths, r, nr=8, flat=1.0):
         o = len(V)
         V += v
         Fc += [tuple(i + o for i in ff) for ff in f]
+    return V, Fc
+
+
+def ribbons_along(paths, r, nr=8, flat=1.0):
+    """(plan 162: the game's laces) flat ribbons 2r wide along paths — one strip, drawn both sides"""
+    V, Fc = [], []
+    for P in paths:
+        P = thin_path(np.array(P), 0.0008, 0.016)
+        if len(P) < 2:
+            continue
+        o = len(V)
+        for i in range(len(P)):
+            d = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]
+            d /= max(np.linalg.norm(d), 1e-9)
+            a = np.cross(d, [0, 0, 1.0])
+            if np.linalg.norm(a) < 1e-6:
+                a = np.cross(d, [1.0, 0, 0])
+            a /= np.linalg.norm(a)
+            V += [tuple(map(float, P[i] - a * r)), tuple(map(float, P[i] + a * r))]
+        for i in range(len(P) - 1):
+            b = o + 2 * i
+            Fc.append((b, b + 1, b + 3, b + 2))
     return V, Fc
 
 
@@ -867,10 +1010,11 @@ def laces(F, k, tree, whole=None):
             a = np.cross(n, [1.0, 0, 0])
             a /= max(np.linalg.norm(a), 1e-9)
             b = np.cross(n, a)
-            r0 = [c + (a * math.cos(q) + b * math.sin(q)) * 0.0028 for q in np.linspace(0, 2 * math.pi, 10, endpoint=False)]
-            r1 = [c + n * 0.0012 + (a * math.cos(q) + b * math.sin(q)) * 0.0028 for q in np.linspace(0, 2 * math.pi, 10, endpoint=False)]
-            r2 = [c + n * 0.0012 + (a * math.cos(q) + b * math.sin(q)) * 0.0016 for q in np.linspace(0, 2 * math.pi, 10, endpoint=False)]
-            v, f = tube([r0, r1, r2])
+            ne_ = 5 if GAME else 10
+            r0 = [c + (a * math.cos(q) + b * math.sin(q)) * 0.0028 for q in np.linspace(0, 2 * math.pi, ne_, endpoint=False)]
+            r1 = [c + n * 0.0012 + (a * math.cos(q) + b * math.sin(q)) * 0.0028 for q in np.linspace(0, 2 * math.pi, ne_, endpoint=False)]
+            r2 = [c + n * 0.0012 + (a * math.cos(q) + b * math.sin(q)) * 0.0016 for q in np.linspace(0, 2 * math.pi, ne_, endpoint=False)]
+            v, f = tube([r0, r2] if GAME else [r0, r1, r2], cap=not GAME)
             o = len(EV)
             EV += v
             EF += [tuple(i + o for i in ff) for ff in f]
@@ -934,31 +1078,32 @@ def laces(F, k, tree, whole=None):
         hung.append(P)
     ends = hung
     LAST_ENDS[:] = ends
-    LV, LF = tubes_along(paths, 0.0021, nr=8, flat=0.42)
+    LV, LF = (ribbons_along if GAME else tubes_along)(paths, 0.0021, nr=8, flat=0.42)
     # (the loose ends a mesh of their own: on the knot's joint, they swing)
-    END_MESH[:] = [tubes_along(ends, 0.0021, nr=8, flat=0.42)]
+    END_MESH[:] = [(ribbons_along if GAME else tubes_along)(ends, 0.0021, nr=8, flat=0.42)]
     # (the tongue: a padded strip under the laces from the vamp up past the collar)
     TV, TF = [], []
     rows = []
-    for t_ in np.linspace(le + 0.02, th + 0.01 if k.get("shaft") else max(th - 0.12, 0.05), 14):
+    nc = 5 if GAME else 7  # (the tongue's points across, and its rows along)
+    for t_ in np.linspace(le + 0.02, th + 0.01 if k.get("shaft") else max(th - 0.12, 0.05), 9 if GAME else 14):
         s_ = s0 + t_ * (s1 - s0)
         m_ = float(lat_mid(F, np.array([s_]))[0])
         r = []
-        for u in np.linspace(-(gap + 0.01), gap + 0.01, 7):
+        for u in np.linspace(-(gap + 0.01), gap + 0.01, nc):
             q = on_top(whole or tree, F, s_, m_ + u, -0.0015)
             if q is None:
                 break
             r.append(q[0])
-        if len(r) == 7:
+        if len(r) == nc:
             rows.append(r)
     if k.get("shaft") and len(rows) > 2:
         # (a boot's tongue on up its shaft's front, inside the slit, to past its top)
         s_ = s0 + (th - 0.06) * (s1 - s0)
         m_ = float(lat_mid(F, np.array([s_]))[0])
         z0 = float(rows[-1][3][2] - F["g"])
-        for z in np.linspace(z0 + 0.012, k["shaft"] + 0.012, 9):
+        for z in np.linspace(z0 + 0.012, k["shaft"] + 0.012, 4 if GAME else 9):
             r = []
-            for u in np.linspace(-(gap + 0.01), gap + 0.01, 7):
+            for u in np.linspace(-(gap + 0.01), gap + 0.01, nc):
                 p = to_world(F, s_ + 0.12, float(slit_mid(F, s_, z)) + u * (1 + 0.2 * float(smooth(0.07, k["shaft"], z))), min(z, k["shaft"] - 0.002))
                 hit = (whole or tree).ray_cast(Vector(tuple(map(float, p))), Vector(tuple(map(float, -F["fw"]))), 0.3)
                 if hit[0] is None:
@@ -969,7 +1114,7 @@ def laces(F, k, tree, whole=None):
                 if z > k["shaft"] - 0.002:
                     q = q + F["up"] * (z - k["shaft"] + 0.002)
                 r.append(q)
-            if len(r) == 7:
+            if len(r) == nc:
                 rows.append(r)
     if len(rows) > 2:
         rows = np.array(rows)
@@ -980,22 +1125,24 @@ def laces(F, k, tree, whole=None):
                 lift = max(0.0, (i - (n - 5)) / 4) * 0.014
                 rows[i] = rows[i] + F["up"] * lift
             # (its top rounded: the last rows drawn in to their middle, the corners most)
+            h_ = nc // 2
             for i in range(n - 3, n):
                 q = (i - (n - 4)) / 3
-                c_ = rows[i][3].copy()
-                for j in range(7):
-                    u = abs(j - 3) / 3
+                c_ = rows[i][h_].copy()
+                for j in range(nc):
+                    u = abs(j - h_) / h_
                     w = 1 - 0.55 * q ** 1.5 * (0.4 + 0.6 * u)
                     rows[i][j] = c_ + (rows[i][j] - c_) * w - F["up"] * 0.006 * q ** 2 * u ** 2
         b = 0
         for r in rows:
             TV += [tuple(map(float, p)) for p in r]
         for i in range(n - 1):
-            for j in range(6):
-                a = i * 7 + j
-                TF.append((a, a + 1, a + 8, a + 7))
-        TV, TF = thicken(np.array(TV), TF, 0.004, inward=True)
-        TV = list(TV)
+            for j in range(nc - 1):
+                a = i * nc + j
+                TF.append((a, a + 1, a + nc + 1, a + nc))
+        if not GAME:  # (the game's tongue one surface, drawn both sides, like its upper)
+            TV, TF = thicken(np.array(TV), TF, 0.004, inward=True)
+            TV = list(TV)
     return LV, LF, EV, EF, TV, TF
 
 
@@ -1021,7 +1168,20 @@ def moc(F, k, tree):
         paths.append(P)
         d_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
         whips = []
-        for u_ in np.arange(0.003, d_[-1] - 0.003, 0.004):
+        if GAME:
+            Q, N = [], []
+            for p_ in resample(P, 0.001):
+                hit = tree.find_nearest(Vector(tuple(map(float, p_))))
+                if hit[0] is None:
+                    continue
+                n = np.array(hit[1])
+                if n @ F["up"] < 0:
+                    n = -n
+                Q.append(np.array(hit[0]) + n * 0.0024)
+                N.append(n)
+            sv_, sf_ = strip_along(Q, N, 0.0032, 0.004)
+            MOC_STITCH.append((sv_, sf_))
+        for u_ in (np.arange(0.003, d_[-1] - 0.003, 0.004) if not GAME else []):
             c = np.array([np.interp(u_, d_, P[:, j]) for j in range(3)])
             c2 = np.array([np.interp(u_ + 0.001, d_, P[:, j]) for j in range(3)])
             tg = c2 - c
@@ -1030,8 +1190,9 @@ def moc(F, k, tree):
             side /= max(np.linalg.norm(side), 1e-9)
             ends_ = on_surface(tree, np.array([c - side * 0.0032 + tg * 0.0008, c + side * 0.0032 - tg * 0.0008]), 0.0005)
             whips.append([ends_[0], c + (c - tree.find_nearest(Vector(tuple(map(float, c))))[0]) * 0.6, ends_[1]])
-        sv_, sf_ = tubes_along(whips, 0.00065, nr=6)
-        MOC_STITCH.append((sv_, sf_))
+        if not GAME:
+            sv_, sf_ = tubes_along(whips, 0.00065, nr=6)
+            MOC_STITCH.append((sv_, sf_))
     MV, MF = tubes_along(paths, 0.0016)
     SV, SF = [], []
     if k.get("strap"):
@@ -1290,9 +1451,70 @@ def on_surface(tree, P, lift):
     return np.array(out)
 
 
+# (plan 162 phase 1: in the game's file a row of stitches is one strip along its line — a vertex where the line bends
+# past a quarter millimetre off its chord, at most 12 mm apart — each point carrying how many stitches along it it is
+# (`_rms`'s third, the dash drawn by the people's shader: life-people.ts plainPiece). A quad a stitch was 2–8k
+# triangles a pair; a strip is a few hundred.)
+STITCH_U = []  # (x, y, z, stitches along) for the plain merge to read back by place
+STITCH_STEP = 0.0034
+
+
+def strip_along(P, N, w, step=STITCH_STEP, sag=0.001, most=0.03):
+    """a strip `w` either side of the line P (dense, its points already where the strip lies), N its normals — its
+    points only where the line bends past `sag` (the stitches are dashes drawn on it, by how far along each point is)"""
+    P = np.asarray(P, float)
+    N = np.asarray(N, float)
+    if len(P) < 2:
+        return [], []
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    keep = [0]
+    i = 0
+    while i < len(P) - 1:
+        j = i + 1
+        while j + 1 < len(P) and d[j + 1] - d[i] <= most:
+            a, b = P[i], P[j + 1]
+            ab = b - a
+            L = np.linalg.norm(ab)
+            mid = P[i + 1 : j + 1]
+            if L > 1e-9 and len(mid):
+                off = np.linalg.norm(np.cross(mid - a, ab / L), axis=1).max()
+                if off > sag:
+                    break
+            j += 1
+        keep.append(j)
+        i = j
+    V, Fc = [], []
+    for n_, k_ in enumerate(keep):
+        t = P[min(k_ + 1, len(P) - 1)] - P[max(k_ - 1, 0)]
+        t /= max(np.linalg.norm(t), 1e-9)
+        sd = np.cross(N[k_], t)
+        sd /= max(np.linalg.norm(sd), 1e-9)
+        for q in (-1, 1):
+            x = P[k_] + sd * w * q
+            V.append(tuple(map(float, x)))
+            STITCH_U.append((*map(float, x), float(d[k_] / step)))
+        if n_:
+            o = len(V) - 4
+            Fc.append((o, o + 1, o + 3, o + 2))
+    return V, Fc
+
+
 def stitch_row(tree, P, lift, step=0.0034, dash=0.0022, w=0.00055):
     """a row of stitches along a line on the surface: short raised dashes"""
     P = smooth_line(resample(P, 0.001), 3)
+    if GAME:
+        Q, N = [], []
+        for p_ in P:
+            hit = tree.find_nearest(Vector(tuple(map(float, p_))))
+            if hit[0] is None:
+                continue
+            n = np.array(hit[1])
+            c = np.array(body_tree().find_nearest(hit[0])[0])
+            if n @ (np.array(hit[0]) - c) < 0:
+                n = -n
+            Q.append(np.array(hit[0]) + n * (lift + w * 0.8 + 0.0002))
+            N.append(n)
+        return strip_along(Q, N, w * 1.1, step)
     d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
     V, Fc = [], []
     for u in np.arange(step / 2, d[-1] - dash, step):
@@ -1329,9 +1551,98 @@ def stitch_row(tree, P, lift, step=0.0034, dash=0.0022, w=0.00055):
     return V, Fc
 
 
+def refine_panel(V, T, N, fn, f, levels=(0.0, 0.0024), split=None):
+    """(plan 162: the game's panels) the coarse upper's triangles a panel's line crosses — the field `fn` sampled on a
+    grid over each, finer than its corners: a strip narrower than a triangle was lost where none of its corners lay
+    in it — split PANEL_SPLIT times, the field there `fn`'s own; the rest as they are. Points welded by place (the
+    lines are walked by their points). The split triangles lie in their coarse ones' planes: what's lifted off them
+    is lifted off the upper as drawn."""
+    n = 2 ** (split or PANEL_SPLIT)
+    G = [(i, j) for i in range(n + 1) for j in range(n + 1 - i)]
+    at = {g: q for q, g in enumerate(G)}
+    B = np.array([(1 - (i + j) / n, i / n, j / n) for i, j in G])
+    T = np.asarray(T)
+    P = np.einsum("gk,tkd->tgd", B, V[T])
+    fv = np.asarray(fn(P.reshape(-1, 3))).reshape(len(T), len(G))
+    # (split only where the corners' straight field gets a side wrong: a wide panel's line, near straight across a
+    # triangle, is cut well enough from its corners)
+    lin = np.einsum("gk,tk->tg", B, np.asarray(f)[T])
+    mixed = np.zeros(len(T), bool)
+    for lv in levels:
+        mixed |= (((fv > lv) != (lin > lv)) & (np.abs(fv - lin) > PANEL_ERR)).any(1)
+    Vr, Nr, fr = list(V), list(N), list(f)
+    key = {tuple(np.round(p, 7)): q for q, p in enumerate(V)}
+
+    def put(p, nrm, fval):
+        kk = tuple(np.round(p, 7))
+        if kk not in key:
+            key[kk] = len(Vr)
+            Vr.append(p)
+            Nr.append(nrm)
+            fr.append(fval)
+        return key[kk]
+
+    Tr = [tuple(t) for t in T[~mixed]]
+    for t in np.where(mixed)[0]:
+        Nt = B @ N[T[t]]
+        Nt /= np.maximum(np.linalg.norm(Nt, axis=1, keepdims=True), 1e-9)
+        ix = [put(P[t][q], Nt[q], fv[t][q]) for q in range(len(G))]
+        for i in range(n):
+            for j in range(n - i):
+                a, b, c = ix[at[(i, j)]], ix[at[(i + 1, j)]], ix[at[(i, j + 1)]]
+                Tr.append((a, b, c))
+                if i + j < n - 1:
+                    Tr.append((b, ix[at[(i + 1, j + 1)]], c))
+    return np.array(Vr), np.array(Tr), np.array(Nr), np.array(fr)
+
+
+def overlay_cut(V, T, N, f, lift):
+    """(plan 162: the game's panel) the upper's triangles clipped exactly on the line f = 0 — on a coarse upper, keeping
+    only the triangles wholly inside left its edge's band in holes — lifted out by `lift`"""
+    Vo, Fp, at = [], [], {}
+
+    def pt(i):
+        if i not in at:
+            at[i] = len(Vo)
+            Vo.append(tuple(map(float, V[i] + N[i] * lift)))
+        return at[i]
+
+    def cut(a, b):
+        key = (min(a, b), max(a, b), "e")
+        if key not in at:
+            w = f[a] / (f[a] - f[b])
+            n_ = N[a] * (1 - w) + N[b] * w
+            n_ = n_ / max(np.linalg.norm(n_), 1e-9)
+            at[key] = len(Vo)
+            Vo.append(tuple(map(float, V[a] + (V[b] - V[a]) * w + n_ * lift)))
+        return at[key]
+
+    for tri in T:
+        inside = f[tri] > 0
+        if not inside.any():
+            continue
+        if inside.all():
+            Fp.append(tuple(pt(i) for i in tri))
+            continue
+        poly = []
+        for j in range(3):
+            a, b = tri[j], tri[(j + 1) % 3]
+            if f[a] > 0:
+                poly.append(pt(a))
+            if (f[a] > 0) != (f[b] > 0):
+                poly.append(cut(a, b))
+        for j in range(1, len(poly) - 1):
+            Fp.append((poly[0], poly[j], poly[j + 1]))
+    if len(Fp) < 6:
+        return [], []
+    return Vo, Fp
+
+
 def overlay(V, Fc, T, N, f, lift, edge=0.0009):
     """a panel sewn over the upper where f > 0: the upper's own surface there, cut on the line f = 0, lifted out by
     `lift`, its cut edge turned down to the upper (the leather's thickness showing)"""
+    if GAME:
+        return overlay_cut(V, T, N, f, lift)
     keep = [tri for tri in T if (f[tri] > 0).all()]
     if len(keep) < 10:
         return [], []
@@ -1368,6 +1679,9 @@ def overlay(V, Fc, T, N, f, lift, edge=0.0009):
             if ec[(min(e), max(e))] == 1:
                 bd[e[0]] = e[1]
     Vo = list(map(tuple, top))
+    if GAME:
+        # (the game's: no edge turned down — it's under a millimetre, never seen at a game's distance)
+        return Vo, Fp
     base = {}
     for i in bd:
         base[i] = len(Vo)
@@ -1578,18 +1892,31 @@ def build(kind):
             V, Fc = last(F, k)
             whole = surface_tree(V, Fc)
             V, Fc, top_edge, nb = open_upper(F, k, V, Fc)
+            V0, T0 = V, tris_of(Fc)  # (the dense upper: the game's stitch lines are drawn on it, whole)
+            if GAME:
+                V, Fc = game_dec(V, Fc, UPPER_OUT_OF.get(kind, UPPER_OUT))
+                top_edge, nb = edges_of(F, V, Fc)
             tree = surface_tree(V, Fc)
-            Vt, Ft = thicken(V, Fc, 0.0025, inward=True)
+            # (the game's: one surface, drawn both sides — its cut edge is always under a collar's roll or a binding)
+            Vt, Ft = (V, Fc) if GAME else thicken(V, Fc, 0.0025, inward=True)
             parts.append(("upper", Vt, Ft))
             # (the panels sewn over it, each its edge stitched)
             T = tris_of(Fc)
             N = outward(F, V, vnormals(V, T))
+            F0 = panel_fields(F, k, V0, kind) if GAME else None
             for pname, (role, f, lift, nst) in panel_fields(F, k, V, kind).items():
-                ov, of = overlay(V, Fc, T, N, f, lift)
+                Vp_, Tp_, Np_, fp_ = (refine_panel(V, T, N, lambda P_, n_=pname: panel_fields(F, k, P_, kind)[n_][1], f,
+                                                   split=2 if pname in NARROW.get(kind, ()) else None)
+                                      if GAME else (V, T, N, f))
+                # (the game's panels a little prouder: its coarse upper's normals bend more between its points)
+                lift = lift + (0.0004 if GAME else 0.0)
+                ov, of = overlay(Vp_, Fc, Tp_, Np_, fp_, lift)
                 if ov:
                     parts.append((role, np.array(ov), of))
-                for lv_ in (0.0024, 0.0044)[:nst]:
-                    for P in iso_lines(V, T, f, lv_):
+                for lv_ in (0.0024, 0.0044)[: 1 if GAME else nst]:
+                    # (the game's from the dense upper, laid onto the coarse one by stitch_row: on the split one they
+                    # broke where split triangles met whole ones)
+                    for P in (iso_lines(V0, T0, F0[pname][1], lv_) if GAME else iso_lines(V, T, f, lv_)):
                         sv_, sf_ = stitch_row(tree, P, lift + 0.0001)
                         if sv_:
                             parts.append(("stitch", np.array(sv_), sf_))
@@ -1597,7 +1924,7 @@ def build(kind):
             if k.get("padded") or k.get("shaft"):
                 loop = order_loop(top_edge, nb)
                 if loop:
-                    P = V[loop]
+                    P = dense_loop(V[loop])
                     for _ in range(8):
                         P = 0.5 * P + 0.25 * (np.roll(P, 1, 0) + np.roll(P, -1, 0))
                     P = np.vstack([P, P[:1]])
@@ -1672,7 +1999,7 @@ def build(kind):
                 # (a binding round the opening: the leather's edge turned and stitched)
                 loop = order_loop(top_edge, nb)
                 if loop:
-                    P = V[loop]
+                    P = dense_loop(V[loop])
                     for _ in range(8):
                         P = 0.5 * P + 0.25 * (np.roll(P, 1, 0) + np.roll(P, -1, 0))
                     P = np.vstack([P, P[:1]])
@@ -1720,10 +2047,24 @@ def build(kind):
                 E = np.array(ev_)
                 parts.append((role, to_world(F, E[:, 0], E[:, 1], E[:, 2]), ef_))
         sole_meta = meta
+        for p_ in parts:
+            # (a NaN point stops the glTF export with no word of where: say which part)
+            if len(p_[1]) and np.isnan(np.asarray(p_[1], float)).any():
+                raise ValueError(f"{kind} {S}: a NaN point in its {p_[0]}")
         for part in parts:
             role, Vp, Fp = part[:3]
             objs.append((S, role, Vp, Fp, part[3] if len(part) > 3 else weights(F, np.array(Vp), k)))
     return objs, sole_meta
+
+
+def dense_loop(P, step=0.003):
+    """a closed loop's points every `step` (the game's coarse edge has few: smoothed as they were, it shrank inside the
+    upper)"""
+    P = np.asarray(P, float)
+    if not GAME:
+        return P
+    Q = resample(np.vstack([P, P[:1]]), step)
+    return Q if len(Q) >= len(P) else P
 
 
 def order_loop(edge_set, nb):
@@ -1886,8 +2227,17 @@ def stills(kind, made):
 
 # ── the game's files ────────────────────────────────────────────────────────────────────────────────────
 # (each part's budget in triangles, both shoes)
-BUDGET = {"upper": 9000, "trim": 2600, "rubber": 1600, "elastic": 600, "fur": 1600, "sole": 5200, "outsole": 2200,
-          "foxing": 1400, "laces": 2600, "metal": 900, "aglet": 200, "stitch": 6000}
+# (plan 162 phase 1: a pair ≤ 4k — ASSET_BUDGETS.shoes; was ~33k by these, 20–30k as built. The stitches are strips,
+# not decimated; the rest share what's left)
+BUDGET = {"upper": 1400, "trim": 340, "rubber": 200, "elastic": 120, "fur": 360, "sole": 640, "outsole": 240,
+          "foxing": 200, "laces": 440, "metal": 160, "aglet": 48, "stitch": 6000}
+# (the parts drawn as they are — the upper in the library's cloth, the laces on their own joints, the fur left off
+# under long trousers; every other part one mesh, `plain_merge`)
+OWN = ("upper", "laces", "fur")
+PAIR = 3850
+# (made coarse at their source: only these brought down after; what lies on the sole wrapped onto it after)
+DECIMATED = ("fur", "elastic")
+ON_SOLE = {}  # (what's shrink-wrapped onto the sole: nothing since the game's sole is made coarse at its source)
 SHAPES = ("old", "muscle", "slim", "broad")
 FABRIC = {"canvas": "twill", "mesh": "linen", "leather": "leather", "nylon": "linen", "straps": "leather"}
 
@@ -1920,6 +2270,39 @@ def game_ready(kind, made):
                 D = np.array([d.co[:] for d in kb.data]) - basis
                 if np.linalg.norm(D[feet], axis=1).max() > 0.001:
                     moves[kb.name] = D
+    # (plan 162: the pair's whole ≤ PAIR — the stitches' strips as they are, every other part's budget scaled to what's
+    # left)
+    roles = [o.name[len(f"wear-shoes-{kind}"):].lstrip("-").split(".")[0] or "upper" for o in made]
+    tri_ = lambda o: sum(len(p.vertices) - 2 for p in o.data.polygons)
+    fixed = sum(tri_(o) for o, r in zip(made, roles) if r not in DECIMATED)
+    rest = sum(min(BUDGET.get(r, 2000), tri_(o)) for o, r in zip(made, roles) if r in DECIMATED)
+    scale = min(1.0, max(PAIR - fixed, 200) / max(rest, 1))
+
+    def apply_first(o, name):
+        bpy.context.view_layer.objects.active = o
+        while o.modifiers[0].name != name:
+            bpy.ops.object.modifier_move_up(modifier=name)
+        with bpy.context.temp_override(object=o, active_object=o):
+            bpy.ops.object.modifier_apply(modifier=name)
+
+    # (the sole and the fur first; then what lies on the sole wrapped onto it as it now is)
+    for o, r in sorted(zip(made, roles), key=lambda x: x[1] not in DECIMATED):
+        if r in DECIMATED:
+            want = min(BUDGET.get(r, 2000), tri_(o)) * scale
+            if tri_(o) > want * 1.05:
+                dm = o.modifiers.new("dec", "DECIMATE")
+                dm.ratio = want / tri_(o)
+                dm.use_collapse_triangulate = True
+                apply_first(o, "dec")
+        elif r in ON_SOLE:
+            base = next((x for x, rr in zip(made, roles) if rr == "sole"), None)
+            if base is not None:
+                sw = o.modifiers.new("wrap", "SHRINKWRAP")
+                sw.target = base
+                sw.wrap_method = "NEAREST_SURFACEPOINT"
+                sw.wrap_mode = "OUTSIDE_SURFACE"
+                sw.offset = ON_SOLE[r]
+                apply_first(o, "wrap")
     for o in made:
         role = o.name[len(f"wear-shoes-{kind}"):].lstrip("-") or "upper"
         # (a plain material — its colour, roughness, metal — the shader's grain the game's own: the upper in the
@@ -1933,18 +2316,6 @@ def game_ready(kind, made):
         bsdf.inputs["Metallic"].default_value = 1.0 if look == "metal" else 0.0
         o.data.materials.clear()
         o.data.materials.append(pm)
-        tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
-        want = BUDGET.get(role, 2000)
-        if tris > want * 1.1 and role != "stitch":
-            dm = o.modifiers.new("dec", "DECIMATE")
-            dm.ratio = want / tris
-            dm.use_collapse_triangulate = True
-            bpy.context.view_layer.objects.active = o
-            # (the rig's modifier after it, as it was)
-            while o.modifiers[0].name != "dec":
-                bpy.ops.object.modifier_move_up(modifier="dec")
-            with bpy.context.temp_override(object=o, active_object=o):
-                bpy.ops.object.modifier_apply(modifier="dec")
         bm = bmesh.new()
         bm.from_mesh(o.data)
         uv = bm.loops.layers.uv.verify()
@@ -1986,7 +2357,61 @@ def game_ready(kind, made):
             import base64
 
             o["hides"] = base64.b64encode(q.tobytes()).decode()
+    plain_merge(kind, made)
     print(f"  {kind} game: " + ", ".join(f"{o.name[len('wear-shoes-'):]} {sum(len(p.vertices) - 2 for p in o.data.polygons)}" for o in made))
+
+
+def plain_merge(kind, made):
+    """(plan 162 phase 1) every part but OWN's one mesh: each point its part's colour (`_col`, linear) and roughness,
+    metalness and stitch count along its row (`_rms`; −1 off a stitch) — drawn as one by the people's plainPiece, the
+    stitches' dashes cut by it. A pair's 4–9 materials → ≤ 4."""
+    from mathutils.kdtree import KDTree
+
+    role_of = lambda o: o.name[len(f"wear-shoes-{kind}"):].lstrip("-").split(".")[0] or "upper"
+    plain = [o for o in made if role_of(o) not in OWN]
+    print(f"  {kind} parts: " + ", ".join(f"{role_of(o)} {sum(len(p.vertices) - 2 for p in o.data.polygons)}" for o in made))
+    if not plain:
+        return
+    kd = None
+    if STITCH_U:
+        kd = KDTree(len(STITCH_U))
+        for i, (x, y, z, _) in enumerate(STITCH_U):
+            kd.insert((x, y, z), i)
+        kd.balance()
+    for o in plain:
+        role = role_of(o)
+        rgb, rough, look = LOOKS[kind].get(role) or LOOKS["_"][role]
+        n = len(o.data.vertices)
+        rms = np.zeros((n, 3))
+        rms[:, 0] = rough
+        rms[:, 1] = 1.0 if look == "metal" else 0.0
+        rms[:, 2] = -1.0
+        if role == "stitch" and kd is not None:
+            for v in o.data.vertices:
+                _, i, dist = kd.find(v.co)
+                if dist < 1e-5:
+                    rms[v.index, 2] = STITCH_U[i][3]
+        a = o.data.attributes.new("_rms", "FLOAT_VECTOR", "POINT")
+        a.data.foreach_set("vector", rms.astype(np.float32).ravel())
+        c = o.data.attributes.new("_col", "FLOAT_VECTOR", "POINT")
+        c.data.foreach_set("vector", np.tile(np.array(rgb, np.float32), n))
+    if len(plain) > 1:
+        with bpy.context.temp_override(active_object=plain[0], object=plain[0], selected_editable_objects=plain,
+                                       selected_objects=plain):
+            bpy.ops.object.join()
+    o = plain[0]
+    o.name = o.data.name = f"wear-shoes-{kind}-plain"
+    o.data.materials.clear()
+    for p_ in o.data.polygons:
+        p_.material_index = 0
+    pm = bpy.data.materials.new(f"shoe-{kind}-plain")
+    pm.use_nodes = True
+    bsdf = pm.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs[0].default_value = (1, 1, 1, 1)
+    bsdf.inputs["Roughness"].default_value = 1.0
+    bsdf.inputs["Metallic"].default_value = 1.0
+    o.data.materials.append(pm)
+    made[:] = [x for x in made if x not in plain] + [o]
 
 
 def game_write(kind, made, meta):
@@ -2029,6 +2454,7 @@ if WANT == ["all"]:
 for kind in WANT:
     CUR[0] = kind
     KNOT.clear()
+    STITCH_U.clear()
     objs, meta = build(kind)
     if GAME and KNOT:
         lace_bones(KNOT)

@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { ASSET_BUDGETS } from "../../perf/budgets";
 import { JOINTS } from "../chars/rig";
 import { KNUCKLES } from "./life-people";
 
@@ -267,7 +268,9 @@ const QUILTED = { ...SEWN, mb: 1.6, tris: 28000 };
 const HAT = { ...GARMENT, mb: 1.8, tris: 17000 };
 /** (plan 134 phase 4) joints a file needn't have: a made shoe's lace knots (lifeBase puts them at the ankles) */
 const OWN_JOINTS = new Set<string>(["laceL", "laceR"]);
-const SHOE = { ...GARMENT, mb: 1.15, tris: 30000 };
+// (plan 162 phase 1: a pair re-made to the asset budget — ≤ 4k triangles, ≤ 0.5 MB — the same numbers the build's table
+// checks: perf/budgets.ts ASSET_BUDGETS.shoes)
+const SHOE = { ...GARMENT, mb: ASSET_BUDGETS.shoes.mb, tris: ASSET_BUDGETS.shoes.tris };
 /** (plan 139) glasses carry the face's new shapes they sit on (the nose's bridge, the ears' set): the aviators the most,
  *  0.60 MB the man's, measured 2026-12-01 */
 const EYEWEAR = { ...GARMENT, mb: 0.7 };

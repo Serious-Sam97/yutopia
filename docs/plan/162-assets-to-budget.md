@@ -219,3 +219,33 @@ known exceptions until their phases are done.
 ## Cost
 
 Written as phases land (the rule from plan 161 phase 9).
+
+**Phase 0 (2026-12-04).** `ASSET_BUDGETS` by level — `car` (near: 60k, ≤ 16 materials), `car-mid` (≤ 8, ≤ 20
+primitives), `car-far` (1 material), `bike`/`bike-mid`/`bike-far`, `gun` (the view model, 30k) and `gun-lod1` (15k),
+and a `-lod1` for each wearable kind (~40% of its own); `assetKind` reads the level from the file's name; a car's
+collider (never drawn) not counted. `KNOWN_OVER`: the kinds a plan left for later — `asset-budgets.mts --strict` lists
+them and fails on the rest; a phase that brings a kind in takes it off. The bikes' `check_glb.py` reads its numbers
+from `budgets.ts` (a known-over level a warning). The knock-out bench is `frame-budget.mts`'s `TRY=none,noshoes,…`
+(not a copy). `e2e/asset-sheet.mts OUT LOOK NAME [REF] [feet|body|head]`: the same close-ups twice, every `life/` GLB
+served from `REF` (git), then the working tree's, before over after. The trim texture (F2 a) is drawn, not a file:
+see phase 1.
+
+**Phase 1 (2026-12-04): the 22 shoes.** Pairs **22.6k → 3.3k triangles** on average (most 29.8k → 3.9k), materials
+6.4 → 2.5 (≤ 4: the upper, the laces, a fur cuff, and one "plain" mesh), primitives ≤ 4, **14.6 → 3.7 MB** in all.
+How (`shoes.py --game`), made coarse at its source rather than decimated as parts — decimated apart, what lay on
+what broke (a foxing stripe off its sole, a moc's cord, a collar's roll):
+- the upper's surface decimated as soon as it's cut (420 triangles a shoe; the laced ones 180–270), one surface drawn
+  both sides (its cut edge is always under a collar's roll or a binding), the tongue too;
+- panels clipped exactly on their line over it (keeping only the triangles wholly inside left holes); where the
+  line's field bends inside a triangle — a heel strip, a stripe, a gore narrower than it — that triangle split for the
+  panel alone, once or twice; panels 0.4 mm prouder;
+- stitch rows drawn on the dense upper (whole), laid onto the coarse one as strips; the stitches the shader's dashes
+  along them (`plainPiece`, `life-wear.ts`: `_rms.z` stitches along, `fract` past 0.62 cut) — the plan's trim texture
+  with no texture;
+- the sole 14 × 5 with three wall rings (its foxing and outsole a band each on its own outline), no tread;
+- laces flat ribbons, eyelets 5-sided, tubes at 34% of their sides and closed loops every 1.7 cm;
+- every part but the upper, laces and fur merged in Blender into `wear-shoes-KIND-plain`: each point its part's
+  colour (`_col`), roughness, metalness (`_rms`); its material white and 1 — the client's made-shoe rule ("as the file
+  made them") draws it as is.
+Lost against the sheets: the treads (a snow boot's lugs, a sandal's scallops: the sole's side is smooth), a runner's
+stripes blockier, a loafer's lining edge at the heel lighter. Measured in the frame: phase 10.
