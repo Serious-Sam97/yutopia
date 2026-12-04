@@ -50,6 +50,11 @@
 - Biome only on touched files.
 - UI text in PT through `tr()`; Vortex's lines stay English and he never breaks character.
 - Vortex never changes Yondra data without explicit confirmation.
+- **Every plan has a cost section** (plan 161 phase 9) before it's called done: what it added at its worst place —
+  draws, objects, main ms, GPU ms, heap — measured with the frame budget's bench (`apps/client/e2e/frame-budget.mts`,
+  `PLACES=` the places it touches, on a prod build), against the run before it; a number over its budget
+  (`apps/client/src/perf/budgets.ts`) is a fault like a failing test, not a note. New assets fit their kind's numbers
+  (`ASSET_BUDGETS`; `node --experimental-strip-types tools/asset-budgets.mts <path>`), or the plan says which and why.
 
 ## Status
 

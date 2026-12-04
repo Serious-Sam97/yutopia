@@ -691,6 +691,25 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
    plan gets a "cost" section (draws, objects, main ms, GPU ms, heap at its worst place) measured with phase 0's
    bench before it's called done.
 
+   **Built 2026-12-04.** Done:
+   - **The numbers** (`perf/budgets.ts` `ASSET_BUDGETS`, tests): triangles, materials, morph targets, primitives and
+     MB a file, for each kind — body 40k · 8 · 80 · 12 · 4 MB; garment 12k · 4 · 40 · 4 · 1.5; hair 40k · 2 · 12;
+     beard 12k; hat 6k; shoes 4k · 0.5 MB; car 60k · 8 materials · 60 primitives; bike 20k · 8 · 30; animal 12k · 2;
+     gun 15k · 8 · 16; kit 24 materials. The kind from the path (`assetKind`); the far and mid LODs to the same
+     materials, the near to the triangles.
+   - **At build** (`tools/asset-budgets.mts`, run by the client's `build` before `next build`, a line a kind): every
+     GLB in `public/` against its kind's numbers; `--all` lists every file, `--strict` fails. Today: **245 over** —
+     garments 90 of 128 (12–18k triangles), cars 67 of 85 (the near cars 36–49 materials, the mid 15–36), bikes 26
+     of 30, shoes 22 of 22 (20–22k triangles a pair against 4k), hats 18 of 26, hair 17 of 64, guns 3 of 9, beards
+     2 of 14; bodies, animals and kits in. A warning, not a failure: the 245 are F7 a's (its own plan, which then
+     turns on `--strict`).
+   - **When it loads** (`perf/asset-watch.ts`): while the frame stats are on, three's GLTFLoader is wrapped and
+     every file loaded is checked; the overlay's red line says how many of those loaded are over and the first, with
+     the memory kinds over theirs (on the woods' edge: "31 of 78 loaded — guns/sniper.glb: tris 19048 > 15000").
+   - **The rule** (`00-INDEX.md`, workflow): every plan has a cost section before it's called done — draws, objects,
+     main ms, GPU ms and heap at its worst place, from the bench on a prod build against the run before; a number
+     over its budget is a fault like a failing test; new assets fit their kind's numbers or the plan says why.
+
 10. **Checks.** The bench back to back with today's build (a worktree at cce2121f), High and the M1's proxy, two
     rounds; stills side by side for every phase that changed pixels; the localized specs near each phase; the
     memcheck; a 20-minute soak (heap and GPU memory flat); then production's own reports a week after release.

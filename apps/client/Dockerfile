@@ -32,6 +32,8 @@ RUN apk add --no-cache libarchive-tools && node tools/emu-assets.mjs && node too
 # the decoders three's loaders fetch at run time (the life look's KTX2 textures: docs/plan/73 phase 1),
 # copied out of three's package by the client's build — the build runs it, so it must be here
 COPY tools/decoders.mjs tools/
+# (the asset budgets' table, plan 161 phase 9 — the build prints it: a line a kind over)
+COPY tools/asset-budgets.mts tools/
 # (git reads the version off .git, mounted for the build only: it never lands in the image)
 RUN apk add --no-cache git && git config --global --add safe.directory /app
 # (the types are CI's to check — `pnpm typecheck` over the whole repo: the world-server's schema

@@ -88,3 +88,101 @@ export function check(m: Partial<Measure>, b: Budget): Break[] {
 
 /** A break as words: `draws 1450 > 600`. */
 export const said = (x: Break) => `${x.key} ${+x.got.toFixed(2)} ${x.way === "over" ? ">" : "<"} ${x.limit}`;
+
+// ── Assets (plan 161 phase 9) ───────────────────────────────────────────────────────────────────────────────────────
+// What one file of each kind may hold — the numbers F7 a set for the Blender pass (shoes ≤ 4k triangles, a car ≤ 8
+// materials, a person's LOD1 ~30k) and the rest from what the kind is drawn as. Checked over every GLB under public/
+// (`node --experimental-strip-types tools/asset-budgets.mts`, run by the client's build: a table, a warning; `--strict`
+// fails) and as each one loads in dev or with the frame stats on (perf/asset-watch.ts: a red line in the overlay).
+// A kind's numbers change only with the plan that changes what the kind is.
+
+/** One GLB's numbers. */
+export interface AssetStats {
+  /** triangles over all its meshes (LOD0) */
+  tris: number;
+  /** materials */
+  mats: number;
+  /** the most morph targets any of its meshes has */
+  morphs: number;
+  /** its meshes' primitives — draws, if nothing merges them */
+  prims: number;
+  /** the file (MB) */
+  mb: number;
+}
+export type AssetBudget = Partial<Record<keyof AssetStats, number>>;
+
+export const ASSET_BUDGETS = {
+  /** a body (life/person-*.glb): every face shape and expression on it */
+  body: { tris: 40_000, mats: 8, morphs: 80, prims: 12, mb: 4 },
+  garment: { tris: 12_000, mats: 4, morphs: 40, prims: 4, mb: 1.5 },
+  hair: { tris: 40_000, mats: 2, morphs: 12, prims: 2, mb: 8 },
+  beard: { tris: 12_000, mats: 2, morphs: 45, prims: 2, mb: 5.5 },
+  hat: { tris: 6_000, mats: 3, morphs: 40, prims: 3, mb: 1 },
+  /** F7 a: ≤ 4k */
+  shoes: { tris: 4_000, mats: 4, morphs: 4, prims: 4, mb: 0.5 },
+  /** F7 a: ≤ 8 materials */
+  car: { tris: 60_000, mats: 8, morphs: 6, prims: 60, mb: 1.5 },
+  bike: { tris: 20_000, mats: 8, prims: 30, mb: 0.8 },
+  animal: { tris: 12_000, mats: 2, prims: 2, mb: 1 },
+  gun: { tris: 15_000, mats: 8, prims: 16, mb: 0.5 },
+  /** a file of many things (a kit: furniture, buildings, props, parks) — each thing's own budget is its plan's */
+  kit: { mats: 24, mb: 4 },
+} satisfies Record<string, AssetBudget>;
+export type AssetKind = keyof typeof ASSET_BUDGETS;
+
+/** The kind a GLB is, by where it is (a path under public/, or its URL with or without `/a/<version>`); null: none
+ *  of these (a dev page's mock, an old look's). */
+export function assetKind(path: string): AssetKind | null {
+  const p = path.replace(/^.*?\/life\//, "life/").replace(/\?.*$/, "");
+  if (!p.startsWith("life/") || !p.endsWith(".glb")) return null;
+  const [, dir, ...rest] = p.split("/");
+  const name = rest.join("/");
+  if (rest.length === 0) return /^person-.*-bs\.glb$/.test(dir) ? "body" : null;
+  if (/^wear-(man|woman)-bs$/.test(dir)) {
+    if (name.startsWith("hair")) return "hair";
+    if (name.startsWith("beard")) return "beard";
+    if (name.startsWith("hat")) return "hat";
+    if (name.startsWith("shoes")) return "shoes";
+    return "garment";
+  }
+  if (dir === "cars") return "car";
+  if (dir === "bikes") return "bike";
+  if (dir === "animals" || dir === "creatures") return "animal";
+  if (dir === "guns") return "gun";
+  if (["furn", "buildings", "house", "strike", "skate", "skate-parks", "clues", "tools"].includes(dir)) return "kit";
+  return null;
+}
+
+/** What of `s` is over its kind's budget: `tris 23092 > 4000`. */
+export function assetBreaks(s: AssetStats, kind: AssetKind): string[] {
+  const b: AssetBudget = ASSET_BUDGETS[kind];
+  const out: string[] = [];
+  for (const k of Object.keys(b) as (keyof AssetStats)[]) {
+    const lim = b[k];
+    if (lim !== undefined && s[k] > lim) out.push(`${k} ${+s[k].toFixed(2)} > ${lim}`);
+  }
+  return out;
+}
+
+/** A GLB's numbers from its JSON (the binary chunk not read: counts are in the accessors). */
+export function glbStats(
+  json: {
+    meshes?: { primitives: { indices?: number; attributes: Record<string, number>; targets?: unknown[] }[] }[];
+    accessors?: { count: number }[];
+    materials?: unknown[];
+  },
+  bytes: number,
+): AssetStats {
+  let tris = 0;
+  let morphs = 0;
+  let prims = 0;
+  const acc = json.accessors ?? [];
+  for (const m of json.meshes ?? [])
+    for (const p of m.primitives) {
+      prims++;
+      const n = p.indices !== undefined ? acc[p.indices]?.count : acc[p.attributes.POSITION]?.count;
+      tris += Math.floor((n ?? 0) / 3);
+      morphs = Math.max(morphs, p.targets?.length ?? 0);
+    }
+  return { tris, mats: json.materials?.length ?? 0, morphs, prims, mb: bytes / 1048576 };
+}

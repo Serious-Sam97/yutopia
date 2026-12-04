@@ -1,5 +1,6 @@
 // The frame's stages, live, in a corner (docs/plan/38-the-lag.md): loaded while Settings →
 // Graphics → Show frame stats is on (WorldView, prefs.perfStats), never shown otherwise.
+import { assetsOver, watchAssets } from "@/perf/asset-watch";
 import { MemoryCount, type Obj } from "@/perf/memory";
 import type { WorldController } from "./controller";
 import { PERF_N } from "./perf";
@@ -23,6 +24,12 @@ export function mountPerfOverlay(c: WorldController): () => void {
     whiteSpace: "pre",
   });
   document.body.appendChild(box);
+  // (plan 161 phase 9: what's over a budget — a kind's memory, a file loaded — in red under the rest)
+  const text = document.createElement("div");
+  const red = document.createElement("div");
+  red.style.color = "#ff7a6b";
+  box.append(text, red);
+  watchAssets();
   // (plan 161 phase 8: the arrays held, by kind, against their budgets — a walk of everything: every 5 s)
   let mem = "";
   let memAt = 0;
@@ -80,7 +87,24 @@ export function mountPerfOverlay(c: WorldController): () => void {
       memAt = now;
       mem = memory();
     }
-    box.textContent = [
+    const a = assetsOver();
+    const worst = a.over[0];
+    const memOver = mem.includes("!")
+      ? mem
+          .split("  ")
+          .filter((x) => x.endsWith("!"))
+          .map((x) => x.replace(/^MB /, ""))
+          .join("  ")
+      : "";
+    red.textContent = [
+      memOver ? `memory over: ${memOver}` : "",
+      a.over.length
+        ? `assets over budget: ${a.over.length} of ${a.checked} loaded — ${worst.url.replace(/^.*\/life\//, "")}: ${worst.breaks.join(", ")}`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+    text.textContent = [
       `${fps.toFixed(0)} fps  gap p95 ${r.gap.p95} worst ${r.gap.worst}`,
       `frame ${r.frame.med} / ${r.frame.p95} / ${r.frame.worst} ms`,
       `long tasks ${r.longTasks.n} (worst ${r.longTasks.worst} ms)`,
