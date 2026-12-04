@@ -173,6 +173,9 @@ export interface Sedan {
   skinAt?(u: number, w: number, h: number, out: import("three").Vector3): import("three").Vector3;
   /** Parked for good: its dents pressed in and its pieces drawn merged (Blender cars: glb.ts). */
   bakeStill?(): number;
+  /** (plan 161 phase 4) driven far off, drawn as its body's far outline (cars.ts liveFar): its own meshes not drawn —
+   *  its people, in their seats, still are */
+  drawnFar?(on: boolean): void;
   /** (plan 92) a copy of one of its parts as it is now (the bumper falling off), in world coords; null if
    *  it has none */
   partCopy?(name: string): Object3D | null;

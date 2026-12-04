@@ -2,6 +2,7 @@ import { BIKE_SPECS, BIKE_VARIANTS } from "@yutopia/shared/bike";
 import {
   Group,
   type Material,
+  Matrix4,
   Mesh,
   type MeshStandardMaterial,
   type Object3D,
@@ -14,6 +15,7 @@ import { asset } from "@/lib/asset";
 import { AssetQueue, loadLifeGLTF } from "../../look/life-assets";
 import type { BuildCar } from "../car/glb";
 import { type Lights, type Sedan, skyLit, type Wheel } from "../car/model";
+import { mergeWith } from "../merge-static";
 
 // A bicycle's model (docs/plan/101-the-bicycles.md, phase 1): its Blender file (tools/art/bikes → public/life/bikes/
 // <variant>.glb, the manifest beside them) as a car's model is to the rest of the game (model.ts `Sedan`): the rig
@@ -209,8 +211,28 @@ export class BikeModel implements Sedan {
   readonly rearView = new Mesh();
   /** (a car's pedals: none, but its rider's full size — cars.ts scales a person by whether it has them) */
   readonly pedals: Vector3[] = [];
-  /** (a car's: its parts merged when parked — a bike's few stay as they are) */
-  bakeStill?: () => number;
+  /** (plan 161 phase 4) Parked round you: its pieces drawn merged in its body's frame, one mesh a material — a bike
+   *  was 40–60 draws, a chrome or a steel in each of its parts. Its kickstand left as it is (set as it's knocked over,
+   *  cars.ts restBike), and so its lean (the body's). Nothing else on a parked one moves. */
+  bakeStill(): number {
+    if (!this.ready) return 0;
+    this.body.updateMatrixWorld(true);
+    const inv = new Matrix4().copy(this.body.matrixWorld).invert();
+    const into = new Map<Mesh, Matrix4>();
+    const keep = new Set<Object3D | null>([this.n.stand, this.rearView, this.freshener, ...this.snow]);
+    const walk = (o: Object3D) => {
+      for (const c of o.children) {
+        if (!c.visible || keep.has(c)) continue;
+        const m = c as Mesh;
+        if (m.isMesh && !m.children.length) into.set(m, new Matrix4().multiplyMatrices(inv, m.matrixWorld));
+        else walk(c);
+      }
+    };
+    walk(this.glb);
+    const { used } = mergeWith([...into.keys()], this.body, (m) => into.get(m) as Matrix4, true);
+    for (const m of used) m.removeFromParent();
+    return used.length;
+  }
   screen = { u0: 0, y0: 0, u1: 0, y1: 0, hw0: 0, hw1: 0, len: 0 };
   ready = false;
   readonly loaded: Promise<void>;
@@ -504,6 +526,10 @@ export class BikeModel implements Sedan {
     this.held = null;
     for (const m of this.mine) m.dispose();
     this.mine.length = 0;
+    // (its merged pieces' own: the rest are the file's, shared)
+    this.root.traverse((x) => {
+      if (x.name === "still") (x as Mesh).geometry?.dispose();
+    });
     this.root.removeFromParent();
   }
 }

@@ -472,6 +472,10 @@ def build_far(body):
     return {"file": f"{body}-far.glb", "tris": tri_count(out), "bytes": size, "zones": getattr(car, "zones", {})}
 
 
+# (plan 161 phase 4) each work vehicle's far file, for the manifest's "far" (the game draws a far one by it)
+WORK_FAR = {}
+
+
 def build_work(wid):
     """A work vehicle (work.py): near, mid (thinned) and far (its own, thinned hard)."""
     import work
@@ -539,6 +543,8 @@ def build_work(wid):
         size = export(path, root)
         tris = tri_count(groups) - (sum(kit.tris(o) for o in groups.get("collider", [])) if lod == "near" else 0)
         print(f"wrote {path} ({size / 1e6:.2f} MB), {tris} triangles")
+        if lod == "far":
+            WORK_FAR[wid] = {"file": name, "tris": tris, "bytes": size}
         if lod == "near":
             entry = {
                 "file": name,
@@ -622,6 +628,8 @@ def main():
     for vid in ONLY:
         if vid in work.BUILD:
             man["cars"][vid] = build_work(vid)
+            if vid in WORK_FAR:
+                man["far"][vid] = WORK_FAR[vid]
             continue
         if vid in variants.ROAD:
             man["cars"][vid] = build_variant(vid)

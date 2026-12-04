@@ -66,7 +66,12 @@ function mergeGroups(
       const geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       geo.clearGroups();
       const t = xf?.(m);
-      if (t && !t.equals(IDENTITY)) geo.applyMatrix4(t);
+      if (t && !t.equals(IDENTITY)) {
+        geo.applyMatrix4(t);
+        // (plan 161 phase 4: a mirrored piece — a car's left bumper end, its other door's trim — turned round as it's
+        // moved: three draws one alone with its faces the other way, merged it was drawn from behind, lit dark)
+        if (t.determinant() < 0) turnRound(geo);
+      }
       return geo;
     });
     const one = concat(geos);
@@ -84,6 +89,24 @@ function mergeGroups(
     used.push(...g);
   }
   return { meshes, used };
+}
+
+// a non-indexed geometry's triangles the other way round (each one's second and third points swapped, every attribute)
+function turnRound(geo: BufferGeometry) {
+  for (const name of Object.keys(geo.attributes)) {
+    const a = geo.getAttribute(name) as BufferAttribute;
+    if (!a.isBufferAttribute) continue;
+    const arr = a.array;
+    const s = a.itemSize;
+    for (let i = 0; i + 2 < a.count; i += 3)
+      for (let c = 0; c < s; c++) {
+        const p = (i + 1) * s + c;
+        const q = (i + 2) * s + c;
+        const x = arr[p];
+        arr[p] = arr[q];
+        arr[q] = x;
+      }
+  }
 }
 
 // gone for good: out of the scene, their geometry freed unless something left still draws it

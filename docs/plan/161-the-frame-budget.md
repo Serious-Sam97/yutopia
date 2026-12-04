@@ -379,6 +379,61 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
    bikes get their far files (they exist; the manifest lists 7 bodies). `FrontSide` except the paint; lamp
    materials shared. A lot of 60 cars: ~700–2,700 draws → ~20–40.
 
+   **Built 2026-12-04.** Measured first with a census of every draw the renderer makes, by owner
+   (`e2e/zz-p161-census.mts`): in town, of ~3,200 draws, cars were ~560; the rest are the "around" builder's town
+   (kit buildings and their ink outlines, ~2,400: phase 6), the interiors (phase 5), the kart park, the birds. Done:
+   - **The far fleet** (F1, F7: `tp/car/far-fleet.ts`): a body's far file made one primitive when it's in — each
+     material's colour, roughness and metalness on its points, the paint marked for each car's colour — and drawn as one
+     `InstancedMesh` for every far car of that body; each car keeps its own empty root, placed and shown as before, read
+     once a frame (`sync`), with an unseen copy of the outline for a shot's ray. A far car was 11–14 draws and its
+     shadow's; a body's worth is now 2. Liveries too: a batch per body and livery (`farLivery`), each painted zone one
+     more instanced mesh sharing the body's matrices — a depot's vans 4 draws, not 14 each. `?far=own` draws them as
+     before, to compare: `p161-p4-far-fleet.png` / `-far-own.png` (a street's far cars), `p161-p4-livery-fleet.png`
+     / `-livery-own.png` (the depot's yard from over it, its fleet far from the player — the same).
+   - **Work vehicles' far files** (snowmobile, snowcat, plough, tractor, toboggan, box truck, lorry and its trailer):
+     built (`build_cars.py`) but not in the manifest — they drew their mid model to the horizon.
+   - **Driven cars far off** (`cars.ts liveFar`): past 90 m by day, plain or liveried, not mine, not a role's (beacon),
+     a driven car is drawn as a fleet instance where its model is — the model still posed, its people seated, its own
+     meshes not drawn (`drawnFar`). At night its lamps are what's seen: whole.
+   - **Mid cars collapsed** (`glb.ts collapse`, after `bakeStill`'s merge by material): what was left was pieces alone
+     with their material (cast, steel, gap, chrome, rubber, reflector…) — every opaque untextured piece but the paint,
+     lamps, tyres and livery now one vertex-coloured mesh with far-fleet's look (by side, and by whether it has the sky
+     in it). A mid saloon 41–60 → 32–43 draws; what's left is glass, lenses, lamps, plates and the cabin's cloth (its
+     pictures — kept, identical). `?collapse=off` to compare. The bake ran before the model's root was first shown, so
+     a walk from the root's children, not `traverseVisible` (which skipped it all); the sky's reflection arrives
+     after the bake (`setEnv`), so the pieces are grouped by whether their material is on the env list, not by its
+     `envMap` then — grouped by the map, the chrome came out dark. Pieces on another layer, never culled or drawn in
+     their own order stay out. Stills: `p161-p4-mid-on.png` / `-off.png` (the same car, collapsed and not).
+   - **Mirrored pieces merged inside out** (`merge-static.ts`, since plan 38): a piece moved by a mirroring matrix (a
+     car's left bumper end, a lamp, a door's trim made as the other's mirror) kept its triangles' order, so merged it
+     faced the wrong way and was lit from behind — dark chrome, a lamp lens half black. Three turns such a piece round
+     when drawn alone; merging now does (`turnRound`). Every merged thing (stairwells, floors' walls, parked cars).
+   - **Parked bikes merged** (`BikeModel.bakeStill`, none before: "a bike's few stay as they are" — 37–62 draws):
+     merged a material at a time in the body's frame, the kickstand and the lean left to move: 18–28.
+   - Not done: the Blender `-lod1` and instanced mid tier (B). The census says why: the mid cars left are ~35 draws, a
+     third of them glass and lenses that blend; town's cars are ~360 of 3,000 now — the buildings' 2,400 come first
+     (phases 5–6). Off-screen driven cars still posed (their people, their sound): phase 7's frame work.
+
+   | fps · draws | phase 3 (`161-phase3.json`, High again) | phase 4 |
+   |---|---|---|
+   | High lot still / walk | 46.1 · 1,057 / 44.3 · 1,463 | 46.9 · 818 / 43.7 · 843 |
+   | High lawn still / walk | 48.6 · 571 / 44.5 · 683 | 51.4 · 509 / 47.3 · 1,280 |
+   | High woods still / walk | 30.5 · 452 / 26.2 · 502 | 33.3 · 464 / 36.6 · 492 |
+   | High town still / walk | 31.4 · 3,254 / 26.8 · 3,852 | 27.5 · 3,023 / 29.8 · 2,987 |
+   | High crowd · drive | 25.6 · 2,594 / 48.4 · 2,160 | 26.6 · 1,502 / 45.8 · 2,189 |
+   | M1 lot / lawn / woods (walk) | 35.2 / 39.4 / 38.8 | 40.7 / 37.9 / 46.8 |
+   | M1 town still / walk | 16.2 · 2,989 / 13.2 · 3,206 | 5.5 · 2,595 / 7.4 · 2,879 |
+   | M1 crowd · drive | 17.2 · 1,158 / 25.6 · 2,055 | 20.2 · 1,004 / 25.2 · 2,085 |
+   | Medium lot / lawn / woods (walk) | 70.8 / 74.5 / 51.9 | 78.7 / 81.8 / 51.2 |
+   | Medium town still / walk · crowd · drive | 37.3 / 35.8 / 23.5 / 68.6 | 42.2 / 36.7 / 35.9 / 69.5 |
+   | High tour: frames over 50 ms (worst) | 110 (331 ms) | 111 (343 ms) |
+
+   The cars' part is in the draws (town 3,254 → 3,023 with more cars parked; the lot 1,057 → 818; the crowd 2,594 →
+   1,502) — the fps of town and the M1's aren't the cars': the M1 town run spent 113 ms a frame on
+   average placing town storeys after the frames (`storey` lap; one up to 384 ms) and the High town is GPU-bound at
+   33–37 ms by the buildings (`tp.around`'s 2,400 draws) — phases 5 and 6. Phase 3's M1 town ran when its storeys
+   were in. Numbers: `161-phase4.json`.
+
 5. **Buildings and interiors (F1, F4, F7).** One batch per floor per material: the 62 library textures in one array
    texture (~3 materials), one light-map atlas, 24–32 m cells on big floors — a floor ~5–15 draws (316–390 now).
    Furniture instanced per look and material, a plain-box version past ~8 m, re-authored to budgets (seats ≤ 2k,

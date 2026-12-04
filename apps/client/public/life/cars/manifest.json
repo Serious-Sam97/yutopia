@@ -26758,6 +26758,46 @@
      "nose": ""
     }
    }
+  },
+  "snowmobile": {
+   "file": "snowmobile-far.glb",
+   "tris": 1569,
+   "bytes": 60504
+  },
+  "snowcat": {
+   "file": "snowcat-far.glb",
+   "tris": 1631,
+   "bytes": 70196
+  },
+  "ploughtruck": {
+   "file": "ploughtruck-far.glb",
+   "tris": 1910,
+   "bytes": 75936
+  },
+  "tractor": {
+   "file": "tractor-far.glb",
+   "tris": 1665,
+   "bytes": 65800
+  },
+  "toboggan": {
+   "file": "toboggan-far.glb",
+   "tris": 824,
+   "bytes": 25340
+  },
+  "boxtruck": {
+   "file": "boxtruck-far.glb",
+   "tris": 2599,
+   "bytes": 93980
+  },
+  "lorry": {
+   "file": "lorry-far.glb",
+   "tris": 2025,
+   "bytes": 91668
+  },
+  "lorry-trailer": {
+   "file": "lorry-trailer-far.glb",
+   "tris": 3296,
+   "bytes": 66784
   }
  },
  "extras": {

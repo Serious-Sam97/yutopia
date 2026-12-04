@@ -123,6 +123,7 @@ import {
   type Group as TGroup,
   Vector3,
   WebGLCubeRenderTarget,
+  type WebGLRenderer,
   type WebGLRenderTarget,
 } from "three";
 import { DealerPanel } from "@/components/hud/DealerPanel";
@@ -143,7 +144,20 @@ import { Radio } from "../sound";
 import { hud, toast } from "../store";
 import { BikeModel } from "../tp/bike/model";
 import { CarCamera } from "../tp/car/camera";
-import { buildCar, buildFar, carManifest, hullPoints, loadCarManifest, modelBed, preloadCars } from "../tp/car/glb";
+import { FarFleet, type FarSlot } from "../tp/car/far-fleet";
+import {
+  buildCar,
+  buildFar,
+  carManifest,
+  farKeyOf,
+  farLivery,
+  holdCarFile,
+  hullPoints,
+  loadCarManifest,
+  modelBed,
+  preloadCars,
+  releaseCarFile,
+} from "../tp/car/glb";
 import type { Sedan } from "../tp/car/model";
 import { CarRig } from "../tp/car/rig";
 import { carFit } from "../tp/car/seatfit";
@@ -153,6 +167,7 @@ import type { ThirdPersonView } from "../tp/view";
 import { AT, growOf, SHOWN, wx, wxHold, wxNow } from "../tp/wx3d";
 import type { ModelBed } from "../transport-bed";
 import { doorMarksOn, doorwayOf, handsOnGrips, stepOf } from "./act-pose";
+import { renderAside } from "./aside";
 import { CarInput, type Switch } from "./controls";
 import { swingDoor } from "./door";
 import {
@@ -187,7 +202,6 @@ import {
 } from "./getin";
 import { CarHud } from "./hud";
 import { CarPlayback } from "./playback";
-import { renderAside } from "./aside";
 import { probeLook, probeWarm } from "./probe-look";
 import { type CarExtras, CarSound, distanceGain, HEARD, preloadEngine } from "./sound";
 import { doorSlots, slotBuffers, voiceOf } from "./sound-bank";
@@ -673,6 +687,8 @@ interface LiveView {
   prevSeats: string[];
   fast: number;
   role: string; // shared car/homes.ts: "police", "taxi", "rental" or none
+  /** (plan 161 phase 4) driven far off: drawn as its body's far outline, in the fleet (liveFar) */
+  far?: FarSlot | null;
   exhaustAt: number;
   /** (docs/plan/92 phase 9) its broken parts as last seen (shared car/damage.ts PART): a bumper newly gone
    *  falls on the road; -1 till first seen (none falls for what was broken before I came) */
@@ -791,6 +807,8 @@ function overlaps(x: number, z: number, hx: number, hz: number, a: number, o: So
 const NEAR = 14;
 const NEAR_LOW = 8;
 const MID = 70;
+// (plan 161 phase 4: a driven car past this — by day, plain — drawn as its far outline: cars.ts liveFar)
+const LIVE_FAR = 90;
 /** A car heard: its kind's doors and horn, its variant's engine (car/sound-bank.ts voiceOf); none for what
  *  has no engine (the toboggan). */
 function soundOf(ctx: AudioContext, kind: CarKind, variant?: string): CarSound | null {
@@ -2207,6 +2225,9 @@ export class Cars {
     this.stepShoves(dt, room);
     this.syncParked(tp, dt);
     this.syncLive(room, dt, now);
+    this.liveFar(tp);
+    // (plan 161 phase 4) the far ones, each body's at once, where their roots are now — parked and driven
+    this.farFleet?.sync();
     this.drive(room, dt, now);
     this.trailersFrame(dt);
     if (!this.mine?.sim) this.headlamps(null, "off");
@@ -3096,7 +3117,8 @@ export class Cars {
       const camD = camAt
         ? Math.hypot(P.x - (camAt.x - this.root.position.x), P.z - (camAt.z - this.root.position.z))
         : Math.hypot(P.x - mx, P.z - mz);
-      const body = bodyOf(look.variant);
+      // (plan 161 phase 4: a work vehicle's far model its own)
+      const body = farKeyOf(look.variant, bodyOf(look.variant));
       const pad = p.level === "near" ? 2 : 0;
       const padM = p.level === "mid" || p.level === "near" ? 4 : 0;
       const want: "near" | "mid" | "far" = camD < near + pad ? "near" : camD < MID + padM || !body ? "mid" : "far";
@@ -3173,7 +3195,12 @@ export class Cars {
         this.root.add(p.full.root);
       }
       if (r && (want === "far" || !p.full?.ready) && !p.far && body) {
-        p.far = buildFar(body, look.colour, r, camD, look.livery);
+        // (plan 161 phase 4: a plain one among its body's, all drawn at once — a livery's its own, its pictures)
+        const file = carManifest()?.far[body]?.file;
+        p.far =
+          file && !FAR_OWN
+            ? this.fleetOf(r).add(file, look.colour, look.livery ? farLivery(body, look.livery) : undefined)
+            : buildFar(body, look.colour, r, camD, look.livery);
         placeModel(p.far.root, P.x, y + 0.02, P.z, P.a);
         p.far.root.userData.still = true;
         this.root.add(p.far.root);
@@ -3244,6 +3271,64 @@ export class Cars {
     this.baySnow.set([...this.parked.values()].map((p) => p.pose));
   }
   private baySnow = new BaySnow();
+  /** (plan 161 phase 4) the far cars' instances, a batch a far file */
+  private farFleet: FarFleet | null = null;
+  /** (plan 161 phase 4) Driven cars far off — past LIVE_FAR, by day (at night their lamps are what's seen), plain (no
+   *  livery's pictures, no role's beacon), not mine — drawn as their body's far outline among the parked ones' far: a
+   *  whole model and its people's seats were ~100 draws and their shadows. Its model still posed, its people in it. */
+  private liveFar(tp: ThirdPersonView | null) {
+    const r = carManifest() ? tp?.renderer : undefined;
+    const cam = tp?.camera.position;
+    const day = this.host.night() < 0.3;
+    for (const [id, l] of this.live) {
+      const m = l.model;
+      let d = 0;
+      let file: string | undefined;
+      let bodyKey: string | null = null;
+      if (r && cam && day && !FAR_OWN && m.ready && this.mine?.vid !== id && !(m instanceof BikeModel)) {
+        d = Math.hypot(
+          m.root.position.x + this.root.position.x - cam.x,
+          m.root.position.z + this.root.position.z - cam.z,
+        );
+        const key = farKeyOf(l.look.variant, bodyOf(l.look.variant));
+        if (key && !l.role) file = carManifest()?.far[key]?.file;
+        bodyKey = key;
+      }
+      const want = !!file && d > (l.far?.root.visible ? LIVE_FAR - 6 : LIVE_FAR);
+      if (want && r && file && bodyKey && !l.far)
+        l.far = this.fleetOf(r).add(file, l.look.colour, l.look.livery ? farLivery(bodyKey, l.look.livery) : undefined);
+      const on = want && !!l.far?.ready();
+      if (l.far) {
+        l.far.root.visible = on;
+        if (on) {
+          if (l.far.root.parent !== this.root) this.root.add(l.far.root);
+          l.far.root.position.copy(m.root.position);
+          l.far.root.quaternion.copy(m.root.quaternion);
+        }
+        // (well in again: its slot let go)
+        if (!want && (!file || d < LIVE_FAR - 25)) this.liveNear(l);
+      }
+      if (!(m instanceof BikeModel)) m.drawnFar?.(on);
+    }
+  }
+  /** (a driven car drawn whole again, or gone: its far slot let go) */
+  private liveNear(l: LiveView) {
+    l.far?.dispose();
+    l.far = null;
+    if (!(l.model instanceof BikeModel)) l.model.drawnFar?.(false);
+  }
+  private fleetOf(r: WebGLRenderer): FarFleet {
+    this.farFleet ??= new FarFleet(
+      this.root,
+      (file, then, gone) => holdCarFile(r, file, 0, then, gone),
+      (file) => releaseCarFile(r, file),
+    );
+    return this.farFleet;
+  }
+  /** (the bench's read) far cars drawn as instances, and in how many batches */
+  get farStats(): { cars: number; batches: number } {
+    return this.farFleet?.stats ?? { cars: 0, batches: 0 };
+  }
 
   // ── God mode's draft (docs/plan/102-god-mode-vehicles.md): its vehicles as it has them, drawn for the admin alone —
   // by id, the object as the draft leaves it (null: taken away); one in use is drawn as it is. And the one held to
@@ -3708,6 +3793,7 @@ export class Cars {
           if (l.people.size) continue;
         }
         if (l.pulled) this.physics()?.carWorld.removePulled(l.pulled);
+        this.liveNear(l);
         // (plan 99 F3a: one car — parked now, its model kept where it stopped for its parked self to take on, not one
         // made again: a few seconds at most)
         if (id.startsWith("car:") && l.model.ready) {
@@ -7969,6 +8055,7 @@ export class Cars {
   dispose() {
     this.karts?.dispose();
     this.baySnow.dispose();
+    this.farFleet?.dispose();
     this.unlistenMouse();
     for (const off of this.offMsg) off();
     for (const p of this.parked.values()) this.dropParked(p);
@@ -8084,6 +8171,8 @@ const HOP_UP = 0.9;
 const HOP_S = 2.2;
 const hq = new Quaternion();
 const he = new Euler();
+/** (plan 161 phase 4) `?far=own`: each far car its own model, as before the fleet (to compare) */
+const FAR_OWN = typeof location !== "undefined" && new URLSearchParams(location.search).get("far") === "own";
 /** (plan 101) A parked bike's drawn within this of the camera (m): it has no far outline. */
 const BIKE_SHOWN = 140;
 function placeModel(root: TGroup | Mesh, x: number, y: number, z: number, a: number) {

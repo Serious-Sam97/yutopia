@@ -18,7 +18,7 @@ import {
   AdditiveBlending,
   Box3,
   BoxGeometry,
-  type BufferAttribute,
+  BufferAttribute,
   BufferGeometry,
   CanvasTexture,
   CircleGeometry,
@@ -30,6 +30,7 @@ import {
   type InterleavedBufferAttribute,
   type Intersection,
   type Material,
+  Matrix3,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
@@ -67,6 +68,7 @@ import { lampPatch, tailPatch } from "../tail-glow";
 import { layerShader } from "../wx3d";
 import { type BarLamps, barLamps, barPattern } from "./lightbar";
 import { liveryTexture } from "./livery-paint";
+import { type FarExtra, type FarLook, farMaterial } from "./far-fleet";
 import { type Door, type Lights, type Opening, parkedDash, type Sedan, skyLit, type Wheel, type Wiper } from "./model";
 import { plateTexture } from "./screen-tex";
 import { type Cluster, drawCluster, drawRadio } from "./vfd";
@@ -796,6 +798,21 @@ export function buildCar(o: BuildCar): Sedan {
   // (plan 101: a bicycle's its own model)
   if (isBikeVariant(o.variant)) return new BikeModel(o);
   return new GlbCar(o);
+}
+
+/** (plan 161 phase 4: `?collapse=off` — a still car's plain pieces left by material, to compare) */
+const COLLAPSE = typeof location === "undefined" || new URLSearchParams(location.search).get("collapse") !== "off";
+/** (a mesh with no hook of its own before it's drawn) */
+const PLAIN_HOOK = new Mesh().onBeforeRender;
+/** (plan 161 phase 4) A material whose look is its numbers alone: lit, opaque, no picture of any kind, nothing lit */
+function plainLook(m: Material): boolean {
+  const s = m as MeshStandardMaterial;
+  if (!s.isMeshStandardMaterial || (m as MeshPhysicalMaterial).isMeshPhysicalMaterial || !m.visible) return false;
+  if (m.transparent || m.opacity < 1 || m.alphaTest > 0 || m.alphaToCoverage || m.vertexColors) return false;
+  if (s.map || s.normalMap || s.roughnessMap || s.metalnessMap || s.emissiveMap || s.aoMap || s.alphaMap) return false;
+  if (s.bumpMap || s.displacementMap || s.lightMap || s.flatShading || s.wireframe) return false;
+  if (s.emissive.getHex() !== 0 && s.emissiveIntensity > 0) return false;
+  return !/^(paint|paint2|tyre|plate|screen|livery|zone_)/.test(m.name ?? "");
 }
 
 class GlbCar implements Sedan {
@@ -2527,6 +2544,14 @@ class GlbCar implements Sedan {
    *  merged in the car's own frame, one mesh per material: a parked car in a handful of draws, not a hundred.
    *  Nothing on it moves after (the dents changed: cars.ts builds it again). The paint's wear works in the
    *  car's frame (uCarInv), so the pieces moved into it read the same. */
+  drawnFar(on: boolean) {
+    if (this.farOn === on) return;
+    this.farOn = on;
+    // (its lamps' patches on the road stay: a quad each, set with its lamps)
+    for (const o of [this.glb, this.rearView, this.freshener]) o.visible = !on;
+  }
+  private farOn = false;
+
   bakeStill(): number {
     if (!this.ready) return 0;
     const own = new Set<BufferGeometry>();
@@ -2580,7 +2605,122 @@ class GlbCar implements Sedan {
       m.removeFromParent();
       if (own.has(m.geometry)) m.geometry.dispose();
     }
-    return used.length;
+    return used.length + (COLLAPSE ? this.collapse(own) : 0);
+  }
+
+  /** (plan 161 phase 4) A still model's plain pieces — opaque, untextured, not its paint, lamps, tyres or livery: its
+   *  trim, rubber, chrome, cabin cloth, under side — drawn as one mesh a side, each point its material's colour,
+   *  roughness and metalness (far-fleet.ts' look, the env's reflections as theirs): a parked car round you was ~45 draws,
+   *  the leftovers of merging by material each alone with its own. Returns how many went in. */
+  private collapse(own: Set<BufferGeometry>): number {
+    this.root.updateMatrixWorld(true);
+    const inv = new Matrix4().copy(this.root.matrixWorld).invert();
+    const special = new Set<Material>([...this.paint, ...[...this.lampMats.values()].flat()]);
+    if (this.tyreMat) special.add(this.tyreMat);
+    for (const m of this.zoneMats.values()) if (m) special.add(m);
+    // (by side, and by whether it takes the sky's reflection: a piece that has none is kept without)
+    const sides = new Map<string, { side: Side; env: boolean; list: Mesh[] }>();
+    let shadow = false;
+    // (its root itself not yet shown, the frame it's in and baked: its children walked, the hidden ones left)
+    const pieces: Mesh[] = [];
+    const walk = (o: Object3D) => {
+      for (const c of o.children) if (c.visible) (c as Mesh).isMesh ? pieces.push(c as Mesh) : walk(c);
+    };
+    walk(this.root);
+    for (const m of pieces) {
+      if (Array.isArray(m.material) || m.children.length) continue;
+      if ((m as { isSkinnedMesh?: boolean }).isSkinnedMesh || (m as { isInstancedMesh?: boolean }).isInstancedMesh)
+        continue;
+      const mat = m.material as MeshStandardMaterial;
+      if (!plainLook(mat) || special.has(mat) || m.morphTargetInfluences || m.onBeforeRender !== PLAIN_HOOK) continue;
+      if (m.userData.hole || m.userData.crackOf !== undefined || m.userData.paneOf !== undefined) continue;
+      if (m === this.rearView || !m.geometry.getAttribute("normal")) continue;
+      // (only what the view draws as it is: a piece on another layer — the shadow's, the cockpit's — or drawn in its own
+      // order left be, as merge-static's mergeable leaves it)
+      if (m.layers.mask !== this.root.layers.mask || !m.frustumCulled || m.renderOrder !== 0) continue;
+      // (the sky in it now, or to come: the env's list — it may not be in yet as it's baked)
+      const sky = !!mat.envMap || this.envMats.has(mat);
+      const key = `${mat.side}|${sky}`;
+      let g = sides.get(key);
+      if (!g) {
+        g = { side: mat.side, env: sky, list: [] };
+        sides.set(key, g);
+      }
+      g.list.push(m);
+      shadow ||= m.castShadow;
+    }
+    let n = 0;
+    const p = new Vector3();
+    const nm = new Matrix3();
+    const xf = new Matrix4();
+    for (const { side, env, list } of sides.values()) {
+      if (list.length < 2) continue;
+      let count = 0;
+      for (const m of list) count += m.geometry.index?.count ?? m.geometry.getAttribute("position").count;
+      const P = new Float32Array(count * 3);
+      const N = new Float32Array(count * 3);
+      let at = 0;
+      const looks: { from: number; to: number; mat: MeshStandardMaterial }[] = [];
+      for (const m of list) {
+        const g = m.geometry;
+        const pos = g.getAttribute("position");
+        const nor = g.getAttribute("normal");
+        const idx = g.index;
+        const c = idx?.count ?? pos.count;
+        xf.multiplyMatrices(inv, m.matrixWorld);
+        nm.getNormalMatrix(xf);
+        // (mirrored where it stands: its triangles turned round, so they face out still)
+        const flip = xf.determinant() < 0;
+        const from = at;
+        for (let i = 0; i < c; i++) {
+          const k = flip ? i - (i % 3) + [0, 2, 1][i % 3] : i;
+          const j = idx ? idx.getX(k) : k;
+          p.fromBufferAttribute(pos, j).applyMatrix4(xf);
+          P[at * 3] = p.x;
+          P[at * 3 + 1] = p.y;
+          P[at * 3 + 2] = p.z;
+          p.fromBufferAttribute(nor, j).applyMatrix3(nm).normalize();
+          N[at * 3] = p.x;
+          N[at * 3 + 1] = p.y;
+          N[at * 3 + 2] = p.z;
+          at++;
+        }
+        looks.push({ from, to: at, mat: m.material as MeshStandardMaterial });
+      }
+      const geo = this.geo(new BufferGeometry());
+      geo.setAttribute("position", new BufferAttribute(P, 3));
+      geo.setAttribute("normal", new BufferAttribute(N, 3));
+      // (each piece's look on its own points — far-fleet.ts lookOn's, the paint's mark left 0)
+      const col = new Float32Array(count * 3);
+      const rm = new Float32Array(count * 2);
+      for (const l of looks)
+        for (let i = l.from; i < l.to; i++) {
+          col[i * 3] = l.mat.color.r;
+          col[i * 3 + 1] = l.mat.color.g;
+          col[i * 3 + 2] = l.mat.color.b;
+          rm[i * 2] = l.mat.roughness;
+          rm[i * 2 + 1] = l.mat.metalness;
+        }
+      geo.setAttribute("color", new BufferAttribute(col, 3));
+      geo.setAttribute("farRM", new BufferAttribute(rm, 2));
+      geo.setAttribute("farPaint", new BufferAttribute(new Float32Array(count), 1));
+      geo.computeBoundingSphere();
+      const mat = env ? this.mat(farMaterial()) : farMaterial();
+      if (!env) this.mine.push(mat);
+      mat.side = side;
+      mat.envMap = env ? this.env : null;
+      const mesh = new Mesh(geo, mat);
+      mesh.name = "still";
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      this.root.add(mesh);
+      for (const m of list) {
+        m.removeFromParent();
+        if (own.has(m.geometry) || (m.name === "still" && !m.geometry.userData.shared)) m.geometry.dispose();
+      }
+      n += list.length;
+    }
+    return n;
   }
 
   /** What it broke (docs/plan/92 phase 9): the bumper hanging off one end, or gone; a mirror folded back;
@@ -3228,6 +3368,57 @@ export function buildFar(
       root.removeFromParent();
     },
   };
+}
+
+/** (plan 161 phase 4) A livery on a body's far outline, for the far fleet (far-fleet.ts FarLook): its key — the cars with
+ *  the same drawn together — and its zones painted as buildFar paints them, each in the file's frame. */
+export function farLivery(body: string, livery: Livery): FarLook {
+  const pt = lang() === "pt";
+  return {
+    key: `${pt ? "pt" : "en"}|${JSON.stringify(livery)}`,
+    make: (scene) => {
+      const zones = carManifest()?.far[body]?.zones ?? {};
+      const used = new Set(liveryZones(livery, Object.keys(zones)));
+      scene.updateMatrixWorld(true);
+      const inv = new Matrix4().copy(scene.matrixWorld).invert();
+      const out: FarExtra[] = [];
+      scene.traverse((x) => {
+        const m = x as Mesh;
+        const n = (m.material as Material | undefined)?.name ?? "";
+        if (!m.isMesh || !n.startsWith("zone_")) return;
+        const zn = n.slice(5);
+        const tex = used.has(zn) && zones[zn] ? liveryTexture(livery, zn, zones[zn], pt, body) : null;
+        if (!tex) return;
+        const geo = m.geometry.clone();
+        geo.morphAttributes = {};
+        geo.applyMatrix4(new Matrix4().multiplyMatrices(inv, m.matrixWorld));
+        const mat = zoneMaterial(tex);
+        skyLit(mat);
+        out.push({ geo, mat });
+      });
+      return out;
+    },
+  };
+}
+
+/** (plan 161 phase 4) A car file held — prepared as the cars' are — for the far fleet (far-fleet.ts), and let go. */
+export function holdCarFile(
+  r: WebGLRenderer,
+  file: string,
+  prio: number,
+  then: (s: Group) => void,
+  gone: () => boolean,
+) {
+  hold(r, file, prio, then, gone);
+}
+export function releaseCarFile(r: WebGLRenderer, file: string) {
+  queues.get(r)?.release(file);
+}
+/** (plan 161 phase 4) What a variant's far model is: its body's, or a work vehicle's own (the manifest's `far`). */
+export function farKeyOf(variant: string, body: string | null): string | null {
+  const far = carManifest()?.far;
+  if (body && far?.[body]) return body;
+  return far?.[variant] ? variant : body;
 }
 
 /** Starts the files most cars want: the far outlines, the manifest's wheels and the common extras. */
