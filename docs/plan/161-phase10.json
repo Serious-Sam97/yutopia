@@ -1,0 +1,5277 @@
+{
+ "base1": {
+  "label": "b2b-base1",
+  "url": "http://localhost:3107",
+  "at": "2026-12-04T09:29:13.376Z",
+  "settings": {
+   "high": {
+    "label": "High 2\u00d7 \u00b7 M4 Pro \u00b7 cap 60",
+    "readyMs": 20921,
+    "places": {
+     "lot still": {
+      "fps": 81,
+      "mainMs": 10.7,
+      "mainP95": 13.4,
+      "over50": 1,
+      "draws": 0,
+      "objects": 7667,
+      "programs": 208,
+      "newPrograms": 0,
+      "heapMB": 971,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.69,
+       "tp.frame": 10.05
+      },
+      "gpuMs": 10.82,
+      "gpuBusy": 88,
+      "breaks": [
+       "over50 1 > 0",
+       "objects 7667 > 5000",
+       "heapMB 971 > 800",
+       "mainMs 10.7 > 8",
+       "mainP95 13.4 > 12"
+      ]
+     },
+     "lot walk": {
+      "fps": 80.9,
+      "mainMs": 11.4,
+      "mainP95": 14.5,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7836,
+      "programs": 208,
+      "newPrograms": 0,
+      "heapMB": 995,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.8,
+       "tp.frame": 10.8
+      },
+      "gpuMs": 10.94,
+      "gpuBusy": 89,
+      "breaks": [
+       "objects 7836 > 5000",
+       "heapMB 995 > 800",
+       "mainMs 11.4 > 8",
+       "mainP95 14.5 > 12"
+      ]
+     },
+     "lawn still": {
+      "fps": 84.2,
+      "mainMs": 10.6,
+      "mainP95": 13.7,
+      "over50": 0,
+      "draws": 0,
+      "objects": 8053,
+      "programs": 209,
+      "newPrograms": 0,
+      "heapMB": 1045,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.64,
+       "tp.frame": 10.03
+      },
+      "gpuMs": 8.45,
+      "gpuBusy": 71,
+      "breaks": [
+       "objects 8053 > 5000",
+       "heapMB 1045 > 800",
+       "mainMs 10.6 > 8",
+       "mainP95 13.7 > 12"
+      ]
+     },
+     "lawn walk": {
+      "fps": 81.4,
+      "mainMs": 11.1,
+      "mainP95": 13.4,
+      "over50": 0,
+      "draws": 0,
+      "objects": 8053,
+      "programs": 209,
+      "newPrograms": 0,
+      "heapMB": 1039,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.7,
+       "tp.frame": 10.37
+      },
+      "gpuMs": 11.24,
+      "gpuBusy": 92,
+      "breaks": [
+       "objects 8053 > 5000",
+       "heapMB 1039 > 800",
+       "mainMs 11.1 > 8",
+       "mainP95 13.4 > 12"
+      ]
+     },
+     "woods still": {
+      "fps": 53.3,
+      "mainMs": 17,
+      "mainP95": 34.2,
+      "over50": 0,
+      "draws": 0,
+      "objects": 8116,
+      "programs": 209,
+      "newPrograms": 0,
+      "heapMB": 1101,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.7,
+       "tp.frame": 16.86
+      },
+      "gpuMs": 9.49,
+      "gpuBusy": 51,
+      "breaks": [
+       "objects 8116 > 5000",
+       "heapMB 1101 > 800",
+       "fps 53.3 < 58",
+       "mainMs 17 > 8",
+       "mainP95 34.2 > 12"
+      ]
+     },
+     "woods walk": {
+      "fps": 47,
+      "mainMs": 15.2,
+      "mainP95": 34.4,
+      "over50": 1,
+      "draws": 0,
+      "objects": 8126,
+      "programs": 210,
+      "newPrograms": 1,
+      "heapMB": 1091,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.79,
+       "tp.frame": 19.67
+      },
+      "gpuMs": 12.94,
+      "gpuBusy": 61,
+      "breaks": [
+       "over50 1 > 0",
+       "objects 8126 > 5000",
+       "newPrograms 1 > 0",
+       "heapMB 1091 > 800",
+       "fps 47 < 58",
+       "mainMs 15.2 > 8",
+       "mainP95 34.4 > 12",
+       "gpuMs 12.94 > 12"
+      ]
+     },
+     "town still": {
+      "fps": 56.9,
+      "mainMs": 15.5,
+      "mainP95": 20.1,
+      "over50": 2,
+      "draws": 0,
+      "objects": 11285,
+      "programs": 214,
+      "newPrograms": 0,
+      "heapMB": 1916,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.07,
+       "tp.frame": 14.63
+      },
+      "gpuMs": 16.59,
+      "gpuBusy": 94,
+      "breaks": [
+       "over50 2 > 0",
+       "objects 11285 > 5000",
+       "heapMB 1916 > 800",
+       "fps 56.9 < 58",
+       "mainMs 15.5 > 8",
+       "mainP95 20.1 > 12",
+       "gpuMs 16.59 > 12"
+      ]
+     },
+     "town walk": {
+      "fps": 37.2,
+      "mainMs": 17.4,
+      "mainP95": 24.2,
+      "over50": 4,
+      "draws": 0,
+      "objects": 11886,
+      "programs": 216,
+      "newPrograms": 2,
+      "heapMB": 1729,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.16,
+       "tp.frame": 23.92
+      },
+      "gpuMs": 21.62,
+      "gpuBusy": 80,
+      "breaks": [
+       "over50 4 > 0",
+       "objects 11886 > 5000",
+       "newPrograms 2 > 0",
+       "heapMB 1729 > 800",
+       "fps 37.2 < 58",
+       "mainMs 17.4 > 8",
+       "mainP95 24.2 > 12",
+       "gpuMs 21.62 > 12"
+      ]
+     },
+     "crowd": {
+      "fps": 37.3,
+      "mainMs": 26.4,
+      "mainP95": 28.5,
+      "over50": 0,
+      "draws": 0,
+      "objects": 9606,
+      "programs": 244,
+      "newPrograms": 0,
+      "heapMB": 2095,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.07,
+       "tp.frame": 25.01
+      },
+      "gpuMs": 28.74,
+      "gpuBusy": 107,
+      "breaks": [
+       "objects 9606 > 5000",
+       "heapMB 2095 > 800",
+       "fps 37.3 < 58",
+       "mainMs 26.4 > 8",
+       "mainP95 28.5 > 12",
+       "gpuMs 28.74 > 12"
+      ]
+     },
+     "drive": {
+      "fps": 67.6,
+      "mainMs": 12.8,
+      "mainP95": 22.1,
+      "over50": 1,
+      "draws": 0,
+      "objects": 10239,
+      "programs": 227,
+      "newPrograms": 0,
+      "heapMB": 2196,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.84,
+       "tp.frame": 11.81
+      },
+      "gpuMs": 12.32,
+      "gpuBusy": 83,
+      "breaks": [
+       "over50 1 > 0",
+       "objects 10239 > 5000",
+       "heapMB 2196 > 800",
+       "mainMs 12.8 > 8",
+       "mainP95 22.1 > 12",
+       "gpuMs 12.32 > 12"
+      ]
+     }
+    },
+    "tour": {
+     "over50": 13,
+     "worst": 370,
+     "frames": [
+      {
+       "ms": 97,
+       "at": "arriving lot",
+       "outside": []
+      },
+      {
+       "ms": 52,
+       "at": "arriving lot",
+       "outside": []
+      },
+      {
+       "ms": 108,
+       "at": "arriving lawn",
+       "outside": []
+      },
+      {
+       "ms": 101,
+       "at": "arriving woods",
+       "outside": []
+      },
+      {
+       "ms": 96,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 370,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 61,
+       "at": "arriving town",
+       "outside": [
+        "25ms Worker.onmessage 7c75edd2afae143f.js:49330"
+       ]
+      },
+      {
+       "ms": 217,
+       "at": "arriving town",
+       "outside": [
+        "7ms TimerHandler:setInterval 7c75edd2afae143f.js:116431"
+       ]
+      },
+      {
+       "ms": 106,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 101,
+       "at": "walking town",
+       "outside": []
+      },
+      {
+       "ms": 59,
+       "at": "walking town",
+       "outside": []
+      },
+      {
+       "ms": 97,
+       "at": "walking town",
+       "outside": []
+      },
+      {
+       "ms": 68,
+       "at": "walking town",
+       "outside": []
+      }
+     ],
+     "slowFrames": [
+      {
+       "ms": 51,
+       "at": "arriving lot",
+       "stages": {
+        "logic": 9,
+        "tp.update": 0,
+        "tp.frame": 41.59999990463257,
+        "hud": 0.09999990463256836
+       }
+      },
+      {
+       "ms": 41,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 0.5,
+        "tp.update": 0,
+        "tp.frame": 39.799999952316284,
+        "hud": 0.6000001430511475
+       }
+      },
+      {
+       "ms": 41,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 0.40000009536743164,
+        "tp.update": 0,
+        "tp.frame": 40.09999990463257,
+        "hud": 0.40000009536743164
+       }
+      },
+      {
+       "ms": 41,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 0.5,
+        "tp.update": 0,
+        "tp.frame": 40.09999990463257,
+        "hud": 0.2999999523162842
+       }
+      },
+      {
+       "ms": 42,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 0.39999985694885254,
+        "tp.update": 0,
+        "tp.frame": 40.5,
+        "hud": 0.6000001430511475
+       }
+      },
+      {
+       "ms": 44,
+       "at": "walking woods",
+       "stages": {
+        "logic": 0.5,
+        "tp.update": 0,
+        "tp.frame": 42.90000009536743,
+        "hud": 0.2999999523162842
+       }
+      },
+      {
+       "ms": 42,
+       "at": "walking woods",
+       "stages": {
+        "logic": 0.7000000476837158,
+        "tp.update": 0,
+        "tp.frame": 41.39999985694885,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 41,
+       "at": "walking woods",
+       "stages": {
+        "logic": 0.5999999046325684,
+        "tp.update": 0,
+        "tp.frame": 40,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 40,
+       "at": "walking woods",
+       "stages": {
+        "logic": 0.6000001430511475,
+        "tp.update": 0,
+        "tp.frame": 39.19999980926514,
+        "hud": 0.3000001907348633
+       }
+      },
+      {
+       "ms": 368,
+       "at": "arriving town",
+       "stages": {
+        "logic": 0.7000000476837158,
+        "tp.update": 0,
+        "tp.frame": 367,
+        "hud": 0.40000009536743164
+       }
+      },
+      {
+       "ms": 208,
+       "at": "arriving town",
+       "stages": {
+        "logic": 30.899999856948853,
+        "tp.update": 0,
+        "tp.frame": 177,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 59,
+       "at": "walking town",
+       "stages": {
+        "logic": 0.9000000953674316,
+        "tp.update": 0.09999990463256836,
+        "tp.frame": 57.700000047683716,
+        "hud": 0.09999990463256836
+       }
+      },
+      {
+       "ms": 67,
+       "at": "walking town",
+       "stages": {
+        "logic": 1.1000001430511475,
+        "tp.update": 0,
+        "tp.frame": 65.79999995231628,
+        "hud": 0.09999990463256836
+       }
+      }
+     ],
+     "afterFrame": [],
+     "looks": null
+    },
+    "idle": {
+     "fps": 26.7,
+     "gpuBusy": 39,
+     "cap": 30,
+     "modelActiveAgo": 18926
+    }
+   },
+   "m1": {
+    "label": "Low 2\u00d7 \u00b7 CPU 2.5\u00d7 (an M1) \u00b7 cap 60",
+    "readyMs": 17669,
+    "places": {
+     "lot still": {
+      "fps": 49.9,
+      "mainMs": 18.3,
+      "mainP95": 21.3,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7170,
+      "programs": 176,
+      "newPrograms": 0,
+      "heapMB": 966,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.72,
+       "tp.frame": 16.62
+      },
+      "gpuMs": 7.17,
+      "gpuBusy": 36,
+      "breaks": [
+       "objects 7170 > 5000",
+       "heapMB 966 > 800",
+       "fps 49.9 < 58",
+       "mainMs 18.3 > 16",
+       "mainP95 21.3 > 20"
+      ]
+     },
+     "lot walk": {
+      "fps": 48.4,
+      "mainMs": 18.8,
+      "mainP95": 22.7,
+      "over50": 1,
+      "draws": 0,
+      "objects": 7220,
+      "programs": 176,
+      "newPrograms": 0,
+      "heapMB": 970,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.81,
+       "tp.frame": 16.98
+      },
+      "gpuMs": 7.44,
+      "gpuBusy": 36,
+      "breaks": [
+       "over50 1 > 0",
+       "objects 7220 > 5000",
+       "heapMB 970 > 800",
+       "fps 48.4 < 58",
+       "mainMs 18.8 > 16",
+       "mainP95 22.7 > 20"
+      ]
+     },
+     "lawn still": {
+      "fps": 53.4,
+      "mainMs": 17.1,
+      "mainP95": 18.8,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7888,
+      "programs": 176,
+      "newPrograms": 0,
+      "heapMB": 1007,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.54,
+       "tp.frame": 15.6
+      },
+      "gpuMs": 7.24,
+      "gpuBusy": 39,
+      "breaks": [
+       "objects 7888 > 5000",
+       "heapMB 1007 > 800",
+       "fps 53.4 < 58",
+       "mainMs 17.1 > 16"
+      ]
+     },
+     "lawn walk": {
+      "fps": 48.2,
+      "mainMs": 19,
+      "mainP95": 22,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7888,
+      "programs": 176,
+      "newPrograms": 0,
+      "heapMB": 1026,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.73,
+       "tp.frame": 17.05
+      },
+      "gpuMs": 7.15,
+      "gpuBusy": 34,
+      "breaks": [
+       "objects 7888 > 5000",
+       "heapMB 1026 > 800",
+       "fps 48.2 < 58",
+       "mainMs 19 > 16",
+       "mainP95 22 > 20"
+      ]
+     },
+     "woods still": {
+      "fps": 48.7,
+      "mainMs": 19,
+      "mainP95": 20.6,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7806,
+      "programs": 176,
+      "newPrograms": 0,
+      "heapMB": 1048,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.52,
+       "tp.frame": 17.22
+      },
+      "gpuMs": 9.22,
+      "gpuBusy": 45,
+      "breaks": [
+       "objects 7806 > 5000",
+       "heapMB 1048 > 800",
+       "fps 48.7 < 58",
+       "mainMs 19 > 16",
+       "mainP95 20.6 > 20"
+      ]
+     },
+     "woods walk": {
+      "fps": 47.4,
+      "mainMs": 19.4,
+      "mainP95": 21.3,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7816,
+      "programs": 176,
+      "newPrograms": 0,
+      "heapMB": 1050,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.68,
+       "tp.frame": 17.5
+      },
+      "gpuMs": 9.11,
+      "gpuBusy": 43,
+      "breaks": [
+       "objects 7816 > 5000",
+       "heapMB 1050 > 800",
+       "fps 47.4 < 58",
+       "mainMs 19.4 > 16",
+       "mainP95 21.3 > 20"
+      ]
+     },
+     "town still": {
+      "fps": 17,
+      "mainMs": 36.5,
+      "mainP95": 55.9,
+      "over50": 8,
+      "draws": 0,
+      "objects": 11294,
+      "programs": 179,
+      "newPrograms": 0,
+      "heapMB": 1541,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 2.78,
+       "tp.frame": 37.44
+      },
+      "gpuMs": 8.22,
+      "gpuBusy": 14,
+      "breaks": [
+       "over50 8 > 0",
+       "objects 11294 > 5000",
+       "heapMB 1541 > 800",
+       "fps 17 < 58",
+       "mainMs 36.5 > 16",
+       "mainP95 55.9 > 20"
+      ]
+     },
+     "town walk": {
+      "fps": 11.7,
+      "mainMs": 34.5,
+      "mainP95": 439.2,
+      "over50": 8,
+      "draws": 0,
+      "objects": 11947,
+      "programs": 181,
+      "newPrograms": 2,
+      "heapMB": 1784,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 3.28,
+       "tp.frame": 66.45
+      },
+      "gpuMs": 20.9,
+      "gpuBusy": 24,
+      "breaks": [
+       "over50 8 > 0",
+       "objects 11947 > 5000",
+       "newPrograms 2 > 0",
+       "heapMB 1784 > 800",
+       "fps 11.7 < 58",
+       "mainMs 34.5 > 16",
+       "mainP95 439.2 > 20",
+       "gpuMs 20.9 > 10"
+      ]
+     },
+     "crowd": {
+      "fps": 6.2,
+      "mainMs": 50.5,
+      "mainP95": 59.1,
+      "over50": 21,
+      "draws": 0,
+      "objects": 9284,
+      "programs": 190,
+      "newPrograms": 0,
+      "heapMB": 2152,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 3.27,
+       "tp.frame": 47.3
+      },
+      "gpuMs": 18.44,
+      "gpuBusy": 11,
+      "breaks": [
+       "over50 21 > 0",
+       "objects 9284 > 5000",
+       "heapMB 2152 > 800",
+       "fps 6.2 < 58",
+       "mainMs 50.5 > 16",
+       "mainP95 59.1 > 20",
+       "gpuMs 18.44 > 10"
+      ]
+     },
+     "drive": {
+      "fps": 35.1,
+      "mainMs": 22,
+      "mainP95": 57.7,
+      "over50": 13,
+      "draws": 0,
+      "objects": 9573,
+      "programs": 181,
+      "newPrograms": 0,
+      "heapMB": 2242,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 5.32,
+       "tp.frame": 20.14
+      },
+      "gpuMs": 7.26,
+      "gpuBusy": 25,
+      "breaks": [
+       "over50 13 > 0",
+       "objects 9573 > 5000",
+       "heapMB 2242 > 800",
+       "fps 35.1 < 58",
+       "mainMs 22 > 16",
+       "mainP95 57.7 > 20"
+      ]
+     }
+    },
+    "idle": {
+     "fps": 47.6,
+     "gpuBusy": 35,
+     "cap": 60,
+     "modelActiveAgo": 20
+    }
+   }
+  },
+  "breaks": [
+   "high \u00b7 load: readyMs 20921 > 15000",
+   "high \u00b7 lot still: over50 1 > 0",
+   "high \u00b7 lot still: objects 7667 > 5000",
+   "high \u00b7 lot still: heapMB 971 > 800",
+   "high \u00b7 lot still: mainMs 10.7 > 8",
+   "high \u00b7 lot still: mainP95 13.4 > 12",
+   "high \u00b7 lot walk: objects 7836 > 5000",
+   "high \u00b7 lot walk: heapMB 995 > 800",
+   "high \u00b7 lot walk: mainMs 11.4 > 8",
+   "high \u00b7 lot walk: mainP95 14.5 > 12",
+   "high \u00b7 lawn still: objects 8053 > 5000",
+   "high \u00b7 lawn still: heapMB 1045 > 800",
+   "high \u00b7 lawn still: mainMs 10.6 > 8",
+   "high \u00b7 lawn still: mainP95 13.7 > 12",
+   "high \u00b7 lawn walk: objects 8053 > 5000",
+   "high \u00b7 lawn walk: heapMB 1039 > 800",
+   "high \u00b7 lawn walk: mainMs 11.1 > 8",
+   "high \u00b7 lawn walk: mainP95 13.4 > 12",
+   "high \u00b7 woods still: objects 8116 > 5000",
+   "high \u00b7 woods still: heapMB 1101 > 800",
+   "high \u00b7 woods still: fps 53.3 < 58",
+   "high \u00b7 woods still: mainMs 17 > 8",
+   "high \u00b7 woods still: mainP95 34.2 > 12",
+   "high \u00b7 woods walk: over50 1 > 0",
+   "high \u00b7 woods walk: objects 8126 > 5000",
+   "high \u00b7 woods walk: newPrograms 1 > 0",
+   "high \u00b7 woods walk: heapMB 1091 > 800",
+   "high \u00b7 woods walk: fps 47 < 58",
+   "high \u00b7 woods walk: mainMs 15.2 > 8",
+   "high \u00b7 woods walk: mainP95 34.4 > 12",
+   "high \u00b7 woods walk: gpuMs 12.94 > 12",
+   "high \u00b7 town still: over50 2 > 0",
+   "high \u00b7 town still: objects 11285 > 5000",
+   "high \u00b7 town still: heapMB 1916 > 800",
+   "high \u00b7 town still: fps 56.9 < 58",
+   "high \u00b7 town still: mainMs 15.5 > 8",
+   "high \u00b7 town still: mainP95 20.1 > 12",
+   "high \u00b7 town still: gpuMs 16.59 > 12",
+   "high \u00b7 town walk: over50 4 > 0",
+   "high \u00b7 town walk: objects 11886 > 5000",
+   "high \u00b7 town walk: newPrograms 2 > 0",
+   "high \u00b7 town walk: heapMB 1729 > 800",
+   "high \u00b7 town walk: fps 37.2 < 58",
+   "high \u00b7 town walk: mainMs 17.4 > 8",
+   "high \u00b7 town walk: mainP95 24.2 > 12",
+   "high \u00b7 town walk: gpuMs 21.62 > 12",
+   "high \u00b7 crowd: objects 9606 > 5000",
+   "high \u00b7 crowd: heapMB 2095 > 800",
+   "high \u00b7 crowd: fps 37.3 < 58",
+   "high \u00b7 crowd: mainMs 26.4 > 8",
+   "high \u00b7 crowd: mainP95 28.5 > 12",
+   "high \u00b7 crowd: gpuMs 28.74 > 12",
+   "high \u00b7 drive 120: over50 1 > 0",
+   "high \u00b7 drive 120: objects 10239 > 5000",
+   "high \u00b7 drive 120: heapMB 2196 > 800",
+   "high \u00b7 drive 120: mainMs 12.8 > 8",
+   "high \u00b7 drive 120: mainP95 22.1 > 12",
+   "high \u00b7 drive 120: gpuMs 12.32 > 12",
+   "high \u00b7 tour: 13 frames over 50 ms (worst 370)",
+   "high \u00b7 idle: gpu busy 39% > 30%",
+   "m1 \u00b7 lot still: objects 7170 > 5000",
+   "m1 \u00b7 lot still: heapMB 966 > 800",
+   "m1 \u00b7 lot still: fps 49.9 < 58",
+   "m1 \u00b7 lot still: mainMs 18.3 > 16",
+   "m1 \u00b7 lot still: mainP95 21.3 > 20",
+   "m1 \u00b7 lot walk: over50 1 > 0",
+   "m1 \u00b7 lot walk: objects 7220 > 5000",
+   "m1 \u00b7 lot walk: heapMB 970 > 800",
+   "m1 \u00b7 lot walk: fps 48.4 < 58",
+   "m1 \u00b7 lot walk: mainMs 18.8 > 16",
+   "m1 \u00b7 lot walk: mainP95 22.7 > 20",
+   "m1 \u00b7 lawn still: objects 7888 > 5000",
+   "m1 \u00b7 lawn still: heapMB 1007 > 800",
+   "m1 \u00b7 lawn still: fps 53.4 < 58",
+   "m1 \u00b7 lawn still: mainMs 17.1 > 16",
+   "m1 \u00b7 lawn walk: objects 7888 > 5000",
+   "m1 \u00b7 lawn walk: heapMB 1026 > 800",
+   "m1 \u00b7 lawn walk: fps 48.2 < 58",
+   "m1 \u00b7 lawn walk: mainMs 19 > 16",
+   "m1 \u00b7 lawn walk: mainP95 22 > 20",
+   "m1 \u00b7 woods still: objects 7806 > 5000",
+   "m1 \u00b7 woods still: heapMB 1048 > 800",
+   "m1 \u00b7 woods still: fps 48.7 < 58",
+   "m1 \u00b7 woods still: mainMs 19 > 16",
+   "m1 \u00b7 woods still: mainP95 20.6 > 20",
+   "m1 \u00b7 woods walk: objects 7816 > 5000",
+   "m1 \u00b7 woods walk: heapMB 1050 > 800",
+   "m1 \u00b7 woods walk: fps 47.4 < 58",
+   "m1 \u00b7 woods walk: mainMs 19.4 > 16",
+   "m1 \u00b7 woods walk: mainP95 21.3 > 20",
+   "m1 \u00b7 town still: over50 8 > 0",
+   "m1 \u00b7 town still: objects 11294 > 5000",
+   "m1 \u00b7 town still: heapMB 1541 > 800",
+   "m1 \u00b7 town still: fps 17 < 58",
+   "m1 \u00b7 town still: mainMs 36.5 > 16",
+   "m1 \u00b7 town still: mainP95 55.9 > 20",
+   "m1 \u00b7 town walk: over50 8 > 0",
+   "m1 \u00b7 town walk: objects 11947 > 5000",
+   "m1 \u00b7 town walk: newPrograms 2 > 0",
+   "m1 \u00b7 town walk: heapMB 1784 > 800",
+   "m1 \u00b7 town walk: fps 11.7 < 58",
+   "m1 \u00b7 town walk: mainMs 34.5 > 16",
+   "m1 \u00b7 town walk: mainP95 439.2 > 20",
+   "m1 \u00b7 town walk: gpuMs 20.9 > 10",
+   "m1 \u00b7 crowd: over50 21 > 0",
+   "m1 \u00b7 crowd: objects 9284 > 5000",
+   "m1 \u00b7 crowd: heapMB 2152 > 800",
+   "m1 \u00b7 crowd: fps 6.2 < 58",
+   "m1 \u00b7 crowd: mainMs 50.5 > 16",
+   "m1 \u00b7 crowd: mainP95 59.1 > 20",
+   "m1 \u00b7 crowd: gpuMs 18.44 > 10",
+   "m1 \u00b7 drive 120: over50 13 > 0",
+   "m1 \u00b7 drive 120: objects 9573 > 5000",
+   "m1 \u00b7 drive 120: heapMB 2242 > 800",
+   "m1 \u00b7 drive 120: fps 35.1 < 58",
+   "m1 \u00b7 drive 120: mainMs 22 > 16",
+   "m1 \u00b7 drive 120: mainP95 57.7 > 20",
+   "m1 \u00b7 idle: fps 47.6 > 31 (cap 60)",
+   "m1 \u00b7 idle: gpu busy 35% > 30%"
+  ]
+ },
+ "new1": {
+  "label": "b2b-new1",
+  "url": "http://localhost:3109",
+  "at": "2026-12-04T09:35:22.474Z",
+  "settings": {
+   "high": {
+    "label": "High 2\u00d7 \u00b7 M4 Pro \u00b7 cap 60",
+    "readyMs": 12630,
+    "places": {
+     "lot still": {
+      "fps": 59.6,
+      "mainMs": 8.5,
+      "mainP95": 10.1,
+      "over50": 0,
+      "draws": 812,
+      "objects": 8765,
+      "programs": 304,
+      "newPrograms": 0,
+      "heapMB": 1160,
+      "scale": 0.95,
+      "gpuTimed": 12.12,
+      "laps": {
+       "logic": 1.52,
+       "tp:floors": 0.15,
+       "tp:camera": 0.11,
+       "tp:fx": 0.02,
+       "tp:around": 0.11,
+       "tp:sun": 0.04,
+       "tp:people": 0.35,
+       "tp:sway": 0.16,
+       "tp:cloth": 0.05,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 1.02,
+       "tp:cull": 0.07,
+       "tp:shadow": 0.95,
+       "tp:main": 3.84,
+       "tp:post": 0.18,
+       "tp:tags": 0.06,
+       "tp.frame": 7.14
+      },
+      "gpuMs": 13.58,
+      "gpuBusy": 81,
+      "breaks": [
+       "draws 812 > 600",
+       "objects 8765 > 5000",
+       "programs 304 > 250",
+       "heapMB 1160 > 800",
+       "mainMs 8.5 > 8",
+       "gpuMs 13.58 > 12"
+      ]
+     },
+     "lot walk": {
+      "fps": 59.8,
+      "mainMs": 8.9,
+      "mainP95": 10.3,
+      "over50": 0,
+      "draws": 514,
+      "objects": 8618,
+      "programs": 303,
+      "newPrograms": -1,
+      "heapMB": 1208,
+      "scale": 1,
+      "gpuTimed": 10.34,
+      "laps": {
+       "logic": 1.58,
+       "tp:floors": 0.11,
+       "tp:camera": 0.12,
+       "tp:fx": 0.02,
+       "tp:around": 0.16,
+       "tp:sun": 0.03,
+       "tp:people": 0.4,
+       "tp:sway": 0.18,
+       "tp:cloth": 0.05,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 1.02,
+       "tp:cull": 0.07,
+       "tp:shadow": 0.89,
+       "tp:main": 4.01,
+       "tp:post": 0.17,
+       "tp:tags": 0.07,
+       "tp.frame": 7.33
+      },
+      "gpuMs": 13.96,
+      "gpuBusy": 83,
+      "breaks": [
+       "objects 8618 > 5000",
+       "programs 303 > 250",
+       "heapMB 1208 > 800",
+       "mainMs 8.9 > 8",
+       "gpuMs 13.96 > 12"
+      ]
+     },
+     "lawn still": {
+      "fps": 59.9,
+      "mainMs": 6.2,
+      "mainP95": 6.8,
+      "over50": 0,
+      "draws": 215,
+      "objects": 9225,
+      "programs": 304,
+      "newPrograms": 0,
+      "heapMB": 1092,
+      "scale": 1,
+      "gpuTimed": 10.69,
+      "laps": {
+       "logic": 1.33,
+       "tp:floors": 0.08,
+       "tp:camera": 0.1,
+       "tp:fx": 0.02,
+       "tp:around": 0.11,
+       "tp:sun": 0.03,
+       "tp:people": 0.26,
+       "tp:sway": 0.13,
+       "tp:cloth": 0.05,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 1.05,
+       "tp:cull": 0.04,
+       "tp:shadow": 0.67,
+       "tp:main": 1.97,
+       "tp:post": 0.15,
+       "tp:tags": 0.06,
+       "tp.frame": 4.72
+      },
+      "gpuMs": 12.45,
+      "gpuBusy": 75,
+      "breaks": [
+       "objects 9225 > 5000",
+       "programs 304 > 250",
+       "heapMB 1092 > 800",
+       "gpuMs 12.45 > 12"
+      ]
+     },
+     "lawn walk": {
+      "fps": 59.8,
+      "mainMs": 6.5,
+      "mainP95": 7.5,
+      "over50": 0,
+      "draws": 213,
+      "objects": 9195,
+      "programs": 304,
+      "newPrograms": 0,
+      "heapMB": 1120,
+      "scale": 1,
+      "gpuTimed": 9.69,
+      "laps": {
+       "logic": 1.41,
+       "tp:floors": 0.08,
+       "tp:camera": 0.1,
+       "tp:fx": 0.02,
+       "tp:around": 0.16,
+       "tp:sun": 0.03,
+       "tp:people": 0.34,
+       "tp:sway": 0.16,
+       "tp:cloth": 0.04,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 1.07,
+       "tp:cull": 0.05,
+       "tp:shadow": 0.71,
+       "tp:main": 2.07,
+       "tp:post": 0.15,
+       "tp:tags": 0.06,
+       "tp.frame": 5.05
+      },
+      "gpuMs": 12.72,
+      "gpuBusy": 76,
+      "breaks": [
+       "objects 9195 > 5000",
+       "programs 304 > 250",
+       "heapMB 1120 > 800",
+       "gpuMs 12.72 > 12"
+      ]
+     },
+     "woods still": {
+      "fps": 59.9,
+      "mainMs": 5.9,
+      "mainP95": 7,
+      "over50": 0,
+      "draws": 262,
+      "objects": 6678,
+      "programs": 299,
+      "newPrograms": 0,
+      "heapMB": 1041,
+      "scale": 0.85,
+      "gpuTimed": 15.71,
+      "laps": {
+       "logic": 0.87,
+       "tp:floors": 0.2,
+       "tp:camera": 0.09,
+       "tp:fx": 0.01,
+       "tp:around": 0.11,
+       "tp:sun": 0.03,
+       "tp:people": 0.27,
+       "tp:sway": 0.13,
+       "tp:cloth": 0.05,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 1.19,
+       "tp:cull": 0.04,
+       "tp:shadow": 0.65,
+       "tp:main": 2.16,
+       "tp:post": 0.12,
+       "tp:tags": 0.06,
+       "tp.frame": 5.14
+      },
+      "gpuMs": 16.5,
+      "gpuBusy": 99,
+      "breaks": [
+       "objects 6678 > 5000",
+       "programs 299 > 250",
+       "heapMB 1041 > 800",
+       "gpuMs 16.5 > 12"
+      ]
+     },
+     "woods walk": {
+      "fps": 47.2,
+      "mainMs": 7.6,
+      "mainP95": 9.6,
+      "over50": 1,
+      "draws": 267,
+      "objects": 6685,
+      "programs": 309,
+      "newPrograms": 10,
+      "heapMB": 1081,
+      "scale": 0.85,
+      "gpuTimed": 13.85,
+      "laps": {
+       "logic": 1,
+       "tp:floors": 0.09,
+       "tp:camera": 0.12,
+       "tp:fx": 0.01,
+       "tp:around": 0.14,
+       "tp:sun": 0.02,
+       "tp:people": 0.35,
+       "tp:sway": 0.16,
+       "tp:cloth": 0.06,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 1.29,
+       "tp:cull": 0.04,
+       "tp:shadow": 0.95,
+       "tp:main": 2.64,
+       "tp:post": 5.16,
+       "tp:tags": 0.07,
+       "tp.frame": 11.13
+      },
+      "gpuMs": 20.09,
+      "gpuBusy": 95,
+      "breaks": [
+       "over50 1 > 0",
+       "objects 6685 > 5000",
+       "programs 309 > 250",
+       "newPrograms 10 > 0",
+       "heapMB 1081 > 800",
+       "fps 47.2 < 58",
+       "gpuMs 20.09 > 12"
+      ]
+     },
+     "town still": {
+      "fps": 60.1,
+      "mainMs": 12,
+      "mainP95": 13.7,
+      "over50": 0,
+      "draws": 666,
+      "objects": 10169,
+      "programs": 321,
+      "newPrograms": 0,
+      "heapMB": 1390,
+      "scale": 1,
+      "gpuTimed": 12.07,
+      "laps": {
+       "logic": 1.5,
+       "tp:floors": 0.23,
+       "tp:camera": 0.11,
+       "tp:fx": 0.02,
+       "tp:around": 0.14,
+       "tp:sun": 0.02,
+       "tp:people": 0.54,
+       "tp:sway": 0.16,
+       "tp:cloth": 0.06,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 1.69,
+       "tp:cull": 0.04,
+       "tp:shadow": 1.35,
+       "tp:main": 5.8,
+       "tp:post": 0.28,
+       "tp:tags": 0.14,
+       "tp.frame": 10.61
+      },
+      "gpuMs": 16.86,
+      "gpuBusy": 101,
+      "breaks": [
+       "draws 666 > 600",
+       "objects 10169 > 5000",
+       "programs 321 > 250",
+       "heapMB 1390 > 800",
+       "mainMs 12 > 8",
+       "mainP95 13.7 > 12",
+       "gpuMs 16.86 > 12"
+      ]
+     },
+     "town walk": {
+      "fps": 58.9,
+      "mainMs": 12,
+      "mainP95": 13.9,
+      "over50": 1,
+      "draws": 559,
+      "objects": 10395,
+      "programs": 321,
+      "newPrograms": 2,
+      "heapMB": 1442,
+      "scale": 1,
+      "gpuTimed": 11.53,
+      "laps": {
+       "logic": 1.66,
+       "tp:floors": 0.09,
+       "tp:camera": 0.11,
+       "tp:fx": 0.02,
+       "tp:around": 0.2,
+       "tp:sun": 0.02,
+       "tp:people": 0.58,
+       "tp:sway": 0.17,
+       "tp:cloth": 0.06,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 1.9,
+       "tp:cull": 0.05,
+       "tp:shadow": 1.35,
+       "tp:main": 5.74,
+       "tp:post": 0.26,
+       "tp:tags": 0.13,
+       "tp.frame": 10.71,
+       "tp:storey": 1.43
+      },
+      "gpuMs": 15.65,
+      "gpuBusy": 92,
+      "breaks": [
+       "over50 1 > 0",
+       "objects 10395 > 5000",
+       "programs 321 > 250",
+       "newPrograms 2 > 0",
+       "heapMB 1442 > 800",
+       "mainMs 12 > 8",
+       "mainP95 13.9 > 12",
+       "gpuMs 15.65 > 12"
+      ]
+     },
+     "crowd": {
+      "fps": 37.1,
+      "mainMs": 24.9,
+      "mainP95": 30.5,
+      "over50": 1,
+      "draws": 2184,
+      "objects": 11281,
+      "programs": 352,
+      "newPrograms": 2,
+      "heapMB": 2141,
+      "scale": 0.7,
+      "gpuTimed": 19.59,
+      "laps": {
+       "logic": 2.67,
+       "tp:floors": 0.09,
+       "tp:camera": 0.11,
+       "tp:fx": 0.02,
+       "tp:around": 0.13,
+       "tp:sun": 0.03,
+       "tp:people": 2.59,
+       "tp:sway": 0.32,
+       "tp:cloth": 0.43,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 1.9,
+       "tp:cull": 0.07,
+       "tp:shadow": 3.77,
+       "tp:main": 12.88,
+       "tp:post": 0.39,
+       "tp:tags": 0.33,
+       "tp.frame": 23.1
+      },
+      "gpuMs": 26.69,
+      "gpuBusy": 99,
+      "breaks": [
+       "over50 1 > 0",
+       "draws 2184 > 600",
+       "objects 11281 > 5000",
+       "programs 352 > 250",
+       "newPrograms 2 > 0",
+       "heapMB 2141 > 800",
+       "fps 37.1 < 58",
+       "mainMs 24.9 > 8",
+       "mainP95 30.5 > 12",
+       "gpuMs 26.69 > 12"
+      ]
+     },
+     "drive": {
+      "fps": 59.3,
+      "mainMs": 6.7,
+      "mainP95": 9.5,
+      "over50": 2,
+      "draws": 217,
+      "objects": 8160,
+      "programs": 333,
+      "newPrograms": 0,
+      "heapMB": 1514,
+      "scale": 1,
+      "gpuTimed": 8.94,
+      "laps": {
+       "logic": 1.57,
+       "tp:floors": 0.08,
+       "tp:camera": 0.11,
+       "tp:fx": 0.02,
+       "tp:around": 0.37,
+       "tp:sun": 0.02,
+       "tp:people": 0.24,
+       "tp:sway": 0.18,
+       "tp:cloth": 0.05,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 1.36,
+       "tp:cull": 0.03,
+       "tp:shadow": 0.76,
+       "tp:main": 2.27,
+       "tp:post": 0.15,
+       "tp:tags": 0.06,
+       "tp.frame": 5.73
+      },
+      "gpuMs": 11.42,
+      "gpuBusy": 68,
+      "breaks": [
+       "over50 2 > 0",
+       "objects 8160 > 5000",
+       "programs 333 > 250",
+       "heapMB 1514 > 800"
+      ]
+     }
+    },
+    "tour": {
+     "over50": 25,
+     "worst": 132,
+     "frames": [
+      {
+       "ms": 101,
+       "at": "arriving lot",
+       "outside": []
+      },
+      {
+       "ms": 69,
+       "at": "arriving lot",
+       "outside": []
+      },
+      {
+       "ms": 52,
+       "at": "arriving lot",
+       "outside": [
+        "34ms Worker.onmessage apps/client/src/world/tp/far3d.ts:203"
+       ]
+      },
+      {
+       "ms": 65,
+       "at": "arriving lot",
+       "outside": []
+      },
+      {
+       "ms": 55,
+       "at": "walking lot",
+       "outside": []
+      },
+      {
+       "ms": 106,
+       "at": "arriving woods",
+       "outside": []
+      },
+      {
+       "ms": 59,
+       "at": "arriving woods",
+       "outside": []
+      },
+      {
+       "ms": 63,
+       "at": "walking woods",
+       "outside": []
+      },
+      {
+       "ms": 70,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 89,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 55,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 127,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 132,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 117,
+       "at": "arriving town",
+       "outside": [
+        "32ms Worker.onmessage apps/client/src/world/tp/far3d.ts:203"
+       ]
+      },
+      {
+       "ms": 127,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 60,
+       "at": "arriving town",
+       "outside": [
+        "28ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 105,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 56,
+       "at": "arriving town",
+       "outside": [
+        "9ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 89,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 110,
+       "at": "arriving town",
+       "outside": [
+        "33ms Worker.onmessage apps/client/src/world/tp/far3d.ts:203",
+        "12ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 79,
+       "at": "arriving town",
+       "outside": [
+        "21ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 53,
+       "at": "arriving town",
+       "outside": [
+        "29ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 62,
+       "at": "arriving town",
+       "outside": [
+        "14ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 120,
+       "at": "walking town",
+       "outside": [
+        "20ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 68,
+       "at": "walking town",
+       "outside": []
+      }
+     ],
+     "slowFrames": [
+      {
+       "ms": 98,
+       "at": "arriving lot",
+       "stages": {
+        "logic": 62.700000047683716,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0.10000014305114746,
+        "tp:fx": 0,
+        "tp:around": 1.2999999523162842,
+        "tp:sun": 0.09999990463256836,
+        "tp:people": 0.10000014305114746,
+        "tp:sway": 0.09999990463256836,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 2.299999952316284,
+        "tp:cull": 0,
+        "tp:shadow": 1.4000000953674316,
+        "tp:main": 28.799999952316284,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 34.59999990463257,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 68,
+       "at": "arriving lot",
+       "stages": {
+        "logic": 13,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0.10000014305114746,
+        "tp:fx": 0.09999990463256836,
+        "tp:around": 3.4000000953674316,
+        "tp:sun": 0,
+        "tp:people": 0.09999990463256836,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 2,
+        "tp:cull": 1.7000000476837158,
+        "tp:shadow": 1.3999998569488525,
+        "tp:main": 45.299999952316284,
+        "tp:post": 0.3000001907348633,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 54.799999952316284,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 64,
+       "at": "arriving lot",
+       "stages": {
+        "logic": 21.399999856948853,
+        "tp.update": 0,
+        "tp:floors": 0.10000014305114746,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0.09999990463256836,
+        "tp:around": 1.8000001907348633,
+        "tp:sun": 0,
+        "tp:people": 0.2999999523162842,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0.09999990463256836,
+        "tp:matrices": 1.7999999523162842,
+        "tp:cull": 4.200000047683716,
+        "tp:shadow": 1,
+        "tp:main": 32.200000047683716,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 42.200000047683716,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 55,
+       "at": "walking lot",
+       "stages": {
+        "logic": 15.700000047683716,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0.10000014305114746,
+        "tp:around": 0,
+        "tp:sun": 0.09999990463256836,
+        "tp:people": 0.20000004768371582,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0.09999990463256836,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.4000000953674316,
+        "tp:cull": 3.200000047683716,
+        "tp:shadow": 1.7999999523162842,
+        "tp:main": 31.200000047683716,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0,
+        "tp.frame": 38.799999952316284,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 87,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 1,
+        "tp.update": 0,
+        "tp:floors": 79.5,
+        "tp:camera": 0.20000004768371582,
+        "tp:fx": 0,
+        "tp:around": 0.10000014305114746,
+        "tp:sun": 0,
+        "tp:people": 0.2999999523162842,
+        "tp:sway": 0.09999990463256836,
+        "tp:cloth": 0.10000014305114746,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.5999999046325684,
+        "tp:cull": 0.09999990463256836,
+        "tp:shadow": 0.7000000476837158,
+        "tp:main": 2.5,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 85.5,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 54,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 1,
+        "tp.update": 0,
+        "tp:floors": 46.799999952316284,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 0.10000014305114746,
+        "tp:sun": 0.09999990463256836,
+        "tp:people": 0.2999999523162842,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.5999999046325684,
+        "tp:cull": 0,
+        "tp:shadow": 0.5,
+        "tp:main": 2.4000000953674316,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0,
+        "tp.frame": 52.40000009536743,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 45,
+       "at": "walking woods",
+       "stages": {
+        "logic": 1.2000000476837158,
+        "tp.update": 0,
+        "tp:floors": 37.09999990463257,
+        "tp:camera": 0.10000014305114746,
+        "tp:fx": 0.09999990463256836,
+        "tp:around": 0.09999990463256836,
+        "tp:sun": 0,
+        "tp:people": 0.40000009536743164,
+        "tp:sway": 0.09999990463256836,
+        "tp:cloth": 0.10000014305114746,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.5,
+        "tp:cull": 0,
+        "tp:shadow": 0.7999999523162842,
+        "tp:main": 2.5,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 43.09999990463257,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 69,
+       "at": "arriving town",
+       "stages": {
+        "logic": 0.9000000953674316,
+        "tp.update": 0,
+        "tp:floors": 7.400000095367432,
+        "tp:camera": 0.20000004768371582,
+        "tp:fx": 0,
+        "tp:around": 0.7999999523162842,
+        "tp:sun": 0.09999990463256836,
+        "tp:people": 55,
+        "tp:sway": 0.3000001907348633,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.2999999523162842,
+        "tp:cull": 0,
+        "tp:shadow": 0.40000009536743164,
+        "tp:main": 1.8999998569488525,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0,
+        "tp.frame": 67.79999995231628,
+        "hud": 0.40000009536743164
+       }
+      },
+      {
+       "ms": 88,
+       "at": "arriving town",
+       "stages": {
+        "logic": 4.700000047683716,
+        "tp.update": 0,
+        "tp:floors": 0.20000004768371582,
+        "tp:camera": 0,
+        "tp:fx": 0,
+        "tp:around": 10.200000047683716,
+        "tp:sun": 0,
+        "tp:people": 68.79999995231628,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.2999999523162842,
+        "tp:cull": 0,
+        "tp:shadow": 0.5999999046325684,
+        "tp:main": 1.2999999523162842,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0,
+        "tp.frame": 82.79999995231628,
+        "hud": 0.10000014305114746
+       }
+      },
+      {
+       "ms": 54,
+       "at": "arriving town",
+       "stages": {
+        "logic": 4,
+        "tp.update": 0,
+        "tp:floors": 0,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 35.700000047683716,
+        "tp:sun": 0.10000014305114746,
+        "tp:people": 6.599999904632568,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.2999999523162842,
+        "tp:cull": 0,
+        "tp:shadow": 0.5,
+        "tp:main": 4.099999904632568,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0.2999999523162842,
+        "tp.frame": 49.19999980926514,
+        "hud": 0.6000001430511475
+       }
+      },
+      {
+       "ms": 123,
+       "at": "arriving town",
+       "stages": {
+        "logic": 44,
+        "tp.update": 0,
+        "tp:floors": 0.10000014305114746,
+        "tp:camera": 0.20000004768371582,
+        "tp:fx": 0,
+        "tp:around": 7.699999809265137,
+        "tp:sun": 0,
+        "tp:people": 23.90000009536743,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 2.799999952316284,
+        "tp:cull": 0,
+        "tp:shadow": 1.5,
+        "tp:main": 41.59999990463257,
+        "tp:post": 0.3000001907348633,
+        "tp:tags": 0,
+        "tp.frame": 78.30000019073486,
+        "hud": 0.39999985694885254
+       }
+      },
+      {
+       "ms": 130,
+       "at": "arriving town",
+       "stages": {
+        "logic": 11.299999952316284,
+        "tp.update": 0,
+        "tp:floors": 0,
+        "tp:camera": 0.20000004768371582,
+        "tp:fx": 0,
+        "tp:around": 5.8999998569488525,
+        "tp:sun": 0.10000014305114746,
+        "tp:people": 7.599999904632568,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0.20000004768371582,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 2,
+        "tp:cull": 1.2999999523162842,
+        "tp:shadow": 13.799999952316284,
+        "tp:main": 85.79999995231628,
+        "tp:post": 0.40000009536743164,
+        "tp:tags": 0,
+        "tp.frame": 117.5,
+        "hud": 0.5999999046325684
+       }
+      },
+      {
+       "ms": 80,
+       "at": "arriving town",
+       "stages": {
+        "logic": 5.799999952316284,
+        "tp.update": 0,
+        "tp:floors": 0,
+        "tp:camera": 0.20000004768371582,
+        "tp:fx": 0,
+        "tp:around": 2.8999998569488525,
+        "tp:sun": 0,
+        "tp:people": 63.5,
+        "tp:sway": 0.10000014305114746,
+        "tp:cloth": 0.09999990463256836,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.7999999523162842,
+        "tp:cull": 0.10000014305114746,
+        "tp:shadow": 1,
+        "tp:main": 4,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0.19999980926513672,
+        "tp.frame": 74.09999990463257,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 124,
+       "at": "arriving town",
+       "stages": {
+        "logic": 14,
+        "tp.update": 0,
+        "tp:floors": 0,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 4,
+        "tp:sun": 0,
+        "tp:people": 71.5,
+        "tp:sway": 0.3000001907348633,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.8999998569488525,
+        "tp:cull": 1.5,
+        "tp:shadow": 9,
+        "tp:main": 20.600000143051147,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0.20000004768371582,
+        "tp.frame": 109.5,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 102,
+       "at": "arriving town",
+       "stages": {
+        "logic": 13.200000047683716,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0,
+        "tp:fx": 0.10000014305114746,
+        "tp:around": 2.8999998569488525,
+        "tp:sun": 0,
+        "tp:people": 74.20000004768372,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0.2999999523162842,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.5,
+        "tp:cull": 1.5,
+        "tp:shadow": 1.5,
+        "tp:main": 5.700000047683716,
+        "tp:post": 0.40000009536743164,
+        "tp:tags": 0.19999980926513672,
+        "tp.frame": 88.59999990463257,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 40,
+       "at": "arriving town",
+       "stages": {
+        "logic": 5.5,
+        "tp.update": 0,
+        "tp:floors": 0.10000014305114746,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 1.2999999523162842,
+        "tp:sun": 0,
+        "tp:people": 10.400000095367432,
+        "tp:sway": 1.2000000476837158,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.7999999523162842,
+        "tp:cull": 0.09999990463256836,
+        "tp:shadow": 10.600000143051147,
+        "tp:main": 8.399999856948853,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0.20000004768371582,
+        "tp.frame": 34.5,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 87,
+       "at": "arriving town",
+       "stages": {
+        "logic": 23.700000047683716,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0.10000014305114746,
+        "tp:fx": 0,
+        "tp:around": 3.5999999046325684,
+        "tp:sun": 0,
+        "tp:people": 15.200000047683716,
+        "tp:sway": 0.2999999523162842,
+        "tp:cloth": 0.09999990463256836,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.9000000953674316,
+        "tp:cull": 3.5999999046325684,
+        "tp:shadow": 2.1999998092651367,
+        "tp:main": 34.80000019073486,
+        "tp:post": 0.3000001907348633,
+        "tp:tags": 0.19999980926513672,
+        "tp.frame": 62.39999985694885,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 62,
+       "at": "arriving town",
+       "stages": {
+        "logic": 1.7000000476837158,
+        "tp.update": 0,
+        "tp:floors": 0.10000014305114746,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 1.7999999523162842,
+        "tp:sun": 0,
+        "tp:people": 25.5,
+        "tp:sway": 0.40000009536743164,
+        "tp:cloth": 0.09999990463256836,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.6000001430511475,
+        "tp:cull": 0,
+        "tp:shadow": 1.4000000953674316,
+        "tp:main": 28.399999856948853,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 59.799999952316284,
+        "hud": 0.3000001907348633
+       }
+      },
+      {
+       "ms": 57,
+       "at": "arriving town",
+       "stages": {
+        "logic": 9.700000047683716,
+        "tp.update": 0,
+        "tp:floors": 0.20000004768371582,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 2.700000047683716,
+        "tp:sun": 0,
+        "tp:people": 31,
+        "tp:sway": 0.2999999523162842,
+        "tp:cloth": 0.10000014305114746,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.6999998092651367,
+        "tp:cull": 1.4000000953674316,
+        "tp:shadow": 1.1000001430511475,
+        "tp:main": 6.8999998569488525,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0.20000004768371582,
+        "tp.frame": 46,
+        "hud": 1.2999999523162842
+       }
+      },
+      {
+       "ms": 42,
+       "at": "arriving town",
+       "stages": {
+        "logic": 1.5999999046325684,
+        "tp.update": 0,
+        "tp:floors": 0.10000014305114746,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 2.4000000953674316,
+        "tp:sun": 0,
+        "tp:people": 0.5999999046325684,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0.09999990463256836,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.5,
+        "tp:cull": 0,
+        "tp:shadow": 1.7999999523162842,
+        "tp:main": 32.90000009536743,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0.20000004768371582,
+        "tp.frame": 40.200000047683716,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 91,
+       "at": "walking town",
+       "stages": {
+        "logic": 1.9000000953674316,
+        "tp.update": 0,
+        "tp:floors": 0,
+        "tp:camera": 0.20000004768371582,
+        "tp:fx": 0,
+        "tp:around": 0.09999990463256836,
+        "tp:sun": 0,
+        "tp:people": 0.5,
+        "tp:sway": 0.2999999523162842,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0.10000014305114746,
+        "tp:matrices": 1.5999999046325684,
+        "tp:cull": 0,
+        "tp:shadow": 1.6999998092651367,
+        "tp:main": 84.10000014305115,
+        "tp:post": 0.3000001907348633,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 89.09999990463257,
+        "hud": 0.40000009536743164
+       }
+      },
+      {
+       "ms": 67,
+       "at": "walking town",
+       "stages": {
+        "logic": 1.5,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0,
+        "tp:fx": 0,
+        "tp:around": 0.20000004768371582,
+        "tp:sun": 0,
+        "tp:people": 0.5,
+        "tp:sway": 0.09999990463256836,
+        "tp:cloth": 0.10000014305114746,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.5999999046325684,
+        "tp:cull": 0,
+        "tp:shadow": 2.0999999046325684,
+        "tp:main": 60.10000014305115,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0.10000014305114746,
+        "tp.frame": 65.20000004768372,
+        "hud": 0.5999999046325684
+       }
+      }
+     ],
+     "afterFrame": [
+      {
+       "k": "storeys",
+       "n": 74,
+       "ms": 1088.3999984264374,
+       "max": 371.7000000476837
+      },
+      {
+       "k": "physics:chunks",
+       "n": 39,
+       "ms": 89.30000066757202,
+       "max": 43.5
+      },
+      {
+       "k": "grounds:edits",
+       "n": 1,
+       "ms": 0.8999998569488525,
+       "max": 0.8999998569488525
+      }
+     ],
+     "looks": {
+      "n": 40,
+      "ms": 1720.0999991893768,
+      "max": 195.5,
+      "slow": [
+       {
+        "ms": 196,
+        "what": "woman top-jacket,bottom-shorts,outer-puffer,shoes-sandals,hat-headband,hair-bob,eyewear-round,brows,lashes,extra-backpack",
+        "at": 86309
+       },
+       {
+        "ms": 136,
+        "what": "woman top-polo,bottom-longskirt,outer-parka,shoes-hightops,hat-bandana,hair-bun,brows,lashes",
+        "at": 87773
+       },
+       {
+        "ms": 132,
+        "what": "man top-sweater,bottom-jeans,outer-denim,shoes-boots,hat-beret,hair-long,beard-full,eyewear-round,brows,lashes,extra-watch",
+        "at": 90249
+       },
+       {
+        "ms": 127,
+        "what": "woman top-jacket,bottom-jeans,outer-coat,shoes-boots,hat-beret,hair-buzz,eyewear-glasses,brows,lashes,extra-necklace",
+        "at": 90117
+       },
+       {
+        "ms": 118,
+        "what": "man top-shirt,bottom-skirt,outer-coat,shoes-sneakers,hat-headband,hair-curly,beard-stubble,eyewear-round,brows,lashes,extra-scarf",
+        "at": 85067
+       },
+       {
+        "ms": 109,
+        "what": "man top-dress,shoes-boots,hat-bandana,hair-long,beard-goatee,brows,lashes,extra-necklace",
+        "at": 89979
+       },
+       {
+        "ms": 97,
+        "what": "woman top-sweater,bottom-jeans,outer-vest,shoes-loafers,hat-bandana,hair-buzz,brows,lashes,extra-walkman",
+        "at": 87408
+       },
+       {
+        "ms": 89,
+        "what": "man top-shirt,bottom-trousers,outer-parka,shoes-loafers,hat-beret,hair-bald,beard-goatee,brows,lashes,extra-walkman",
+        "at": 89169
+       },
+       {
+        "ms": 79,
+        "what": "man top-turtleneck,bottom-cargo,outer-coat,shoes-sneakers,hat-bandana,hair-bob,beard-full,brows,lashes,extra-walkman",
+        "at": 88071
+       },
+       {
+        "ms": 73,
+        "what": "man top-turtleneck,bottom-skirt,outer-denim,shoes-sneakers,hat-bandana,hair-bald,beard-mustache,brows,lashes,extra-earrings",
+        "at": 88144
+       },
+       {
+        "ms": 72,
+        "what": "man top-tee,bottom-jeans,shoes-sneakers,hair-short,brows,lashes",
+        "at": 8498
+       },
+       {
+        "ms": 71,
+        "what": "man top-sweater,bottom-trousers,outer-raincoat,shoes-loafers,hat-bandana,hair-bald,beard-mustache,eyewear-sunglasses,brows,lashes",
+        "at": 87154
+       }
+      ],
+      "parts": {
+       "worn": 39.899999380111694,
+       "prep": 1601.0999994277954,
+       "body": 1325.9999995231628,
+       "skel": 9.700000524520874,
+       "bind": 344.4999997615814
+      }
+     }
+    },
+    "idle": {
+     "fps": 30,
+     "gpuBusy": 44,
+     "cap": 30,
+     "modelActiveAgo": 18854
+    }
+   },
+   "m1": {
+    "label": "Low 2\u00d7 \u00b7 CPU 2.5\u00d7 (an M1) \u00b7 cap 60",
+    "readyMs": 13863,
+    "places": {
+     "lot still": {
+      "fps": 51,
+      "mainMs": 17.8,
+      "mainP95": 20.7,
+      "over50": 0,
+      "draws": 283,
+      "objects": 8523,
+      "programs": 272,
+      "newPrograms": 0,
+      "heapMB": 1042,
+      "scale": 1,
+      "gpuTimed": 4.26,
+      "laps": {
+       "logic": 2.27,
+       "tp:floors": 0.22,
+       "tp:camera": 0.25,
+       "tp:fx": 0.06,
+       "tp:around": 0.35,
+       "tp:sun": 0.09,
+       "tp:people": 0.97,
+       "tp:sway": 0.4,
+       "tp:cloth": 0.15,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 2.79,
+       "tp:cull": 0.15,
+       "tp:shadow": 0,
+       "tp:main": 9.57,
+       "tp:tags": 0.19,
+       "tp.frame": 15.33
+      },
+      "gpuMs": 7.19,
+      "gpuBusy": 37,
+      "breaks": [
+       "objects 8523 > 5000",
+       "programs 272 > 250",
+       "heapMB 1042 > 800",
+       "fps 51 < 58",
+       "mainMs 17.8 > 16",
+       "mainP95 20.7 > 20"
+      ]
+     },
+     "lot walk": {
+      "fps": 45.8,
+      "mainMs": 19.6,
+      "mainP95": 23.2,
+      "over50": 0,
+      "draws": 378,
+      "objects": 8523,
+      "programs": 274,
+      "newPrograms": 2,
+      "heapMB": 1078,
+      "scale": 1,
+      "gpuTimed": 4.82,
+      "laps": {
+       "logic": 2.32,
+       "tp:floors": 0.25,
+       "tp:camera": 0.24,
+       "tp:fx": 0.05,
+       "tp:around": 0.49,
+       "tp:sun": 0.07,
+       "tp:people": 1.12,
+       "tp:sway": 0.48,
+       "tp:cloth": 0.15,
+       "tp:hands": 0.02,
+       "tp:build": 0.01,
+       "tp:matrices": 2.82,
+       "tp:cull": 0.15,
+       "tp:shadow": 0,
+       "tp:main": 11.13,
+       "tp:tags": 0.21,
+       "tp.frame": 17.33
+      },
+      "gpuMs": 7.87,
+      "gpuBusy": 36,
+      "breaks": [
+       "objects 8523 > 5000",
+       "programs 274 > 250",
+       "newPrograms 2 > 0",
+       "heapMB 1078 > 800",
+       "fps 45.8 < 58",
+       "mainMs 19.6 > 16",
+       "mainP95 23.2 > 20"
+      ]
+     },
+     "lawn still": {
+      "fps": 60.2,
+      "mainMs": 13.5,
+      "mainP95": 14.9,
+      "over50": 0,
+      "draws": 145,
+      "objects": 9028,
+      "programs": 272,
+      "newPrograms": 0,
+      "heapMB": 1188,
+      "scale": 1,
+      "gpuTimed": 4.48,
+      "laps": {
+       "logic": 1.88,
+       "tp:floors": 0.2,
+       "tp:camera": 0.25,
+       "tp:fx": 0.03,
+       "tp:around": 0.29,
+       "tp:sun": 0.04,
+       "tp:people": 0.72,
+       "tp:sway": 0.37,
+       "tp:cloth": 0.13,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 3.05,
+       "tp:cull": 0.15,
+       "tp:shadow": 0,
+       "tp:main": 5.78,
+       "tp:tags": 0.17,
+       "tp.frame": 11.3
+      },
+      "gpuMs": 6.73,
+      "gpuBusy": 41,
+      "breaks": [
+       "objects 9028 > 5000",
+       "programs 272 > 250",
+       "heapMB 1188 > 800"
+      ]
+     },
+     "lawn walk": {
+      "fps": 59.1,
+      "mainMs": 14.4,
+      "mainP95": 16.2,
+      "over50": 0,
+      "draws": 174,
+      "objects": 8961,
+      "programs": 272,
+      "newPrograms": 0,
+      "heapMB": 1218,
+      "scale": 1,
+      "gpuTimed": 4.47,
+      "laps": {
+       "logic": 2.14,
+       "tp:floors": 0.22,
+       "tp:camera": 0.22,
+       "tp:fx": 0.03,
+       "tp:around": 0.41,
+       "tp:sun": 0.05,
+       "tp:people": 0.9,
+       "tp:sway": 0.43,
+       "tp:cloth": 0.15,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 3.06,
+       "tp:cull": 0.12,
+       "tp:shadow": 0,
+       "tp:main": 6.08,
+       "tp:tags": 0.15,
+       "tp.frame": 11.92
+      },
+      "gpuMs": 6.57,
+      "gpuBusy": 39,
+      "breaks": [
+       "objects 8961 > 5000",
+       "programs 272 > 250",
+       "heapMB 1218 > 800"
+      ]
+     },
+     "woods still": {
+      "fps": 60,
+      "mainMs": 13.2,
+      "mainP95": 14.8,
+      "over50": 0,
+      "draws": 204,
+      "objects": 6274,
+      "programs": 265,
+      "newPrograms": 0,
+      "heapMB": 1324,
+      "scale": 1,
+      "gpuTimed": 4.69,
+      "laps": {
+       "logic": 1.89,
+       "tp:floors": 0.18,
+       "tp:camera": 0.22,
+       "tp:fx": 0.04,
+       "tp:around": 0.3,
+       "tp:sun": 0.03,
+       "tp:people": 0.74,
+       "tp:sway": 0.34,
+       "tp:cloth": 0.12,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 2.91,
+       "tp:cull": 0.1,
+       "tp:shadow": 0,
+       "tp:main": 5.92,
+       "tp:tags": 0.13,
+       "tp.frame": 11.12
+      },
+      "gpuMs": 7.15,
+      "gpuBusy": 43,
+      "breaks": [
+       "objects 6274 > 5000",
+       "programs 265 > 250",
+       "heapMB 1324 > 800"
+      ]
+     },
+     "woods walk": {
+      "fps": 58.4,
+      "mainMs": 15,
+      "mainP95": 17,
+      "over50": 0,
+      "draws": 207,
+      "objects": 6281,
+      "programs": 265,
+      "newPrograms": 0,
+      "heapMB": 1350,
+      "scale": 1,
+      "gpuTimed": 5.09,
+      "laps": {
+       "logic": 2.24,
+       "tp:floors": 0.19,
+       "tp:camera": 0.28,
+       "tp:fx": 0.04,
+       "tp:around": 0.34,
+       "tp:sun": 0.05,
+       "tp:people": 0.92,
+       "tp:sway": 0.45,
+       "tp:cloth": 0.14,
+       "tp:hands": 0.01,
+       "tp:build": 0.01,
+       "tp:matrices": 3.02,
+       "tp:cull": 0.11,
+       "tp:shadow": 0,
+       "tp:main": 6.59,
+       "tp:tags": 0.17,
+       "tp.frame": 12.45
+      },
+      "gpuMs": 7.41,
+      "gpuBusy": 43,
+      "breaks": [
+       "objects 6281 > 5000",
+       "programs 265 > 250",
+       "heapMB 1350 > 800"
+      ]
+     },
+     "town still": {
+      "fps": 21,
+      "mainMs": 30,
+      "mainP95": 50.2,
+      "over50": 29,
+      "draws": 412,
+      "objects": 10231,
+      "programs": 274,
+      "newPrograms": 0,
+      "heapMB": 1571,
+      "scale": 1,
+      "gpuTimed": 5.62,
+      "laps": {
+       "logic": 3.53,
+       "tp:floors": 0.3,
+       "tp:camera": 0.27,
+       "tp:fx": 0.09,
+       "tp:around": 4.12,
+       "tp:sun": 0.08,
+       "tp:people": 3.49,
+       "tp:sway": 0.42,
+       "tp:cloth": 0.15,
+       "tp:hands": 0.03,
+       "tp:build": 0.01,
+       "tp:matrices": 4.24,
+       "tp:cull": 0.17,
+       "tp:shadow": 0,
+       "tp:main": 13.81,
+       "tp:tags": 0.42,
+       "tp.frame": 27.72,
+       "tp:storey": 14.31
+      },
+      "gpuMs": 7.95,
+      "gpuBusy": 17,
+      "breaks": [
+       "over50 29 > 0",
+       "objects 10231 > 5000",
+       "programs 274 > 250",
+       "heapMB 1571 > 800",
+       "fps 21 < 58",
+       "mainMs 30 > 16",
+       "mainP95 50.2 > 20"
+      ]
+     },
+     "town walk": {
+      "fps": 31.4,
+      "mainMs": 26.5,
+      "mainP95": 31.7,
+      "over50": 2,
+      "draws": 454,
+      "objects": 10499,
+      "programs": 277,
+      "newPrograms": 3,
+      "heapMB": 1636,
+      "scale": 1,
+      "gpuTimed": 4.85,
+      "laps": {
+       "logic": 3.51,
+       "tp:floors": 0.26,
+       "tp:camera": 0.28,
+       "tp:fx": 0.08,
+       "tp:around": 0.55,
+       "tp:sun": 0.08,
+       "tp:people": 1.92,
+       "tp:sway": 0.48,
+       "tp:cloth": 0.22,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 4.41,
+       "tp:cull": 0.12,
+       "tp:shadow": 0,
+       "tp:main": 16.02,
+       "tp:tags": 0.35,
+       "tp.frame": 24.87,
+       "tp:storey": 4.06
+      },
+      "gpuMs": 10.69,
+      "gpuBusy": 34,
+      "breaks": [
+       "over50 2 > 0",
+       "objects 10499 > 5000",
+       "programs 277 > 250",
+       "newPrograms 3 > 0",
+       "heapMB 1636 > 800",
+       "fps 31.4 < 58",
+       "mainMs 26.5 > 16",
+       "mainP95 31.7 > 20",
+       "gpuMs 10.69 > 10"
+      ]
+     },
+     "crowd": {
+      "fps": 16.8,
+      "mainMs": 49.5,
+      "mainP95": 72.9,
+      "over50": 40,
+      "draws": 771,
+      "objects": 10530,
+      "programs": 291,
+      "newPrograms": 1,
+      "heapMB": 1830,
+      "scale": 1,
+      "gpuTimed": 13.97,
+      "laps": {
+       "logic": 4.03,
+       "tp:floors": 0.28,
+       "tp:camera": 0.29,
+       "tp:fx": 0.06,
+       "tp:around": 0.36,
+       "tp:sun": 0.09,
+       "tp:people": 8.55,
+       "tp:sway": 0.97,
+       "tp:cloth": 1.29,
+       "tp:hands": 0.03,
+       "tp:build": 0,
+       "tp:matrices": 4.58,
+       "tp:cull": 0.13,
+       "tp:shadow": 0,
+       "tp:main": 34.17,
+       "tp:tags": 0.91,
+       "tp.frame": 51.89
+      },
+      "gpuMs": 24.27,
+      "gpuBusy": 41,
+      "breaks": [
+       "over50 40 > 0",
+       "draws 771 > 600",
+       "objects 10530 > 5000",
+       "programs 291 > 250",
+       "newPrograms 1 > 0",
+       "heapMB 1830 > 800",
+       "fps 16.8 < 58",
+       "mainMs 49.5 > 16",
+       "mainP95 72.9 > 20",
+       "gpuMs 24.27 > 10"
+      ]
+     },
+     "drive": {
+      "fps": 45.3,
+      "mainMs": 17.1,
+      "mainP95": 40.5,
+      "over50": 10,
+      "draws": 154,
+      "objects": 8007,
+      "programs": 270,
+      "newPrograms": 0,
+      "heapMB": 1942,
+      "scale": 1,
+      "gpuTimed": 4.25,
+      "laps": {
+       "logic": 4.74,
+       "tp:floors": 0.22,
+       "tp:camera": 0.29,
+       "tp:fx": 0.06,
+       "tp:around": 1.01,
+       "tp:sun": 0.08,
+       "tp:people": 0.67,
+       "tp:sway": 0.49,
+       "tp:cloth": 0.15,
+       "tp:hands": 0.01,
+       "tp:build": 0.01,
+       "tp:matrices": 3.94,
+       "tp:cull": 0.1,
+       "tp:shadow": 0,
+       "tp:main": 7.14,
+       "tp:tags": 0.16,
+       "tp.frame": 14.44
+      },
+      "gpuMs": 6.8,
+      "gpuBusy": 31,
+      "breaks": [
+       "over50 10 > 0",
+       "objects 8007 > 5000",
+       "programs 270 > 250",
+       "heapMB 1942 > 800",
+       "fps 45.3 < 58",
+       "mainMs 17.1 > 16",
+       "mainP95 40.5 > 20"
+      ]
+     }
+    },
+    "idle": {
+     "fps": 30,
+     "gpuBusy": 24,
+     "cap": 30,
+     "modelActiveAgo": 18805
+    }
+   }
+  },
+  "breaks": [
+   "high \u00b7 lot still: draws 812 > 600",
+   "high \u00b7 lot still: objects 8765 > 5000",
+   "high \u00b7 lot still: programs 304 > 250",
+   "high \u00b7 lot still: heapMB 1160 > 800",
+   "high \u00b7 lot still: mainMs 8.5 > 8",
+   "high \u00b7 lot still: gpuMs 13.58 > 12",
+   "high \u00b7 lot walk: objects 8618 > 5000",
+   "high \u00b7 lot walk: programs 303 > 250",
+   "high \u00b7 lot walk: heapMB 1208 > 800",
+   "high \u00b7 lot walk: mainMs 8.9 > 8",
+   "high \u00b7 lot walk: gpuMs 13.96 > 12",
+   "high \u00b7 lawn still: objects 9225 > 5000",
+   "high \u00b7 lawn still: programs 304 > 250",
+   "high \u00b7 lawn still: heapMB 1092 > 800",
+   "high \u00b7 lawn still: gpuMs 12.45 > 12",
+   "high \u00b7 lawn walk: objects 9195 > 5000",
+   "high \u00b7 lawn walk: programs 304 > 250",
+   "high \u00b7 lawn walk: heapMB 1120 > 800",
+   "high \u00b7 lawn walk: gpuMs 12.72 > 12",
+   "high \u00b7 woods still: objects 6678 > 5000",
+   "high \u00b7 woods still: programs 299 > 250",
+   "high \u00b7 woods still: heapMB 1041 > 800",
+   "high \u00b7 woods still: gpuMs 16.5 > 12",
+   "high \u00b7 woods walk: over50 1 > 0",
+   "high \u00b7 woods walk: objects 6685 > 5000",
+   "high \u00b7 woods walk: programs 309 > 250",
+   "high \u00b7 woods walk: newPrograms 10 > 0",
+   "high \u00b7 woods walk: heapMB 1081 > 800",
+   "high \u00b7 woods walk: fps 47.2 < 58",
+   "high \u00b7 woods walk: gpuMs 20.09 > 12",
+   "high \u00b7 town still: draws 666 > 600",
+   "high \u00b7 town still: objects 10169 > 5000",
+   "high \u00b7 town still: programs 321 > 250",
+   "high \u00b7 town still: heapMB 1390 > 800",
+   "high \u00b7 town still: mainMs 12 > 8",
+   "high \u00b7 town still: mainP95 13.7 > 12",
+   "high \u00b7 town still: gpuMs 16.86 > 12",
+   "high \u00b7 town walk: over50 1 > 0",
+   "high \u00b7 town walk: objects 10395 > 5000",
+   "high \u00b7 town walk: programs 321 > 250",
+   "high \u00b7 town walk: newPrograms 2 > 0",
+   "high \u00b7 town walk: heapMB 1442 > 800",
+   "high \u00b7 town walk: mainMs 12 > 8",
+   "high \u00b7 town walk: mainP95 13.9 > 12",
+   "high \u00b7 town walk: gpuMs 15.65 > 12",
+   "high \u00b7 crowd: over50 1 > 0",
+   "high \u00b7 crowd: draws 2184 > 600",
+   "high \u00b7 crowd: objects 11281 > 5000",
+   "high \u00b7 crowd: programs 352 > 250",
+   "high \u00b7 crowd: newPrograms 2 > 0",
+   "high \u00b7 crowd: heapMB 2141 > 800",
+   "high \u00b7 crowd: fps 37.1 < 58",
+   "high \u00b7 crowd: mainMs 24.9 > 8",
+   "high \u00b7 crowd: mainP95 30.5 > 12",
+   "high \u00b7 crowd: gpuMs 26.69 > 12",
+   "high \u00b7 drive 120: over50 2 > 0",
+   "high \u00b7 drive 120: objects 8160 > 5000",
+   "high \u00b7 drive 120: programs 333 > 250",
+   "high \u00b7 drive 120: heapMB 1514 > 800",
+   "high \u00b7 tour: 25 frames over 50 ms (worst 132)",
+   "high \u00b7 idle: gpu busy 44% > 30%",
+   "m1 \u00b7 lot still: objects 8523 > 5000",
+   "m1 \u00b7 lot still: programs 272 > 250",
+   "m1 \u00b7 lot still: heapMB 1042 > 800",
+   "m1 \u00b7 lot still: fps 51 < 58",
+   "m1 \u00b7 lot still: mainMs 17.8 > 16",
+   "m1 \u00b7 lot still: mainP95 20.7 > 20",
+   "m1 \u00b7 lot walk: objects 8523 > 5000",
+   "m1 \u00b7 lot walk: programs 274 > 250",
+   "m1 \u00b7 lot walk: newPrograms 2 > 0",
+   "m1 \u00b7 lot walk: heapMB 1078 > 800",
+   "m1 \u00b7 lot walk: fps 45.8 < 58",
+   "m1 \u00b7 lot walk: mainMs 19.6 > 16",
+   "m1 \u00b7 lot walk: mainP95 23.2 > 20",
+   "m1 \u00b7 lawn still: objects 9028 > 5000",
+   "m1 \u00b7 lawn still: programs 272 > 250",
+   "m1 \u00b7 lawn still: heapMB 1188 > 800",
+   "m1 \u00b7 lawn walk: objects 8961 > 5000",
+   "m1 \u00b7 lawn walk: programs 272 > 250",
+   "m1 \u00b7 lawn walk: heapMB 1218 > 800",
+   "m1 \u00b7 woods still: objects 6274 > 5000",
+   "m1 \u00b7 woods still: programs 265 > 250",
+   "m1 \u00b7 woods still: heapMB 1324 > 800",
+   "m1 \u00b7 woods walk: objects 6281 > 5000",
+   "m1 \u00b7 woods walk: programs 265 > 250",
+   "m1 \u00b7 woods walk: heapMB 1350 > 800",
+   "m1 \u00b7 town still: over50 29 > 0",
+   "m1 \u00b7 town still: objects 10231 > 5000",
+   "m1 \u00b7 town still: programs 274 > 250",
+   "m1 \u00b7 town still: heapMB 1571 > 800",
+   "m1 \u00b7 town still: fps 21 < 58",
+   "m1 \u00b7 town still: mainMs 30 > 16",
+   "m1 \u00b7 town still: mainP95 50.2 > 20",
+   "m1 \u00b7 town walk: over50 2 > 0",
+   "m1 \u00b7 town walk: objects 10499 > 5000",
+   "m1 \u00b7 town walk: programs 277 > 250",
+   "m1 \u00b7 town walk: newPrograms 3 > 0",
+   "m1 \u00b7 town walk: heapMB 1636 > 800",
+   "m1 \u00b7 town walk: fps 31.4 < 58",
+   "m1 \u00b7 town walk: mainMs 26.5 > 16",
+   "m1 \u00b7 town walk: mainP95 31.7 > 20",
+   "m1 \u00b7 town walk: gpuMs 10.69 > 10",
+   "m1 \u00b7 crowd: over50 40 > 0",
+   "m1 \u00b7 crowd: draws 771 > 600",
+   "m1 \u00b7 crowd: objects 10530 > 5000",
+   "m1 \u00b7 crowd: programs 291 > 250",
+   "m1 \u00b7 crowd: newPrograms 1 > 0",
+   "m1 \u00b7 crowd: heapMB 1830 > 800",
+   "m1 \u00b7 crowd: fps 16.8 < 58",
+   "m1 \u00b7 crowd: mainMs 49.5 > 16",
+   "m1 \u00b7 crowd: mainP95 72.9 > 20",
+   "m1 \u00b7 crowd: gpuMs 24.27 > 10",
+   "m1 \u00b7 drive 120: over50 10 > 0",
+   "m1 \u00b7 drive 120: objects 8007 > 5000",
+   "m1 \u00b7 drive 120: programs 270 > 250",
+   "m1 \u00b7 drive 120: heapMB 1942 > 800",
+   "m1 \u00b7 drive 120: fps 45.3 < 58",
+   "m1 \u00b7 drive 120: mainMs 17.1 > 16",
+   "m1 \u00b7 drive 120: mainP95 40.5 > 20"
+  ]
+ },
+ "base2": {
+  "label": "b2b-base2",
+  "url": "http://localhost:3107",
+  "at": "2026-12-04T09:40:32.814Z",
+  "settings": {
+   "high": {
+    "label": "High 2\u00d7 \u00b7 M4 Pro \u00b7 cap 60",
+    "readyMs": 15816,
+    "places": {
+     "lot still": {
+      "fps": 65,
+      "mainMs": 8.6,
+      "mainP95": 10.1,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7132,
+      "programs": 204,
+      "newPrograms": 0,
+      "heapMB": 966,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.55,
+       "tp.frame": 8.12
+      },
+      "gpuMs": 12.5,
+      "gpuBusy": 81,
+      "breaks": [
+       "objects 7132 > 5000",
+       "heapMB 966 > 800",
+       "mainMs 8.6 > 8",
+       "gpuMs 12.5 > 12"
+      ]
+     },
+     "lot walk": {
+      "fps": 68.3,
+      "mainMs": 9,
+      "mainP95": 10.3,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7232,
+      "programs": 204,
+      "newPrograms": 0,
+      "heapMB": 974,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.65,
+       "tp.frame": 8.3
+      },
+      "gpuMs": 13.89,
+      "gpuBusy": 95,
+      "breaks": [
+       "objects 7232 > 5000",
+       "heapMB 974 > 800",
+       "mainMs 9 > 8",
+       "gpuMs 13.89 > 12"
+      ]
+     },
+     "lawn still": {
+      "fps": 61.9,
+      "mainMs": 8.5,
+      "mainP95": 9.8,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7692,
+      "programs": 205,
+      "newPrograms": 0,
+      "heapMB": 1029,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.58,
+       "tp.frame": 7.73
+      },
+      "gpuMs": 15.53,
+      "gpuBusy": 96,
+      "breaks": [
+       "objects 7692 > 5000",
+       "heapMB 1029 > 800",
+       "mainMs 8.5 > 8",
+       "gpuMs 15.53 > 12"
+      ]
+     },
+     "lawn walk": {
+      "fps": 77.3,
+      "mainMs": 9.6,
+      "mainP95": 11.1,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7692,
+      "programs": 205,
+      "newPrograms": 0,
+      "heapMB": 1028,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.67,
+       "tp.frame": 8.91
+      },
+      "gpuMs": 12.67,
+      "gpuBusy": 98,
+      "breaks": [
+       "objects 7692 > 5000",
+       "heapMB 1028 > 800",
+       "mainMs 9.6 > 8",
+       "gpuMs 12.67 > 12"
+      ]
+     },
+     "woods still": {
+      "fps": 55.4,
+      "mainMs": 16.9,
+      "mainP95": 32.9,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7709,
+      "programs": 205,
+      "newPrograms": 0,
+      "heapMB": 1080,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.53,
+       "tp.frame": 16.79
+      },
+      "gpuMs": 7.93,
+      "gpuBusy": 44,
+      "breaks": [
+       "objects 7709 > 5000",
+       "heapMB 1080 > 800",
+       "fps 55.4 < 58",
+       "mainMs 16.9 > 8",
+       "mainP95 32.9 > 12"
+      ]
+     },
+     "woods walk": {
+      "fps": 51.6,
+      "mainMs": 15.6,
+      "mainP95": 34.3,
+      "over50": 1,
+      "draws": 0,
+      "objects": 7716,
+      "programs": 206,
+      "newPrograms": 1,
+      "heapMB": 1113,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.66,
+       "tp.frame": 17.55
+      },
+      "gpuMs": 10.37,
+      "gpuBusy": 54,
+      "breaks": [
+       "over50 1 > 0",
+       "objects 7716 > 5000",
+       "newPrograms 1 > 0",
+       "heapMB 1113 > 800",
+       "fps 51.6 < 58",
+       "mainMs 15.6 > 8",
+       "mainP95 34.3 > 12"
+      ]
+     },
+     "town still": {
+      "fps": 60.7,
+      "mainMs": 14.8,
+      "mainP95": 19,
+      "over50": 1,
+      "draws": 0,
+      "objects": 11269,
+      "programs": 210,
+      "newPrograms": 0,
+      "heapMB": 1831,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.88,
+       "tp.frame": 14.28
+      },
+      "gpuMs": 15.9,
+      "gpuBusy": 97,
+      "breaks": [
+       "over50 1 > 0",
+       "objects 11269 > 5000",
+       "heapMB 1831 > 800",
+       "mainMs 14.8 > 8",
+       "mainP95 19 > 12",
+       "gpuMs 15.9 > 12"
+      ]
+     },
+     "town walk": {
+      "fps": 33.6,
+      "mainMs": 16.6,
+      "mainP95": 23.2,
+      "over50": 4,
+      "draws": 0,
+      "objects": 11858,
+      "programs": 213,
+      "newPrograms": 3,
+      "heapMB": 1630,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1,
+       "tp.frame": 26.85
+      },
+      "gpuMs": 25.38,
+      "gpuBusy": 85,
+      "breaks": [
+       "over50 4 > 0",
+       "objects 11858 > 5000",
+       "newPrograms 3 > 0",
+       "heapMB 1630 > 800",
+       "fps 33.6 < 58",
+       "mainMs 16.6 > 8",
+       "mainP95 23.2 > 12",
+       "gpuMs 25.38 > 12"
+      ]
+     },
+     "crowd": {
+      "fps": 34.6,
+      "mainMs": 27.9,
+      "mainP95": 31.3,
+      "over50": 0,
+      "draws": 0,
+      "objects": 9312,
+      "programs": 235,
+      "newPrograms": 0,
+      "heapMB": 2163,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 0.89,
+       "tp.frame": 27.19
+      },
+      "gpuMs": 31.18,
+      "gpuBusy": 108,
+      "breaks": [
+       "objects 9312 > 5000",
+       "heapMB 2163 > 800",
+       "fps 34.6 < 58",
+       "mainMs 27.9 > 8",
+       "mainP95 31.3 > 12",
+       "gpuMs 31.18 > 12"
+      ]
+     },
+     "drive": {
+      "fps": 79.5,
+      "mainMs": 10.8,
+      "mainP95": 14.6,
+      "over50": 0,
+      "draws": 0,
+      "objects": 9171,
+      "programs": 221,
+      "newPrograms": 0,
+      "heapMB": 2266,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.25,
+       "tp.frame": 9.91
+      },
+      "gpuMs": 11.93,
+      "gpuBusy": 95,
+      "breaks": [
+       "objects 9171 > 5000",
+       "heapMB 2266 > 800",
+       "mainMs 10.8 > 8",
+       "mainP95 14.6 > 12"
+      ]
+     }
+    },
+    "tour": {
+     "over50": 14,
+     "worst": 299,
+     "frames": [
+      {
+       "ms": 98,
+       "at": "arriving lot",
+       "outside": []
+      },
+      {
+       "ms": 55,
+       "at": "arriving lot",
+       "outside": [
+        "27ms Worker.onmessage 7c75edd2afae143f.js:49330"
+       ]
+      },
+      {
+       "ms": 88,
+       "at": "arriving lawn",
+       "outside": []
+      },
+      {
+       "ms": 84,
+       "at": "arriving woods",
+       "outside": []
+      },
+      {
+       "ms": 72,
+       "at": "walking woods",
+       "outside": []
+      },
+      {
+       "ms": 58,
+       "at": "walking woods",
+       "outside": []
+      },
+      {
+       "ms": 95,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 299,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 254,
+       "at": "arriving town",
+       "outside": [
+        "27ms Worker.onmessage 7c75edd2afae143f.js:49330"
+       ]
+      },
+      {
+       "ms": 122,
+       "at": "arriving town",
+       "outside": [
+        "24ms Worker.onmessage 7c75edd2afae143f.js:49330"
+       ]
+      },
+      {
+       "ms": 140,
+       "at": "walking town",
+       "outside": []
+      },
+      {
+       "ms": 58,
+       "at": "walking town",
+       "outside": []
+      },
+      {
+       "ms": 98,
+       "at": "walking town",
+       "outside": []
+      },
+      {
+       "ms": 78,
+       "at": "walking town",
+       "outside": []
+      }
+     ],
+     "slowFrames": [
+      {
+       "ms": 46,
+       "at": "arriving lot",
+       "stages": {
+        "logic": 4.900000095367432,
+        "tp.update": 0,
+        "tp.frame": 40.40000009536743,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 41,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 0.5,
+        "tp.update": 0,
+        "tp.frame": 39.799999952316284,
+        "hud": 0.6000001430511475
+       }
+      },
+      {
+       "ms": 41,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 0.5,
+        "tp.update": 0,
+        "tp.frame": 40.799999952316284,
+        "hud": 0
+       }
+      },
+      {
+       "ms": 43,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 0.5,
+        "tp.update": 0,
+        "tp.frame": 42.200000047683716,
+        "hud": 0.09999990463256836
+       }
+      },
+      {
+       "ms": 42,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 0.5,
+        "tp.update": 0,
+        "tp.frame": 41.40000009536743,
+        "hud": 0.09999990463256836
+       }
+      },
+      {
+       "ms": 71,
+       "at": "walking woods",
+       "stages": {
+        "logic": 0.6000001430511475,
+        "tp.update": 0,
+        "tp.frame": 69.79999995231628,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 48,
+       "at": "walking woods",
+       "stages": {
+        "logic": 0.6000001430511475,
+        "tp.update": 0,
+        "tp.frame": 46.799999952316284,
+        "hud": 0.09999990463256836
+       }
+      },
+      {
+       "ms": 40,
+       "at": "walking woods",
+       "stages": {
+        "logic": 1.2000000476837158,
+        "tp.update": 0,
+        "tp.frame": 38.700000047683716,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 41,
+       "at": "walking woods",
+       "stages": {
+        "logic": 0.5,
+        "tp.update": 0,
+        "tp.frame": 39.59999990463257,
+        "hud": 0.40000009536743164
+       }
+      },
+      {
+       "ms": 58,
+       "at": "walking woods",
+       "stages": {
+        "logic": 0.5,
+        "tp.update": 0,
+        "tp.frame": 57,
+        "hud": 0.10000014305114746
+       }
+      },
+      {
+       "ms": 295,
+       "at": "arriving town",
+       "stages": {
+        "logic": 9,
+        "tp.update": 0,
+        "tp.frame": 285.60000014305115,
+        "hud": 0.2999999523162842
+       }
+      },
+      {
+       "ms": 225,
+       "at": "arriving town",
+       "stages": {
+        "logic": 27.899999856948853,
+        "tp.update": 0,
+        "tp.frame": 197.10000014305115,
+        "hud": 0.39999985694885254
+       }
+      },
+      {
+       "ms": 46,
+       "at": "arriving town",
+       "stages": {
+        "logic": 0.8000001907348633,
+        "tp.update": 0,
+        "tp.frame": 44.69999980926514,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 57,
+       "at": "walking town",
+       "stages": {
+        "logic": 0.9000000953674316,
+        "tp.update": 0,
+        "tp.frame": 56.299999952316284,
+        "hud": 0.09999990463256836
+       }
+      },
+      {
+       "ms": 78,
+       "at": "walking town",
+       "stages": {
+        "logic": 1,
+        "tp.update": 0,
+        "tp.frame": 76.19999980926514,
+        "hud": 0.5
+       }
+      }
+     ],
+     "afterFrame": [],
+     "looks": null
+    },
+    "idle": {
+     "fps": 79.9,
+     "gpuBusy": 101,
+     "cap": 60,
+     "modelActiveAgo": 27
+    }
+   },
+   "m1": {
+    "label": "Low 2\u00d7 \u00b7 CPU 2.5\u00d7 (an M1) \u00b7 cap 60",
+    "readyMs": 17433,
+    "places": {
+     "lot still": {
+      "fps": 51.1,
+      "mainMs": 18.3,
+      "mainP95": 20.6,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7434,
+      "programs": 188,
+      "newPrograms": 0,
+      "heapMB": 1058,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.43,
+       "tp.frame": 16.49
+      },
+      "gpuMs": 7.05,
+      "gpuBusy": 36,
+      "breaks": [
+       "objects 7434 > 5000",
+       "heapMB 1058 > 800",
+       "fps 51.1 < 58",
+       "mainMs 18.3 > 16",
+       "mainP95 20.6 > 20"
+      ]
+     },
+     "lot walk": {
+      "fps": 47.1,
+      "mainMs": 19.4,
+      "mainP95": 23.2,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7434,
+      "programs": 188,
+      "newPrograms": 0,
+      "heapMB": 1036,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.72,
+       "tp.frame": 17.61
+      },
+      "gpuMs": 7.17,
+      "gpuBusy": 34,
+      "breaks": [
+       "objects 7434 > 5000",
+       "heapMB 1036 > 800",
+       "fps 47.1 < 58",
+       "mainMs 19.4 > 16",
+       "mainP95 23.2 > 20"
+      ]
+     },
+     "lawn still": {
+      "fps": 52.4,
+      "mainMs": 17.5,
+      "mainP95": 19.9,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7841,
+      "programs": 188,
+      "newPrograms": 0,
+      "heapMB": 1070,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.64,
+       "tp.frame": 15.73
+      },
+      "gpuMs": 7.28,
+      "gpuBusy": 38,
+      "breaks": [
+       "objects 7841 > 5000",
+       "heapMB 1070 > 800",
+       "fps 52.4 < 58",
+       "mainMs 17.5 > 16"
+      ]
+     },
+     "lawn walk": {
+      "fps": 49.7,
+      "mainMs": 18.4,
+      "mainP95": 20.6,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7841,
+      "programs": 188,
+      "newPrograms": 0,
+      "heapMB": 1090,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.67,
+       "tp.frame": 16.53
+      },
+      "gpuMs": 7.03,
+      "gpuBusy": 35,
+      "breaks": [
+       "objects 7841 > 5000",
+       "heapMB 1090 > 800",
+       "fps 49.7 < 58",
+       "mainMs 18.4 > 16",
+       "mainP95 20.6 > 20"
+      ]
+     },
+     "woods still": {
+      "fps": 52.3,
+      "mainMs": 17.7,
+      "mainP95": 19.8,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7907,
+      "programs": 188,
+      "newPrograms": 0,
+      "heapMB": 1127,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.47,
+       "tp.frame": 15.94
+      },
+      "gpuMs": 9.19,
+      "gpuBusy": 48,
+      "breaks": [
+       "objects 7907 > 5000",
+       "heapMB 1127 > 800",
+       "fps 52.3 < 58",
+       "mainMs 17.7 > 16"
+      ]
+     },
+     "woods walk": {
+      "fps": 50.1,
+      "mainMs": 18.3,
+      "mainP95": 19.9,
+      "over50": 0,
+      "draws": 0,
+      "objects": 7914,
+      "programs": 188,
+      "newPrograms": 0,
+      "heapMB": 1111,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 1.64,
+       "tp.frame": 16.36
+      },
+      "gpuMs": 8.95,
+      "gpuBusy": 45,
+      "breaks": [
+       "objects 7914 > 5000",
+       "heapMB 1111 > 800",
+       "fps 50.1 < 58",
+       "mainMs 18.3 > 16"
+      ]
+     },
+     "town still": {
+      "fps": 15.4,
+      "mainMs": 38.4,
+      "mainP95": 60.3,
+      "over50": 10,
+      "draws": 0,
+      "objects": 11198,
+      "programs": 193,
+      "newPrograms": 1,
+      "heapMB": 1802,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 2.73,
+       "tp.frame": 38.9
+      },
+      "gpuMs": 9.19,
+      "gpuBusy": 14,
+      "breaks": [
+       "over50 10 > 0",
+       "objects 11198 > 5000",
+       "newPrograms 1 > 0",
+       "heapMB 1802 > 800",
+       "fps 15.4 < 58",
+       "mainMs 38.4 > 16",
+       "mainP95 60.3 > 20"
+      ]
+     },
+     "town walk": {
+      "fps": 13.5,
+      "mainMs": 35.1,
+      "mainP95": 188.1,
+      "over50": 6,
+      "draws": 0,
+      "objects": 11862,
+      "programs": 195,
+      "newPrograms": 2,
+      "heapMB": 1624,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 3.12,
+       "tp.frame": 61.87
+      },
+      "gpuMs": 17.88,
+      "gpuBusy": 24,
+      "breaks": [
+       "over50 6 > 0",
+       "objects 11862 > 5000",
+       "newPrograms 2 > 0",
+       "heapMB 1624 > 800",
+       "fps 13.5 < 58",
+       "mainMs 35.1 > 16",
+       "mainP95 188.1 > 20",
+       "gpuMs 17.88 > 10"
+      ]
+     },
+     "crowd": {
+      "fps": 7.6,
+      "mainMs": 49.6,
+      "mainP95": 52.5,
+      "over50": 19,
+      "draws": 0,
+      "objects": 9329,
+      "programs": 204,
+      "newPrograms": 0,
+      "heapMB": 2051,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 3,
+       "tp.frame": 45.19
+      },
+      "gpuMs": 23.38,
+      "gpuBusy": 18,
+      "breaks": [
+       "over50 19 > 0",
+       "objects 9329 > 5000",
+       "heapMB 2051 > 800",
+       "fps 7.6 < 58",
+       "mainMs 49.6 > 16",
+       "mainP95 52.5 > 20",
+       "gpuMs 23.38 > 10"
+      ]
+     },
+     "drive": {
+      "fps": 31.9,
+      "mainMs": 23.6,
+      "mainP95": 59,
+      "over50": 17,
+      "draws": 0,
+      "objects": 10237,
+      "programs": 194,
+      "newPrograms": 0,
+      "heapMB": 2135,
+      "scale": 1,
+      "gpuTimed": 0,
+      "laps": {
+       "logic": 7.06,
+       "tp.frame": 20.83
+      },
+      "gpuMs": 7.35,
+      "gpuBusy": 23,
+      "breaks": [
+       "over50 17 > 0",
+       "objects 10237 > 5000",
+       "heapMB 2135 > 800",
+       "fps 31.9 < 58",
+       "mainMs 23.6 > 16",
+       "mainP95 59 > 20"
+      ]
+     }
+    },
+    "idle": {
+     "fps": 46.3,
+     "gpuBusy": 34,
+     "cap": 60,
+     "modelActiveAgo": 21
+    }
+   }
+  },
+  "breaks": [
+   "high \u00b7 load: readyMs 15816 > 15000",
+   "high \u00b7 lot still: objects 7132 > 5000",
+   "high \u00b7 lot still: heapMB 966 > 800",
+   "high \u00b7 lot still: mainMs 8.6 > 8",
+   "high \u00b7 lot still: gpuMs 12.5 > 12",
+   "high \u00b7 lot walk: objects 7232 > 5000",
+   "high \u00b7 lot walk: heapMB 974 > 800",
+   "high \u00b7 lot walk: mainMs 9 > 8",
+   "high \u00b7 lot walk: gpuMs 13.89 > 12",
+   "high \u00b7 lawn still: objects 7692 > 5000",
+   "high \u00b7 lawn still: heapMB 1029 > 800",
+   "high \u00b7 lawn still: mainMs 8.5 > 8",
+   "high \u00b7 lawn still: gpuMs 15.53 > 12",
+   "high \u00b7 lawn walk: objects 7692 > 5000",
+   "high \u00b7 lawn walk: heapMB 1028 > 800",
+   "high \u00b7 lawn walk: mainMs 9.6 > 8",
+   "high \u00b7 lawn walk: gpuMs 12.67 > 12",
+   "high \u00b7 woods still: objects 7709 > 5000",
+   "high \u00b7 woods still: heapMB 1080 > 800",
+   "high \u00b7 woods still: fps 55.4 < 58",
+   "high \u00b7 woods still: mainMs 16.9 > 8",
+   "high \u00b7 woods still: mainP95 32.9 > 12",
+   "high \u00b7 woods walk: over50 1 > 0",
+   "high \u00b7 woods walk: objects 7716 > 5000",
+   "high \u00b7 woods walk: newPrograms 1 > 0",
+   "high \u00b7 woods walk: heapMB 1113 > 800",
+   "high \u00b7 woods walk: fps 51.6 < 58",
+   "high \u00b7 woods walk: mainMs 15.6 > 8",
+   "high \u00b7 woods walk: mainP95 34.3 > 12",
+   "high \u00b7 town still: over50 1 > 0",
+   "high \u00b7 town still: objects 11269 > 5000",
+   "high \u00b7 town still: heapMB 1831 > 800",
+   "high \u00b7 town still: mainMs 14.8 > 8",
+   "high \u00b7 town still: mainP95 19 > 12",
+   "high \u00b7 town still: gpuMs 15.9 > 12",
+   "high \u00b7 town walk: over50 4 > 0",
+   "high \u00b7 town walk: objects 11858 > 5000",
+   "high \u00b7 town walk: newPrograms 3 > 0",
+   "high \u00b7 town walk: heapMB 1630 > 800",
+   "high \u00b7 town walk: fps 33.6 < 58",
+   "high \u00b7 town walk: mainMs 16.6 > 8",
+   "high \u00b7 town walk: mainP95 23.2 > 12",
+   "high \u00b7 town walk: gpuMs 25.38 > 12",
+   "high \u00b7 crowd: objects 9312 > 5000",
+   "high \u00b7 crowd: heapMB 2163 > 800",
+   "high \u00b7 crowd: fps 34.6 < 58",
+   "high \u00b7 crowd: mainMs 27.9 > 8",
+   "high \u00b7 crowd: mainP95 31.3 > 12",
+   "high \u00b7 crowd: gpuMs 31.18 > 12",
+   "high \u00b7 drive 120: objects 9171 > 5000",
+   "high \u00b7 drive 120: heapMB 2266 > 800",
+   "high \u00b7 drive 120: mainMs 10.8 > 8",
+   "high \u00b7 drive 120: mainP95 14.6 > 12",
+   "high \u00b7 tour: 14 frames over 50 ms (worst 299)",
+   "high \u00b7 idle: fps 79.9 > 31 (cap 60)",
+   "high \u00b7 idle: gpu busy 101% > 30%",
+   "m1 \u00b7 lot still: objects 7434 > 5000",
+   "m1 \u00b7 lot still: heapMB 1058 > 800",
+   "m1 \u00b7 lot still: fps 51.1 < 58",
+   "m1 \u00b7 lot still: mainMs 18.3 > 16",
+   "m1 \u00b7 lot still: mainP95 20.6 > 20",
+   "m1 \u00b7 lot walk: objects 7434 > 5000",
+   "m1 \u00b7 lot walk: heapMB 1036 > 800",
+   "m1 \u00b7 lot walk: fps 47.1 < 58",
+   "m1 \u00b7 lot walk: mainMs 19.4 > 16",
+   "m1 \u00b7 lot walk: mainP95 23.2 > 20",
+   "m1 \u00b7 lawn still: objects 7841 > 5000",
+   "m1 \u00b7 lawn still: heapMB 1070 > 800",
+   "m1 \u00b7 lawn still: fps 52.4 < 58",
+   "m1 \u00b7 lawn still: mainMs 17.5 > 16",
+   "m1 \u00b7 lawn walk: objects 7841 > 5000",
+   "m1 \u00b7 lawn walk: heapMB 1090 > 800",
+   "m1 \u00b7 lawn walk: fps 49.7 < 58",
+   "m1 \u00b7 lawn walk: mainMs 18.4 > 16",
+   "m1 \u00b7 lawn walk: mainP95 20.6 > 20",
+   "m1 \u00b7 woods still: objects 7907 > 5000",
+   "m1 \u00b7 woods still: heapMB 1127 > 800",
+   "m1 \u00b7 woods still: fps 52.3 < 58",
+   "m1 \u00b7 woods still: mainMs 17.7 > 16",
+   "m1 \u00b7 woods walk: objects 7914 > 5000",
+   "m1 \u00b7 woods walk: heapMB 1111 > 800",
+   "m1 \u00b7 woods walk: fps 50.1 < 58",
+   "m1 \u00b7 woods walk: mainMs 18.3 > 16",
+   "m1 \u00b7 town still: over50 10 > 0",
+   "m1 \u00b7 town still: objects 11198 > 5000",
+   "m1 \u00b7 town still: newPrograms 1 > 0",
+   "m1 \u00b7 town still: heapMB 1802 > 800",
+   "m1 \u00b7 town still: fps 15.4 < 58",
+   "m1 \u00b7 town still: mainMs 38.4 > 16",
+   "m1 \u00b7 town still: mainP95 60.3 > 20",
+   "m1 \u00b7 town walk: over50 6 > 0",
+   "m1 \u00b7 town walk: objects 11862 > 5000",
+   "m1 \u00b7 town walk: newPrograms 2 > 0",
+   "m1 \u00b7 town walk: heapMB 1624 > 800",
+   "m1 \u00b7 town walk: fps 13.5 < 58",
+   "m1 \u00b7 town walk: mainMs 35.1 > 16",
+   "m1 \u00b7 town walk: mainP95 188.1 > 20",
+   "m1 \u00b7 town walk: gpuMs 17.88 > 10",
+   "m1 \u00b7 crowd: over50 19 > 0",
+   "m1 \u00b7 crowd: objects 9329 > 5000",
+   "m1 \u00b7 crowd: heapMB 2051 > 800",
+   "m1 \u00b7 crowd: fps 7.6 < 58",
+   "m1 \u00b7 crowd: mainMs 49.6 > 16",
+   "m1 \u00b7 crowd: mainP95 52.5 > 20",
+   "m1 \u00b7 crowd: gpuMs 23.38 > 10",
+   "m1 \u00b7 drive 120: over50 17 > 0",
+   "m1 \u00b7 drive 120: objects 10237 > 5000",
+   "m1 \u00b7 drive 120: heapMB 2135 > 800",
+   "m1 \u00b7 drive 120: fps 31.9 < 58",
+   "m1 \u00b7 drive 120: mainMs 23.6 > 16",
+   "m1 \u00b7 drive 120: mainP95 59 > 20",
+   "m1 \u00b7 idle: fps 46.3 > 31 (cap 60)",
+   "m1 \u00b7 idle: gpu busy 34% > 30%"
+  ]
+ },
+ "new2": {
+  "label": "b2b-new2",
+  "url": "http://localhost:3109",
+  "at": "2026-12-04T09:46:25.767Z",
+  "settings": {
+   "high": {
+    "label": "High 2\u00d7 \u00b7 M4 Pro \u00b7 cap 60",
+    "readyMs": 12445,
+    "places": {
+     "lot still": {
+      "fps": 60.3,
+      "mainMs": 8.7,
+      "mainP95": 10.5,
+      "over50": 0,
+      "draws": 820,
+      "objects": 9030,
+      "programs": 304,
+      "newPrograms": 0,
+      "heapMB": 1170,
+      "scale": 1,
+      "gpuTimed": 10.85,
+      "laps": {
+       "logic": 1.62,
+       "tp:floors": 0.17,
+       "tp:camera": 0.09,
+       "tp:fx": 0.02,
+       "tp:around": 0.12,
+       "tp:sun": 0.05,
+       "tp:people": 0.33,
+       "tp:sway": 0.15,
+       "tp:cloth": 0.05,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 1,
+       "tp:cull": 0.09,
+       "tp:shadow": 0.98,
+       "tp:main": 3.93,
+       "tp:post": 0.18,
+       "tp:tags": 0.07,
+       "tp.frame": 7.23
+      },
+      "gpuMs": 13.28,
+      "gpuBusy": 80,
+      "breaks": [
+       "draws 820 > 600",
+       "objects 9030 > 5000",
+       "programs 304 > 250",
+       "heapMB 1170 > 800",
+       "mainMs 8.7 > 8",
+       "gpuMs 13.28 > 12"
+      ]
+     },
+     "lot walk": {
+      "fps": 59.9,
+      "mainMs": 8.8,
+      "mainP95": 11.2,
+      "over50": 0,
+      "draws": 518,
+      "objects": 8783,
+      "programs": 303,
+      "newPrograms": -1,
+      "heapMB": 1220,
+      "scale": 1,
+      "gpuTimed": 10.52,
+      "laps": {
+       "logic": 1.6,
+       "tp:floors": 0.1,
+       "tp:camera": 0.11,
+       "tp:fx": 0.03,
+       "tp:around": 0.17,
+       "tp:sun": 0.03,
+       "tp:people": 0.39,
+       "tp:sway": 0.18,
+       "tp:cloth": 0.05,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 1.01,
+       "tp:cull": 0.07,
+       "tp:shadow": 0.92,
+       "tp:main": 4.08,
+       "tp:post": 0.19,
+       "tp:tags": 0.06,
+       "tp.frame": 7.42
+      },
+      "gpuMs": 14.31,
+      "gpuBusy": 86,
+      "breaks": [
+       "objects 8783 > 5000",
+       "programs 303 > 250",
+       "heapMB 1220 > 800",
+       "mainMs 8.8 > 8",
+       "gpuMs 14.31 > 12"
+      ]
+     },
+     "lawn still": {
+      "fps": 60.2,
+      "mainMs": 6.5,
+      "mainP95": 7.2,
+      "over50": 0,
+      "draws": 221,
+      "objects": 9340,
+      "programs": 304,
+      "newPrograms": 0,
+      "heapMB": 1026,
+      "scale": 1,
+      "gpuTimed": 10.22,
+      "laps": {
+       "logic": 1.44,
+       "tp:floors": 0.08,
+       "tp:camera": 0.08,
+       "tp:fx": 0.02,
+       "tp:around": 0.12,
+       "tp:sun": 0.02,
+       "tp:people": 0.27,
+       "tp:sway": 0.15,
+       "tp:cloth": 0.05,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 1.04,
+       "tp:cull": 0.05,
+       "tp:shadow": 0.71,
+       "tp:main": 2.11,
+       "tp:post": 0.16,
+       "tp:tags": 0.06,
+       "tp.frame": 4.93
+      },
+      "gpuMs": 12.39,
+      "gpuBusy": 75,
+      "breaks": [
+       "objects 9340 > 5000",
+       "programs 304 > 250",
+       "heapMB 1026 > 800",
+       "gpuMs 12.39 > 12"
+      ]
+     },
+     "lawn walk": {
+      "fps": 59.9,
+      "mainMs": 6.8,
+      "mainP95": 7.7,
+      "over50": 0,
+      "draws": 217,
+      "objects": 9313,
+      "programs": 304,
+      "newPrograms": 0,
+      "heapMB": 1057,
+      "scale": 1,
+      "gpuTimed": 10.15,
+      "laps": {
+       "logic": 1.48,
+       "tp:floors": 0.07,
+       "tp:camera": 0.08,
+       "tp:fx": 0.01,
+       "tp:around": 0.18,
+       "tp:sun": 0.03,
+       "tp:people": 0.33,
+       "tp:sway": 0.17,
+       "tp:cloth": 0.05,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 1.07,
+       "tp:cull": 0.05,
+       "tp:shadow": 0.75,
+       "tp:main": 2.18,
+       "tp:post": 0.16,
+       "tp:tags": 0.05,
+       "tp.frame": 5.2
+      },
+      "gpuMs": 12.71,
+      "gpuBusy": 76,
+      "breaks": [
+       "objects 9313 > 5000",
+       "programs 304 > 250",
+       "heapMB 1057 > 800",
+       "gpuMs 12.71 > 12"
+      ]
+     },
+     "woods still": {
+      "fps": 60,
+      "mainMs": 5.9,
+      "mainP95": 7,
+      "over50": 0,
+      "draws": 258,
+      "objects": 6631,
+      "programs": 299,
+      "newPrograms": 0,
+      "heapMB": 1087,
+      "scale": 0.9,
+      "gpuTimed": 13.8,
+      "laps": {
+       "logic": 0.81,
+       "tp:floors": 0.08,
+       "tp:camera": 0.1,
+       "tp:fx": 0.01,
+       "tp:around": 0.12,
+       "tp:sun": 0.02,
+       "tp:people": 0.33,
+       "tp:sway": 0.13,
+       "tp:cloth": 0.05,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 1.16,
+       "tp:cull": 0.04,
+       "tp:shadow": 0.63,
+       "tp:main": 2.16,
+       "tp:post": 0.14,
+       "tp:tags": 0.07,
+       "tp.frame": 5.06
+      },
+      "gpuMs": 16.17,
+      "gpuBusy": 97,
+      "breaks": [
+       "objects 6631 > 5000",
+       "programs 299 > 250",
+       "heapMB 1087 > 800",
+       "gpuMs 16.17 > 12"
+      ]
+     },
+     "woods walk": {
+      "fps": 44.6,
+      "mainMs": 7.6,
+      "mainP95": 9.3,
+      "over50": 2,
+      "draws": 261,
+      "objects": 6638,
+      "programs": 309,
+      "newPrograms": 10,
+      "heapMB": 1126,
+      "scale": 0.85,
+      "gpuTimed": 13.58,
+      "laps": {
+       "logic": 0.98,
+       "tp:floors": 0.08,
+       "tp:camera": 0.1,
+       "tp:fx": 0.02,
+       "tp:around": 0.16,
+       "tp:sun": 0.02,
+       "tp:people": 0.41,
+       "tp:sway": 0.17,
+       "tp:cloth": 0.05,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 1.28,
+       "tp:cull": 0.04,
+       "tp:shadow": 0.89,
+       "tp:main": 2.62,
+       "tp:post": 6.26,
+       "tp:tags": 0.06,
+       "tp.frame": 12.19
+      },
+      "gpuMs": 21.37,
+      "gpuBusy": 95,
+      "breaks": [
+       "over50 2 > 0",
+       "objects 6638 > 5000",
+       "programs 309 > 250",
+       "newPrograms 10 > 0",
+       "heapMB 1126 > 800",
+       "fps 44.6 < 58",
+       "gpuMs 21.37 > 12"
+      ]
+     },
+     "town still": {
+      "fps": 60,
+      "mainMs": 11.7,
+      "mainP95": 13.1,
+      "over50": 0,
+      "draws": 664,
+      "objects": 9833,
+      "programs": 321,
+      "newPrograms": 0,
+      "heapMB": 1552,
+      "scale": 1,
+      "gpuTimed": 12,
+      "laps": {
+       "logic": 1.43,
+       "tp:floors": 0.09,
+       "tp:camera": 0.11,
+       "tp:fx": 0.02,
+       "tp:around": 0.13,
+       "tp:sun": 0.02,
+       "tp:people": 0.45,
+       "tp:sway": 0.15,
+       "tp:cloth": 0.07,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 1.72,
+       "tp:cull": 0.04,
+       "tp:shadow": 1.22,
+       "tp:main": 5.73,
+       "tp:post": 0.26,
+       "tp:tags": 0.11,
+       "tp.frame": 10.14
+      },
+      "gpuMs": 16.67,
+      "gpuBusy": 100,
+      "breaks": [
+       "draws 664 > 600",
+       "objects 9833 > 5000",
+       "programs 321 > 250",
+       "heapMB 1552 > 800",
+       "mainMs 11.7 > 8",
+       "mainP95 13.1 > 12",
+       "gpuMs 16.67 > 12"
+      ]
+     },
+     "town walk": {
+      "fps": 56,
+      "mainMs": 14.3,
+      "mainP95": 17.2,
+      "over50": 2,
+      "draws": 555,
+      "objects": 10066,
+      "programs": 321,
+      "newPrograms": 2,
+      "heapMB": 1632,
+      "scale": 1,
+      "gpuTimed": 11.76,
+      "laps": {
+       "logic": 1.98,
+       "tp:floors": 0.09,
+       "tp:camera": 0.12,
+       "tp:fx": 0.02,
+       "tp:around": 0.22,
+       "tp:sun": 0.03,
+       "tp:people": 0.59,
+       "tp:sway": 0.19,
+       "tp:cloth": 0.07,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 2.03,
+       "tp:cull": 0.05,
+       "tp:shadow": 1.7,
+       "tp:main": 7.6,
+       "tp:post": 0.33,
+       "tp:tags": 0.14,
+       "tp.frame": 13.22,
+       "tp:storey": 1.51
+      },
+      "gpuMs": 17.18,
+      "gpuBusy": 96,
+      "breaks": [
+       "over50 2 > 0",
+       "objects 10066 > 5000",
+       "programs 321 > 250",
+       "newPrograms 2 > 0",
+       "heapMB 1632 > 800",
+       "fps 56 < 58",
+       "mainMs 14.3 > 8",
+       "mainP95 17.2 > 12",
+       "gpuMs 17.18 > 12"
+      ]
+     },
+     "crowd": {
+      "fps": 38.1,
+      "mainMs": 24.9,
+      "mainP95": 29.4,
+      "over50": 1,
+      "draws": 2127,
+      "objects": 10949,
+      "programs": 354,
+      "newPrograms": 2,
+      "heapMB": 2060,
+      "scale": 0.7,
+      "gpuTimed": 17.56,
+      "laps": {
+       "logic": 2.65,
+       "tp:floors": 0.1,
+       "tp:camera": 0.12,
+       "tp:fx": 0.03,
+       "tp:around": 0.13,
+       "tp:sun": 0.04,
+       "tp:people": 2.81,
+       "tp:sway": 0.26,
+       "tp:cloth": 0.49,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 1.77,
+       "tp:cull": 0.06,
+       "tp:shadow": 3.8,
+       "tp:main": 12.22,
+       "tp:post": 0.39,
+       "tp:tags": 0.32,
+       "tp.frame": 22.57
+      },
+      "gpuMs": 26.08,
+      "gpuBusy": 99,
+      "breaks": [
+       "over50 1 > 0",
+       "draws 2127 > 600",
+       "objects 10949 > 5000",
+       "programs 354 > 250",
+       "newPrograms 2 > 0",
+       "heapMB 2060 > 800",
+       "fps 38.1 < 58",
+       "mainMs 24.9 > 8",
+       "mainP95 29.4 > 12",
+       "gpuMs 26.08 > 12"
+      ]
+     },
+     "drive": {
+      "fps": 59.3,
+      "mainMs": 7.3,
+      "mainP95": 14.7,
+      "over50": 3,
+      "draws": 244,
+      "objects": 8647,
+      "programs": 333,
+      "newPrograms": 0,
+      "heapMB": 2246,
+      "scale": 1,
+      "gpuTimed": 9.11,
+      "laps": {
+       "logic": 1.89,
+       "tp:floors": 0.08,
+       "tp:camera": 0.1,
+       "tp:fx": 0.02,
+       "tp:around": 0.39,
+       "tp:sun": 0.02,
+       "tp:people": 0.27,
+       "tp:sway": 0.19,
+       "tp:cloth": 0.05,
+       "tp:hands": 0,
+       "tp:build": 0,
+       "tp:matrices": 1.36,
+       "tp:cull": 0.04,
+       "tp:shadow": 0.93,
+       "tp:main": 2.56,
+       "tp:post": 0.18,
+       "tp:tags": 0.06,
+       "tp.frame": 6.27
+      },
+      "gpuMs": 11.96,
+      "gpuBusy": 71,
+      "breaks": [
+       "over50 3 > 0",
+       "objects 8647 > 5000",
+       "programs 333 > 250",
+       "heapMB 2246 > 800",
+       "mainP95 14.7 > 12"
+      ]
+     }
+    },
+    "tour": {
+     "over50": 18,
+     "worst": 119,
+     "frames": [
+      {
+       "ms": 57,
+       "at": "arriving lot",
+       "outside": []
+      },
+      {
+       "ms": 86,
+       "at": "arriving lot",
+       "outside": [
+        "35ms Worker.onmessage apps/client/src/world/tp/far3d.ts:203"
+       ]
+      },
+      {
+       "ms": 119,
+       "at": "arriving woods",
+       "outside": []
+      },
+      {
+       "ms": 55,
+       "at": "walking woods",
+       "outside": []
+      },
+      {
+       "ms": 62,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 84,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 51,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 77,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 75,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 97,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 78,
+       "at": "arriving town",
+       "outside": [
+        "30ms Worker.onmessage apps/client/src/world/tp/far3d.ts:203"
+       ]
+      },
+      {
+       "ms": 83,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 68,
+       "at": "arriving town",
+       "outside": []
+      },
+      {
+       "ms": 63,
+       "at": "arriving town",
+       "outside": [
+        "25ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 57,
+       "at": "arriving town",
+       "outside": [
+        "19ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 105,
+       "at": "arriving town",
+       "outside": [
+        "24ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 90,
+       "at": "arriving town",
+       "outside": [
+        "32ms Worker.onmessage apps/client/src/world/tp/far3d.ts:203",
+        "31ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      },
+      {
+       "ms": 59,
+       "at": "arriving town",
+       "outside": [
+        "10ms TimerHandler:setTimeout apps/client/src/world/after-frame.ts:49"
+       ]
+      }
+     ],
+     "slowFrames": [
+      {
+       "ms": 56,
+       "at": "arriving lot",
+       "stages": {
+        "logic": 17.90000009536743,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0.20000004768371582,
+        "tp:fx": 0,
+        "tp:around": 3.5,
+        "tp:sun": 0,
+        "tp:people": 0,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.5999999046325684,
+        "tp:cull": 1.4000000953674316,
+        "tp:shadow": 0.39999985694885254,
+        "tp:main": 30.200000047683716,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0,
+        "tp.frame": 37.89999985694885,
+        "hud": 0.10000014305114746
+       }
+      },
+      {
+       "ms": 49,
+       "at": "arriving lot",
+       "stages": {
+        "logic": 16.700000047683716,
+        "tp.update": 0,
+        "tp:floors": 0,
+        "tp:camera": 0.19999980926513672,
+        "tp:fx": 0,
+        "tp:around": 3,
+        "tp:sun": 0,
+        "tp:people": 0.3000001907348633,
+        "tp:sway": 0.19999980926513672,
+        "tp:cloth": 0,
+        "tp:hands": 0.10000014305114746,
+        "tp:build": 0,
+        "tp:matrices": 1.7999999523162842,
+        "tp:cull": 3.299999952316284,
+        "tp:shadow": 1.5,
+        "tp:main": 21.700000047683716,
+        "tp:post": 0.40000009536743164,
+        "tp:tags": 0,
+        "tp.frame": 32.5,
+        "hud": 0.09999990463256836
+       }
+      },
+      {
+       "ms": 46,
+       "at": "walking lot",
+       "stages": {
+        "logic": 16.40000009536743,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0,
+        "tp:fx": 0.10000014305114746,
+        "tp:around": 0.20000004768371582,
+        "tp:sun": 0,
+        "tp:people": 0.19999980926513672,
+        "tp:sway": 0.3000001907348633,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.2999999523162842,
+        "tp:cull": 3.200000047683716,
+        "tp:shadow": 1.3999998569488525,
+        "tp:main": 21.700000047683716,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 28.799999952316284,
+        "hud": 0.40000009536743164
+       }
+      },
+      {
+       "ms": 100,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 1,
+        "tp.update": 0,
+        "tp:floors": 92.29999995231628,
+        "tp:camera": 0.10000014305114746,
+        "tp:fx": 0.09999990463256836,
+        "tp:around": 0.20000004768371582,
+        "tp:sun": 0,
+        "tp:people": 0.39999985694885254,
+        "tp:sway": 0.3000001907348633,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.5,
+        "tp:cull": 0.09999990463256836,
+        "tp:shadow": 0.7999999523162842,
+        "tp:main": 2.6000001430511475,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 98.79999995231628,
+        "hud": 0.40000009536743164
+       }
+      },
+      {
+       "ms": 48,
+       "at": "arriving woods",
+       "stages": {
+        "logic": 1.1000001430511475,
+        "tp.update": 0,
+        "tp:floors": 40.5,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 0.09999990463256836,
+        "tp:sun": 0.10000014305114746,
+        "tp:people": 0.39999985694885254,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.6000001430511475,
+        "tp:cull": 0,
+        "tp:shadow": 0.7000000476837158,
+        "tp:main": 2.799999952316284,
+        "tp:post": 0.19999980926513672,
+        "tp:tags": 0,
+        "tp.frame": 46.69999980926514,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 50,
+       "at": "walking woods",
+       "stages": {
+        "logic": 0.8999998569488525,
+        "tp.update": 0,
+        "tp:floors": 42.60000014305115,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 0.10000014305114746,
+        "tp:sun": 0,
+        "tp:people": 0.5999999046325684,
+        "tp:sway": 0.09999990463256836,
+        "tp:cloth": 0.10000014305114746,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.5,
+        "tp:cull": 0.09999990463256836,
+        "tp:shadow": 0.5,
+        "tp:main": 2.799999952316284,
+        "tp:post": 0.6000001430511475,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 49.200000047683716,
+        "hud": 0.10000014305114746
+       }
+      },
+      {
+       "ms": 61,
+       "at": "arriving town",
+       "stages": {
+        "logic": 1.2000000476837158,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 1.4000000953674316,
+        "tp:sun": 0,
+        "tp:people": 53.799999952316284,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.4000000953674316,
+        "tp:cull": 0,
+        "tp:shadow": 0.5,
+        "tp:main": 1.5999999046325684,
+        "tp:post": 0.5999999046325684,
+        "tp:tags": 0,
+        "tp.frame": 59.69999980926514,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 83,
+       "at": "arriving town",
+       "stages": {
+        "logic": 1.0999999046325684,
+        "tp.update": 0,
+        "tp:floors": 0,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 11.800000190734863,
+        "tp:sun": 0,
+        "tp:people": 64.09999990463257,
+        "tp:sway": 0.09999990463256836,
+        "tp:cloth": 0.10000014305114746,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.2999999523162842,
+        "tp:cull": 0,
+        "tp:shadow": 0.6000001430511475,
+        "tp:main": 3.8999998569488525,
+        "tp:post": 0.09999990463256836,
+        "tp:tags": 0.10000014305114746,
+        "tp.frame": 82.20000004768372,
+        "hud": 0.09999990463256836
+       }
+      },
+      {
+       "ms": 50,
+       "at": "arriving town",
+       "stages": {
+        "logic": 4.900000095367432,
+        "tp.update": 0,
+        "tp:floors": 0,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0.10000014305114746,
+        "tp:around": 38.59999990463257,
+        "tp:sun": 0,
+        "tp:people": 2.5,
+        "tp:sway": 0.10000014305114746,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.1999998092651367,
+        "tp:cull": 0.10000014305114746,
+        "tp:shadow": 0.2999999523162842,
+        "tp:main": 1.2999999523162842,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 44.69999980926514,
+        "hud": 0.3000001907348633
+       }
+      },
+      {
+       "ms": 76,
+       "at": "arriving town",
+       "stages": {
+        "logic": 11.799999952316284,
+        "tp.update": 0,
+        "tp:floors": 0.10000014305114746,
+        "tp:camera": 0.19999980926513672,
+        "tp:fx": 0,
+        "tp:around": 1.7000000476837158,
+        "tp:sun": 0,
+        "tp:people": 55.10000014305115,
+        "tp:sway": 0.09999990463256836,
+        "tp:cloth": 0.09999990463256836,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.4000000953674316,
+        "tp:cull": 1.7999999523162842,
+        "tp:shadow": 0.40000009536743164,
+        "tp:main": 2.0999999046325684,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0.20000004768371582,
+        "tp.frame": 63.5,
+        "hud": 0.40000009536743164
+       }
+      },
+      {
+       "ms": 72,
+       "at": "arriving town",
+       "stages": {
+        "logic": 3.4000000953674316,
+        "tp.update": 0,
+        "tp:floors": 0,
+        "tp:camera": 0.09999990463256836,
+        "tp:fx": 0,
+        "tp:around": 4.400000095367432,
+        "tp:sun": 0.09999990463256836,
+        "tp:people": 9.200000047683716,
+        "tp:sway": 0.09999990463256836,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.6000001430511475,
+        "tp:cull": 0,
+        "tp:shadow": 1,
+        "tp:main": 52,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 68.79999995231628,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 95,
+       "at": "arriving town",
+       "stages": {
+        "logic": 34.40000009536743,
+        "tp.update": 0,
+        "tp:floors": 0,
+        "tp:camera": 0.20000004768371582,
+        "tp:fx": 0,
+        "tp:around": 2.700000047683716,
+        "tp:sun": 0.09999990463256836,
+        "tp:people": 8.100000143051147,
+        "tp:sway": 0.19999980926513672,
+        "tp:cloth": 0.10000014305114746,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 2.799999952316284,
+        "tp:cull": 2.4000000953674316,
+        "tp:shadow": 1.6999998092651367,
+        "tp:main": 41.5,
+        "tp:post": 0.3000001907348633,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 60.299999952316284,
+        "hud": 0.40000009536743164
+       }
+      },
+      {
+       "ms": 41,
+       "at": "arriving town",
+       "stages": {
+        "logic": 9.299999952316284,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0.20000004768371582,
+        "tp:fx": 0,
+        "tp:around": 3,
+        "tp:sun": 0,
+        "tp:people": 8.700000047683716,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0.09999990463256836,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 2.200000047683716,
+        "tp:cull": 0.09999990463256836,
+        "tp:shadow": 11.5,
+        "tp:main": 5.300000190734863,
+        "tp:post": 0.19999980926513672,
+        "tp:tags": 0.10000014305114746,
+        "tp.frame": 31.700000047683716,
+        "hud": 0.20000004768371582
+       }
+      },
+      {
+       "ms": 82,
+       "at": "arriving town",
+       "stages": {
+        "logic": 18.600000143051147,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0,
+        "tp:fx": 0,
+        "tp:around": 1.9000000953674316,
+        "tp:sun": 0.09999990463256836,
+        "tp:people": 20.200000047683716,
+        "tp:sway": 0.20000004768371582,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 2.299999952316284,
+        "tp:cull": 2.799999952316284,
+        "tp:shadow": 1.3999998569488525,
+        "tp:main": 33.10000014305115,
+        "tp:post": 0.2999999523162842,
+        "tp:tags": 0.10000014305114746,
+        "tp.frame": 62.5,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 67,
+       "at": "arriving town",
+       "stages": {
+        "logic": 9.799999952316284,
+        "tp.update": 0,
+        "tp:floors": 0.10000014305114746,
+        "tp:camera": 0.19999980926513672,
+        "tp:fx": 0.10000014305114746,
+        "tp:around": 3.0999999046325684,
+        "tp:sun": 0,
+        "tp:people": 42.60000014305115,
+        "tp:sway": 0.19999980926513672,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 2.200000047683716,
+        "tp:cull": 1.4000000953674316,
+        "tp:shadow": 1.1999998092651367,
+        "tp:main": 5.700000047683716,
+        "tp:post": 0.20000004768371582,
+        "tp:tags": 0.10000014305114746,
+        "tp.frame": 57.10000014305115,
+        "hud": 0.2999999523162842
+       }
+      },
+      {
+       "ms": 76,
+       "at": "arriving town",
+       "stages": {
+        "logic": 23.40000009536743,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0.10000014305114746,
+        "tp:fx": 0.09999990463256836,
+        "tp:around": 1.4000000953674316,
+        "tp:sun": 0.09999990463256836,
+        "tp:people": 12.200000047683716,
+        "tp:sway": 0.2999999523162842,
+        "tp:cloth": 0.40000009536743164,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 2.299999952316284,
+        "tp:cull": 1.5,
+        "tp:shadow": 2.5,
+        "tp:main": 31.09999990463257,
+        "tp:post": 0.3000001907348633,
+        "tp:tags": 0.09999990463256836,
+        "tp.frame": 52.5,
+        "hud": 0.5
+       }
+      },
+      {
+       "ms": 46,
+       "at": "arriving town",
+       "stages": {
+        "logic": 1.5999999046325684,
+        "tp.update": 0,
+        "tp:floors": 0.09999990463256836,
+        "tp:camera": 0,
+        "tp:fx": 0.10000014305114746,
+        "tp:around": 2.0999999046325684,
+        "tp:sun": 0.10000014305114746,
+        "tp:people": 0.2999999523162842,
+        "tp:sway": 0.2999999523162842,
+        "tp:cloth": 0,
+        "tp:hands": 0,
+        "tp:build": 0,
+        "tp:matrices": 1.7000000476837158,
+        "tp:cull": 0.09999990463256836,
+        "tp:shadow": 2.0999999046325684,
+        "tp:main": 36.700000047683716,
+        "tp:post": 0.3000001907348633,
+        "tp:tags": 0,
+        "tp.frame": 43.90000009536743,
+        "hud": 0.19999980926513672
+       }
+      }
+     ],
+     "afterFrame": [
+      {
+       "k": "storeys",
+       "n": 78,
+       "ms": 1148.5000002384186,
+       "max": 399.5
+      },
+      {
+       "k": "physics:chunks",
+       "n": 38,
+       "ms": 95.29999947547913,
+       "max": 49.200000047683716
+      },
+      {
+       "k": "grounds:edits",
+       "n": 1,
+       "ms": 0.9000000953674316,
+       "max": 0.9000000953674316
+      }
+     ],
+     "looks": {
+      "n": 36,
+      "ms": 1952.4999997615814,
+      "max": 229.09999990463257,
+      "slow": [
+       {
+        "ms": 229,
+        "what": "woman top-turtleneck,bottom-longskirt,outer-coat,shoes-hightops,hat-beret,hair-long,brows,lashes,extra-backpack",
+        "at": 90921
+       },
+       {
+        "ms": 189,
+        "what": "woman top-sweater,bottom-trousers,outer-raincoat,shoes-sandals,hat-beret,hair-curly,eyewear-glasses,brows,lashes,extra-earrings",
+        "at": 85090
+       },
+       {
+        "ms": 158,
+        "what": "woman top-sweater,bottom-shorts,outer-puffer,shoes-sandals,hat-beret,hair-short,brows,lashes",
+        "at": 84326
+       },
+       {
+        "ms": 150,
+        "what": "man top-dress,outer-vest,shoes-boots,hat-cap,hair-buzz,beard-stubble,brows,lashes,extra-backpack",
+        "at": 89575
+       },
+       {
+        "ms": 137,
+        "what": "man top-turtleneck,bottom-joggers,outer-parka,shoes-boots,hat-beret,hair-buzz,eyewear-sunglasses,brows,lashes,extra-scarf",
+        "at": 87617
+       },
+       {
+        "ms": 123,
+        "what": "man top-dress,outer-vest,shoes-loafers,hat-beret,hair-bob,eyewear-round,brows,lashes,extra-watch",
+        "at": 86250
+       },
+       {
+        "ms": 118,
+        "what": "man top-blazer,bottom-cargo,outer-denim,shoes-sneakers,hat-beanie,hair-bun,beard-stubble,brows,lashes",
+        "at": 88001
+       },
+       {
+        "ms": 113,
+        "what": "woman top-cardigan,bottom-shorts,shoes-sandals,hat-beanie,hair-ponytail,brows,lashes,extra-necklace",
+        "at": 89924
+       },
+       {
+        "ms": 92,
+        "what": "man top-sweater,bottom-trousers,outer-coat,shoes-loafers,hat-cap,hair-bob,brows,lashes",
+        "at": 89143
+       },
+       {
+        "ms": 85,
+        "what": "woman top-cardigan,bottom-skirt,outer-raincoat,shoes-sandals,hat-beanie,hair-bob,brows,lashes,extra-scarf",
+        "at": 88369
+       },
+       {
+        "ms": 82,
+        "what": "woman top-dress,outer-denim,shoes-boots,hat-cap,hair-bald,brows,lashes,extra-scarf",
+        "at": 89225
+       },
+       {
+        "ms": 74,
+        "what": "man top-tee,bottom-jeans,shoes-sneakers,hair-short,brows,lashes",
+        "at": 8325
+       }
+      ],
+      "parts": {
+       "worn": 31.90000009536743,
+       "prep": 1436,
+       "body": 1605.6000001430511,
+       "skel": 10.09999942779541,
+       "bind": 304.90000009536743
+      }
+     }
+    },
+    "idle": {
+     "fps": 30.2,
+     "gpuBusy": 44,
+     "cap": 30,
+     "modelActiveAgo": 19078
+    }
+   },
+   "m1": {
+    "label": "Low 2\u00d7 \u00b7 CPU 2.5\u00d7 (an M1) \u00b7 cap 60",
+    "readyMs": 13858,
+    "places": {
+     "lot still": {
+      "fps": 53.2,
+      "mainMs": 17,
+      "mainP95": 20,
+      "over50": 0,
+      "draws": 282,
+      "objects": 8414,
+      "programs": 267,
+      "newPrograms": 0,
+      "heapMB": 1052,
+      "scale": 1,
+      "gpuTimed": 4.8,
+      "laps": {
+       "logic": 2.23,
+       "tp:floors": 0.23,
+       "tp:camera": 0.32,
+       "tp:fx": 0.04,
+       "tp:around": 0.33,
+       "tp:sun": 0.1,
+       "tp:people": 0.86,
+       "tp:sway": 0.43,
+       "tp:cloth": 0.14,
+       "tp:hands": 0.02,
+       "tp:build": 0,
+       "tp:matrices": 2.71,
+       "tp:cull": 0.17,
+       "tp:shadow": 0,
+       "tp:main": 8.9,
+       "tp:tags": 0.2,
+       "tp.frame": 14.59
+      },
+      "gpuMs": 7.23,
+      "gpuBusy": 38,
+      "breaks": [
+       "objects 8414 > 5000",
+       "programs 267 > 250",
+       "heapMB 1052 > 800",
+       "fps 53.2 < 58",
+       "mainMs 17 > 16"
+      ]
+     },
+     "lot walk": {
+      "fps": 49.4,
+      "mainMs": 18.3,
+      "mainP95": 21.3,
+      "over50": 0,
+      "draws": 378,
+      "objects": 8414,
+      "programs": 269,
+      "newPrograms": 2,
+      "heapMB": 1105,
+      "scale": 1,
+      "gpuTimed": 4.61,
+      "laps": {
+       "logic": 2.24,
+       "tp:floors": 0.2,
+       "tp:camera": 0.32,
+       "tp:fx": 0.06,
+       "tp:around": 0.45,
+       "tp:sun": 0.06,
+       "tp:people": 0.98,
+       "tp:sway": 0.49,
+       "tp:cloth": 0.14,
+       "tp:hands": 0.02,
+       "tp:build": 0.01,
+       "tp:matrices": 2.71,
+       "tp:cull": 0.15,
+       "tp:shadow": 0,
+       "tp:main": 10.08,
+       "tp:tags": 0.2,
+       "tp.frame": 15.99
+      },
+      "gpuMs": 7.61,
+      "gpuBusy": 38,
+      "breaks": [
+       "objects 8414 > 5000",
+       "programs 269 > 250",
+       "newPrograms 2 > 0",
+       "heapMB 1105 > 800",
+       "fps 49.4 < 58",
+       "mainMs 18.3 > 16",
+       "mainP95 21.3 > 20"
+      ]
+     },
+     "lawn still": {
+      "fps": 60.1,
+      "mainMs": 13.1,
+      "mainP95": 14.8,
+      "over50": 0,
+      "draws": 148,
+      "objects": 9080,
+      "programs": 270,
+      "newPrograms": 0,
+      "heapMB": 1228,
+      "scale": 1,
+      "gpuTimed": 4,
+      "laps": {
+       "logic": 1.92,
+       "tp:floors": 0.2,
+       "tp:camera": 0.29,
+       "tp:fx": 0.05,
+       "tp:around": 0.29,
+       "tp:sun": 0.04,
+       "tp:people": 0.72,
+       "tp:sway": 0.36,
+       "tp:cloth": 0.14,
+       "tp:hands": 0.01,
+       "tp:build": 0.01,
+       "tp:matrices": 2.92,
+       "tp:cull": 0.14,
+       "tp:shadow": 0,
+       "tp:main": 5.33,
+       "tp:tags": 0.18,
+       "tp.frame": 10.78
+      },
+      "gpuMs": 6.65,
+      "gpuBusy": 40,
+      "breaks": [
+       "objects 9080 > 5000",
+       "programs 270 > 250",
+       "heapMB 1228 > 800"
+      ]
+     },
+     "lawn walk": {
+      "fps": 60,
+      "mainMs": 13.3,
+      "mainP95": 15.7,
+      "over50": 0,
+      "draws": 173,
+      "objects": 9053,
+      "programs": 270,
+      "newPrograms": 0,
+      "heapMB": 1245,
+      "scale": 1,
+      "gpuTimed": 3.95,
+      "laps": {
+       "logic": 2.12,
+       "tp:floors": 0.19,
+       "tp:camera": 0.25,
+       "tp:fx": 0.03,
+       "tp:around": 0.42,
+       "tp:sun": 0.05,
+       "tp:people": 0.81,
+       "tp:sway": 0.42,
+       "tp:cloth": 0.13,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 2.9,
+       "tp:cull": 0.11,
+       "tp:shadow": 0,
+       "tp:main": 5.4,
+       "tp:tags": 0.15,
+       "tp.frame": 10.96
+      },
+      "gpuMs": 6.48,
+      "gpuBusy": 39,
+      "breaks": [
+       "objects 9053 > 5000",
+       "programs 270 > 250",
+       "heapMB 1245 > 800"
+      ]
+     },
+     "woods still": {
+      "fps": 60.1,
+      "mainMs": 13.6,
+      "mainP95": 15.3,
+      "over50": 0,
+      "draws": 205,
+      "objects": 6562,
+      "programs": 263,
+      "newPrograms": 0,
+      "heapMB": 1014,
+      "scale": 1,
+      "gpuTimed": 4.84,
+      "laps": {
+       "logic": 1.94,
+       "tp:floors": 0.21,
+       "tp:camera": 0.28,
+       "tp:fx": 0.04,
+       "tp:around": 0.31,
+       "tp:sun": 0.04,
+       "tp:people": 0.87,
+       "tp:sway": 0.37,
+       "tp:cloth": 0.11,
+       "tp:hands": 0.01,
+       "tp:build": 0.01,
+       "tp:matrices": 3.09,
+       "tp:cull": 0.11,
+       "tp:shadow": 0,
+       "tp:main": 5.65,
+       "tp:tags": 0.19,
+       "tp.frame": 11.39
+      },
+      "gpuMs": 7.26,
+      "gpuBusy": 44,
+      "breaks": [
+       "objects 6562 > 5000",
+       "programs 263 > 250",
+       "heapMB 1014 > 800"
+      ]
+     },
+     "woods walk": {
+      "fps": 59.7,
+      "mainMs": 14.1,
+      "mainP95": 16,
+      "over50": 0,
+      "draws": 205,
+      "objects": 6569,
+      "programs": 263,
+      "newPrograms": 0,
+      "heapMB": 1055,
+      "scale": 1,
+      "gpuTimed": 4.79,
+      "laps": {
+       "logic": 2.12,
+       "tp:floors": 0.2,
+       "tp:camera": 0.31,
+       "tp:fx": 0.04,
+       "tp:around": 0.35,
+       "tp:sun": 0.06,
+       "tp:people": 1,
+       "tp:sway": 0.44,
+       "tp:cloth": 0.13,
+       "tp:hands": 0.02,
+       "tp:build": 0,
+       "tp:matrices": 3.05,
+       "tp:cull": 0.12,
+       "tp:shadow": 0,
+       "tp:main": 5.72,
+       "tp:tags": 0.23,
+       "tp.frame": 11.76
+      },
+      "gpuMs": 7.18,
+      "gpuBusy": 43,
+      "breaks": [
+       "objects 6569 > 5000",
+       "programs 263 > 250",
+       "heapMB 1055 > 800"
+      ]
+     },
+     "town still": {
+      "fps": 30.5,
+      "mainMs": 25.4,
+      "mainP95": 32,
+      "over50": 15,
+      "draws": 416,
+      "objects": 10113,
+      "programs": 271,
+      "newPrograms": 0,
+      "heapMB": 1493,
+      "scale": 1,
+      "gpuTimed": 4.85,
+      "laps": {
+       "tp:storey": 13.01,
+       "logic": 3.17,
+       "tp:floors": 0.26,
+       "tp:camera": 0.31,
+       "tp:fx": 0.04,
+       "tp:around": 1.82,
+       "tp:sun": 0.07,
+       "tp:people": 1.54,
+       "tp:sway": 0.42,
+       "tp:cloth": 0.17,
+       "tp:hands": 0.01,
+       "tp:build": 0,
+       "tp:matrices": 4.35,
+       "tp:cull": 0.12,
+       "tp:shadow": 0,
+       "tp:main": 12.84,
+       "tp:tags": 0.39,
+       "tp.frame": 22.49
+      },
+      "gpuMs": 7.96,
+      "gpuBusy": 24,
+      "breaks": [
+       "over50 15 > 0",
+       "objects 10113 > 5000",
+       "programs 271 > 250",
+       "heapMB 1493 > 800",
+       "fps 30.5 < 58",
+       "mainMs 25.4 > 16",
+       "mainP95 32 > 20"
+      ]
+     },
+     "town walk": {
+      "fps": 29.3,
+      "mainMs": 26.7,
+      "mainP95": 32.3,
+      "over50": 2,
+      "draws": 452,
+      "objects": 10001,
+      "programs": 273,
+      "newPrograms": 2,
+      "heapMB": 1547,
+      "scale": 1,
+      "gpuTimed": 4.65,
+      "laps": {
+       "logic": 3.4,
+       "tp:floors": 0.27,
+       "tp:camera": 0.37,
+       "tp:fx": 0.04,
+       "tp:around": 0.57,
+       "tp:sun": 0.09,
+       "tp:people": 1.94,
+       "tp:sway": 0.5,
+       "tp:cloth": 0.14,
+       "tp:hands": 0.02,
+       "tp:build": 0.01,
+       "tp:matrices": 4.51,
+       "tp:cull": 0.09,
+       "tp:shadow": 0,
+       "tp:main": 18.04,
+       "tp:tags": 0.4,
+       "tp.frame": 27.09,
+       "tp:storey": 2.97
+      },
+      "gpuMs": 12.61,
+      "gpuBusy": 37,
+      "breaks": [
+       "over50 2 > 0",
+       "objects 10001 > 5000",
+       "programs 273 > 250",
+       "newPrograms 2 > 0",
+       "heapMB 1547 > 800",
+       "fps 29.3 < 58",
+       "mainMs 26.7 > 16",
+       "mainP95 32.3 > 20",
+       "gpuMs 12.61 > 10"
+      ]
+     },
+     "crowd": {
+      "fps": 19.4,
+      "mainMs": 46.6,
+      "mainP95": 62.2,
+      "over50": 23,
+      "draws": 740,
+      "objects": 10682,
+      "programs": 286,
+      "newPrograms": 0,
+      "heapMB": 1739,
+      "scale": 1,
+      "gpuTimed": 12.2,
+      "laps": {
+       "logic": 3.57,
+       "tp:floors": 0.32,
+       "tp:camera": 0.37,
+       "tp:fx": 0.06,
+       "tp:around": 0.37,
+       "tp:sun": 0.07,
+       "tp:people": 8.38,
+       "tp:sway": 1.08,
+       "tp:cloth": 1.24,
+       "tp:hands": 0.02,
+       "tp:build": 0.02,
+       "tp:matrices": 4.54,
+       "tp:cull": 0.19,
+       "tp:shadow": 0,
+       "tp:main": 27.31,
+       "tp:tags": 0.88,
+       "tp.frame": 44.94
+      },
+      "gpuMs": 18.55,
+      "gpuBusy": 36,
+      "breaks": [
+       "over50 23 > 0",
+       "draws 740 > 600",
+       "objects 10682 > 5000",
+       "programs 286 > 250",
+       "heapMB 1739 > 800",
+       "fps 19.4 < 58",
+       "mainMs 46.6 > 16",
+       "mainP95 62.2 > 20",
+       "gpuMs 18.55 > 10"
+      ]
+     },
+     "drive": {
+      "fps": 46.3,
+      "mainMs": 17,
+      "mainP95": 25.2,
+      "over50": 6,
+      "draws": 146,
+      "objects": 7917,
+      "programs": 268,
+      "newPrograms": 0,
+      "heapMB": 1852,
+      "scale": 1,
+      "gpuTimed": 4.18,
+      "laps": {
+       "logic": 4.11,
+       "tp:floors": 0.22,
+       "tp:camera": 0.32,
+       "tp:fx": 0.06,
+       "tp:around": 1.06,
+       "tp:sun": 0.06,
+       "tp:people": 0.68,
+       "tp:sway": 0.48,
+       "tp:cloth": 0.14,
+       "tp:hands": 0.02,
+       "tp:build": 0.01,
+       "tp:matrices": 4.01,
+       "tp:cull": 0.12,
+       "tp:shadow": 0,
+       "tp:main": 6.89,
+       "tp:tags": 0.21,
+       "tp.frame": 14.38
+      },
+      "gpuMs": 6.29,
+      "gpuBusy": 29,
+      "breaks": [
+       "over50 6 > 0",
+       "objects 7917 > 5000",
+       "programs 268 > 250",
+       "heapMB 1852 > 800",
+       "fps 46.3 < 58",
+       "mainMs 17 > 16",
+       "mainP95 25.2 > 20"
+      ]
+     }
+    },
+    "idle": {
+     "fps": 30,
+     "gpuBusy": 26,
+     "cap": 30,
+     "modelActiveAgo": 19156
+    }
+   }
+  },
+  "breaks": [
+   "high \u00b7 lot still: draws 820 > 600",
+   "high \u00b7 lot still: objects 9030 > 5000",
+   "high \u00b7 lot still: programs 304 > 250",
+   "high \u00b7 lot still: heapMB 1170 > 800",
+   "high \u00b7 lot still: mainMs 8.7 > 8",
+   "high \u00b7 lot still: gpuMs 13.28 > 12",
+   "high \u00b7 lot walk: objects 8783 > 5000",
+   "high \u00b7 lot walk: programs 303 > 250",
+   "high \u00b7 lot walk: heapMB 1220 > 800",
+   "high \u00b7 lot walk: mainMs 8.8 > 8",
+   "high \u00b7 lot walk: gpuMs 14.31 > 12",
+   "high \u00b7 lawn still: objects 9340 > 5000",
+   "high \u00b7 lawn still: programs 304 > 250",
+   "high \u00b7 lawn still: heapMB 1026 > 800",
+   "high \u00b7 lawn still: gpuMs 12.39 > 12",
+   "high \u00b7 lawn walk: objects 9313 > 5000",
+   "high \u00b7 lawn walk: programs 304 > 250",
+   "high \u00b7 lawn walk: heapMB 1057 > 800",
+   "high \u00b7 lawn walk: gpuMs 12.71 > 12",
+   "high \u00b7 woods still: objects 6631 > 5000",
+   "high \u00b7 woods still: programs 299 > 250",
+   "high \u00b7 woods still: heapMB 1087 > 800",
+   "high \u00b7 woods still: gpuMs 16.17 > 12",
+   "high \u00b7 woods walk: over50 2 > 0",
+   "high \u00b7 woods walk: objects 6638 > 5000",
+   "high \u00b7 woods walk: programs 309 > 250",
+   "high \u00b7 woods walk: newPrograms 10 > 0",
+   "high \u00b7 woods walk: heapMB 1126 > 800",
+   "high \u00b7 woods walk: fps 44.6 < 58",
+   "high \u00b7 woods walk: gpuMs 21.37 > 12",
+   "high \u00b7 town still: draws 664 > 600",
+   "high \u00b7 town still: objects 9833 > 5000",
+   "high \u00b7 town still: programs 321 > 250",
+   "high \u00b7 town still: heapMB 1552 > 800",
+   "high \u00b7 town still: mainMs 11.7 > 8",
+   "high \u00b7 town still: mainP95 13.1 > 12",
+   "high \u00b7 town still: gpuMs 16.67 > 12",
+   "high \u00b7 town walk: over50 2 > 0",
+   "high \u00b7 town walk: objects 10066 > 5000",
+   "high \u00b7 town walk: programs 321 > 250",
+   "high \u00b7 town walk: newPrograms 2 > 0",
+   "high \u00b7 town walk: heapMB 1632 > 800",
+   "high \u00b7 town walk: fps 56 < 58",
+   "high \u00b7 town walk: mainMs 14.3 > 8",
+   "high \u00b7 town walk: mainP95 17.2 > 12",
+   "high \u00b7 town walk: gpuMs 17.18 > 12",
+   "high \u00b7 crowd: over50 1 > 0",
+   "high \u00b7 crowd: draws 2127 > 600",
+   "high \u00b7 crowd: objects 10949 > 5000",
+   "high \u00b7 crowd: programs 354 > 250",
+   "high \u00b7 crowd: newPrograms 2 > 0",
+   "high \u00b7 crowd: heapMB 2060 > 800",
+   "high \u00b7 crowd: fps 38.1 < 58",
+   "high \u00b7 crowd: mainMs 24.9 > 8",
+   "high \u00b7 crowd: mainP95 29.4 > 12",
+   "high \u00b7 crowd: gpuMs 26.08 > 12",
+   "high \u00b7 drive 120: over50 3 > 0",
+   "high \u00b7 drive 120: objects 8647 > 5000",
+   "high \u00b7 drive 120: programs 333 > 250",
+   "high \u00b7 drive 120: heapMB 2246 > 800",
+   "high \u00b7 drive 120: mainP95 14.7 > 12",
+   "high \u00b7 tour: 18 frames over 50 ms (worst 119)",
+   "high \u00b7 idle: gpu busy 44% > 30%",
+   "m1 \u00b7 lot still: objects 8414 > 5000",
+   "m1 \u00b7 lot still: programs 267 > 250",
+   "m1 \u00b7 lot still: heapMB 1052 > 800",
+   "m1 \u00b7 lot still: fps 53.2 < 58",
+   "m1 \u00b7 lot still: mainMs 17 > 16",
+   "m1 \u00b7 lot walk: objects 8414 > 5000",
+   "m1 \u00b7 lot walk: programs 269 > 250",
+   "m1 \u00b7 lot walk: newPrograms 2 > 0",
+   "m1 \u00b7 lot walk: heapMB 1105 > 800",
+   "m1 \u00b7 lot walk: fps 49.4 < 58",
+   "m1 \u00b7 lot walk: mainMs 18.3 > 16",
+   "m1 \u00b7 lot walk: mainP95 21.3 > 20",
+   "m1 \u00b7 lawn still: objects 9080 > 5000",
+   "m1 \u00b7 lawn still: programs 270 > 250",
+   "m1 \u00b7 lawn still: heapMB 1228 > 800",
+   "m1 \u00b7 lawn walk: objects 9053 > 5000",
+   "m1 \u00b7 lawn walk: programs 270 > 250",
+   "m1 \u00b7 lawn walk: heapMB 1245 > 800",
+   "m1 \u00b7 woods still: objects 6562 > 5000",
+   "m1 \u00b7 woods still: programs 263 > 250",
+   "m1 \u00b7 woods still: heapMB 1014 > 800",
+   "m1 \u00b7 woods walk: objects 6569 > 5000",
+   "m1 \u00b7 woods walk: programs 263 > 250",
+   "m1 \u00b7 woods walk: heapMB 1055 > 800",
+   "m1 \u00b7 town still: over50 15 > 0",
+   "m1 \u00b7 town still: objects 10113 > 5000",
+   "m1 \u00b7 town still: programs 271 > 250",
+   "m1 \u00b7 town still: heapMB 1493 > 800",
+   "m1 \u00b7 town still: fps 30.5 < 58",
+   "m1 \u00b7 town still: mainMs 25.4 > 16",
+   "m1 \u00b7 town still: mainP95 32 > 20",
+   "m1 \u00b7 town walk: over50 2 > 0",
+   "m1 \u00b7 town walk: objects 10001 > 5000",
+   "m1 \u00b7 town walk: programs 273 > 250",
+   "m1 \u00b7 town walk: newPrograms 2 > 0",
+   "m1 \u00b7 town walk: heapMB 1547 > 800",
+   "m1 \u00b7 town walk: fps 29.3 < 58",
+   "m1 \u00b7 town walk: mainMs 26.7 > 16",
+   "m1 \u00b7 town walk: mainP95 32.3 > 20",
+   "m1 \u00b7 town walk: gpuMs 12.61 > 10",
+   "m1 \u00b7 crowd: over50 23 > 0",
+   "m1 \u00b7 crowd: draws 740 > 600",
+   "m1 \u00b7 crowd: objects 10682 > 5000",
+   "m1 \u00b7 crowd: programs 286 > 250",
+   "m1 \u00b7 crowd: heapMB 1739 > 800",
+   "m1 \u00b7 crowd: fps 19.4 < 58",
+   "m1 \u00b7 crowd: mainMs 46.6 > 16",
+   "m1 \u00b7 crowd: mainP95 62.2 > 20",
+   "m1 \u00b7 crowd: gpuMs 18.55 > 10",
+   "m1 \u00b7 drive 120: over50 6 > 0",
+   "m1 \u00b7 drive 120: objects 7917 > 5000",
+   "m1 \u00b7 drive 120: programs 268 > 250",
+   "m1 \u00b7 drive 120: heapMB 1852 > 800",
+   "m1 \u00b7 drive 120: fps 46.3 < 58",
+   "m1 \u00b7 drive 120: mainMs 17 > 16",
+   "m1 \u00b7 drive 120: mainP95 25.2 > 20"
+  ]
+ }
+}

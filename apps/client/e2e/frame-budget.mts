@@ -107,7 +107,7 @@ async function open(browser: Browser, s: Setting) {
   );
   const cdp = await page.context().newCDPSession(page);
   const t0 = Date.now();
-  await page.goto(`${base}/`);
+  await page.goto(`${base}/${process.env.QS ?? ""}`);
   await page.waitForFunction(
     () => (window as any).__hud?.get().phase === "ready" && !(window as any).__hud.get().loading?.on,
     null,

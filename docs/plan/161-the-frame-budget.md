@@ -8,7 +8,9 @@ slower for WebGL). Then: "the biggest investigation… take your time to gather 
 plan (no matter the size, I want this game to be perfect)".
 
 Status: **investigated 2026-12-03 (read-only on the game: measurements on prod builds, seven code audits);
-planned 2026-12-03; forks decided 2026-12-03 (F2 b, the rest as recommended).**
+planned 2026-12-03; forks decided 2026-12-03 (F2 b, the rest as recommended); phases 0–10 built and checked
+2026-12-03/04 (commits 0a4fedbd … ed38cd20 and phase 10's). Left: F7 a (the 245 assets over their budgets, its own
+plan), the far land and trees by distance (the woods' frame), the geometry creep the soak found (older than this plan).**
 
 ## The verdict in one paragraph
 
@@ -713,3 +715,59 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
 10. **Checks.** The bench back to back with today's build (a worktree at cce2121f), High and the M1's proxy, two
     rounds; stills side by side for every phase that changed pixels; the localized specs near each phase; the
     memcheck; a 20-minute soak (heap and GPU memory flat); then production's own reports a week after release.
+
+    **Done 2026-12-04**, the bench against the build before the plan (`.next-prod`, cce2121f) and this one
+    (ed38cd20), one after the other, twice, High and the M1's proxy (`161-phase10.json`, both rounds averaged):
+
+    | place | fps before → after | main ms | GPU process ms | heap MB |
+    |---|---|---|---|---|
+    | High lot still / walk | 73.0 / 74.6 → 60.0 / 59.8 | 9.6 / 10.2 → 8.6 / 8.9 | 11.7 / 12.4 → 13.4 / 14.1 | 968 / 984 → 1,165 / 1,214 |
+    | High lawn still / walk | 73.0 / 79.3 → 60.0 / 59.8 | 9.6 / 10.3 → 6.3 / 6.7 | 12.0 / 12.0 → 12.4 / 12.7 | 1,037 / 1,034 → 1,059 / 1,088 |
+    | High woods still / walk | 54.3 / 49.3 → 60.0 / 45.9 | 16.9 / 15.4 → 5.9 / 7.6 | 8.7 / 11.7 → 16.3 / 20.7 | 1,090 / 1,102 → 1,064 / 1,104 |
+    | High town still / walk | 58.8 / 35.4 → 60.0 / 57.5 | 15.2 / 17.0 → 11.8 / 13.2 | 16.2 / 23.5 → 16.8 / 16.4 | 1,874 / 1,680 → 1,471 / 1,537 |
+    | High crowd · drive | 36.0 · 73.5 → 37.6 · 59.3 | 27.1 · 11.8 → 24.9 · 7.0 | 30.0 · 12.1 → 26.4 · 11.7 | 2,129 · 2,231 → 2,100 · 1,880 |
+    | M1 lot / lawn / woods (walk) | 47.8 / 49.0 / 48.8 → 47.6 / 59.5 / 59.0 | 19.1 / 18.7 / 18.9 → 19.0 / 13.9 / 14.6 | | |
+    | M1 town still / walk | 16.2 / 12.6 → 25.8 / 30.4 | 37.5 / 34.8 → 27.7 / 26.6 | 8.7 / 19.4 → 8.0 / 11.6 | 1,672 / 1,704 → 1,532 / 1,592 |
+    | M1 crowd · drive | 6.9 · 33.5 → 18.1 · 45.8 | 50.0 · 22.8 → 48.0 · 17.1 | | 2,102 · 2,188 → 1,784 · 1,897 |
+    | High tour: frames over 50 ms (worst) | 13–14 (299–370 ms) → 18–25 (119–132 ms) | | | |
+    | ready (High / M1) | 15.8–20.9 / 17.4–17.7 s → 12.4–12.6 / 13.9 s | | | |
+    | idle (High) | 27–80 fps, GPU 39–101% → 30 fps, 44% | | | |
+
+    Read with care: the build before capped by every n-th rAF from a smoothed gap, which with the bench's vsync off
+    ran past 60 (73–80 on High where it could) — the after's 60 is its cap, so on High the fps column says nothing
+    where both are at or over 60; main ms is the fair column there. What the player gets: the M1 proxy's town 16 → 26
+    still and 13 → 30 walking, its crowd 7 → 18, its lawn and woods at 60; High's town walk 35 → 58; the main thread
+    lighter everywhere (the woods 15–17 → 6–8 ms, the drive 12 → 7, town 15–17 → 12–13); the worst tour frame 299–370 → 119–132 ms (more
+    frames over 50 ms, all short: arrivals); ready 3–8 s sooner; idle at 30.
+
+    **The woods' "GPU process ms" up** (8.7 → 16.3 standing): the bench's GPU column is the GPU process's busy time
+    (decoding the calls, Metal's encoding, waiting for a drawable), not the GPU's own. Timed on the GPU itself (a
+    timer query round each frame, `?dynres=off`, 2× pixels: `gpuknock.js` in the scratchpad) the woods are **36 ms
+    after against 42.5 before**, and taking each part of the scene away, the outdoors' group (7.0M triangles, the
+    instanced trees' counts in) is ~31 of it after and ~36 before. The calls a frame (`glcount.js`): 1,982 → 2,208, uploads
+    327 → 249 KB — but instanced draws 25 → 126 (most likely the trees' pools a kind per 64 m cell, phase 6); none of the switches
+    (`?sort=three`, `?treecells=off`, `?fartiles=off`, `?dynres=off`, all of them off at once) brings the GPU process
+    back under ~12 ms. Not a loss the player sees (the woods at 60 standing, 59 walking when not just arrived), but
+    the woods' frame is the outdoors' triangles: the far land and the trees by distance are what's left there.
+
+    **Stills** (`161-checks-stills.jpg`, before left, after right: the lot, the lawn, the woods, Main Street at
+    07:03–07:06): the same picture; what differs moves by itself (a car parked in the lot since, an NPC crossing).
+
+    **Specs** near the plan (on `.next-prod2`, Metal): floors ×5, car ×3, grounds ×4, physics, loading, people-3d —
+    pass. `floors-perf` "floor changes don't stall the page (3p)" fails before and after (517 → 567 ms on the first
+    change, the HQ's floor built on a first visit; 50 ms or less after). Three that failed in the batch pass alone,
+    and pass before: the car under a flier and people-3d's wardrobe flaky; the Grounds' walk back to the lot ended
+    "You woke up at the clinic." — Ana's warmth spent by the batch outdoors (the world-server's survival, the same
+    with any client), passing alone in 1.7 min.
+
+    **Memcheck as the soak** (`e2e/memcheck.mts 20`, its own offline world-server, 12 people coming and going, the
+    whole round — floors, lot, the long road, a car's life, a board — 20 cycles, 30 min): the world-server flat
+    (heap 246 → 248 MB, Jolt, bodies, chunks, handlers level); the page's Jolt, bodies, programs (382–391), textures
+    (671–706) level; **the geometries creep, 4,423 → 5,037** (+26 a cycle after the warm one; the memcheck's 5% over
+    the warm cycle is crossed at ~cycle 12), the heap with them (1,529 → 1,739–1,887 MB). Not this plan's: the build
+    before it creeps the same, faster (`memcheck10-old`, 8 cycles: 7,074 → 7,279 geometries, +34 a cycle, heap
+    1,963 → 2,172 — passing the geometries only because its 5% is of 2,600 more; it fails on Jolt's MB instead), the
+    same maker on top in both (`LifeLook.bakedOf`, a person's own geometry). With `GEO_WHO=1` the geometries the
+    scenes reach are flat (4,719–4,748); what grows is the "lost" — drawn once, in no scene now, never disposed:
+    922 → 1,145 in 4 cycles, owners scattered (the board round's deck and its scene, 3 a cycle each; merged pieces;
+    garment parts). Its own hunt, after this plan.
