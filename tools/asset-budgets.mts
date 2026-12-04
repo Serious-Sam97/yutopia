@@ -1,7 +1,7 @@
 // The asset budgets (docs/plan/161-the-frame-budget.md, phase 9): every GLB under apps/client/public against its
-// kind's numbers (apps/client/src/perf/budgets.ts ASSET_BUDGETS) — a table of the ones over, by kind. A warning in
-// the client's build; `--strict` fails (exit 1) when any is over, for a plan whose assets must be in — but for the
-// kinds a plan left for later (KNOWN_OVER), listed as such.
+// kind's numbers (apps/client/src/perf/budgets.ts ASSET_BUDGETS) — a table of the ones over, by kind. Run by the
+// client's build `--strict` since plan 162 phase 10: it fails (exit 1) when any is over, but for the kinds a plan left
+// for later (KNOWN_OVER), listed as such.
 //   node --experimental-strip-types tools/asset-budgets.mts [--strict] [--all | --brief] [path filter]
 //   (--brief: a line a kind — the build's)
 import { readdirSync, readFileSync, statSync } from "node:fs";

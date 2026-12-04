@@ -18,7 +18,8 @@
 //
 //   URL (http://localhost:3107) DIST (.next-prod: where the build's chunks and maps are) SETTINGS (high,m1,medium120)
 //   PLACES (lot,lawn,woods,town,crowd,drive) SECS (3) TOUR (1) IDLE (1) OUT (/tmp/frame-budget) LABEL (a name for
-//   this run: the JSON's file name)
+//   this run: the JSON's file name) SETTLE (8000: ms landed before a window — longer lets storeys and land stream in
+//   first, which on the M1 proxy can still be running at 8 s)
 // Writes OUT/<LABEL>.json; prints the table and the breaks. A few minutes a setting.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -43,8 +44,15 @@ const API = process.env.YUTOPIA_E2E_API ?? "http://localhost:8100";
 const WORLD = process.env.YUTOPIA_WORLD_WS ?? "ws://localhost:2567";
 const DIST = process.env.DIST ?? ".next-prod";
 const SECS = Number(process.env.SECS ?? 3);
+const SETTLE = Number(process.env.SETTLE ?? 8000);
 const OUT = process.env.OUT ?? "/tmp/frame-budget";
 const LABEL = process.env.LABEL ?? new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+/** (plan 162 phase 10) SHOTS=1: the view at each place saved after its window, OUT/<LABEL>-<setting>-<place>.png — two
+ *  builds' runs side by side */
+const SHOTS = process.env.SHOTS === "1";
+const shot = async (page: Page, s: string, place: string) => {
+  if (SHOTS) await page.screenshot({ path: `${OUT}/${LABEL}-${s}-${place}.png` }).catch(() => {});
+};
 /** (plan 162) a kind of mesh not drawn — its geometry's draw range emptied, again every 200 ms for what arrives. Three's
  *  per-draw work on the CPU stays: what it measures is the GPU's. */
 const knock = (test: string): [string, string] => [
@@ -74,10 +82,22 @@ const TRIES: Record<string, [string, string]> = {
     "(() => { const tp = __yutopia.tp; tp.ratioNow = () => 1; tp.resize(); })()",
     "(() => { const tp = __yutopia.tp; delete tp.ratioNow; tp.resize(); })()",
   ],
-  cap120: ["(() => { const q = __yutopia.quality; q._cap = q.fpsCap; q.fpsCap = () => 120; })()", "(() => { const q = __yutopia.quality; q.fpsCap = q._cap; })()"],
-  cap0: ["(() => { const q = __yutopia.quality; q._cap = q.fpsCap; q.fpsCap = () => 0; })()", "(() => { const q = __yutopia.quality; q.fpsCap = q._cap; })()"],
-  gap: ["window.__gaps = []; (function g(t0){ requestAnimationFrame((t) => { window.__gaps.push(Math.round(t - t0)); if (window.__gaps.length < 400) g(t); }); })(performance.now())", "console.log('gaps', JSON.stringify(window.__gaps.slice(0, 80)), 'rafGap', __yutopia.rafGap)"],
-  nopost: ["(() => { const tp = __yutopia.tp; tp._post = tp.post; tp.post = null; })()", "__yutopia.tp.post = __yutopia.tp._post"],
+  cap120: [
+    "(() => { const q = __yutopia.quality; q._cap = q.fpsCap; q.fpsCap = () => 120; })()",
+    "(() => { const q = __yutopia.quality; q.fpsCap = q._cap; })()",
+  ],
+  cap0: [
+    "(() => { const q = __yutopia.quality; q._cap = q.fpsCap; q.fpsCap = () => 0; })()",
+    "(() => { const q = __yutopia.quality; q.fpsCap = q._cap; })()",
+  ],
+  gap: [
+    "window.__gaps = []; (function g(t0){ requestAnimationFrame((t) => { window.__gaps.push(Math.round(t - t0)); if (window.__gaps.length < 400) g(t); }); })(performance.now())",
+    "console.log('gaps', JSON.stringify(window.__gaps.slice(0, 80)), 'rafGap', __yutopia.rafGap)",
+  ],
+  nopost: [
+    "(() => { const tp = __yutopia.tp; tp._post = tp.post; tp.post = null; })()",
+    "__yutopia.tp.post = __yutopia.tp._post",
+  ],
 };
 const TRY = (process.env.TRY ?? "").split(",").filter((k) => k in TRIES);
 const RUN = (process.env.SETTINGS ?? "high,m1,medium120").split(",").filter((s) => s in SETTINGS) as Setting[];
@@ -123,6 +143,20 @@ async function open(browser: Browser, s: Setting) {
     },
     [t, SETTINGS[s].quality, SETTINGS[s].cap] as const,
   );
+  // (SERVE_FROM=<a public/ dir> SERVE_RE=<regex>: the matching files served from there instead — another build's
+  // assets under this build's code, to tell which change a frame's cost is)
+  if (process.env.SERVE_FROM && process.env.SERVE_RE) {
+    const re = new RegExp(process.env.SERVE_RE);
+    await page.route(
+      (u) => re.test(u.pathname),
+      (r) => {
+        const f = join(process.env.SERVE_FROM as string, new URL(r.request().url()).pathname);
+        return existsSync(f)
+          ? r.fulfill({ status: 200, contentType: "model/gltf-binary", body: readFileSync(f) })
+          : r.continue();
+      },
+    );
+  }
   const cdp = await page.context().newCDPSession(page);
   const t0 = Date.now();
   await page.goto(`${base}/${process.env.QS ?? ""}`);
@@ -138,7 +172,7 @@ async function open(browser: Browser, s: Setting) {
 }
 
 /** There, landed, the clock at 13:00 (the same light every run), the game told I'm active (no idle cap). */
-async function goTo(page: Page, at: { x: number; y: number; level: number }, settle = 8000) {
+async function goTo(page: Page, at: { x: number; y: number; level: number }, settle = SETTLE) {
   await page.evaluate((p) => (window as any).__yutopia.teleport(p), at);
   await page
     .waitForFunction(
@@ -491,7 +525,19 @@ const breaks: string[] = [];
 for (const s of RUN) {
   const browser = await chromium.launch({ args: [...GPU, ...UNCAPPED] });
   const bcdp = await browser.newBrowserCDPSession();
-  const { page, readyMs } = await open(browser, s);
+  const { page, cdp, readyMs } = await open(browser, s);
+  // (PROFILE=1: a CPU profile of each still place's window, OUT/<LABEL>-<setting>-<place>.cpuprofile — two builds' to
+  // diff by function)
+  const profiled = async <T,>(place: string, f: () => Promise<T>): Promise<T> => {
+    if (process.env.PROFILE !== "1") return f();
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.setSamplingInterval", { interval: 200 });
+    await cdp.send("Profiler.start");
+    const r = await f();
+    const { profile } = (await cdp.send("Profiler.stop")) as any;
+    writeFileSync(`${OUT}/${LABEL}-${s}-${place}.cpuprofile`, JSON.stringify(profile));
+    return r;
+  };
   const res: any = { label: SETTINGS[s].label, readyMs, places: {} };
   out.settings[s] = res;
   console.log(`\n== ${SETTINGS[s].label}  (ready ${(readyMs / 1000).toFixed(1)} s)`);
@@ -505,7 +551,11 @@ for (const s of RUN) {
   for (const place of PLACES) {
     if (SPOTS[place]) {
       await goTo(page, SPOTS[place]);
-      res.places[`${place} still`] = note(`${place} still`, await measure(bcdp, page, SECS * 1000));
+      res.places[`${place} still`] = note(
+        `${place} still`,
+        await profiled(place, () => measure(bcdp, page, SECS * 1000)),
+      );
+      await shot(page, s, place);
       // (TRY=a,b: the same still with each of TRIES on — what each part of the frame costs)
       for (const k of TRY) {
         await page.evaluate(TRIES[k][0]);
@@ -525,6 +575,7 @@ for (const s of RUN) {
       await noon(page);
       await aim(page);
       res.places.crowd = note("crowd", await measure(bcdp, page, SECS * 1000));
+      await shot(page, s, "crowd");
       for (const k of TRY) {
         await page.evaluate(TRIES[k][0]);
         await page.waitForTimeout(2000);
@@ -535,8 +586,11 @@ for (const s of RUN) {
       for (const b of bots) await b.leave().catch(() => {});
     } else if (place === "drive") {
       await goTo(page, { ...along(400), level: 0 }, 5000);
-      const w = await measure(bcdp, page, SECS * 1000 + 2000, (on) => driving(page, 120, 400, on));
+      const w = await profiled("drive", () =>
+        measure(bcdp, page, SECS * 1000 + 2000, (on) => driving(page, 120, 400, on)),
+      );
       res.places.drive = note("drive 120", w);
+      await shot(page, s, "drive");
     }
   }
   if (s === "high" && process.env.TOUR !== "0") {

@@ -307,3 +307,65 @@ region now (red the top, alpha the bottom, green the shoes, blue the hair; `farP
 in the simplifier so their edges hold; the old one-channel code blended skin to top through the bottom's colour. Its
 proportions are now the near person's (the November figure's legs and head were plan 59's); lost: the old far's
 bowl of hair is a cap now, long hair isn't drawn past 11 m (as before). Measured in the frame: phase 10.
+
+**Phase 10 (2026-12-04): the checks.** `asset-budgets.mts --strict --brief` runs in the client's build now: 0 files
+over, 103 in the kinds left for later (hats, hair, beards, extras, near cars, bikes, guns — `KNOWN_OVER`).
+
+*The bench, back to back.* Two prod builds side by side: 5984b85b (this plan's start: plan 161 done) on :3111 and
+14bebb72 (phases 0, 1, 3, 5, 6) on :3112, each `next build` in a scratch worktree, `frame-budget.mts` on each twice
+(alternating, `TOUR=0 IDLE=0`, the dev world, `SHOTS=1` for the stills). Means of the two runs, base → after:
+
+| setting | place | fps | main ms | GPU ms | draws | heap MB |
+|---|---|---|---|---|---|---|
+| High | crowd | 33 → 32 | 28.8 → 29.6 | 30.2 → 31.3 | 2635 → 2497 | 1870 → 1521 |
+| High | town still | 46 → 43 | 20.4 → 21.4 | 21.7 → 24.0 | 1961 → 2232 | 1864 → 1634 |
+| High | town walk | 46 → 45 | 19.5 → 20.6 | 21.0 → 22.0 | 1813 → 1727 | 1953 → 1729 |
+| High | lot still | 57 → 56 | 14.1 → 16.1 | 18.4 → 19.1 | 889 → 1547 | 2135 → 1899 |
+| High | lot walk | 58 → 58 | 14.3 → 13.6 | 17.4 → 17.8 | 1211 → 1040 | 2221 → 1698 |
+| High | drive | 52 → 56 | 16.8 → 13.7 | 19.6 → 17.8 | 1022 → 989 | 1871 → 1366 |
+| M1 proxy | crowd | 16 → 14 | 55.5 → 67.5 | 24.0 → 27.0 | 1077 → 1017 | 1620 → 1514 |
+| M1 proxy | town still | 20 → 14 | 38.0 → 48.8 | 15.3 → 19.9 | 1409 → 1352 | 1611 → 1697 |
+| M1 proxy | lot still | 38 → 35 | 24.4 → 26.6 | 11.1 → 11.2 | 627 → 579 | 1777 → 1635 |
+| M1 proxy | drive | 33 → 26 | 25.2 → 31.4 | 11.5 → 12.5 | 942 → 919 | 1913 → 1750 |
+| Medium 120 | crowd | 38 → 40 | 26.1 → 24.2 | 26.2 → 23.0 | 1627 → 1568 | 1627 → 1538 |
+| Medium 120 | town still | 57 → 60 | 16.6 → 16.1 | 16.0 → 15.4 | 1652 → 1600 | 1623 → 1587 |
+| Medium 120 | town walk | 48 → 58 | 18.8 → 16.1 | 17.0 → 15.1 | 1610 → 1486 | 1696 → 1651 |
+| Medium 120 | lot still | 70 → 79 | 13.4 → 12.0 | 13.8 → 12.7 | 881 → 843 | 1878 → 1829 |
+| Medium 120 | drive | 84 → 88 | 10.6 → 10.0 | 10.7 → 10.5 | 992 → 974 | 2130 → 2045 |
+
+The heap is 300–500 MB lower everywhere on High (the meshopt-encoded hair, the mid cars' one material). Medium 120
+gains everywhere (lot +9 fps, town walk +10). High's crowd is within its runs' spread (after: 28.5 and 36.2 fps — the
+crowd is 20 random people a run, and who stands near the camera decides it).
+
+*The M1 proxy's main thread, which the first table makes look worse, isn't.* The two runs a side above landed 8 s after
+a teleport, and at 6× CPU the town's storeys and land blocks are still streaming in then: a CPU profile of the town
+window (`PROFILE=1`, new) put the after run's extra ~14 ms a frame in `drainFloors → world.more → drawObject /
+rechunk / merge` and the land's `place → computeVertexNormals`, none of it a car's or a person's, and whether a window
+caught it was luck. With a settle of 30 s (`SETTLE=30000`, new) and the after build served three ways — as built
+(plain), with 5984b85b's mid and far car files (`SERVE_FROM`/`SERVE_RE`, new: basecars), and the base build itself —
+twice each, the M1's main ms: town still **37.0 plain · 36.3 basecars · 41.8 base**; town walk 39.8 · 38.1 · 44.4;
+lot still 22.7 · 22.3 · 27.2; lot walk 24.1 · 23.5 · 27.8. The drive there came out 28.8 · 26.1 · 24.4, but its first
+run in each round was the slow one whoever ran it: on its own, plain first 31.0 vs basecars 31.4, then basecars first
+28.4 vs plain 27.5. No window compiled a program. So on the M1 this plan is **~5 ms a frame lighter in town and the
+lot**, its cars and people alike; the baked cars aren't the main-thread saving phase 6 was for, where 30 µs a draw
+was the estimate — their few dozen draws are under what the bench resolves.
+
+*The knock-outs again* (`TRY=none,noshoes,nohair,nogarments,nopeople,nocars`, after build, GPU ms on High's crowd,
+the same bench as the plan's start): baseline 33.5 → **28.9**; people ~19 → **~11.8**, garments ~8.5 → ~4.8, hair
+~4.4 → ~2.9 (its far index past 7 m: its files weren't touched), shoes ~2.6 → ~1.1, cars ~3 → ~2.8. The M1 crowd is
+main-thread bound and still is: its knock-outs move its GPU (people 19.3 → 13.6) and not its frame.
+
+*Stills* (`SHOTS=1`, the bench's 24 places × 2 runs a build): nothing to tell base from after at crowd, town, lot or
+drive. A long coat over a skirt shows the skirt through its hem in a kneel and a sprint — the same in 5984b85b
+(`asset-sheet.mts … coat-skirt 5984b85b body`): not this plan's.
+
+*The specs* on the after build (people-3d, car-look, car ×3, wardrobe ×3, godmode-vehicles, guns-two; the dev world
+exported before and put back after): people-3d, car-look and two of car's pass; car's "driven out with a passenger"
+failed once and passed twice on its own (a two-browser timing); the three wardrobe tests and godmode-vehicles fail at
+`enter()` (the load never reported done in 60 s) and fail the same on 5984b85b; guns-two skips. *The memcheck* (4 cycles, the after build):
+ok on every count — the browser's heap 1503 → 1553 MB over the warm cycles (+150 allowed), geometries 4583 → 4644,
+programs 356 → 352, the wear files 99 → 107 (cap 240), the server flat.
+
+What the plan didn't do: hats, beards, extras, hair, near cars, bikes, guns (phases 2, 4, 7, 8, 9: deferred, their
+files in `KNOWN_OVER`). The M1 proxy is still ~2.5× its 16 ms budget in town and the crowd: it's the world's object
+count and three's per-draw work there, which assets alone don't fix.
