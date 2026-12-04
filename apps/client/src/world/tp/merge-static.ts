@@ -230,6 +230,23 @@ export function mergeDeep(
   /** materials that change after (a glow turned up at night): never taken as another's look */
   own: ReadonlySet<Material> = new Set(),
 ): number {
+  const s = mergeDeepSteps(root, keep, cell, own);
+  let n = 0;
+  for (let r = s.step(); r; r = s.step()) n += r.used;
+  return n;
+}
+
+/** (plan 163 phase 1) mergeDeep a cell at a time: what's to merge gathered now (and each piece's look shared), each
+ *  `step()` one cell's merged — the new meshes, how many went in — null when done, or when `root` has left the scene
+ *  (a district let go before it's through). A district's ~1,000 pieces at once were a frame's worth of copying. */
+export function mergeDeepSteps(
+  root: Object3D,
+  keep: (o: Object3D) => boolean,
+  cell = 48,
+  own: ReadonlySet<Material> = new Set(),
+  /** only what's under these (each `root`'s own child or deeper): a building's pieces of a district (default: all) */
+  from?: readonly Object3D[],
+): { readonly cells: number; step(): { meshes: Mesh[]; used: number } | null } {
   root.updateMatrixWorld(true);
   const inv = new Matrix4().copy(root.matrixWorld).invert();
   const by = new Map<string, Mesh[]>();
@@ -253,7 +270,8 @@ export function mergeDeep(
       } else walk(c);
     }
   };
-  walk(root);
+  if (from) walk({ children: from } as unknown as Object3D);
+  else walk(root);
   // (a material each piece, made alike — the park's `std()` makes one a call: one material a look, so they merge)
   const looks = new Map<string, Material>();
   for (const list of by.values())
@@ -265,11 +283,22 @@ export function mergeDeep(
       else looks.set(k, m.material as Material);
     }
   const rel = new Matrix4();
-  const used: Mesh[] = [];
-  for (const list of by.values())
-    used.push(...mergeGroups(list, root, (m) => rel.multiplyMatrices(inv, m.matrixWorld)).used);
-  drop(root, used);
-  return used.length;
+  const lists = [...by.values()];
+  const wasIn = !!root.parent;
+  return {
+    cells: lists.length,
+    step() {
+      const list = lists.pop();
+      if (!list || (wasIn && !root.parent)) return null;
+      // (still in the scene, and each piece still where it was gathered: a step after it's let go does nothing)
+      const here = list.filter((m) => m.parent && m.visible);
+      if (!here.length) return { meshes: [], used: 0 };
+      for (const m of here) m.updateWorldMatrix(true, false);
+      const r = mergeGroups(here, root, (m) => rel.multiplyMatrices(inv, m.matrixWorld));
+      drop(root, r.used);
+      return { meshes: r.meshes, used: r.used.length };
+    },
+  };
 }
 
 const plainCompile = new MeshBasicMaterial().onBeforeCompile;

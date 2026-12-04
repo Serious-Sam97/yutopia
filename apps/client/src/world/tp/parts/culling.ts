@@ -1,6 +1,6 @@
 import { isFloor, STAIRS_D, STOREY } from "@yutopia/shared";
 import { cellOf } from "@yutopia/shared/structure";
-import { Box3, Frustum, Matrix4, type Mesh, type Object3D, Vector3 } from "three";
+import { Box3, Frustum, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from "three";
 import { BelowCull, boxInParent, HIDDEN_LAYER } from "../below-cull";
 import type { World3 } from "../build";
 import { type Gather, lazyMatrices, seal } from "../lazy-matrices";
@@ -13,6 +13,12 @@ export type CullingHost = Pick<
   ThirdPersonView,
   "around" | "camera" | "floors" | "games3" | "level" | "lifts3" | "quality" | "scene" | "stairs3" | "world"
 >;
+
+/** (plan 163 phase 2) how far from the kart park its small pieces are drawn (m), and what's small (a bounding radius,
+ *  m); `?kartfar=off`: drawn from anywhere, as they were (A/B) */
+const KART_NEAR = 150;
+const KART_SMALL = 3;
+const KART_FAR_CULL = typeof location === "undefined" || new URLSearchParams(location.search).get("kartfar") !== "off";
 
 export class Culling {
   constructor(private readonly c: CullingHost) {}
@@ -81,6 +87,47 @@ export class Culling {
     const g = this.c.around.grounds;
     if (!g) return;
     for (const r of g.stillRoots()) if (r.visible && r.parent) this.cullIn(r, f, 3);
+    this.kartFar(g.kartPark);
+  }
+
+  /** (plan 163 phase 2, F5 a) The kart park's small pieces — its cones, barriers, lamps, gantries, crowd, a circuit's
+   *  bits — off for my view past KART_NEAR m of it: seen from town (~500 m) they were ~330 draws of a few pixels each.
+   *  What stays is what's big (the track, the stands, the paddock merged). Its list made again as the park's made. */
+  private kartSmall: { root: Object3D; left: number; at: number; list: Object3D[]; box: Box3 } | null = null;
+  private kartFar(k: { root: Object3D; left: number } | null | undefined) {
+    if (!k || !k.root.visible || !k.root.parent || !KART_FAR_CULL) return;
+    const now = performance.now();
+    let s = this.kartSmall;
+    if (!s || s.root !== k.root || s.left !== k.left || now - s.at > 5000) {
+      const list: Object3D[] = [];
+      k.root.updateMatrixWorld();
+      const sp = new Vector3();
+      const sc = new Vector3();
+      k.root.traverse((o) => {
+        const m = o as Mesh & { isInstancedMesh?: boolean };
+        if (!m.isMesh && !(o as { isLine?: boolean }).isLine && !(o as { isPoints?: boolean }).isPoints) return;
+        if (o.name.startsWith("kart-crowd") || m.isInstancedMesh) {
+          list.push(o);
+          return;
+        }
+        const g = m.geometry;
+        if (!g) return;
+        g.boundingSphere ?? g.computeBoundingSphere();
+        const r = g.boundingSphere?.radius ?? 0;
+        o.matrixWorld.decompose(sp, new Quaternion(), sc);
+        if (r * Math.max(sc.x, sc.y, sc.z) < KART_SMALL) list.push(o);
+      });
+      s = this.kartSmall = { root: k.root, left: k.left, at: now, list, box: new Box3().setFromObject(k.root) };
+    }
+    const e = this.eye;
+    const b = s.box;
+    const d = Math.hypot(Math.max(b.min.x - e.x, 0, e.x - b.max.x), Math.max(b.min.z - e.z, 0, e.z - b.max.z));
+    if (!(d > KART_NEAR)) return;
+    for (const o of s.list)
+      if (o.visible) {
+        o.visible = false;
+        this.viewHid.push(o);
+      }
   }
 
   /** (plan 161 phase 7) The sun's shadow pass: what's built (the Grounds' still roots, a level or two in) and the

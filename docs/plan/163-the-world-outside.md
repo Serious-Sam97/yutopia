@@ -141,6 +141,37 @@ check. Most are anonymous and non-instanced, about 1k triangles each:
   - (a) Stills at each look phase (5–7) before going on.
   - (b) No sign-offs: stills at the end.
 
+## Built
+
+### Phases 1–2 — the world outside batched, the kart drawn near (2026-12-04)
+
+- **Merged after it's made** (`merge-static.ts` `mergeDeepSteps`, `Grounds3.mergeSteps`, `GroundsStream.mergeLater`): a
+  district's still pieces per 48 m cell × material, each cut building's parts and each LOD level's pieces per
+  material, a cell or a building an after-frame step (`afterFrameSteps`, 1.5 ms) — the statics once the rest circle's
+  made, a district once it's added. A skate park's pieces are kept apart (they're edited). `?groundsmerge=off` as it was.
+- **What it found:** most of town's buildings were already one mesh per material and level, each with its own
+  material instances (patched by the stream), so a building merges little (town statics 123 → 112 draws). Merging
+  *across* buildings would fight the cuts (`cutAt` hides a building's parts): left for a material-sharing pass.
+  The districts merge well (a 1 km² district 62 pieces → its cells).
+- **The kart's small parts drawn near** (`culling.ts` `kartFar`, F5 a): the kart crowd, its instanced meshes and every
+  piece under 3 m across, hidden for the frame when the eye's over 150 m from the park's box (the list made again
+  every 5 s or when the park's remade). In town 338 → 85 of the kart's draws. `?kartfar=off` as it was.
+- **Bench** (prod build of the change, the same build with the two off and on, 30 s settle, alternated):
+  the mean of two pairs (off → on).
+
+  | | off | on |
+  |---|---|---|
+  | M1 proxy town still, main ms | 35.9 (37.7, 34.0) | **29.7** (31.9, 27.5) |
+  | M1 proxy town walk, main ms | 37.5 | **32.6** |
+  | M1 proxy town draws | 1,350 | **844** |
+  | High town GPU ms | 23.4 | **22.1** |
+  | High town walk fps | 43.7 | **48.2** |
+  | the lot, the woods (both) | — | within the spread |
+
+  Short of the targets (M1 −10 ms, High −4 ms): the merge is what it is while each building keeps its own materials.
+  The second pair ran after the Docker VM froze (the dev client at 6.3 GB, the world-server stalled 222 s) and the
+  dev client was restarted; the first "on" pass's woods ran into the freeze and weren't used.
+
 ## Cost section
 
 To be filled in by phase 9 per plan 161's rule: what each phase adds or removes in draws, triangles, MB and ms.

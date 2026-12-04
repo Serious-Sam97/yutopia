@@ -50,7 +50,7 @@ import {
   StaticDrawUsage,
   Vector3,
 } from "three";
-import { afterFrame } from "../after-frame";
+import { afterFrame, afterFrameSteps } from "../after-frame";
 import { litMaterial } from "../look/lit";
 import { BARE_LEAVES, BIRCH_LEAVES, bareTree3, crowned, snowCanvas, tinted } from "./campus";
 import { FarLand } from "./far3d";
@@ -494,6 +494,10 @@ if (vFade < 0.999) {
   private oldDistricts = new Map<string, Grounds3>();
   /** the Kart Park's own part */
   private kart: Grounds3 | null = null;
+  /** (plan 163 phase 2) the kart park's Grounds, for the view's far culling */
+  get kartPark(): Grounds3 | null {
+    return this.kart;
+  }
   private makeKart: (() => Grounds3) | null = null;
   /** the rest (the town) and the Kart Park parked — what's to be made queued, nothing made — while you're far
    *  (`away`); since when you've been out of their reach (`out`: 0 when in it) */
@@ -849,6 +853,8 @@ if (vFade < 0.999) {
       if (!added) break;
       this.patchAdded(added, false);
     }
+    // (plan 163 phase 1: the rest's circle done — the first, or one made again and swapped in —: its buildings merged)
+    if (!this.statics.left && !this.away.rest) this.mergeLater(this.statics);
     // (the districts' road pieces made by the land's workers — plan 91 phase 3: those back handed to their
     // districts, the nearest not asked yet asked, three in a worker's hand with the land's blocks at most)
     if (pool) {
@@ -891,6 +897,7 @@ if (vFade < 0.999) {
       while (district && performance.now() - s0 < stepMs) {
         const added = district.step();
         this.patchTouched(district);
+        if (!added && !district.left) this.mergeLater(district);
         if (!added) {
           // (done, or waiting on what's loading: the next one by priority)
           if (district.left) break;
@@ -949,6 +956,14 @@ if (vFade < 0.999) {
     this.statics.faceCards(cam, this.halo);
     this.kart?.faceCards(cam, this.halo);
     for (const d of [...this.districts.values(), ...this.oldDistricts.values()]) d.faceCards(cam, this.halo);
+  }
+  /** (plan 163 phase 1) A district just made: its still pieces merged after the frames, a cell a job. */
+  private mergeStarted = new WeakSet<Grounds3>();
+  private mergeLater(d: Grounds3) {
+    if (this.mergeStarted.has(d)) return;
+    this.mergeStarted.add(d);
+    const s = d.mergeSteps();
+    if (s?.cells) afterFrameSteps(() => s.step(), 1.5, "grounds:merge");
   }
   /** What a step added: its materials patched (the outdoors' light, the snow), made ready. */
   /** A Grounds' step done: what it made again in place (its kit cells) patched as what's new is — its materials,

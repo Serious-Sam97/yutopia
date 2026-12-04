@@ -151,7 +151,7 @@ import { landAround, SURF } from "./land-block";
 import { beam, railing, truss } from "./landmarks3d";
 import { lifeDress } from "./life-dress";
 import { lotDressing, lotPaintCanvas, lotSignCanvas } from "./lot3d";
-import { mergeDeep, shadowProxy } from "./merge-static";
+import { mergeDeep, mergeDeepSteps, shadowProxy } from "./merge-static";
 import {
   asphaltCanvas,
   crossingHeaps,
@@ -217,6 +217,11 @@ const KIT_FAR = 110;
 const CORN_FAR = 110;
 const CORN_LOD = typeof location === "undefined" || new URLSearchParams(location.search).get("corn") !== "full";
 /** (plan 161 phase 6) the Kart Park's still pieces merged: `?kartmerge=off` as before. */
+/** (plan 163 phase 1) a district's still pieces merged once it's made (`?groundsmerge=off`: as they were, A/B) */
+const GROUNDS_MERGE =
+  typeof location === "undefined" || new URLSearchParams(location.search).get("groundsmerge") !== "off";
+/** (plan 163 phase 1) the squares a district's pieces are merged by (m): each still culled on its own */
+const GROUNDS_CELL = 48;
 const KART_MERGE = typeof location === "undefined" || new URLSearchParams(location.search).get("kartmerge") !== "off";
 const KIT_PROXY = typeof location === "undefined" || new URLSearchParams(location.search).get("kitproxy") !== "off";
 /** How high a building's inside's walls go (its rooms you walk into: the farm's under their roofs; the rest open
@@ -3988,6 +3993,7 @@ export class Grounds3 {
         const gk = geo[k];
         if (gk) made.push(this.add(gk, this.skateMat(k, p.indoor)));
       }
+      for (const x of made) this.unmerged.add(x);
       if (m.parksLoadable())
         this.root.add(
           m.parkModel(p.key, !p.indoor, this.skateHooks, (ok) => {
@@ -5331,6 +5337,75 @@ export class Grounds3 {
     m.renderOrder = -1;
     this.root.add(m);
   }
+
+  /** (plan 163 phase 1, F2 c) Pieces hidden or shown on their own after they're made (a skate park's stand-ins, gone
+   *  when its model's in): never merged. A building's storeys cut while you're inside (`cuts`) are kept too. */
+  private unmerged = new Set<Object3D>();
+  /** (plan 163 phase 1) This one made: its still pieces drawn merged, a material at a time — a step a job (the stream's,
+   *  after the frames). Town's were ~1,000 draws of ~1k triangles each, a draw a piece.
+   *  - each building's pieces (`cuts`: gone together while you're inside it) merged among themselves, and those
+   *    merged meshes its pieces from then on;
+   *  - a district's other pieces by GROUNDS_CELL m squares (each still culled on its own) — the rest's circle's are
+   *    handed on to the next one made after an edit (its ways, its kept steps, its water), so left as they are.
+   *  What an edit changes is made again whole, so nothing merged is changed in place. Null: the kart park (merged
+   *  as it's made), or merging's off (`?groundsmerge=off`). The merged geometries go with this one. */
+  mergeSteps(): { readonly cells: number; step(): boolean } | null {
+    if (this.o.part === "kart" || !GROUNDS_MERGE) return null;
+    const own = new Set<Material>(this.night.map((n) => n.m));
+    const jobs: (() => ReturnType<typeof mergeDeepSteps>)[] = [];
+    for (const c of this.cuts.values())
+      jobs.push(() => {
+        const s = mergeDeepSteps(this.root, (o) => this.unmerged.has(o), 1e6, own, c.parts);
+        return {
+          cells: s.cells,
+          step: () => {
+            const r = s.step();
+            if (r) c.parts = [...c.parts.filter((p) => p.parent), ...r.meshes];
+            return r;
+          },
+        };
+      });
+    // (a building's levels — near, far — each merged on its own: what's in an LOD is drawn by it, a level at a time)
+    const lods = new Set<LOD>();
+    const lodsIn = (o: Object3D) =>
+      o.traverse((x) => {
+        if ((x as LOD).isLOD) lods.add(x as LOD);
+      });
+    if (this.o.part === "district") lodsIn(this.root);
+    else for (const c of this.cuts.values()) for (const p of c.parts) lodsIn(p);
+    for (const l of lods)
+      for (const lv of l.levels) jobs.push(() => mergeDeepSteps(lv.object, (o) => this.unmerged.has(o), 1e6, own));
+    if (this.o.part === "district")
+      jobs.push(() => {
+        const keep = new Set<Object3D>(this.unmerged);
+        for (const c of this.cuts.values()) for (const p of c.parts) keep.add(p);
+        return mergeDeepSteps(this.root, (o) => keep.has(o), GROUNDS_CELL, own);
+      });
+    let now: ReturnType<typeof mergeDeepSteps> | null = null;
+    return {
+      cells: jobs.length,
+      step: () => {
+        for (;;) {
+          if (!this.root.parent) return true;
+          if (!now) {
+            const j = jobs.shift();
+            if (!j) return true;
+            now = j();
+          }
+          const r = now.step();
+          if (!r) {
+            now = null;
+            continue;
+          }
+          for (const m of r.meshes) this.disposables.push(m.geometry);
+          this.merged += r.used;
+          return false;
+        }
+      },
+    };
+  }
+  /** how many pieces went into merged meshes (the census) */
+  merged = 0;
 
   dispose() {
     for (const c of this.kitCells.values()) for (const g of c.geos) g.dispose();
