@@ -405,6 +405,11 @@ def measure(mo, how, pat=None):
 
 
 # ---------------------------------------------------------------- the mesh made smooth
+def near_budget(made):
+    """(plan 163 phase 3) the triangles a model is drawn at near: ~40% of its old budget, between 2.4k and 4k."""
+    return max(2400, min(4000, round(made * 0.4)))
+
+
 def finish_mesh(mo, budget, subdiv=True, merge=1e-4):
     me = mo.data
     P = coords(mo)
@@ -1764,7 +1769,9 @@ def build(name, spec):
         c = (low.min(0) + low.max(0)) / 2
         off = Vector((-c[0], -c[1], -zmin))
     scale_all(arm, mo, acts, 1.0, off)
-    finish_mesh(mo, spec.get("budget", 12000), subdiv=spec.get("subdiv", True))
+    # (plan 163 phase 3) near budget: ~40% of what each was made at, 2.4k–4k — a chicken drew 6k, a pig 12k, twice
+    # with its shadow; the far index (glb-lod.mts lod1, main()) takes another ~60% past ~14 m
+    finish_mesh(mo, near_budget(spec.get("budget", 12000)), subdiv=spec.get("subdiv", True))
     paint(mo, spec)
     # bound to the armature
     mo.parent = arm
@@ -1868,6 +1875,12 @@ def main():
         json.dump({"_note": "tools/art/animals/build_animals.py — nose along +X, feet on y=0, metres",
                    **{k: v for k, v in manifest.items() if not k.startswith("_")}}, f, indent=1)  # fmt: skip
         f.write("\n")
+    # (plan 163 phase 3) each file's far index: a second index ~40% over the same points (extras.lod1), drawn past ~14 m
+    import subprocess
+
+    client = os.path.normpath(os.path.join(OUT, "..", "..", ".."))
+    files = [os.path.join(OUT, n + ".glb") for n in names]
+    subprocess.run(["node", "--experimental-strip-types", "tools/glb-lod.mts", "lod1", "0.4", *files], cwd=client, check=True)
 
 
 if __name__ == "__main__":

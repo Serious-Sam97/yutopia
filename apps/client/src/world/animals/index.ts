@@ -16,7 +16,18 @@ import {
   takes,
   YOUNG,
 } from "@yutopia/shared/animals/species";
-import { BoxGeometry, type BufferGeometry, Group, type Material, Mesh, SphereGeometry, Vector3 } from "three";
+import {
+  BoxGeometry,
+  type BufferGeometry,
+  Frustum,
+  Group,
+  type Material,
+  Matrix4,
+  Mesh,
+  Sphere,
+  SphereGeometry,
+  Vector3,
+} from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { litMaterial } from "../look/lit";
 import { byteFace } from "@yutopia/shared/facing";
@@ -26,7 +37,7 @@ import { editsNow, heightAt, waterAt } from "@yutopia/shared/grounds";
 import type { ServerMessages } from "@yutopia/shared";
 import type { WorldController } from "../controller";
 import { toast } from "../store";
-import { type AnimalBody, AnimalModels, gaitOf, modelOf, ownYoung } from "./models";
+import { type AnimalBody, AnimalModels, gaitOf, modelOf, ownYoung, SHADOW_NEAR } from "./models";
 import { ANIMAL_STRINGS } from "./strings";
 import { ALARM_HEARD, CALL_HEARD, CALL_NEAR } from "@yutopia/shared/animals/traits";
 import { clipOf, onTheMove, STRIKE_MS } from "./clips";
@@ -116,6 +127,9 @@ export class AnimalLife {
   private tiny: TinyLife | null = null;
   private sound = new AnimalSound();
   private dir = new Vector3();
+  private frustum = new Frustum();
+  private viewProj = new Matrix4();
+  private ball = new Sphere();
   private here = new Set<string>();
   private printAt = { x: 0, y: 0, z: 0, ground: 0 };
   /** this frame's ridden ones, by their rider's session */
@@ -300,6 +314,10 @@ export class AnimalLife {
         fall: Number(wx.fall ?? 0),
       });
     const at = now - DELAY;
+    // (plan 163 phase 3) the view's frustum: a body's drawn only in it (its meshes aren't culled by three — a skinned
+    // body's bounds go stale as it moves)
+    tp.camera.updateMatrixWorld();
+    this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(tp.camera.projectionMatrix, tp.camera.matrixWorldInverse));
     for (const s of this.seen.values()) {
       // played back DELAY late, between the two samples round then
       const b = s.buf;
@@ -351,6 +369,14 @@ export class AnimalLife {
       body.root.position.set(s.x, y + s.h, s.y);
       // (all of it: a pitch the land's slope gave it — plant() — not kept once it's lying, swimming, far)
       body.root.rotation.set(0, -s.yaw, 0);
+      // (plan 163 phase 3) in view, or near enough its shadow could be; drawn by its far index past ~14 m, its shadow
+      // only within 15 — out of view its clip isn't stepped (its time kept for when it's back) nor its feet planted
+      const k = body.root.scale.x;
+      this.ball.center.set(s.x, y + s.h + body.height * k * 0.5, s.y);
+      this.ball.radius = Math.max(body.height, body.length) * k * 0.75 + 0.5 + (dist < SHADOW_NEAR ? 4 : 0);
+      const shown = s.doing === "ridden" || this.frustum.intersectsSphere(this.ball);
+      body.root.visible = shown;
+      body.detail(dist);
       // what it plays: its doing, its pace — the clip's speed by how fast it really goes (plan 128 F11: no walking on
       // the spot; stood still and turning, it steps round)
       let clip = clipOf(s.doing, s.pace, !!d.flies, s.h);
@@ -397,13 +423,13 @@ export class AnimalLife {
       this.sounds(s, cam, camYaw);
       // its clip stepped: every frame near, every third farther
       s.tick += dt;
-      if (dist < NEAR_ANIM || (this.frameNo + hashNo(s.id)) % 3 === 0) {
+      if (shown && (dist < NEAR_ANIM || (this.frameNo + hashNo(s.id)) % 3 === 0)) {
         body.update(s.tick);
         s.tick = 0;
       }
       // (plan 129 F5: near, on the ground — its body along the slope, its feet on the land under them; a swimmer, a
       // bird aloft, one lying or ridden as they are)
-      if (dist < 40 && s.h < 0.05 && !w && s.doing !== "ridden" && s.doing !== "dead" && s.doing !== "rest" && s.doing !== "sleep")
+      if (shown && dist < 40 && s.h < 0.05 && !w && s.doing !== "ridden" && s.doing !== "dead" && s.doing !== "rest" && s.doing !== "sleep")
         body.plant(heightAt, s.yaw, drawn);
     }
   }

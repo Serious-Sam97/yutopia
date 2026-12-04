@@ -3,8 +3,8 @@
  "deer": {
   "file": "deer.glb",
   "source": "deer",
-  "bytes": 840672,
-  "tris": 11640,
+  "bytes": 695844,
+  "tris": 3879,
   "bones": 42,
   "clips": [
    "idle",
@@ -37,7 +37,7 @@
   "size_m": {
    "length": 1.331,
    "width": 0.438,
-   "height": 1.299
+   "height": 1.3
   },
   "measured": "top = 0.95 m",
   "gaits": {
@@ -94,8 +94,8 @@
  "deer_buck": {
   "file": "deer_buck.glb",
   "source": "stag",
-  "bytes": 759408,
-  "tris": 11640,
+  "bytes": 622296,
+  "tris": 3880,
   "bones": 34,
   "clips": [
    "idle",
@@ -128,7 +128,7 @@
   "size_m": {
    "length": 1.445,
    "width": 0.7,
-   "height": 1.623
+   "height": 1.624
   },
   "measured": "top = 1.0 m",
   "gaits": {
@@ -185,8 +185,8 @@
  "elk": {
   "file": "elk.glb",
   "source": "stag",
-  "bytes": 756328,
-  "tris": 11640,
+  "bytes": 619604,
+  "tris": 3880,
   "bones": 34,
   "clips": [
    "idle",
@@ -218,8 +218,8 @@
   ],
   "size_m": {
    "length": 2.067,
-   "width": 1.206,
-   "height": 2.59
+   "width": 1.207,
+   "height": 2.592
   },
   "measured": "top = 1.45 m",
   "gaits": {
@@ -276,8 +276,8 @@
  "moose": {
   "file": "moose.glb",
   "source": "stag",
-  "bytes": 765880,
-  "tris": 11639,
+  "bytes": 626824,
+  "tris": 3878,
   "bones": 34,
   "clips": [
    "idle",
@@ -309,8 +309,8 @@
   ],
   "size_m": {
    "length": 2.668,
-   "width": 1.621,
-   "height": 2.592
+   "width": 1.622,
+   "height": 2.59
   },
   "measured": "top = 1.9 m",
   "gaits": {
@@ -367,8 +367,8 @@
  "wolf": {
   "file": "wolf.glb",
   "source": "wolf_b",
-  "bytes": 886132,
-  "tris": 11772,
+  "bytes": 740160,
+  "tris": 3880,
   "bones": 47,
   "clips": [
    "idle",
@@ -401,7 +401,7 @@
   "size_m": {
    "length": 1.935,
    "width": 0.368,
-   "height": 0.936
+   "height": 0.937
   },
   "measured": "top = 0.8 m",
   "gaits": {
@@ -458,8 +458,8 @@
  "bear": {
   "file": "bear.glb",
   "source": "wolf_b",
-  "bytes": 889448,
-  "tris": 11772,
+  "bytes": 748556,
+  "tris": 3880,
   "bones": 47,
   "clips": [
    "idle",
@@ -490,9 +490,9 @@
    "glide"
   ],
   "size_m": {
-   "length": 1.54,
+   "length": 1.541,
    "width": 0.579,
-   "height": 1.117
+   "height": 1.116
   },
   "measured": "top = 1.0 m",
   "gaits": {
@@ -549,8 +549,8 @@
  "boar": {
   "file": "boar.glb",
   "source": "cow",
-  "bytes": 778228,
-  "tris": 11640,
+  "bytes": 640728,
+  "tris": 3880,
   "bones": 38,
   "clips": [
    "idle",
@@ -581,8 +581,8 @@
    "swim"
   ],
   "size_m": {
-   "length": 1.441,
-   "width": 0.498,
+   "length": 1.442,
+   "width": 0.499,
    "height": 0.844
   },
   "measured": "top = 0.85 m",
@@ -639,8 +639,8 @@
  "lynx": {
   "file": "lynx.glb",
   "source": "fox",
-  "bytes": 870520,
-  "tris": 11088,
+  "bytes": 739732,
+  "tris": 3880,
   "bones": 47,
   "clips": [
    "idle",
@@ -672,8 +672,8 @@
   ],
   "size_m": {
    "length": 0.891,
-   "width": 0.283,
-   "height": 0.677
+   "width": 0.282,
+   "height": 0.678
   },
   "measured": "top = 0.6 m",
   "gaits": {
@@ -730,8 +730,8 @@
  "fox": {
   "file": "fox.glb",
   "source": "fox",
-  "bytes": 838296,
-  "tris": 8730,
+  "bytes": 735596,
+  "tris": 3492,
   "bones": 47,
   "clips": [
    "idle",
@@ -821,8 +821,8 @@
  "raccoon": {
   "file": "raccoon.glb",
   "source": "fox",
-  "bytes": 816008,
-  "tris": 7760,
+  "bytes": 721028,
+  "tris": 3104,
   "bones": 47,
   "clips": [
    "idle",
@@ -912,8 +912,8 @@
  "squirrel": {
   "file": "squirrel.glb",
   "source": "fox",
-  "bytes": 786176,
-  "tris": 5820,
+  "bytes": 711404,
+  "tris": 2328,
   "bones": 47,
   "clips": [
    "idle",
@@ -1003,8 +1003,8 @@
  "beaver": {
   "file": "beaver.glb",
   "source": "fox",
-  "bytes": 800904,
-  "tris": 7760,
+  "bytes": 706148,
+  "tris": 3104,
   "bones": 47,
   "clips": [
    "idle",
@@ -1035,8 +1035,8 @@
    "glide"
   ],
   "size_m": {
-   "length": 0.804,
-   "width": 0.232,
+   "length": 0.805,
+   "width": 0.231,
    "height": 0.358
   },
   "measured": "top = 0.35 m",
@@ -1094,8 +1094,8 @@
  "cat": {
   "file": "cat.glb",
   "source": "fox",
-  "bytes": 820224,
-  "tris": 7760,
+  "bytes": 724896,
+  "tris": 3104,
   "bones": 47,
   "clips": [
    "idle",
@@ -1185,8 +1185,8 @@
  "hare": {
   "file": "hare.glb",
   "source": "rabbit",
-  "bytes": 403632,
-  "tris": 5820,
+  "bytes": 326576,
+  "tris": 2328,
   "bones": 40,
   "clips": [
    "idle",
@@ -1218,7 +1218,7 @@
   ],
   "size_m": {
    "length": 0.324,
-   "width": 0.169,
+   "width": 0.17,
    "height": 0.299
   },
   "measured": "height = 0.3 m",
@@ -1276,8 +1276,8 @@
  "frog": {
   "file": "frog.glb",
   "source": "rabbit",
-  "bytes": 347356,
-  "tris": 3880,
+  "bytes": 311844,
+  "tris": 2328,
   "bones": 40,
   "clips": [
    "idle",
@@ -1366,8 +1366,8 @@
  "cow": {
   "file": "cow.glb",
   "source": "cow",
-  "bytes": 781088,
-  "tris": 11640,
+  "bytes": 640768,
+  "tris": 3879,
   "bones": 38,
   "clips": [
    "idle",
@@ -1399,7 +1399,7 @@
   ],
   "size_m": {
    "length": 2.453,
-   "width": 0.701,
+   "width": 0.7,
    "height": 1.393
   },
   "measured": "top = 1.4 m",
@@ -1456,8 +1456,8 @@
  "pig": {
   "file": "pig.glb",
   "source": "cow",
-  "bytes": 775584,
-  "tris": 11640,
+  "bytes": 637520,
+  "tris": 3880,
   "bones": 38,
   "clips": [
    "idle",
@@ -1546,8 +1546,8 @@
  "sheep": {
   "file": "sheep.glb",
   "source": "cow",
-  "bytes": 775412,
-  "tris": 11640,
+  "bytes": 639036,
+  "tris": 3880,
   "bones": 38,
   "clips": [
    "idle",
@@ -1579,7 +1579,7 @@
   ],
   "size_m": {
    "length": 1.082,
-   "width": 0.491,
+   "width": 0.492,
    "height": 0.793
   },
   "measured": "top = 0.8 m",
@@ -1636,8 +1636,8 @@
  "horse": {
   "file": "horse.glb",
   "source": "horse_a",
-  "bytes": 891908,
-  "tris": 11640,
+  "bytes": 750316,
+  "tris": 3880,
   "bones": 46,
   "clips": [
    "idle",
@@ -1670,7 +1670,7 @@
   "size_m": {
    "length": 2.486,
    "width": 0.599,
-   "height": 2.121
+   "height": 2.122
   },
   "measured": "top = 1.6 m",
   "gaits": {
@@ -1727,8 +1727,8 @@
  "horse_white": {
   "file": "horse_white.glb",
   "source": "horse_white",
-  "bytes": 890532,
-  "tris": 11640,
+  "bytes": 749500,
+  "tris": 3880,
   "bones": 46,
   "clips": [
    "idle",
@@ -1761,7 +1761,7 @@
   "size_m": {
    "length": 2.486,
    "width": 0.599,
-   "height": 2.121
+   "height": 2.122
   },
   "measured": "top = 1.6 m",
   "gaits": {
@@ -1818,8 +1818,8 @@
  "crow": {
   "file": "crow.glb",
   "source": "hawk",
-  "bytes": 522428,
-  "tris": 5820,
+  "bytes": 458384,
+  "tris": 2328,
   "bones": 57,
   "clips": [
    "idle",
@@ -1852,7 +1852,7 @@
   "size_m": {
    "length": 0.45,
    "width": 0.761,
-   "height": 0.284
+   "height": 0.285
   },
   "measured": "length = 0.45 m",
   "gaits": {
@@ -1879,7 +1879,7 @@
     "drop": 0.06,
     "miss": [
      0.0,
-     0.005,
+     0.006,
      1.0
     ],
     "gait": "hop"
@@ -1893,8 +1893,8 @@
  "songbird": {
   "file": "songbird.glb",
   "source": "hawk",
-  "bytes": 489816,
-  "tris": 3880,
+  "bytes": 460288,
+  "tris": 2328,
   "bones": 57,
   "clips": [
    "idle",
@@ -1968,8 +1968,8 @@
  "duck": {
   "file": "duck.glb",
   "source": "hawk",
-  "bytes": 524796,
-  "tris": 5820,
+  "bytes": 460184,
+  "tris": 2328,
   "bones": 57,
   "clips": [
    "idle",
@@ -2012,7 +2012,7 @@
     "stance": 0.055,
     "leg": 0.047,
     "fps": 36,
-    "drop": 0.269,
+    "drop": 0.248,
     "miss": [
      0.0,
      0.002,
@@ -2043,8 +2043,8 @@
  "goose": {
   "file": "goose.glb",
   "source": "hawk",
-  "bytes": 521152,
-  "tris": 5820,
+  "bytes": 457824,
+  "tris": 2328,
   "bones": 57,
   "clips": [
    "idle",
@@ -2118,8 +2118,8 @@
  "gull": {
   "file": "gull.glb",
   "source": "hawk",
-  "bytes": 521280,
-  "tris": 5820,
+  "bytes": 457884,
+  "tris": 2328,
   "bones": 57,
   "clips": [
    "idle",
@@ -2152,34 +2152,34 @@
   "size_m": {
    "length": 0.6,
    "width": 1.127,
-   "height": 0.335
+   "height": 0.336
   },
   "measured": "length = 0.6 m",
   "gaits": {
    "walk": {
     "speed": 0.4,
-    "cycle": 0.375,
-    "stance": 0.093,
+    "cycle": 0.25,
+    "stance": 0.062,
     "leg": 0.073,
-    "fps": 24,
-    "drop": 0.11,
+    "fps": 32,
+    "drop": 0.055,
     "miss": [
      0.0,
-     0.002,
+     0.019,
      1.0
     ],
     "gait": "bwalk"
    },
    "run": {
     "speed": 1.8,
-    "cycle": 0.098,
-    "stance": 0.087,
+    "cycle": 0.097,
+    "stance": 0.053,
     "leg": 0.073,
-    "fps": 102,
-    "drop": 0.107,
+    "fps": 165,
+    "drop": 0.08,
     "miss": [
      0.0,
-     0.002,
+     0.003,
      1.0
     ],
     "gait": "bwalk"
@@ -2193,8 +2193,8 @@
  "owl": {
   "file": "owl.glb",
   "source": "hawk",
-  "bytes": 520880,
-  "tris": 5820,
+  "bytes": 457796,
+  "tris": 2327,
   "bones": 57,
   "clips": [
    "idle",
@@ -2240,7 +2240,7 @@
     "drop": 0.069,
     "miss": [
      0.001,
-     0.055,
+     0.056,
      0.8
     ],
     "gait": "bwalk"
@@ -2251,7 +2251,7 @@
     "stance": 0.036,
     "leg": 0.068,
     "fps": 110,
-    "drop": 0.087,
+    "drop": 0.086,
     "miss": [
      0.002,
      0.065,
@@ -2268,8 +2268,8 @@
  "pigeon": {
   "file": "pigeon.glb",
   "source": "hawk",
-  "bytes": 523328,
-  "tris": 5820,
+  "bytes": 459588,
+  "tris": 2328,
   "bones": 57,
   "clips": [
    "idle",
@@ -2308,14 +2308,14 @@
   "gaits": {
    "walk": {
     "speed": 0.35,
-    "cycle": 0.167,
-    "stance": 0.036,
+    "cycle": 0.121,
+    "stance": 0.026,
     "leg": 0.03,
-    "fps": 48,
-    "drop": 0.153,
+    "fps": 66,
+    "drop": 0.073,
     "miss": [
-     0.0,
-     0.002,
+     0.001,
+     0.02,
      1.0
     ],
     "gait": "bwalk"
@@ -2343,8 +2343,8 @@
  "chicken": {
   "file": "chicken.glb",
   "source": "hawk",
-  "bytes": 521748,
-  "tris": 5820,
+  "bytes": 457508,
+  "tris": 2328,
   "bones": 57,
   "clips": [
    "idle",
@@ -2418,8 +2418,8 @@
  "chick": {
   "file": "chick.glb",
   "source": "hawk",
-  "bytes": 281908,
-  "tris": 3880,
+  "bytes": 251912,
+  "tris": 2327,
   "bones": 57,
   "clips": [
    "idle",
@@ -2493,8 +2493,8 @@
  "bat": {
   "file": "bat.glb",
   "source": "bat",
-  "bytes": 217420,
-  "tris": 4850,
+  "bytes": 172028,
+  "tris": 2328,
   "bones": 23,
   "clips": [
    "idle",
@@ -2536,8 +2536,8 @@
  "fish": {
   "file": "fish.glb",
   "source": "fish",
-  "bytes": 85380,
-  "tris": 3264,
+  "bytes": 71796,
+  "tris": 2328,
   "bones": 8,
   "clips": [
    "idle",

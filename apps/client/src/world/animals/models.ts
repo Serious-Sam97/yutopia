@@ -8,6 +8,8 @@ import {
   type AnimationClip,
   AnimationMixer,
   type Bone,
+  type BufferAttribute,
+  BufferGeometry,
   type Group,
   LoopOnce,
   LoopRepeat,
@@ -59,6 +61,11 @@ const FALLBACK: Partial<Record<Clip, Clip[]>> = {
   howl: ["look", "idle2", "idle"],
   stamp: ["kick", "look", "idle"],
 };
+/** (plan 163 phase 3) m: an animal past FAR_OUT is drawn with its far index, back to its near one within FAR_IN;
+ *  it casts a shadow only within SHADOW_NEAR (its shadow's a few pixels past it: a second draw for nothing) */
+const FAR_OUT = 14;
+const FAR_IN = 12;
+export const SHADOW_NEAR = 15;
 /** Played once (held at its end): a death, a strike, a flinch, a jump. */
 const ONCE = new Set<Clip>(["die", "attack", "kick", "hitL", "hitR", "jump", "stamp"]);
 
@@ -66,6 +73,8 @@ interface Loaded {
   scene: Group;
   clips: Map<string, AnimationClip>;
   material: Material;
+  /** (plan 163 phase 3) each mesh's far geometry: its file's lod1 index (glb-lod.mts, ~40%) over the same points */
+  far: Map<BufferGeometry, BufferGeometry>;
 }
 const loaded = new Map<string, Promise<Loaded | null>>();
 
@@ -73,7 +82,30 @@ function load(renderer: WebGLRenderer, model: string, patch: (m: Material) => vo
   let p = loaded.get(model);
   if (!p) {
     p = loadLifeGLTF(renderer, asset(`/life/animals/${model}.glb`))
-      .then((g) => {
+      .then(async (g) => {
+        // (plan 163 phase 3) the far index each mesh has (extras.lod1): a geometry over the same attributes drawn
+        // with it — the model's, shared by every clone like the near one, never let go
+        const far = new Map<BufferGeometry, BufferGeometry>();
+        const asks: Promise<void>[] = [];
+        g.scene.traverse((o) => {
+          const m = o as SkinnedMesh;
+          const n = m.isSkinnedMesh ? (m.geometry.userData as { lod1?: unknown }).lod1 : undefined;
+          if (typeof n !== "number") return;
+          asks.push(
+            g.parser.getDependency("accessor", n).then((a: BufferAttribute) => {
+              const near = m.geometry;
+              const f = new BufferGeometry();
+              for (const [k, v] of Object.entries(near.attributes)) f.setAttribute(k, v);
+              f.morphAttributes = near.morphAttributes;
+              f.morphTargetsRelative = near.morphTargetsRelative;
+              f.setIndex(a);
+              f.boundingBox = near.boundingBox;
+              f.boundingSphere = near.boundingSphere;
+              far.set(near, f);
+            }),
+          );
+        });
+        await Promise.all(asks);
         // one lit material for all its meshes: its colours are the vertices' (the build bakes them)
         const material = litMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.82 });
         patch(material);
@@ -92,7 +124,7 @@ function load(renderer: WebGLRenderer, model: string, patch: (m: Material) => vo
         });
         const clips = new Map<string, AnimationClip>();
         for (const c of g.animations) clips.set(c.name, c);
-        return { scene: g.scene, clips, material };
+        return { scene: g.scene, clips, material, far };
       })
       .catch((e) => {
         console.warn(`[animals] ${model} not loaded:`, e instanceof Error ? e.message : e);
@@ -168,6 +200,10 @@ export class AnimalBody {
   /** its feet (the four-legged's IK roots) — planted on the land (plan 129) — and its length nose to tail (m) */
   feet: { bone: Bone }[] = [];
   length = 1;
+  /** (plan 163 phase 3) its meshes, each with its near geometry and its far one (if its file has a far index) */
+  private meshes: { mesh: SkinnedMesh; near: BufferGeometry; far: BufferGeometry | null }[] = [];
+  private far = false;
+  private shadow = true;
 
   constructor(
     private readonly src: Loaded,
@@ -183,6 +219,7 @@ export class AnimalBody {
       if (b.isBone && /^IK(Front|Back)Leg\.?[LR]$/.test(b.name)) this.feet.push({ bone: b });
       const s = o as SkinnedMesh;
       if (s.isSkinnedMesh) {
+        this.meshes.push({ mesh: s, near: s.geometry, far: src.far.get(s.geometry) ?? null });
         s.geometry.computeBoundingBox();
         h = Math.max(h, s.geometry.boundingBox?.max.y ?? 0);
         const bb = s.geometry.boundingBox;
@@ -298,6 +335,19 @@ export class AnimalBody {
 
   update(dt: number) {
     this.mixer.update(dt);
+  }
+
+  /** (plan 163 phase 3) How it's drawn at `dist` m: its far index past ~14 m (back within 12), its shadow within 15. */
+  detail(dist: number) {
+    const far = this.far ? dist > FAR_IN : dist > FAR_OUT;
+    const shadow = dist < SHADOW_NEAR;
+    if (far === this.far && shadow === this.shadow) return;
+    this.far = far;
+    this.shadow = shadow;
+    for (const m of this.meshes) {
+      m.mesh.geometry = far && m.far ? m.far : m.near;
+      m.mesh.castShadow = shadow;
+    }
   }
 
   dispose() {
