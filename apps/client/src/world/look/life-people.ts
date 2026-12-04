@@ -1413,6 +1413,10 @@ export function lifeHeld(): { files: number; textures: number; MB: number } {
   return { files: garmentsIn.size, textures: tex.size + (lib?.ready ?? 0) * 3, MB: bytes / 1e6 };
 }
 if (typeof window !== "undefined") (window as unknown as { __lifeHeld?: typeof lifeHeld }).__lifeHeld = lifeHeld;
+/** (plan 161 phase 8: the frame stats' memory by kind) every garment file's parts held, for `f` to count. */
+export function eachHeldPart(f: (p: LifePart) => void) {
+  for (const parts of garmentsIn.values()) for (const p of parts ?? []) f(p);
+}
 
 /** What someone wears (phase 5): the garments' and hair's names (wear.py GARMENTS, hair.py — "top-tee",
  *  "bottom-jeans", "shoes-sneakers", "hair-long", "beard-full"), their parts (each one's file); each

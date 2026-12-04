@@ -16,6 +16,10 @@
       "types": "./dist/jolt-physics.wasm-compat.d.ts",
       "default": "./dist/jolt-physics.wasm-compat.js"
     },
+    "./wasm-split": {
+      "types": "./dist/jolt-physics.wasm-compat.d.ts",
+      "default": "./dist/jolt-physics.wasm-split.js"
+    },
     "./package.json": "./package.json"
   }
 }

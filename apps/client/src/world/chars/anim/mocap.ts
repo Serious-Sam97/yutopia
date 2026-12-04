@@ -5,6 +5,7 @@
 // where the cycle took it. Each foot's ankle is kept too (her space): the legs are solved to it on whichever body
 // plays the clip (`fitFeet`) — the clip's angles are the man's legs', another's hips stand otherwise.
 import { Euler, Quaternion, Vector3 } from "three";
+import { asset } from "@/lib/asset";
 import type { PersonModel } from "../model";
 import { ANKLE, BALL, HEEL, HIP_H, SHIN, THIGH } from "../moves";
 import type { JointName, Pose } from "../rig";
@@ -200,9 +201,10 @@ export function decodePack(raw: Raw): MocapPack {
 
 let loading: Promise<MocapPack> | null = null;
 let pack: MocapPack | null = null;
-/** The pack, fetched once. */
-export function loadMocap(url = "/life/anim/mocap.json"): Promise<MocapPack> {
-  loading ??= fetch(url, { cache: "no-cache" })
+/** The pack, fetched once (plan 161 phase 8: under its folder's version, kept a year — it was asked again on every
+ *  load, 8.6 MB revalidated). */
+export function loadMocap(url = asset("/life/anim/mocap.json")): Promise<MocapPack> {
+  loading ??= fetch(url, url.startsWith("/a/") ? undefined : { cache: "no-cache" })
     .then((r) => {
       if (!r.ok) throw new Error(`${url}: ${r.status}`);
       return r.json() as Promise<Raw>;

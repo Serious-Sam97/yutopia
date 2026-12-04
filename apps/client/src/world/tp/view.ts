@@ -425,6 +425,8 @@ function byProgram(r: WebGLRenderer) {
     a.id - b.id;
 }
 const FLOORS_AWAY_MS = 120_000;
+/** (plan 161 phase 8) another town building's storey kept this long out of the scene, then let go (ms) */
+const STOREY_HELD_MS = 20_000;
 const FLOORS_BACK_M = 300;
 /** Can a new layout be laid on this built floor (World3.relayout) — the same size and stairwells? */
 const sameShape = (f: Floor3, map: MapDef, wells: string) =>
@@ -2330,6 +2332,8 @@ void main() {
 
   /** (plan 161) how often every storey's placed again */
   placeFloorsN = 0;
+  /** (plan 161 phase 8) town storeys let go, out of the scene (the bench) */
+  storeysLetGo = 0;
   /** the town's storeys waiting to be placed (plan 161) */
   private floorQ = new Set<number>();
   private floorsDraining = false;
@@ -2394,6 +2398,9 @@ void main() {
   /** Floor `f` (not mine, shown) built or laid again, lit, and put where it is from mine. */
   private placeFloor(f: number, all: WorldObjectDef[]) {
     let b = this.floors.get(f);
+    // (plan 161 phase 8: one of the HQ's still being built ahead, a slice at a time — whole before it's placed; a
+    // town storey's slices are the queue's)
+    if (b?.world.pending && !isSpaceLevel(f)) b.world.finish();
     const wlm = levelMap(this.building, f);
     if (!wlm) return;
     const t0 = performance.now();
@@ -2710,7 +2717,31 @@ void main() {
    *  again (warmUp) once I'm near. */
   private floorsGone = new Map<number, { x0: number; z0: number; x1: number; z1: number }>();
   private farSince = 0;
+  /** (plan 161 phase 8) since when each built storey of another town building has been out of the scene */
+  private heldSince = new Map<number, number>();
   private letFloorsGo(now: number) {
+    // (plan 161 phase 8: another town building's storey out of the scene a while — out of its 15–30 m — let go: once
+    // built they were all kept while I was in town, 218 MB of a 1.3 GB heap on Main Street. Built again, a slice at a
+    // time after the frames, when it's shown again. Mine's, above me, stay for when I go up)
+    const me = spaceFloor(this.level);
+    for (const [f, b] of this.floors) {
+      const sf = spaceFloor(f);
+      if (f === this.level || b.world.root.parent || !sf || (me && me.space === sf.space)) {
+        this.heldSince.delete(f);
+        continue;
+      }
+      const since = this.heldSince.get(f);
+      if (since === undefined) this.heldSince.set(f, now);
+      else if (now - since > STOREY_HELD_MS) {
+        b.world.dispose();
+        this.floors.delete(f);
+        this.below.get(f)?.dispose();
+        this.below.delete(f);
+        this.floorIn.delete(f);
+        this.heldSince.delete(f);
+        this.storeysLetGo++;
+      }
+    }
     const t = this.target;
     const away = (r: { x0: number; z0: number; x1: number; z1: number }) =>
       Math.hypot(Math.max(r.x0 - t.x, 0, t.x - r.x1), Math.max(r.z0 - t.z, 0, t.z - r.z1));
@@ -2791,17 +2822,24 @@ void main() {
       if (this.warmingFloor) return;
       this.warmingFloor = true;
       afterFrame(() => {
-        this.warmingFloor = false;
-        if (this.gone || this.floors.has(f) || this.floorsGone.has(f)) return;
-        this.warmFloor(f);
+        if (this.gone || this.floors.has(f) || this.floorsGone.has(f)) {
+          this.warmingFloor = false;
+          return;
+        }
+        // (plan 161 phase 8: a slice at a time — whole, the HQ's top floor was 0.9 s in one go)
+        this.warmFloor(f, () => {
+          this.warmingFloor = false;
+        });
       }, "floors:warm");
       return;
     }
     this.warmFloor(f);
   }
   private warmingFloor = false;
-  /** Floor `f` built ahead — lit, drawn once from above (its shaders made), kept out of the scene unless shown. */
-  private warmFloor(f: number) {
+  /** Floor `f` built ahead — lit, drawn once from above (its shaders made), kept out of the scene unless shown. With
+   *  `sliced` (in play), its things a slice at a time after the frames, out of the scene till it's whole, and
+   *  `sliced` called then (or when it's no longer this one's to finish). */
+  private warmFloor(f: number, sliced?: () => void) {
     const wlm = levelMap(this.building, f);
     if (!wlm) {
       this.warmAt = Number.POSITIVE_INFINITY;
@@ -2823,19 +2861,25 @@ void main() {
     const o = this.cornerTo(f);
     const lit = this.belowLight(f, lm, objs, edges, covered);
     lit.setOffset(o.x, o.y, o.h);
-    const world = new World3(
-      lm,
-      noLifts(objs),
-      this.renderer.capabilities.getMaxAnisotropy(),
-      (m) => lit.piece(m),
-      wells,
-      edges,
-      rings,
-      floorRings,
-      slabs,
-      decks,
-      roofs,
-    );
+    if (sliced) World3.sliceMs = STOREY_SLICE;
+    let world: World3;
+    try {
+      world = new World3(
+        lm,
+        noLifts(objs),
+        this.renderer.capabilities.getMaxAnisotropy(),
+        (m) => lit.piece(m),
+        wells,
+        edges,
+        rings,
+        floorRings,
+        slabs,
+        decks,
+        roofs,
+      );
+    } finally {
+      World3.sliceMs = 0;
+    }
     const wk = wellsKey(wells);
     this.floors.set(f, {
       world,
@@ -2843,6 +2887,34 @@ void main() {
       lit,
       wells: wk,
     });
+    if (sliced && world.pending) {
+      // (the rest after the frames; gone, replaced, or mine meanwhile — switching to it finishes it — : not this
+      // one's any more)
+      afterFrameSteps(
+        () => {
+          if (this.gone || this.floors.get(f)?.world !== world || f === this.level) {
+            sliced();
+            return true;
+          }
+          if (world.pending) {
+            world.more();
+            return false;
+          }
+          this.warmFloorShown(f, world, lm);
+          sliced();
+          return true;
+        },
+        4,
+        "floors:warm",
+      );
+      return;
+    }
+    this.warmFloorShown(f, world, lm);
+    sliced?.();
+  }
+  /** (warmFloor's end) a whole floor put where it goes, drawn once from above, kept in the scene only if shown. */
+  private warmFloorShown(f: number, world: World3, lm: MapDef) {
+    const o = this.cornerTo(f);
     this.scene.add(world.root);
     world.root.position.set(o.x, o.h, o.y);
     world.root.updateMatrix();

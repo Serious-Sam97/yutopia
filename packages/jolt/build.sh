@@ -15,3 +15,5 @@ docker run --rm -v "$work/src":/src -w /src emscripten/emsdk:6.0.13 bash -c \
   "mkdir -p dist && cmake -B Build/Distribution/ST -DCMAKE_BUILD_TYPE=Distribution -DBUILD_WASM_COMPAT_ONLY=ON -DALLOW_MEMORY_GROWTH=ON -DINITIAL_MEMORY=16777216 -DMAXIMUM_MEMORY=2147483648 -DDOUBLE_PRECISION=ON && cmake --build Build/Distribution/ST -j${JOBS:-8}"
 cp "$work/src/dist/jolt-physics.wasm-compat.js" "$here/dist/"
 shasum -a 256 "$here/dist/jolt-physics.wasm-compat.js"
+# (the browser's split of it: the wasm out of the JS — split.mjs, plan 161 phase 8)
+node "$here/split.mjs"

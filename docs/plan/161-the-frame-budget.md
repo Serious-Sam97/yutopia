@@ -629,6 +629,63 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
    first voice; mocap as binary under `/a/`; per-file asset hashes; dev-only GLBs out of `public/` (>100 MB).
    Decoded audio in an LRU, music streamed. Memory budgets per kind in the overlay.
 
+   **Built 2026-12-04.** Measured first: what a load fetches before the world's ready and after
+   (`zz-p161-load.mts`, every response by kind and size), and a heap snapshot of Main Street on High walked by who
+   holds each array (`zz-p161-snap.mts`, the retainer walk in the scratchpad): **1.1 GB of the 1.3 GB heap was array
+   buffers** — the outdoors 295 MB, the HQ's and the town's storeys 218 (out of the scene), the garment files held
+   for everyone 227 (their morph targets 123), the cars ~90, the light's volumes 23, Jolt 16. Done:
+   - **Jolt's wasm its own file** (`packages/jolt/split.mjs`, physics/load.ts): the single-file build carried it as a
+     2 MB string — 5.3 MB of chunk once Turbopack escaped it, parsed on the page and again in the cloth worker, then
+     decoded and compiled each time. The browser now loads the JS without it (0.97 MB) and streams the wasm (2.0 MB,
+     0.76 gzipped) from `/decoders/jolt/` under its build's hash — compiled as it downloads, kept compiled by the
+     browser for the worker and the next visit. Byte for byte the same wasm; Node keeps the single file.
+     `tools/decoders.mjs` writes it at build and `--check` fails on a stale split. JS fetched to get in: 22.1 → 13.6 MB.
+   - **Mocap under its folder's version** (`loadMocap`: `/a/<hash>/life/anim/mocap.json`, kept a year): it was asked
+     with `no-cache`, 8.6 MB (4.3 gzipped) revalidated every load. (Its clips were already packed int16 in base64 and
+     decoded lazily — binary would save the base64's third, gzip takes most of it.)
+   - **Another town building's storeys let go** 20 s after they leave the scene (`STOREY_HELD_MS`,
+     `View.letFloorsGo`): once built, every storey near was kept for as long as I was in town (a floor of shops is
+     up to 48 MB). Walking 150 m along Main Street: six let go. My own building's floors above me stay; the stand-in
+     rooms show them meanwhile, and they're built again a slice at a time when near.
+   - **Memory by kind in the frame stats** (`perf/memory.ts`, `MEMORY_BUDGET_MB`): the arrays drawn and held —
+     outdoors, storeys, people, garment files, cars, the rest — each array once, every 5 s, a kind over its budget
+     marked `!`. Tests (`memory.test.ts`).
+   - Found, not done: the GLBs are gltfpack's already — meshopt, positions, normals and morph targets through its
+     exponential filter, KTX2 textures. Their sparse morph targets are raw floats (167 MB of public/life's 499 MB of
+     GLBs) but gzip on the wire takes most of that: packing them too (a tool, tried) saved 13% on the wire
+     (hair-curly 3.62 → 3.14 MB) for ~500 MB of binaries rewritten in git — not done. A cold load is ~76 MB on the wire
+     (GLBs 37, KTX2 29), ~30 s at 20 Mbps: the 15 s target needs fewer files before the world's ready (far people's
+     garments after it), not smaller ones. LiveKit (531 KB) is on the page at start because voice connects at start.
+     The furniture chunk's five copies are one per route; the game page loads one. `life/p131` (46 MB) is the
+     `/dev/life/p131` mock's, fetched only there. The HQ's floors above me are let go 120 s beyond 400 m (plan 91)
+     and built again whole when I'm back (`warmFloor`, its top floor ~0.9 s, 149 MB and 1.0M triangles): kept as
+     it is, the rebuild is now a slice at a time after the frame (`warmFloor(f, sliced)`, `STOREY_SLICE`), drawn
+     once from above when whole, and finished at once if I step onto it first: back at the HQ after 121 s away, the
+     four floors in 84 steps over 1.2 s, the longest 69 ms (one merged batch, not cut) and the draw from above 52 ms;
+     the worst frame from 6 s after arriving 37 ms. **F7 a — the assets re-authored in Blender to budgets (person LOD1 ~30k, shoes ≤ 4k,
+     chair ≤ 2k, window ≤ 600, the mid car ≤ 8 materials) — is art for every kind, not done here**: its own plan.
+
+   | fps · draws | phase 7 (`161-phase7.json`) | phase 8 |
+   |---|---|---|
+   | High lot still / walk | 59.9 · 700 / 60.2 · 545 | 60.2 · 712 / 60.1 · 555 |
+   | High lawn still / walk | 60.1 · 235 / 59.9 · 233 | 60.0 · 227 / 58.5 · 930 |
+   | High woods still / walk | 43.9 · 460 / 40.8 · 1,054 | 58.0 · 264 / 41.8 · 940 |
+   | High town still / walk | 59.8 · 662 / 59.8 · 564 | 59.8 · 665 / 59.7 · 1,081 |
+   | High crowd · drive | 39.4 · 1,203 / 59.0 · 264 | 37.3 · 2,186 / 59.4 · 264 |
+   | M1 lot / lawn / woods (walk) | 52.3 / 57.7 / 59.2 | 48.6 / 59.8 / 54.3 |
+   | M1 town still / walk | 21.0 · 418 / 28.8 · 466 | 21.7 · 413 / 30.2 · 455 |
+   | M1 crowd · drive | 20.4 · 765 / 41.8 · 168 | 21.5 · 749 / 46.4 · 144 |
+   | Medium lot / lawn / woods (walk) | 112.9 / 89.7 / 80.3 | 112.4 / 86.9 / 80.8 |
+   | Medium town still / walk · crowd · drive | 78.2 / 78.7 / 47.5 / 98.0 | 87.8 / 85.4 / 50.5 / 96.0 |
+   | High tour: frames over 50 ms (worst) | 13 (129 ms) | 16 (98 ms) |
+   | Heap High town / crowd / drive (MB) | 1,720 / 2,234 / 2,405 | 1,599 / 2,001 / 2,175 |
+   | Heap M1 town / drive (MB) | 1,694 / 1,950 | 1,654 / 1,434 |
+
+   What it was for: loading and holding, not the frame — the frame's numbers are phase 7's within the run's noise
+   (the woods' arrival again; the walk's draws at a moment of the walk), the worst tour frame 129 → 98 ms, and the
+   heap 40–520 MB lower where the storeys had piled up. Still far over 800 MB everywhere: the outdoors and the
+   garment files, which are F7 a's and the far land's. Numbers: `161-phase8.json`.
+
 9. **Budgets for what comes next.** Every asset kind gets its numbers (triangles, materials, draws, morphs, MB) in
    `perf/budgets.ts`, checked when a GLB is built and when it loads in dev (a red line in the overlay); every new
    plan gets a "cost" section (draws, objects, main ms, GPU ms, heap at its worst place) measured with phase 0's

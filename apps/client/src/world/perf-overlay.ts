@@ -1,5 +1,6 @@
 // The frame's stages, live, in a corner (docs/plan/38-the-lag.md): loaded while Settings →
 // Graphics → Show frame stats is on (WorldView, prefs.perfStats), never shown otherwise.
+import { MemoryCount, type Obj } from "@/perf/memory";
 import type { WorldController } from "./controller";
 import { PERF_N } from "./perf";
 import { report } from "./perf-report";
@@ -22,6 +23,29 @@ export function mountPerfOverlay(c: WorldController): () => void {
     whiteSpace: "pre",
   });
   document.body.appendChild(box);
+  // (plan 161 phase 8: the arrays held, by kind, against their budgets — a walk of everything: every 5 s)
+  let mem = "";
+  let memAt = 0;
+  let held: typeof import("./look/life-people") | null = null;
+  void import("./look/life-people").then((m) => {
+    held = m;
+  });
+  const memory = () => {
+    const tp = c.tp;
+    if (!tp) return "";
+    const n = new MemoryCount();
+    n.tree("storeys", tp.world.root as unknown as Obj);
+    for (const f of tp.floors.values()) n.tree("storeys", f.world.root as unknown as Obj);
+    n.tree("outdoors", tp.around.root as unknown as Obj);
+    for (const p of tp.people3.values()) n.tree("people", p.root as unknown as Obj);
+    n.tree("cars", c.cars?.root as unknown as Obj);
+    held?.eachHeldPart((p) => {
+      n.geometry("templates", p.geometry as unknown as Obj["geometry"]);
+      n.material("templates", p.material);
+    });
+    n.tree("other", tp.scene as unknown as Obj);
+    return `MB ${n.line()}`;
+  };
   const show = () => {
     const r = report(c.framePerf);
     const row = ([k, v]: [string, (typeof r.stages)[string]]) =>
@@ -51,6 +75,11 @@ export function mountPerfOverlay(c: WorldController): () => void {
       n++;
     }
     const fps = ms > 0 ? (n * 1000) / ms : 0;
+    const now = performance.now();
+    if (now - memAt > 5000) {
+      memAt = now;
+      mem = memory();
+    }
     box.textContent = [
       `${fps.toFixed(0)} fps  gap p95 ${r.gap.p95} worst ${r.gap.worst}`,
       `frame ${r.frame.med} / ${r.frame.p95} / ${r.frame.worst} ms`,
@@ -59,6 +88,7 @@ export function mountPerfOverlay(c: WorldController): () => void {
         ? `draws ${tp.drawsLast}  objects ${objs} (${seen} visible)  programs ${R?.info.programs?.length ?? 0}  geo ${R?.info.memory.geometries ?? 0}  tex ${R?.info.memory.textures ?? 0}`
         : "",
       heap ? `heap ${Math.round(heap / 1048576)} MB` : "",
+      mem,
       `${"stage".padEnd(11)}    med    p95  worst`,
       ...rows,
       ...subs,
