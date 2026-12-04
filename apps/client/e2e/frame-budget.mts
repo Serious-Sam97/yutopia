@@ -507,6 +507,14 @@ for (const s of RUN) {
     if (fns.size) console.log("    outside the game's frame:");
     for (const [k, v] of [...fns].sort((a, b) => b[1].ms - a[1].ms).slice(0, 10))
       console.log(`    ${String(v.ms).padStart(6)} ms ×${v.n}  ${k}`);
+    // (plan 161: the after-frame queues' jobs, by name — the long tasks between the frames)
+    const af = await page.evaluate(() =>
+      [...((globalThis as any).__afterFrame ?? new Map())].map(([k, v]: [string, any]) => ({ k, ...v })),
+    );
+    if (af.length) console.log("    after the frames:");
+    for (const r of af.sort((a: any, b: any) => b.ms - a.ms))
+      console.log(`    ${String(Math.round(r.ms)).padStart(6)} ms ×${r.n}  max ${Math.round(r.max)}  ${r.k}`);
+    res.tour.afterFrame = af;
     if (longs.length) breaks.push(`${s} · tour: ${longs.length} frames over 50 ms (worst ${res.tour.worst})`);
   }
   if (process.env.IDLE !== "0") {

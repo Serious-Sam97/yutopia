@@ -61,7 +61,7 @@ async function waitFor(fn: () => boolean, ms = 8000) {
 // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
 const me = (room: Room): any => room.state.players.get(room.sessionId);
 // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-const npc = (room: Room, id: string): any => room.state.npcs.get(id);
+const npc = (room: Room, id: string): any => room.state.npcs?.get(id);
 
 interface Person {
   room: Room;
@@ -388,7 +388,7 @@ test("a car to order (rank 2): locked till picked, hotwired, delivered to the ch
   a.room.send("crime:wire", { id: objId });
   await waitFor(() => a.crime?.wired.includes(objId) ?? false);
   // driven to the chop shop's yard (put there: the drive's the client's), stopped
-  const v = r.state.vehicles.get(vid);
+  const v = r.state.vehicles?.get(vid);
   assert.ok(v);
   const cash0 = a.money?.cash ?? 0;
   v.x = (CHOP_SHOP.yard.x0 + CHOP_SHOP.yard.x1) / 2;
@@ -404,7 +404,7 @@ test("a car to order (rank 2): locked till picked, hotwired, delivered to the ch
   assert.equal(a.money?.why, "pay:criminal");
   // chopped: out of it, the car back home and made new
   await waitFor(() => !me(a.room).busy.startsWith("drive:"), 3000);
-  await waitFor(() => !r.state.vehicles.has(vid), 3000);
+  await waitFor(() => !r.state.vehicles?.has(vid), 3000);
 });
 
 test("(153) a car on someone else's order: locked to them, its alarm — never the lockpick, a pick refused", async () => {

@@ -57,7 +57,7 @@ async function sendCast(npcs: unknown, secret = true, at?: number) {
   });
 }
 // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-const npc = (r: Room, id: string): any => r.state.npcs.get(id);
+const npc = (r: Room, id: string): any => r.state.npcs?.get(id);
 
 test("the town's people come from the cast, as the code had them; a change is live; deleted, gone; back again", async () => {
   const r = await join(81, 901);

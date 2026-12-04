@@ -28,7 +28,7 @@ export function loadGrounds(): Promise<Grounds> {
     await layWanted(m);
     mod = m;
     // (from here an edit's dropped chunks made again each after a frame of their own: docs/plan/122)
-    m.remakeDroppedAfter((step) => afterFrameSteps(step));
+    m.remakeDroppedAfter((step) => afterFrameSteps(step, 1.5, "grounds:dropped"));
     // (the land's workers started now, while the world connects: the 3D view's land is theirs)
     void import("./tp/land-pool").then((p) => p.landPool()?.warm());
     return m;

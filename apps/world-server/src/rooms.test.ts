@@ -440,7 +440,7 @@ test("vortex: lives in the building, walks around, answers a poke privately", as
   const s = ++space;
   const a = await person(21, s);
   const b = await person(22, s);
-  const vx = () => a.room.state.npcs.get("vortex");
+  const vx = () => a.room.state.npcs?.get("vortex");
   await waitFor(() => !!vx());
   const start = { x: vx().x, y: vx().y };
   await waitFor(() => Math.hypot(vx().x - start.x, vx().y - start.y) > 0.5, 15000);

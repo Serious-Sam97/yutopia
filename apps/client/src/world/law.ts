@@ -263,7 +263,7 @@ const stick = { x: 0, y: 0, run: false };
 function bodyOf(room: Room | null | undefined, id: string): { x: number; y: number; yaw: number } | null {
   const p = room?.state.players.get(id);
   if (p) return { x: p.x, y: p.y, yaw: byteToYaw(p.yaw) };
-  const n = room?.state.npcs.get(id);
+  const n = room?.state.npcs?.get(id);
   return n ? { x: n.x, y: n.y, yaw: byteToYaw(n.yaw) } : null;
 }
 /** (plan 152 F2a) led: a step ahead of the officer, their hand on my arm — held to a walk */
@@ -297,7 +297,7 @@ const intoSteer = (b: { x: number; y: number }) => {
   return steerTo(b, at, 1.7, stick);
 };
 function carAt(room: Room | null | undefined, id: string): { x: number; y: number; seats: string } | null {
-  const v = room?.state.vehicles.get(id);
+  const v = room?.state.vehicles?.get(id);
   if (v) return { x: v.x, y: v.z, seats: String(v.seats ?? "") };
   const o = room?.state.objects.get(id);
   return o ? { x: o.x, y: o.y, seats: "" } : null;
@@ -393,7 +393,7 @@ export function lawWheelKey(c: Pick<LawHost, "room">): boolean {
   if (!me?.busy.startsWith("drive:")) return false;
   lawBits(me.law, bits);
   if (!bits.stars && !bits.hands) return false;
-  const v = c.room?.state.vehicles.get(me.busy.slice(6));
+  const v = c.room?.state.vehicles?.get(me.busy.slice(6));
   if (!bits.hands && (!v || Math.hypot(v.vx, v.vz) > WHEEL_STOPPED)) return false;
   c.room?.send("law:hands", { up: !bits.hands });
   if (!bits.hands) lampFeed(pt() ? "Mãos no volante." : "Hands on the wheel.");
@@ -477,7 +477,7 @@ function carNear(c: LawHost): string | null {
   if (!room || c.level !== 0) return null;
   let best: string | null = null;
   let bd = SEAT_REACH + 0.6;
-  room.state.vehicles.forEach((v, id) => {
+  room.state.vehicles?.forEach((v, id) => {
     const d = Math.hypot(v.x - c.me.x, v.z - c.me.y);
     if (d < bd) {
       bd = d;
@@ -532,7 +532,7 @@ export function lawPrompt(c: LawHost): Prompt | null {
   const name = p.name;
   // (plan 152 F1a) a wanted driver stopped: dragged out at their door
   if (!qb.cuffed && qb.stars > 0 && p.busy.startsWith("drive:")) {
-    const v = room.state.vehicles.get(p.busy.slice(6));
+    const v = room.state.vehicles?.get(p.busy.slice(6));
     const cf = hud.get().lawCuffing;
     if (!v || Math.hypot(v.vx, v.vz) > WHEEL_STOPPED || qd > DRAG_REACH || cf?.sid === qs) return null;
     return {

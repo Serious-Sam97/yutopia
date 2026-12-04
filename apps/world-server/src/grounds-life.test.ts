@@ -37,7 +37,7 @@ test("the guard walks his round", async () => {
   });
   rooms.push(a);
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const g = (): any => a.state.npcs.get("guard");
+  const g = (): any => a.state.npcs?.get("guard");
   await waitFor(() => !!a.state.npcs?.get("guard"));
   const x0 = g().x;
   const y0 = g().y;
@@ -45,7 +45,7 @@ test("the guard walks his round", async () => {
   await sleep(1500);
   assert.ok(Math.hypot(g().x - x0, g().y - y0) > 0.5 || g().a === 0, "he walks (or stops to look out)");
   // (plan 143: no car drives itself any more — the visitor's, the shuttle, the plough gone)
-  for (const id of ["visitor", "shuttle", "plough", "bus", "traffic"]) assert.ok(!a.state.vehicles.get(id), id);
+  for (const id of ["visitor", "shuttle", "plough", "bus", "traffic"]) assert.ok(!a.state.vehicles?.get(id), id);
 });
 
 test("the guard's shift: at his post by day, out of the gatehouse's door to the fence after dark, back in at dawn", async () => {
@@ -55,7 +55,7 @@ test("the guard's shift: at his post by day, out of the gatehouse's door to the 
   });
   rooms.push(a);
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const g = (): any => a.state.npcs.get("guard");
+  const g = (): any => a.state.npcs?.get("guard");
   const at = () => ({ x: g().x, z: g().y });
   const inGatehouse = () => at().x > -34 && at().x < -29 && at().z > -367 && at().z < -361;
   await waitFor(() => !!a.state.npcs?.get("guard"));

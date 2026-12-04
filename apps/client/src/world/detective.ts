@@ -399,7 +399,7 @@ function npcNear(c: CaseHost, key: string, r: number): boolean {
   const at = c.walker?.where() ?? { x: c.me.x, y: c.me.y };
   const home = c.homeFloor();
   let yes = false;
-  room.state.npcs.forEach((n: { id: string; kind: string; x: number; y: number; level: number }) => {
+  room.state.npcs?.forEach((n: { id: string; kind: string; x: number; y: number; level: number }) => {
     if (yes) return;
     const is = key === "vortex" ? n.kind === "vortex" : n.id === `place:${key}`;
     if (!is) return;

@@ -62,9 +62,9 @@ test("the racks and their bikes; ridden, thrown off slowly, and left lying on it
   await waitFor(() => me(a).level === 0 && Math.hypot(me(a).x - by.x, me(a).y - by.y) < 2.5);
   a.send("car:enter", { id, seat: 0 });
   const vid = `car:${id}`;
-  await waitFor(() => me(a).busy === `drive:${vid}` && !!a.state.vehicles.get(vid));
+  await waitFor(() => me(a).busy === `drive:${vid}` && !!a.state.vehicles?.get(vid));
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v = (): any => a.state.vehicles.get(vid);
+  const v = (): any => a.state.vehicles?.get(vid);
   assert.equal(v().kind, "bike_town");
   // ridden 1.5 m/s (slow: getting off at that speed is a step off, but a fall's a fall)
   let x = v().x;
@@ -114,7 +114,7 @@ test("the racks and their bikes; ridden, thrown off slowly, and left lying on it
     w: q.w * side.w - q.x * side.x - q.y * side.y - q.z * side.z,
   };
   a.send("car:state", { ...wire(7, lying, 0), y: heightAt(x, z) + 0.2 });
-  await waitFor(() => !a.state.vehicles.get(vid), 12_000);
+  await waitFor(() => !a.state.vehicles?.get(vid), 12_000);
   const parked = a.state.objects.get(id);
   assert.ok(Number(props(parked).down) !== 0 && props(parked).down !== undefined, `lying: ${props(parked).down}`);
   assert.ok(!props(parked).driven);

@@ -454,7 +454,7 @@ test("the track changer: anyone's, in the quiet lobby; the grid, the ground and 
   assert.deepEqual(kartLayoutNow(), { key: "oval", reverse: false });
   assert.equal(JSON.parse(park(a).record).layout.key, "oval", "kept with the record");
   // Rosa at race control calls it out
-  await waitFor(() => /The Oval/.test(a.state.npcs.get("folk-rosa")?.say ?? ""));
+  await waitFor(() => /The Oval/.test(a.state.npcs?.get("folk-rosa")?.say ?? ""));
   // the show: the park shut, the ploughs out on the Oval, a kart refused till it's done
   await waitFor(() => park(a).showing === true);
   const why: string[] = [];
@@ -464,16 +464,16 @@ test("the track changer: anyone's, in the quiet lobby; the grid, the ground and 
   await waitFor(() => Math.hypot(me(a).x - desk.x, me(a).y - desk.y) < 2);
   a.send("kart:take", {});
   await waitFor(() => why.includes("show"));
-  await waitFor(() => [0, 1, 2, 3].every((k) => a.state.vehicles.get(`kart-plough-${k}`)?.shown));
+  await waitFor(() => [0, 1, 2, 3].every((k) => a.state.vehicles?.get(`kart-plough-${k}`)?.shown));
   const oval0 = kartTrack("oval");
   await waitFor(() => park(a).show > 0.2);
   {
-    const v = a.state.vehicles.get("kart-plough-1");
+    const v = a.state.vehicles?.get("kart-plough-1");
     const on = oval0.pts.some((p) => Math.hypot(p.x - (v?.x ?? 0), p.z - (v?.z ?? 0)) < 1);
     assert.ok(on, "a plough on the Oval");
   }
   await waitFor(() => park(a).showing === false, 15_000);
-  assert.ok(![0, 1, 2, 3].some((k) => a.state.vehicles.get(`kart-plough-${k}`)?.shown), "the ploughs gone");
+  assert.ok(![0, 1, 2, 3].some((k) => a.state.vehicles?.get(`kart-plough-${k}`)?.shown), "the ploughs gone");
   // the ground: the Oval's asphalt where the Figure Eight had none
   const oval = kartTrack("oval");
   const eight = kartTrack();

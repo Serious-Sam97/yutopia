@@ -2,6 +2,7 @@ import type { Structure } from "@yutopia/shared/structure";
 // (first: the fog chunks swapped before anything below makes a material — fog3d.ts; lights-off.ts, below, adds the
 // lights that are off skipped to its hook, there before any material is compiled: that's at the first render)
 import { cargoOfHeld, trolleyStack } from "@yutopia/shared/transport";
+import { afterFrame, afterFrameSteps } from "../after-frame";
 import { panOf, setEarYaw } from "../ear";
 import { hairLit } from "../look/hair-pass";
 import { setBoardRenderer } from "../skate/board3d";
@@ -1470,7 +1471,7 @@ void main() {
       lit: this.light,
       wells: this.wellSig,
     });
-    this.placeFloors(all);
+    this.placeFloors(all, true);
     const fog = fogFor();
     this.scene.fog = new Fog(0xa8c8e0, fog.near, fog.far);
     this.camera.far = fog.cameraFar;
@@ -2170,7 +2171,8 @@ void main() {
   // they are from it, the ones above hidden (the Sims rule). A floor below is
   // built the first time it's needed (or again when its layout changed); one
   // above that was built stays, hidden, for when I go up.
-  private placeFloors(all: WorldObjectDef[]) {
+  private placeFloors(all: WorldObjectDef[], now = false) {
+    this.placeFloorsN++;
     const have = new Set(floorsOf(this.building));
     for (const [f, b] of this.floors)
       if (!have.has(f)) {
@@ -2193,63 +2195,146 @@ void main() {
         }
         continue;
       }
-      let b = this.floors.get(f);
+      const b = this.floors.get(f);
       if (!this.floorShown(f)) {
         // (out of the scene, not just hidden: three would still walk it every frame)
         if (b) this.scene.remove(b.world.root);
+        this.floorQ.delete(f);
         continue;
       }
-      const wlm = levelMap(this.building, f);
-      if (!wlm) continue;
-      const drawn = drawnFloor(wlm, onLevel(all, wlm), all, this.structure);
-      const { map: lm, objects: objs, wells, edges, rings, floorRings, slabs, decks, roofs, covered } = drawn;
-      const wk = wellsKey(wells);
-      const sig = `${layoutSig(lm)}|${wk}|${freeSig(edges)}|${slabSig(drawn)}`;
-      let relaid = false;
-      if (b && b.sig !== sig && sameShape(b, lm, wk)) {
-        b.world.relayout(lm, noLifts(objs), edges, rings, floorRings, slabs, decks, roofs);
-        b.sig = sig;
-        b.wells = wk;
-        relaid = true;
-      } else if (b && b.sig !== sig) {
-        this.scene.remove(b.world.root);
-        b.world.dispose();
-        b = undefined;
+      // (plan 161: another town building's storeys one at a time after the frames, nearest first — all of them in
+      // the frame the town came near was 2.4 s; mine and the HQ's now, they're under my feet; all at once behind the
+      // loading screen. One built already is back in the scene, and where it goes from my floor, at once)
+      const sf = spaceFloor(f);
+      const me = spaceFloor(this.level);
+      if (now || !sf || (me && me.space === sf.space) || this.around.grounds?.boost) {
+        this.floorQ.delete(f);
+        this.placeFloor(f, all);
+        continue;
       }
-      const o = this.cornerTo(f);
-      const lit = this.belowLight(f, lm, objs, edges, covered);
-      lit.setOffset(o.x, o.y, o.h);
-      if (!b) {
-        const world = new World3(
-          lm,
-          noLifts(objs),
-          this.renderer.capabilities.getMaxAnisotropy(),
-          (m) => lit.piece(m),
-          wells,
-          edges,
-          rings,
-          floorRings,
-          slabs,
-          decks,
-          roofs,
-        );
-        b = { world, sig, lit, wells: wk };
-        this.floors.set(f, b);
-        this.scene.add(world.root);
-      } else if (!relaid) b.world.update(noLifts(objs));
-      if (b.lit !== lit) {
-        b.world.setLight((m) => lit.piece(m));
-        b.lit = lit;
+      if (b) {
+        const o = this.cornerTo(f);
+        b.lit?.setOffset(o.x, o.y, o.h);
+        b.world.root.position.set(o.x, o.h, o.y);
+        b.world.root.updateMatrix();
+        if (!b.world.root.parent) this.scene.add(b.world.root);
       }
-      if (!b.world.root.parent) this.scene.add(b.world.root);
-      b.world.root.position.set(o.x, o.h, o.y);
-      b.world.root.updateMatrix();
-      b.world.root.visible = true;
-      b.world.setFading(false); // (a floor below never fades)
+      this.floorQ.add(f);
     }
     this.placeAround();
     this.nearKey = this.nearSpaces();
+    this.drainFloors();
   }
+
+  /** (plan 161) how often every storey's placed again */
+  placeFloorsN = 0;
+  /** the town's storeys waiting to be placed (plan 161) */
+  private floorQ = new Set<number>();
+  private floorsDraining = false;
+  private drainFloors() {
+    if (this.floorsDraining || !this.floorQ.size) return;
+    this.floorsDraining = true;
+    afterFrameSteps(
+      () => {
+        let best = -1;
+        let bd = Number.POSITIVE_INFINITY;
+        if (!this.gone)
+          for (const f of this.floorQ) {
+            const sf = spaceFloor(f);
+            if (!sf) continue;
+            const { x0, y0, w, h } = sf.grid;
+            const dx = Math.max(x0 - this.target.x, 0, this.target.x - (x0 + w));
+            const dz = Math.max(y0 - this.target.z, 0, this.target.z - (y0 + h));
+            const d = dx * dx + dz * dz + sf.storey;
+            if (d < bd) {
+              bd = d;
+              best = f;
+            }
+          }
+        if (best < 0) {
+          this.floorQ.clear();
+          this.floorsDraining = false;
+          return true;
+        }
+        this.floorQ.delete(best);
+        if (best !== this.level && this.floorShown(best) && floorsOf(this.building).includes(best)) {
+          const t0 = performance.now();
+          this.placeFloor(best, this.allObjects);
+          this.perf?.add("tp:storey", performance.now() - t0);
+        }
+        return false;
+      },
+      4,
+      "storeys",
+    );
+  }
+
+  /** Floor `f` (not mine, shown) built or laid again, lit, and put where it is from mine. */
+  private placeFloor(f: number, all: WorldObjectDef[]) {
+    let b = this.floors.get(f);
+    const wlm = levelMap(this.building, f);
+    if (!wlm) return;
+    const t0 = performance.now();
+    const drawn = drawnFloor(wlm, onLevel(all, wlm), all, this.structure);
+    const t1 = performance.now();
+    const { map: lm, objects: objs, wells, edges, rings, floorRings, slabs, decks, roofs, covered } = drawn;
+    const wk = wellsKey(wells);
+    const sig = `${layoutSig(lm)}|${wk}|${freeSig(edges)}|${slabSig(drawn)}`;
+    let relaid = false;
+    let why = b ? (b.sig === sig ? "update" : "relayout") : "new";
+    if (b && b.sig !== sig && sameShape(b, lm, wk)) {
+      b.world.relayout(lm, noLifts(objs), edges, rings, floorRings, slabs, decks, roofs);
+      b.sig = sig;
+      b.wells = wk;
+      relaid = true;
+    } else if (b && b.sig !== sig) {
+      why = "rebuild";
+      this.scene.remove(b.world.root);
+      b.world.dispose();
+      b = undefined;
+    }
+    const o = this.cornerTo(f);
+    const lit = this.belowLight(f, lm, objs, edges, covered);
+    lit.setOffset(o.x, o.y, o.h);
+    const t2 = performance.now();
+    if (!b) {
+      const world = new World3(
+        lm,
+        noLifts(objs),
+        this.renderer.capabilities.getMaxAnisotropy(),
+        (m) => lit.piece(m),
+        wells,
+        edges,
+        rings,
+        floorRings,
+        slabs,
+        decks,
+        roofs,
+      );
+      b = { world, sig, lit, wells: wk };
+      this.floors.set(f, b);
+      this.scene.add(world.root);
+    } else if (!relaid) b.world.update(noLifts(objs));
+    if (b.lit !== lit) {
+      b.world.setLight((m) => lit.piece(m));
+      b.lit = lit;
+    }
+    if (!b.world.root.parent) this.scene.add(b.world.root);
+    b.world.root.position.set(o.x, o.h, o.y);
+    b.world.root.updateMatrix();
+    b.world.root.visible = true;
+    b.world.setFading(false); // (a floor below never fades)
+    // (plan 161: what a storey costs, by part)
+    this.perf?.add("storey:plan", t1 - t0);
+    this.perf?.add("storey:light", t2 - t1);
+    this.perf?.add("storey:build", performance.now() - t2);
+    this.storeyMs.set(f, performance.now() - t0);
+    this.storeyWhy.set(why, (this.storeyWhy.get(why) ?? 0) + 1);
+  }
+  /** (plan 161) what each storey last cost to place, ms — the heavy ones found */
+  readonly storeyMs = new Map<number, number>();
+  /** (plan 161) how many storeys were placed, by why: new, relaid, made again, only their things updated */
+  readonly storeyWhy = new Map<string, number>();
 
   // A floor below mine's light: baked from its own lamps and windows, at the hour.
   private belowLight(
@@ -2514,9 +2599,14 @@ void main() {
     if (this.sun.castShadow && !this.sun.shadow.map) return;
     // (behind the loading screen: one after another, a frame apart)
     this.warmAt = now + (this.warmup.warm ? 0 : 600);
-    // (the HQ's floors, and the town's buildings' storeys while they're near — plan 112)
+    // (the HQ's floors, and the town's buildings' storeys while they're near — plan 112. Plan 161: those only behind
+    // the loading screen — in play they're the queue's, after the frames: one here every 600 ms, and a draw of the
+    // whole scene with it, was the town's walk at 19 ms a frame on an M1)
     const f = floorsOf(this.building).find(
-      (l) => !this.floors.has(l) && !this.floorsGone.has(l) && (!isSpaceLevel(l) || this.floorShown(l)),
+      (l) =>
+        !this.floors.has(l) &&
+        !this.floorsGone.has(l) &&
+        (!isSpaceLevel(l) || (this.warmup.warm && this.floorShown(l) && !this.floorQ.has(l))),
     );
     if (f === undefined) {
       // last: the building's glass cut above a floor (campus.cutAbove) — its
@@ -2545,6 +2635,23 @@ void main() {
       }
       return;
     }
+    // (plan 161: in play, after the frames — a floor of the HQ back within 300 m was built here, in the frame, up to
+    // 0.9 s for its top one; behind the loading screen, now)
+    if (!this.warmup.warm) {
+      if (this.warmingFloor) return;
+      this.warmingFloor = true;
+      afterFrame(() => {
+        this.warmingFloor = false;
+        if (this.gone || this.floors.has(f) || this.floorsGone.has(f)) return;
+        this.warmFloor(f);
+      }, "floors:warm");
+      return;
+    }
+    this.warmFloor(f);
+  }
+  private warmingFloor = false;
+  /** Floor `f` built ahead — lit, drawn once from above (its shaders made), kept out of the scene unless shown. */
+  private warmFloor(f: number) {
     const wlm = levelMap(this.building, f);
     if (!wlm) {
       this.warmAt = Number.POSITIVE_INFINITY;
@@ -3306,6 +3413,7 @@ void main() {
     this.eyes.unseen.clear();
     // (plan 58's mood: the shadowed about, for everyone's tension)
     const shadesNear = bodies.filter((b) => b.shade && !b.shade.killed);
+    let madeNow = 0;
     for (const b of bodies) {
       if (b.pet) {
         seenPets.add(b.id);
@@ -3329,6 +3437,11 @@ void main() {
       if (C && this.charF && this.charMats) {
         let p3 = this.people3.get(b.id);
         if (!p3) {
+          // (plan 161: two new people a frame, me and anyone within 12 m at once — sent by distance now, a town's
+          // dozen came in one patch on arriving and were made in the one frame, half a second)
+          const close = b.id === meId || Math.hypot(b.x - this.target.x, b.y - this.target.z) < 12;
+          if (!close && madeNow >= 2) continue;
+          madeNow++;
           p3 = new Person3D(b.id, C, this.charF, this.charMats, { ...b, angle: angle3 });
           this.people3.set(b.id, p3);
           this.scene.add(p3.root);

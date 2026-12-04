@@ -170,7 +170,7 @@ const woodsTree = () => woodsTrees(1)[0];
 
 test("hired by the foreman, the rack's tools; a tree felled with the axe falls, its stump laid, its logs to the saw", async () => {
   const a = await person(14801, 14801);
-  assert.ok(a.room.state.npcs.get(FOREMAN_ID), "the foreman at the yard");
+  assert.ok(a.room.state.npcs?.get(FOREMAN_ID), "the foreman at the yard");
   await hired(a);
   const t = woodsTree();
   const cell = treeCellKey(t);
@@ -295,7 +295,7 @@ test("a town plot's house on contract: taken off the board, hammered piece by pi
   assert.ok(
     [...r.state.objects.values()].filter((o) => levels.has(Number(JSON.parse(o.props || "{}").level))).length > 8,
   );
-  await waitFor(() => !!b.room.state.npcs.get(`builder:home:${lot.key}`));
+  await waitFor(() => !!b.room.state.npcs?.get(`builder:home:${lot.key}`));
 });
 
 test("the town's house knocked down on contract with the sledgehammer, top down; the plot free again", async () => {
@@ -475,7 +475,8 @@ test("a posted job the crew takes, though a builder's idle on duty; the crew on 
   });
   await waitFor(() => o.sites.some((q) => q.lot === lot.key && q.crew), 20_000);
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const crew = () => [...o.room.state.npcs.values()].filter((n: any) => String(n.id).startsWith("builder:crew:"));
+  const crew = () =>
+    [...(o.room.state.npcs?.values() ?? [])].filter((n: any) => String(n.id).startsWith("builder:crew:"));
   await waitFor(() => crew().length === 2);
   assert.ok(crew().every((n) => n.held === "hammer" && n.act === "hammer"));
   o.room.send("lot:release", { key: lot.key });

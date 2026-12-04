@@ -117,7 +117,7 @@ async function hired(p: Person) {
  *  `done` (or 3 s). */
 async function driveTo(p: Person, vid: string, to: { x: number; z: number }, done: () => boolean) {
   const { headingQuat } = await import("@yutopia/shared/car");
-  const v = p.room.state.vehicles.get(vid);
+  const v = p.room.state.vehicles?.get(vid);
   assert.ok(v);
   let x = v.x as number;
   let z = v.z as number;

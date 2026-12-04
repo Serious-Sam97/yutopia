@@ -67,9 +67,9 @@ async function sendCast(npcs: NpcDef[]) {
   assert.equal(res.status, 200);
 }
 // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-const npc = (r: Room, id: string): any => r.state.npcs.get(id);
+const npc = (r: Room, id: string): any => r.state.npcs?.get(id);
 // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-const veh = (r: Room, id: string): any => r.state.vehicles.get(id);
+const veh = (r: Room, id: string): any => r.state.vehicles?.get(id);
 
 test("drivers: in their car and off round the roads, home at their hour; a bus stop to stop; no ghosts", async () => {
   const r = await join(93, 931);

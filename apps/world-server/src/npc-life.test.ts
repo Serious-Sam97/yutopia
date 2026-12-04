@@ -68,7 +68,7 @@ async function sendCast(npcs: NpcDef[]) {
   assert.equal(res.status, 200);
 }
 // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-const npc = (r: Room, id: string): any => r.state.npcs.get(id);
+const npc = (r: Room, id: string): any => r.state.npcs?.get(id);
 
 test("placed NPCs: the town's let go and played here, a made one wanders and answers, one goes home, Vortex never", async () => {
   const r = await join(91, 911);

@@ -37,6 +37,8 @@ import "./survival.ts";
 import "./dark.ts";
 // (plan 126: the animals out on the land — after the dark, which makes client.view too)
 import "./animals.ts";
+// (plan 161) who's sent which NPCs and vehicles: near ones
+import "./npc-view.ts";
 // (plan 144: money, then jobs — after survival, whose down and pick hand cash over)
 import "./money.ts";
 import "./jobs.ts";

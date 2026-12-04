@@ -855,8 +855,9 @@ export class WorldState extends Schema {
   @type(Weather) weather = new Weather();
   @type({ map: Player }) players = new MapSchema<Player>();
   @type({ map: WorldObject }) objects = new MapSchema<WorldObject>();
-  @type({ map: Npc }) npcs = new MapSchema<Npc>();
-  @type({ map: Vehicle }) vehicles = new MapSchema<Vehicle>();
+  // (plan 161 phase 2) each client is sent those near it (features/npc-view.ts: client.view)
+  @view() @type({ map: Npc }) npcs = new MapSchema<Npc>();
+  @view() @type({ map: Vehicle }) vehicles = new MapSchema<Vehicle>();
   @type(Standup) standup = new Standup();
   @type({ map: "string" }) boothGuests = new MapSchema<string>();
   @type({ map: "string" }) locks = new MapSchema<string>(); // area → who locked it

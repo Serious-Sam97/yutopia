@@ -120,7 +120,7 @@ async function hired(p: Person) {
  *  `done` (or 3 s). */
 async function driveTo(p: Person, vid: string, to: { x: number; z: number }, done: () => boolean) {
   const { headingQuat } = await import("@yutopia/shared/car");
-  const v = p.room.state.vehicles.get(vid);
+  const v = p.room.state.vehicles?.get(vid);
   assert.ok(v);
   let x = v.x as number;
   let z = v.z as number;
@@ -373,7 +373,7 @@ test("an NPC's taxi: they walk to the kerb and wave, get in when I stop by them,
   a.room.send("mod:hour", { h: 15 });
   await sendCast(parseNpc({ key: "npc-cab", name: "Cabby", behaviour: { type: "stand", talk: "never" } }) as NpcDef);
   lay({ rev: 1451, npcs: { add: [{ key: "npc-cab", x: 420, z: -500, a: 0, level: 0 }] } });
-  await waitFor(() => !!a.room.state.npcs.get("place:npc-cab"));
+  await waitFor(() => !!a.room.state.npcs?.get("place:npc-cab"));
   await hired(a);
   const room = await roomOf(a);
   const p = room.state.players.get(a.room.sessionId);
@@ -412,7 +412,7 @@ test("an NPC's taxi: they walk to the kerb and wave, get in when I stop by them,
   await waitFor(() => a.done.length === 1);
   assert.ok(!a.done[0].failed && a.done[0].pay > 0, "paid");
   // (let off: walking on, off the cab's seats)
-  await waitFor(() => ![...room.state.npcs.values()].some((n) => n.car === vid));
+  await waitFor(() => ![...(room.state.npcs?.values() ?? [])].some((n) => n.car === vid));
   a.room.send("car:leave", {});
 });
 
@@ -451,7 +451,7 @@ test("the bus shift at rank 4: the line's driver gives way, I drive it stop to s
       ],
     },
   });
-  await waitFor(() => !!a.room.state.npcs.get("place:npc-bea"));
+  await waitFor(() => !!a.room.state.npcs?.get("place:npc-bea"));
   await hired(a);
   const room = await roomOf(a);
   const p = room.state.players.get(a.room.sessionId);
@@ -466,9 +466,9 @@ test("the bus shift at rank 4: the line's driver gives way, I drive it stop to s
   await waitFor(() => a.view?.run?.id === shift.id);
   // Bea gives way: nobody at the bus's wheel — I get in
   const vid = "car:god-car-1";
-  const driven = () => [...a.room.state.npcs.values()].some((n) => n.car === vid);
+  const driven = () => [...(a.room.state.npcs?.values() ?? [])].some((n) => n.car === vid);
   await waitFor(() => !driven(), 60_000);
-  const v = a.room.state.vehicles.get(vid);
+  const v = a.room.state.vehicles?.get(vid);
   const o = a.room.state.objects.get("god-car-1");
   const { parkedPose } = await import("@yutopia/shared/car");
   const bp = v

@@ -439,7 +439,7 @@ export function builderPrompt(c: BuilderHost): Prompt | null {
   // at the wheel: a load of logs stopped with its back by the saw
   if (c.cars?.inCar()) {
     const vid = c.cars.myCarId();
-    const v = vid ? room.state.vehicles.get(vid) : undefined;
+    const v = vid ? room.state.vehicles?.get(vid) : undefined;
     if (!v || !c.cars.driving()) return null;
     const key = String(v.obj || vid);
     const n = aboard[key] ?? 0;

@@ -28,6 +28,7 @@ const STAGES = new Set([
   "tp:main",
   "tp:post",
   "tp:tags",
+  "tp:storey",
 ]);
 const VIEWS = new Set(["3p", "1p"]);
 const QUALITIES = new Set(["high", "medium", "low", "lowest", "auto"]);

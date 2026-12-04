@@ -429,7 +429,7 @@ const t = (k: string) => trMaybe(k) ?? k;
 
 /** (plan 143) The NPC in seat `i` of a vehicle ("" none). */
 function npcIn(room: RoomLike, vid: string, i: number): string {
-  for (const n of room.state.npcs.values()) if (n.car === vid && n.seat === i) return n.id;
+  for (const n of room.state.npcs?.values() ?? []) if (n.car === vid && n.seat === i) return n.id;
   return "";
 }
 interface RoomLike {
@@ -1284,7 +1284,7 @@ export class Cars {
     const room = this.host.room();
     for (const l of this.live.values()) {
       if (l.kind !== "lorry") continue;
-      const vw = room?.state.vehicles.get(l.id) as VehWire | undefined;
+      const vw = room?.state.vehicles?.get(l.id) as VehWire | undefined;
       const d = vw?.rig === 1 ? parseDrop(vw.drop) : null;
       if (d && vw?.obj) yield [vw.obj, d];
     }
@@ -1308,7 +1308,7 @@ export class Cars {
   private vehOfObj(obj: string): VehWire | undefined {
     const room = this.host.room();
     let out: VehWire | undefined;
-    room?.state.vehicles.forEach((v: VehWire) => {
+    room?.state.vehicles?.forEach((v: VehWire) => {
       if (v.obj === obj) out = v;
     });
     return out;
@@ -1352,7 +1352,7 @@ export class Cars {
           l.flaps?.follow(l.model.root);
         }
         if (l.kind !== "lorry") continue;
-        const vw = room?.state.vehicles.get(l.id) as VehWire | undefined;
+        const vw = room?.state.vehicles?.get(l.id) as VehWire | undefined;
         if ((vw?.rig ?? 0) !== 0 || !l.model.root.parent) continue;
         // (mine: as my Jolt has it; another's: eased to what its driver last said)
         const d = this.mine?.vid === l.id && this.mine.seat === 0 ? this.mine.drive : null;
@@ -1707,7 +1707,7 @@ export class Cars {
       const l = this.live.get(this.mine.vid);
       const sp = l ? Math.hypot(l.pose.v.x, l.pose.v.z) : 0;
       // (plan 98 phase 24: a passenger, the wheel empty — across to it)
-      const vw = this.host.room()?.state.vehicles.get(this.mine.vid) as VehWire | undefined;
+      const vw = this.host.room()?.state.vehicles?.get(this.mine.vid) as VehWire | undefined;
       const wheelFree = this.mine.seat > 0 && !String(vw?.seats ?? "").split("|")[0];
       if (wheelFree && sp <= 1.5)
         return { objectId: this.mine.vid, kind: "car:swap", label: t("carSwap"), key: "E", padKey: "A" };
@@ -2149,7 +2149,9 @@ export class Cars {
     const room = this.host.room();
     const tp = this.host.tp();
     this.time += dt;
-    if (!room?.state?.vehicles) return;
+    // (plan 161: not on the vehicles — sent by distance, the map isn't there while none is near; the parked ones, the
+    // spares, the rest of the frame are drawn all the same)
+    if (!room?.state) return;
     const C = this.host.chars();
     if (C && !this.factory) this.factory = new C.CharFactory();
     this.factory?.pump(6);
@@ -2394,7 +2396,7 @@ export class Cars {
       }
       m.setWeight?.(wt.p, wt.r);
       // (plan 143: a bus at its stop — its fold doors open till it goes)
-      const atStop = l.kind === "bus" && !!(this.host.room()?.state.vehicles.get(l.id) as VehWire | undefined)?.stop;
+      const atStop = l.kind === "bus" && !!(this.host.room()?.state.vehicles?.get(l.id) as VehWire | undefined)?.stop;
       for (let d = 0; d < m.doors.length; d++) {
         let open = atStop;
         // (a door held by a hand getting in or out: the timer opens nothing beside it)
@@ -3551,13 +3553,24 @@ export class Cars {
     this.seated.clear();
     const mySid = room.sessionId;
     let mine: { vid: string; seat: number } | null = null;
-    room.state.vehicles.forEach((v: VehWire, id: string) => {
+    // (plan 161: one new car made a frame — sent by distance now, a road's worth could come in one patch; mine, or one
+    // I'm about to get into, at once)
+    let made = 0;
+    room.state.vehicles?.forEach((v: VehWire, id: string) => {
       if (!isCarKind(v.kind)) return;
       seen.add(id);
       let l = this.live.get(id);
       if (!l) {
         const r = this.host.tp()?.renderer;
         if (!r || !carManifest()) return;
+        if (
+          made > 0 &&
+          !String(v.seats ?? "")
+            .split("|")
+            .includes(mySid)
+        )
+          return;
+        made++;
         // (its look: its object's — chosen, or seeded from its id —, so it's the car that was parked there)
         const obj = this.objById(String(v.obj ?? ""));
         const look = lookFor(obj?.id ?? id, v.kind, obj?.props ?? { variant: v.colour, role: v.role });
@@ -3792,7 +3805,7 @@ export class Cars {
     const seats = seats0.includes("*") ? seats0.map((sid, i) => (sid === "*" ? npcIn(room, l.id, i) : sid)) : seats0;
     seats.forEach((sid, i) => {
       if (!sid) return;
-      const n = sid.startsWith("place:") ? room.state.npcs.get(sid) : undefined;
+      const n = sid.startsWith("place:") ? room.state.npcs?.get(sid) : undefined;
       if (n) this.seated.add(sid);
       // (their look's seed their label, as their walking body's — the same person in the car as out of it)
       const p = n
@@ -3843,7 +3856,7 @@ export class Cars {
           via = this.myVia.via;
         else if (at === this.time && i === 0) {
           // (plan 98: the server's word for it — the door they came in by)
-          const vv = (room.state.vehicles.get(l.id) as VehWire | undefined)?.via ?? -1;
+          const vv = (room.state.vehicles?.get(l.id) as VehWire | undefined)?.via ?? -1;
           if (vv > 0 && l.model.seats[vv] && !seats[vv]) via = vv;
         }
         // (plan 98 phase 24: across from another seat of it — a slide, no act at the door)
@@ -4390,7 +4403,7 @@ export class Cars {
     const s = m.sim;
     const d = m.drive;
     const ph = this.physics();
-    const vw = room.state.vehicles.get(m.vid) as VehWire | undefined;
+    const vw = room.state.vehicles?.get(m.vid) as VehWire | undefined;
     const taken = !!String(vw?.seats ?? "").split("|")[0];
     const speed = s ? Math.hypot(s.v.x, s.v.z) : 0;
     // (plan 101: a fallen bike — rolled on till it lies on its side, then still)
@@ -4547,7 +4560,7 @@ export class Cars {
     if (!room) return null;
     const m = this.mine;
     if (m) {
-      const obj = String((room.state.vehicles.get(m.vid) as VehWire | undefined)?.obj ?? "");
+      const obj = String((room.state.vehicles?.get(m.vid) as VehWire | undefined)?.obj ?? "");
       // (plan 98: not while still getting in)
       const at = this.myActT();
       if (m.seat > 1 || !obj || (at !== null && at < this.myInLen())) return null;
@@ -4582,7 +4595,7 @@ export class Cars {
     let spec: CarSpec | null = null;
     const room = this.host.room();
     for (const l of this.live.values()) {
-      const vw = room?.state.vehicles.get(l.id) as VehWire | undefined;
+      const vw = room?.state.vehicles?.get(l.id) as VehWire | undefined;
       if (vw?.obj !== obj) continue;
       spec = l.spec;
       pos = { x: l.pose.p.x, y: l.pose.p.y, z: l.pose.p.z, a: headingFromQ(l.pose.q), up: -l.spec.cog, v: l.pose.v };
@@ -4639,7 +4652,7 @@ export class Cars {
       if (a && b && a.at.distanceTo(b.at) < 30) list.push({ a: a.at, b: b.at, len: TOW_LEN });
     };
     for (const l of this.live.values()) {
-      const vw = room?.state.vehicles.get(l.id) as VehWire | undefined;
+      const vw = room?.state.vehicles?.get(l.id) as VehWire | undefined;
       if (vw?.obj && vw.towing) add(vw.obj, vw.towing);
     }
     for (const id of this.parked.keys()) {
@@ -5136,7 +5149,7 @@ export class Cars {
     const m = this.mine;
     const l = m && m.seat === 0 ? this.live.get(m.vid) : undefined;
     if (!m || !l) return null;
-    const obj = String((this.host.room()?.state.vehicles.get(m.vid) as VehWire | undefined)?.obj ?? "");
+    const obj = String((this.host.room()?.state.vehicles?.get(m.vid) as VehWire | undefined)?.obj ?? "");
     const tr = l.kind === "lorry" ? this.trailers.rootOf(l.model) : null;
     return {
       vid: m.vid,
@@ -5170,7 +5183,7 @@ export class Cars {
     }
     const room = this.host.room();
     for (const l of this.live.values()) {
-      const obj = String((room?.state.vehicles.get(l.id) as VehWire | undefined)?.obj ?? "");
+      const obj = String((room?.state.vehicles?.get(l.id) as VehWire | undefined)?.obj ?? "");
       if (l.id !== key && obj !== key) continue;
       const root = l.kind === "lorry" ? this.trailers.rootOf(l.model) : l.model.root;
       return {
@@ -5217,7 +5230,7 @@ export class Cars {
     if (d.s.spec.kind !== "lorry" || m.seat !== 0) return;
     const ph = this.physics();
     if (!ph) return;
-    const vw = this.host.room()?.state.vehicles.get(m.vid) as VehWire | undefined;
+    const vw = this.host.room()?.state.vehicles?.get(m.vid) as VehWire | undefined;
     const on = (vw?.rig ?? 0) === 0;
     if (on && !d.trailer) {
       const rel = l?.trailer ?? l?.trailerTo ?? Number(vw?.trailer ?? 0);
@@ -5743,7 +5756,7 @@ export class Cars {
     const extras: CarExtras = {
       wipers: (s.fl >> 8) & 3,
       bumperHang: !!((l.parts ?? 0) & PART.bumperHang) && !((l.parts ?? 0) & PART.bumperGone),
-      chains: bitsN(Number((this.host.room()?.state.vehicles.get(l.id) as VehWire | undefined)?.chains ?? 0)),
+      chains: bitsN(Number((this.host.room()?.state.vehicles?.get(l.id) as VehWire | undefined)?.chains ?? 0)),
     };
     // (plan 93 S5: from inside my car in its cockpit, another car through my glass)
     const through = this.mine && this.cam.mode === "cockpit" && this.mine.vid !== l.id ? this.cabinSeal() : 0;
@@ -5793,7 +5806,7 @@ export class Cars {
     this.hornHeard(
       l,
       !!(s.fl & CAR_FLAGS.horn),
-      String(this.host.room()?.state.vehicles.get(l.id)?.seats ?? "").split("|")[0],
+      String(this.host.room()?.state.vehicles?.get(l.id)?.seats ?? "").split("|")[0],
     );
     l.sound.siren(tone, !!(s.fl & CAR_FLAGS.horn));
     void sp;
@@ -5894,7 +5907,7 @@ export class Cars {
       };
       if (now.seat === 0) {
         const room = this.host.room();
-        const v = room?.state.vehicles.get(now.vid) as VehWire;
+        const v = room?.state.vehicles?.get(now.vid) as VehWire;
         const spec = l.spec;
         const sim = createCar(spec, v.x, v.y - spec.cog, v.z, headingFromQ(new Quaternion(v.qx, v.qy, v.qz, v.qw)));
         // (its tank and its wear: as it was left)
@@ -6022,7 +6035,7 @@ export class Cars {
     // (crime-keys.ts, its ring); till then no engine and no throttle, and F isn't a pump's
     const wireObj =
       m.seat === 0 && !bike && !getting
-        ? String((room.state.vehicles.get(m.vid) as VehWire | undefined)?.obj ?? "")
+        ? String((room.state.vehicles?.get(m.vid) as VehWire | undefined)?.obj ?? "")
         : "";
     const wiring = !!wireObj && hotwire(wireObj, this.input.held("KeyF"), dt, (id) => room.send("crime:wire", { id }));
     if (wiring) {
@@ -6068,7 +6081,7 @@ export class Cars {
     if (m.sim && m.rig) {
       const s = m.sim;
       // its tank, filled at a pump (the server's count, while it fills)
-      const vw = room.state.vehicles.get(m.vid) as VehWire | undefined;
+      const vw = room.state.vehicles?.get(m.vid) as VehWire | undefined;
       // (plan 93 S7) a tow rope: its pull on my car
       if (m.drive) m.drive.ext = this.ropePull(s, vw);
       const tank = s.spec.fuel.litres;
@@ -6435,13 +6448,13 @@ export class Cars {
       this.host.room()?.send("car:unstick", {});
       this.stuckFor = 0;
     } else if (sw === "fill" && this.mine?.seat === 0) {
-      const v = this.host.room()?.state.vehicles.get(this.mine.vid) as VehWire | undefined;
+      const v = this.host.room()?.state.vehicles?.get(this.mine.vid) as VehWire | undefined;
       this.host.room()?.send("car:fill", { on: !v?.filling });
     } else if (sw === "diff" && this.mine?.sim) this.mine.sim.lock = !this.mine.sim.lock;
     else if (sw === "range" && this.mine?.sim) this.mine.sim.low = !this.mine.sim.low;
     else if (sw === "window" && this.mine) {
       // (plan 93 S5) my seat's own window: down, or up again
-      const v = this.host.room()?.state.vehicles.get(this.mine.vid) as VehWire | undefined;
+      const v = this.host.room()?.state.vehicles?.get(this.mine.vid) as VehWire | undefined;
       const down = !!((v?.win ?? 0) & (1 << this.mine.seat));
       this.host.room()?.send("car:window", { down: !down });
       // (plan 98 phase 16: the window's motor is windowMotor's alone — this made a second, synth one under it)
@@ -7276,7 +7289,7 @@ export class Cars {
     let d = 0;
     for (const w of s.wheels) if (w.contact) d += DIRT[w.ground] ?? 0;
     m.grime = Math.min(1, m.grime + (d / 4) * Math.min(2, sp / 10) * dt);
-    const vw = room.state.vehicles.get(m.vid) as VehWire | undefined;
+    const vw = room.state.vehicles?.get(m.vid) as VehWire | undefined;
     // (plan 93 S1: what the server's put on it — shot: glass, holes' dents, a flat, the engine — taken in;
     // only ever more)
     if (vw?.dmg) {
@@ -7342,7 +7355,7 @@ export class Cars {
       const o = room.state.objects.get(id) as { kind: string; props: string } | undefined;
       if (o?.kind === "car") {
         let driven = false;
-        room.state.vehicles.forEach((v: VehWire) => {
+        room.state.vehicles?.forEach((v: VehWire) => {
           if (v.obj === id) {
             driven = true;
             at = { x: v.x, y: v.z };
@@ -7733,7 +7746,7 @@ export class Cars {
     if (!h || !m) return;
     const room = this.host.room();
     const l = this.live.get(m.vid);
-    const v = room?.state.vehicles.get(m.vid) as VehWire | undefined;
+    const v = room?.state.vehicles?.get(m.vid) as VehWire | undefined;
     // (down in the car — the dark's "Down" and its first aid in the same spot —: all of it out of the way)
     const meP = room?.state.players.get(room.sessionId) as { downAt?: number } | undefined;
     const down = !!meP?.downAt;
@@ -7934,7 +7947,7 @@ export class Cars {
     }
     const room = this.host.room();
     for (const [id, l] of this.live) {
-      const v = room?.state.vehicles.get(id) as VehWire | undefined;
+      const v = room?.state.vehicles?.get(id) as VehWire | undefined;
       // (plan 143: an NPC's slow enough to be pulled out of — the server's 4 m/s —; anyone else's, and a bus to board, stopped)
       const jackable = String(v?.seats ?? "").startsWith("*") && l.kind !== "bus";
       if (Math.hypot(l.pose.v.x, l.pose.v.z) > (jackable ? 3.6 : 2)) continue;

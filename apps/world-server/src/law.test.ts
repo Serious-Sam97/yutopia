@@ -46,7 +46,7 @@ async function waitFor(fn: () => boolean, ms = 8000) {
 // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
 const me = (room: Room): any => room.state.players.get(room.sessionId);
 // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-const npc = (room: Room, id: string): any => room.state.npcs.get(id);
+const npc = (room: Room, id: string): any => room.state.npcs?.get(id);
 
 interface Person {
   room: Room;

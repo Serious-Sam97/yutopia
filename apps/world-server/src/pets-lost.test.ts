@@ -79,7 +79,7 @@ async function inACar(w: Who) {
   const vid = `car:${o.id}`;
   await waitFor(() => me(w).busy === `drive:${vid}`);
   let seq = 0;
-  const a = (w.room.state.vehicles.get(vid) as S).a as number;
+  const a = (w.room.state.vehicles?.get(vid) as S).a as number;
   const q = headingQuat(a);
   const at = (x: number, z: number, sp: number) => {
     const wire: CarWire = {
@@ -104,7 +104,7 @@ async function inACar(w: Who) {
     };
     w.room.send("car:state", wire);
   };
-  return { vid, a, at, v: (): S => w.room.state.vehicles.get(vid) };
+  return { vid, a, at, v: (): S => w.room.state.vehicles?.get(vid) };
 }
 
 test("left behind by the car: lost; not heard from far; seen and followed by a friend; found by its owner", async () => {

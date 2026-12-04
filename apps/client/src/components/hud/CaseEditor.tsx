@@ -71,7 +71,7 @@ export function CaseEditor(_: { objectId: string }) {
   // the cast NPCs (key → name) for the pickers
   const cast = useMemo(() => {
     const out: { key: string; name: string }[] = [{ key: "vortex", name: "vortex" }];
-    w?.room?.state.npcs.forEach((n) => {
+    w?.room?.state.npcs?.forEach((n) => {
       if (n.id.startsWith("place:")) out.push({ key: n.id.slice(6), name: n.name || n.id.slice(6) });
     });
     return out.sort((a, b) => a.name.localeCompare(b.name));

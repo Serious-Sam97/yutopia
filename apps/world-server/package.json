@@ -7,7 +7,7 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/index.ts",
     "start": "tsx --env-file-if-exists=../../.env src/index.ts",
     "typecheck": "tsc --noEmit",
-    "test": "YUTOPIA_WEATHER=winter YUTOPIA_ARRIVAL=home tsx --test src/**/*.test.ts",
+    "test": "YUTOPIA_WEATHER=winter YUTOPIA_ARRIVAL=home YUTOPIA_NPC_VIEW=all tsx --test src/**/*.test.ts",
     "perf": "tsx src/perf.mts",
     "world-v4": "tsx --env-file-if-exists=../../.env src/world-v4.ts"
   },

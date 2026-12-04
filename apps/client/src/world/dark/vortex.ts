@@ -499,7 +499,7 @@ export class VortexFight {
     // someone else possessed: at their feet
     if (here) {
       if (this.clonesUntil > now)
-        this.ctl.room?.state.npcs.forEach((n: { id: string; kind: string; x: number; y: number }) => {
+        this.ctl.room?.state.npcs?.forEach((n: { id: string; kind: string; x: number; y: number }) => {
           if (n.kind === "vortex" && (n.id === "vortex" || n.id.startsWith("vortex:c")))
             marks += this.mark(at(n.x, n.y, 1.75), this.tr("vx_clone"), "q");
         });
@@ -598,7 +598,7 @@ export class VortexFight {
 
     // the shadowed: as sent, smoothed (sent a few times a second)
     const seen = new Set<string>();
-    this.ctl.room?.state.npcs.forEach((n: { id: string; kind: string; x: number; y: number; mood: string }) => {
+    this.ctl.room?.state.npcs?.forEach((n: { id: string; kind: string; x: number; y: number; mood: string }) => {
       if (n.kind !== "vshade") return;
       seen.add(n.id);
       let s = this.shades.get(n.id);
@@ -647,7 +647,7 @@ export class VortexFight {
   }
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
   private vx(): any {
-    return this.ctl.room?.state.npcs.get("vortex");
+    return this.ctl.room?.state.npcs?.get("vortex");
   }
   private player(sid?: string): P | null {
     if (!sid) return null;

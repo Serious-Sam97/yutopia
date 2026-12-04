@@ -117,12 +117,12 @@ test("the folk: staff at their places, the visitors walking", async () => {
   const s = ++sandbox;
   const a = await join(75, s);
   for (const f of KART_FOLK) {
-    const n = a.state.npcs.get(`folk-${f.id}`);
+    const n = a.state.npcs?.get(`folk-${f.id}`);
     assert.ok(n, f.id);
     assert.equal(n.kind, "folk");
     assert.equal(n.level, 0);
   }
-  const v = a.state.npcs.get("folk-maya");
+  const v = a.state.npcs?.get("folk-maya");
   const x0 = v.x;
   const y0 = v.y;
   await waitFor(() => Math.hypot(v.x - x0, v.y - y0) > 2, 10_000);

@@ -399,7 +399,7 @@ if (vFade < 0.999) {
         const all = [...this.laidCs.values()];
         this.laidCs.clear();
         this.laid(all);
-      });
+      }, "grounds:edits");
     });
   }
   private laidCs = new Map<string, [number, number]>();

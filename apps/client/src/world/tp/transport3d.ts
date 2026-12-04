@@ -329,7 +329,7 @@ export class Transport3 {
   // ── the back-in guide: backing a cargo run's vehicle to its dock ──
   private backIn(c: WorldController, r: RunView | null) {
     const vid = c.cars?.myCarId();
-    const v = vid ? c.room?.state.vehicles.get(vid) : undefined;
+    const v = vid ? c.room?.state.vehicles?.get(vid) : undefined;
     const dock = r?.kind === "cargo" ? (r.left > 0 ? r.from : (r.to[0] ?? null)) : null;
     if (!r || !dock || !v || !c.cars?.driving()) {
       this.guide.visible = false;

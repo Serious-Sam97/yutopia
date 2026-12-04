@@ -154,7 +154,7 @@ test("down: a quarter of the cash falls where they lie, someone else picks it up
   assert.equal(me(a.room).level, spaceGroundOf("clinic")?.index, "on the clinic's floor");
   assert.ok(Math.hypot(me(a.room).x - mid.x, me(a.room).y - mid.z) < 14, "by the clinic");
   assert.ok(me(a.room).y > clinic.z1 - 3, "just in from its door");
-  await waitFor(() => String(a.room.state.npcs.get("folk:receptionist")?.say ?? "").includes("awake"));
+  await waitFor(() => String(a.room.state.npcs?.get("folk:receptionist")?.say ?? "").includes("awake"));
   // (free: the clinic's fee is off till an admin turns it on)
   assert.equal(a.money?.cash, 300);
 });
@@ -311,7 +311,7 @@ test("dropped cash nobody took goes back to its owner's bank, told (F5a)", async
 test("the job places' people (plan 150 phase 6): there, greeting; hired by the dispatcher; the teller's window", async () => {
   const a = await person(1461, 111);
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const npc = (id: string): any => a.room.state.npcs.get(id);
+  const npc = (id: string): any => a.room.state.npcs?.get(id);
   await waitFor(() =>
     ["folk:dispatcher", "folk:sergeant", "folk:receptionist", "folk:nurse", "folk:teller"].every((id) => !!npc(id)),
   );

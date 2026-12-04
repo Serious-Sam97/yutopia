@@ -174,6 +174,7 @@ const sampleOf = (
 
 const SEAT_Z = 0.01; // m: feet this near the floor are on it — a seat under them sits me down
 const MEDIA_SLEEP_MS = 5 * 60_000; // quiet this long: the voice line sleeps
+const NPC_FAR = 230; // m (plan 161): an NPC farther than this from me has no model (tier E — a position)
 const MEDIA_NEAR = HEAR_RADIUS + 4; // someone this close (tiles) keeps it awake
 const LIVEKIT_TOKEN_FRESH_MS = 5 * 3600_000; // LiveKit tokens last 6 h (apps/api Tokens)
 const FLOORED = new Set<Floor>(["wood", "tile", "carpet", "earth", "hollow"]);
@@ -306,6 +307,15 @@ export class WorldController {
   private raf = 0;
   private lastFrame = 0;
   private lastTick = 0;
+  /** (plan 161) NPCs past what anyone sees of a person: no model, no avatar — a position the server keeps */
+  private npcFar = new Set<string>();
+  private npcAway(id: string, x: number, y: number): boolean {
+    const d = Math.hypot(x - this.me.x, y - this.me.y);
+    // (gone past 260 m, back inside 230: not made and let go over and over at the edge)
+    if (d > NPC_FAR + 30) this.npcFar.add(id);
+    else if (d < NPC_FAR) this.npcFar.delete(id);
+    return this.npcFar.has(id);
+  }
   private drawnAt = 0; // the rAF time of the last frame drawn (the cap counts from it)
   private rafGap = 1000 / 60; // how often the screen asks for a frame (ms, smoothed)
   /** where each frame's time goes (perf.ts; `__yutopia.perf()`) */
@@ -797,7 +807,13 @@ export class WorldController {
         lampSay(npcLabel((n.name ?? "").trim(), "").trim() || "", line, 7000);
       });
     });
-    $(room.state).npcs.onRemove((_n, id) => model.removeAvatar(`npc:${id}`));
+    // (plan 161: sent by distance now — they come and go as I walk: their samples and ground with them)
+    $(room.state).npcs.onRemove((_n, id) => {
+      model.removeAvatar(`npc:${id}`);
+      this.npcBuf.delete(id);
+      this.npcGround.delete(id);
+      this.npcFar.delete(id);
+    });
 
     // pets (features/pets.ts): drawn like people, with their sounds near me
     $(room.state).pets.onAdd((pet, id) => {
@@ -1657,7 +1673,7 @@ export class WorldController {
       } else this.media.setVoice(String(p.uid), 0, 0);
     }
     const night = model.getDaylight().night;
-    room.state.npcs.forEach((n, id) => {
+    room.state.npcs?.forEach((n, id) => {
       const pos = interpolate(this.npcBuf.get(id) ?? [{ t: 0, x: n.x, y: n.y }], renderAt);
       // (the guard, the Kart Park's folk: people of the Grounds' life, not Vortex)
       const guard = n.kind === "guard" ? this.life?.guard(n, night) : n.kind === "folk" ? this.life?.folk(n) : null;
@@ -1679,7 +1695,8 @@ export class WorldController {
         (this.god?.on && this.god.npcsHidden().has(id)) ||
         // (plan 143: in a car — drawn in its seat by the car, getting in and out too)
         !!n.car ||
-        !!this.cars?.seatedIds().has(id)
+        !!this.cars?.seatedIds().has(id) ||
+        this.npcAway(id, pos.x, pos.y)
       ) {
         if (model.hasAvatar(`npc:${id}`)) model.removeAvatar(`npc:${id}`);
         return;
@@ -1704,7 +1721,7 @@ export class WorldController {
     const tv = new Set<string>();
     // (and sat in the chess tables' empty chairs, plan 70; none once the cast has no Vortex — plan 120: the computer
     // still plays, from an empty chair)
-    const vxHere = room.state.npcs.has("vortex");
+    const vxHere = room.state.npcs?.has("vortex");
     for (const v of (vxHere
       ? [...(this.tableGames.tables?.vortexes() ?? []), ...(this.tableGames.chess?.vortexes() ?? [])]
       : []) as {
@@ -2357,7 +2374,7 @@ export class WorldController {
     people.sort((a, b) => Number(b.hearing) - Number(a.hearing) || a.name.localeCompare(b.name));
     const fps = this.tp?.fps ?? 0;
     hud.set({ me, people, fps: Math.round(fps) });
-    const vx = room.state.npcs.get("vortex");
+    const vx = room.state.npcs?.get("vortex");
     hud.set({
       vortex: vx ? { x: vx.x, y: vx.y, say: biIn(vx.say, lang() === "pt"), sayAt: vx.sayAt, mood: vx.mood } : null,
     });
@@ -3337,7 +3354,7 @@ export class WorldController {
   ): AvatarState {
     return {
       // (his name as the cast says — plan 120; the tables' Vortexes his too)
-      name: (n.name || this.room?.state.npcs.get("vortex")?.name || "").trim() || "VORTEX",
+      name: (n.name || this.room?.state.npcs?.get("vortex")?.name || "").trim() || "VORTEX",
       avatar: VORTEX_LOOK,
       x: n.x,
       y: n.y,

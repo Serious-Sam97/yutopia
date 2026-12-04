@@ -166,7 +166,7 @@ export class Doors {
         if (sid !== room.sessionId && (p.level ?? 0) === this.c.level && on(p.x, p.y) && may(p.uid)) occupied = true;
       });
       if (!locked)
-        room.state.npcs.forEach((n) => {
+        room.state.npcs?.forEach((n) => {
           if (on(n.x, n.y)) occupied = true;
         });
       // (against the model's own, as the seats are: its things are made again from the server's copies

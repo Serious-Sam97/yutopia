@@ -318,7 +318,7 @@ export function transportTick(c: WorldController) {
     void import("./tp/transport3d").then((t) => t.transport3d(c));
   const r = hud.get().transport?.run;
   const vid = c.cars?.myCarId();
-  const v = vid ? c.room?.state.vehicles.get(vid) : undefined;
+  const v = vid ? c.room?.state.vehicles?.get(vid) : undefined;
   if (!r || r.kind !== "cargo" || !v || !c.cars?.driving()) {
     stillSince = 0;
     tried = "";

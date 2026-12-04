@@ -146,7 +146,7 @@ export function LampCrime() {
   let driving = false;
   const room = w?.room;
   if (o && room)
-    room.state.vehicles.forEach((v) => {
+    room.state.vehicles?.forEach((v) => {
       if (String(v.obj ?? "") === o.obj && String(v.seats ?? "").split("|")[0] === room.sessionId) driving = true;
     });
   const left = o ? o.until - Date.now() : 0;

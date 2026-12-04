@@ -3,7 +3,17 @@ import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ROOM_NAME } from "@yutopia/shared";
 import { AIM_BLADE } from "@yutopia/shared/beam";
-import { type CarClaim, DOOR_GONE, DOOR_HANG, PANE_CRACK, PART, parkedPose, parseDamage, parseHoles, SPECS } from "@yutopia/shared/car";
+import {
+  type CarClaim,
+  DOOR_GONE,
+  DOOR_HANG,
+  PANE_CRACK,
+  PART,
+  parkedPose,
+  parseDamage,
+  parseHoles,
+  SPECS,
+} from "@yutopia/shared/car";
 import { ARMS } from "@yutopia/shared/dark";
 import { heightAt } from "@yutopia/shared/grounds";
 import type { Inventory } from "@yutopia/shared/inventory";
@@ -185,10 +195,10 @@ test("from the driver's seat (plan 93 S2): the revolver out of their own window 
   await standAt(b, car.x + f[0] * 3.4, car.y + f[1] * 3.4);
   b.room.send("car:enter", { id: car.id, seat: 0 });
   const vid = `car:${car.id}`;
-  await waitFor(() => me(b.room).busy === `drive:${vid}` && !!b.room.state.vehicles.get(vid), 6000);
+  await waitFor(() => me(b.room).busy === `drive:${vid}` && !!b.room.state.vehicles?.get(vid), 6000);
   await draw(b, 0, "revolver");
   const loaded = (slot: number) => (b.inv?.quick[slot] as { loaded?: number } | null | undefined)?.loaded;
-  const v = () => b.room.state.vehicles.get(vid);
+  const v = () => b.room.state.vehicles?.get(vid);
   // (out of the driver's side: its left — the seat's across is −; the car's right is (−sin a, cos a))
   const shoot = (yaw: number) => {
     const m = me(b.room);
@@ -244,7 +254,10 @@ test("(plan 95 F4a) the shooter's word on where: its bonnet from ahead — the e
   assert.equal(b.carShots[0].hits[0].face, 0, "its front's");
   await waitFor(() => parseHoles(car.props().holes).length === 1, 2000);
   const hole = parseHoles(car.props().holes)[0];
-  assert.ok(Math.abs(hole.u - u) < 0.02 && Math.abs(hole.h - h) < 0.02, `its hole where it was struck (${car.props().holes})`);
+  assert.ok(
+    Math.abs(hole.u - u) < 0.02 && Math.abs(hole.h - h) < 0.02,
+    `its hole where it was struck (${car.props().holes})`,
+  );
   assert.deepEqual(hole.n, [0, 0, 1], "laid on the skin's way out: up");
   // (the same line, the screen saying it met no car: nothing struck)
   await sleep(ARMS.revolver.rate * 1000 + 50);
@@ -286,7 +299,10 @@ test("(plan 95 F5a) the windscreen shot five times from ahead: a star kept where
     else assert.ok(dm.parts & PART.screenGone, "in at the fifth");
   }
   const stars = parseHoles(car.props().holes);
-  assert.ok(stars.every((x) => x.pane === 0 && Math.abs(x.u - u) < 0.02 && x.n), "each where it went in, its normal kept");
+  assert.ok(
+    stars.every((x) => x.pane === 0 && Math.abs(x.u - u) < 0.02 && x.n),
+    "each where it went in, its normal kept",
+  );
 });
 
 test("(plan 96 F4a, F4b) a door shot off: one shotgun blast into it — each pellet a round — and it hangs; two revolver rounds more, it's off", async () => {

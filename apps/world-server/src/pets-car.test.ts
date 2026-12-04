@@ -65,8 +65,8 @@ test("a dog and a cat get in with their owner, ride, give a seat up, and get out
   await waitFor(() => mine().every((p) => p.floor === 0 && Math.hypot(p.x - me(a).x, p.y - me(a).y) < 6));
   a.send("car:enter", { id: o.id, seat: 0 });
   const vid = `car:${o.id}`;
-  await waitFor(() => me(a).busy === `drive:${vid}` && !!a.state.vehicles.get(vid));
-  const v = (): S => a.state.vehicles.get(vid);
+  await waitFor(() => me(a).busy === `drive:${vid}` && !!a.state.vehicles?.get(vid));
+  const v = (): S => a.state.vehicles?.get(vid);
   // both in: a seat each, never the driver's
   await waitFor(() => mine().every((p) => p.ride === vid), 15_000);
   const seats = mine().map((p) => p.seat);

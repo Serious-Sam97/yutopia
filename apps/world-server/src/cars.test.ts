@@ -84,9 +84,9 @@ test("into a lot car, driven, a passenger beside, out — and it's parked where 
   await waitFor(() => me(a).level === 0 && Math.hypot(me(a).x - door.x, me(a).y - door.y) < 2.5);
   a.send("car:enter", { id: o.id, seat: 0 });
   const vid = `car:${o.id}`;
-  await waitFor(() => me(a).busy === `drive:${vid}` && !!a.state.vehicles.get(vid));
+  await waitFor(() => me(a).busy === `drive:${vid}` && !!a.state.vehicles?.get(vid));
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v = (): any => a.state.vehicles.get(vid);
+  const v = (): any => a.state.vehicles?.get(vid);
   assert.equal(v().kind, "sedan");
   assert.ok(props(a.state.objects.get(o.id)).driven, "its object is out being driven");
   // a parked car it knocked, come to rest: put where it stopped (not when it couldn't have got there)
@@ -182,7 +182,7 @@ test("into a lot car, driven, a passenger beside, out — and it's parked where 
   a.send("car:leave", {});
   b.send("car:leave", {});
   await waitFor(() => me(a).busy === "" && me(b).busy === "");
-  await waitFor(() => !a.state.vehicles.get(vid), 8000);
+  await waitFor(() => !a.state.vehicles?.get(vid), 8000);
   const parked = a.state.objects.get(o.id);
   const pp = parkedPose({ x: parked.x, y: parked.y, yaw: parked.yaw, props: props(parked) });
   assert.ok(Math.hypot(pp.x - x, pp.y - z) < 0.2, `parked where it stopped: ${pp.x} ${pp.y} vs ${x} ${z}`);
@@ -224,7 +224,7 @@ test("its tank and its wear: only down from the driver, kept when parked; a pass
   const vid = `car:${o.id}`;
   await waitFor(() => me(a).busy === `drive:${vid}`);
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v = (): any => a.state.vehicles.get(vid);
+  const v = (): any => a.state.vehicles?.get(vid);
   assert.ok(Math.abs(v().fuel - 0.7) < 1e-6, "a lot car's tank: 70 %");
   let x = v().x;
   let z = v().z;
@@ -304,7 +304,7 @@ test("its tank and its wear: only down from the driver, kept when parked; a pass
   a.send("car:state", state(0, 29.9));
   await sleep(80);
   a.send("car:leave", {});
-  await waitFor(() => !a.state.vehicles.get(vid), 8000);
+  await waitFor(() => !a.state.vehicles?.get(vid), 8000);
   const p = props(a.state.objects.get(o.id));
   assert.ok(Math.abs(Number(p.fuel) - 29.9 / 60) < 2e-3, `its tank kept: ${p.fuel}`);
   assert.equal(p.grime, 0.1);
@@ -334,7 +334,7 @@ test("stuck: pulled out to a clear spot near by (the server's pick), not again s
   const vid = `car:${o.id}`;
   await waitFor(() => me(r).busy === `drive:${vid}`);
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v = (): any => r.state.vehicles.get(vid);
+  const v = (): any => r.state.vehicles?.get(vid);
   const from = { x: v().x, z: v().z };
   const jumped = v().jump;
   let snap: { x: number; z: number } | null = null;
@@ -401,7 +401,7 @@ test("the cars that live away from the lot: made where they live; the pickup's b
   const vid = "car:farm-pickup";
   await waitFor(() => me(a).busy === `drive:${vid}`);
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v = (): any => a.state.vehicles.get(vid);
+  const v = (): any => a.state.vehicles?.get(vid);
   assert.equal(v().kind, "pickup");
   b.send("car:enter", { id: vid, seat: 2 });
   await waitFor(() => me(b).busy === `ride:car:${vid}`);
@@ -441,7 +441,7 @@ test("the cars that live away from the lot: made where they live; the pickup's b
   }
   await sleep(100);
   for (const r of [a, b]) r.send("car:leave", {});
-  await waitFor(() => !a.state.vehicles.get(vid), 8000);
+  await waitFor(() => !a.state.vehicles?.get(vid), 8000);
   const moved = poseOf("farm-pickup");
   assert.ok(Math.hypot(moved.x - home("farm-pickup").x, moved.y - home("farm-pickup").z) > 4, "left where it stopped");
   a.send("mod:cars", {});
@@ -478,7 +478,7 @@ test("a snowmobile: its one rider, no more", async () => {
   }
   a.send("car:enter", { id: "pond-sled-0", seat: 0 });
   await waitFor(() => me(a).busy === "drive:car:pond-sled-0");
-  assert.equal(a.state.vehicles.get("car:pond-sled-0").kind, "snowmobile");
+  assert.equal(a.state.vehicles?.get("car:pond-sled-0").kind, "snowmobile");
   let why = "";
   b.onMessage("car:no", (m: { why: string }) => {
     why = m.why;
@@ -537,7 +537,7 @@ test("into the pond (plan 66): driven in deep, its people are out of it afloat, 
   await waitFor(() => me(r).busy === "");
   assert.ok(Math.abs(me(r).z - (POND_LEVEL - 1.25)) < 0.05, `afloat: ${me(r).z}`);
   // left there, parked where it went down: nobody gets in
-  await waitFor(() => !r.state.vehicles.get("car:pond-sled-0"), 6000);
+  await waitFor(() => !r.state.vehicles?.get("car:pond-sled-0"), 6000);
   let why = "";
   r.onMessage("car:no", (m: { why: string }) => {
     why = m.why;
@@ -573,7 +573,7 @@ test("(plan 93 S3) knocked at a walk's pace: a stagger, unhurt; in a fight, at s
   const vid = `car:${o.id}`;
   await waitFor(() => me(a).busy === `drive:${vid}`);
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v = (): any => a.state.vehicles.get(vid);
+  const v = (): any => a.state.vehicles?.get(vid);
   const x = v().x;
   const z = v().z;
   const ca = Math.cos(v().a);
@@ -707,7 +707,7 @@ test("(plan 93 S4) its boot, stood behind it parked: put in, taken out, kept on 
   // biome-ignore lint/suspicious/noExplicitAny: the pack
   await waitFor(() => [...inv.pockets, ...inv.quick].some((it: any) => it?.id === "revolver"));
   r.send("car:leave", {});
-  await waitFor(() => !r.state.vehicles.get(vid), 8000);
+  await waitFor(() => !r.state.vehicles?.get(vid), 8000);
   assert.ok(
     ((props(r.state.objects.get(o.id)).boot as { id: string }[]) ?? []).some((s) => s.id === what),
     "kept in its boot",
@@ -734,12 +734,12 @@ test("(plan 93 S5) each seat's own window: down by its switch, up again; nobody'
   await waitFor(() => Math.hypot(me(r).x - side.x, me(r).y - side.y) < 0.5);
   r.send("car:enter", { id: o.id, seat: 0 });
   const vid = `car:${o.id}`;
-  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles.get(vid));
-  assert.equal(r.state.vehicles.get(vid).win, 0, "all up as it's got into");
+  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles?.get(vid));
+  assert.equal(r.state.vehicles?.get(vid).win, 0, "all up as it's got into");
   r.send("car:window", { down: true });
-  await waitFor(() => r.state.vehicles.get(vid).win === 1);
+  await waitFor(() => r.state.vehicles?.get(vid).win === 1);
   r.send("car:window", { down: false });
-  await waitFor(() => r.state.vehicles.get(vid).win === 0);
+  await waitFor(() => r.state.vehicles?.get(vid).win === 0);
 });
 
 test("(plan 93 S6) a snow chain fitted kneeling by a wheel, from the pack; walked off, not; carried driving", async () => {
@@ -793,8 +793,8 @@ test("(plan 93 S6) a snow chain fitted kneeling by a wheel, from the pack; walke
   // driven: its chains on the wire
   r.send("car:enter", { id: o.id, seat: 0 });
   const vid = `car:${o.id}`;
-  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles.get(vid));
-  assert.equal(r.state.vehicles.get(vid).chains, 1);
+  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles?.get(vid));
+  assert.equal(r.state.vehicles?.get(vid).chains, 1);
 });
 
 test("(plan 93 S7) mended at its bonnet with a wrench (the engine first), a flat changed for the spare; a tow rope tied, untied", async () => {
@@ -833,16 +833,16 @@ test("(plan 93 S7) mended at its bonnet with a wrench (the engine first), a flat
   await stand(pose.x + Math.sin(pose.a) * 1.6, pose.y - Math.cos(pose.a) * 1.6);
   r.send("car:enter", { id: o.id, seat: 0 });
   const vid = `car:${o.id}`;
-  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles.get(vid));
+  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles?.get(vid));
   const sent = PART.engineDead | PART.headL | PART.goneFL | PART.flatRL;
   // (as the server keeps them: plan 94's glass — a pane gone was cracked first)
   const parts = parseDamage(`0|${sent}`).parts;
   r.send("car:wear", { grime: 0, dmg: [0.5, 0, 0.3, 0, 0], parts: sent });
   await sleep(300);
   r.send("car:wear", { grime: 0, dmg: [0.95, 0, 0.3, 0, 0], parts: sent });
-  await waitFor(() => parseDamage(r.state.vehicles.get(vid).dmg).parts === parts);
+  await waitFor(() => parseDamage(r.state.vehicles?.get(vid).dmg).parts === parts);
   r.send("car:leave", {});
-  await waitFor(() => me(r).busy === "" && !r.state.vehicles.get(vid));
+  await waitFor(() => me(r).busy === "" && !r.state.vehicles?.get(vid));
   const dm = () => parseDamage(props(r.state.objects.get(o.id)).dmg);
   await waitFor(() => dm().parts === parts);
   const p2 = at(r.state.objects.get(o.id));
@@ -971,13 +971,13 @@ async function windowShot(sandbox: number, uids: [number, number], down: boolean
   await waitFor(() => me(a).level === 0);
   a.send("car:enter", { id: o.id, seat: 0 });
   const vid = `car:${o.id}`;
-  await waitFor(() => me(a).busy === `drive:${vid}` && !!a.state.vehicles.get(vid));
+  await waitFor(() => me(a).busy === `drive:${vid}` && !!a.state.vehicles?.get(vid));
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v: any = a.state.vehicles.get(vid);
+  const v: any = a.state.vehicles?.get(vid);
   // (plan 95 F1a: her window wound down)
   if (down) {
     a.send("car:window", { down: true });
-    await waitFor(() => (a.state.vehicles.get(vid).win & 1) !== 0);
+    await waitFor(() => (a.state.vehicles?.get(vid).win & 1) !== 0);
   }
   const kind = carKindOf(props(o).model);
   // (the driver's seat: its place from the car's centre of gravity, forward and to its right)
@@ -1026,21 +1026,21 @@ async function windowShot(sandbox: number, uids: [number, number], down: boolean
     log.some((x) => (x as [string, { kind?: string }])[1].kind === "person"),
     `the shooter told she hit a person: ${JSON.stringify(log)}`,
   );
-  const dm = parseDamage(a.state.vehicles.get(vid).dmg);
+  const dm = parseDamage(a.state.vehicles?.get(vid).dmg);
   const near = side < 0 ? [2, 4] : [3, 5];
   if (!down)
     // (its glass on her side cracked where the round came in — the front window or the one behind it, by where
     // Bia was put)
     assert.ok(
       near.some((i) => dm.parts & PANE_CRACK[i]),
-      `a window on her side cracked (${a.state.vehicles.get(vid).dmg})`,
+      `a window on her side cracked (${a.state.vehicles?.get(vid).dmg})`,
     );
   // (wound down: no glass in her window to crack)
   else
     assert.equal(
       dm.parts & (PANE_CRACK[near[0]] | PANE_GONE[near[0]]),
       0,
-      `her open window not cracked (${a.state.vehicles.get(vid).dmg})`,
+      `her open window not cracked (${a.state.vehicles?.get(vid).dmg})`,
     );
 }
 
@@ -1070,14 +1070,14 @@ test("(plan 94 P1, plan 95 F7a) crashed past its worst it smokes; shot in the en
   await waitFor(() => me(a).level === 0);
   a.send("car:enter", { id: o.id, seat: 0 });
   const vid = `car:${o.id}`;
-  await waitFor(() => me(a).busy === `drive:${vid}` && !!a.state.vehicles.get(vid));
+  await waitFor(() => me(a).busy === `drive:${vid}` && !!a.state.vehicles?.get(vid));
   // its front crashed in, twice (half at most a time): past its worst — smoking
   a.send("car:wear", { grime: 0, dmg: [0.5, 0, 0, 0, 0], parts: 0 });
   await sleep(250);
   a.send("car:wear", { grime: 0, dmg: [0.99, 0, 0, 0, 0], parts: 0 });
-  await waitFor(() => parseDamage(a.state.vehicles.get(vid).dmg).fire === FIRE.smoke);
+  await waitFor(() => parseDamage(a.state.vehicles?.get(vid).dmg).fire === FIRE.smoke);
   a.send("car:leave", {});
-  await waitFor(() => me(a).busy === "" && !a.state.vehicles.get(vid));
+  await waitFor(() => me(a).busy === "" && !a.state.vehicles?.get(vid));
   const dm = () => parseDamage(props(a.state.objects.get(o.id)).dmg);
   assert.equal(dm().fire, FIRE.smoke, "parked, still smoking");
   // Ana well away; Bia 3.5 m ahead of its nose, armed, aiming at its engine low in its front
@@ -1230,7 +1230,7 @@ test("(plan 98) in by the passenger's door (said on the wire); out on the move: 
   const vid = `car:${o.id}`;
   await waitFor(() => me(r).busy === `drive:${vid}`);
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v = (): any => r.state.vehicles.get(vid);
+  const v = (): any => r.state.vehicles?.get(vid);
   await waitFor(() => v()?.via === 1);
   // on the move at 10 m/s
   const q = headingQuat(v().a);
@@ -1305,7 +1305,7 @@ test("(plan 98 phase 24) a passenger across to the wheel once it's empty: drivin
   b.send("car:swap", {});
   await waitFor(() => me(b).busy === `drive:${vid}`);
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v: any = b.state.vehicles.get(vid);
+  const v: any = b.state.vehicles?.get(vid);
   assert.equal(String(v.seats).split("|")[0], b.sessionId);
   assert.equal(String(v.seats).split("|")[1], "");
   assert.equal(v.via, 1, "from the passenger's seat");
@@ -1370,9 +1370,9 @@ test("(plan 145) the depot's lorry: its driver says its trailer's angle (held at
   await waitFor(() => me(r).level === 0 && Math.hypot(me(r).x - door.x, me(r).y - door.y) < 2.5);
   r.send("car:enter", { id, seat: 0 });
   const vid = `car:${id}`;
-  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles.get(vid));
+  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles?.get(vid));
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v = (): any => r.state.vehicles.get(vid);
+  const v = (): any => r.state.vehicles?.get(vid);
   assert.equal(v().kind, "lorry");
   assert.equal(v().trailer, 0, "left straight behind");
   r.send("car:trailer", { a: 3 });
@@ -1382,17 +1382,17 @@ test("(plan 145) the depot's lorry: its driver says its trailer's angle (held at
   await waitFor(() => Math.abs(v().trailer + 0.4) < 1e-3);
   r.send("car:leave", {});
   await waitFor(() => me(r).busy === "");
-  await waitFor(() => !r.state.vehicles.get(vid), 8000);
+  await waitFor(() => !r.state.vehicles?.get(vid), 8000);
   assert.equal(props(r.state.objects.get(id)).trailer, -0.4, "kept on its object");
   // in again: as it was left
   r.send("car:enter", { id, seat: 0 });
-  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles.get(vid));
+  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles?.get(vid));
   assert.ok(Math.abs(v().trailer + 0.4) < 1e-3, "drawn as it was left");
   r.send("car:leave", {});
   await waitFor(() => me(r).busy === "");
   // (home again: straight behind it)
   r.send("mod:cars", {});
-  await waitFor(() => !r.state.vehicles.get(vid) && props(r.state.objects.get(id)).trailer === undefined, 8000);
+  await waitFor(() => !r.state.vehicles?.get(vid) && props(r.state.objects.get(id)).trailer === undefined, 8000);
 });
 
 test("(plan 158 F6a) the lorry's trailer let down at its fifth wheel (not from afar), driven bare, hooked again; home puts it back", async () => {
@@ -1439,9 +1439,9 @@ test("(plan 158 F6a) the lorry's trailer let down at its fifth wheel (not from a
   await waitFor(() => Math.hypot(me(r).x - door.x, me(r).y - door.y) < 2.5);
   r.send("car:enter", { id, seat: 0 });
   const vid = `car:${id}`;
-  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles.get(vid));
+  await waitFor(() => me(r).busy === `drive:${vid}` && !!r.state.vehicles?.get(vid));
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-  const v = (): any => r.state.vehicles.get(vid);
+  const v = (): any => r.state.vehicles?.get(vid);
   assert.equal(v().rig, 1, "its trailer let down");
   assert.ok(v().drop.length > 0);
   // (its trailer's pose not taken while it has none)
@@ -1457,7 +1457,7 @@ test("(plan 158 F6a) the lorry's trailer let down at its fifth wheel (not from a
   assert.ok(Math.abs(v().tp - 0.05) < 1e-3 && Math.abs(v().tr) <= 1.6 + 1e-6, "pitch said, roll clamped");
   r.send("car:leave", {});
   await waitFor(() => me(r).busy === "");
-  await waitFor(() => !r.state.vehicles.get(vid), 8000);
+  await waitFor(() => !r.state.vehicles?.get(vid), 8000);
   assert.equal(props(r.state.objects.get(id)).drop, undefined, "parked with its trailer on");
   // let down again, then home: on again
   const o2 = r.state.objects.get(id);
@@ -1545,11 +1545,11 @@ test("(plan 158 phase 8) the parked lorry's trailer shot: a tyre flat, its box h
   await waitFor(() => Math.hypot(me(r).x - door.x, me(r).y - door.y) < 2.5);
   r.send("car:enter", { id, seat: 0 });
   const vid = `car:${id}`;
-  await waitFor(() => !!r.state.vehicles.get(vid));
-  assert.equal(r.state.vehicles.get(vid).tdmg, props(r.state.objects.get(id)).tdmg);
-  assert.ok(r.state.vehicles.get(vid).tholes.length > 0);
+  await waitFor(() => !!r.state.vehicles?.get(vid));
+  assert.equal(r.state.vehicles?.get(vid).tdmg, props(r.state.objects.get(id)).tdmg);
+  assert.ok(r.state.vehicles?.get(vid).tholes.length > 0);
   r.send("car:leave", {});
-  await waitFor(() => !r.state.vehicles.get(vid), 8000);
+  await waitFor(() => !r.state.vehicles?.get(vid), 8000);
   assert.ok(typeof props(r.state.objects.get(id)).tdmg === "string", "kept parked");
   // home: mended
   r.send("mod:cars", {});
@@ -1591,7 +1591,7 @@ test("(plan 146) the station's patrol cars: a member off duty refused the wheel,
   await waitFor(() => me(r).busy === `ride:${vid}` || me(r).busy.endsWith(vid));
   r.send("car:leave", {});
   await waitFor(() => me(r).busy === "");
-  await waitFor(() => !r.state.vehicles.get(vid), 8000);
+  await waitFor(() => !r.state.vehicles?.get(vid), 8000);
   const a = await join(54, "member,builder,admin");
   a.send("teleport", { to: { ...door, level: 0 } });
   await waitFor(() => me(a).level === 0 && Math.hypot(me(a).x - door.x, me(a).y - door.y) < 2.5);

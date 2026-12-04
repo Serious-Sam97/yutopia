@@ -131,13 +131,17 @@ export class BrowserPhysics {
     if (this.remaking) return;
     this.remaking = true;
     const made = solidsInSteps();
-    afterFrameSteps(() => {
-      if (this.dead) return true;
-      if (!made()) return false;
-      this.remaking = false;
-      for (const [cx, cz] of this.forgetSoon.splice(0)) this.flow.forget(cx, cz);
-      return true;
-    });
+    afterFrameSteps(
+      () => {
+        if (this.dead) return true;
+        if (!made()) return false;
+        this.remaking = false;
+        for (const [cx, cz] of this.forgetSoon.splice(0)) this.flow.forget(cx, cz);
+        return true;
+      },
+      1.5,
+      "physics:solids",
+    );
   }
 
   /** (plan 58 5d) The world to lay a ragdoll in, and where its origin is in the scene (my floor's frame). */
@@ -283,43 +287,47 @@ export class BrowserPhysics {
   private drain() {
     this.draining = true;
     let built = 0;
-    afterFrameSteps(() => {
-      if (this.dead) return true;
-      const me = this.src.at();
-      const cx = Math.floor(me.x / CHUNK);
-      const cz = Math.floor(me.z / CHUNK);
-      let best: string | null = null;
-      let bd = Number.POSITIVE_INFINITY;
-      for (const k of this.queued.keys()) {
-        const [x, z] = k.split(",").map(Number);
-        const d = Math.max(Math.abs(x - cx), Math.abs(z - cz));
-        // (left behind meanwhile: not built — it's asked again if I come back)
-        if (d > KEEP) {
-          this.queued.delete(k);
-          continue;
+    afterFrameSteps(
+      () => {
+        if (this.dead) return true;
+        const me = this.src.at();
+        const cx = Math.floor(me.x / CHUNK);
+        const cz = Math.floor(me.z / CHUNK);
+        let best: string | null = null;
+        let bd = Number.POSITIVE_INFINITY;
+        for (const k of this.queued.keys()) {
+          const [x, z] = k.split(",").map(Number);
+          const d = Math.max(Math.abs(x - cx), Math.abs(z - cz));
+          // (left behind meanwhile: not built — it's asked again if I come back)
+          if (d > KEEP) {
+            this.queued.delete(k);
+            continue;
+          }
+          if (d < bd) {
+            bd = d;
+            best = k;
+          }
         }
-        if (d < bd) {
-          bd = d;
-          best = k;
+        if (!best) {
+          this.draining = false;
+          if (built) {
+            this.world.settle();
+            this.rev++;
+          }
+          return true;
         }
-      }
-      if (!best) {
-        this.draining = false;
-        if (built) {
-          this.world.settle();
-          this.rev++;
+        const again = this.queued.get(best) ?? false;
+        this.queued.delete(best);
+        const [x, z] = best.split(",").map(Number);
+        if (hasChunk(x, z) && (again || !this.world.has(`land:${best}`))) {
+          this.build.groundChunk(x, z, again);
+          built++;
         }
-        return true;
-      }
-      const again = this.queued.get(best) ?? false;
-      this.queued.delete(best);
-      const [x, z] = best.split(",").map(Number);
-      if (hasChunk(x, z) && (again || !this.world.has(`land:${best}`))) {
-        this.build.groundChunk(x, z, again);
-        built++;
-      }
-      return false;
-    });
+        return false;
+      },
+      1.5,
+      "physics:chunks",
+    );
   }
 
   private refresh() {

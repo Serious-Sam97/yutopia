@@ -167,7 +167,7 @@ function carOf(c: CrimeHost | null, obj: string): { x: number; y: number; mine: 
   const room = c?.room;
   if (!room || !obj) return null;
   let at: { x: number; y: number; mine: boolean } | null = null;
-  room.state.vehicles.forEach((v) => {
+  room.state.vehicles?.forEach((v) => {
     if (!at && String(v.obj ?? "") === obj)
       at = { x: v.x, y: v.z, mine: String(v.seats ?? "").split("|")[0] === room.sessionId };
   });
@@ -201,7 +201,7 @@ function chop3d(c: CrimeHost) {
       if (c.tp !== tp || c3) return;
       c3 = new m.Crime3(tp, G);
       c3For = tp;
-      const off = c.onFrame(() => c3?.frame(String(c.room?.state.npcs.get(FENCE_ID)?.act ?? "") === "open"));
+      const off = c.onFrame(() => c3?.frame(String(c.room?.state.npcs?.get(FENCE_ID)?.act ?? "") === "open"));
       c3Off = typeof off === "function" ? off : null;
     })
     .catch(() => {
@@ -260,7 +260,7 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
   if (!me.gun) return null;
   const at = { x: c.me.x, y: c.me.y, level: c.level };
   const npcs: { id: string; act: string; level: number; x: number; y: number; name: string }[] = [];
-  room.state.npcs.forEach((n, id) => {
+  room.state.npcs?.forEach((n, id) => {
     if (n.act === "hands") npcs.push({ id, act: n.act, level: n.level, x: n.x, y: n.y, name: n.name });
   });
   const players: TakePlayer[] = [];

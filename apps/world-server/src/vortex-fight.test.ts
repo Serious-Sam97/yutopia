@@ -36,7 +36,7 @@ async function waitFor(fn: () => boolean, ms = 8000) {
 // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
 const me = (room: Room): any => room.state.players.get(room.sessionId);
 // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-const vx = (room: Room): any => room.state.npcs.get("vortex");
+const vx = (room: Room): any => room.state.npcs?.get("vortex");
 interface Person {
   room: Room;
   inv: Inventory | null;
@@ -280,7 +280,7 @@ test("act III: the dark, the shadowed, his clones, the mind games, his blows —
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
   const npcs = (p: Person, kind: string): any[] =>
     // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
-    [...p.room.state.npcs.values()].filter((n: any) => n.kind === kind && n.id !== "vortex");
+    [...(p.room.state.npcs?.values() ?? [])].filter((n: any) => n.kind === kind && n.id !== "vortex");
 
   // into act III: his face, the transformation told to both; the shadowed let in, after her
   a.room.send("mod:vortex", { act: 3 });
@@ -307,7 +307,7 @@ test("act III: the dark, the shadowed, his clones, the mind games, his blows —
   }
   const shId = gone() as string;
   assert.ok(shId, "one shot down");
-  await waitFor(() => !a.room.state.npcs.get(shId), 3000);
+  await waitFor(() => !a.room.state.npcs?.get(shId), 3000);
 
   // his clones: two of him — one shot pops, him none the worse
   a.room.send("mod:vortex", { move: "clones" });

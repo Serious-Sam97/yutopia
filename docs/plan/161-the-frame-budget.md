@@ -255,6 +255,42 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
    nearest first, ≤ 4 ms a frame (people's looks, cloth, town storeys, furniture models, land chunks), and what
    leaves is let go after ~20 s (LRU). Off-screen things aren't posed; far things are stepped at low rates.
 
+   **Built 2026-12-04.** Done:
+   - **The server sends by distance** (`features/npc-view.ts`): `npcs` and `vehicles` are `@view()`, each client sent
+     NPCs within 300 m (kept to 340) and vehicles within 450 m (kept to 500); always Vortex and the fence (read by id),
+     a car I'm in and whoever rides a car that's sent; an admin in God mode everyone. A new one is in the views that
+     want it as it's set, one taken out leaves them as it goes (put back — the cast's Vortex — a view still holding
+     it sent the key without its fields). At the lot a client had 32 NPCs, 31 past 250 m; now those near.
+     `npc-view.test.ts` tests the distance; the other tests run with `YUTOPIA_NPC_VIEW=all` (package.json).
+   - **A `@view()` map isn't there on the client till something in it is** — every read of `npcs`/`vehicles` is `?.`
+     now (31 files, the tests too); `cars.frame` no longer returns when there's none (the parked ones with it).
+   - The client: no model for an NPC past 260 m (back within 230); two new people a frame (me and anyone within 12 m
+     at once) — a town's dozen arriving in one patch was a 488 ms frame; one new live car a frame (mine at once).
+   - **The town's storeys after the frames**, nearest first, ≤ 4 ms slices (`placeFloors` → `floorQ`); mine and the
+     HQ's now; all at once behind the loading screen. `warmUp` built a town storey in the frame every 600 ms and drew
+     the whole scene with it — it leaves them to the queue in play; the HQ's floors back within 300 m are built after
+     the frame too (up to 0.9 s for its top floor, which was in a frame).
+   - The after-frame queues named and timed (`__afterFrame`; the bench prints them): storeys mostly 0–20 ms, a big one
+     up to ~340 ms in one step — its build is phase 5's (one batch a floor a material); physics chunks ≤ 3 ms.
+   - The rest of "one queue": the after-frame jobs already run one a frame round-robin; CharFactory's 4 ms pump, the
+     land's lane and the people/car limits above share the frame with them. Off-screen people were already posed at
+     2 Hz. LRU let-go: looks 20 s (CharFactory), cloth 20 s, floors 2 min past 400 m.
+   Not mine: a colyseus `"refId" not found: 19` in the page is `shadows` (the dark's view), there before.
+
+   | High (cap 60) | phase 1 fps · main · GPU | phase 2 |
+   |---|---|---|
+   | woods walk | 2.5 · 94.6 · 127 (storeys) | 24.9 · 29.9 · 34.8 |
+   | town still | 31.5 · 29.6 · 33.4 | 36.2 · 25.5 · 27.3 |
+   | town walk | 33.2 · 26.9 · 29.2 | 36.5 · 24.4 · 26.8 |
+   | lot / lawn / crowd / drive | 50–54 · 25 · 60 | 40–50 · 26.5 · 57 (the VM busy: ±15%) |
+   | Medium town still · drive | 44 · 65 | 35–47 · 79–80 |
+   | M1 lot still · lawn walk | 27.5 · 24.3 | 32.7 · 35.2 |
+
+   Tour worst: storeys and floors gone from it; what's left is shader compiles in the main and post passes (a post
+   variant's first use 0.5–1 s — phase 7), cloth JSON parsed on the main thread (~110 ms a garment — phase 3's worker),
+   GLB parsing (~40 ms each — phase 8). M1 town stays 4–7 fps: people 17 ms, around 12, main 28 — phases 3, 5, 6.
+   Numbers: `161-phase2.json`.
+
 3. **People (F1, F3, F5, F7).** Tiers by height on screen, ±15% hysteresis, me and the focus always tier A: A (hero,
    < ~4.5 m) everything as today; B (≤ 14 m) body, garments, half hair, blink and talk, teeth only speaking, cloth
    for the 3–4 nearest in view; C (≤ 45 m) one merged skinned mesh per outfit, shared, no morphs, one shadow, 15 Hz;
