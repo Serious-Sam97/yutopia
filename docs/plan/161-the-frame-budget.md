@@ -1,0 +1,283 @@
+# 161 — The frame budget: every millisecond on something you see
+
+Ask (2026-12-03, the user): Yutopia lags a lot on this M4 Pro — "freezes, lag in some parts, higher temp" — and "the
+game doesn't even have nice graphics or complex things to be that slow". Three optimization rounds (plans 89, 90 and
+the frame fixes) each made it a little better, "but the feel I have is that there's something worse, like it was a
+bad build". A desktop app was asked about and ruled out (Electron is the same Chromium/ANGLE/Metal; Tauri is WebKit,
+slower for WebGL). Then: "the biggest investigation… take your time to gather everything and then come with the best
+plan (no matter the size, I want this game to be perfect)".
+
+Status: **investigated 2026-12-03 (read-only on the game: measurements on prod builds, seven code audits);
+planned 2026-12-03; forks decided 2026-12-03 (F2 b, the rest as recommended).**
+
+## The verdict in one paragraph
+
+Nothing is "badly built" in one place; the game is built **without a budget**. Every feature since plan 89 was made
+at full detail, for everyone, everywhere, built on the main thread the moment it appears, and never merged: a town
+NPC 800 m away is a whole dressed person with live cloth; a parked car is ~45 draws; the For Sale stakes are ~700
+draws; 51 town storeys draw their furniture from the street; 3,000–4,500 trees are drawn all round you, three
+quarters behind the camera. The cost goes to things nobody sees. Each optimization round fixed what it measured,
+under the rule "same pixels, exactly", and the next features added more than the round removed, because nothing
+stops a feature from doubling the frame. This plan changes the rule of the house: **detail where you look, a budget
+for everything, nothing built in the frame, and a check that fails when a budget breaks.**
+
+## What was measured (2026-12-03)
+
+All on this M4 Pro (48 GB), headless Chromium on Metal, **prod builds** (`.next-prod` on :3107; `.next-prof` with
+source maps on :3110), the dev world, as Bia, noon, 1440×900 CSS px at 2× (2880×1800). The benches are in
+`apps/client/e2e/`: `zz-deep.mts` (tiers, knockouts), `zz-prof.mts` (CPU by source file), `zz-freeze.mts`,
+`zz-rekey.mts`, `zz-carsdraws.mts`, `zz-cachemiss.mts`, and `weight.mts` (frames, census, memory, load). Raw logs and
+the seven audits' notes: the session scratchpad (`audits/*.md`).
+
+### Every tier, every place (uncapped, `zz-deep.mts tiers`)
+
+| fps still · walking (main ms · GPU ms a frame) | Car park | Lawn | Woods | Town |
+|---|---|---|---|---|
+| **High** (2×) | 38 · 43 (23 · 25) | 31 · 25 (27 · 35) | 46 · 29 (35 · 37) | **24 · 20** (39 · 39) |
+| **Medium** (1.5×) | 53 · 51 (19 · 15) | 44 · 26 (26 · 28) | 46 · 22 (23 · 43) | 40 · 34 (25 · 20) |
+| **Low** (1×) | 76 · 70 (14 · 11) | 85 · 55 (17 · 14) | 84 · 55 (17 · 17) | 55 · 40 (19 · 16) |
+| **Potato** | 84 · 80 (12 · 9) | 71 · 54 (17 · 12) | 92 · 55 (15 · 13) | 49 · 38 (19 · 14) |
+
+- **High was 55 fps at the car park and 58 on the lawn on 2026-11-15** (plan 89 phase 10). Now 23–43.
+- Capped at 60 like a player (`zz-freeze.mts`): **19–34 fps**, 5–22 frames over 50 ms per place, the worst
+  200–670 ms. The main thread busy **89–91%**, the GPU process **85%**: that is the heat.
+- **Potato barely differs from Low**: 13–18k objects at every tier, the main thread 11–19 ms whatever the quality.
+  The CPU cost doesn't depend on the quality setting at all.
+- **An M1's proxy (Low, the CPU 2.5× slower — the friends' machine): 14–26 fps** (car park 23–26, lawn 14–16, town
+  14–16), 59–64 frames over 50 ms in 4 s. It was 43–51 on 2026-11-15.
+- Driving the long road at 120 km/h on High: 55 fps, no dirt under the wheels (streaming keeps up).
+- Draws 1,450–3,400 a frame (750–870 on 11-14); objects ~13–17.6k (~7k); programs 309–413; triangles 4–6.7M.
+
+### What each thing costs to draw (`zz-deep.mts knock`, standing, the camera held, A/B/A/B in the page)
+
+| Off | Main thread | GPU |
+|---|---|---|
+| The land and everything outdoors (`around.root`) | **−8 to −14 ms** | **−13 to −18 ms** |
+| Pixel ratio 2 → 1 | −1 to −5 ms | **−9 to −10 ms** |
+| The HQ's floors (from outdoors) | −2.4 to −5.5 ms | −3 to −5.8 ms |
+| GTAO | ~0 | −2.6 to −3.9 ms |
+| The sun's shadow pass | −1 to −2.2 ms | −0.5 to −2.3 ms |
+| Bloom, the lot stakes, lifts, stairs, sprites | ~0 each (but the lot stakes are −130 draws) | ~0 |
+
+### Where the main thread's time goes (`zz-prof.mts`, High capped at 60, source-mapped)
+
+Normal frames:
+
+| Share | What |
+|---|---|
+| 46% | three's render (`RenderPass`): draw submission 19%, uniforms 6% |
+| **16%** | **the shadow pass** (`view.ts:1149`'s override re-shows everything culled, three walks the whole scene again) |
+| **15%** | `updateMatrixWorld` (~16k objects every frame on High) + `multiplyMatrices` |
+| **10%** | live cloth (`cloth-hub.ts:68`: step, `draw` readback, `smoothNormals`, `smoothBands`) |
+| 6% | cars' frame (`cars.ts:2147`: parked sync, `propsOf` JSON.parse) |
+| 4.5% | Jolt's step |
+| 3–4% | `cullBelow` + lazy matrices; people (`person3d.ts:1206`) 3%; sky 1.4%; animals 1.3% |
+
+Long tasks (> 50 ms — the freezes):
+
+| Share | What |
+|---|---|
+| **27%** | **building a person's live cloth** (`cloth-live.ts:438 make` → `embed`, `kindOf`) |
+| **14%** | **shader programs compiled in play** (`getProgramInfoLog`, `getUniforms`) |
+| 8% | building people's looks (`model.ts:731 updateLife`, `life.ts bakedOf`, `life-people.ts`) |
+| 6% | the hair pass |
+| 4% | town storeys built on approach (`view.ts:2142 placeFloors`, `build.ts`) |
+| 3% | the land's questions (`shared/grounds.ts`) · the car reflection probe (`cars.ts:2802`) |
+| 2% | furniture models made (`furn/native.ts`) |
+
+### Checked live
+
+- **The game never idles** (confirmed): 75 s with no input, `model.activeAt` was 18–21 ms old — any NPC or pet
+  moving counts as activity (`model.ts:292–312`), so the 30-fps idle cap never engages: full frames forever.
+- **The hair pass re-keys every material** (an audit's suspicion): **not confirmed** — 23–34 program checks a frame
+  either way (shadow depth materials, car glass two-pass), no change with the camera close.
+- **The floor-4 teleport**: not a bug — the Tracking Room is detectives-only since plan 149; Bia isn't hired.
+- **Caching**: fine — a reload with a real disk cache re-downloads 3 files.
+
+### Memory and loading
+
+- JS heap **1.75–2.4 GB** (~0.5 GB a month ago); the tab's array buffers 1.8 GB, WebGL 0.8 GB; the GPU process
+  **2.8 GB** (ANGLE 2.3 GB); 6,112 geometries (481 MB, 3,149 duplicates), 2,683 materials for 1,186 looks.
+- Floor 4 alone is 1.0M triangles; floors 1–3 179k each (windows at 3,648 triangles).
+- **Cold load: 44 s and 75 MB at 20 Mbps** (10.4 s on 11-15): GLBs 40 MB, KTX2 26 MB — the new bodies, hair and
+  garments, all float32, morph targets uncompressed.
+
+## Why: five causes under everything
+
+1. **No detail by distance or sight.** People, cars, town interiors, furniture and trees are full detail at any
+   distance, often behind the camera. NPCs 500–800 m away: whole dressed people (~22 meshes, ~120 nodes, 30 material
+   clones, their own morph textures) animated at 10 Hz. Driven cars: the 87k-triangle, ~150-draw near model wherever
+   they are. 51 of 72 town storeys draw their furniture from Main Street (2.55M triangles).
+2. **Nothing merges by default.** three draws every Mesh on its own; merging is done by hand per feature, and rarely:
+   ~700 stake boxes, ~45 draws a parked car, a floor in 8 m cells × 62 library materials (~316–390 draws), 48 walk-in
+   kit buildings outside the street cells (~300 draws), 4,200 objects in the Grounds.
+3. **Everything is built in the frame that needs it.** Cloth (100–300 ms a garment, again each time someone crosses
+   11 m), people's looks (8–20 ms each, no queue), town storeys, physics land chunks (~45 ms each, five at a time,
+   once a second), shader programs at first sight.
+4. **One thread does everything.** three's walk and draw, Jolt (stepped every frame twice whenever any car is within
+   160 m), cloth for everyone in the view distance (900 m on High), people, cars, sound.
+5. **No budget, no guard.** A feature can double the draws and nothing fails; the game never idles; the old rule
+   ("same pixels, exactly") made the big wins (things too far to see) impossible to take.
+
+## Targets
+
+Measured by the plan's own bench (phase 0), back to back with today's build:
+
+- **High 2× on this M4 Pro: 60 fps locked** at the car park, lawn, woods, town, in a crowd and driving; **main thread
+  ≤ 8 ms, GPU ≤ 12 ms** a frame.
+- **Medium 2× on this M4 Pro: 120 fps** (ProMotion; F2 b) at the same places — main ≤ 7 ms, GPU ≤ 7 ms; the 60 cap
+  becomes the display's rate when the player picks it.
+- **An M1's proxy on Low: ≥ 60 fps** at the same places.
+- **Frames over 50 ms in normal play: 0** (arriving, teleporting, walking into town, a crowd coming in).
+- **Idle (no input 10 s): the 30-fps cap engages**; the GPU process under 30% busy.
+- **Draws ≤ 600** on High in town, **objects walked ≤ 5,000**, **programs ≤ 250**, **new programs in play: 0**.
+- **JS heap ≤ 800 MB**, the GPU process ≤ 1.5 GB after 10 minutes of touring.
+- **Cold load ≤ 15 s at 20 Mbps**, a second visit downloads nothing new.
+- Up close (the hero range, F1) the picture the same: stills side by side for every phase that changes pixels.
+
+## Forks
+
+| # | Question | Options | Recommended |
+|---|---|---|---|
+| F1 | The look rule | **a)** pixel-identical only (the old rule: most of this plan can't be done) · **b)** identical up close — people within ~5 m, the world within ~40 m — and lighter beyond, each step signed off with stills side by side · **c)** free hand, judged by eye | **b** |
+| F2 | The target | **a)** High 60 locked on the M4 Pro and Low 60 on an M1 · **b)** a) and 120 fps on Medium on the M4 Pro (ProMotion) · **c)** the M4 Pro only | **a** |
+| F3 | Live cloth | **a)** kept for people near (≤ 11 m, in view), moved to a Web Worker with its own Jolt, built once per garment · **b)** me and the 2 nearest only · **c)** mine only | **a** |
+| F4 | Town interiors from the street | **a)** the real interior only near (ground storey ≤ 30 m, upper ≤ 15 m) and through an opening facing you; fake rooms behind the glass otherwise · **b)** never from outside (fake rooms always) · **c)** as now | **a** |
+| F5 | Far people | **a)** a crowd system: tiers by size on screen, the far ones instanced with baked animation (one draw for everyone far) · **b)** a simple far mesh, posed at a low rate · **c)** not drawn past ~60 m | **a** |
+| F6 | What the server sends | **a)** NPCs and vehicles by distance (`@view`, ~250 / ~500 m) plus a 0.5 Hz roster for the map and the phone · **b)** everything, culled on the client only | **a** |
+| F7 | Heavy assets | **a)** re-authored in Blender to budgets with baked LODs (person LOD1 ~30k, shoes ≤ 4k, chair ≤ 2k, window ≤ 600, car ≤ 8 materials) · **b)** runtime simplification only | **a** |
+| F8 | Dynamic resolution on High | **a)** yes — the scene drawn at 0.7–1× when the GPU is the limit, the HUD always sharp · **b)** no | **a** |
+| F9 | Near trees' shadows (a bug: their casters are built but never drawn) | **a)** delete the casters — the look stays as it is today · **b)** fix them so trees within ~20 m cast | **a** |
+| F10 | How to work | **a)** every phase straight through, committed per phase, stills and numbers at the end of each · **b)** a sign-off after each phase | **a** |
+
+### Decided (2026-12-03, asked one by one)
+
+F1 **b** · F2 **b** (High 60 + Low 60 on an M1 + **120 on Medium** on the M4 Pro) · F3 **a** · F4 **a** · F5 **a** ·
+F6 **a** · F7 **a** · F8 **a** · F9 **a** · F10 **a** (straight through, committed per phase, numbers + stills at
+the end of each). F2 b adds to phase 0 a 120 Hz bench row (Medium, cap off, display 120) and to phase 7 the frame
+pacing for 120 (the fps cap follows the display; the idle cap stays 30).
+
+## Phases
+
+0. **The bench and the guard.** One bench, `e2e/frame-budget.mts`, from today's probes: High 2× and an M1's proxy at
+   the car park, lawn, woods, town, a crowd (20 bots near), driving, and a tour capped at 60 (frames over 50 ms with
+   their cause, source-mapped). Budgets as numbers in one file (`perf/budgets.ts`: draws, objects, programs, main/GPU
+   ms, heap, per place) and a check that fails when one breaks — run by every later plan near what it touches.
+   Sub-laps inside `tp.frame` (people, cloth, physics, around, matrices, cull, shadow, main, post) in the perf
+   overlay and in the prod reports, with draws and objects by owner. The source-map profile build
+   (`YUTOPIA_SOURCEMAPS=1`, added to `next.config.ts` 2026-12-03) kept for it. Today's numbers written here first.
+
+   **Built 2026-12-03.** `e2e/frame-budget.mts` (the bench), `src/perf/budgets.ts` (the numbers and `check`, with
+   a test), tp.frame's laps (`tp:floors`, `tp:camera`, `tp:fx`, `tp:around`, `tp:sun`, `tp:people`, `tp:sway`,
+   `tp:cloth`, `tp:hands`, `tp:build`, `tp:matrices`, `tp:cull`, `tp:shadow`, `tp:main`, `tp:post`, `tp:tags`) into
+   the frame timer — Show frame stats lists them under tp.frame with the draws, objects, programs and heap; the
+   prod reports carry them (the world-server's stage list takes them). The tour reads each frame over 50 ms by the
+   game's own stages, and scripts outside the frame by file and line (on the `.next-prof` build).
+
+   **Baseline (cce2121f + the laps, `.next-prof` on :3110, 2026-12-03; every number in `161-baseline.json`).** fps · main ms (median) · GPU ms a frame ·
+   draws (every pass) — objects 12.6–17.8k, programs 274–412 and heap 1.4–2.6 GB everywhere:
+
+   | place | High · cap 60 | Low · CPU 2.5× (M1) · cap 60 | Medium · cap 120 |
+   |---|---|---|---|
+   | car park still / walk | 44.5 / 41.5 · 21.5 · 24.3 · 954–1,059 | 26.7 / 26.4 · 34.3 · 10.6 · 754–877 | 60.7 / 57.8 · 15.9 · 12.7 · 642–1,160 |
+   | lawn still / walk | 52.3 / 44.4 · 18.0 · 15.2–23.5 · 407–516 | 18.4 / 28.8 · 30.3 · 10.7 · 271–302 | 50.2 / 43.6 · 15.9 · 16.1 · 405–2,161 |
+   | woods still / walk | 40.2 / 26.5 · 21.6 · 16.3–34.2 · 393–494 | 30.8 / 20.0 · 27.8–45.5 · 11.8–17.8 · 270–1,997 | 65.1 / 44.3 · 14.0 · 15.7–23.5 · 314–1,960 |
+   | Main Street still / walk | 34.4 / 31.1 · 26.8 · 29.9 · 1,831–2,188 | **7.4 / 7.1** · 94.5 · 34.7 · 1,532–1,551 | 30.2 / 25.8 · 31.3 · 26.3 · 3,180–3,426 |
+   | 20 people round me | 34.8 · 27.8 · 31.0 · 1,322 | **6.3** · 66.5 · 33.3 · 1,112 | 24.5 · 39.7 · 30.9 · 1,689 |
+   | the long road, 120 km/h | 49.8 · 18.0 · 18.0 · 586 | 23.9 · 31.8 · 9.0 · 244 | 59.2 · 14.6 · 9.7 · 323 |
+   | idle 12 s (no input) | 39.5 fps, GPU busy 110% | 29 fps, 29% | 52.3 fps, 76% |
+   | ready (local) | 15.3 s | 14.5 s | 24.4 s |
+
+   - **Where a frame goes (High, the laps, ms):** the main pass's CPU (issuing draws) 4.5–13; the shadow pass
+     1.7–5.3; the matrix walk 2.1–3.2; cloth 2.4–3.4 at every place; cull 0.7–1.1; people 0.6–1.6; post 0.3 (10.9
+     walking in the woods). Medium draws *more* than High in town (3,180–3,426 vs 1,831–2,188).
+   - **The M1's town:** people 18–22 ms and the land 8–18 ms a frame — on top of the main pass's 32–46.
+   - **Never idles:** no input for 12 s and the cap stays at 60 / 120 — the world's last activity ~20 ms ago (any
+     NPC's). Budget: the idle cap (30) and the GPU under 30% busy.
+   - **The tour (High, each place arriving and walking): 60 frames over 50 ms, worst 2,519 ms.** The worst: arriving
+     on Main Street, `tp:floors` 2,372 ms in one frame (the town's storeys placed at once). The game's frames over
+     40 ms by stage, summed: the main pass 3,579 ms (program compiles in it: 176–372 ms frames walking in town), the
+     floors 3,186, logic 846, people 825, shadow 519, cloth 323. Outside the frame: three's loaders 539 ms in 20
+     (GLB parses on the main thread), a garment's `cloth-live.ts` JSON 405 ms in 3, far3d's worker answers 86 ms.
+   - **270 numbers over budget** in all. Each later phase runs the bench (its settings and places) and writes its
+     row against this one.
+
+1. **The exact wins (same pixels, no fork needed).**
+   - The lot stakes merged: one mesh a colour, no shadow, `sig` on the structure's version (`lots3d.ts`).
+   - Never idle fixed: activity is my input, my body, the camera, people within ~15 m on screen (`model.ts:292`).
+   - Cloth: `embed` from sew.py's `_cloth` (read and dropped today) or cached per garment, gender and build; the
+     Jolt shared settings cached; hysteresis 10/14 m; asleep 20 s before it's let go; the Float3/RVec3/wrapper leaks
+     destroyed; `frustumCulled` restored on dispose; readback straight from `HEAPF32`.
+   - The physics refresh: one land chunk a slice (`afterFrameSteps`), settled once idle (`physics3d.ts:120,280`).
+   - `carsBusy()` counts only bodies I simulate; parked trailers static; the world not stepped twice for nothing.
+   - The car probe only with a car within ~40 m; mirror and probe renders without the shadow maps and the matrix
+     walk; the headlamp shadow from my car only; the probe and sky env targets reused (no re-key of every material).
+   - Per-frame JSON and allocations gone: `propsOf`, avatars, `updateAudioScene`, doors (indexed per `objRev`,
+     passing state out of the objects — no physics/light rebuild when an NPC walks through a door), body spreads.
+   - Empty particle systems hidden; blur discs hidden at 0; the inside mirror and air freshener near only.
+   - `antialias: false` when the finish pass draws (an MSAA buffer only the finish quad wrote to).
+   - The near trees' casters (F9).
+   - Each item A/B'd in the page, its gain written here.
+
+2. **Who exists: relevance.** The server sends NPCs and vehicles by distance (F6) with a roster for the map and the
+   phone; the client keeps one relevance list (distance, on screen, size on screen, with hysteresis) that every
+   system reads: people, cars, animals, cloth, sway, sound, snow pads, name tags. Building goes through one queue,
+   nearest first, ≤ 4 ms a frame (people's looks, cloth, town storeys, furniture models, land chunks), and what
+   leaves is let go after ~20 s (LRU). Off-screen things aren't posed; far things are stepped at low rates.
+
+3. **People (F1, F3, F5, F7).** Tiers by height on screen, ±15% hysteresis, me and the focus always tier A: A (hero,
+   < ~4.5 m) everything as today; B (≤ 14 m) body, garments, half hair, blink and talk, teeth only speaking, cloth
+   for the 3–4 nearest in view; C (≤ 45 m) one merged skinned mesh per outfit, shared, no morphs, one shadow, 15 Hz;
+   D (≤ 230 m) the instanced crowd with baked animation textures — one draw for everyone; E past it: a position, no
+   model. Morph textures shared per part (a small three patch keyed on `userData.morphKey`): 6–9 MB a person → once.
+   The garment cache an LRU. Car and bike occupants on the same tiers. Live cloth in a Web Worker with its own Jolt
+   (joints in, displacements out as transferables; no SharedArrayBuffer — no COOP/COEP with LiveKit/YouTube).
+
+4. **Vehicles (F1, F7).** Baked in Blender: `-near` (as today), `-still` (one primitive a material, dents kept as
+   morphs on the paint), `-lod1` (one opaque primitive with paint/lamp masks + one glass), `-far` (one primitive).
+   Tiers for parked and driven alike: A < 12 m or mine, B 12–70 m instanced `-lod1`, C 70–400 m instanced `-far`,
+   D beyond nothing; off-screen driven cars not posed, no effects, no seated people, no sound. Per-instance colour,
+   grime, snow, lamps, burnt, panes; dented cars leave the instance set; liveries grouped by hash. Work vehicles and
+   bikes get their far files (they exist; the manifest lists 7 bodies). `FrontSide` except the paint; lamp
+   materials shared. A lot of 60 cars: ~700–2,700 draws → ~20–40.
+
+5. **Buildings and interiors (F1, F4, F7).** One batch per floor per material: the 62 library textures in one array
+   texture (~3 materials), one light-map atlas, 24–32 m cells on big floors — a floor ~5–15 draws (316–390 now).
+   Furniture instanced per look and material, a plain-box version past ~8 m, re-authored to budgets (seats ≤ 2k,
+   window ≤ 600: the HQ's 174 windows 635k → ~100k triangles). Town interiors by F4, streamed a storey a slice,
+   fake rooms otherwise (`kit-rooms.ts`, `grounds3d.ts:2364`). Walk-in exteriors batched into the street cells (a
+   building id per vertex for God mode's cut-away). Floors that aren't mine out of the sun's shadow. Objects indexed
+   by floor with a revision each: a door or a seat touches one floor, not 55.
+
+6. **Outdoors (F1, F9).** Everything built goes in static 64 m cells (one mesh a material a LOD: kit buildings with
+   their snow, settle and signs in an atlas; lamps, poles, fences, road pieces, lots) — ~10–15 draws a cell. Beyond
+   ~250 m a district proxy, one draw. Trees in rings by distance, culled by cell (`BatchedMesh` or cell pools): full
+   ≤ 40 m, a ~150-triangle mid tree ≤ 120 m, far trees ≤ 440 m, impostors beyond; snow mounds 24 triangles and none
+   past 40 m; far trees and land rings in sectors (no more `frustumCulled = false`). Corn with a far strip. The land
+   shader's hole `discard` only when there are holes. Falling snow in the shader (as the rain). `GroundsStream`
+   skips its walk when nothing moved. District steps in the land workers. Triangles on screen ~3M (4–6.7M now).
+
+7. **The frame.** Lazy matrices on every tier, `scene.matrixAutoUpdate = false`, static roots frozen with
+   `touch()`, people updating bone chains only (15% of the main thread now). The shadow pass re-shows only what its
+   light can reach, and the sun's map is kept when nothing in its box moved (16% now). Dynamic resolution (F8).
+   Programs: defines that only switch a branch become uniforms, transparent two-sided materials split or single
+   pass, a warm list per content kind compiled as its chunk loads (shadow depth variants too) — 0 new programs in
+   play, ≤ 250 in all. Name tags read the canvas size once a resize; the HUD's people published only on change.
+   Budgets enforced in the frame: over budget, degrade in order — cloth reach, people rates, the static shadow, the
+   hair pass, the resolution.
+
+8. **Assets, memory and loading (F7).** gltfpack everywhere (positions 14-bit, normals 8-bit, UVs 12-bit, weights
+   and masks uint8, morph targets quantized and meshopt-compressed), only live shapes on garments, the face's
+   expressions on their own small mesh; KTX2 everywhere; the first-person arms' cuts compacted (14 MB each now).
+   Jolt as a real `.wasm` streamed (5.3 MB base64 chunk now); the furniture chunk once (3 copies now); LiveKit on
+   first voice; mocap as binary under `/a/`; per-file asset hashes; dev-only GLBs out of `public/` (>100 MB).
+   Decoded audio in an LRU, music streamed. Memory budgets per kind in the overlay.
+
+9. **Budgets for what comes next.** Every asset kind gets its numbers (triangles, materials, draws, morphs, MB) in
+   `perf/budgets.ts`, checked when a GLB is built and when it loads in dev (a red line in the overlay); every new
+   plan gets a "cost" section (draws, objects, main ms, GPU ms, heap at its worst place) measured with phase 0's
+   bench before it's called done.
+
+10. **Checks.** The bench back to back with today's build (a worktree at cce2121f), High and the M1's proxy, two
+    rounds; stills side by side for every phase that changed pixels; the localized specs near each phase; the
+    memcheck; a 20-minute soak (heap and GPU memory flat); then production's own reports a week after release.

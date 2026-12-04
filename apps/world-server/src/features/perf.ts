@@ -14,7 +14,21 @@ const EVERY_MS = 20_000; // a client's reports, at most this often
 const FLUSH_MS = 60_000; // to the API
 const KEEP = 2_000; // waiting at most (the API down: the oldest go)
 // the frame's stages a client may report (world/perf.ts in the client)
-const STAGES = new Set(["logic", "tp.update", "tp.frame", "hud", "dark (own)"]);
+const STAGES = new Set([
+  "logic",
+  "tp.update",
+  "tp.frame",
+  "hud",
+  "dark (own)",
+  // (plan 161: tp.frame's own laps — client tp/view.ts `sub`)
+  ...["floors", "camera", "fx", "around", "sun", "people", "sway", "cloth", "hands", "build", "matrices", "cull"].map(
+    (k) => `tp:${k}`,
+  ),
+  "tp:shadow",
+  "tp:main",
+  "tp:post",
+  "tp:tags",
+]);
 const VIEWS = new Set(["3p", "1p"]);
 const QUALITIES = new Set(["high", "medium", "low", "lowest", "auto"]);
 

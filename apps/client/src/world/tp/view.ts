@@ -140,6 +140,7 @@ import { isLife } from "../look/look-mode";
 import { yuLit } from "../look/yulit";
 import type { PuffKind } from "../model";
 import { activePad } from "../pads";
+import type { FramePerf } from "../perf";
 import { Arms3 } from "./arms3d";
 import { HIDDEN_LAYER } from "./below-cull";
 import { type FadeGroup, World3 } from "./build";
@@ -943,6 +944,35 @@ export class ThirdPersonView {
   dragged = -10; // time of the last manual turn
   activeAt = 0; // when the pointer or keys last did something here (performance.now)
   time = 0;
+  /** (plan 161) the frame's own laps — `tp:floors`, `tp:people`, `tp:cloth`, `tp:shadow`… — into the controller's
+   *  frame timer (Show frame stats, the prod reports, the frame-budget bench); a few now() a frame. CPU time only:
+   *  the GPU's is the bench's, read from the browser's trace. */
+  perf: FramePerf | null = null;
+  private subAt = 0;
+  private shadowMs = 0;
+  private mainEnd = 0;
+  private sub(stage: string) {
+    if (this.perf) this.subAt = this.perf.lap(stage, this.subAt);
+  }
+  /** (plan 161) the last whole frame's draw calls, every pass (mirror, probe, shadow, main, post) — the renderer's own
+   *  count is one render() at a time */
+  drawsLast = 0;
+  private drawsAcc = 0;
+  private drawsCounted = false;
+  private countDraws() {
+    this.drawsLast = this.drawsAcc;
+    this.drawsAcc = 0;
+    if (this.drawsCounted) return;
+    this.drawsCounted = true;
+    const R = this.renderer;
+    const render = R.render.bind(R);
+    R.render = (scene, camera) => {
+      const info = R.info;
+      const before = info.autoReset ? 0 : info.render.calls;
+      render(scene, camera);
+      this.drawsAcc += info.render.calls - before;
+    };
+  }
   private closeSeen = new Map<string, number>(); // (plan 123) when each close act was first drawn (tp/close-in.ts)
 
   // input
@@ -1133,6 +1163,7 @@ export class ThirdPersonView {
       if (this.culling.viewCull) this.culling.cullOutdoors(f);
     };
     this.scene.onAfterRender = () => {
+      if (!this.mainEnd) this.mainEnd = performance.now(); // (plan 161: the main pass's end — the first render of it)
       for (const o of this.culling.viewHid) o.visible = true;
       this.culling.viewHid.length = 0;
     };
@@ -1160,9 +1191,11 @@ export class ThirdPersonView {
               off.push(c);
             }
         }
+        const t0 = performance.now();
         try {
           (render as (l: unknown, s: unknown, c: Camera) => void)(lights, scene, camera);
         } finally {
+          this.shadowMs += performance.now() - t0;
           camera.layers.mask = mask;
           this.culling.below3.shadowPass(false);
           for (const o of this.culling.viewHid) o.visible = false;
@@ -2915,6 +2948,8 @@ void main() {
   /** `seat`: where I am when I'm not among `bodies` (in a car, which draws me — world/car/cars.ts):
    *  what the camera's target follows (the land streamed round it, the shadows, the lamps). */
   frame(dt: number, bodies: Body3[], meId: string, seat?: { x: number; y: number; ground: number; level: number }) {
+    this.subAt = performance.now();
+    this.countDraws();
     this.time += dt;
     // (the swimmers' rings and wakes, found again each frame; the bubbles up: plan 66)
     for (const v of wx.wxSwim.value) v.w = 0;
@@ -2953,6 +2988,7 @@ void main() {
     this.syncLifts(performance.now());
     this.cellFrame();
     this.hiringFrame();
+    this.sub("tp:floors");
     // everyone where they are (the world's frame): the floors below down where they are, above not drawn
     bodies = bodies.flatMap((b) => {
       // (on the earbud — on a call, the phone put away: no phone in the hand, a bud in the ear)
@@ -3223,6 +3259,7 @@ void main() {
     }
 
     this.reduced = !!me?.reduced;
+    this.sub("tp:camera");
     this.buildPick.builder.sync(this.buildPick.buildLook, this.world, dt);
     this.stepFx(dt);
     this.lensPart.stepFlashes(dt);
@@ -3238,7 +3275,9 @@ void main() {
       this.around.grounds.fadeOff = !!this.god;
     }
     this.around.parkFlood = this.parkFlood;
+    this.sub("tp:fx");
     this.around.update(dt, this.camera.position, !me?.reduced, this.target);
+    this.sub("tp:around");
     this.printsPart.drawPrints(performance.now());
     this.drawCues(dt, !!me?.reduced);
     this.sunPart.placeSun();
@@ -3251,6 +3290,7 @@ void main() {
     this.sunPart.assignLamps(dt);
     this.mood.weatherFrame(dt, me);
     if (!me?.reduced) this.vehicles.breathe(bodies);
+    this.sub("tp:sun");
 
     // people face back along the camera's view (all the same way)
     const face = this.yaw + Math.PI;
@@ -3405,6 +3445,7 @@ void main() {
         p.dispose();
         this.people.delete(id);
       }
+    this.sub("tp:people");
     // (plan 61: what's worn swinging on Jolt — me and the nearest few: their stand-ins and anchors to
     // their bones, the step, their bones where it has them)
     const ph = this.body.physics;
@@ -3428,6 +3469,7 @@ void main() {
     else if (this.body.limpNow || sw?.active || ph?.carsBusy()) ph?.step(dt); // (and a car on Jolt: docs/plan/92)
     sw?.post();
     this.body.limpNow = false;
+    this.sub("tp:sway");
     // (plan 135: everyone's clothes live on Jolt — within the view distance, the life look only; each their own
     // small system, stepped within a budget a frame)
     if (this.charF?.life && !this.body.clothAsked) {
@@ -3445,6 +3487,7 @@ void main() {
           near.push({ id, model: p.model, d: p.swayD });
       ch.update(near, Math.min(dt, 1 / 15), gfxNow().view, meId ?? undefined);
     }
+    this.sub("tp:cloth");
     for (const [id, p] of this.people3)
       if (!seen.has(id)) {
         p.dispose();
@@ -3566,8 +3609,10 @@ void main() {
     }
     // the flashlights: after the people and my hands (out of the lens in a hand where it is this frame)
     this.torches(bodies, meId, dt);
+    this.sub("tp:hands");
     // build what's waiting (nearest first), a few milliseconds a frame
     this.charF?.pump(this.warmup.warm ? 30 : 4);
+    this.sub("tp:build");
     for (const [id, e] of this.pets3)
       if (!seenPets.has(id)) {
         this.scene.remove(e.model.root);
@@ -3592,11 +3637,15 @@ void main() {
       } else this.scene.updateMatrixWorld();
       this.scene.matrixWorldAutoUpdate = false;
       this.culling.matricesMade = true;
+      this.sub("tp:matrices");
       try {
         // (what my floor hides from this camera left out of this one render: below-cull.ts)
         this.culling.cullBelow(slab);
         this.live.holes(this.camera, this.pageRect);
         this.lifeSky?.update(this.around.domeColours(), this.nightLevel);
+        this.sub("tp:cull");
+        this.shadowMs = 0;
+        this.mainEnd = 0;
         if (this.post) this.post.render(dt > 0 && !me?.reduced, hands);
         else {
           this.renderer.render(this.scene, this.camera);
@@ -3608,6 +3657,16 @@ void main() {
             this.renderer.autoClear = true;
           }
         }
+        // (plan 161: the render cut in three — the sun's shadow pass (inside the main pass), the main pass, what
+        // the post passes add after it — CPU time to issue them, not the GPU's)
+        if (this.perf) {
+          const t = performance.now();
+          const main = (this.mainEnd || t) - this.subAt;
+          this.perf.add("tp:shadow", this.shadowMs);
+          this.perf.add("tp:main", Math.max(0, main - this.shadowMs));
+          if (this.post) this.perf.add("tp:post", this.mainEnd ? t - this.mainEnd : 0);
+          this.subAt = t;
+        }
         // (a still wanted — the graphics switched behind it: still-switch.ts — copied while the buffer's whole)
         this.still.afterRender(this.renderer.domElement);
       } finally {
@@ -3617,6 +3676,7 @@ void main() {
         this.culling.gathered = null;
       }
       this.tags.drawTags(bodies);
+      this.sub("tp:tags");
     }
     this.warmup.drawn++;
     const now = performance.now();

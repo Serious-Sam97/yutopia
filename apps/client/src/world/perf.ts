@@ -52,6 +52,16 @@ export class FramePerf {
     return t;
   }
 
+  /** A stage timed elsewhere (plan 161: the shadow pass, nested inside the render): `ms` as its time. */
+  add(stage: string, ms: number) {
+    let r = this.stages.get(stage);
+    if (!r) {
+      r = new Ring();
+      this.stages.set(stage, r);
+    }
+    r.push(ms);
+  }
+
   end() {
     this.frame.push(performance.now() - this.t0);
   }

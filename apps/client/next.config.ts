@@ -110,6 +110,8 @@ const nextConfig = (phase: string): NextConfig => ({
   allowedDevOrigins: ["yutopia.yondra.net"],
   // production builds go to their own folder so they never clobber `next dev`
   distDir: process.env.NEXT_DIST_DIR ?? ".next",
+  // (a profiling build: YUTOPIA_SOURCEMAPS=1 ships source maps, so a CPU profile reads as files and lines)
+  productionBrowserSourceMaps: process.env.YUTOPIA_SOURCEMAPS === "1",
   // the production image (apps/client/Dockerfile) has the client and the shared package only: the
   // world-server's schema the client's types read (`@yutopia/state`, tsconfig paths) isn't there —
   // its build leaves the types to CI's and the stack's own `pnpm typecheck`, which sees them all

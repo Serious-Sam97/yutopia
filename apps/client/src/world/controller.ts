@@ -2696,6 +2696,7 @@ export class WorldController {
       v.onThud = (id, hard) => this.steps.footfalls?.impact(id, hard);
       v.onHop = (id, hard) =>
         id === this.room?.sessionId ? this.steps.myHop(hard) : this.steps.footfalls?.landed(id, hard);
+      v.perf = this.framePerf; // (plan 161: its own laps inside tp.frame)
       this.tp = v;
       this.tpHost = host;
       // (drawing without a GPU — "Microsoft Basic Render Driver", SwiftShader —: said, once; plan 90 phase 2)

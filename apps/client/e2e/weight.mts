@@ -1107,7 +1107,7 @@ async function longFrames(page: Page, s: number) {
 
 async function census() {
   const out: Record<string, unknown> = {};
-  const cf = { name: `low-m1 (cpu ${M1}×)`, quality: "low", dpr: 2, cpu: M1 };
+  const cf = { name: `${process.env.CENSUS_Q ?? "low"} (cpu ${M1}×)`, quality: process.env.CENSUS_Q ?? "low", dpr: 2, cpu: M1 };
   const browser = await chromium.launch({ args: [...GPU, ...UNCAPPED] });
   const { page } = await open(browser, { quality: cf.quality, dpr: cf.dpr, maxFps: 0 });
   const cdp = await page.context().newCDPSession(page);
@@ -1123,7 +1123,7 @@ async function census() {
     // the frame against people near: 0, 5, 10, 20 (standing still)
     const people: Record<string, unknown> = {};
     let bots: Room[] = [];
-    for (const n of [0, 5, 10, 20]) {
+    for (const n of process.env.CENSUS_PEOPLE === "0" ? [0] : [0, 5, 10, 20]) {
       if (n > bots.length) {
         bots = bots.concat(await botsRound(page, n - bots.length, botId));
         botId += n;

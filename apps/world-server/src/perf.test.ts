@@ -42,7 +42,7 @@ const report = (over: Partial<PerfReport> = {}): PerfReport => ({
   hidden: 0,
   frames: { fps: 44.2, med: 19.1, p95: 24.6, worst: 58, gapP95: 35, gapWorst: 65, over33: 40, over50: 2 },
   long: { n: 0, worst: 0 },
-  stages: { "tp.frame": 17, logic: 1, "made up": 999 },
+  stages: { "tp.frame": 17, logic: 1, "tp:cloth": 3, "made up": 999 },
   draws: 1300,
   culled: 2400,
   where: {
@@ -110,7 +110,11 @@ test("reports checked, one per 20 s, with who and their snaps, sent in a batch; 
   assert.equal((r.context as { commit: string }).commit, "abc1234");
   assert.equal(r.fps, 1000, "clamped");
   assert.equal(r.frame_worst, 0, "clamped");
-  assert.deepEqual(r.stages, { "tp.frame": 17, logic: 1 }, "unknown stages dropped");
+  assert.deepEqual(
+    r.stages,
+    { "tp.frame": 17, logic: 1, "tp:cloth": 3 },
+    "unknown stages dropped (plan 161's own kept)",
+  );
   assert.equal(r.gpu, "Apple M4 Pro");
   assert.equal(r.view, "3p");
   assert.equal(r.area, "tracking");

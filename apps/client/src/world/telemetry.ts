@@ -66,7 +66,7 @@ const bucket = (ms: number) => Math.min(200, (ms * 2) | 0);
 // The frame timer's own begin / lap / end, counted into the tally too: wrapped on its
 // instance from here (the page's frame timer stays as it was; these come with this chunk).
 function count(perf: FramePerf, get: () => Tally, cap: () => number): () => void {
-  const { begin, lap, end } = perf;
+  const { begin, lap, end, add } = perf;
   let last = 0;
   let t0 = 0;
   let work = 0; // the frame before's main-thread time
@@ -102,6 +102,14 @@ function count(perf: FramePerf, get: () => Tally, cap: () => number): () => void
     y.cur.set(stage, (y.cur.get(stage) ?? 0) + t - from);
     return t;
   };
+  // (plan 161: the stages timed elsewhere — the shadow pass, the main pass, the post passes)
+  perf.add = function (this: FramePerf, stage: string, ms: number) {
+    add.call(this, stage, ms);
+    if (loading) return;
+    const y = get();
+    y.stages.set(stage, (y.stages.get(stage) ?? 0) + ms);
+    y.cur.set(stage, (y.cur.get(stage) ?? 0) + ms);
+  };
   perf.end = function (this: FramePerf) {
     end.call(this);
     if (loading) return;
@@ -118,6 +126,7 @@ function count(perf: FramePerf, get: () => Tally, cap: () => number): () => void
     // (back to the class's own)
     delete (perf as Partial<FramePerf>).begin;
     delete (perf as Partial<FramePerf>).lap;
+    delete (perf as Partial<FramePerf>).add;
     delete (perf as Partial<FramePerf>).end;
   };
 }
