@@ -3158,8 +3158,10 @@ void main() {
     // make up for it was a lot as dark as night)
     const up = Math.min(1, Math.max(0, (d.sun.elevation - 0.05) / 0.4));
     const k = up * up * (3 - 2 * up);
-    litBalance.lmSunOut.value = 1 + 0.6 * k;
-    this.fillOut = 1 - 0.4 * k;
+    // (plan 163 phase 6: a key with real shade — the fill a quarter less by day, the sun as much more as keeps the lit
+    // side where it was: town's walls in shade ~7% darker at noon, its sunlit road the same)
+    litBalance.lmSunOut.value = 1 + 1.0 * k;
+    this.fillOut = 1 - 0.55 * k;
     litBalance.lmFillOut.value = this.fillOut * flatLight(this.fogNow.wall).fill;
     // …and the lamp posts' pools come up after dark (light3d.ts: stored halved)
     // (five times as strong in the pitch dark: islands on the dark asphalt — docs/plan/44-the-night.md N2)
