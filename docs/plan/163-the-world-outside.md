@@ -213,6 +213,108 @@ check. Most are anonymous and non-instanced, about 1k triangles each:
 - **Left:** past 150 m the solid level is still a plain cone — the far forest's wall; impostors there if the
   stills at the end still read as one.
 
+### Phase 8 — the camera out of the foliage (2026-12-04)
+
+- **The audit's "dither stipple" was the trees' fade.** A tree near the line from the camera to you fades by a
+  screen-door dither, and a fully faded one still kept 14% of its pixels. Once the woods' spruces reached ~4 m round
+  their trunks, those leftover dots covered the whole view; AO, the finish, the resolution and the snow's picture
+  were each ruled out first.
+- **Now** (grounds-stream.ts, the woods' material):
+  - a faded tree is gone;
+  - the fade is a step at its radius, not a dither band — without a TAA a half-faded crown is a stipple;
+  - the radius goes by the tree's own scale and the new crowns' reach (6 m at the camera, 4.4 at you, 3.4 past you);
+  - whatever is within 2.2 m of the camera is cut clean.
+- **The near spruces' core** is smaller and darker (0.6 of the crown, 0.7 dark). Up close its facets were flat dark
+  planes overhead; mid keeps 0.72.
+- **The bench's arms-out still:** an idle's fidget at the moment of the shot. Stills 5 s and 9 s later stand
+  normally, the feet 0.33 m apart and on the road.
+
+### Phase 6 — the light (2026-12-04, in part)
+
+- **A sun key with shade.** Under the open sky by day the fill is a quarter less (`1 − 0.55k`) and the sun stronger
+  (`1 + 1.0k`), so the lit side stays where it was. Measured on stills at noon: town's walls in shade ~7% darker,
+  its sunlit road the same.
+- **Not on this balance:** the campus and the lot are lit by their light volumes (`yu|lightvol-*`).
+- **Looked at and left as they are:**
+  - Contact shade under cars and people is GTAO's on High (post3d.ts `addAO`); Medium has none.
+  - The sky's environment on world materials: the grounds' materials are rough, and an env on them all is a cost
+    with little to show.
+  - Haze: the fog's.
+  - Skin tone: the people's own look (plans 131/139), not this plan's light.
+
+### Phase 7 — the ground (2026-12-04)
+
+- **No smears.**
+  - The lot's and the roads' packed snow (roads3d.ts `lotCover`) has a crisp, broken edge: alpha over 0.27–0.36 of
+    the cover plus fine noise, where 0.08–0.55 read as dark smudges. Its slush is grey, not brown-black.
+  - The roads' slush blobs (car/fx.ts `RoadPatches`) are each an even body with a short edge. Nine soft radial
+    blobs overlapping were the dark blurs in the lot.
+  - Found by casting a ray through a smudge: `cars` → a MultiplyBlending trail mesh.
+- **The land's snow** (wx3d.ts, the land and field kinds):
+  - The wind's ripples, ±3%, long across the wind, and a finer grain near (gone 12–40 m); it was one flat tone.
+  - **A sparkle:** a grain in three of each 5.5 cm cell gets its own facet (the normal tilted up to ±0.45) and
+    lights where the sun's mirror in it meets the eye (pow 160 of the half-way vector, ×4). It goes by the sun's
+    glint strength (none with the sun down or in the wall), is gone past 9–22 m, and doesn't know the sun's
+    shadow, so a grain in shade can glint.
+
+### Phase 4 — the near cars: measured, not done
+
+- Census on HEAD's prod build (town, Main Street):
+  - On High the near cars are 205 draws and 120 materials (the shadow pass another 21 draws); on the M1 proxy,
+    107 draws and 68 materials.
+  - With every car knocked out (`TRY=nocars`): High within its spread (GPU 17.0 → 17.5, main 15.4 → 16.4, both
+    noise); the M1 proxy main 25.9 → 25.6 ms, GPU 11.2 → 10.4.
+- **Not done.** Their draws cost under 1 ms now that the world round them is batched, against the ~3 ms the plan
+  was written for. Left for when a town is full of cars.
+
+### Phase 9 — the checks (2026-12-04)
+
+**Bench**, the same as plan 162's:
+- aebde9e0 (built in its own worktree) against HEAD 890d6c37 (with the other session's uncommitted
+  view.ts/person3d.ts debug hunks, as the earlier A/Bs).
+- Run A B B A; a 30 s settle; the mean of two passes each. Draws are each window's peak.
+
+| Setting | Place | fps | main ms | GPU ms | draws | heap MB |
+|---|---|---|---|---|---|---|
+| High | town still | 51.6 → **57.7** | 18.4 → **14.0** | 19.6 → **17.0** | 1,609 → 1,028 | 1,468 → 1,565 |
+| High | town walk | 49.8 → **53.3** | 18.2 → **15.6** | 19.6 → 18.6 | 1,768 → 917 | 1,337 → 1,604 |
+| High | lot still | 59.4 → 59.0 | 11.6 → 10.9 | 17.6 → 17.6 | 1,184 → 1,449 | 1,479 → 1,343 |
+| High | lot walk | 59.2 → 59.5 | 11.8 → **10.0** | 17.0 → 16.0 | 1,054 → 771 | 1,539 → 1,359 |
+| High | woods still | 60.0 → 59.8 | 7.8 → 6.7 | 16.0 → *17.3* | 541 → 478 | 1,124 → *1,249* |
+| High | woods walk | 46.0 → 47.0 | 8.9 → 7.5 | 20.3 → *21.9* | 546 → 483 | 1,150 → *1,222* |
+| M1 proxy | town still | 25.5 → **33.3** | 35.6 → **27.6** | 19.8 → 16.5 | 1,352 → 813 | 1,297 → 1,447 |
+| M1 proxy | town walk | 23.6 → 24.3 | 36.0 → **30.6** | 15.8 → 16.6 | 1,415 → 857 | 1,341 → 1,484 |
+| M1 proxy | lot still | 47.1 → 49.8 | 19.3 → 18.5 | 9.7 → 8.9 | 593 → 565 | 1,587 → 1,516 |
+| M1 proxy | lot walk | 43.4 → 47.0 | 21.0 → 19.4 | 9.8 → 8.8 | 648 → 621 | 1,608 → 1,516 |
+| M1 proxy | woods still | 54.4 → 57.0 | 16.9 → 15.8 | 9.3 → *10.7* | 450 → 426 | 1,139 → *1,359* |
+| M1 proxy | woods walk | 51.0 → **56.8** | 17.8 → 15.8 | 9.7 → *10.6* | 488 → 464 | 1,159 → *1,391* |
+| Medium 120 | town still | 62.7 → **70.7** | 15.2 → **11.6** | 14.7 → 13.8 | 1,598 → 1,033 | 1,522 → 1,398 |
+| Medium 120 | town walk | 61.9 → **83.6** | 14.7 → **10.9** | 14.3 → **11.8** | 1,504 → 899 | 1,575 → 1,454 |
+| Medium 120 | lot still | 105.3 → 105.6 | 9.1 → 8.9 | 10.1 → 10.1 | 844 → 798 | 1,387 → 1,242 |
+| Medium 120 | lot walk | 98.3 → 102.3 | 9.3 → 8.9 | 9.9 → 9.4 | 796 → 749 | 1,395 → 1,206 |
+| Medium 120 | woods still | 93.1 → 90.4 | 6.8 → 6.5 | 9.9 → *10.4* | 556 → 481 | 1,151 → *1,280* |
+| Medium 120 | woods walk | 86.8 → 82.7 | 8.1 → 7.2 | 11.8 → 10.6 | 529 → 469 | 1,156 → *1,306* |
+
+- **Town is lighter everywhere:**
+  - draws −35 to −50%;
+  - main −3 to −8 ms;
+  - Medium 120 walking up 62 → 84 fps;
+  - the M1 proxy's still town up 25 → 33 fps.
+- **The woods pay for their spruces (F1 a):** about +1.3 ms of GPU on High and the M1 proxy, and +70 to +230 MB of
+  heap (the near level's geometry six times over, and its per-cell pools). Their main thread is down, with the
+  animals'.
+- High's lot-still draw peak 1,449 is a single window's maximum; its walk is 771.
+
 ## Cost section
 
-To be filled in by phase 9 per plan 161's rule: what each phase adds or removes in draws, triangles, MB and ms.
+What each phase adds or removes (plan 161's rule; HEAD against aebde9e0, figures from the phases' own A/Bs and the
+table above):
+
+| Phase | Draws | Triangles | MB on disk | ms |
+|---|---|---|---|---|
+| 1–2 grounds merged, kart near | town −500 to −900 | — | — | M1 town main −6; High town GPU −1.3 |
+| 3 animals to budget | — | each 12–29k → 2.4–4k near, far index past 14 m | animals 20.2 → 17.9 | M1 lot main −4, town −2.7; High town main −3.7 |
+| 5 spruces from Blender | woods ±0 (pools as before) | near 3.7–7k, mid 0.75–1.5k, solid 260 a tree | +1.6 (woods.glb) | woods GPU +0.6 to +1.3; heap +70 to +230 MB |
+| 6 sun key | 0 | 0 | 0 | 0 (two uniforms) |
+| 7 snow edge, slush, sparkle, ripples | 0 | 0 | 0 | a few ALU in the land's and lot's shaders: within the spread |
+| 8 tree fade | 0 | 0 | 0 | 0 (a step for a dither) |
