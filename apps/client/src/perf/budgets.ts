@@ -111,6 +111,8 @@ export interface AssetStats {
 }
 export type AssetBudget = Partial<Record<keyof AssetStats, number>>;
 
+// (plan 162 phase 0: by level — a car's, a bike's near/mid/far, a gun's view model and others' -lod1, a wearable's
+// -lod1 past ~7 m; one entry a line, `name: { … }`: tools/art/bikes/check_glb.py reads its own from here)
 export const ASSET_BUDGETS = {
   /** a body (life/person-*.glb): every face shape and expression on it */
   body: { tris: 40_000, mats: 8, morphs: 80, prims: 12, mb: 4 },
@@ -120,15 +122,47 @@ export const ASSET_BUDGETS = {
   hat: { tris: 6_000, mats: 3, morphs: 40, prims: 3, mb: 1 },
   /** F7 a: ≤ 4k */
   shoes: { tris: 4_000, mats: 4, morphs: 4, prims: 4, mb: 0.5 },
-  /** F7 a: ≤ 8 materials */
-  car: { tris: 60_000, mats: 8, morphs: 6, prims: 60, mb: 1.5 },
+  /** plan 162 F4 a: a wearable's -lod1, drawn past ~7 m — ~40% of its own */
+  "garment-lod1": { tris: 4_800, mats: 4, morphs: 40, prims: 4, mb: 0.8 },
+  "hair-lod1": { tris: 16_000, mats: 2, morphs: 12, prims: 2, mb: 4 },
+  "beard-lod1": { tris: 4_800, mats: 2, morphs: 45, prims: 2, mb: 2.5 },
+  "hat-lod1": { tris: 2_400, mats: 3, morphs: 40, prims: 3, mb: 0.5 },
+  "shoes-lod1": { tris: 1_600, mats: 4, morphs: 4, prims: 4, mb: 0.25 },
+  /** the near car, drawn within ~12 m or mine — F6 a: ≤ 60k; F5 b: ≤ 16 materials (the collider not counted) */
+  car: { tris: 60_000, mats: 16, morphs: 6, prims: 60, mb: 1.5 },
+  /** F5 b: the mid ≤ 8 materials, ≤ 20 primitives */
+  "car-mid": { tris: 20_000, mats: 8, morphs: 6, prims: 20, mb: 0.5 },
+  /** F5 b: the far one material (the far fleet draws it instanced) */
+  "car-far": { tris: 4_000, mats: 1, prims: 4, mb: 0.1 },
   bike: { tris: 20_000, mats: 8, prims: 30, mb: 0.8 },
+  "bike-mid": { tris: 8_000, mats: 8, prims: 30, mb: 0.25 },
+  "bike-far": { tris: 600, mats: 5, prims: 5, mb: 0.05 },
   animal: { tris: 12_000, mats: 2, prims: 2, mb: 1 },
-  gun: { tris: 15_000, mats: 8, prims: 16, mb: 0.5 },
+  /** F7 a: the gun's own file is the view model — under its own 30k; what others see is its -lod1 */
+  gun: { tris: 30_000, mats: 8, prims: 16, mb: 0.5 },
+  "gun-lod1": { tris: 15_000, mats: 8, prims: 16, mb: 0.3 },
   /** a file of many things (a kit: furniture, buildings, props, parks) — each thing's own budget is its plan's */
   kit: { mats: 24, mb: 4 },
 } satisfies Record<string, AssetBudget>;
 export type AssetKind = keyof typeof ASSET_BUDGETS;
+
+/** Kinds still over that a plan has left for later — `tools/asset-budgets.mts --strict` lists them but doesn't fail
+ *  on them. Plan 162 (2026-12-04): its phases 2 (hats, beards), 4 (hair), 7 (near cars), 8 (bikes) and 9 (guns)
+ *  deferred; garments until its phase 3, the mid and far cars until its phase 6. A phase that brings a kind in takes
+ *  it off. */
+export const KNOWN_OVER = new Set<AssetKind>([
+  "hat",
+  "beard",
+  "hair",
+  "car",
+  "bike",
+  "bike-mid",
+  "bike-far",
+  "gun",
+  "garment",
+  "car-mid",
+  "car-far",
+]);
 
 /** The kind a GLB is, by where it is (a path under public/, or its URL with or without `/a/<version>`); null: none
  *  of these (a dev page's mock, an old look's). */
@@ -138,17 +172,26 @@ export function assetKind(path: string): AssetKind | null {
   const [, dir, ...rest] = p.split("/");
   const name = rest.join("/");
   if (rest.length === 0) return /^person-.*-bs\.glb$/.test(dir) ? "body" : null;
+  // (the level by the name: -lod1, -mid, -far — a kind with no such level is its own)
+  const lv = /-lod1\.glb$/.test(name)
+    ? "-lod1"
+    : /-mid\.glb$/.test(name)
+      ? "-mid"
+      : /-far\.glb$/.test(name)
+        ? "-far"
+        : "";
+  const at = (k: string): AssetKind => (k + lv in ASSET_BUDGETS ? k + lv : k) as AssetKind;
   if (/^wear-(man|woman)-bs$/.test(dir)) {
-    if (name.startsWith("hair")) return "hair";
-    if (name.startsWith("beard")) return "beard";
-    if (name.startsWith("hat")) return "hat";
-    if (name.startsWith("shoes")) return "shoes";
-    return "garment";
+    if (name.startsWith("hair")) return at("hair");
+    if (name.startsWith("beard")) return at("beard");
+    if (name.startsWith("hat")) return at("hat");
+    if (name.startsWith("shoes")) return at("shoes");
+    return at("garment");
   }
-  if (dir === "cars") return "car";
-  if (dir === "bikes") return "bike";
+  if (dir === "cars") return at("car");
+  if (dir === "bikes") return at("bike");
   if (dir === "animals" || dir === "creatures") return "animal";
-  if (dir === "guns") return "gun";
+  if (dir === "guns") return at("gun");
   if (["furn", "buildings", "house", "strike", "skate", "skate-parks", "clues", "tools"].includes(dir)) return "kit";
   return null;
 }
@@ -164,10 +207,14 @@ export function assetBreaks(s: AssetStats, kind: AssetKind): string[] {
   return out;
 }
 
-/** A GLB's numbers from its JSON (the binary chunk not read: counts are in the accessors). */
+/** A GLB's numbers from its JSON (the binary chunk not read: counts are in the accessors). A car's collider
+ *  (a mesh named collider…, never drawn) isn't counted. */
 export function glbStats(
   json: {
-    meshes?: { primitives: { indices?: number; attributes: Record<string, number>; targets?: unknown[] }[] }[];
+    meshes?: {
+      name?: string;
+      primitives: { indices?: number; attributes: Record<string, number>; targets?: unknown[] }[];
+    }[];
     accessors?: { count: number }[];
     materials?: unknown[];
   },
@@ -177,12 +224,14 @@ export function glbStats(
   let morphs = 0;
   let prims = 0;
   const acc = json.accessors ?? [];
-  for (const m of json.meshes ?? [])
+  for (const m of json.meshes ?? []) {
+    if (/^collider/.test(m.name ?? "")) continue;
     for (const p of m.primitives) {
       prims++;
       const n = p.indices !== undefined ? acc[p.indices]?.count : acc[p.attributes.POSITION]?.count;
       tris += Math.floor((n ?? 0) / 3);
       morphs = Math.max(morphs, p.targets?.length ?? 0);
     }
+  }
   return { tris, mats: json.materials?.length ?? 0, morphs, prims, mb: bytes / 1048576 };
 }

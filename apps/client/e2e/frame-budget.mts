@@ -45,8 +45,26 @@ const DIST = process.env.DIST ?? ".next-prod";
 const SECS = Number(process.env.SECS ?? 3);
 const OUT = process.env.OUT ?? "/tmp/frame-budget";
 const LABEL = process.env.LABEL ?? new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
-/** (TRY) a part of the frame switched off, and back on: [on, off] as page scripts */
+/** (plan 162) a kind of mesh not drawn — its geometry's draw range emptied, again every 200 ms for what arrives. Three's
+ *  per-draw work on the CPU stays: what it measures is the GPU's. */
+const knock = (test: string): [string, string] => [
+  `(() => { const w = window; const sc = __yutopia.tp.scene; w.__kn = new Set(); const t = (o) => { ${test} };
+    const f = () => sc.traverse((o) => { if (o.isMesh && t(o) && o.geometry.drawRange.count !== 0) { w.__kn.add(o.geometry); o.geometry.setDrawRange(0, 0); } });
+    f(); w.__knT = setInterval(f, 200); })()`,
+  `(() => { const w = window; clearInterval(w.__knT); for (const g of w.__kn) g.setDrawRange(0, Infinity); })()`,
+];
+const underCar = "for (let p = o; p; p = p.parent) if (/^car:/.test(p.name)) return true; return false;";
+/** (TRY) a part of the frame switched off, and back on: [on, off] as page scripts. Plan 162's knock-outs (no…: a kind
+ *  of asset not drawn) at the still places and the crowd; `none` a plain window between them —
+ *  TRY=none,noshoes,none,nohair,none,nogarments,none,nopeople,none,nocars */
 const TRIES: Record<string, [string, string]> = {
+  none: ["0", "0"],
+  noshoes: knock("return /^life-wear-shoes-/.test(o.name);"),
+  nohair: knock("return /^life-wear-hair-/.test(o.name);"),
+  nohats: knock("return /^life-wear-hat-/.test(o.name);"),
+  nogarments: knock("return /^life-wear-(top|bottom|outer)-/.test(o.name);"),
+  nopeople: knock("return /^life-/.test(o.name);"),
+  nocars: knock(underCar),
   noshadow: ["__yutopia.tp.renderer.shadowMap.enabled = false", "__yutopia.tp.renderer.shadowMap.enabled = true"],
   shadowkept: [
     "__yutopia.tp.renderer.shadowMap.autoUpdate = false",
@@ -507,6 +525,13 @@ for (const s of RUN) {
       await noon(page);
       await aim(page);
       res.places.crowd = note("crowd", await measure(bcdp, page, SECS * 1000));
+      for (const k of TRY) {
+        await page.evaluate(TRIES[k][0]);
+        await page.waitForTimeout(2000);
+        res.places[`crowd ${k}`] = note(`  · ${k}`, await measure(bcdp, page, SECS * 1000));
+        await page.evaluate(TRIES[k][1]);
+        await page.waitForTimeout(1500);
+      }
       for (const b of bots) await b.leave().catch(() => {});
     } else if (place === "drive") {
       await goTo(page, { ...along(400), level: 0 }, 5000);

@@ -12,7 +12,7 @@ liveries: `tools/art/cars/`), 101 (bikes: `tools/art/bikes/`), 79–84/116 (guns
 
 Status: **written 2026-12-04; forks decided by the user 2026-12-04, one by one, all as recommended: F1 a, F2 a, F3 a,
 F4 a, F5 b, F6 a, F7 a, F8 a.** Go-ahead 2026-12-04, trimmed (the user, on the recommendation to cut what doesn't
-show in the frame): **phases 0, 1, 3, 5, 6 and 10 built; 2, 4, 7, 8 and 9 deferred** (below).
+show in the frame): **phases 0, 1, 3, 5, 6 and 10 to build; 2, 4, 7, 8 and 9 deferred** (below).
 
 ## What's over (2026-12-04, `node --experimental-strip-types tools/asset-budgets.mts --all`)
 
@@ -34,8 +34,8 @@ disk is hair's and garments' morph targets (plan 161 phase 8), not triangles. Th
 
 ## What each kind costs in a frame (measured 2026-12-04)
 
-`apps/client/e2e/zz-p162-knock.mts` (local, untracked like the other `zz-` probes; phase 0 keeps it as
-`e2e/asset-knock.mts`) — the frame budget's bench with knock-outs: every mesh of a kind not drawn (its
+`apps/client/e2e/zz-p162-knock.mts` (local, untracked like the other `zz-` probes; phase 0 folded its knock-outs into
+`e2e/frame-budget.mts` as `TRY=` entries) — the frame budget's bench with knock-outs: every mesh of a kind not drawn (its
 geometry's draw range emptied, again every 200 ms for what arrives), measured 5 s, put back, **a plain window between
 every knock-out** (`none`, seven of them a place: the baseline is their mean). On the plan-161 prod build
 (`.next-prod2` on :3109), the dev world, as Bia, `?dynres=off` (dynamic resolution held the crowd at 0.7 of its
@@ -177,7 +177,7 @@ known exceptions until their phases are done.
 0. **The budgets made right, the tools.** `ASSET_BUDGETS` by level (car near/mid/far, bike near/mid/far, gun view
    model and `-lod1`, the wearables' `-lod1`); `assetKind` reads the level from the name; the collider not counted;
    `life-budget.test.ts` and `check_glb.py` read the same numbers. `zz-p162-knock.mts` kept as the knock-out bench
-   (`e2e/asset-knock.mts`). **A before/after sheet** (`e2e/asset-sheet.mts`): every file of a kind on `/dev/anim`
+   (`e2e/asset-knock.mts`; built as `frame-budget.mts`'s `TRY=none,noshoes,…` — the copy was 600 lines of it). **A before/after sheet** (`e2e/asset-sheet.mts`): every file of a kind on `/dev/anim`
    (people) or `/dev/cars` (vehicles) at 1, 3 and 10 m, today's file on the left, the new on the right, under the
    game's own light — the files from a git ref, no rebuild needed. The trim texture (F2 a): stitch, eyelet, quilt
    seam, tread, in the material library's KTX2 set, with a `trim` UV role the wear material reads.

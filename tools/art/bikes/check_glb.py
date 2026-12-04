@@ -7,11 +7,13 @@
 # Asserts, for every variant: the nodes exist (the pivots, the points it should have); steer's local +y lies along
 # the head tube (steer_bottom → steer_top) within 1°; spin_f/spin_r sit on hub_f/hub_r within 2 mm; crank on bb;
 # bb on the origin's vertical (x = z = 0); the tyres touch y = 0 (± 5 mm); x forward (hub_f.x > hub_r.x, lamp_f
-# ahead of the bars); the triangle budgets (near ≤ 45k, mid ≤ 8k, far ≤ 600); near ≤ 1.5 MB; the mid file has the
-# same pivots as the near.
+# ahead of the bars); the triangle budgets — the client's ASSET_BUDGETS bike, bike-mid, bike-far (plan 162 phase 0:
+# one set of numbers; a level of a kind in its KNOWN_OVER, left for a later plan, is a warning); near ≤ 1.5 MB; the mid
+# file has the same pivots as the near.
 import json
 import math
 import os
+import re
 import struct
 import sys
 
@@ -25,7 +27,21 @@ def arg(name, default=None):
 
 
 DIR = arg("--dir", os.path.join(ROOT, "apps/client/public/life/bikes"))
-BUDGET = {"near": 45000, "mid": 8000, "far": 600}
+def asset_budgets():
+    """the bikes' triangles by level from apps/client/src/perf/budgets.ts (one entry a line), and which are a kind
+    a plan has left for later (KNOWN_OVER: over is a warning till it's brought in)"""
+    src = open(os.path.join(ROOT, "apps/client/src/perf/budgets.ts")).read()
+    known = set(re.findall(r'"([\w-]+)"', re.search(r"KNOWN_OVER = new Set<AssetKind>\(\[(.*?)\]\)", src, re.S).group(1)))
+    out, later = {}, set()
+    for lv, key in (("near", "bike"), ("mid", "bike-mid"), ("far", "bike-far")):
+        m = re.search(r'^\s*"?' + re.escape(key) + r'"?: \{ tris: ([\d_]+)', src, re.M)
+        out[lv] = int(m.group(1).replace("_", ""))
+        if key in known:
+            later.add(lv)
+    return out, later
+
+
+BUDGET, LATER = asset_budgets()
 PIVOTS = ["frame", "steer", "wheel_f", "spin_f", "lever_l", "lever_r", "wheel_r", "spin_r", "crank", "pedal_l", "pedal_r"]
 POINTS = ["saddle", "grip_l", "grip_r", "bb", "hub_f", "hub_r", "lamp_r", "steer_top", "steer_bottom"]
 
@@ -203,7 +219,11 @@ def check(vid, entry, fails):
     # the budgets
     t = {"near": tris(js), "mid": tris(read_json(mid)), "far": tris(read_json(far))}
     for k, v in t.items():
-        ok(v <= BUDGET[k], f"{k} {v} triangles > {BUDGET[k]}")
+        if k in LATER:
+            if v > BUDGET[k]:
+                print(f"  ({vid}: {k} {v} triangles > {BUDGET[k]} — known, left for later: budgets.ts KNOWN_OVER)")
+        else:
+            ok(v <= BUDGET[k], f"{k} {v} triangles > {BUDGET[k]}")
     ok(os.path.getsize(near) <= 1.5e6, f"near {os.path.getsize(near) / 1e6:.2f} MB > 1.5")
     # the mid's pivots the same
     Wm, _ = world(read_json(mid))
