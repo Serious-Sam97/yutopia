@@ -7,9 +7,12 @@
 //   node --experimental-strip-types tools/glb-lod.mts lod1 RATIO FILE…  each primitive a second index ~RATIO of its
 //                                                                      triangles, over the same points: `extras.lod1`
 //                                                                      (an accessor), drawn past ~7 m (chars/life.ts)
+//   node --experimental-strip-types tools/glb-lod.mts far TRIS public/life/person-man-bs.glb public/life/person-man-far.glb
+//                                                                      the far person (past 11 m): the body alone at
+//                                                                      ~TRIS, coloured by what's worn where (farPiece)
 //
 // `fit` keeps a cloth's open edges where they are (a hem on the layer under it); `lod1` lets them move. A groom's
-// cards (a file named hair-…/beard-…) aren't simplified: lod1 keeps a share of its cards whole. Written back with
+// cards (a mesh named …-groom) aren't simplified: lod1 keeps a share of its cards whole. Written back with
 // EXT_meshopt_compression as Blender writes it.
 import { readFileSync, writeFileSync } from "node:fs";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
@@ -17,8 +20,8 @@ import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer
 // biome-ignore lint/suspicious/noExplicitAny: glTF JSON
 type J = any;
 const [mode, arg, ...files] = process.argv.slice(2);
-if (!["fit", "lod1"].includes(mode) || !arg || !files.length) {
-  console.log("usage: glb-lod.mts fit TRIS FILE… | lod1 RATIO FILE…");
+if (!["fit", "lod1", "far"].includes(mode) || !arg || !files.length) {
+  console.log("usage: glb-lod.mts fit TRIS FILE… | lod1 RATIO FILE… | far TRIS PERSON-BS.glb OUT.glb");
   process.exit(2);
 }
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -160,11 +163,26 @@ function simplified(idx: Uint32Array, pos: Float32Array, want: number, lockBorde
   // (a loose error first; looser if it stops short of what's wanted)
   let out = idx;
   for (const err of [0.01, 0.03, 0.1, 0.3]) {
-    const [r] = MeshoptSimplifier.simplify(idx, pos, 3, Math.max(3, want - (want % 3)), err, lockBorder ? ["LockBorder"] : []);
+    const [r] = MeshoptSimplifier.simplify(
+      idx,
+      pos,
+      3,
+      Math.max(3, want - (want % 3)),
+      err,
+      lockBorder ? ["LockBorder"] : [],
+    );
     out = r;
     if (out.length <= want * 1.02) break;
   }
   return out;
+}
+
+/** (lod1) toward `want`, never past LOD1_ERR metres off the surface: seen from 7 m a pixel is ~7 mm, and a body and the
+ *  cloth on it, each simplified on its own, mustn't come through each other */
+const LOD1_ERR = 0.003;
+function farther(idx: Uint32Array, pos: Float32Array, want: number): Uint32Array {
+  const [r] = MeshoptSimplifier.simplify(idx, pos, 3, Math.max(3, want - (want % 3)), LOD1_ERR, ["ErrorAbsolute"]);
+  return r;
 }
 
 function write(path: string, json: J, accs: (Acc | null)[], vs: Uint8Array[]) {
@@ -189,13 +207,20 @@ function write(path: string, json: J, accs: (Acc | null)[], vs: Uint8Array[]) {
     }
   };
   const viewOf = new Map<number, number>();
+  // (an image's: the only views kept that aren't an accessor's)
+  const imgViews = new Set((json.images ?? []).map((im: J) => im.bufferView).filter((v: unknown) => v !== undefined));
   (json.bufferViews ?? []).forEach((bv: J, i: number) => {
-    if (usedByAcc.has(i)) return;
+    if (usedByAcc.has(i) || !imgViews.has(i)) return;
     pad4();
     const d = vs[i];
     chunks.push(d);
     viewOf.set(i, newViews.length);
-    newViews.push({ buffer: 0, byteOffset: binLen, byteLength: d.byteLength, ...(bv.target ? { target: bv.target } : {}) });
+    newViews.push({
+      buffer: 0,
+      byteOffset: binLen,
+      byteLength: d.byteLength,
+      ...(bv.target ? { target: bv.target } : {}),
+    });
     binLen += d.byteLength;
   });
   for (const img of json.images ?? []) if (img.bufferView !== undefined) img.bufferView = viewOf.get(img.bufferView);
@@ -216,7 +241,12 @@ function write(path: string, json: J, accs: (Acc | null)[], vs: Uint8Array[]) {
     let enc: Uint8Array | null = null;
     try {
       enc = isIndex
-        ? MeshoptEncoder.encodeGltfBuffer(raw, count, size, size === 2 || size === 4 ? (count % 3 ? "INDICES" : "TRIANGLES") : "INDICES")
+        ? MeshoptEncoder.encodeGltfBuffer(
+            raw,
+            count,
+            size,
+            size === 2 || size === 4 ? (count % 3 ? "INDICES" : "TRIANGLES") : "INDICES",
+          )
         : MeshoptEncoder.encodeGltfBuffer(raw, count, stride, "ATTRIBUTES");
     } catch {
       enc = null;
@@ -229,7 +259,14 @@ function write(path: string, json: J, accs: (Acc | null)[], vs: Uint8Array[]) {
     else if (def._vertex) view.target = 34962;
     if (enc) {
       view.extensions = {
-        EXT_meshopt_compression: { buffer: 0, byteOffset: binLen, byteLength: enc.byteLength, byteStride: stride, mode, count },
+        EXT_meshopt_compression: {
+          buffer: 0,
+          byteOffset: binLen,
+          byteLength: enc.byteLength,
+          byteStride: stride,
+          mode,
+          count,
+        },
       };
       chunks.push(enc);
       binLen += enc.byteLength;
@@ -259,7 +296,8 @@ function write(path: string, json: J, accs: (Acc | null)[], vs: Uint8Array[]) {
       for (const t of p.targets ?? []) for (const k of Object.keys(t)) t[k] = re(t[k]);
       if (p.extras?.lod1 !== undefined) p.extras.lod1 = re(p.extras.lod1);
     }
-  for (const s of json.skins ?? []) if (s.inverseBindMatrices !== undefined) s.inverseBindMatrices = re(s.inverseBindMatrices);
+  for (const s of json.skins ?? [])
+    if (s.inverseBindMatrices !== undefined) s.inverseBindMatrices = re(s.inverseBindMatrices);
   for (const a of json.animations ?? [])
     for (const s of a.samplers) {
       s.input = re(s.input);
@@ -289,17 +327,197 @@ function write(path: string, json: J, accs: (Acc | null)[], vs: Uint8Array[]) {
   writeFileSync(path, Buffer.concat([head, jh, js, bh, bin]));
 }
 
-for (const path of files) {
+/** (plan 162 phase 5) The far person on the Blender Studio body: its body mesh alone (the head's hair a cap of colour,
+ *  the clothes and shoes colour on the skin), each point coloured by what's worn there as `farPiece` reads it — red
+ *  the top, alpha the bottom, green the shoes, blue the hair, none the skin — by the joint that moves it and its height
+ *  against the joints; simplified with the colours weighed so their edges hold; its body-shape morphs kept. */
+function farPerson(src: string, out: string, tris: number) {
+  const { json, bin } = readGlb(src);
+  const vs = views(json, bin);
+  const accs: (Acc | null)[] = (json.accessors ?? []).map((_: J, i: number) => readAcc(json, vs, i));
+  const bi = json.meshes.findIndex((m: J) => /^body/.test(m.name ?? ""));
+  if (bi < 0) throw new Error(`${src}: no body mesh`);
+  const mesh = json.meshes[bi];
+  const p = mesh.primitives[0];
+  for (const nd of json.nodes) {
+    if (nd.mesh === undefined) continue;
+    if (nd.mesh === bi) {
+      nd.mesh = 0;
+      nd.name = "far";
+      delete nd.extras;
+    } else {
+      delete nd.mesh;
+      delete nd.skin;
+    }
+  }
+  mesh.name = "far";
+  json.meshes = [mesh];
+  // the joints where they stand (the inverse of each one's bind matrix, at its origin: the mesh's space)
+  const skin = json.skins[0];
+  const ibm = (accs[skin.inverseBindMatrices] as Acc).data;
+  const names: string[] = skin.joints.map((n: number) => json.nodes[n].name);
+  const at = (name: string): [number, number, number] => {
+    const k = names.indexOf(name);
+    if (k < 0) throw new Error(`no joint ${name}`);
+    const m = Array.from(ibm.subarray(k * 16, k * 16 + 16));
+    // column-major [R t]: the origin is −R⁻¹ t
+    const [a, b, c, d, e, f, g, h, i] = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]];
+    const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    const inv = [
+      (e * i - f * h) / det,
+      (c * h - b * i) / det,
+      (b * f - c * e) / det,
+      (f * g - d * i) / det,
+      (a * i - c * g) / det,
+      (c * d - a * f) / det,
+      (d * h - e * g) / det,
+      (b * g - a * h) / det,
+      (a * e - b * d) / det,
+    ];
+    const t = [m[12], m[13], m[14]];
+    return [0, 1, 2].map((r) => -(inv[r * 3] * t[0] + inv[r * 3 + 1] * t[1] + inv[r * 3 + 2] * t[2])) as [
+      number,
+      number,
+      number,
+    ];
+  };
+  const hips = at("hips");
+  const ankleY = (at("ankleL")[1] + at("ankleR")[1]) / 2;
+  const eye = at("eyeL");
+  const ear = at("earL");
+  const head = at("head");
+  const fwd = Math.sign(eye[2] - head[2]) || 1;
+  const pos = floats(accs[p.attributes.POSITION] as Acc);
+  const nv = pos.length / 3;
+  const J = (accs[p.attributes.JOINTS_0] as Acc).data;
+  const Wa = accs[p.attributes.WEIGHTS_0] as Acc;
+  const W = Wa.def.normalized
+    ? Float32Array.from(Wa.data, (x) => x / (Wa.def.componentType === 5121 ? 255 : 65535))
+    : Wa.data;
+  // (a channel a region — red the top, green the shoes, blue the hair, alpha the bottom, none the skin — so a triangle
+  // across a border blends the two it joins: one red channel for both clothes went skin → top through the bottom's 0.5)
+  const col = new Float32Array(nv * 4);
+  for (let v = 0; v < nv; v++) {
+    let k = 0;
+    for (let c = 1; c < 4; c++) if (W[v * 4 + c] > W[v * 4 + k]) k = c;
+    const jn = names[J[v * 4 + k]] ?? "";
+    const y = pos[v * 3 + 1];
+    const z = pos[v * 3 + 2];
+    let rgba: [number, number, number, number] = [0, 0, 0, 0];
+    if (/^(toe|ankle)/.test(jn) || y < ankleY + 0.05) rgba = [0, 1, 0, 0];
+    else if (/^(head|ear|eye|hair)/.test(jn)) {
+      // (above the brow, or behind the ears and over their bottom: the hair's)
+      if (y > eye[1] + 0.055 || ((z - ear[2]) * fwd < -0.01 && y > ear[1] - 0.03)) rgba = [0, 0, 1, 0];
+    } else if (/^(neck|wrist|fingers|index|little|ring|thumb)/.test(jn)) rgba = [0, 0, 0, 0];
+    // (the arms the top's to the wrist — their hands hang below the hips)
+    else if (/^(shoulder|elbow|forearm)/.test(jn) || y >= hips[1]) rgba = [1, 0, 0, 0];
+    else rgba = [0, 0, 0, 1];
+    col.set(rgba, v * 4);
+  }
+  const idx = Uint32Array.from((accs[p.indices] as Acc).data);
+  let s = idx;
+  for (const err of [0.01, 0.03, 0.1]) {
+    const want = Math.max(3, tris * 3);
+    [s] = MeshoptSimplifier.simplifyWithAttributes(idx, pos, 3, col, 4, [0.6, 0.6, 0.6, 0.6], null, want, err);
+    if (s.length <= want * 1.05) break;
+  }
+  // the points still used; the attributes the far one draws with, the body's shape morphs
+  const map = new Int32Array(nv).fill(-1);
+  const order: number[] = [];
+  const ix = new Uint32Array(s.length);
+  for (let k = 0; k < s.length; k++) {
+    if (map[s[k]] < 0) {
+      map[s[k]] = order.length;
+      order.push(s[k]);
+    }
+    ix[k] = map[s[k]];
+  }
+  const gather = (a: Acc): number => {
+    const n = COMPS[a.def.type];
+    const T = a.data.constructor as new (n: number) => Arr;
+    const d = new T(order.length * n);
+    for (let k = 0; k < order.length; k++) for (let c = 0; c < n; c++) d[k * n + c] = a.data[order[k] * n + c];
+    const def: J = { ...a.def, count: order.length, _vertex: true };
+    delete def.sparse;
+    if (def.min || def.max) {
+      const mn = new Array(n).fill(Infinity);
+      const mx = new Array(n).fill(-Infinity);
+      for (let k = 0; k < order.length; k++)
+        for (let c = 0; c < n; c++) {
+          mn[c] = Math.min(mn[c], d[k * n + c]);
+          mx[c] = Math.max(mx[c], d[k * n + c]);
+        }
+      def.min = mn;
+      def.max = mx;
+    }
+    accs.push({ def, data: d });
+    return accs.length - 1;
+  };
+  const attrs: J = {};
+  for (const k of ["POSITION", "NORMAL", "JOINTS_0", "WEIGHTS_0"]) attrs[k] = gather(accs[p.attributes[k]] as Acc);
+  attrs.COLOR_0 = gather({ def: { componentType: 5126, count: nv, type: "VEC4" }, data: col });
+  p.attributes = attrs;
+  const KEEP = ["slim", "broad", "old", "muscle"];
+  const tn: string[] = mesh.extras?.targetNames ?? [];
+  const keep = tn.map((n, k) => [n, k] as const).filter(([n]) => KEEP.includes(n));
+  p.targets = keep.map(([, k]) => {
+    const t: J = {};
+    for (const key of Object.keys(p.targets[k]))
+      if (key === "POSITION" || key === "NORMAL") t[key] = gather(accs[p.targets[k][key]] as Acc);
+    return t;
+  });
+  mesh.extras = { targetNames: keep.map(([n]) => n) };
+  if (mesh.weights) mesh.weights = keep.map(([, k]) => mesh.weights[k]);
+  const big = order.length > 65535;
+  accs.push({
+    def: { componentType: big ? 5125 : 5123, count: ix.length, type: "SCALAR", _index: true },
+    data: big ? ix : Uint16Array.from(ix),
+  });
+  p.indices = accs.length - 1;
+  delete p.extras;
+  p.material = 0;
+  json.materials = [
+    {
+      doubleSided: true,
+      name: "far",
+      pbrMetallicRoughness: { baseColorFactor: [0.8, 0.8, 0.8, 1], metallicFactor: 0, roughnessFactor: 0.8 },
+    },
+  ];
+  delete json.textures;
+  delete json.images;
+  delete json.samplers;
+  for (const k of ["extensionsUsed", "extensionsRequired"])
+    if (json[k]) json[k] = json[k].filter((e: string) => e !== "KHR_texture_basisu");
+  const used = new Set<number>([...Object.values(p.attributes as Record<string, number>), p.indices]);
+  for (const t of p.targets) for (const v of Object.values(t)) used.add(v as number);
+  used.add(skin.inverseBindMatrices);
+  write(
+    out,
+    json,
+    accs.map((a, i) => (used.has(i) ? a : null)),
+    vs,
+  );
+  console.log(
+    `${out.split("/").slice(-1)[0]}: far ${ix.length / 3} triangles, ${order.length} points, morphs ${keep.map(([n]) => n).join(",")}`,
+  );
+}
+if (mode === "far") farPerson(files[0], files[1], Number(arg));
+
+for (const path of mode === "far" ? [] : files) {
   const { json, bin } = readGlb(path);
   const vs = views(json, bin);
   const accs: (Acc | null)[] = (json.accessors ?? []).map((_: J, i: number) => readAcc(json, vs, i));
-  const groom = /\/(hair|beard)-[^/]*\.glb$/.test(path);
-  const prims: J[] = (json.meshes ?? []).flatMap((m: J) => m.primitives);
+  // (a groom's cards: its mesh named …-groom — the scalp beside it is a surface)
+  const prims: J[] = (json.meshes ?? []).flatMap((m: J) =>
+    m.primitives.map((p: J) => Object.assign(p, { _groom: /-groom$/.test(m.name ?? "") })),
+  );
   let total = 0;
   for (const p of prims) if (p.indices !== undefined) total += (accs[p.indices] as Acc).def.count / 3;
   let after = 0;
   let lod = 0;
   for (const p of prims) {
+    const groom = p._groom;
+    delete p._groom;
     if (p.indices === undefined || p.mode !== undefined) continue;
     const ia = accs[p.indices] as Acc;
     const idx = Uint32Array.from(ia.data);
@@ -308,9 +526,12 @@ for (const path of files) {
     const nv = posA.def.count;
     if (mode === "lod1") {
       const keep = Number(arg);
-      const l = groom ? cardsIndex(idx, nv, keep) : simplified(idx, pos, Math.round(idx.length * keep), false);
+      const l = groom ? cardsIndex(idx, nv, keep) : farther(idx, pos, Math.round(idx.length * keep));
       const big = nv > 65535;
-      accs.push({ def: { componentType: big ? 5125 : 5123, count: l.length, type: "SCALAR", _index: true }, data: big ? l : Uint16Array.from(l) });
+      accs.push({
+        def: { componentType: big ? 5125 : 5123, count: l.length, type: "SCALAR", _index: true },
+        data: big ? l : Uint16Array.from(l),
+      });
       p.extras = { ...(p.extras ?? {}), lod1: accs.length - 1 };
       lod += l.length / 3;
       continue;
@@ -360,7 +581,10 @@ for (const path of files) {
     for (const k of Object.keys(p.attributes)) p.attributes[k] = gather(p.attributes[k]);
     for (const t of p.targets ?? []) for (const k of Object.keys(t)) t[k] = gather(t[k]);
     const big = order.length > 65535;
-    accs.push({ def: { componentType: big ? 5125 : 5123, count: out.length, type: "SCALAR", _index: true }, data: big ? out : Uint16Array.from(out) });
+    accs.push({
+      def: { componentType: big ? 5125 : 5123, count: out.length, type: "SCALAR", _index: true },
+      data: big ? out : Uint16Array.from(out),
+    });
     p.indices = accs.length - 1;
     after += out.length / 3;
   }
@@ -382,10 +606,11 @@ for (const path of files) {
       const a = accs[v as number];
       if (a) a.def._vertex = true;
     }
-    for (const t of p.targets ?? []) for (const v of Object.values(t)) {
-      const a = accs[v as number];
-      if (a) a.def._vertex = true;
-    }
+    for (const t of p.targets ?? [])
+      for (const v of Object.values(t)) {
+        const a = accs[v as number];
+        if (a) a.def._vertex = true;
+      }
   }
   write(
     path,

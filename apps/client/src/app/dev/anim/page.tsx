@@ -774,6 +774,8 @@ function Bench({ q }: { q: URLSearchParams }) {
           },
           // (plan 133: the bench's person, for probes of its meshes)
           root: after.root,
+          // (plan 162 phase 5: the person itself — its detail by distance forced: setDetail, setLight, setFar)
+          model: after,
           closeUp: (
             bone: string,
             from: [number, number, number],

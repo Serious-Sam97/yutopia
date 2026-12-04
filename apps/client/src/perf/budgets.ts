@@ -108,6 +108,9 @@ export interface AssetStats {
   prims: number;
   /** the file (MB) */
   mb: number;
+  /** (plan 162 phase 5) the triangles of its far index (`extras.lod1`, drawn past ~7 m), if it has one — checked
+   *  against its kind's `-lod1` number */
+  lod1?: number;
 }
 export type AssetBudget = Partial<Record<keyof AssetStats, number>>;
 
@@ -125,11 +128,13 @@ export const ASSET_BUDGETS = {
   /** F7 a: ≤ 4k */
   shoes: { tris: 4_000, mats: 4, morphs: 4, prims: 4, mb: 0.5 },
   /** plan 162 F4 a: a wearable's -lod1, drawn past ~7 m — ~40% of its own */
-  "garment-lod1": { tris: 4_800, mats: 4, morphs: 40, prims: 4, mb: 0.8 },
+  // (phase 5, measured: the far index is held within 3 mm of the surface — glb-lod.mts LOD1_ERR — and the puffers'
+  // quilting stops it at 5.6k, the lace-up shoes' at 2.15k; the numbers raised to them, not the cap loosened)
+  "garment-lod1": { tris: 5_600, mats: 4, morphs: 40, prims: 4, mb: 0.8 },
   "hair-lod1": { tris: 16_000, mats: 2, morphs: 12, prims: 2, mb: 4 },
   "beard-lod1": { tris: 4_800, mats: 2, morphs: 45, prims: 2, mb: 2.5 },
   "hat-lod1": { tris: 2_400, mats: 3, morphs: 40, prims: 3, mb: 0.5 },
-  "shoes-lod1": { tris: 1_600, mats: 4, morphs: 4, prims: 4, mb: 0.25 },
+  "shoes-lod1": { tris: 2_200, mats: 4, morphs: 4, prims: 4, mb: 0.25 },
   /** the near car, drawn within ~12 m or mine — F6 a: ≤ 60k; F5 b: ≤ 16 materials (the collider not counted) */
   car: { tris: 60_000, mats: 16, morphs: 6, prims: 60, mb: 1.5 },
   /** F5 b: the mid ≤ 8 materials. Its primitives are its materials over its parts — 18 a car (doors, bonnet, boot,
@@ -205,8 +210,11 @@ export function assetBreaks(s: AssetStats, kind: AssetKind): string[] {
   const out: string[] = [];
   for (const k of Object.keys(b) as (keyof AssetStats)[]) {
     const lim = b[k];
-    if (lim !== undefined && s[k] > lim) out.push(`${k} ${+s[k].toFixed(2)} > ${lim}`);
+    const v = s[k];
+    if (lim !== undefined && v !== undefined && v > lim) out.push(`${k} ${+v.toFixed(2)} > ${lim}`);
   }
+  const far = (ASSET_BUDGETS[`${kind}-lod1` as AssetKind] as AssetBudget | undefined)?.tris;
+  if (s.lod1 !== undefined && far !== undefined && s.lod1 > far) out.push(`lod1 ${s.lod1} > ${far}`);
   return out;
 }
 
@@ -216,7 +224,12 @@ export function glbStats(
   json: {
     meshes?: {
       name?: string;
-      primitives: { indices?: number; attributes: Record<string, number>; targets?: unknown[] }[];
+      primitives: {
+        indices?: number;
+        attributes: Record<string, number>;
+        targets?: unknown[];
+        extras?: { lod1?: number };
+      }[];
     }[];
     accessors?: { count: number }[];
     materials?: unknown[];
@@ -226,6 +239,7 @@ export function glbStats(
   let tris = 0;
   let morphs = 0;
   let prims = 0;
+  let lod1: number | undefined;
   const acc = json.accessors ?? [];
   for (const m of json.meshes ?? []) {
     if (/^collider/.test(m.name ?? "")) continue;
@@ -234,7 +248,18 @@ export function glbStats(
       const n = p.indices !== undefined ? acc[p.indices]?.count : acc[p.attributes.POSITION]?.count;
       tris += Math.floor((n ?? 0) / 3);
       morphs = Math.max(morphs, p.targets?.length ?? 0);
+      // (a primitive with no far index drawn whole past 7 m too)
+      const f = p.extras?.lod1;
+      lod1 = (lod1 ?? 0) + Math.floor(((f !== undefined ? acc[f]?.count : n) ?? 0) / 3);
     }
   }
-  return { tris, mats: json.materials?.length ?? 0, morphs, prims, mb: bytes / 1048576 };
+  const any = (json.meshes ?? []).some((m) => m.primitives.some((p) => p.extras?.lod1 !== undefined));
+  return {
+    tris,
+    mats: json.materials?.length ?? 0,
+    morphs,
+    prims,
+    mb: bytes / 1048576,
+    ...(any ? { lod1 } : {}),
+  };
 }

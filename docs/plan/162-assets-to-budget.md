@@ -282,3 +282,28 @@ shots that hang or throw them off a parked car, so its primitives are its materi
 merged by material where it stands (`bakeStill`), ≤ 8 draws. Lost at mid: the plate's text, the cabin's cloth and
 wood pictures (their colour kept), a lens's ribs. `car-mid` and `car-far` off `KNOWN_OVER`. Measured in the frame:
 phase 10.
+
+**Phase 5 (2026-12-04): people's level between (F4 a) and the far person.** Every wearable, hair and beard file of
+both people and the two bodies (254 files) carries a far index in itself — not a `-lod1` file: a second index
+accessor over the same points, `extras.lod1` on its primitive (`apps/client/tools/glb-lod.mts lod1 0.4`, hair and
+beards `lod1 0.34`). Garments, shoes, hats, extras and the body simplified toward 40% but never more than 3 mm off
+their surface (`LOD1_ERR`, absolute: a pixel at 7 m is ~7 mm, and a body and the cloth on it simplified apart mustn't
+come through each other); a groom keeps a third of its cards whole (a different hash from the middle level's half).
+Being the same points, every weight, morph, live-cloth link and offset is the file's; nothing else to build or load.
+The loader resolves the accessor (`loadLifeBase`) and keys it by the part's weights — the one attribute every copy of
+a part keeps (a body cut by what's worn, a layer under a coat, hair under a hat, the still shapes baked in); a merged
+made shoe gets its parts' joined. `LifeLook.setDetail` (past 7 m, back within 6 — plan 161's switch) swaps each
+mesh, its soft edge and its depth copy to the far index, less any triangle on a point that copy doesn't draw (made
+once a cut, shared); a mesh a live cloth holds is left to it till it's let go. Triangles drawn, a person past 7 m:
+**122.9k → 48.9k** (long hair, full beard, hoodie, jeans, runners), **73.9k → 31.9k** (puffer over a tee, skirt,
+boots, bob); stills at 2–7.5 m show nothing to tell them apart but slightly thinner hair. The files got smaller,
+**347 → 265 MB**: the hair and beards weren't meshopt-encoded before and are now. `glbStats` counts a file's far
+index and `assetBreaks` checks it against its kind's `-lod1` number; `garment-lod1` 4.8k → 5.6k and `shoes-lod1`
+1.6k → 2.2k, raised to what the 3 mm cap stops at (the puffers' quilting, the lace-ups) rather than the cap loosened.
+The far person (past 11 m) rebuilt on the Blender Studio body (`glb-lod.mts far 4600 person-G-bs.glb
+person-G-far.glb`, not `build_bs.py`, which rewrites every wear file): its body alone at 4.6k triangles with its
+rig, slim/broad/old/muscle shapes (baked per person), coloured by what's worn where from its own joints — a channel a
+region now (red the top, alpha the bottom, green the shoes, blue the hair; `farPiece` reads it), the colours weighed
+in the simplifier so their edges hold; the old one-channel code blended skin to top through the bottom's colour. Its
+proportions are now the near person's (the November figure's legs and head were plan 59's); lost: the old far's
+bowl of hair is a cap now, long hair isn't drawn past 11 m (as before). Measured in the frame: phase 10.

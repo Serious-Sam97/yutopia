@@ -74,4 +74,21 @@ test("a GLB's numbers from its JSON, and what's over its kind's budget", () => {
     1,
   );
   assert.equal(car.tris, 3200);
+  // (plan 162 phase 5: a far index in the file — `extras.lod1` — counted, a primitive without one whole, and checked
+  // against the kind's -lod1 number)
+  const far = glbStats(
+    {
+      ...json,
+      meshes: [
+        { primitives: [{ indices: 0, attributes: { POSITION: 1 }, extras: { lod1: 3 } }] },
+        { primitives: [{ attributes: { POSITION: 2 } }] },
+      ],
+      accessors: [...json.accessors, { count: 2000 * 3 }],
+    },
+    1,
+  );
+  assert.equal(far.lod1, 2200);
+  assert.equal(s.lod1, undefined);
+  assert.deepEqual(assetBreaks({ ...far, tris: 3000 }, "shoes"), []);
+  assert.deepEqual(assetBreaks({ ...far, tris: 3000, lod1: 2300 }, "shoes"), ["lod1 2300 > 2200"]);
 });

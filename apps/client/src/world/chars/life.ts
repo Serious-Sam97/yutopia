@@ -381,7 +381,14 @@ export class LifeLook {
   /** (plan 136 F3a) past a few metres its groomed hair drawn with half its cards: each groom's mesh's full geometry
    *  and its light one (the same points, a thinned card list shared by everyone wearing that hair) */
   private lightOn = false;
-  private lights = new Map<number, { full: BufferGeometry; light: BufferGeometry }>();
+  /** (plan 136 F3a, plan 162 phase 5) each mesh's full geometry, its hair's light one, its far one (past ~7 m: its
+   *  file's lod1 — ~40% of its triangles over the same points); null: it has none */
+  /** a mesh a live cloth held when its geometry was last chosen: chosen again each frame till it's let go */
+  private owed = false;
+  private alts = new Map<
+    number,
+    { full: BufferGeometry; light?: BufferGeometry | null; far?: BufferGeometry | null }
+  >();
   /** (plan 73 4.5) drawn as the far person: one coarse mesh (when it's loaded) */
   private farOn = false;
   /** (plan 161 phase 3) past a few metres: the mouth's inside, the lashes' cards, the brows' soft edge not drawn,
@@ -647,7 +654,12 @@ export class LifeLook {
 
   /** The triangles drawn (near: every part; far: the one mesh). */
   get tris(): number {
-    return Math.round(this.farOn && this.farAt >= 0 ? trisOf(this.parts[this.farAt].geometry) : this.nearTris);
+    if (this.farOn && this.farAt >= 0) return Math.round(trisOf(this.parts[this.farAt].geometry));
+    // (plan 162 phase 5: past ~7 m each part as drawn — its far index)
+    if (!this.fineOff) return Math.round(this.nearTris);
+    let n = 0;
+    for (const [i, sm] of this.meshes.entries()) if (sm && i !== this.farAt) n += trisOf(sm.geometry);
+    return Math.round(n);
   }
 
   /** The parts on `skeleton` (PersonModel's bones, the eyes after the joints), into `root`. */
@@ -736,37 +748,44 @@ export class LifeLook {
   /** (plan 136 F3a) Past a few metres (the middle level), its groomed hair with half its cards — at that size it reads
    *  the same, and 20 people's hair was 857k of their 3.1M triangles. Cheap to call every frame. */
   setLight(on: boolean): void {
-    if (on === this.lightOn) return;
+    if (on === this.lightOn) return void (this.owed && this.reshape());
     this.lightOn = on;
-    for (const [i, sm] of this.meshes.entries()) {
-      if (!sm || !/-groom$/.test(this.parts[i].part.name)) continue;
-      let l = this.lights.get(i);
-      if (!l) {
-        const idx = lightIndex(sm.geometry);
-        if (!idx) continue;
-        const light = new BufferGeometry();
-        for (const [k, a] of Object.entries(sm.geometry.attributes)) light.setAttribute(k, a);
-        light.morphAttributes = sm.geometry.morphAttributes;
-        light.morphTargetsRelative = sm.geometry.morphTargetsRelative;
-        light.setIndex(idx);
-        light.boundingSphere = sm.geometry.boundingSphere;
-        light.boundingBox = sm.geometry.boundingBox;
-        light.userData = sm.geometry.userData;
-        l = { full: sm.geometry, light };
-        this.lights.set(i, l);
-      }
-      sm.geometry = on ? l.light : l.full;
-      const e = this.edges.get(i);
-      if (e) e.geometry = sm.geometry;
-    }
+    this.reshape();
   }
 
   /** (plan 161 phase 3, F1 b) Within a few metres every part; past them the small ones a draw each that can't be
-   *  seen there (`fineOff`). Cheap to call every frame. */
+   *  seen there (`fineOff`) — and (plan 162 phase 5) every part's far index. Cheap to call every frame. */
   setDetail(near: boolean): void {
-    if (near !== this.fineOff) return;
+    if (near !== this.fineOff) return void (this.owed && this.reshape());
     this.fineOff = !near;
+    this.reshape();
     this.setState(this.state);
+  }
+
+  /** Each mesh's geometry for how far it's seen: past ~7 m its far index (plan 162), at the middle level groomed hair's
+   *  half cards (plan 136), else the full — the soft edge's and the depth's copies with it. */
+  private reshape(): void {
+    if (this.part === "arms") return;
+    this.owed = false;
+    for (const [i, sm] of this.meshes.entries()) {
+      if (!sm || i === this.farAt) continue;
+      // (a live cloth's copy on it — cloth-live.ts, made of the one it had — left to it till it gives that back)
+      if (sm.geometry.getAttribute("_clothd")) {
+        this.owed = true;
+        continue;
+      }
+      let a = this.alts.get(i);
+      if (!a) {
+        a = { full: sm.geometry };
+        this.alts.set(i, a);
+      }
+      const groom = /-groom$/.test(this.parts[i].part.name);
+      if (this.fineOff && a.far === undefined) a.far = withIndex(a.full, farIndex(a.full, this.M.lifeLod1(a.full)));
+      if (this.lightOn && groom && a.light === undefined) a.light = withIndex(a.full, lightIndex(a.full));
+      const g = (this.fineOff && a.far) || (this.lightOn && groom && a.light) || a.full;
+      if (sm.geometry === g) continue;
+      for (const m of [sm, this.edges.get(i), this.depth.get(i)]) if (m) m.geometry = g;
+    }
   }
 
   /** Near (every part) or far (the one coarse mesh, once its file's in). Cheap to call every frame. */
@@ -991,12 +1010,14 @@ export class LifeLook {
     // (the GPU's side a moment later: a look made again — a wardrobe's slider, a change of clothes — takes the same
     // shader programs, and three drops a program with its last material: freed at once, every one of the ~23 was
     // compiled again, ~150 ms a change; the new look's materials hold them first now)
-    const geos = [...this.bakedGeos, ...[...this.lights.values()].map((l) => l.light)];
+    const geos = [...this.bakedGeos, ...[...this.alts.values()].flatMap((l) => [l.light, l.far])].filter(
+      (g): g is BufferGeometry => !!g,
+    );
     const mats = [...this.mine, ...this.away, this.cut];
     const body = this.body;
     const hair = this.hair;
     this.bakedGeos.length = 0;
-    this.lights.clear();
+    this.alts.clear();
     setTimeout(() => {
       hair?.dispose();
       for (const g of geos) g.dispose();
@@ -1035,6 +1056,51 @@ function lightIndex(g: BufferGeometry): BufferAttribute | null {
   }
   const out = new BufferAttribute(n > 65535 ? new Uint32Array(kept) : new Uint16Array(kept), 1);
   LIGHT.set(idx.array, out);
+  return out;
+}
+
+/** A geometry drawing `idx` over `g`'s points (its attributes, shapes and bounds shared), or null with no index. */
+function withIndex(g: BufferGeometry, idx: BufferAttribute | null): BufferGeometry | null {
+  if (!idx) return null;
+  const o = new BufferGeometry();
+  for (const [k, a] of Object.entries(g.attributes)) o.setAttribute(k, a);
+  o.morphAttributes = g.morphAttributes;
+  o.morphTargetsRelative = g.morphTargetsRelative;
+  o.setIndex(idx);
+  o.boundingSphere = g.boundingSphere;
+  o.boundingBox = g.boundingBox;
+  o.userData = g.userData;
+  return o;
+}
+
+/** (plan 162 phase 5) A part's far index as this copy draws it: its file's lod1, less any triangle on a point the copy
+ *  doesn't draw (a body cut where it's worn over, a layer under a coat) — made once a cut, shared. */
+const FAR = new WeakMap<object, WeakMap<object, BufferAttribute | null>>();
+function farIndex(g: BufferGeometry, lod1: BufferAttribute | undefined): BufferAttribute | null {
+  const idx = g.getIndex();
+  // (a part in groups — drawn by ranges of its index — kept whole)
+  if (!lod1 || !idx || g.groups.length) return null;
+  let byCut = FAR.get(lod1.array);
+  if (!byCut) {
+    byCut = new WeakMap();
+    FAR.set(lod1.array, byCut);
+  }
+  const had = byCut.get(idx.array);
+  if (had !== undefined) return had;
+  const n = g.getAttribute("position").count;
+  const used = new Uint8Array(n);
+  const ia = idx.array as ArrayLike<number>;
+  for (let k = 0; k < ia.length; k++) used[ia[k]] = 1;
+  const la = lod1.array as ArrayLike<number>;
+  const kept: number[] = [];
+  for (let k = 0; k + 2 < la.length; k += 3)
+    if (used[la[k]] && used[la[k + 1]] && used[la[k + 2]]) kept.push(la[k], la[k + 1], la[k + 2]);
+  // (nothing gained — a cut that took most of it: the full as it is)
+  const out =
+    kept.length && kept.length < ia.length
+      ? new BufferAttribute(n > 65535 ? new Uint32Array(kept) : new Uint16Array(kept), 1)
+      : null;
+  byCut.set(idx.array, out);
   return out;
 }
 

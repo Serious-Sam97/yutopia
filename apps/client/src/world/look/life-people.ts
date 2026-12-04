@@ -43,6 +43,7 @@ import {
   type Texture,
   Triangle,
   Uint16BufferAttribute,
+  Uint32BufferAttribute,
   Vector3,
   type WebGLRenderer,
 } from "three";
@@ -1114,6 +1115,16 @@ export async function loadLifeBase(url: string, renderer: WebGLRenderer, gender:
       sheetsNeeded.add(String((o.userData as { sheet?: string }).sheet ?? "straight"));
   });
   for (const k of sheetsNeeded) await hairSheet(renderer, k);
+  // (plan 162 phase 5) each part's far index — glb-lod.mts lod1: ~40% of its triangles over the same points
+  const far1 = new Map<BufferGeometry, BufferAttribute>();
+  const asks: Promise<void>[] = [];
+  scene.traverse((o: Object3D) => {
+    const m = o as SkinnedMesh;
+    const n = m.isSkinnedMesh ? (m.geometry.userData as { lod1?: unknown }).lod1 : undefined;
+    if (typeof n === "number")
+      asks.push(gltf.parser.getDependency("accessor", n).then((a: BufferAttribute) => void far1.set(m.geometry, a)));
+  });
+  await Promise.all(asks);
   const parts: LifePart[] = [];
   let top = 0;
   scene.traverse((o: Object3D) => {
@@ -1133,6 +1144,8 @@ export async function loadLifeBase(url: string, renderer: WebGLRenderer, gender:
     const idx = new Uint16Array(si.count * 4);
     for (let i = 0; i < si.count * 4; i++) idx[i] = Math.max(0, order[si.array[i] as number]);
     g.setAttribute("skinIndex", new Uint16BufferAttribute(idx, 4));
+    const f1 = far1.get(m.geometry);
+    if (f1) setLifeLod1(g, f1);
     // (the user's, 12-01: a groom's colour is its locks' swing — phase, bend, how much — not a colour: its own name)
     let chains: ChainRest | undefined;
     if (/-groom$/.test(m.name.replace(/[._]\d+$/, "")) && g.getAttribute("color")) {
@@ -1309,6 +1322,19 @@ function garment(base: LifeBase, name: string, renderer: WebGLRenderer): Promise
  *  points: a crowd of 20 drew 110 shoe parts and ~300 such in all, half the people's draws. Its laces (their own
  *  joints), a fur cuff (left off under long trousers), a lens and a bag (in their colours) stay their own; parts that
  *  don't share their attributes and shapes too. */
+/** (plan 162 phase 5) A part's far index (its file's `lod1`), by its weights — the one attribute every copy made of it
+ *  keeps as it was (a body cut by what's worn, a cloth lifted over another, the still shapes baked in, hair under a
+ *  hat): over the same points, so any of them can draw it. */
+const LOD1 = new WeakMap<object, BufferAttribute>();
+function setLifeLod1(g: BufferGeometry, idx: BufferAttribute): void {
+  const w = g.getAttribute("skinWeight");
+  if (w) LOD1.set(w, idx);
+}
+export function lifeLod1(g: BufferGeometry): BufferAttribute | undefined {
+  const w = g.getAttribute("skinWeight");
+  return w ? LOD1.get(w) : undefined;
+}
+
 function mergeMade(parts: LifePart[]): LifePart[] {
   const MADE = /^wear-(shoes|hat|eyewear|extra)-[a-z]+-(?!bag$|lens$|laces$|fur$)[a-z]+$/;
   const groups = new Map<string, LifePart[]>();
@@ -1373,6 +1399,18 @@ function mergeMade(parts: LifePart[]): LifePart[] {
     if (!merged) {
       out.push(...list);
       continue;
+    }
+    // (plan 162 phase 5: its far index the parts', one after another — each part's points after the ones before)
+    const f1s = list.map((p) => lifeLod1(p.geometry));
+    if (f1s.every((f) => f)) {
+      const all: number[] = [];
+      let at = 0;
+      list.forEach((p, k) => {
+        const a = (f1s[k] as BufferAttribute).array;
+        for (let j = 0; j < a.length; j++) all.push(a[j] + at);
+        at += p.geometry.getAttribute("position").count;
+      });
+      setLifeLod1(merged, at > 65535 ? new Uint32BufferAttribute(all, 1) : new Uint16BufferAttribute(all, 1));
     }
     merged.morphTargetsRelative = list[0].geometry.morphTargetsRelative;
     const material = mat as MeshStandardMaterial;
@@ -2306,11 +2344,11 @@ export function farPiece(a: AvatarLayers | null, gender: LifeGender): Piece {
         )
         .replace(
           "#include <color_fragment>",
+          // (plan 162 phase 5: the far person on the new body — a channel a region, gen by glb-lod.mts far: red the
+          // top, alpha the bottom, green the shoes, blue the hair, the rest skin)
           `{
-	float cloth = smoothstep( 0.1, 0.4, vColor.r );
-	float top = smoothstep( 0.6, 0.9, vColor.r );
-	float skin = clamp( 1.0 - cloth - vColor.g - vColor.b, 0.0, 1.0 );
-	diffuseColor.rgb *= lifeSkin * skin + mix( lifeBottom, lifeTop, top ) * cloth + lifeShoes * vColor.g + lifeHair * vColor.b;
+	float skin = clamp( 1.0 - vColor.r - vColor.g - vColor.b - vColor.a, 0.0, 1.0 );
+	diffuseColor.rgb *= lifeSkin * skin + lifeTop * vColor.r + lifeBottom * vColor.a + lifeShoes * vColor.g + lifeHair * vColor.b;
 }`,
         );
     },
