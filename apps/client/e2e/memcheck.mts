@@ -432,7 +432,49 @@ try {
   };
   // (plan 97: each geometry by the code that made it — car-life.ts CENSUS; what moved since the cycle before is
   // printed with each row)
+  // (CENSUS_DEPTH=n: each maker by its n nearest frames outside three — 2 by default)
+  if (process.env.CENSUS_DEPTH)
+    await page.evaluate((n) => ((window as any).__censusDepth = n), Number(process.env.CENSUS_DEPTH));
   await page.evaluate(CENSUS);
+  // (LIFE_WHO=1: each life-look body's own geometry (chars/life.ts bakedOf) by who holds its look now — a person in
+  // the view, a car's seat, my first-person arms — or a look disposed or held by nothing known: a body never let go)
+  if (process.env.LIFE_WHO)
+    console.log(
+      "  life who:",
+      await page.evaluate(`(() => {
+        const W = window; const tp = W.__yutopia.tp;
+        let look = null; for (const p of tp.people3.values()) if (p.model && p.model.life) { look = p.model.life; break; }
+        if (!look) return "no look to patch";
+        const P = Object.getPrototypeOf(look); const b0 = P.bakedOf; const d0 = P.dispose;
+        const of = new WeakMap(); W.__lifeGeos = new Set();
+        P.bakedOf = function (i) {
+          const g = b0.call(this, i);
+          if (!this.__site) this.__site = (new Error().stack || "").split("\\n").slice(2, 9).map((l) => l.trim()).join(" < ");
+          of.set(g, new WeakRef(this)); W.__lifeGeos.add(new WeakRef(g));
+          g.addEventListener("dispose", () => { g.__freed = true; });
+          return g;
+        };
+        P.dispose = function () { this.__gone = 1; return d0.call(this); };
+        W.__lifeWho = () => {
+          const owned = new Map();
+          for (const p of tp.people3.values()) if (p.model && p.model.life) owned.set(p.model.life, "person");
+          for (const h of [tp.hands, tp.handsSpare]) if (h && h.person && h.person.model.life) owned.set(h.person.model.life, "arms");
+          const cars = W.__yutopia.cars;
+          if (cars && cars.live) for (const l of cars.live.values()) for (const e of l.people.values()) if (e.m && e.m.life) owned.set(e.m.life, "seat");
+          const out = {}; const sites = {};
+          for (const r of W.__lifeGeos) {
+            const g = r.deref();
+            if (!g || g.__freed) { W.__lifeGeos.delete(r); continue; }
+            const lr = of.get(g); const lk = lr && lr.deref();
+            const k = !lk ? "look collected" : lk.__gone ? "look disposed" : owned.get(lk) || "other";
+            out[k] = (out[k] || 0) + 1;
+            if (lk && !owned.has(lk)) { const sk = k + " | " + lk.__site; sites[sk] = (sites[sk] || 0) + 1; }
+          }
+          return { out, sites: Object.entries(sites).sort((x, y) => y[1] - x[1]).slice(0, 4) };
+        };
+        return "on";
+      })()`),
+    );
   let sitesWas: Record<string, number> | null = null;
   let progsWas: string[] | null = null;
   const armed = process.env.NO_CAR ? null : await armCarLife(page);
@@ -549,6 +591,8 @@ try {
           );
       }
       sitesWas = sites;
+      if (process.env.LIFE_WHO)
+        console.log("  life who:", JSON.stringify(await page.evaluate(() => (window as any).__lifeWho?.() ?? null)));
       // (and the programs new since the last: their material's name, a hash of their key, its start)
       const progs = (await page.evaluate(() =>
         ((window as any).__yutopia.tp.renderer.info.programs ?? []).map((p: any) => {
@@ -561,7 +605,8 @@ try {
       if (progsWas) {
         const fresh = progs.filter((k) => !progsWas?.includes(k));
         const gone = progsWas.filter((k) => !progs.includes(k));
-        if (fresh.length || gone.length) console.log("  programs new:", JSON.stringify(fresh), "gone:", JSON.stringify(gone));
+        if (fresh.length || gone.length)
+          console.log("  programs new:", JSON.stringify(fresh), "gone:", JSON.stringify(gone));
       }
       progsWas = progs;
     }

@@ -10,7 +10,7 @@ plan (no matter the size, I want this game to be perfect)".
 Status: **investigated 2026-12-03 (read-only on the game: measurements on prod builds, seven code audits);
 planned 2026-12-03; forks decided 2026-12-03 (F2 b, the rest as recommended); phases 0–10 built and checked
 2026-12-03/04 (commits 0a4fedbd … ed38cd20 and phase 10's). Left: F7 a (the 245 assets over their budgets, its own
-plan), the far land and trees by distance (the woods' frame), the geometry creep the soak found (older than this plan).**
+plan), the far land and trees by distance (the woods' frame).** (The geometry creep the soak found, older than this plan — car seats' people never disposed — fixed.)
 
 ## The verdict in one paragraph
 
@@ -770,4 +770,15 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
     same maker on top in both (`LifeLook.bakedOf`, a person's own geometry). With `GEO_WHO=1` the geometries the
     scenes reach are flat (4,719–4,748); what grows is the "lost" — drawn once, in no scene now, never disposed:
     922 → 1,145 in 4 cycles, owners scattered (the board round's deck and its scene, 3 a cycle each; merged pieces;
-    garment parts). Its own hunt, after this plan.
+    garment parts).
+
+    **Found and fixed (2026-12-04):** with the makers' stacks deeper (`CENSUS_DEPTH=6`) the bodies came from two
+    callers — a person in the view and `Cars.seatPeople`. The cars make their own model for each person in a seat
+    and let it go three ways — a seat's model made again (cockpit ↔ whole, another seat), someone out of the car, the
+    car itself let go — taking it off the car and never disposing it: three keeps every geometry it has drawn until
+    it's disposed, ~25 a person each time. Disposed now (`car/cars.ts`), and on the cars' own teardown. The memcheck
+    tells now whose each body's geometry is (`LIFE_WHO=1`: a person in the view, a seat, my arms, a look disposed, or
+    nobody's): after the fix every one of them is a live person's. **The soak again, 20 cycles: `memcheck: ok`** —
+    geometries 4,591 → 4,761 (+9 a cycle against +26, the last cycles 4,732–4,787, the garment files' cache filling to
+    its cap: 98 → 116 of 240), heap 1,571 → 1,663 MB within its budget, textures, programs, Jolt, bodies flat. The
+    car spec passes (the flier's test flaky as before: passes alone, twice).

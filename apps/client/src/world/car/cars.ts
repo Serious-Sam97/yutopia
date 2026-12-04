@@ -3810,7 +3810,7 @@ export class Cars {
           l.model.dispose();
         }
         l.sound?.dispose();
-        for (const p of l.people.values()) p.m.root.removeFromParent();
+        for (const p of l.people.values()) p.m.dispose();
         for (const e of l.pets.values()) e.model.dispose();
         this.live.delete(id);
       }
@@ -3904,7 +3904,9 @@ export class Cars {
       keep.add(sid);
       let e = l.people.get(sid);
       if (!e || e.key !== key) {
-        e?.m.root.removeFromParent();
+        // (theirs, made for this seat: let go with its body — only off the car, three kept every piece it had drawn,
+        // ~25 a person a time, for good: plan 161's soak)
+        e?.m.dispose();
         const m = new C.PersonModel(
           this.factory as InstanceType<typeof C.CharFactory>,
           parseAvatar(p.avatar),
@@ -3989,7 +3991,7 @@ export class Cars {
           this.seated.add(sid);
           continue;
         }
-        e.m.root.removeFromParent();
+        e.m.dispose();
         for (const g of Object.values(e.drv?.grips ?? {})) g?.a.removeFromParent();
         e.handle?.removeFromParent();
         e.pull?.removeFromParent();
@@ -8062,6 +8064,7 @@ export class Cars {
     const ph = this.physics();
     for (const l of this.live.values()) {
       l.model.dispose();
+      for (const p of l.people.values()) p.m.dispose();
       l.sound?.dispose();
       if (l.pulled) ph?.carWorld.removePulled(l.pulled);
     }
