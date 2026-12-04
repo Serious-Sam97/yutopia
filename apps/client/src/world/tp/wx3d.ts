@@ -562,12 +562,35 @@ const FRAG = `
 #if defined(WX_LAND) || defined(WX_FIELD)
     // (the land's: today's snow, its own colour and picture where it is)
     fresh = wxSnowC;
+    // (plan 163 phase 7: the wind's ripples in it, long across the wind, and a finer grain near — it was one flat
+    // tone; the fine part gone with distance, where it'd crawl)
+    {
+      vec2 rq = vec2(dot(wxW.xz, vec2(0.8, 0.6)) * 0.7, dot(wxW.xz, vec2(-0.6, 0.8)) * 2.6);
+      float fine = 1.0 - smoothstep(12.0, 40.0, distance(cameraPosition, wxW + wxOff));
+      fresh *= 0.955 + 0.06 * wxN(rq) + 0.035 * fine * (wxN(wxW.xz * 7.0 + 3.0) - 0.5);
+    }
 #endif
     // (old snow: greyer in its hollows, and the snow's own grain in it — not a flat paint)
     vec3 old = mix(vec3(0.57, 0.6, 0.63), vec3(0.79, 0.83, 0.87), smoothstep(0.3, 0.8, wxNm));
     old *= 0.9 + 0.16 * wxGrain;
     diffuseColor.rgb = mix(diffuseColor.rgb, mix(fresh, old, wxMelt * 0.6), cov);
     wxCovered = cov;
+#if defined(WX_LAND) || defined(WX_FIELD)
+    // (plan 163 phase 7) the sparkle: a grain here and there its own facet, lit where the sun's mirror in it meets
+    // the eye — fresh snow most; near only (far, a cell's under a pixel: it'd shimmer)
+    if (cov > 0.3 && wxSun.w > 0.01) {
+      vec2 gq = wxW.xz * 18.0;
+      vec2 gc = floor(gq);
+      if (wxH(gc) > 0.7) {
+        vec3 gp = wxW + wxOff;
+        float gd = distance(cameraPosition, gp);
+        vec3 gn = normalize(wxNw + 0.9 * (vec3(wxH(gc + 1.3), wxH(gc + 2.7), wxH(gc + 5.1)) - 0.5));
+        vec3 gh = normalize(normalize(cameraPosition - gp) + normalize(wxSun.xyz));
+        float sp = pow(max(dot(gn, gh), 0.0), 160.0) * (1.0 - smoothstep(0.1, 0.32, length(fract(gq) - 0.5)));
+        totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * sp * 4.0 * cov * (1.0 - 0.7 * wxMelt) * wxSun.w * (1.0 - smoothstep(9.0, 22.0, gd));
+      }
+    }
+#endif
   }
   // ── the wet (the snow's meltwater, the rain's — W7): what isn't under snow darkens, by how much
   // it soaks up (earth most, a car's paint hardly); the hard and the smooth take a soft sheen, the
