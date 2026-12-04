@@ -33,7 +33,8 @@ export class Body {
 
   swayAsked = false;
   /** (plan 135) everyone's clothes live on Jolt, within the view distance */
-  cloth: import("@/world/look/cloth-hub").ClothHub | null = null;
+  // (plan 161 phase 3: stepped in a worker — `?cloth=local` the page's own hub, as before)
+  cloth: import("@/world/look/cloth-hub").ClothHub | import("@/world/look/cloth-remote").ClothRemote | null = null;
   clothAsked = false;
 
   /** (plan 58 5d) I'm down on the ragdoll: the walker holds me still till I'm up */

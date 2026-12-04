@@ -117,7 +117,17 @@ async function goTo(page: Page, at: { x: number; y: number; level: number }, set
     .catch(() => console.log("  (never arrived)"));
   await page.waitForTimeout(settle);
   await noon(page);
+  await aim(page);
 }
+/** (plan 161 phase 3) the camera the same way every run — the iso's old look, a little down — : where it faced last
+ *  run to run, a place's draws were 500 one run and 1,700 the next */
+const aim = (page: Page) =>
+  page.evaluate(() => {
+    const tp = (window as any).__yutopia.tp;
+    if (!tp) return;
+    tp.yaw = -Math.PI * 0.75;
+    tp.pitch = 0.25;
+  });
 const noon = (page: Page) =>
   page.evaluate(() => {
     const c = (window as any).__yutopia;
@@ -467,6 +477,7 @@ for (const s of RUN) {
       const bots = await crowd(page, 20);
       await page.waitForTimeout(10_000); // (their looks made: the build queue's, not the window's)
       await noon(page);
+      await aim(page);
       res.places.crowd = note("crowd", await measure(bcdp, page, SECS * 1000));
       for (const b of bots) await b.leave().catch(() => {});
     } else if (place === "drive") {
@@ -515,6 +526,20 @@ for (const s of RUN) {
     for (const r of af.sort((a: any, b: any) => b.ms - a.ms))
       console.log(`    ${String(Math.round(r.ms)).padStart(6)} ms ×${r.n}  max ${Math.round(r.max)}  ${r.k}`);
     res.tour.afterFrame = af;
+    // (plan 161 phase 3: people's looks made in the frames — chars/model.ts lookStats)
+    const looks = await page.evaluate(() => (globalThis as any).__looks ?? null);
+    if (looks?.n)
+      console.log(
+        `    people's looks made: ${looks.n}, ${Math.round(looks.ms)} ms, max ${Math.round(looks.max)} ms` +
+          (looks.parts
+            ? ` (${Object.entries(looks.parts as Record<string, number>)
+                .map(([k, v]) => `${k} ${Math.round(v)}`)
+                .join(" · ")})`
+            : ""),
+      );
+    for (const x of looks?.slow ?? [])
+      console.log(`      ${String(x.ms).padStart(5)} ms at ${(x.at / 1000).toFixed(1)} s  ${x.what}`);
+    res.tour.looks = looks;
     if (longs.length) breaks.push(`${s} · tour: ${longs.length} frames over 50 ms (worst ${res.tour.worst})`);
   }
   if (process.env.IDLE !== "0") {

@@ -1170,6 +1170,12 @@ export class LiveCloth {
     this.ms = this.tSkin + this.parts[2];
   }
 
+  /** (plan 161 phase 3) the drawn garment's motion as the last step left it (the displacement mode) — the worker's
+   *  answer to the page */
+  get displacement(): Float32Array | null {
+    return (this.disp?.array as Float32Array | undefined) ?? null;
+  }
+
   /** whether the shared step moves it (a body asleep in it costs nothing) */
   setActive(on: boolean): void {
     const bi = this.jolt.GetPhysicsSystem().GetBodyInterface();
@@ -1183,6 +1189,39 @@ export class LiveCloth {
       for (const c of this.caps) bi.DeactivateBody(c.id);
     }
   }
+}
+
+/** (plan 161 phase 3) the drawn garment made to take a cloth's motion stepped elsewhere (cloth.worker.ts): its own
+ *  copy of the geometry with the motion as an attribute, read in its shader — as LiveCloth's displacement mode does
+ *  to it; `undo` gives it back as it was */
+export function clothDisp(src: SkinnedMesh): { disp: BufferAttribute; undo(): void } {
+  const g0 = src.geometry;
+  const count = g0.getAttribute("position").count;
+  const disp = new BufferAttribute(new Float32Array(count * 3), 3);
+  const gd = new BufferGeometry();
+  for (const [k, a] of Object.entries(g0.attributes)) gd.setAttribute(k, a);
+  gd.morphAttributes = g0.morphAttributes;
+  gd.morphTargetsRelative = g0.morphTargetsRelative;
+  gd.setIndex(g0.getIndex());
+  gd.boundingBox = g0.boundingBox;
+  gd.boundingSphere = g0.boundingSphere;
+  gd.setAttribute("_clothd", disp);
+  src.geometry = gd;
+  clothShader(src.material as Material);
+  const culled = src.frustumCulled;
+  src.frustumCulled = false;
+  return {
+    disp,
+    undo() {
+      src.frustumCulled = culled;
+      if (src.geometry !== gd) return;
+      src.geometry = g0;
+      for (const k of Object.keys(gd.attributes)) if (k !== "_clothd") gd.deleteAttribute(k);
+      gd.morphAttributes = {};
+      gd.setIndex(null);
+      gd.dispose();
+    },
+  };
 }
 
 /** a garment's material made to read the live cloth's motion (`_clothd`, after the skinning) — once */

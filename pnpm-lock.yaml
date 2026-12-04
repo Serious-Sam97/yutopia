@@ -166,6 +166,9 @@ overrides:
   '@types/earcut': 3.0.0
   jolt-physics: link:./packages/jolt
 
+patchedDependencies:
+  three@0.186.1: a851e744502187504eb5dc049f337d9c66b74b82bde413491829bb79fa90035d
+
 importers:
 
   .:
@@ -214,7 +217,7 @@ importers:
         version: 19.1.0(react@19.1.0)
       three:
         specifier: 0.186.1
-        version: 0.186.1
+        version: 0.186.1(patch_hash=a851e744502187504eb5dc049f337d9c66b74b82bde413491829bb79fa90035d)
     devDependencies:
       '@playwright/test':
         specifier: 1.63.0
@@ -2205,7 +2208,7 @@ snapshots:
 
   tapable@2.3.3: {}
 
-  three@0.186.1: {}
+  three@0.186.1(patch_hash=a851e744502187504eb5dc049f337d9c66b74b82bde413491829bb79fa90035d): {}
 
   tslib@1.9.3: {}
 

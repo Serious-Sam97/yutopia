@@ -203,26 +203,51 @@ export function liftOf(g: BufferGeometry, lifts: Float32Array[]): Float32Array |
   return out;
 }
 
-/** Each point of `g` standing where one of `lists`' (stride `stride`, x y z first) is, within 1.5 mm. */
+/** Each point of `g` standing where one of `lists`' (stride `stride`, x y z first) is, within 1.5 mm — `hit` with
+ *  the point and where in the list its match starts, a list at a time. (plan 161 phase 3) Each list's matches kept,
+ *  by the geometry's positions and the list (both the files', never changed): an outfit's body, its layers and their
+ *  lifts were matched again for every outfit with that garment in it, ~20 ms a person made. */
 function pointsAt(
   g: BufferGeometry,
   lists: Float32Array[],
   stride: number,
   hit: (i: number, list: ArrayLike<number>, j: number) => void,
 ): void {
+  const pos = g.getAttribute("position");
+  let per = matched.get(pos);
+  if (!per) {
+    per = new WeakMap();
+    matched.set(pos, per);
+  }
+  for (const list of lists) {
+    let m = per.get(list);
+    if (!m) {
+      m = matchesOf(pos, list, stride);
+      per.set(list, m);
+    }
+    for (let k = 0; k < m.length; k += 2) hit(m[k], list, m[k + 1]);
+  }
+}
+const matched = new WeakMap<object, WeakMap<Float32Array, Int32Array>>();
+
+/** (pointsAt's matching) each point of `pos` and the start of the first of `h`'s within 1.5 mm, in pairs */
+function matchesOf(
+  pos: { count: number; getX(i: number): number; getY(i: number): number; getZ(i: number): number },
+  h: Float32Array,
+  stride: number,
+): Int32Array {
   const cell = 0.004;
-  // (a cell by its number — ±2 m in 4 mm cells fits 10 bits an axis: a string a cell made it ~3× slower)
+  // (a cell by its number — ±2 m in 4 mm cells fits 10 bits an axis: a string a cell made it ~3× slower; each cell
+  // its list's starts)
   const grid = new Map<number, number[]>();
   const key = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
-  for (const h of lists)
-    for (let i = 0; i + stride - 1 < h.length; i += stride) {
-      const k = key(Math.floor(h[i] / cell), Math.floor(h[i + 1] / cell), Math.floor(h[i + 2] / cell));
-      const row = Array.from(h.subarray(i, i + stride));
-      const list = grid.get(k);
-      if (list) list.push(...row);
-      else grid.set(k, row);
-    }
-  const pos = g.getAttribute("position");
+  for (let i = 0; i + stride - 1 < h.length; i += stride) {
+    const k = key(Math.floor(h[i] / cell), Math.floor(h[i + 1] / cell), Math.floor(h[i + 2] / cell));
+    const at = grid.get(k);
+    if (at) at.push(i);
+    else grid.set(k, [i]);
+  }
+  const out: number[] = [];
   const tol = 0.0015 ** 2;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
@@ -234,19 +259,20 @@ function pointsAt(
     search: for (let a = -1; a <= 1; a++)
       for (let b = -1; b <= 1; b++)
         for (let c = -1; c <= 1; c++) {
-          const list = grid.get(key(cx + a, cy + b, cz + c));
-          if (!list) continue;
-          for (let j = 0; j < list.length; j += stride) {
-            const dx = list[j] - x;
-            const dy = list[j + 1] - y;
-            const dz = list[j + 2] - z;
+          const at = grid.get(key(cx + a, cy + b, cz + c));
+          if (!at) continue;
+          for (const j of at) {
+            const dx = h[j] - x;
+            const dy = h[j + 1] - y;
+            const dz = h[j + 2] - z;
             if (dx * dx + dy * dy + dz * dz < tol) {
-              hit(i, list, j);
+              out.push(i, j);
               break search;
             }
           }
         }
   }
+  return Int32Array.from(out);
 }
 
 /** The body's triangles that still show under `specs` (and under the person's own outfit, `own`) — null

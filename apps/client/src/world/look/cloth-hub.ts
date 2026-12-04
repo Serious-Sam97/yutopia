@@ -208,7 +208,7 @@ export class ClothHub {
 
 /** a person's live garments, shown: their outermost top or coat (a coat over a top), and a skirt (plan 135, every
  *  garment that hangs — 2026-11-29) — far off, their coarse far figure is drawn and the garments hidden: none */
-function liveWorn(model: PersonModel): SkinnedMesh[] {
+export function liveWorn(model: PersonModel): SkinnedMesh[] {
   let src: SkinnedMesh | null = null;
   let skirt: SkinnedMesh | null = null;
   model.root.traverseVisible((o) => {
@@ -224,7 +224,7 @@ function liveWorn(model: PersonModel): SkinnedMesh[] {
   return out;
 }
 
-function bodyOf(model: PersonModel): SkinnedMesh | null {
+export function bodyOf(model: PersonModel): SkinnedMesh | null {
   let body: SkinnedMesh | null = null;
   model.root.traverse((o) => {
     if ((o as SkinnedMesh).isSkinnedMesh && /-body$/.test(o.name)) body = o as SkinnedMesh;

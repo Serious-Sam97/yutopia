@@ -1222,6 +1222,8 @@ export class Person3D {
       this.lookSeen = k;
     }
     if (this.model.avatar !== p.avatar || this.model.lod !== lod) this.model.set(p.avatar, lod);
+    // (plan 161 phase 3: the small parts within 6 m — back in by 6, out past 7)
+    this.model.setDetail(d < (this.model.detailNear ? 7 : 6));
     this.model.update(d);
     // (how they walk is their look's: plan 58 4e)
     // (plan 58 8: the shadowed limp, heavy)

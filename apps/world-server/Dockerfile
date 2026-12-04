@@ -5,6 +5,8 @@ WORKDIR /app
 # the same pnpm as the dev stack (an unpinned corepack fetches the newest)
 RUN corepack enable && corepack prepare pnpm@12.6.0 --activate
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# (plan 161: three patched — pnpm-workspace.yaml patchedDependencies)
+COPY patches patches
 COPY packages/shared/package.json packages/shared/
 # Jolt built here (packages/jolt: pnpm-workspace.yaml links `jolt-physics` to it — plan 72)
 COPY packages/jolt packages/jolt

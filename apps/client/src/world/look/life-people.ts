@@ -929,6 +929,9 @@ function finish(name: string, mat: MeshStandardMaterial, hasColour: boolean, iri
 // ── groomed hair under a hat (plan 132) ──────────────────────────────────────────────────────────────
 
 const pressed = new WeakMap<BufferGeometry, Map<string, BufferGeometry>>();
+/** (plan 161 phase 3) a pressed hair's place in `pressed` — out of it when it's let go (doneWithOutfit took its
+ *  attributes off and left it there: the next under that hat drew no hair) */
+const pressedIn = new WeakMap<BufferGeometry, { m: Map<string, BufferGeometry>; key: string }>();
 /** Hair under a hat: each vertex over its brim pulled toward the head's middle until it's inside the hat — the
  *  hat's inner surface, round the middle in 16 × 10 directions, the nearest of its vertices each way, 4 mm in.
  *  Under the brim it's left as it is (hair out under a cap); a band over the brim blends the two. Cached a hair
@@ -1014,6 +1017,7 @@ export function hatPressed(g: BufferGeometry, hat: LifePart[]): BufferGeometry {
   pa.needsUpdate = true;
   out.computeBoundingSphere();
   m.set(key, out);
+  pressedIn.set(out, { m, key });
   return out;
 }
 
@@ -1473,15 +1477,35 @@ export async function lifeWornOf(
 // own index, and its own copy of the shapes as a texture on the GPU (the body's ~1 MB) — so one no one wears any
 // more is let go with the last of them (docs/plan/89-the-weight.md: every outfit anyone had worn was kept, a
 // visitor's, every one tried on); made again if it's worn again.
+// (plan 161 phase 3: the last SPARE pieces no one wears kept, the longest unworn let go first — someone gone a while
+// and back, or the next in the same clothes, had theirs made again: ~100 ms in the frame each on an M4 Pro. A person
+// is ~5 pieces (body, layers, pressed hair, an extra): ~20 people's; each its own index or positions, ≤ ~0.3 MB)
 const outfitUsers = new Map<BufferGeometry, number>();
+const SPARE = 96;
+const spare = new Map<BufferGeometry, LifeBase>();
 function wearOutfit(g: BufferGeometry) {
+  spare.delete(g);
   outfitUsers.set(g, (outfitUsers.get(g) ?? 0) + 1);
 }
 function doneWithOutfit(base: LifeBase, g: BufferGeometry) {
   const n = (outfitUsers.get(g) ?? 1) - 1;
   if (n > 0) return void outfitUsers.set(g, n);
   outfitUsers.delete(g);
+  spareOutfit(base, g);
+}
+function spareOutfit(base: LifeBase, g: BufferGeometry) {
+  spare.delete(g);
+  spare.set(g, base);
+  for (const [og, ob] of spare) {
+    if (spare.size <= SPARE) break;
+    spare.delete(og);
+    letOutfitGo(ob, og);
+  }
+}
+function letOutfitGo(base: LifeBase, g: BufferGeometry) {
   for (const [k, v] of base.outfits) if (v === g) base.outfits.delete(k);
+  const pi = pressedIn.get(g);
+  if (pi && pi.m.get(pi.key) === g) pi.m.delete(pi.key);
   // (its arms' cut too — first person's hands)
   const arms = armCuts.get(g);
   armCuts.delete(g);
@@ -1583,6 +1607,19 @@ function overWorn(base: LifeBase, part: LifePart, cloth: LifePart[], coat: numbe
     .join(",")}@${coat.toFixed(3)}`;
   const had = base.outfits.get(key);
   if (had) return had;
+  // (plan 161 phase 3: one that lies on nothing — a necklace over a tee's neckline — known too: it was searched for
+  // again for everyone wearing it, every time)
+  const flat = unlifted.get(base);
+  if (flat?.has(key)) return part.geometry;
+  const geo = liftedOver(base, part, cloth, coat, key);
+  if (geo === part.geometry) {
+    if (flat) flat.add(key);
+    else unlifted.set(base, new Set([key]));
+  }
+  return geo;
+}
+const unlifted = new WeakMap<LifeBase, Set<string>>();
+function liftedOver(base: LifeBase, part: LifePart, cloth: LifePart[], coat: number, key: string): BufferGeometry {
   const g = part.geometry;
   const pos = g.getAttribute("position");
   // (its own `coat` shape — out over thick clothes, coatOf — in first: lifted only by what that leaves under the cloth,
@@ -2104,6 +2141,15 @@ function layered(
 function hidesOf(_base: LifeBase, w: LifePart): Float32Array {
   const h = w.hides as Float32Array;
   if (!/^wear-bottom-/.test(w.name)) return h;
+  // (plan 161 phase 3: once a garment — the body's matches to it are kept by this list, life-wear.ts pointsAt)
+  const had = bottomHides.get(h);
+  if (had) return had;
+  const out = waistHides(w, h);
+  bottomHides.set(h, out);
+  return out;
+}
+const bottomHides = new WeakMap<Float32Array, Float32Array>();
+function waistHides(w: LifePart, h: Float32Array): Float32Array {
   const pos = w.geometry.getAttribute("position");
   const off = w.geometry.getAttribute("_off");
   const BINS = 32;
@@ -2266,34 +2312,9 @@ export function farPiece(a: AvatarLayers | null, gender: LifeGender): Piece {
   };
 }
 
-/** The base as this avatar (or as the file is, without one); `worn`: in the made garments (phase 5). */
-export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn | null = null): LifeBody {
-  // (plan 138 F5: the weight slider between the builds — the slim or broad joints and morph by how far)
-  const wt = a ? weightOf(a) : 0;
-  const build: LifeBuild = wt < 0 ? "slim" : wt > 0 ? "broad" : "regular";
-  const far = Math.abs(wt);
-  const off = build === "regular" ? {} : (base.bodies[build] ?? {});
-  const at = {} as Record<BoneName, Vector3>;
-  for (const b of ALL_BONES) {
-    const o = off[b];
-    // (a base without the knuckles — before plan 77's, a made-up one — has each at its parent)
-    at[b] = (base.at[b] ?? at[parentOf(b) as BoneName]).clone();
-    if (o) at[b].add(new Vector3(...o).multiplyScalar(far));
-  }
-  // (plan 134 phase 4: joints a worn file places — a shoe's lace knots — moved with their parent as the build moves it)
-  for (const w of worn?.parts ?? [])
-    for (const [j, p] of Object.entries(w.joints ?? {}) as [BoneName, Vector3][]) {
-      const par = parentOf(j) as BoneName;
-      at[j] = p.clone().add(at[par]).sub(base.at[par]);
-    }
-  const rest = {} as Record<BoneName, Vector3>;
-  for (const b of ALL_BONES) {
-    const p = parentOf(b);
-    rest[b] = p ? at[b].clone().sub(at[p]) : at[b].clone();
-  }
-  const mine: Material[] = [];
-  // (without an avatar — the benches — each person's own tone from phase 0b: the file's skin is grey)
-  const skinHex = a?.skin ?? (base.gender === "man" ? "#e2b996" : "#5b3a27");
+/** (plan 161 phase 3) What's worn as lifeBody draws it: the parts, and each one's geometry for this outfit (its body
+ *  cut, a layer under another, hair under a hat, an extra over the cloth — each cached on the base). */
+function outfitOf(base: LifeBase, worn: LifeWorn | null) {
   // what's worn: the made garments in place of the file's own outfit (its shoes, its hair, as worn)
   const names = worn?.names ?? [];
   const has = (r: string) => names.some((n) => roleOf(n) === r);
@@ -2314,7 +2335,6 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
   // coat, a top under a coat — 5.4: a skirt came through a coat at the hips)
   const over = (r: string) =>
     names.filter((n) => (r === "bottom" ? ["top", "outer"] : r === "top" ? ["outer"] : []).includes(roleOf(n)));
-  const outfits: BufferGeometry[] = [];
   // (plan 134: a top under a sewn coat — all but its neck hidden by it — leaves the skin to the coat: its own armpit
   // layer, drawn on the skin, came out through the coat's back in a run)
   const buried = (w: LifePart) =>
@@ -2327,8 +2347,7 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
   const hat = wornParts.filter((p) =>
     /^wear-hat-(?!earmuffs$|headphones$|headband$|visor$|hairclip$)[a-z]+$/.test(p.name),
   );
-  const parts = all.map((p) => {
-    const was = p.geometry;
+  const geoOf = (p: LifePart): BufferGeometry => {
     if (hat.length && /^wear-hair-.+-(groom|scalp)$/.test(p.name)) p = { ...p, geometry: hatPressed(p.geometry, hat) };
     if (p.name === "body")
       p = {
@@ -2363,6 +2382,65 @@ export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn 
       );
       if (cloth.length) p = { ...p, geometry: overWorn(base, p, cloth, coatOf(base, names)) };
     }
+    return p.geometry;
+  };
+  return { names, all, onSkin, geoOf };
+}
+
+/** (plan 161 phase 3) An outfit's pieces made ahead, a few at a time — lifeBody then finds them all made: someone's
+ *  first look was every piece at once in one frame (~100–150 ms on an M4 Pro). At least one piece a call, then on
+ *  while within `ms`; true once they're all made. Made and not yet worn, they wait among the spare. */
+export function lifeBodyPrep(base: LifeBase, worn: LifeWorn | null, ms: number): boolean {
+  const t0 = performance.now();
+  const o = outfitOf(base, worn);
+  const whole = base.parts.find((p) => p.name === "body")?.geometry;
+  const steps: (() => void)[] = o.all.map((p) => () => {
+    const g = o.geoOf(p);
+    if (g !== p.geometry && !outfitUsers.has(g)) spareOutfit(base, g);
+  });
+  for (const w of o.onSkin)
+    if (w.lifts && whole) steps.push(() => underLayer(whole, w.lifts as Float32Array, w.tucks ?? null));
+  for (const step of steps) {
+    step();
+    if (performance.now() - t0 > ms) return step === steps[steps.length - 1];
+  }
+  return true;
+}
+
+/** The base as this avatar (or as the file is, without one); `worn`: in the made garments (phase 5). */
+export function lifeBody(base: LifeBase, a: AvatarLayers | null, worn: LifeWorn | null = null): LifeBody {
+  // (plan 138 F5: the weight slider between the builds — the slim or broad joints and morph by how far)
+  const wt = a ? weightOf(a) : 0;
+  const build: LifeBuild = wt < 0 ? "slim" : wt > 0 ? "broad" : "regular";
+  const far = Math.abs(wt);
+  const off = build === "regular" ? {} : (base.bodies[build] ?? {});
+  const at = {} as Record<BoneName, Vector3>;
+  for (const b of ALL_BONES) {
+    const o = off[b];
+    // (a base without the knuckles — before plan 77's, a made-up one — has each at its parent)
+    at[b] = (base.at[b] ?? at[parentOf(b) as BoneName]).clone();
+    if (o) at[b].add(new Vector3(...o).multiplyScalar(far));
+  }
+  // (plan 134 phase 4: joints a worn file places — a shoe's lace knots — moved with their parent as the build moves it)
+  for (const w of worn?.parts ?? [])
+    for (const [j, p] of Object.entries(w.joints ?? {}) as [BoneName, Vector3][]) {
+      const par = parentOf(j) as BoneName;
+      at[j] = p.clone().add(at[par]).sub(base.at[par]);
+    }
+  const rest = {} as Record<BoneName, Vector3>;
+  for (const b of ALL_BONES) {
+    const p = parentOf(b);
+    rest[b] = p ? at[b].clone().sub(at[p]) : at[b].clone();
+  }
+  const mine: Material[] = [];
+  // (without an avatar — the benches — each person's own tone from phase 0b: the file's skin is grey)
+  const skinHex = a?.skin ?? (base.gender === "man" ? "#e2b996" : "#5b3a27");
+  // what's worn: the made garments in place of the file's own outfit (its shoes, its hair, as worn)
+  const { names, all, onSkin, geoOf } = outfitOf(base, worn);
+  const outfits: BufferGeometry[] = [];
+  const parts = all.map((p) => {
+    const was = p.geometry;
+    p = { ...p, geometry: geoOf(p) };
     if (p.geometry !== was) {
       wearOutfit(p.geometry);
       outfits.push(p.geometry);

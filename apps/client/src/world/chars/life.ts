@@ -23,6 +23,7 @@ import {
   BufferGeometry,
   Color,
   Float32BufferAttribute,
+  type InterleavedBufferAttribute,
   type Material,
   Matrix4,
   MeshBasicMaterial,
@@ -80,6 +81,18 @@ export function lifeMod(): LifeMod | null {
 /** A gender's file through `h`, once loaded (null meanwhile: asked for). */
 export function lifeBaseNow(g: LifeGender, h: LifeHost): LifeBase | null {
   return lifeMod()?.lifeBaseNow(g, h.renderer) ?? null;
+}
+
+/** (plan 161 phase 3) Both people's files and their far figures asked for, and whether they're all in — the loading
+ *  screen waits on them: the second gender's file came in at its first person in play, 1.6 s of the page's frames
+ *  (its scene read, its parts made ready) on an M4 Pro. */
+export function lifeFilesIn(h: LifeHost): boolean {
+  let all = true;
+  for (const g of ["man", "woman"] as LifeGender[]) {
+    if (!lifeBaseNow(g, h)) all = false;
+    if (!lifeFarNow(g, h)) all = false;
+  }
+  return all;
 }
 
 /** A gender's far person (plan 73 4.5), once loaded (null meanwhile: asked for). */
@@ -283,6 +296,18 @@ export const HOOK_CURL = 1.25;
 /** (how long a dropped look's GPU side is kept: past the next frames that draw what replaced it) */
 const DISPOSE_LATER_MS = 1500;
 
+/** (plan 161 phase 3) each part's live shapes' lists, by which are live — shared by every person's copy of it */
+const sharedMorphs = new WeakMap<
+  BufferGeometry,
+  Map<
+    string,
+    {
+      position: (BufferAttribute | InterleavedBufferAttribute)[];
+      normal: (BufferAttribute | InterleavedBufferAttribute)[] | null;
+    }
+  >
+>();
+
 export class LifeLook {
   readonly body: LifeBody;
   readonly gender: LifeGender;
@@ -359,6 +384,9 @@ export class LifeLook {
   private lights = new Map<number, { full: BufferGeometry; light: BufferGeometry }>();
   /** (plan 73 4.5) drawn as the far person: one coarse mesh (when it's loaded) */
   private farOn = false;
+  /** (plan 161 phase 3) past a few metres: the mouth's inside, the lashes' cards, the brows' soft edge not drawn,
+   *  the shoes' small pieces cast no shadow — a few pixels each, a draw each */
+  private fineOff = false;
   private farAt = -1;
   private bound: { skeleton: Skeleton; root: Object3D } | null = null;
   private M: LifeMod;
@@ -642,6 +670,7 @@ export class LifeLook {
     // (plan 134: a sewn garment is one sheet of cloth — in the shadow map it shadowed itself in stripes a
     // centimetre apart; the body under it, drawn a few millimetres in, casts the person's shadow)
     sm.castShadow = !/^(eyes|lashes|brows|teeth|tongue)$/.test(part.name) && !part.hides;
+    sm.userData.cast = sm.castShadow;
     sm.receiveShadow = true;
     // (culled by a sphere round the whole figure, generous enough for any pose — as today's)
     sm.frustumCulled = this.part !== "arms";
@@ -730,6 +759,14 @@ export class LifeLook {
       const e = this.edges.get(i);
       if (e) e.geometry = sm.geometry;
     }
+  }
+
+  /** (plan 161 phase 3, F1 b) Within a few metres every part; past them the small ones a draw each that can't be
+   *  seen there (`fineOff`). Cheap to call every frame. */
+  setDetail(near: boolean): void {
+    if (near !== this.fineOff) return;
+    this.fineOff = !near;
+    this.setState(this.state);
   }
 
   /** Near (every part) or far (the one coarse mesh, once its file's in). Cheap to call every frame. */
@@ -828,14 +865,22 @@ export class LifeLook {
       const fine = /^(lashes|brows|teeth|tongue)$/.test(part.name);
       // (near: every part but the far one; far: it alone)
       const here = (part.name === "far") === this.farOn;
-      sm.visible = here && !(over && fine);
+      // (plan 161: past a few metres, the mouth's inside and the lashes' cards — a few pixels, a draw each)
+      const thin = this.fineOff && /^(teeth|tongue|wear-lashes-groom)$/.test(part.name);
+      sm.visible = here && !(over && fine) && !thin;
+      // (and the shoes' small pieces — laces, metal, a second material — no shadow of their own: a centimetre's)
+      sm.castShadow = !!sm.userData.cast && !(this.fineOff && /^wear-shoes-[a-z]+-/.test(part.name));
       if (over) sm.material = part.name === "hair" && this.cut ? this.cut : over;
       else sm.material = s === "away" && this.away[i] ? this.away[i] : own;
       const d = this.depth.get(i);
       if (d) d.visible = faded && sm.visible;
       // (the soft edge with their own look only: away, or under the one material, the core alone)
       const e = this.edges.get(i);
-      if (e) e.visible = sm.visible && !over && s !== "away";
+      // (`want`: the hair pass shows it again where it isn't drawing that hair itself — never where it's hidden)
+      if (e) {
+        e.userData.want = sm.visible && !over && s !== "away" && !(this.fineOff && part.name === "wear-brows-groom");
+        e.visible = e.userData.want;
+      }
     });
   }
 
@@ -903,9 +948,23 @@ export class LifeLook {
     // (none left: no shape lists at all — an empty one still turns three's morph code on, with no count: the
     // shader didn't compile and the piece wasn't drawn)
     if (keep.length) {
-      g.morphAttributes.position = keep.map((k) => morphs[dict[k]]);
-      const nm = src.morphAttributes.normal;
-      if (nm) g.morphAttributes.normal = keep.map((k) => nm[dict[k]]);
+      // (plan 161 phase 3: the same lists for everyone wearing this part with these shapes live — three's morph
+      // texture is made once for them (patches/three: keyed by the list), not once a person: ~6–9 MB and a fill of
+      // every point, each person's first frame)
+      const sig = keep.join("|");
+      let bySig = sharedMorphs.get(src);
+      if (!bySig) {
+        bySig = new Map();
+        sharedMorphs.set(src, bySig);
+      }
+      let lists = bySig.get(sig);
+      if (!lists) {
+        const nm = src.morphAttributes.normal;
+        lists = { position: keep.map((k) => morphs[dict[k]]), normal: nm ? keep.map((k) => nm[dict[k]]) : null };
+        bySig.set(sig, lists);
+      }
+      g.morphAttributes.position = lists.position;
+      if (lists.normal) g.morphAttributes.normal = lists.normal;
     }
     g.morphTargetsRelative = src.morphTargetsRelative;
     g.boundingBox = src.boundingBox;

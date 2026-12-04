@@ -299,6 +299,78 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
    The garment cache an LRU. Car and bike occupants on the same tiers. Live cloth in a Web Worker with its own Jolt
    (joints in, displacements out as transferables; no SharedArrayBuffer — no COOP/COEP with LiveKit/YouTube).
 
+   **Built 2026-12-04.** Done:
+   - **The cloth in a worker** (F3 a: `look/cloth.worker.ts` + `look/cloth-remote.ts`): the worker has its own Jolt and
+     runs `LiveCloth` as it was (cloth-live.ts untouched but for a getter and `clothDisp`) on a stand-in of each
+     garment — its bones by name with their inverse binds, its rest places, the body's skin for the capsules. The page
+     sends each frame the bones' matrices in the garment's space and gets back each stepped one's motion for the
+     shader (the displacement mode: the cloth's sway, added on the GPU after the skinning) — a frame late, one frame in
+     flight, so a slow step is a slower sway, never a slower frame. The worker's budget is 6 ms (the page's was 3), the
+     same turns and iterations as ClothHub. Its files fetched there (whole addresses: the worker's own is a blob's).
+     `?cloth=local` is the page's hub as before. The page's `tp:cloth`: 2.1–3.3 ms → 0.04–0.2 (High), 5.5–6.5 → 0.2
+     (M1). The sway the same (the walk's farthest point off its skinning 53–66 mm worker, 40–66 page); stills alike.
+   - **Far people drew their hair three times over.** The hair pass set every groomed part's soft edge visible where
+     it wasn't drawing that hair itself — the hair, brows and lashes of everyone far off, whose hair is hidden behind
+     their one coarse figure: 3 more draws a person and 15–60k triangles (an afro's edge 62k) to the street's end. The
+     edge's look now says whether it's wanted (`userData.want`, `setState`). A far person is 1 mesh, 4–5k triangles
+     (was 4, 20–67k).
+   - **Tier B by distance** (`LifeLook.setDetail`, in by 6 m, out past 7): the mouth's inside, the lashes' cards and
+     the brows' soft edge not drawn, the shoes' small pieces (laces, metal, a second material) cast no shadow. A person
+     at 8 m 20 → 15 meshes. In town 151 → 88 of the people's meshes (16–17 people).
+   - **Morph textures shared** (patches/three@0.186.1.patch, `WebGLMorphtargets` keyed by the morph list, kept while
+     any geometry uses it): each person's copy of a part had its own float texture of the live shapes (~6–9 MB and a
+     fill of every point on their first frame); `LifeLook.bakedOf` hands everyone the same lists for a part and its
+     live shapes. Town: 201 morph meshes on 80 lists. The Docker dev server takes the patch at its next start (its
+     `pnpm install`); unpatched, the lists are shared and nothing else changes.
+   - **Looks a few a frame** (`chars/model.ts lookTurn`): within 6 m at once, others while ~4 ms of the frame is left
+     (the first always) — a crowd's last garment file in, everyone waiting on it was made in the one frame. Timed in
+     `__looks` (the bench prints it).
+   - **Making a look, cut** (`__looks.parts` — the bench prints where it goes): 87% of a look was its outfit's pieces
+     (the body cut to it, each layer under another, the hair under a hat, an extra over the cloth), each made the
+     first time an outfit's seen and let go with its last wearer. Now:
+     - both genders' files and far figures loaded behind the loading screen (`lifeFilesIn`: the second's arrival in
+       play was 1.6 s of parsing; ready +0–3 s);
+     - the pieces no one wears kept, the last 96 (~20 people's, ≤ ~0.3 MB each) — someone gone and back, or the next
+       in the same clothes: town again 2 ms of pieces (was ~110 ms a person);
+     - the skin's matches to a garment's hides, tucks and lifts kept by the file's own lists (`life-wear.ts
+       pointsAt`), and a bottom's waistband hides once (`hidesOf`) — matched again for every outfit with that garment;
+     - an extra that lies on nothing (a necklace over a tee's neckline) known as such — searched for again each time;
+     - beyond 6 m the pieces made ahead, a few a frame (`lifeBodyPrep`, ~2 ms past the first, at most 16 frames),
+       then the look with every piece made: town's looks max 30 ms (was 100–150).
+     The tour's looks: 94 made, 6.1 s, max 536 ms → 82, 1.7 s in the frame (2.0 s of pieces ahead), max 139.
+   - **Hair under a hat lost once its last wearer left**: the pressed hair was let go (its attributes taken off) but
+     kept in its cache — the next under that hat drew no hair. Out of the cache with it.
+   - The burner (plan 153) was 15 meshes, each shadowed: the small crime props merged a colour each (`crime-props.ts`).
+   - Tier C was already there: plan 137's rates (every frame to 10 m, 30 Hz to 22, 15 to 40, 10 beyond), off screen
+     2 Hz, legs solved to 25 m; the far figure one shadow. Tier E is phase 2's (no model past 260 m).
+   - **Not done: the instanced crowd (D, F5 a).** Measured first: with the edges gone a far person is one draw and one
+     shadow of 4–5k triangles — town's 13 far people 26 draws of 1,700–2,200. Instancing their skinned figure (a bone
+     texture an instance, the lit material's piece an instance) saves ~24 draws: kept for when phases 4–6 have taken
+     the world's thousands and people are what's left, or the server sends more of them.
+
+   | fps · draws | phase 2 (camera as it fell) | phase 3 |
+   |---|---|---|
+   | High lot still / walk | 40.1 · 964 / 43.2 · 1,553 | 46.1 · 1,057 / 44.3 · 1,463 |
+   | High lawn still / walk | 50.3 · 427 / 47.4 · 510 | 48.6 · 571 / 44.5 · 683 |
+   | High woods still / walk | 37.6 · 315 / 24.9 · 1,991 | 30.5 · 452 / 26.2 · 502 |
+   | High town still / walk | 36.2 · 2,393 / 36.5 · 1,684 | 31.4 · 3,254 / 26.8 · 3,852 |
+   | High crowd · drive | 26.5 · 1,342 · 57.1 · 326 | 25.6 · 2,594 · 48.4 · 2,160 |
+   | High tour: frames over 50 ms (worst) | 87 (—) | 62 (210 ms) |
+   | M1 lot / lawn / woods (walk) | 30.2 / 35.2 / 22.6 | 35.2 / 39.4 / 38.8 |
+   | **M1 town still / walk** | 4.1 · 1,073 / 6.7 · 1,141 | **16.2 · 2,989 / 13.2 · 3,206** |
+   | **M1 crowd** | 6.8 | **17.2** |
+   | Medium lot / lawn / town still / walk | 63.4 / 65.8 / 35.3 / 30 | 70.6 / 74.5 / 37.3 / 35.8 |
+
+   The bench's camera faced wherever it last did: a place's draws were 500 one run and 1,700 the next (High lawn walk
+   510 → 1,697, drive 326 → 4,326 between phase 2 and 3 with nothing of theirs changed) — `aim()` sets it from now on,
+   so phase 2's column saw less (drive 326 draws, 2,160 now) and its fps aren't this one's to compare; phase 10 runs
+   both builds back to back. The M1's town and crowd are up with more in view. High is measured first after the load:
+   one run's lot was 3,374 draws at 22 fps (storeys and 20 programs still coming), High again alone 46 — that run's.
+   One High woods walk passed a building's floors warming (`floors:warm` 931 ms, 17 programs): phase 7.
+   Arriving in town on the M1 proxy is 16% shader linking (phase 7) and a quarter making people's looks; the far
+   land's worker results are built on the page at 177 ms each (`far3d.ts:188`, phase 6); storeys after the frame up to
+   320 ms in one step (phase 5). Numbers: `161-phase3.json`.
+
 4. **Vehicles (F1, F7).** Baked in Blender: `-near` (as today), `-still` (one primitive a material, dents kept as
    morphs on the paint), `-lod1` (one opaque primitive with paint/lamp masks + one glass), `-far` (one primitive).
    Tiers for parked and driven alike: A < 12 m or mine, B 12–70 m instanced `-lod1`, C 70–400 m instanced `-far`,

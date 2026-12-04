@@ -322,6 +322,47 @@ interface Job {
   prio: number;
 }
 
+/** (plan 161 phase 3) what making a person's life look costs in the frame (ms) — `__looks` in the page */
+export const lookStats = {
+  n: 0,
+  ms: 0,
+  max: 0,
+  slow: [] as { ms: number; what: string; at: number }[],
+  /** (where it went, ms summed: their garments, their outfit's pieces ahead, the body and its outfit, the bones, the
+   *  meshes) */
+  parts: { worn: 0, prep: 0, body: 0, skel: 0, bind: 0 },
+};
+(globalThis as { __looks?: typeof lookStats }).__looks = lookStats;
+/** (a frame's share: a window of ~a frame, the looks made in it) */
+let lookWin = 0;
+let lookSpent = 0;
+/** whether someone `d` m off may have their look made now: within LOOK_NOW m always, else while this frame's share
+ *  (LOOK_MS) isn't spent — the first always */
+function lookTurn(d: number): boolean {
+  const now = performance.now();
+  if (now - lookWin > 12) {
+    lookWin = now;
+    lookSpent = 0;
+  }
+  return d < LOOK_NOW || lookSpent < LOOK_MS;
+}
+const LOOK_NOW = 6;
+const LOOK_MS = 4;
+/** (an outfit's pieces made ahead: on past the first while within this, ms; for at most this many frames) */
+const LOOK_PIECE = 2;
+const LOOK_PREPS = 16;
+function lookMade(ms: number, what = "") {
+  if (ms > 30) {
+    lookStats.slow.push({ ms: Math.round(ms), what, at: Math.round(performance.now()) });
+    lookStats.slow.sort((a, b) => b.ms - a.ms);
+    lookStats.slow.length = Math.min(lookStats.slow.length, 12);
+  }
+  lookSpent += ms;
+  lookStats.n++;
+  lookStats.ms += ms;
+  if (ms > lookStats.max) lookStats.max = ms;
+}
+
 export class CharFactory {
   private entries = new Map<string, Entry>();
   private queue: Job[] = [];
@@ -630,6 +671,8 @@ export class PersonModel {
   seed = 0;
   private life: LifeLook | null = null;
   private lifeKey = "";
+  /** (plan 161 phase 3) frames spent making their outfit's pieces ahead (LOOK_PREPS) */
+  private preps = 0;
   private lifeState: LifeState = "own";
   private lifeTint: Color | null = null;
   private lifeWater = -1e6;
@@ -702,6 +745,13 @@ export class PersonModel {
     return this.life ?? this.shown?.baked ?? null;
   }
 
+  /** (plan 161 phase 3) within a few metres of the camera: every small part (LifeLook.setDetail) */
+  detailNear = true;
+  setDetail(near: boolean): void {
+    this.detailNear = near;
+    this.life?.setDetail(near);
+  }
+
   /** Change look or detail; the old model stays until the new one is ready. */
   set(avatar: AvatarLayers, lod: Lod) {
     // (plan 138: a new height rescales the root by the change — a vehicle's own scale on it, SEATED, kept)
@@ -721,14 +771,14 @@ export class PersonModel {
 
   /** Swap in whatever is newly ready. Call every frame (cheap when nothing changed). */
   update(prio = 0): boolean {
-    if (this.f.life) return this.updateLife();
+    if (this.f.life) return this.updateLife(prio);
     const got = this.f.best(this.avatar, this.lod, prio);
     if (got && got.baked !== this.shown?.baked) this.show(got.baked, got.lod);
     return !!this.shown;
   }
 
   // the life look: their body once its file's in, made again when their look changes
-  private updateLife(): boolean {
+  private updateLife(prio = 0): boolean {
     const M = lifeMod();
     const host = this.f.life;
     if (!M || !host) return !!this.life;
@@ -744,9 +794,25 @@ export class PersonModel {
     if (!base) return !!this.life;
     // (phase 5.4) what their wardrobe says, its garments' files in (a file each, loaded once; a file from
     // before phase 5 has none: the file's own outfit)
+    // (plan 161 phase 3: a few a frame — a crowd's last garment file in, everyone waiting on it was made in the one
+    // frame; within a few metres at once)
+    if (!lookTurn(prio)) return !!this.life;
+    const t0 = performance.now();
     const worn = base.wearFiles.length ? M.lifeWornNow(base, this.avatar, host.renderer) : null;
     if (base.wearFiles.length && !worn) return !!this.life;
+    // (further off, their outfit's pieces first, a piece or a few a frame — then the look, every piece made)
+    // (at most LOOK_PREPS frames of it: a piece never kept would have kept them waiting for ever)
+    if (prio >= LOOK_NOW && this.preps < LOOK_PREPS && !M.lifeBodyPrep(base, worn, LOOK_PIECE)) {
+      const ms = performance.now() - t0;
+      this.preps++;
+      lookSpent += ms;
+      lookStats.parts.prep += ms;
+      return !!this.life;
+    }
+    this.preps = 0;
+    const t1 = performance.now();
     const look = new LifeLook(M, base, this.avatar, this.part, host, this.seed, worn);
+    const t2 = performance.now();
     // (made in the old look before the host was there: that body off)
     if (this.bodyMesh) {
       this.bodyMesh.removeFromParent();
@@ -761,8 +827,15 @@ export class PersonModel {
     this.lifeKey = key;
     const restKey = JSON.stringify([look.rest, look.eyesRest, look.knuckleRest]);
     if (restKey !== this.restKey) this.makeSkeleton(look.rest, restKey, look);
+    const t3 = performance.now();
     look.eyeBones = [this.root.getObjectByName("eyeL") as Bone, this.root.getObjectByName("eyeR") as Bone];
     look.bind(this.skeleton as Skeleton, this.root);
+    const lp = lookStats.parts;
+    lp.worn += t1 - t0;
+    lp.body += t2 - t1;
+    lp.skel += t3 - t2;
+    lp.bind += performance.now() - t3;
+    lookMade(performance.now() - t0, `${g} ${worn?.names.join(",") ?? ""}`);
     // (5.5) its springs — a skirt's hang, long hair — swung by step() as today's are
     this.springs = look.springs.map((spec) => ({ spec, p: new Vector3(), v: new Vector3(), on: false }));
     look.setState(this.lifeState);
@@ -770,6 +843,7 @@ export class PersonModel {
     look.setWater(this.lifeWater);
     look.setFar(this.lod === 2);
     look.setLight(this.lod === 1);
+    look.setDetail(this.detailNear);
     this.setFace(this.face[0], this.face[1]);
     this.setEyes(this.eyes[0], this.eyes[1]);
     return true;

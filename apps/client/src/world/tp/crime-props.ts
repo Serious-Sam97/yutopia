@@ -9,6 +9,7 @@ import {
   TorusGeometry,
   Vector2,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // (plan 153) The criminal's things in a hand, small and built here (no GLB to wait for): the loot sack — burlap, its
 // neck cinched with a cord, hung from the fist, bulging as it fills (F1a) —; a wad of notes in a paper band; the hook
@@ -26,6 +27,31 @@ function make(mat: Mat, parts: [BufferGeometry, string, number?, number?, number
   for (const [g, c, x = 0, y = 0, z = 0] of parts) {
     const m = new Mesh(g, mat(c));
     m.position.set(x, y, z);
+    m.castShadow = true;
+    root.add(m);
+    geos.push(g);
+  }
+  return {
+    root,
+    dispose: () => {
+      for (const g of geos) g.dispose();
+    },
+  };
+}
+
+/** (plan 161 phase 3) as `make`, its parts merged a colour each — the burner was 15 meshes, each drawn and shadowed */
+function merged(mat: Mat, parts: [BufferGeometry, string, number?, number?, number?][]): Prop {
+  const by = new Map<string, BufferGeometry[]>();
+  for (const [g, c, x = 0, y = 0, z = 0] of parts) {
+    g.translate(x, y, z);
+    by.set(c, [...(by.get(c) ?? []), g]);
+  }
+  const root = new Group();
+  const geos: BufferGeometry[] = [];
+  for (const [c, gs] of by) {
+    const g = gs.length > 1 ? (mergeGeometries(gs) ?? gs[0]) : gs[0];
+    for (const x of gs) if (x !== g) x.dispose();
+    const m = new Mesh(g, mat(c));
     m.castShadow = true;
     root.add(m);
     geos.push(g);
@@ -82,7 +108,7 @@ export function sack(mat: Mat): Prop & { fill: (k: number) => void } {
 
 /** A wad of notes: green, a paper band round its middle; long along z. */
 export function wad(mat: Mat): Prop {
-  return make(mat, [
+  return merged(mat, [
     [new BoxGeometry(0.072, 0.016, 0.152), "#5f7d4e"],
     [new BoxGeometry(0.068, 0.004, 0.148), "#7d9a66", 0, 0.009, 0],
     [new BoxGeometry(0.076, 0.022, 0.03), "#e9dfc4"],
@@ -91,7 +117,7 @@ export function wad(mat: Mat): Prop {
 
 /** The hook pick (along +z from the fist, its hook up) and the L tension wrench under it. */
 export function picks(mat: Mat): Prop {
-  return make(mat, [
+  return merged(mat, [
     [new BoxGeometry(0.006, 0.004, 0.12), "#c9ced3", 0, 0, 0.06],
     [new BoxGeometry(0.006, 0.014, 0.004), "#c9ced3", 0, 0.006, 0.12],
     [new CylinderGeometry(0.008, 0.008, 0.05, 8).rotateX(Math.PI / 2), "#2b2b2e", 0, 0, -0.01],
@@ -110,5 +136,5 @@ export function burner(mat: Mat): Prop {
   for (let r = 0; r < 4; r++)
     for (let c = 0; c < 3; c++)
       parts.push([new BoxGeometry(0.009, 0.007, 0.002), "#3a3d40", (c - 1) * 0.013, -0.006 - r * 0.012, 0.0085]);
-  return make(mat, parts);
+  return merged(mat, parts);
 }

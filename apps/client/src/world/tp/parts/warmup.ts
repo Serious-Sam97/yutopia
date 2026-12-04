@@ -45,6 +45,7 @@ export type WarmupHost = Pick<
   | "handsSpare"
   | "host"
   | "lamps"
+  | "lifeFilesIn"
   | "nightLevel"
   | "people3"
   | "pool"
@@ -122,6 +123,8 @@ export class Warmup {
       if (p.model.ready) ready++;
     }
     parts.push(!this.c.charF ? 0 : this.c.charF.pending ? 0.5 : people && !ready ? 0.5 : 1);
+    // (plan 161 phase 3: both people's files read here, not at the first of the other gender in play)
+    parts.push(this.c.charF && this.c.lifeFilesIn() ? 1 : 0);
     // …and whoever's to be seen as soon as it lifts: me, and those within NEAR_M of me, in (their own body and
     // clothes — not a stand-in: one ready anywhere, an NPC out on the Grounds, was enough — plan 90)
     const mine = this.c.people3.get(this.c.meId);

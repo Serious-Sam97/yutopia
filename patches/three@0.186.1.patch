@@ -1,0 +1,70 @@
+diff --git a/build/three.module.js b/build/three.module.js
+index c52087acfabae80efabb8cc05e3a1d96e35a1426..acfb2e6d41b128c5ec9e43c0882a10bf73d51c3d 100644
+--- a/build/three.module.js
++++ b/build/three.module.js
+@@ -4458,7 +4458,17 @@ function WebGLMorphtargets( gl, capabilities, textures ) {
+ 		const morphAttribute = geometry.morphAttributes.position || geometry.morphAttributes.normal || geometry.morphAttributes.color;
+ 		const morphTargetsCount = ( morphAttribute !== undefined ) ? morphAttribute.length : 0;
+ 
+-		let entry = morphTextures.get( geometry );
++		// (yutopia, plan 161: geometries sharing one list of morph attributes — each person's copy of a part — share its
++		// texture, kept while any of them is; a list of another size of points: the geometry's own, as three's)
++		let key = ( morphAttribute !== undefined ) ? ( geometry.morphAttributes.position || morphAttribute ) : geometry;
++		let entry = morphTextures.get( key );
++
++		if ( entry !== undefined && entry.vertices !== geometry.attributes.position.count ) {
++
++			key = geometry;
++			entry = morphTextures.get( key );
++
++		}
+ 
+ 		if ( entry === undefined || entry.count !== morphTargetsCount ) {
+ 
+@@ -4550,22 +4560,39 @@ function WebGLMorphtargets( gl, capabilities, textures ) {
+ 			entry = {
+ 				count: morphTargetsCount,
+ 				texture: texture,
+-				size: new Vector2( width, height )
++				size: new Vector2( width, height ),
++				vertices: geometry.attributes.position.count,
++				key: key,
++				refs: 0,
++				seen: new WeakSet()
+ 			};
+ 
+-			morphTextures.set( geometry, entry );
++			morphTextures.set( key, entry );
++
++		}
++
++		if ( entry.seen.has( geometry ) === false ) {
++
++			const e = entry;
++			e.seen.add( geometry );
++			e.refs ++;
+ 
+-			function disposeTexture() {
++			function release() {
+ 
+-				texture.dispose();
++				geometry.removeEventListener( 'dispose', release );
++				e.seen.delete( geometry );
++				e.refs --;
+ 
+-				morphTextures.delete( geometry );
++				if ( e.refs <= 0 ) {
+ 
+-				geometry.removeEventListener( 'dispose', disposeTexture );
++					e.texture.dispose();
++					if ( morphTextures.get( e.key ) === e ) morphTextures.delete( e.key );
++
++				}
+ 
+ 			}
+ 
+-			geometry.addEventListener( 'dispose', disposeTexture );
++			geometry.addEventListener( 'dispose', release );
+ 
+ 		}
+ 

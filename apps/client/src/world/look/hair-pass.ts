@@ -151,7 +151,9 @@ export class HairPass extends Pass {
         // (three sharpens a covered alpha round its test: low, the faint gaps between strands came out solid)
         m.alphaTest = near ? 0.3 : 0.5;
       }
-      if (e.edge) e.edge.visible = !near;
+      // (plan 161: only where its look wants it — set true here, far people's hidden hair drew its edge alone, three a
+      // person to the street's end)
+      if (e.edge) e.edge.visible = !near && e.edge.userData.want !== false;
       if (!near) continue;
       // (the hair round the head, long hair to the shoulders: a ball under the head. Plan 142: longer hair the ball
       // grown down to its ends, and round them as they swing — the waist style was cut off across the chest: the
@@ -186,7 +188,7 @@ export class HairPass extends Pass {
       if (!e.near) continue;
       e.near = false;
       e.mesh.layers.set(0);
-      if (e.edge) e.edge.visible = true;
+      if (e.edge) e.edge.visible = e.edge.userData.want !== false;
       const m = e.mesh.material as Material;
       m.alphaToCoverage = false;
       m.alphaTest = 0.5;
@@ -273,7 +275,7 @@ export class HairPass extends Pass {
     for (const e of entries) {
       e.mesh.layers.set(0);
       e.near = false;
-      if (e.edge) e.edge.visible = true;
+      if (e.edge) e.edge.visible = e.edge.userData.want !== false;
       const m = e.mesh.material as Material;
       m.alphaToCoverage = false;
       m.alphaTest = 0.5;

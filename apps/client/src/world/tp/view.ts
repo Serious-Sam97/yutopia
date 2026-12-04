@@ -3587,10 +3587,19 @@ void main() {
     // small system, stepped within a budget a frame)
     if (this.charF?.life && !this.body.clothAsked) {
       this.body.clothAsked = true;
-      void Promise.all([import("@yutopia/shared/physics"), import("@/world/look/cloth-hub")]).then(async ([P, m]) => {
-        const J = await P.loadJolt();
-        if (!this.gone) this.body.cloth = new m.ClothHub(J);
-      });
+      // (plan 161 phase 3: in a worker of its own — `?cloth=local` on the page, as before)
+      const local =
+        typeof Worker === "undefined" ||
+        new URLSearchParams(globalThis.location?.search ?? "").get("cloth") === "local";
+      if (local)
+        void Promise.all([import("@yutopia/shared/physics"), import("@/world/look/cloth-hub")]).then(async ([P, m]) => {
+          const J = await P.loadJolt();
+          if (!this.gone) this.body.cloth = new m.ClothHub(J);
+        });
+      else
+        void import("@/world/look/cloth-remote").then((m) => {
+          if (!this.gone) this.body.cloth = new m.ClothRemote();
+        });
     }
     const ch = this.body.cloth;
     if (ch) {
@@ -3805,6 +3814,13 @@ void main() {
   }
 
   // The 3D people's chunk, its factory and materials (lit by the room); null while it loads.
+  /** (plan 161 phase 3) the people's two files and far figures in (the life look), the loading screen's wait */
+  lifeFilesIn(): boolean {
+    const C = chars();
+    const host = this.charF?.life;
+    return !host || !C || C.lifeFilesIn(host);
+  }
+
   private chars() {
     const C = chars();
     if (!C) {
