@@ -49,7 +49,9 @@ import {
   Sprite,
   SpriteMaterial,
   SRGBColorSpace,
+  Vector2,
   Vector3,
+  Vector4,
 } from "three";
 import type { Daylight } from "../art/daylight";
 import { litMaterial } from "../look/lit";
@@ -1266,13 +1268,26 @@ export interface Roof {
 // A box of snowflakes that wraps round the camera: each flake keeps a position
 // in the box; where it shows is that position folded round the camera. Flakes
 // that would show over the studio's footprint go under the ground instead.
+// (plan 161 phase 6: moved in the shader, as the rain is — each frame was every flake moved, folded and tested
+// against the roofs here, and the lot sent again: ~130 KB a frame in a storm. Here only how far they've all fallen
+// and drifted, and the roofs near.)
+const FLAKE_ROOFS = 32;
 class Flakes {
   readonly points: Points;
   readonly material: PointsMaterial;
   private geo: BufferGeometry;
-  private at: Float32Array;
-  /** how many of them fall (Lowest: half — each one's moved on the CPU every frame) */
+  /** how many of them fall (Lowest: half) */
   used: number;
+  private u = {
+    flCam: { value: new Vector3() },
+    flBox: { value: new Vector3() },
+    // (how far they've fallen at the speed of 1, how far the wind's carried them at 1, a clock for their sway)
+    flFall: { value: 0 },
+    flDrift: { value: new Vector2() },
+    flFoot: { value: new Vector4() },
+    flRoofs: { value: Array.from({ length: FLAKE_ROOFS }, () => new Vector4()) },
+    flRoofN: { value: 0 },
+  };
   constructor(
     private box: Vector3,
     count: number,
@@ -1282,15 +1297,45 @@ class Flakes {
     r: () => number,
   ) {
     this.used = count;
-    this.at = new Float32Array(count * 3);
+    const at = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      this.at[i * 3] = r() * box.x;
-      this.at[i * 3 + 1] = r() * box.y;
-      this.at[i * 3 + 2] = r() * box.z;
+      at[i * 3] = r() * box.x;
+      at[i * 3 + 1] = r() * box.y;
+      at[i * 3 + 2] = r() * box.z;
     }
+    this.u.flBox.value.copy(box);
     this.geo = new BufferGeometry();
-    this.geo.setAttribute("position", new Float32BufferAttribute(new Float32Array(count * 3), 3));
+    this.geo.setAttribute("position", new Float32BufferAttribute(at, 3));
     this.material = new PointsMaterial({ color: 0xffffff, size, map, transparent: true, opacity, depthWrite: false });
+    this.material.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.u);
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+uniform vec3 flCam; uniform vec3 flBox; uniform float flFall; uniform vec2 flDrift; uniform vec4 flFoot;
+uniform vec4 flRoofs[${FLAKE_ROOFS}]; uniform int flRoofN;
+float flFold(float v, float c, float s) { return c - s * 0.5 + mod(v - c, s); }`,
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `float fi = float(gl_VertexID);
+float fy = mod(position.y - flFall * (0.8 + mod(fi, 7.0) * 0.08), flBox.y);
+float fw = 0.7 + mod(fi, 5.0) * 0.12;
+float fx = position.x + flDrift.x * fw + 0.3 * sin(flFall * 0.55 + fi);
+float fz = position.z + flDrift.y * fw;
+vec3 transformed = vec3(flFold(fx, flCam.x, flBox.x), flFold(fy, flCam.y, flBox.y), flFold(fz, flCam.z, flBox.z));
+if (transformed.y < ${GROUND.toFixed(1)}) transformed.y += flBox.y;
+bool flUnder = transformed.x > flFoot.x && transformed.x < flFoot.z && transformed.z > flFoot.y && transformed.z < flFoot.w;
+for (int j = 0; j < ${FLAKE_ROOFS}; j++) {
+  if (j >= flRoofN || flUnder) break;
+  vec4 r = flRoofs[j];
+  flUnder = transformed.x > r.x && transformed.x < r.z && transformed.z > r.y && transformed.z < r.w;
+}
+if (flUnder) transformed = vec3(flCam.x, ${(GROUND - 200).toFixed(1)}, flCam.z);`,
+        );
+    };
+    this.material.customProgramCacheKey = () => "yutopia-flakes";
     this.points = new Points(this.geo, this.material);
     this.points.frustumCulled = false;
   }
@@ -1308,45 +1353,32 @@ class Flakes {
     wind = 0,
     roofs: readonly Roof[] = [],
   ) {
-    const p = this.geo.getAttribute("position");
-    const f = this.at;
+    const u = this.u;
     const B = this.box;
-    const fold = (v: number, c: number, size: number) => c - size / 2 + ((((v - c) % size) + size) % size);
-    const fall = 1 + storm * 2.2;
-    const wx = Math.cos(wind) * storm * 7;
-    const wz = Math.sin(wind) * storm * 7;
-    // (the roofs near enough to matter)
-    const near = roofs.filter(
-      (r) => r.x1 > cam.x - B.x / 2 && r.x0 < cam.x + B.x / 2 && r.z1 > cam.z - B.z / 2 && r.z0 < cam.z + B.z / 2,
-    );
-    const n = Math.min(this.used, p.count);
-    this.geo.setDrawRange(0, n);
-    const a = p.array as Float32Array;
-    for (let i = 0; i < n; i++) {
-      if (animate) {
-        f[i * 3 + 1] -= dt * (0.8 + (i % 7) * 0.08) * fall;
-        if (f[i * 3 + 1] < 0) f[i * 3 + 1] += B.y;
-        f[i * 3] += Math.sin(f[i * 3 + 1] * 0.7 + i) * dt * 0.25 + wx * dt * (0.7 + (i % 5) * 0.12);
-        f[i * 3 + 2] += wz * dt * (0.7 + (i % 5) * 0.12);
-      }
-      let x = fold(f[i * 3], cam.x, B.x);
-      let y = fold(f[i * 3 + 1], cam.y, B.y);
-      const z = fold(f[i * 3 + 2], cam.z, B.z);
-      if (y < GROUND) y += B.y;
-      let under = x > fx0 && x < fx1 && z > fz0 && z < fz1;
-      for (let j = 0; !under && j < near.length; j++) {
-        const r = near[j];
-        under = x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
-      }
-      if (under) {
-        x = cam.x;
-        y = GROUND - 200;
-      }
-      a[i * 3] = x;
-      a[i * 3 + 1] = y;
-      a[i * 3 + 2] = z;
+    if (animate) {
+      u.flFall.value += dt * (1 + storm * 2.2);
+      u.flDrift.value.x += dt * Math.cos(wind) * storm * 7;
+      u.flDrift.value.y += dt * Math.sin(wind) * storm * 7;
     }
-    p.needsUpdate = true;
+    u.flCam.value.copy(cam);
+    u.flFoot.value.set(fx0, fz0, fx1, fz1);
+    // (the roofs near enough to matter, the nearest first when there are more than the shader takes)
+    let n = 0;
+    const near: Roof[] = [];
+    for (const r of roofs)
+      if (r.x1 > cam.x - B.x / 2 && r.x0 < cam.x + B.x / 2 && r.z1 > cam.z - B.z / 2 && r.z0 < cam.z + B.z / 2)
+        near.push(r);
+    if (near.length > FLAKE_ROOFS) {
+      const d = (r: Roof) =>
+        Math.hypot(Math.max(r.x0 - cam.x, 0, cam.x - r.x1), Math.max(r.z0 - cam.z, 0, cam.z - r.z1));
+      near.sort((a, b) => d(a) - d(b));
+    }
+    for (const r of near) {
+      if (n >= FLAKE_ROOFS) break;
+      u.flRoofs.value[n++].set(r.x0, r.z0, r.x1, r.z1);
+    }
+    u.flRoofN.value = n;
+    this.geo.setDrawRange(0, Math.min(this.used, this.geo.getAttribute("position").count));
   }
   dispose() {
     this.geo.dispose();

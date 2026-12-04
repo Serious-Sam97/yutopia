@@ -387,6 +387,36 @@ const SPACE_NEAR = ROOMS_REAL ? 110 : 30;
 const SPACE_NEAR_UP = ROOMS_REAL ? 110 : 15;
 /** (plan 161 phase 5) A town storey's things built this many ms after a frame at a time (World3 budget). */
 const STOREY_SLICE = 4;
+const SORT_BY_PROGRAM = typeof location === "undefined" || new URLSearchParams(location.search).get("sort") !== "three";
+/** The opaque list's order (plan 161 phase 6): three's own (group, render order, material, near first) with the
+ *  material's program before its material — each material's program looked up once a frame. */
+function byProgram(r: WebGLRenderer) {
+  type Item = {
+    groupOrder: number;
+    renderOrder: number;
+    material: Material & { id: number; _pk?: number; _pf?: number };
+    materialVariant?: number;
+    z: number;
+    id: number;
+  };
+  const props = r.properties;
+  const prog = (m: Item["material"]) => {
+    const f = r.info.render.frame;
+    if (m._pf !== f) {
+      m._pf = f;
+      m._pk = (props.get(m) as { currentProgram?: { id: number } }).currentProgram?.id ?? 0;
+    }
+    return m._pk as number;
+  };
+  return (a: Item, b: Item) =>
+    a.groupOrder - b.groupOrder ||
+    a.renderOrder - b.renderOrder ||
+    prog(a.material) - prog(b.material) ||
+    a.material.id - b.material.id ||
+    (a.materialVariant ?? 0) - (b.materialVariant ?? 0) ||
+    a.z - b.z ||
+    a.id - b.id;
+}
 const FLOORS_AWAY_MS = 120_000;
 const FLOORS_BACK_M = 300;
 /** Can a new layout be laid on this built floor (World3.relayout) — the same size and stairwells? */
@@ -1128,6 +1158,11 @@ export class ThirdPersonView {
       powerPreference: "high-performance",
       alpha: true,
     });
+    // (plan 161 phase 6: the opaque drawn a program at a time, then a material — three's own order is a material at a
+    // time then near to far, so a frame changed program ~315 times in ~1,000 draws, sending each time again the
+    // lights' and the weather's uniform arrays (no cache for arrays): those calls were a sixth of the woods' main
+    // thread. The GPU here sorts what's hidden itself; `?sort=three` as before)
+    if (SORT_BY_PROGRAM) this.renderer.setOpaqueSort(byProgram(this.renderer));
     // (plan 103: the boards' GLBs load with this renderer's textures)
     setBoardRenderer(this.renderer);
     this.renderer.setClearAlpha(1);

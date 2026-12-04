@@ -18,6 +18,7 @@ import {
   MeshBasicMaterial,
   type Object3D,
   type Side,
+  Vector3,
 } from "three";
 
 const plain = new Mesh().onBeforeRender;
@@ -216,6 +217,112 @@ export function mergeStill(root: Object3D, keep: Iterable<Object3D> = []): numbe
   const { used } = mergeGroups(found, root, null);
   drop(root, used);
   return used.length;
+}
+
+/** (plan 161 phase 6) A whole built place that never moves (the Kart Park's stands, paddock, rack): every still mesh
+ *  under `root` at any depth — not one `keep` says to leave, nor anything under it, nor an LOD's — drawn merged a
+ *  material at a time in `root`'s space, a `cell` m square at a time (each still culled on its own). Its pieces were
+ *  each a draw: a kart on the rack ~60 with its ink. Returns how many meshes went into merged ones. */
+export function mergeDeep(
+  root: Object3D,
+  keep: (o: Object3D) => boolean,
+  cell = 48,
+  /** materials that change after (a glow turned up at night): never taken as another's look */
+  own: ReadonlySet<Material> = new Set(),
+): number {
+  root.updateMatrixWorld(true);
+  const inv = new Matrix4().copy(root.matrixWorld).invert();
+  const by = new Map<string, Mesh[]>();
+  const at = new Vector3();
+  const walk = (o: Object3D) => {
+    for (const c of o.children) {
+      if (keep(c) || !c.visible || (c as { isLOD?: boolean }).isLOD) continue;
+      if ((c as Mesh).isMesh) {
+        if (!mergeable(c as Mesh, root)) {
+          walk(c);
+          continue;
+        }
+        c.getWorldPosition(at).applyMatrix4(inv);
+        const k = `${Math.floor(at.x / cell)},${Math.floor(at.z / cell)}`;
+        let l = by.get(k);
+        if (!l) {
+          l = [];
+          by.set(k, l);
+        }
+        l.push(c as Mesh);
+      } else walk(c);
+    }
+  };
+  walk(root);
+  // (a material each piece, made alike — the park's `std()` makes one a call: one material a look, so they merge)
+  const looks = new Map<string, Material>();
+  for (const list of by.values())
+    for (const m of list) {
+      const k = own.has(m.material as Material) ? null : lookKey(m.material as Material);
+      if (k === null) continue;
+      const was = looks.get(k);
+      if (was) m.material = was;
+      else looks.set(k, m.material as Material);
+    }
+  const rel = new Matrix4();
+  const used: Mesh[] = [];
+  for (const list of by.values())
+    used.push(...mergeGroups(list, root, (m) => rel.multiplyMatrices(inv, m.matrixWorld)).used);
+  drop(root, used);
+  return used.length;
+}
+
+const plainCompile = new MeshBasicMaterial().onBeforeCompile;
+const plainKey = new MeshBasicMaterial().customProgramCacheKey;
+/** A material's look as a key — two with the same draw the same — or null: one with its own shader hooks, or
+ *  anything this doesn't read (its pictures but the colour map, its userData), is only itself. */
+function lookKey(m: Material): string | null {
+  const x = m as Material & Record<string, unknown>;
+  if (x.onBeforeCompile !== plainCompile || x.customProgramCacheKey !== plainKey) return null;
+  if (Object.keys(x.userData).length) return null;
+  for (const t of [
+    "normalMap",
+    "roughnessMap",
+    "metalnessMap",
+    "emissiveMap",
+    "alphaMap",
+    "aoMap",
+    "lightMap",
+    "envMap",
+    "bumpMap",
+    "displacementMap",
+  ])
+    if (x[t]) return null;
+  const c = (v: unknown) =>
+    v && typeof (v as { getHexString?: () => string }).getHexString === "function"
+      ? (v as { getHexString(): string }).getHexString()
+      : "";
+  return [
+    m.type,
+    c(x.color),
+    c(x.emissive),
+    x.emissiveIntensity,
+    x.roughness,
+    x.metalness,
+    x.flatShading,
+    m.vertexColors,
+    m.side,
+    m.transparent,
+    m.opacity,
+    m.alphaTest,
+    (x.map as { uuid?: string } | null)?.uuid ?? "",
+    m.polygonOffset,
+    m.polygonOffsetFactor,
+    m.polygonOffsetUnits,
+    m.depthWrite,
+    m.depthTest,
+    x.fog,
+    m.toneMapped,
+    m.visible,
+    x.wireframe,
+    m.blending,
+    m.colorWrite,
+  ].join("|");
 }
 
 /** A still model's shadow drawn in a few draws (docs/plan/38-the-lag.md): the meshes under

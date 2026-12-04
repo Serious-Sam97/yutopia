@@ -116,6 +116,7 @@ import {
 } from "three";
 import { hexOf } from "../grounds-look";
 import { litMaterial } from "../look/lit";
+import { HIDDEN_LAYER } from "./below-cull";
 import {
   BARE_LEAVES,
   BIRCH_LEAVES,
@@ -150,6 +151,7 @@ import { landAround, SURF } from "./land-block";
 import { beam, railing, truss } from "./landmarks3d";
 import { lifeDress } from "./life-dress";
 import { lotDressing, lotPaintCanvas, lotSignCanvas } from "./lot3d";
+import { mergeDeep, shadowProxy } from "./merge-static";
 import {
   asphaltCanvas,
   crossingHeaps,
@@ -210,6 +212,13 @@ const DESK_KINDS = new Set(["office", "police", "school", "library", "gatehouse"
 const TILED = new Set(["shelving", "counter", "locker", "bookcase"]);
 /** (plan 110) how far off a kit building's (its cell's) parts go: its walls, roofs and panes stay */
 const KIT_FAR = 110;
+/** (plan 161 phase 6) A kit cell's shadow cast by a mesh or two a level, not a mesh a material: `?kitproxy=off` as before. */
+/** (plan 161 phase 6) the cornfield's far look (stems) past this from a band's middle: `?corn=full` as before */
+const CORN_FAR = 110;
+const CORN_LOD = typeof location === "undefined" || new URLSearchParams(location.search).get("corn") !== "full";
+/** (plan 161 phase 6) the Kart Park's still pieces merged: `?kartmerge=off` as before. */
+const KART_MERGE = typeof location === "undefined" || new URLSearchParams(location.search).get("kartmerge") !== "off";
+const KIT_PROXY = typeof location === "undefined" || new URLSearchParams(location.search).get("kitproxy") !== "off";
 /** How high a building's inside's walls go (its rooms you walk into: the farm's under their roofs; the rest open
  *  above, a ceiling over them from outside — kitBuilding). */
 function insideHeight(b: Building): number {
@@ -2573,6 +2582,12 @@ export class Grounds3 {
         if (k === "glass" || k === "glass-in") m.renderOrder = 2;
         g.add(m);
       }
+      // (plan 161 phase 6: its shadow the same, cast by a mesh a side of the faces — every material's mesh was its
+      // own draw in each of the sun's maps)
+      if (KIT_PROXY) {
+        shadowProxy(g, HIDDEN_LAYER);
+        for (const c of g.children) if (c.name === "shadow") geos.push((c as Mesh).geometry);
+      }
       return g;
     };
     lod.addLevel(level("near"), 0);
@@ -4015,6 +4030,10 @@ export class Grounds3 {
   private corn(r0: number, r1: number) {
     const r = groundsRng(3131 + r0);
     const corn = new G();
+    // (plan 161 phase 6: its far look — each stalk's stem and tassel, no leaves nor snow: past CORN_FAR from the band's
+    // middle, its leaves' strips under two pixels wide)
+    const far = new G();
+    let into = corn;
     const strip = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, w: number) => {
       // a thin card from a to b, facing across (both sides drawn; lit as from above, even)
       const dx = bx - ax;
@@ -4022,7 +4041,7 @@ export class Grounds3 {
       const l = Math.hypot(dx, dz) || 1;
       const px = (-dz / l) * (w / 2) || w / 2;
       const pz = (dx / l) * (w / 2);
-      corn.quad(
+      into.quad(
         [ax - px, ay, az - pz],
         [ax + px, ay, az + pz],
         [bx + px, by, bz + pz],
@@ -4044,6 +4063,10 @@ export class Grounds3 {
         corn.color(c);
         strip(sx, y, sz, sx + lx, y + h, sz + lz, 0.07);
         strip(sx, y, sz - 0.035, sx + lx, y + h, sz + lz - 0.035, 0.07);
+        far.color(c);
+        into = far;
+        strip(sx, y, sz, sx + lx, y + h, sz + lz, 0.07);
+        into = corn;
         if (short) continue;
         // the leaves: out and down from the stem, each a long thin strip, dry
         const n = 3 + Math.floor(r() * 3);
@@ -4060,6 +4083,10 @@ export class Grounds3 {
         // the tassel, and now and then snow caught in the top leaves
         corn.color(0xd2bc8c);
         strip(sx + lx, y + h, sz + lz, sx + lx * 1.3, y + h + 0.3, sz + lz * 1.3, 0.05);
+        far.color(0xd2bc8c);
+        into = far;
+        strip(sx + lx, y + h, sz + lz, sx + lx * 1.3, y + h + 0.3, sz + lz * 1.3, 0.05);
+        into = corn;
         if (r() < 0.2)
           snowBox(
             corn.color(0xf4f7fa),
@@ -4073,7 +4100,27 @@ export class Grounds3 {
       }
     // (its own material, both sides of the cards — the cached ones are shared; one for the field)
     this.cornMat ??= this.keep(litMaterial({ vertexColors: true, side: DoubleSide }));
-    this.add(corn.build(), this.cornMat);
+    if (!CORN_LOD) {
+      this.add(corn.build(), this.cornMat);
+      return;
+    }
+    // (an LOD at the band's middle: near, all of it; far, its stems)
+    const mx = CORN.x0 + 1 + ((r0 + r1) / 2) * CORN.row;
+    const mz = (CORN.z0 + CORN.z1) / 2;
+    const lod = new LOD();
+    lod.position.set(mx, 0, mz);
+    for (const [g, d] of [
+      [corn, 0],
+      [far, CORN_FAR],
+    ] as const) {
+      const geo = g.build();
+      geo.translate(-mx, 0, -mz);
+      this.keep(geo);
+      const m = snowShadow(new Mesh(geo, this.cornMat));
+      m.castShadow = m.receiveShadow = true;
+      lod.addLevel(m, d);
+    }
+    this.root.add(lod);
   }
   private cornMat: MeshLambertMaterial | null = null;
   // the rest of the yard: the fence round the field, the scarecrows, the tractor, hay bales
@@ -4281,6 +4328,10 @@ export class Grounds3 {
       { night: 0, lit: false, cam: new Vector3(KART_PARK.x, 0, KART_PARK.z), native },
     );
     for (const x of park.glows) this.glows(x.m, x.on);
+    // (plan 161 phase 6: its still pieces merged a material and 48 m at a time — the stands, the paddock, the rack's
+    // karts and their ink were ~1,500 draws, seen from Main Street; what changes — the gantry's lights, the bridge,
+    // the crowd, the circuit — is named and left)
+    if (KART_MERGE) mergeDeep(g, (o) => o.name.startsWith("kart-"), 48, new Set(park.glows.map((x) => x.m)));
     this.root.add(g);
     this.disposables.push(park);
     this.parkBuilt = true;

@@ -18,8 +18,8 @@ import {
   SNOW_POLES,
   STREET,
   setChunkCap,
-  terrainAt,
   type Tree,
+  terrainAt,
   topAt,
   WAYS,
 } from "@yutopia/shared/grounds";
@@ -44,6 +44,7 @@ import {
   type Object3D,
   Quaternion,
   RepeatWrapping,
+  Sphere,
   SphereGeometry,
   SRGBColorSpace,
   StaticDrawUsage,
@@ -117,6 +118,13 @@ const TIERS = [
   { size: 64, step: 2, near: 150 },
   { size: 32, step: 1, near: -1 },
 ];
+/** (plan 161 phase 6) the near trees pooled by squares this big, each culled with the view; `?treecells=off` one pool
+ *  a kind for all of them, as before */
+const TREE_CELL = 64;
+const TREE_CELLS = typeof location === "undefined" || new URLSearchParams(location.search).get("treecells") !== "off";
+/** (plan 161 phase 6) the trees' snow mounds drawn within this of me (a block's nearest point); `?mounds=all` all */
+const MOUND_M = 40;
+const MOUNDS_ALL = typeof location !== "undefined" && new URLSearchParams(location.search).get("mounds") === "all";
 const RADIUS = 440; // land out to here (the fog has it all by then)
 const LOOK_S = 1.5; // going fast: what's built first is what's nearest where you'll be this soon
 // the rest of the Grounds out past the rest's circle (docs/plan/69, L2): made by district, these
@@ -169,6 +177,11 @@ export class GroundsStream {
   private snowTex: CanvasTexture;
   private pools: Pool[] = [];
   private poolsDirty = true;
+  /** (plan 161 phase 6) the blocks whose trees' snow mounds are drawn, each key and a `;` */
+  private moundKey = "";
+  private wantKey = "";
+  private wantWas: string[] = [];
+  private moundNear = new Set<string>();
   /** the woods' sway: the time, and how hard (sky.ts: harder in a storm) */
   readonly wind = { value: 1 };
   /** The rime on the trees, 0 … 1 (the morning fog's: view.ts sets it — docs/plan/64-the-fog.md F6). */
@@ -596,7 +609,9 @@ if (vFade < 0.999) {
     edits: number;
   } {
     return {
-      trees: this.pools.reduce((a, p) => a + p.mesh.count, 0),
+      trees:
+        this.pools.reduce((a, p) => a + p.mesh.count, 0) +
+        [...this.cells.values()].reduce((a, c) => a + [...c.values()].reduce((b, p) => b + p.mesh.count, 0), 0),
       fills: this.fills,
       // (the workers': asked and not back, back and not placed; the edits they're made under)
       asked: landPool()?.asked.size ?? -1,
@@ -672,7 +687,11 @@ if (vFade < 0.999) {
       this.kart?.faceCards(cam, this.halo);
       return;
     }
-    const want: string[] = [];
+    // (plan 161 phase 6: the blocks wanted worked out again only when I've moved a metre, or the reach changed)
+    const L = landBounds();
+    const wk = `${Math.round(x)},${Math.round(z)},${this.reach.land},${L.x0},${L.z0},${L.x1},${L.z1}`;
+    const fresh = wk !== this.wantKey;
+    const want: string[] = fresh ? [] : this.wantWas;
     const visit = (tier: number, x0: number, z0: number) => {
       const T = TIERS[tier];
       const mx = x0 + T.size / 2;
@@ -696,11 +715,14 @@ if (vFade < 0.999) {
     };
     const S = TIERS[0].size;
     // (the blocks within reach, those on the land's regions: land.ts — the land is long, docs/plan/69 L2)
-    const L = landBounds();
     const R = this.reach.land;
-    for (let z0 = Math.floor(Math.max(L.z0, z - R) / S) * S; z0 < Math.min(L.z1, z + R); z0 += S)
-      for (let x0 = Math.floor(Math.max(L.x0, x - R) / S) * S; x0 < Math.min(L.x1, x + R); x0 += S)
-        if (overlapsLand(x0, z0, x0 + S, z0 + S)) visit(0, x0, z0);
+    if (fresh) {
+      for (let z0 = Math.floor(Math.max(L.z0, z - R) / S) * S; z0 < Math.min(L.z1, z + R); z0 += S)
+        for (let x0 = Math.floor(Math.max(L.x0, x - R) / S) * S; x0 < Math.min(L.x1, x + R); x0 += S)
+          if (overlapsLand(x0, z0, x0 + S, z0 + S)) visit(0, x0, z0);
+      this.wantKey = wk;
+      this.wantWas = want;
+    }
     // build the nearest missing, a few ms a frame — nearest to where you'll be soon, going fast
     const now = performance.now();
     const dt = Math.min(0.5, Math.max(1e-3, (now - this.went.t) / 1000));
@@ -778,7 +800,7 @@ if (vFade < 0.999) {
       if (on !== b.shown) {
         b.shown = on;
         if (b.mesh) b.mesh.visible = on;
-        for (const m of b.far) m.visible = on;
+        for (const m of b.far) m.visible = on && m.count > 0;
         this.poolsDirty = true;
       }
       // not wanted, not covering anything: gone
@@ -787,6 +809,26 @@ if (vFade < 0.999) {
         this.blocks.delete(b.key);
         this.stale.delete(b.key);
       }
+    }
+    // (plan 161 phase 6: the snow mounds at the trees' feet only in the blocks within MOUND_M — a mound's 160
+    // triangles under every tree to 150 m, a bump on the snow past a few dozen metres)
+    let mk = "";
+    const near = new Set<string>();
+    if (!MOUNDS_ALL)
+      for (const b of this.blocks.values())
+        if (b.shown && b.tier === TIERS.length - 1) {
+          const T = TIERS[b.tier];
+          const dx = Math.max(b.x0 - x, 0, x - (b.x0 + T.size));
+          const dz = Math.max(b.z0 - z, 0, z - (b.z0 + T.size));
+          if (dx * dx + dz * dz < MOUND_M * MOUND_M) {
+            mk += `${b.key};`;
+            near.add(b.key);
+          }
+        }
+    if (mk !== this.moundKey) {
+      this.moundKey = mk;
+      this.moundNear = near;
+      this.poolsDirty = true;
     }
     if (this.poolsDirty) this.fillPools();
     if (target) this.statics.cutAt(target.x, target.y, target.z);
@@ -1165,7 +1207,7 @@ if (vFade < 0.999) {
         if (pool.customDepthMaterial && far === pool.geometry) im.customDepthMaterial = pool.customDepthMaterial;
         im.instanceMatrix = new InstancedBufferAttribute(t.m, 16);
         im.count = t.m.length / 16;
-        im.visible = mesh.visible;
+        im.visible = mesh.visible && im.count > 0;
         this.root.add(im);
         blk.far.push(im);
       }
@@ -1180,16 +1222,73 @@ if (vFade < 0.999) {
     this.fills++;
     // (each pool told the blocks shown now: only those come or gone uploaded — the whole of them
     // again each time a block came or went was ~5 MB a frame at speed on the long road)
-    for (const [i, pool] of this.pools.entries()) {
-      const shown = new Map<string, Float32Array>();
-      for (const b of this.blocks.values())
-        if (b.shown) {
-          const t = b.trees.get(i);
-          if (t) shown.set(b.key, t);
+    if (!TREE_CELLS) {
+      for (const [i, pool] of this.pools.entries()) {
+        const shown = new Map<string, Float32Array>();
+        for (const b of this.blocks.values())
+          if (b.shown && (i !== TREE_KINDS.mound || MOUNDS_ALL || this.moundNear.has(b.key))) {
+            const t = b.trees.get(i);
+            if (t) shown.set(b.key, t);
+          }
+        pool.show(shown);
+      }
+      return;
+    }
+    // (plan 161 phase 6: a pool a kind in each TREE_CELL square, culled with the view — one pool a kind drew every
+    // tree to 150 m round me, three in four of them behind the camera or off to the side)
+    const want = new Map<string, Map<number, Map<string, Float32Array>>>();
+    for (const b of this.blocks.values()) {
+      if (!b.shown || !b.trees.size) continue;
+      const ck = `${Math.floor(b.x0 / TREE_CELL)},${Math.floor(b.z0 / TREE_CELL)}`;
+      let c = want.get(ck);
+      if (!c) {
+        c = new Map();
+        want.set(ck, c);
+      }
+      for (const [i, t] of b.trees) {
+        if (i === TREE_KINDS.mound && !MOUNDS_ALL && !this.moundNear.has(b.key)) continue;
+        let k = c.get(i);
+        if (!k) {
+          k = new Map();
+          c.set(i, k);
         }
-      pool.show(shown);
+        k.set(b.key, t);
+      }
+    }
+    const none = new Map<string, Float32Array>();
+    for (const [ck, pools] of this.cells) {
+      const c = want.get(ck);
+      let any = false;
+      for (const [i, p] of pools) {
+        p.show(c?.get(i) ?? none);
+        if (p.mesh.count) any = true;
+      }
+      if (!any && !c) {
+        for (const p of pools.values()) p.dispose();
+        this.cells.delete(ck);
+      }
+    }
+    for (const [ck, c] of want) {
+      let pools = this.cells.get(ck);
+      if (!pools) {
+        pools = new Map();
+        this.cells.set(ck, pools);
+      }
+      for (const [i, m] of c) {
+        let p = pools.get(i);
+        if (!p) {
+          const kind = this.pools[i];
+          p = new Pool(kind.mesh.geometry, kind.mesh.material as Material, false, true);
+          p.mesh.layers.mask = kind.mesh.layers.mask;
+          pools.set(i, p);
+          this.root.add(p.mesh);
+        }
+        p.show(m);
+      }
     }
   }
+  /** (plan 161 phase 6) the trees' pools by cell: its key → a pool a kind */
+  private cells = new Map<string, Map<number, Pool>>();
   dispose() {
     this.offChanged();
     this.disposed = true;
@@ -1197,6 +1296,7 @@ if (vFade < 0.999) {
     this.gone?.g.dispose();
     for (const b of this.blocks.values()) freeBlock(b);
     for (const p of this.pools) p.dispose();
+    for (const c of this.cells.values()) for (const p of c.values()) p.dispose();
     this.landMat.dispose();
     this.snowTex.dispose();
     this.statics.dispose();
@@ -1222,9 +1322,49 @@ class Pool {
     private geo: BufferGeometry,
     private mat: Material,
     cast: boolean,
+    /** (plan 161 phase 6) a cell's: its geometry the kind's (not freed with it), culled with the view by its trees' box */
+    private cell = false,
   ) {
-    this.mesh = this.make(256);
+    this.mesh = this.make(cell ? 16 : 256);
     this.mesh.castShadow = cast;
+  }
+  /** (a cell's) its bounding sphere round its trees: each one's foot, out by its own size */
+  private bound() {
+    if (!this.cell) return;
+    this.geo.boundingSphere ?? this.geo.computeBoundingSphere();
+    const gs = this.geo.boundingSphere as Sphere;
+    let x0 = Infinity;
+    let y0 = Infinity;
+    let z0 = Infinity;
+    let x1 = -Infinity;
+    let y1 = -Infinity;
+    let z1 = -Infinity;
+    for (const { m } of this.runs.values())
+      for (let i = 0; i < m.length; i += 16) {
+        // (each tree's own scale: its widest axis)
+        const sc = Math.max(
+          Math.hypot(m[i], m[i + 1], m[i + 2]),
+          Math.hypot(m[i + 4], m[i + 5], m[i + 6]),
+          Math.hypot(m[i + 8], m[i + 9], m[i + 10]),
+        );
+        const r = gs.radius * sc;
+        const cx = m[i + 12] + gs.center.x * sc;
+        const cy = m[i + 13] + gs.center.y * sc;
+        const cz = m[i + 14] + gs.center.z * sc;
+        if (cx - r < x0) x0 = cx - r;
+        if (cy - r < y0) y0 = cy - r;
+        if (cz - r < z0) z0 = cz - r;
+        if (cx + r > x1) x1 = cx + r;
+        if (cy + r > y1) y1 = cy + r;
+        if (cz + r > z1) z1 = cz + r;
+      }
+    this.mesh.boundingSphere ??= new Sphere();
+    const s = this.mesh.boundingSphere;
+    if (x0 > x1) s.set(new Vector3(), 0);
+    else {
+      s.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      s.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2;
+    }
   }
   private make(cap: number): InstancedMesh {
     this.cap = cap;
@@ -1234,7 +1374,8 @@ class Pool {
       m.customDepthMaterial = lifeTreeDepth();
     m.instanceMatrix.setUsage(StaticDrawUsage as unknown as typeof DynamicDrawUsage);
     m.count = 0;
-    m.frustumCulled = false;
+    m.visible = false;
+    m.frustumCulled = this.cell;
     return m;
   }
   private grow(n: number) {
@@ -1290,6 +1431,9 @@ class Pool {
       if (this.end > from) attr.addUpdateRange(from, this.end - from);
     }
     this.mesh.count = this.end / 16;
+    // (plan 161 phase 6: none of it here, not drawn — an empty pool was still a draw and its uniforms)
+    this.mesh.visible = this.mesh.count > 0;
+    this.bound();
     this.mesh.instanceMatrix.needsUpdate = true;
   }
   /** All of them, these. */
@@ -1303,11 +1447,13 @@ class Pool {
       o += p.length;
     }
     this.mesh.count = n;
+    this.mesh.visible = n > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
   dispose() {
     this.mesh.dispose();
-    this.geo.dispose();
+    this.mesh.removeFromParent();
+    if (!this.cell) this.geo.dispose();
   }
 }
 

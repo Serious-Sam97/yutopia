@@ -500,6 +500,67 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
    shader's hole `discard` only when there are holes. Falling snow in the shader (as the rain). `GroundsStream`
    skips its walk when nothing moved. District steps in the land workers. Triangles on screen ~3M (4–6.7M now).
 
+   **Built 2026-12-04.** Measured first: a census of every draw by owner (`zz-p161-census.mts`, `zz-p161-deep.mts`:
+   the drawn meshes under a root by their chain, material, geometry, instances) and, in the woods, the GL calls a
+   frame (`zz-p161-unis.mts`) and a CPU profile (`zz-p161-prof.mts AT=woods`, now naming who asked for a GL call).
+   Two things the plan didn't know: of Main Street's ~2,900 draws, ~1,500 were the **Kart Park** 330 m off — its
+   rack's karts, their ink, its lamps and stands, each piece its own mesh with its own material; and the woods were
+   bound on the main thread by the GL calls themselves (`uniformMatrix4fv` a sixth of it: ~1,300 a frame, a program
+   change every third draw, each sending the lights' and the weather's uniform arrays again). Done:
+   - **The Kart Park merged** (`merge-static.ts mergeDeep`, `grounds3d.ts kartPark`): its still pieces at any depth
+     merged a material and 48 m at a time (each square still culled on its own), materials alike taken as one
+     (`lookKey`: the park's `std()` made one a call), what changes kept — the gantry's lights, the bridge, the crowd,
+     the circuit (named `kart-*`), the glows (their own). `?kartmerge=off`. Stills: `p161-p6-rack.png` / `-off`.
+   - **Opaque drawn a program at a time** (`view.ts byProgram`, `setOpaqueSort`): three's order is group, render
+     order, material, near to far — now the material's program before the material. Apple's GPUs sort what's hidden
+     themselves. Woods: 335 → 278 program changes a frame. `?sort=three`.
+   - **The trees in cells** (`grounds-stream.ts`, F9's rest): the near trees a pool a kind in each 64 m square, each
+     bounded round its trees (`Pool.bound`) and culled with the view — one pool a kind drew every tree to ~150 m all
+     round. Empty pools not drawn (a pool with none was a draw and its uniforms: 46 in the woods). `?treecells=off`.
+   - **Snow mounds** at the trees' feet only within 40 m (160 triangles under every tree to 150 m). `?mounds=all`.
+   - **The far land in tiles** (`far3d.ts`): each ring 4 × 4 tiles and the far trees a mesh a 512 m square, each
+     drawn when the far camera (its own projection) sees it — a ring and 23,000 trees (~860k triangles) were drawn
+     all round; and the cells that can't show left out: the first ring's middle under the near land (drawn over it
+     after the depth's cleared — where the land's drawn, and as far as the camera goes before the ring's made again),
+     an outer ring's under the ring inside. `?fartiles=off`.
+   - **The land's hole test only with holes** (`land-holes.ts`): a `discard` anywhere in the land's shader cost the
+     GPU its early depth test on the whole ground; a define, on while there's a basement or a pool dug.
+   - **Falling snow in its shader** (`campus.ts Flakes`), as the rain: ~11,000 flakes moved, folded round the camera
+     and tested against the roofs on the main thread and sent again (~130 KB a frame in a storm); now how far they've
+     all fallen and drifted, and the 32 nearest roofs, as uniforms.
+   - **The land's walk once a metre** (`GroundsStream.update`): the blocks wanted worked out again only when I've
+     moved a metre, or the reach or the land's regions changed.
+   - **Kit cells' shadows by proxy** (`kitLod`): a cell level's casters one shadow-only mesh a side (`shadowProxy`),
+     not a mesh a material in each of the sun's maps. `?kitproxy=off`.
+   - **The cornfield's far look** (`grounds3d.ts corn`): each band of rows an LOD — past 110 m from its middle the
+     stalks' stems and tassels only (no leaves, no snow on them): from Main Street its six bands ~71k → ~18k
+     triangles, and as much again in the sun's maps. `?corn=full`. (Not in the bench's build below: counted alone.)
+   - Not done, with numbers: the district proxy past ~250 m (one draw a district): the town's draws are
+     ~840 now, the rest of them the ways' road pieces (~180, `lib:concrete` and kin) and the kit cells' near levels
+     — a proxy of what's left would save fewer draws than it costs a district to make; the district steps in the
+     land workers (the walk is now once a metre, ~0.2 ms); the ~150-triangle mid tree and the impostors past 440 m
+     (Blender, F7: phase 8's assets).
+
+   | fps · draws | phase 5 (`161-phase5.json`) | phase 6 |
+   |---|---|---|
+   | High lot still / walk | 49.2 · 978 / 47.3 · 856 | 64.6 · 783 / 47.0 · 1,247 |
+   | High lawn still / walk | 47.2 · 490 / 47.8 · 1,298 | 59.4 · 332 / 62.5 · 326 |
+   | High woods still / walk | 39.2 · 425 / 27.2 · 472 | 49.8 · 786 / 20.0 · 1,346 |
+   | High town still / walk | 32.3 · 3,538 / 31.9 · 2,811 | 51.7 · 842 / 50.5 · 737 |
+   | High crowd · drive | 25.4 · 1,423 / 45.1 · 2,186 | 31.2 · 1,241 / 43.4 · 301 |
+   | M1 lot / lawn / woods (walk) | 43.3 / 40.1 / 45.1 | 46.5 / 47.2 / 48.8 |
+   | M1 town still / walk | 11.6 · 2,621 / 12.9 · 2,718 | 22.2 · 591 / 25.8 · 641 |
+   | M1 crowd · drive | 18.4 · 1,041 / 23.4 · 2,096 | 18.4 · 789 / 44.4 · 187 |
+   | Medium lot / lawn / woods (walk) | 78.4 / 82.2 / 58.0 | 101.7 / 112.2 / 67.1 |
+   | Medium town still / walk · crowd · drive | 48.3 / 33.5 / 34.3 / 73.0 | 71.0 / 51.9 / 38.7 / 114.1 |
+   | High tour: frames over 50 ms (worst) | 70 (168 ms) | 16 (137 ms) |
+
+   What it was for, the outsides: High's town 32.3 → 51.7 fps standing and 31.9 → 50.5 walking (its draws 3,538 →
+   842: the Kart Park 330 m off was half of them), the M1 proxy's town 11.6 → 22.2 and its drive 23.4 → 44.4, the
+   tour's frames over 50 ms 70 → 16. High's woods walk (27.2 → 20.0) was that run's arrival: the same build
+   benched there again (lot, lawn, woods) walked the woods at 43.8 with one frame over 50 ms — that walk has gone 21.8
+   to 36.6 between runs before. Every on/off still pair identical (`p161-p6-*.png`). Numbers: `161-phase6.json`.
+
 7. **The frame.** Lazy matrices on every tier, `scene.matrixAutoUpdate = false`, static roots frozen with
    `touch()`, people updating bone chains only (15% of the main thread now). The shadow pass re-shows only what its
    light can reach, and the sun's map is kept when nothing in its box moved (16% now). Dynamic resolution (F8).
