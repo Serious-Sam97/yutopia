@@ -1251,6 +1251,13 @@ export class PhysicsWorld {
   carCount(): number {
     return this.cars.size + this.pulled.size;
   }
+  /** (plan 161) Cars here that need the world stepped: every one driven on it, and the pulled ones that moved — a
+   *  parked trailer's box, a car stood still across the street, kept the whole world stepped twice a frame. */
+  carsMoving(): number {
+    let n = this.cars.size;
+    for (const p of this.pulled) if (p.moving) n++;
+    return n;
+  }
 
   // ── (plan 158) a trailer's kingpin locked in a tractor's fifth wheel: one six-way joint at `at` (the world's) — its
   // moves held, its turn about the tractor's up free to ±`yaw` (the cab's stop), rocked fore and aft ±`pitch`, rolled

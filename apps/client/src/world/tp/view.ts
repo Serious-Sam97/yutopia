@@ -151,7 +151,6 @@ import { FogBanks } from "./fog-banks";
 import { flatLight } from "./fog3d";
 import { FollowCam } from "./follow-cam";
 import { type GameScene3, GamesIn3D, HAND_SIT, HAND_STAND } from "./games3d";
-import { CASTER_LAYER } from "./grounds-stream";
 import { Hands1P, handsDoing } from "./hands1p";
 import { HomeLots3 } from "./lots3d";
 
@@ -1112,8 +1111,11 @@ export class ThirdPersonView {
     // (with alpha: a glass a real player shows through is a clear hole in the frame —
     // live.ts — the page under the canvas there; everywhere else it stays opaque)
     this.renderer = new WebGLRenderer({
-      // (the settings' antialiasing — the tier's preset with what's set by hand: lib/graphics.ts)
-      antialias: graphicsFor(opts.quality ?? "high").aa,
+      // (the settings' antialiasing — the tier's preset with what's set by hand: lib/graphics.ts. Plan 161: not where
+      // the finish pass draws the screen — High, Medium —: the world's drawn into the post's own targets then, and the
+      // screen's 4× buffer held only the finish's one quad — resolved every frame for nothing. Like the setting
+      // itself, it's the tier this starts at that says: a switch to Low in play has its edges on the next load)
+      antialias: graphicsFor(opts.quality ?? "high").aa && !graphicsFor(opts.quality ?? "high").finish,
       powerPreference: "high-performance",
       alpha: true,
     });
@@ -1250,8 +1252,6 @@ export class ThirdPersonView {
     s.shadow.camera.bottom = -14;
     s.shadow.camera.near = 1;
     s.shadow.camera.far = 70;
-    // (the woods' near trees cast from their own layer: drawn for the shadow only)
-    s.shadow.camera.layers.enable(CASTER_LAYER);
     s.shadow.bias = -0.0004;
     s.shadow.normalBias = 0.02;
     this.scene.add(hairLit(s), s.target);

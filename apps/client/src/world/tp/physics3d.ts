@@ -165,7 +165,7 @@ export class BrowserPhysics {
   }
   /** Cars here want the world stepped each frame (the view's step: while anyone's down, swings, or drives). */
   carsBusy(): boolean {
-    return !this.dead && (this.world.carCount() > 0 || performance.now() - this.aheadAt < 500);
+    return !this.dead && (this.world.carsMoving() > 0 || performance.now() - this.aheadAt < 500);
   }
   private readonly onJolt = new Set<string>();
   /** A car (`car:<object id>`) driven here on Jolt: its parked box gone from the world while it is
@@ -277,6 +277,51 @@ export class BrowserPhysics {
     return false;
   }
 
+  /** (plan 161) land chunks to build, and whether each is one made again (an edit) */
+  private queued = new Map<string, boolean>();
+  private draining = false;
+  private drain() {
+    this.draining = true;
+    let built = 0;
+    afterFrameSteps(() => {
+      if (this.dead) return true;
+      const me = this.src.at();
+      const cx = Math.floor(me.x / CHUNK);
+      const cz = Math.floor(me.z / CHUNK);
+      let best: string | null = null;
+      let bd = Number.POSITIVE_INFINITY;
+      for (const k of this.queued.keys()) {
+        const [x, z] = k.split(",").map(Number);
+        const d = Math.max(Math.abs(x - cx), Math.abs(z - cz));
+        // (left behind meanwhile: not built — it's asked again if I come back)
+        if (d > KEEP) {
+          this.queued.delete(k);
+          continue;
+        }
+        if (d < bd) {
+          bd = d;
+          best = k;
+        }
+      }
+      if (!best) {
+        this.draining = false;
+        if (built) {
+          this.world.settle();
+          this.rev++;
+        }
+        return true;
+      }
+      const again = this.queued.get(best) ?? false;
+      this.queued.delete(best);
+      const [x, z] = best.split(",").map(Number);
+      if (hasChunk(x, z) && (again || !this.world.has(`land:${best}`))) {
+        this.build.groundChunk(x, z, again);
+        built++;
+      }
+      return false;
+    });
+  }
+
   private refresh() {
     if (this.dead) return;
     const edits = this.keepUp();
@@ -287,16 +332,22 @@ export class BrowserPhysics {
     const cx = Math.floor(me.x / CHUNK);
     const cz = Math.floor(me.z / CHUNK);
     let more = 0;
+    // (plan 161: the chunk I'm on built now; the rest round me queued, nearest first, a chunk a slice after the frames
+    // — all 25 at once on arriving were ~300 ms in one frame)
     for (let dz = -RING; dz <= RING; dz++)
       for (let dx = -RING; dx <= RING; dx++) {
         const k = `${cx + dx},${cz + dz}`;
         if (!hasChunk(cx + dx, cz + dz)) continue;
         const again = this.stale.delete(k);
         if (again || !this.world.has(`land:${k}`)) {
-          this.build.groundChunk(cx + dx, cz + dz, again);
-          more++;
+          if (dx === 0 && dz === 0) {
+            this.queued.delete(k);
+            this.build.groundChunk(cx, cz, again);
+            more++;
+          } else this.queued.set(k, (this.queued.get(k) ?? false) || again);
         }
       }
+    if (this.queued.size && !this.draining) this.drain();
     // (behind you: out — they're built again if you come back; ahead of a car going fast: kept)
     const ah = this.ahead && performance.now() - this.aheadAt < 2000 ? this.ahead : null;
     const acx = ah ? Math.floor((ah.x + ah.vx * AHEAD_S) / CHUNK) : cx;

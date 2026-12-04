@@ -3,18 +3,23 @@ import { HOME_LOTS, terrainAt } from "@yutopia/shared/grounds";
 import type { Structure } from "@yutopia/shared/structure";
 import {
   BoxGeometry,
+  type BufferGeometry,
   CanvasTexture,
   Group,
   type Material,
+  Matrix4,
   Mesh,
   MeshLambertMaterial,
   MeshStandardMaterial,
   SRGBColorSpace,
 } from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 // Home lots on the land (docs/plan/130-the-house-build.md, phase 1): a free lot staked out — white dashes along its
 // edges, a peg at each corner — with a For Sale sign by its front; a claimed one's stakes shown only in build mode, to
-// whoever builds there. Made again when the lots, their claims or build mode change (cheap: a few hundred boxes).
+// whoever builds there. Made again when the lots, their claims or build mode change. (plan 161: the dashes, pegs and
+// posts merged — one white mesh and one blue for them all, a board a sign — they were ~700 boxes, each its own draw
+// and shadow caster; and the check each frame by identity, not a JSON of every lot.)
 // (plan 148) The town's plots on Builders' Row aren't for sale: a free one's board says it's a contract site — the
 // builders put houses up there.
 
@@ -26,6 +31,11 @@ export class HomeLots3 {
   private readonly white = new MeshLambertMaterial({ color: 0xf4f4f0 });
   private readonly blue = new MeshLambertMaterial({ color: 0x2a84dc });
   private readonly mats: Material[] = [];
+  // (the boxes as they're made, by colour, merged at the end of `update`)
+  private parts = new Map<Material, BufferGeometry[]>();
+  private lastSt: Structure | null | undefined = undefined;
+  private lastBuild: string | null = null;
+  private lastLots: HomeLotDef[] = [];
 
   constructor() {
     this.root.name = "home-lots";
@@ -33,6 +43,17 @@ export class HomeLots3 {
 
   /** Drawn as `st` has them: free lots staked with their signs; `build` the lot I'm building on (its stakes too). */
   update(st: Structure | null, build: string | null): void {
+    // (called every frame: the structure is a new object on each change, the lots new objects on God mode's)
+    if (
+      st === this.lastSt &&
+      build === this.lastBuild &&
+      HOME_LOTS.length === this.lastLots.length &&
+      HOME_LOTS.every((l, i) => l === this.lastLots[i])
+    )
+      return;
+    this.lastSt = st;
+    this.lastBuild = build;
+    this.lastLots = HOME_LOTS.slice();
     const claimed = HOME_LOTS.map((l) => (st && lotGround(st, l.key) ? 1 : 0)).join("");
     const sig = `${JSON.stringify(HOME_LOTS)}|${claimed}|${build ?? ""}`;
     if (sig === this.sig) return;
@@ -45,6 +66,12 @@ export class HomeLots3 {
         this.sign(l);
       } else if (l.key === build) this.stakes(l);
     }
+    for (const [mat, gs] of this.parts) {
+      const g = mergeGeometries(gs, false);
+      for (const x of gs) x.dispose();
+      if (g) this.add(new Mesh(g, mat));
+    }
+    this.parts.clear();
   }
 
   private add(m: Mesh) {
@@ -52,10 +79,17 @@ export class HomeLots3 {
     this.root.add(m);
     return m;
   }
-  private box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: Material) {
-    const m = new Mesh(new BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
-    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    return this.add(m);
+  /** A box into the merged mesh of its colour; `at` places it further (a sign's turn and spot). */
+  private box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, mat: Material, at?: Matrix4) {
+    const g = new BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+    g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    if (at) g.applyMatrix4(at);
+    let list = this.parts.get(mat);
+    if (!list) {
+      list = [];
+      this.parts.set(mat, list);
+    }
+    list.push(g);
   }
 
   private stakes(l: HomeLotDef) {
@@ -98,9 +132,9 @@ export class HomeLots3 {
     const s = lotSign(l);
     const y = terrainAt(s.x, s.z);
     // (drawn round its post, then turned to run along the lot's edge nearest it and set where it stands)
-    const at = this.root.children.length;
-    this.box(-0.05, y - 0.2, -0.05, 0.05, y + 1.9, 0.05, this.white);
-    this.box(-0.05, y + 1.76, -0.05, 1.05, y + 1.85, 0.05, this.white);
+    const at = new Matrix4().makeRotationY(-s.yaw).setPosition(s.x, 0, s.z);
+    this.box(-0.05, y - 0.2, -0.05, 0.05, y + 1.9, 0.05, this.white, at);
+    this.box(-0.05, y + 1.76, -0.05, 1.05, y + 1.85, 0.05, this.white, at);
     const cv = document.createElement("canvas");
     cv.width = 512;
     cv.height = 320;
@@ -134,7 +168,7 @@ export class HomeLots3 {
     b.position.set(0.55, y + 1.38, 0);
     b.rotation.y = Math.PI;
     const sg = new Group();
-    for (const c of this.root.children.slice(at)) sg.add(c);
+    sg.add(b);
     sg.position.set(s.x, 0, s.z);
     sg.rotation.y = -s.yaw;
     this.root.add(sg);

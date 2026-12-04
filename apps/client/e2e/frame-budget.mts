@@ -243,11 +243,17 @@ async function measure(bcdp: CDPSession, page: Page, ms: number, during?: (on: (
     let last = performance.now();
     let on = true;
     const t0 = last;
+    // (the game's drawn frames — each a new `lastFrame` — not the screen's: a rAF the cap skips draws nothing, and
+    // without vsync they come back in a millisecond)
+    let seen = c.lastFrame;
     const f = () => {
-      const t = performance.now();
-      if (t - last > 50) over++;
-      last = t;
-      n++;
+      if (c.lastFrame !== seen) {
+        seen = c.lastFrame;
+        const t = performance.now();
+        if (t - last > 50) over++;
+        last = t;
+        n++;
+      }
       if (tp.drawsLast > draws) draws = tp.drawsLast;
       if (on) requestAnimationFrame(f);
     };

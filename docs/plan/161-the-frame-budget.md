@@ -219,6 +219,36 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
    - The near trees' casters (F9).
    - Each item A/B'd in the page, its gain written here.
 
+   **Built 2026-12-03.** Done: the stakes (700 boxes → 10 meshes, same look — still checked), never idle (my avatar
+   and people within 15 m only), cloth (made ≤ 10 m, kept ≤ 14 m, asleep 20 s; `embed` cached per garment and tune;
+   the leaks; `frustumCulled`; points read from `HEAPF32`, stride 20 floats, equal to the getters to the last bit),
+   physics chunks one a slice nearest first, pulled cars counted only when moving, the probe only with a car within
+   40 m, mirror and probe without the shadow pass and matrix walk, headlamp shadows from my car only, `propsOf`
+   cached, empty particles not uploaded, blur discs hidden at 0 once drawn, no MSAA under the finish pass, the near-tree
+   casters deleted. Left: the shared Jolt settings (≈1% of a frame), doors/`updateAudioScene` (not in the profile),
+   the inside mirror near only, the cars' double matrix walk (phase 7).
+   Found on the way:
+   - **Every cloth's root was the bindings' one static.** `RMat44.sTranslation` hands back a shared temporary that
+     every physics sweep rewrites, so each cloth's `SkinVertices` used wherever the last cast was. Each cloth owns its
+     matrix now.
+   - **The frame cap counted screen frames.** Without vsync (or on a variable-rate screen) the idle 30 ran at 40–78;
+     now it's by time since the last drawn frame, less half a screen frame (the same n-th frame on a steady screen).
+   - **The bench counted rAFs, not drawn frames** — the Medium figures in the baseline above read high; compare ms.
+
+   | High (cap 60) | baseline fps · main · GPU | phase 1 |
+   |---|---|---|
+   | lot still | 44.5 · 21.5 · 24.3 | 53.7 · 17.8 · 20.5 |
+   | lot walk | 41.5 · 23.8 · 25.1 | 50.5 · 18.1 · 20.8 |
+   | drive 120 | 49.8 · 18.0 · 18.0 | 60.1 · 14.3 · 15.5 |
+   | town still | 34.4 · 26.8 · 29.9 | 31.5 · 29.6 · 33.4 (draws 2,188 → 2,708: who's about) |
+   | crowd | 34.8 · 27.8 · 31.0 | 25.3 · 38.4 · 39.4 (worse — people, phase 3) |
+   | woods walk | 26.5 · 19.2 · 34.2 | 2.5: `tp:floors` 192 ms a frame — a cabin's storeys placed at once (phase 2) |
+   | idle | never (cap stayed 60) | 29.6 fps at cap 30, GPU 62% busy (its frame costs 20 ms) |
+
+   Tour: 60 frames over 50 ms (worst 2,519 ms) → 38 (worst 261 ms). Medium town: draws 3,180 → 912, main 31 → 21 ms.
+   M1 proxy: town still 7.4 → 3.4 fps, main p95 630 ms — the same storey build. Run to run the shared world moves
+   (who's in town, which cars), ±15% on crowd and town; phase 10 runs each twice. Numbers: `161-phase1.json`.
+
 2. **Who exists: relevance.** The server sends NPCs and vehicles by distance (F6) with a roster for the map and the
    phone; the client keeps one relevance list (distance, on screen, size on screen, with hysteresis) that every
    system reads: people, cars, animals, cloth, sway, sound, snow pads, name tags. Building goes through one queue,

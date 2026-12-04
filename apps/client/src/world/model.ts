@@ -23,6 +23,9 @@ import type { PetView } from "./petview";
 
 export type PuffKind = "drop" | "poof" | "spark" | "confetti" | "land" | "kick";
 
+/** (plan 161) how near someone has to be for what they do to keep the frame rate up (m) */
+const ACTIVE_NEAR = 15;
+
 export interface AvatarState {
   vortexMood?: string;
   /** (plan 70) Vortex sat in a chair: its seat's top, m (he's drawn at a sitter's size, low over it) */
@@ -307,10 +310,19 @@ export class WorldModel {
           o.phone !== s.phone ||
           o.phonePose !== s.phonePose ||
           o.ringing !== s.ringing ||
-          o.recording !== s.recording))
+          o.recording !== s.recording) &&
+        this.near(id, s))
     )
       this.activeAt = performance.now();
     this.avatars.set(id, s);
+  }
+  /** (plan 161) Someone whose change is activity: me, or within ACTIVE_NEAR m of me — the town's NPCs a street off
+   *  kept the game from ever idling (the 30-fps idle cap never came; the GPU 100% busy standing still). */
+  private near(id: string, s: AvatarState): boolean {
+    if (id === this.localId) return true;
+    const me = this.localId ? this.avatars.get(this.localId) : undefined;
+    if (!me) return true;
+    return Math.hypot(s.x - me.x, s.y - me.y) <= ACTIVE_NEAR;
   }
   removeAvatar(id: string) {
     this.avatars.delete(id);

@@ -306,7 +306,7 @@ export class WorldController {
   private raf = 0;
   private lastFrame = 0;
   private lastTick = 0;
-  private tick = 0;
+  private drawnAt = 0; // the rAF time of the last frame drawn (the cap counts from it)
   private rafGap = 1000 / 60; // how often the screen asks for a frame (ms, smoothed)
   /** where each frame's time goes (perf.ts; `__yutopia.perf()`) */
   readonly framePerf = new FramePerf();
@@ -573,8 +573,10 @@ export class WorldController {
       this.lastTick = t;
       if (gap > 0 && gap < 100) this.rafGap += (gap - this.rafGap) * 0.1;
       const cap = this.quality.fpsCap(t);
-      const every = cap ? Math.max(1, Math.round(1000 / this.rafGap / cap)) : 1;
-      if (++this.tick % every) return;
+      // (plan 161: by time since the last drawn one, less half a screen frame — the same n-th frame on a steady
+      // screen; counting rAFs, a screen without vsync (or a variable one) ran the idle cap of 30 at 40–78)
+      if (cap && t - this.drawnAt < 1000 / cap - Math.min(this.rafGap, 8) / 2) return;
+      this.drawnAt = t;
       // (a rAF's time is when its frame began: a stalled tab's slow timer below may have stepped the
       // world to performance.now() since — past it. Nothing new to step then, and never a frame back
       // in time: a dt below 0 made a car's playback NaN, its passenger and their camera with it)

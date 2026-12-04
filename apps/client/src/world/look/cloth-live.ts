@@ -112,6 +112,10 @@ export class LiveCloth {
   private Dtmp: Float32Array | null = null;
 
   private acc = 0;
+  /** (plan 161) a soft body's vertex in Jolt's memory, in floats (its points read from there) */
+  private vStride = 0;
+  /** (plan 161) whether the garment was culled before its cloth (given back on dispose) */
+  private srcCulled = true;
   /** the last step's cost (ms) */
   ms = 0;
 
@@ -145,6 +149,7 @@ export class LiveCloth {
     file: ClothFile,
     body: SkinnedMesh | null,
     shared: { jolt: I<"JoltInterface">; at: number } | null = null,
+    url = "",
   ) {
     this.ox = shared?.at ?? 0;
     this.owned = !shared;
@@ -169,7 +174,10 @@ export class LiveCloth {
     const ss = new J.SoftBodySharedSettings();
     for (let i = 0; i < n; i++) {
       const v = new J.SoftBodySharedSettingsVertex();
-      v.mPosition = new J.Float3(file.v[i * 3], file.v[i * 3 + 1], file.v[i * 3 + 2]);
+      // (plan 161: each temporary let go — Jolt's JS keeps every wrapper it made till it's destroyed)
+      const f3 = new J.Float3(file.v[i * 3], file.v[i * 3 + 1], file.v[i * 3 + 2]);
+      v.mPosition = f3;
+      J.destroy(f3);
       v.mInvMass = 1 / this.phys.mass;
       ss.mVertices.push_back(v);
       J.destroy(v);
@@ -217,7 +225,11 @@ export class LiveCloth {
     }
     ss.CalculateSkinnedConstraintNormals();
     ss.Optimize();
-    const cs = new J.SoftBodyCreationSettings(ss, new J.RVec3(this.ox, 0, 0), new J.Quat(0, 0, 0, 1), 0);
+    const at0 = new J.RVec3(this.ox, 0, 0);
+    const q0 = new J.Quat(0, 0, 0, 1);
+    const cs = new J.SoftBodyCreationSettings(ss, at0, q0, 0);
+    J.destroy(at0);
+    J.destroy(q0);
     cs.mAllowSleeping = false;
     cs.mNumIterations = this.phys.iter;
     cs.mLinearDamping = this.phys.damp;
@@ -243,10 +255,13 @@ export class LiveCloth {
     }
     this.joints = new J.ArrayMat44();
     this.joints.resize(file.joints.length);
-    this.root =
-      this.ox && LiveCloth.tune.smode !== 1
-        ? J.RMat44.prototype.sTranslation(new J.RVec3(this.ox, 0, 0))
-        : J.RMat44.prototype.sIdentity();
+    // (plan 161: its own matrix — `sTranslation` hands back one static the bindings share, rewritten by every sweep
+    // the physics makes: a cloth's root was wherever the last character cast was)
+    const ro = new J.RVec3(this.ox && LiveCloth.tune.smode !== 1 ? this.ox : 0, 0, 0);
+    this.root = new J.RMat44();
+    this.root.SetRotation(J.Mat44.prototype.sIdentity());
+    this.root.SetTranslation(ro);
+    J.destroy(ro);
     // ── the drawn garment, riding on the proxy
     const g0 = src.geometry;
     const rest = g0.getAttribute("position");
@@ -275,10 +290,32 @@ export class LiveCloth {
             : 0,
         )
       : null;
-    const emb = embed(rest, this.P, this.tri, this.N, kindOf && triKind ? { kindOf, triKind } : null);
+    // (plan 161: the drawn points' places on the proxy are the same for everyone wearing this garment — the same
+    // file, the same drawn geometry — found once and kept: they were found again for each wearer coming in, ~95% of
+    // a cloth's making, the arrivals' freezes)
+    const fitKey = `${url}|${JSON.stringify(LiveCloth.tune)}`;
+    let byGeo = LiveCloth.fits.get(g0);
+    if (!byGeo) {
+      byGeo = new Map();
+      LiveCloth.fits.set(g0, byGeo);
+    }
+    const had = url ? byGeo.get(fitKey) : undefined;
+    const fit: Fit = had ?? {
+      ...embed(rest, this.P, this.tri, this.N, kindOf && triKind ? { kindOf, triKind } : null),
+      bandNb: null,
+      bandIdx: null,
+      dK: null,
+      moving: null,
+    };
+    if (url && !had) byGeo.set(fitKey, fit);
+    const emb = fit;
     void ec;
+    if (had) {
+      this.bandNb = fit.bandNb;
+      this.bandIdx = fit.bandIdx;
+    }
     // (an edge's band smoothed along its own rings each frame: riding the proxy's ragged rim, it came out jagged)
-    if (eo && g0.getIndex()) {
+    else if (eo && g0.getIndex()) {
       const band = new Uint8Array(rest.count);
       for (let i = 0; i < rest.count; i++) band[i] = (eo as { getY(i: number): number }).getY(i) > 0.5 ? 1 : 0;
       const nb: number[][] = Array.from({ length: rest.count }, () => []);
@@ -296,6 +333,8 @@ export class LiveCloth {
       }
       this.bandNb = nb.map((l) => [...new Set(l)]);
       this.bandIdx = Uint32Array.from(nb.flatMap((l, i) => (l.length ? [i] : [])));
+      fit.bandNb = this.bandNb;
+      fit.bandIdx = this.bandIdx;
     }
     this.eT = emb.t;
     this.eB = emb.b;
@@ -340,21 +379,28 @@ export class LiveCloth {
       this.jm = this.bones.map(() => new Matrix4());
       // (where the cloth may hardly swing — the shoulders, round the armpits — its motion is only its fight with the
       // body's capsules, and added to the skinned coat it tore it up in shards there: those points skinned alone)
-      this.dK = new Float32Array(rest.count);
-      const sw = file.swing;
-      const lo = LiveCloth.tune.dlo;
-      const hi = LiveCloth.tune.dhi;
-      for (let i = 0; i < rest.count; i++) {
-        const t = emb.t[i] * 3;
-        const u = emb.b[i * 2];
-        const v = emb.b[i * 2 + 1];
-        const h =
-          (1 - u - v) * (sw[this.tri[t]] ?? 0) + u * (sw[this.tri[t + 1]] ?? 0) + v * (sw[this.tri[t + 2]] ?? 0);
-        const x = Math.min(1, Math.max(0, (h - lo) / (hi - lo)));
-        this.dK[i] = x * x * (3 - 2 * x);
+      if (fit.dK && fit.moving) {
+        this.dK = fit.dK;
+        this.moving = fit.moving;
+      } else {
+        this.dK = new Float32Array(rest.count);
+        const sw = file.swing;
+        const lo = LiveCloth.tune.dlo;
+        const hi = LiveCloth.tune.dhi;
+        for (let i = 0; i < rest.count; i++) {
+          const t = emb.t[i] * 3;
+          const u = emb.b[i * 2];
+          const v = emb.b[i * 2 + 1];
+          const h =
+            (1 - u - v) * (sw[this.tri[t]] ?? 0) + u * (sw[this.tri[t + 1]] ?? 0) + v * (sw[this.tri[t + 2]] ?? 0);
+          const x = Math.min(1, Math.max(0, (h - lo) / (hi - lo)));
+          this.dK[i] = x * x * (3 - 2 * x);
+        }
+        // (only those the cloth moves ridden each frame: the rest stay as skinned)
+        this.moving = Uint32Array.from(Array.from(this.dK.keys()).filter((i) => this.dK[i] > 0));
+        fit.dK = this.dK;
+        fit.moving = this.moving;
       }
-      // (only those the cloth moves ridden each frame: the rest stay as skinned)
-      this.moving = Uint32Array.from(Array.from(this.dK.keys()).filter((i) => this.dK[i] > 0));
       this.NS = new Float32Array(n * 3);
       // (its own copy of the garment's geometry and material — both may be shared with others wearing it — with the
       // cloth's motion as an attribute added after the skinning)
@@ -372,6 +418,7 @@ export class LiveCloth {
       // (its own material, the cloth's motion read in its shader — in place, not a copy: the person's tint on the
       // land, faded while away, the water's line are set on it; drawn without the attribute, it moves by nothing)
       clothShader(src.material as Material);
+      this.srcCulled = src.frustumCulled;
       src.frustumCulled = false;
     } else {
       src.parent?.add(this.mesh);
@@ -418,6 +465,8 @@ export class LiveCloth {
   static set = new Set<string>();
 
   private static files = new Map<string, Promise<ClothFile | null>>();
+  /** (plan 161) the drawn points' fit on the proxy, by the drawn geometry and the file (and the knobs) — shared */
+  private static fits = new WeakMap<BufferGeometry, Map<string, Fit>>();
 
   /** a garment's cloth file, fetched once (null: it has none — not a live garment) */
   static file(url: string): Promise<ClothFile | null> {
@@ -452,7 +501,7 @@ export class LiveCloth {
       file.slv?.[i] ? s * ps * k.sleeve + k.sfloor : s > 0 ? s * ps * k.swing + k.floor : 0,
     );
     if (Array.isArray(file.back)) file.back = file.back.map((b) => b * k.back);
-    return new LiveCloth(J, src, file, body, shared);
+    return new LiveCloth(J, src, file, body, shared, url);
   }
 
   /** a capsule round the body's segment `from`→`to`: its radius the skin's (the inner third of that bone's skin's
@@ -560,16 +609,14 @@ export class LiveCloth {
   private addCapsule(J: J, bone: number, A: Vector3, B: Vector3, r: number): void {
     const L = A.distanceTo(B);
     const shape = new J.CapsuleShape(Math.max(0.005, L / 2), r);
-    const bcs = new J.BodyCreationSettings(
-      shape,
-      new J.RVec3(0, 0, 0),
-      new J.Quat(0, 0, 0, 1),
-      J.EMotionType_Kinematic,
-      0,
-    );
+    const at0 = new J.RVec3(0, 0, 0);
+    const q0 = new J.Quat(0, 0, 0, 1);
+    const bcs = new J.BodyCreationSettings(shape, at0, q0, J.EMotionType_Kinematic, 0);
     const bi = this.jolt.GetPhysicsSystem().GetBodyInterface();
     const bb = bi.CreateBody(bcs);
     J.destroy(bcs);
+    J.destroy(at0);
+    J.destroy(q0);
     bi.AddBody(bb.GetID(), J.EActivation_Activate);
     // (its ends in the bone's rest frame: carried by that bone alone)
     const rest = _m.copy(this.src.skeleton.boneInverses[bone]);
@@ -788,11 +835,16 @@ export class LiveCloth {
     const oy = at.GetY();
     const oz = at.GetZ();
     const P = this.P;
-    for (let i = 0; i < this.n; i++) {
-      const p = vs.at(i).mPosition;
-      P[i * 3] = ox + p.GetX();
-      P[i * 3 + 1] = oy + p.GetY();
-      P[i * 3 + 2] = oz + p.GetZ();
+    // (plan 161: the points straight from Jolt's memory — a wrapper a point, every frame, was most of a read)
+    const JJ = this.J as unknown as { HEAPF32: Float32Array; getPointer(o: unknown): number };
+    const heap = JJ.HEAPF32;
+    const base = JJ.getPointer(vs.at(0).mPosition) >> 2;
+    if (!this.vStride) this.vStride = this.n > 1 ? (JJ.getPointer(vs.at(1).mPosition) >> 2) - base : 4;
+    const st = this.vStride;
+    for (let i = 0, k = base; i < this.n; i++, k += st) {
+      P[i * 3] = ox + heap[k];
+      P[i * 3 + 1] = oy + heap[k + 1];
+      P[i * 3 + 2] = oz + heap[k + 2];
     }
     if (this.disp) {
       // (the drawn garment skinned as ever — its correctives, its offsets — and moved by what the cloth adds to its
@@ -1053,6 +1105,8 @@ export class LiveCloth {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     this.src.visible = true;
+    // (plan 161: culled again — left off, a let-go garment was drawn wherever it was, on screen or not)
+    if (this.srcGeo) this.src.frustumCulled = this.srcCulled;
     if (this.srcGeo) {
       // (the copy let go with only its own attribute: the rest — the index too — are the garment's)
       const gd = this.src.geometry;
@@ -1076,6 +1130,7 @@ export class LiveCloth {
       m.geometry.dispose();
     }
     this.J.destroy(this.joints);
+    this.J.destroy(this.root);
     if (this.owned) this.J.destroy(this.jolt);
   }
 
@@ -1144,6 +1199,17 @@ function clothShader(m: Material): void {
   };
   m.customProgramCacheKey = () => `${key()}+clothd`;
   m.needsUpdate = true;
+}
+
+/** (plan 161) a garment's drawn points on its proxy, found once: `embed`'s answer and what's made from it — read only */
+interface Fit {
+  t: Uint32Array;
+  b: Float32Array;
+  r: Float32Array;
+  bandNb: number[][] | null;
+  bandIdx: Uint32Array | null;
+  dK: Float32Array | null;
+  moving: Uint32Array | null;
 }
 
 function mat44(J: J, m: Matrix4): I<"Mat44"> {

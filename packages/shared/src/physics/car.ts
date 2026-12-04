@@ -711,6 +711,9 @@ export class PulledCar {
   private readonly q: Jolt.Quat;
   private gone = false;
   private placed = false;
+  /** (plan 161) whether the last pull moved it (a parked trailer, a car stood still: no — the world needn't be
+   *  stepped for it) */
+  moving = true;
 
   constructor(
     private readonly h: CarHost,
@@ -752,8 +755,10 @@ export class PulledCar {
     const dx = x - p.GetX();
     const dy = y - p.GetY();
     const dz = z - p.GetZ();
+    this.moving = dx * dx + dy * dy + dz * dz > 1e-6 || v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > 1e-4 || wy !== 0;
     if (!this.placed || dx * dx + dy * dy + dz * dz > 25) {
       this.placed = true;
+      this.moving = true;
       this.r.Set(x, y, z);
       this.q.Set(q[0], q[1], q[2], q[3]);
       B.SetPositionAndRotation(this.id, this.r, this.q, J.EActivation_Activate);
@@ -784,6 +789,7 @@ export class PulledCar {
     const s = Math.sqrt(ex * ex + ey * ey + ez * ez);
     const ang = 2 * Math.atan2(s, ew);
     const f = s > 1e-9 ? (ang / s) * k : 0;
+    if (ang > 1e-4) this.moving = true;
     this.v.Set(ex * f, wy + ey * f, ez * f);
     B.SetAngularVelocity(this.id, this.v);
   }

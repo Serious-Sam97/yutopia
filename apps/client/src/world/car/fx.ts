@@ -1,4 +1,5 @@
 import { lotLayout } from "@yutopia/shared";
+import { renderAside } from "./aside";
 import { GRIP, type Ground, type Ruts } from "@yutopia/shared/car";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import { patchAt } from "@yutopia/shared/grounds";
@@ -96,6 +97,19 @@ function treadTexture(): CanvasTexture {
 /** Tyre tracks: a quad a wheel's step, laid along the land's slope; they fill back in as the snow falls (plan 93
  *  S6: over the hour when it isn't snowing, in a few minutes in a heavy fall — as the ruts do, `ruts`), the deep
  *  snow's pressed into ruts the next car follows. */
+const SPRAY_NIGHT = new Color(0x7d8aa0);
+/** (plan 161) Shown only while it has something to show — once drawn first, so its program's made with the car's,
+ *  not on the frame of the first spark. */
+function shownIf(o: Object3D, on: boolean): void {
+  if (!o.userData.drawnOnce) {
+    o.userData.drawnOnce = 1;
+    o.onAfterRender = () => {
+      o.userData.drawnOnce = 2;
+    };
+  }
+  o.visible = on || o.userData.drawnOnce === 1;
+}
+
 export class Tracks {
   readonly mesh: InstancedMesh;
   private fill: Float32Array;
@@ -308,6 +322,7 @@ export class Spray {
     p.s.visible = true;
   }
   step(dt: number, night: number) {
+    let any = 0;
     for (let i = 0; i < this.max; i++) {
       if (this.life[i] <= 0) continue;
       this.life[i] -= dt;
@@ -315,6 +330,7 @@ export class Spray {
         this.pos[i * 3 + 1] = -9999;
         continue;
       }
+      any++;
       this.vel[i * 3 + 1] -= 9.8 * dt;
       this.vel[i * 3] *= 1 - 1.2 * dt;
       this.vel[i * 3 + 2] *= 1 - 1.2 * dt;
@@ -322,8 +338,10 @@ export class Spray {
       this.pos[i * 3 + 1] += this.vel[i * 3 + 1] * dt;
       this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
     }
-    (this.pts.geometry.getAttribute("position") as BufferAttribute).needsUpdate = true;
-    this.mat.color.setHex(0xf4f7fa).lerp(new Color(0x7d8aa0), night * 0.85);
+    // (plan 161: none in the air — hidden, its points not sent again: it drew and uploaded them all every frame)
+    shownIf(this.pts, any > 0);
+    if (any) (this.pts.geometry.getAttribute("position") as BufferAttribute).needsUpdate = true;
+    this.mat.color.setHex(0xf4f7fa).lerp(SPRAY_NIGHT, night * 0.85);
     for (const p of this.puffs) {
       if (!p.s.visible) continue;
       p.life += dt;
@@ -695,7 +713,7 @@ export class Mirror {
     m.rearView.visible = false;
     const prev = renderer.getRenderTarget();
     renderer.setRenderTarget(this.rt);
-    renderer.render(scene, this.cam);
+    renderAside(renderer, scene, this.cam);
     renderer.setRenderTarget(prev);
     m.rearView.visible = true;
   }
@@ -937,8 +955,11 @@ export class Smoke {
     }
     this.live = any;
     this.p.mat.color.setScalar(1 - 0.72 * night);
-    for (const a of ["position", "aSize", "aAlpha", "color"])
-      (this.p.g.getAttribute(a) as BufferAttribute).needsUpdate = true;
+    // (plan 161: none in the air — hidden, not sent again)
+    shownIf(this.p.pts, any > 0);
+    if (any)
+      for (const a of ["position", "aSize", "aAlpha", "color"])
+        (this.p.g.getAttribute(a) as BufferAttribute).needsUpdate = true;
   }
   dispose() {
     this.p.pts.removeFromParent();
@@ -1010,8 +1031,11 @@ export class Sparks {
       p.col[i * 3 + 1] *= 1 - dt * 1.2;
     }
     this.live = any;
-    for (const a of ["position", "aAlpha", "color", "aSize"])
-      (this.p.g.getAttribute(a) as BufferAttribute).needsUpdate = true;
+    // (plan 161: none in the air — hidden, not sent again)
+    shownIf(this.p.pts, any > 0);
+    if (any)
+      for (const a of ["position", "aAlpha", "color", "aSize"])
+        (this.p.g.getAttribute(a) as BufferAttribute).needsUpdate = true;
   }
   dispose() {
     this.p.pts.removeFromParent();

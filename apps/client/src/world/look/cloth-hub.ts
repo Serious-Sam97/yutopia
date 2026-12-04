@@ -14,6 +14,12 @@ import { LiveCloth } from "./cloth-live";
 
 /** the steps' budget a frame (ms) — past it, the rest wait their turn */
 export const CLOTH_BUDGET = 3;
+/** (plan 161) someone's cloth made within this of the camera (m) and kept till they're past CLOTH_KEEP — its sway
+ *  can't be told from the skinned garment much past that (F1); and one that's left kept asleep CLOTH_ASLEEP s before
+ *  it's let go: someone walking to and fro across the line was a cloth made each time (the freezes' biggest part) */
+export const CLOTH_MAKE = 10;
+export const CLOTH_KEEP = 14;
+export const CLOTH_ASLEEP = 20;
 
 /** One near: their model and how far from the camera (m). */
 export interface ClothNear {
@@ -33,6 +39,8 @@ interface One {
   cloth: LiveCloth | null;
   /** seconds since its last step */
   owed: number;
+  /** (plan 161) seconds since they were last near (asleep meanwhile; let go past CLOTH_ASLEEP) */
+  away: number;
 }
 
 export class ClothHub {
@@ -66,7 +74,10 @@ export class ClothHub {
 
   /** Once a frame, after everyone's posed: who has live cloth (within `reach`), their steps within the budget. */
   update(near: ClothNear[], dt: number, reach: number, me?: string, budget = CLOTH_BUDGET): void {
-    const by = near.filter((n) => n.d < reach).sort((a, b) => a.d - b.d);
+    const keepR = Math.min(reach, CLOTH_KEEP);
+    const makeR = Math.min(reach, CLOTH_MAKE);
+    const by = near.filter((n) => n.d < keepR || n.id === me).sort((a, b) => a.d - b.d);
+    const makeOk = new Set(by.filter((n) => n.d < makeR || n.id === me).map((n) => n.id));
     // (each person's live garments — their outermost top or coat, and a skirt — keyed by whose and which)
     const keep = new Map<string, { id: string; model: PersonModel; src: SkinnedMesh }>();
     const order: string[] = [];
@@ -76,10 +87,15 @@ export class ClothHub {
         keep.set(key, { id: n.id, model: n.model, src });
         order.push(key);
       }
-    // (gone, or wearing something else now: let go)
+    // (wearing something else now: let go; gone: asleep a while first — back soon, it's as it was)
     for (const [key, o] of this.ones) {
       const k = keep.get(key);
-      if (!k || k.src !== o.src) {
+      if (k && k.src === o.src) {
+        o.away = 0;
+        continue;
+      }
+      o.away += dt;
+      if (k || o.away > CLOTH_ASLEEP) {
         o.cloth?.dispose();
         this.free.push(o.slot);
         this.ones.delete(key);
@@ -89,7 +105,7 @@ export class ClothHub {
     if (!this.making)
       for (const key of order) {
         const k = keep.get(key);
-        if (!k || this.ones.has(key) || this.none.has(k.src)) continue;
+        if (!k || this.ones.has(key) || this.none.has(k.src) || !makeOk.has(k.id)) continue;
         this.make(key, k.id, k.model, k.src);
         break;
       }
@@ -165,7 +181,7 @@ export class ClothHub {
           cloth.dispose();
           return;
         }
-        this.ones.set(key, { id, slot, iter: cloth.iter, src, cloth, owed: 0 });
+        this.ones.set(key, { id, slot, iter: cloth.iter, src, cloth, owed: 0, away: 0 });
       })
       .catch(() => this.none.add(src))
       .finally(() => {

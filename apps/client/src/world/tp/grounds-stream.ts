@@ -133,13 +133,11 @@ const BOOST_MS = 40; // …and behind the loading screen, where a long frame doe
 const URGENT_M = 64; // the land this near where you'll be: urgent
 const URGENT_ROAD_M = 160; // a district's road piece (its asphalt, its bridges) this near: urgent
 const STEP_MIN_MS = 1.5; // the steps' share at least, whatever the land took
-const CASTERS_R = 34; // trees this near cast the sun's shadow
 // (plan 91 phase 4, F4a: nothing built for good — the rest's circle (the town) and the Kart Park made when you're
 // within the districts' reach of them, freed when you've been past DISTRICT_GONE of them a while: a few minutes,
 // so going out and back is no rebuild)
 const AWAY_MS = 120_000;
 const KART_R = 260; // (the Kart Park's own part: its circuit, stands and lamps within this of its middle)
-export const CASTER_LAYER = 1; // (seen by the sun's shadow camera only)
 
 interface Block {
   key: string;
@@ -170,15 +168,12 @@ export class GroundsStream {
   private landMat: MeshLambertMaterial;
   private snowTex: CanvasTexture;
   private pools: Pool[] = [];
-  private casters: Pool[] = [];
-  private castersAt = new Vector3(1e9, 0, 1e9);
   private poolsDirty = true;
   /** the woods' sway: the time, and how hard (sky.ts: harder in a storm) */
   readonly wind = { value: 1 };
   /** The rime on the trees, 0 … 1 (the morning fog's: view.ts sets it — docs/plan/64-the-fog.md F6). */
   readonly rime = { value: 0 };
   private windT = { value: 0 };
-  private casting = new Set<number>();
   private fade = { a: { value: new Vector3() }, b: { value: new Vector3() } };
   /** god mode's camera (docs/plan/53): the trees between it and where it looks stay (it looks at
    *  the land, not at me) */
@@ -225,7 +220,7 @@ export class GroundsStream {
     patch(this.landMat);
     // (plan 130: a basement dug, a pool — the land open there)
     patchLandHoles(this.landMat);
-    // the trees' kinds, one pool each (and its shadow casters)
+    // the trees' kinds, one pool each
     const r = T.rng(9);
     const treeMat = litMaterial({ vertexColors: true });
     treeMat.userData.wx = "tree";
@@ -342,20 +337,16 @@ if (vFade < 0.999) {
       // (plan 154: a fresh-cut stump through its first two days — TREE_KINDS.fresh)
       ...[0, 1, 2].map((age) => freshStumpGeometry(r, age)),
     ];
-    // (the near trees and the boulders cast the sun's shadow; the far ones, the mounds, the rest don't)
-    this.casting = new Set([...TREE_KINDS.pine, ...TREE_KINDS.birch, ...TREE_KINDS.bare, TREE_KINDS.cover.boulder]);
     // (the life look: what isn't a card reads the atlas's white — its own UVs would read the leaves)
     if (life) for (const [i, g] of geos.entries()) if (!g.userData.cards) geos[i] = solidUV(g);
-    for (const [i, g] of geos.entries()) {
+    for (const g of geos) {
       const p = new Pool(g, treeMat, false);
       this.pools.push(p);
       this.root.add(p.mesh);
-      // (the life look's cast their shadows from their solid parts: tp/life-trees.ts userData.shadow)
-      const c = new Pool((g.userData.shadow as BufferGeometry | undefined) ?? g, treeMat, this.casting.has(i));
-      c.mesh.layers.set(CASTER_LAYER);
-      this.casters.push(c);
-      this.root.add(c.mesh);
     }
+    // (plan 161, F9: the near trees' shadow casters went — on their own layer, which three's shadow pass never drew
+    // (it tests the view camera's layers, not the light's): built and refilled every 6 m for nothing. The trees cast
+    // no shadow today, as before.)
     // everything that isn't land or woods: built once, all of it — the Kart Park on its own (never
     // edited), the rest made again with god mode's edits (`invalidate`); their pictures shared
     this.shared = groundsShared(T);
@@ -913,7 +904,6 @@ if (vFade < 0.999) {
       const box = Math.hypot(Math.max(x0 - x, 0, x - x0 - D), Math.max(z0 - z, 0, z - z0 - D));
       if (Math.max(box, inner) < DISTRICT_WAIT) this.left.statics += d.left;
     }
-    if (Math.hypot(x - this.castersAt.x, z - this.castersAt.z) > 6) this.fillCasters(x, z);
     this.statics.faceCards(cam, this.halo);
     this.kart?.faceCards(cam, this.halo);
     for (const d of [...this.districts.values(), ...this.oldDistricts.values()]) d.faceCards(cam, this.halo);
@@ -1200,33 +1190,13 @@ if (vFade < 0.999) {
       pool.show(shown);
     }
   }
-  // the near trees again, casting the sun's shadow (seen by its camera only)
-  private fillCasters(x: number, z: number) {
-    this.castersAt.set(x, 0, z);
-    for (const [i, pool] of this.casters.entries()) {
-      if (!this.casting.has(i)) continue;
-      const parts: Float32Array[] = [];
-      for (const b of this.blocks.values()) {
-        if (b.tier !== TIERS.length - 1 || !b.shown) continue;
-        if (Math.hypot(b.x0 + 16 - x, b.z0 + 16 - z) > CASTERS_R + 24) continue;
-        const t = b.trees.get(i);
-        if (!t) continue;
-        const near: number[] = [];
-        for (let k = 0; k < t.length; k += 16)
-          if (Math.hypot(t[k + 12] - x, t[k + 14] - z) < CASTERS_R) near.push(...t.subarray(k, k + 16));
-        if (near.length) parts.push(new Float32Array(near));
-      }
-      pool.set(parts);
-    }
-  }
-
   dispose() {
     this.offChanged();
     this.disposed = true;
     this.next?.dispose();
     this.gone?.g.dispose();
     for (const b of this.blocks.values()) freeBlock(b);
-    for (const p of [...this.pools, ...this.casters]) p.dispose();
+    for (const p of this.pools) p.dispose();
     this.landMat.dispose();
     this.snowTex.dispose();
     this.statics.dispose();

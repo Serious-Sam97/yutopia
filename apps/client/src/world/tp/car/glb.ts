@@ -2695,11 +2695,19 @@ class GlbCar implements Sedan {
         d.position.z = w.side * (e.wheel.width / 2 + 0.006);
         if (w.side < 0) d.rotation.y = Math.PI;
         d.renderOrder = 2;
+        // (plan 161: drawn once — its program made with the car's — then hidden while there's no blur: four
+        // see-through draws a car, every frame, of nothing)
+        d.onAfterRender = () => {
+          d.userData.drawn = true;
+        };
         w.steer.add(d);
         return d;
       });
     }
-    for (const d of this.blurDiscs ?? []) d.material.opacity = k;
+    for (const d of this.blurDiscs ?? []) {
+      d.material.opacity = k;
+      d.visible = k > 0 || !d.userData.drawn;
+    }
     if (heat > 0.5 || this.discMats) {
       if (!this.discMats) {
         this.discMats = [];

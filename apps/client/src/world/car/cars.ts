@@ -187,6 +187,7 @@ import {
 } from "./getin";
 import { CarHud } from "./hud";
 import { CarPlayback } from "./playback";
+import { renderAside } from "./aside";
 import { probeLook, probeWarm } from "./probe-look";
 import { type CarExtras, CarSound, distanceGain, HEARD, preloadEngine } from "./sound";
 import { doorSlots, slotBuffers, voiceOf } from "./sound-bank";
@@ -2824,6 +2825,8 @@ export class Cars {
         // (not on the move: what's new round a fast car is uploaded the first time a face draws it — long frames)
         const mv = this.mine?.sim?.v;
         if (this.envProbe && mv && Math.hypot(mv.x, mv.z) > 8) return;
+        // (plan 161: only with a car near to show it — on foot in the woods it drew the world six times every 10 s)
+        if (this.envProbe && !this.carNear(tp.camera.position, 40)) return;
         const mine = this.mine ? this.live.get(this.mine.vid) : undefined;
         const at = mine ? mine.model.root.getWorldPosition(hE).add(hF.set(0, 1.6, 0)) : tp.camera.position;
         pc.cam.position.copy(at);
@@ -2874,7 +2877,7 @@ export class Cars {
       const over = tp.scene.overrideMaterial;
       tp.scene.overrideMaterial = look;
       r.setRenderTarget(pc.rt, pc.face);
-      r.render(tp.scene, faceCam);
+      renderAside(r, tp.scene, faceCam);
       r.setRenderTarget(prev);
       tp.scene.overrideMaterial = over;
       if (mine) mine.model.root.visible = was ?? true;
@@ -2914,6 +2917,15 @@ export class Cars {
     // (the render target it's drawn into let go whole with it — its texture alone left the target on
     // the GPU, one every 20 s: the memory checker's soak, plan 72 phase 13)
     this.setEnvAll(pm.fromScene(scene, 0.04, 0.1, 100));
+  }
+  /** (plan 161) a car's model within `m` of `at` (the scene's): mine, one driven, one parked */
+  private carNear(at: Vector3, m: number): boolean {
+    if (this.mine) return true;
+    const near = (o: { getWorldPosition(v: Vector3): Vector3 } | null | undefined) =>
+      !!o && o.getWorldPosition(hE).distanceTo(at) < m;
+    for (const l of this.live.values()) if (near(l.model.root)) return true;
+    for (const p of this.parked.values()) if (near(p.full?.root)) return true;
+    return false;
   }
   /** (plan 99 phase 5) the probe's one look (car/probe-look.ts) */
   private probeLook: ReturnType<typeof probeLook> | null = null;
@@ -4545,13 +4557,23 @@ export class Cars {
     if (!b || this.bootNear(b.id) !== b.id) return null;
     return { kind: "boot", id: b.id, label: t("carBootIn"), items: storeOf(this.propsOf(b.id), "boot") };
   }
+  /** (plan 161) a car's props parsed, kept while its string's the same — read for every parked car each frame (its
+   *  locks, its ropes), each a JSON.parse; read only */
+  private propsSeen = new Map<string, { s: string; v: Record<string, unknown> | null }>();
   private propsOf(id: string): Record<string, unknown> | null {
     const o = this.host.room()?.state.objects.get(id) as { props?: string } | undefined;
+    const str = o?.props ?? "";
+    const had = this.propsSeen.get(id);
+    if (had && had.s === str) return had.v;
+    let v: Record<string, unknown> | null = null;
     try {
-      return o?.props ? (JSON.parse(o.props) as Record<string, unknown>) : null;
+      v = str ? (JSON.parse(str) as Record<string, unknown>) : null;
     } catch {
-      return null;
+      v = null;
     }
+    if (this.propsSeen.size > 2000) this.propsSeen.clear();
+    this.propsSeen.set(id, { s: str, v });
+    return v;
   }
   /** (plan 93 S7) A car's tow eye (`end`: its back's, its front's) where it is now — driven (as drawn) or parked —,
    *  the cars' group's frame, and its velocity; by its object's id. */
@@ -7420,8 +7442,12 @@ export class Cars {
     const dm = l && this.mine?.vid === l.id ? this.mine.dmg : null;
     const kA = dm ? headK(dm, "l") : 1;
     const kB = dm ? headK(dm, "r") : 1;
+    // (plan 161: the beam's shadow from my own car's lamps only — another's, lit across the street, drew its 1024²
+    // map every frame for a shadow seldom seen: off there, by its strength — no recompile — and its map not drawn)
+    const own = !!l;
     this.beamLights.forEach((s, i) => {
-      s.shadow.autoUpdate = i < want;
+      s.shadow.autoUpdate = i < want && own;
+      s.shadow.intensity = own ? 1 : 0;
       if (i >= want) {
         s.intensity = 0;
         s.position.set(0, -500, 0);
