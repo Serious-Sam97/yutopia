@@ -11,7 +11,8 @@ liveries: `tools/art/cars/`), 101 (bikes: `tools/art/bikes/`), 79–84/116 (guns
 161 (the bench, the budgets, the far fleet, the mid collapse).
 
 Status: **written 2026-12-04; forks decided by the user 2026-12-04, one by one, all as recommended: F1 a, F2 a, F3 a,
-F4 a, F5 b, F6 a, F7 a, F8 a.** Nothing built.
+F4 a, F5 b, F6 a, F7 a, F8 a.** Go-ahead 2026-12-04, trimmed (the user, on the recommendation to cut what doesn't
+show in the frame): **phases 0, 1, 3, 5, 6 and 10 built; 2, 4, 7, 8 and 9 deferred** (below).
 
 ## What's over (2026-12-04, `node --experimental-strip-types tools/asset-budgets.mts --all`)
 
@@ -167,6 +168,12 @@ others at 15k, the view model under its own 30k) · F8 **a** (binaries committed
 
 ## Phases
 
+**Deferred (2026-12-04): 2 (hats, beards, extras), 4 (hair), 7 (near cars), 8 (bikes), 9 (guns).** By this plan's own
+knock-outs they don't move the frame: hats nothing measurable in the crowd, hair ~0.5 ms at budget (17 of 64 styles,
+−19%), the near car drawn only within ~12 m or mine, bikes and guns a few in view at most. Their files stay in the
+budget table as known over; `--strict` in phase 10 checks the kinds this plan brings in, with these listed as the
+known exceptions until their phases are done.
+
 0. **The budgets made right, the tools.** `ASSET_BUDGETS` by level (car near/mid/far, bike near/mid/far, gun view
    model and `-lod1`, the wearables' `-lod1`); `assetKind` reads the level from the name; the collider not counted;
    `life-budget.test.ts` and `check_glb.py` read the same numbers. `zz-p162-knock.mts` kept as the knock-out bench
@@ -178,14 +185,14 @@ others at 15k, the view model under its own 30k) · F8 **a** (binaries committed
    sole 80 × 22 → ~40 × 10, laces as flat cards, eyelets in the trim texture, stitches as trim strips (6,000 → ~400);
    `BUDGET` re-set to sum ≤ 3.6k a pair; parts sharing a look merged (≤ 4 materials). Foot shapes, `hides`, the
    sole's measures and the lace joints regenerated. Saves ~18.6k triangles a person, drawn twice.
-2. **Hats, beards, extras (30).** `hats.py`: crown 72 × 26 → 40 × 14, the thickening only at the rim, stitches as
+2. **Hats, beards, extras (30).** *(deferred)* `hats.py`: crown 72 × 26 → 40 × 14, the thickening only at the rim, stitches as
    trim, a decimate in `game_ready` like the shoes'. `groom.py`: beard-full's cards to ~70%. `extras.py`: a bag's
    parts one mesh, their looks by vertex colour on the library's materials (≤ 4).
 3. **Garments (90).** `sew.py`: `faces` down by spec (7000 → ~4,800; quilted puffers' baffles by trim), hems, ribs
    and bands at half their rings; every garment re-sewn, both people, two sims each (by hand, in a loop script that
    checks each "wrote" line). Then the review sheets (`zz-review134.mts` modes LAYERS, HOOD, EDGES, COLLAR, WAIST,
    SKIRT, PIT) and live cloth checked on a walk (`?cloth=local` too). Fixed where a cut, a tuck or the cloth breaks.
-4. **Hair (17).** `groom.py`: the over styles' `k` and `STRAY` lowered, `nres` capped at 10 — to ≤ 40k, the look
+4. **Hair (17).** *(deferred)* `groom.py`: the over styles' `k` and `STRAY` lowered, `nres` capped at 10 — to ≤ 40k, the look
    held by card width. The groom's half-card level (`setLight`) kept.
 5. **People's LOD1 and the far figure (F4).** Each script writes `-lod1` beside its file (garments from the thinned
    sheet before bands, no cloth; shoes/hats decimated; hair at a third of its cards); `LifeLook` swaps a part's
@@ -197,12 +204,12 @@ others at 15k, the view model under its own 30k) · F8 **a** (binaries committed
    lamp id attribute and side (the client's lamp code reads ids), glass, windscreen and lenses one, cabin one atlas;
    far one material. The client's mid path reads the new attributes; `collapse` retired for files that come baked.
    ≤ 8 materials, ≤ 20 primitives a mid car.
-7. **Near cars (F5 b, F6 a).** Engine, cabin and trim kinds merged in Blender (≤ 16 materials), tyres n 60 → 40,
+7. **Near cars (F5 b, F6 a).** *(deferred)* Engine, cabin and trim kinds merged in Blender (≤ 16 materials), tyres n 60 → 40,
    the loft a step coarser (≤ 60k); paint, lamps, panes, zones, tyre, screens, plates, pivots as the client finds
    them. Every damage spec and the `/dev/cars` sheet.
-8. **Bikes (26).** `bwheel.py` n 60–72 → 36, spokes as thin strips in the trim texture on the near (the mid's disc
+8. **Bikes (26).** *(deferred)* `bwheel.py` n 60–72 → 36, spokes as thin strips in the trim texture on the near (the mid's disc
    kept), merges like the cars' (≤ 8 materials, ≤ 30 primitives); `check_glb.py` on the budget.
-9. **Guns (3, F7).** A `-lod1` a gun for third person (rivets in the trim, lathes at n 24–32, the rounds one mesh
+9. **Guns (3, F7).** *(deferred)* A `-lod1` a gun for third person (rivets in the trim, lathes at n 24–32, the rounds one mesh
    drawn by range); the view model under its own number.
 10. **Checks.** `asset-budgets.mts --strict` in the client's build; the bench back to back with this plan's start
     (High, the M1 proxy, Medium 120; crowd, town, lot, drive), twice; the knock-out bench again; stills side by side
