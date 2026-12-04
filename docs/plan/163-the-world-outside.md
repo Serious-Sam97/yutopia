@@ -172,6 +172,47 @@ check. Most are anonymous and non-instanced, about 1k triangles each:
   The second pair ran after the Docker VM froze (the dev client at 6.3 GB, the world-server stalled 222 s) and the
   dev client was restarted; the first "on" pass's woods ran into the freeze and weren't used.
 
+### Phase 3 — animals to budget (2026-12-04)
+
+- **Made at 2.4k–4k triangles** (`build_animals.py` `near_budget`: ~40% of what each was made at, the big ones
+  11.6k → 3.9k, the birds 5.8k → 2.3k), every file then given its far index (`glb-lod.mts lod1 0.4`, run by the
+  build: big ones 2.2k–3.6k where the 3 mm cap stops it, the small ~930). `audit.py` run after, as the pipeline
+  says (it measures the clips' speeds into the manifest: the swim speeds came back the same within 5%).
+- **Drawn only in view** (`animals/index.ts`): a body's meshes aren't culled by three (a skinned body's bounds go
+  stale), so the view's frustum is tested against a ball round it — out of view it isn't drawn, its clip isn't
+  stepped (its time kept for when it's back) nor its feet planted; within its shadow's reach (15 m) the ball's 4 m
+  bigger, so a shadow cast into view stays. A ridden one is always drawn.
+- **Its far index past 14 m** (back within 12) and **its shadow only within 15 m** (`AnimalBody.detail`, the
+  model's far geometry made once over the near one's attributes).
+- **Bench** (the build before it — eba0864c — with the animal files as they were, served over it, against the new
+  build; two pairs alternated, 30 s settle; the means): the M1 proxy's lot main 22.8 → **18.7 ms**, woods 18.1 →
+  **15.6**, town 29.3 → **26.6**; High's town main 16.5 → **12.8 ms**, GPU 17.9 → **16.6**, the lot's main 12.0 → 10.3.
+  (Both builds' runs had the new spruces' numbers below in them: phase 5 was in the new one.)
+
+### Phase 5 — the spruces made in Blender (2026-12-04)
+
+- `tools/art/life/build_woods.py` → `public/life/woods.glb` (1.3 MB): six spruces (the pools' pine kinds, their
+  sizes as pineGeometry's options), each three levels:
+  - **near** (~3.7k–7k triangles): a core of seven tiers (pineGeometry's shape, 72% of its radius, 12 sides with a
+    shoulder ring and a drooping ragged rim, snow on each tier's top), whorls of branches out of it, each a row of
+    needle fronds (the atlas's spray is one frond: a card a frond, ~0.85 m, overlapping, turned a little) with a
+    side frond off each, and snow along the branch tops;
+  - **mid** (~0.75k–1.5k): five tiers, every other whorl, longer and wider fronds, no branch snow;
+  - **solid** (~260): five tiers alone — the shadow pass and the blocks past 150 m.
+  Every mesh carries the woods' material's attributes (colour, uv into the atlas, normal lit as the crown's outside)
+  and the snow's tag from `_drop`/`_at` (wx3d.ts).
+- **In the pools** (`woods-glb.ts`, `GroundsStream.takeWoods`): swapped in as soon as the file's in (the procedural
+  ones meanwhile); a cell's spruces near when its nearest point's within 30 m, else mid (`treeLevels`, worked out
+  again every 4 m or when the cells change); the far blocks' instances take the solid. `?woods=old` as before.
+- **Ways it went wrong on the way:** one-sided strips wound inward (only a cone's far inside drawn: thin dark
+  spikes); a spray a branch (the atlas's frond stretched 2–3 m: combs); hanging curtains under the low branches
+  (read as rain). The stills of each are in the scratch folder of the session, not kept.
+- **Bench** (the same runs as phase 3's): the spruces cost the woods **+0.6 ms of GPU on High** (16.9 → 17.5,
+  walking 20.8 → 21.5) and +0.7 on the M1 proxy (10.1 → 10.8) — the look spending what phases 1–3 freed (F1 a); the
+  woods' main thread went down with the animals' (M1 18.1 → 15.6).
+- **Left:** past 150 m the solid level is still a plain cone — the far forest's wall; impostors there if the
+  stills at the end still read as one.
+
 ## Cost section
 
 To be filled in by phase 9 per plan 161's rule: what each phase adds or removes in draws, triangles, MB and ms.

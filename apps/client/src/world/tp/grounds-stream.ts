@@ -80,6 +80,7 @@ import {
 import { deviceMemory, GONE_PAST, type Reach } from "./reach";
 import type { Themes } from "./sky";
 import type { PieceAsk } from "./way-piece";
+import { loadWoods, type WoodsKind } from "./woods-glb";
 import {
   boulderGeometry,
   freshStumpGeometry,
@@ -125,6 +126,10 @@ const TREE_CELLS = typeof location === "undefined" || new URLSearchParams(locati
 /** (plan 161 phase 6) the trees' snow mounds drawn within this of me (a block's nearest point); `?mounds=all` all */
 const MOUND_M = 40;
 const MOUNDS_ALL = typeof location !== "undefined" && new URLSearchParams(location.search).get("mounds") === "all";
+/** (plan 163 phase 5) the Blender spruces (`?woods=old`: the procedural ones, A/B); a cell's drawn near within this of
+ *  its nearest point (m), its mid level past it */
+const WOODS_GLB = typeof location === "undefined" || new URLSearchParams(location.search).get("woods") !== "old";
+const WOODS_NEAR = 30;
 const RADIUS = 440; // land out to here (the fog has it all by then)
 const LOOK_S = 1.5; // going fast: what's built first is what's nearest where you'll be this soon
 // the rest of the Grounds out past the rest's circle (docs/plan/69, L2): made by district, these
@@ -357,6 +362,11 @@ if (vFade < 0.999) {
       this.pools.push(p);
       this.root.add(p.mesh);
     }
+    // (plan 163 phase 5) the spruces made in Blender, in place of these as soon as they're in
+    if (life && WOODS_GLB)
+      void loadWoods().then((w) => {
+        if (w && !this.disposed) this.takeWoods(w);
+      });
     // (plan 161, F9: the near trees' shadow casters went — on their own layer, which three's shadow pass never drew
     // (it tests the view camera's layers, not the light's): built and refilled every 6 m for nothing. The trees cast
     // no shadow today, as before.)
@@ -665,6 +675,7 @@ if (vFade < 0.999) {
    *  built a little at a time, shown. `target`: those feet (trees in front of them fade). */
   update(x: number, z: number, cam: Vector3, target?: Vector3) {
     this.windT.value = performance.now() / 1000;
+    if (this.woods) this.treeLevels(x, z);
     // (the far land round the camera, in the Grounds' coords)
     if (this.far) {
       this.root.getWorldPosition(this.rootAt);
@@ -959,6 +970,42 @@ if (vFade < 0.999) {
   }
   /** (plan 163 phase 1) A district just made: its still pieces merged after the frames, a cell a job. */
   private mergeStarted = new WeakSet<Grounds3>();
+  /** (plan 163 phase 5) the Blender spruces in the pools: the kinds', each cell's (its level by how near), the far
+   *  blocks' (their solid) */
+  private woods: WoodsKind[] | null = null;
+  private takeWoods(w: WoodsKind[]) {
+    this.woods = w;
+    for (const [n, i] of TREE_KINDS.pine.entries()) {
+      const k = w[n];
+      if (!k) continue;
+      this.pools[i]?.setGeo(k.near);
+      for (const b of this.blocks.values()) for (const im of b.far) if (im.userData.pool === i) im.geometry = k.solid;
+    }
+    this.levelAt = "";
+  }
+  private levelAt = "";
+  /** (plan 163 phase 5) each cell's spruces near (within WOODS_NEAR of its nearest point) or mid — worked out again
+   *  when I've moved a few metres or the cells changed */
+  private treeLevels(x: number, z: number) {
+    const w = this.woods;
+    if (!w) return;
+    const key = `${Math.round(x / 4)},${Math.round(z / 4)},${this.cells.size},${this.fills}`;
+    if (key === this.levelAt) return;
+    this.levelAt = key;
+    for (const [ck, pools] of this.cells) {
+      const comma = ck.indexOf(",");
+      const x0 = Number(ck.slice(0, comma)) * TREE_CELL;
+      const z0 = Number(ck.slice(comma + 1)) * TREE_CELL;
+      const dx = Math.max(x0 - x, 0, x - (x0 + TREE_CELL));
+      const dz = Math.max(z0 - z, 0, z - (z0 + TREE_CELL));
+      const near = Math.hypot(dx, dz) < WOODS_NEAR;
+      for (const [n, i] of TREE_KINDS.pine.entries()) {
+        const k = w[n];
+        const p = pools.get(i);
+        if (k && p) p.setGeo(near ? k.near : k.mid);
+      }
+    }
+  }
   private mergeLater(d: Grounds3) {
     if (this.mergeStarted.has(d)) return;
     this.mergeStarted.add(d);
@@ -1221,6 +1268,7 @@ if (vFade < 0.999) {
         const im = snowShadow(new InstancedMesh(far, pool.material, 0));
         if (pool.customDepthMaterial && far === pool.geometry) im.customDepthMaterial = pool.customDepthMaterial;
         im.instanceMatrix = new InstancedBufferAttribute(t.m, 16);
+        im.userData.pool = t.pool;
         im.count = t.m.length / 16;
         im.visible = mesh.visible && im.count > 0;
         this.root.add(im);
@@ -1380,6 +1428,13 @@ class Pool {
       s.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
       s.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2;
     }
+  }
+  /** (plan 163 phase 5) drawn with another model of its kind (a Blender spruce, its near or mid level) */
+  setGeo(g: BufferGeometry) {
+    if (this.geo === g) return;
+    this.geo = g;
+    this.mesh.geometry = g;
+    this.bound();
   }
   private make(cap: number): InstancedMesh {
     this.cap = cap;
