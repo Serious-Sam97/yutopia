@@ -92,6 +92,8 @@ import {
   Frustum,
   Group,
   HemisphereLight,
+  type Light,
+  type LightShadow,
   LinearSRGBColorSpace,
   LineBasicMaterial,
   LineLoop,
@@ -127,7 +129,7 @@ import {
 import { asset } from "@/lib/asset";
 import { gfxNow, graphicsFor, ratioOf } from "@/lib/graphics";
 import { tr } from "@/lib/i18n";
-import type { Quality } from "@/lib/prefs";
+import { prefs, type Quality } from "@/lib/prefs";
 import { chars, loadChars } from "../art/chars-load";
 import { daylight } from "../art/daylight";
 import type { LightWall } from "../art/light";
@@ -159,6 +161,7 @@ import { HomeLots3 } from "./lots3d";
 const tmpWallDir = new Vector3();
 
 import { strikeKeys } from "../strike/flag";
+import { DynRes } from "./dyn-res";
 import { setKitRenderer } from "./kit-mats";
 import { lazyMatrices } from "./lazy-matrices";
 import { type LiftStop3, Lifts3, liftMats } from "./lift3d";
@@ -388,6 +391,10 @@ const SPACE_NEAR_UP = ROOMS_REAL ? 110 : 15;
 /** (plan 161 phase 5) A town storey's things built this many ms after a frame at a time (World3 budget). */
 const STOREY_SLICE = 4;
 const SORT_BY_PROGRAM = typeof location === "undefined" || new URLSearchParams(location.search).get("sort") !== "three";
+/** (plan 161 phase 7) the sun's shadow pass only walks what's in its box (`Culling.cullForShadow`) */
+const SUN_CULL = typeof location === "undefined" || new URLSearchParams(location.search).get("suncull") !== "off";
+/** (plan 161 phase 7) the scene's matrices made only where something moved on every tier (lazy-matrices.ts) */
+const LAZY_ALL = typeof location === "undefined" || new URLSearchParams(location.search).get("matrices") !== "three";
 /** The opaque list's order (plan 161 phase 6): three's own (group, render order, material, near first) with the
  *  material's program before its material — each material's program looked up once a frame. */
 function byProgram(r: WebGLRenderer) {
@@ -858,6 +865,11 @@ export class ThirdPersonView {
   dprAtStart = 0;
   ratioFixes = 0;
   private ratioIn = 1; // (s to the next check)
+  /** the canvas's CSS size, as of its last resize (`project`) */
+  private cssW = 0;
+  private cssH = 0;
+  /** (plan 161 phase 7, F8) the GPU's time a frame, and the pixels scaled by it (dyn-res.ts) */
+  dynRes!: DynRes;
   private dprQuery: MediaQueryList | null = null;
   private lastFrameAt = 0;
   // on the floor: the nearest usable thing's outline, where you
@@ -1163,6 +1175,7 @@ export class ThirdPersonView {
     // lights' and the weather's uniform arrays (no cache for arrays): those calls were a sixth of the woods' main
     // thread. The GPU here sorts what's hidden itself; `?sort=three` as before)
     if (SORT_BY_PROGRAM) this.renderer.setOpaqueSort(byProgram(this.renderer));
+    this.dynRes = new DynRes(this.renderer.getContext() as WebGL2RenderingContext);
     // (plan 103: the boards' GLBs load with this renderer's textures)
     setBoardRenderer(this.renderer);
     this.renderer.setClearAlpha(1);
@@ -1221,6 +1234,7 @@ export class ThirdPersonView {
       // (and what the main pass left out is on again for it — below-cull.ts —, while the parts
       // of models whose shadow a proxy casts are off: nothing there to draw into it)
       const off: Object3D[] = [];
+      const sunOff: Object3D[] = [];
       sm.render = (lights: unknown, scene: unknown, camera: Camera) => {
         const mask = camera.layers.mask;
         camera.layers.enable(HIDDEN_LAYER);
@@ -1244,13 +1258,23 @@ export class ThirdPersonView {
             b.world.root.visible = false;
             off.push(b.world.root);
           }
+        // (plan 161 phase 7: what's built and the parked cars wholly outside the sun's box — 28 m round me — left out
+        // of its pass, as the view's own pass leaves what's outside its view: three walked all ~10,000 things for
+        // it each frame, to draw the few inside. Not when another light's map is made in the same pass)
         const t0 = performance.now();
+        if (SUN_CULL && this.culling.viewCull && this.sunOnly(lights as Light[])) {
+          this.sun.shadow.updateMatrices(this.sun);
+          this.culling.cullForShadow(this.sun.shadow.getFrustum(), sunOff);
+        }
         try {
           (render as (l: unknown, s: unknown, c: Camera) => void)(lights, scene, camera);
         } finally {
           this.shadowMs += performance.now() - t0;
           camera.layers.mask = mask;
           this.culling.below3.shadowPass(false);
+          // (the sun's own first: one hidden from the view too is hidden again after)
+          for (const c of sunOff) c.visible = true;
+          sunOff.length = 0;
           for (const o of this.culling.viewHid) o.visible = false;
           for (const c of off) c.visible = true;
           off.length = 0;
@@ -2899,8 +2923,25 @@ void main() {
   }
   /** The frame's pixels now: the settings' resolution, of the screen's own (lib/graphics.ts; a tier's preset is
    *  what ratioFor gave it). */
+  /** (plan 161 phase 7) only the sun's map made in this shadow pass (a lamp's or a spot's made as well: none culled) */
+  private sunOnly(lights: readonly Light[]): boolean {
+    let sun = false;
+    for (const l of lights as readonly (Light & { shadow?: LightShadow })[]) {
+      if (!l.castShadow || !l.shadow) continue;
+      if (l === this.sun) sun = l.shadow.autoUpdate || l.shadow.needsUpdate;
+      else if (l.shadow.autoUpdate || l.shadow.needsUpdate) return false;
+    }
+    return sun;
+  }
   ratioNow(): number {
-    return ratioOf(gfxNow().res);
+    const r = ratioOf(gfxNow().res);
+    return this.dynRes ? Math.round(r * this.dynRes.scale * 1000) / 1000 : r;
+  }
+  /** (plan 161 phase 7) the lowest the GPU's scale may go: 70% of the setting's pixels, never under the screen's own
+   *  CSS pixel (Low draws at 1×: none) */
+  private dynFloor(): number {
+    const r = ratioOf(gfxNow().res);
+    return Math.round((Math.max(r * 0.7, Math.min(r, 1)) / r) * 100) / 100;
   }
   // the ratio a fresh load picks on this screen at this quality
   ratioFor(q: Quality): number {
@@ -2939,6 +2980,8 @@ void main() {
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.width = `${w}px`;
     this.renderer.domElement.style.height = `${h}px`;
+    this.cssW = w;
+    this.cssH = h;
     this.post?.setSize(w, h, this.renderer.getPixelRatio());
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -3192,6 +3235,9 @@ void main() {
     this.ratioIn -= dt;
     if (this.ratioIn <= 0) {
       this.ratioIn = 1;
+      // (the GPU's time against the frame rate asked for — the setting's, not idle's 30 — less a tenth)
+      const fps = prefs().maxFps || 60;
+      this.dynRes.decide((1000 / fps) * 0.9, this.dynFloor(), performance.now());
       if (this.ratioNow() !== this.renderer.getPixelRatio()) this.resize();
     }
     if (this.extraBodies) bodies = bodies.concat(this.extraBodies());
@@ -3754,7 +3800,8 @@ void main() {
     }
     if (shades.length || this.shroud) {
       this.shroud ??= new Shroud3(this.scene);
-      const px = this.renderer.domElement.clientHeight / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+      const px =
+        (this.cssH || this.renderer.domElement.clientHeight) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
       this.shroud.update(
         shades.map((b) => {
           const sh = b.shade as NonNullable<Body3["shade"]>;
@@ -3876,7 +3923,8 @@ void main() {
       // them again (Low and Lowest: only where something moved, lazy-matrices.ts — and on the
       // way, what of the land and the campus my floor might hide)
       const slab = this.culling.noCull ? null : this.world.slab();
-      if (this.quality === "low" || this.quality === "lowest") {
+      // (plan 161 phase 7: on every tier — three's own pass made ~10,000 matrices a frame on High, ~2 ms; `?matrices=three`)
+      if (LAZY_ALL || this.quality === "low" || this.quality === "lowest") {
         const g = this.culling.gather;
         g.root = this.around.root;
         g.below = slab ? slab.slab.at.y - 0.02 : Number.NEGATIVE_INFINITY;
@@ -3895,6 +3943,7 @@ void main() {
         this.sub("tp:cull");
         this.shadowMs = 0;
         this.mainEnd = 0;
+        this.dynRes.begin();
         if (this.post) this.post.render(dt > 0 && !me?.reduced, hands);
         else {
           this.renderer.render(this.scene, this.camera);
@@ -3906,6 +3955,7 @@ void main() {
             this.renderer.autoClear = true;
           }
         }
+        this.dynRes.end();
         // (plan 161: the render cut in three — the sun's shadow pass (inside the main pass), the main pass, what
         // the post passes add after it — CPU time to issue them, not the GPU's)
         if (this.perf) {
@@ -3919,6 +3969,7 @@ void main() {
         // (a still wanted — the graphics switched behind it: still-switch.ts — copied while the buffer's whole)
         this.still.afterRender(this.renderer.domElement);
       } finally {
+        this.dynRes.end();
         this.culling.below3.end();
         this.scene.matrixWorldAutoUpdate = true;
         this.culling.matricesMade = false;
@@ -4650,8 +4701,11 @@ void main() {
   project(x: number, y: number, h: number): { x: number; y: number } | null {
     const v = new Vector3(x, h, y).project(this.camera);
     if (v.z > 1) return null;
-    const c = this.renderer.domElement;
-    return { x: ((v.x + 1) / 2) * c.clientWidth, y: ((1 - v.y) / 2) * c.clientHeight };
+    // (the canvas's size as of its last resize — plan 161 phase 7: read here after a tag's style was written, each
+    // tag each frame made the page lay itself out again)
+    if (!this.cssW) this.cssW = this.renderer.domElement.clientWidth;
+    if (!this.cssH) this.cssH = this.renderer.domElement.clientHeight;
+    return { x: ((v.x + 1) / 2) * this.cssW, y: ((1 - v.y) / 2) * this.cssH };
   }
 
   // Is a point (tiles; h = height) hidden behind a wall that's standing (not faded)?
@@ -4869,6 +4923,7 @@ void main() {
     for (const m of this.warmup.fadeKept) m.dispose();
     this.banks?.dispose();
     this.around.dispose();
+    this.dynRes.dispose();
     this.renderer.dispose();
     c.remove();
   }

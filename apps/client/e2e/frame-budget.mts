@@ -45,6 +45,23 @@ const DIST = process.env.DIST ?? ".next-prod";
 const SECS = Number(process.env.SECS ?? 3);
 const OUT = process.env.OUT ?? "/tmp/frame-budget";
 const LABEL = process.env.LABEL ?? new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-");
+/** (TRY) a part of the frame switched off, and back on: [on, off] as page scripts */
+const TRIES: Record<string, [string, string]> = {
+  noshadow: ["__yutopia.tp.renderer.shadowMap.enabled = false", "__yutopia.tp.renderer.shadowMap.enabled = true"],
+  shadowkept: [
+    "__yutopia.tp.renderer.shadowMap.autoUpdate = false",
+    "__yutopia.tp.renderer.shadowMap.autoUpdate = true",
+  ],
+  ratio1: [
+    "(() => { const tp = __yutopia.tp; tp.ratioNow = () => 1; tp.resize(); })()",
+    "(() => { const tp = __yutopia.tp; delete tp.ratioNow; tp.resize(); })()",
+  ],
+  cap120: ["(() => { const q = __yutopia.quality; q._cap = q.fpsCap; q.fpsCap = () => 120; })()", "(() => { const q = __yutopia.quality; q.fpsCap = q._cap; })()"],
+  cap0: ["(() => { const q = __yutopia.quality; q._cap = q.fpsCap; q.fpsCap = () => 0; })()", "(() => { const q = __yutopia.quality; q.fpsCap = q._cap; })()"],
+  gap: ["window.__gaps = []; (function g(t0){ requestAnimationFrame((t) => { window.__gaps.push(Math.round(t - t0)); if (window.__gaps.length < 400) g(t); }); })(performance.now())", "console.log('gaps', JSON.stringify(window.__gaps.slice(0, 80)), 'rafGap', __yutopia.rafGap)"],
+  nopost: ["(() => { const tp = __yutopia.tp; tp._post = tp.post; tp.post = null; })()", "__yutopia.tp.post = __yutopia.tp._post"],
+};
+const TRY = (process.env.TRY ?? "").split(",").filter((k) => k in TRIES);
 const RUN = (process.env.SETTINGS ?? "high,m1,medium120").split(",").filter((s) => s in SETTINGS) as Setting[];
 const SPOTS: Record<string, { x: number; y: number; level: number }> = {
   lot: { x: -24, y: 18, level: 0 }, // the car park, outdoors
@@ -286,6 +303,9 @@ async function measure(bcdp: CDPSession, page: Page, ms: number, during?: (on: (
       programs: R.info.programs?.length ?? 0,
       newPrograms: (R.info.programs?.length ?? 0) - p0,
       heapMB: Math.round(((performance as any).memory?.usedJSHeapSize ?? 0) / 1048576),
+      // (plan 161 phase 7: dynamic resolution — the scale drawn at, the GPU's own timed ms a frame)
+      scale: tp.dynRes?.scale ?? 1,
+      gpuTimed: +(tp.dynRes?.gpuMs ?? 0).toFixed(2),
       laps,
     };
   }, ms);
@@ -439,7 +459,7 @@ async function tour(page: Page) {
 
 // ── the run
 const fmt = (w: Window) =>
-  `${String(w.fps).padStart(6)} fps  main ${w.mainMs.toFixed(1).padStart(5)} (p95 ${w.mainP95.toFixed(1).padStart(5)})  gpu ${w.gpuMs.toFixed(1).padStart(5)} ms (${String(w.gpuBusy).padStart(3)}%)  >50 ${String(w.over50).padStart(2)}  draws ${String(w.draws).padStart(5)}  objects ${String(w.objects).padStart(6)}  programs ${w.programs} (+${w.newPrograms})  heap ${w.heapMB}`;
+  `${String(w.fps).padStart(6)} fps  main ${w.mainMs.toFixed(1).padStart(5)} (p95 ${w.mainP95.toFixed(1).padStart(5)})  gpu ${w.gpuMs.toFixed(1).padStart(5)} ms (${String(w.gpuBusy).padStart(3)}%)  >50 ${String(w.over50).padStart(2)}  draws ${String(w.draws).padStart(5)}  objects ${String(w.objects).padStart(6)}  programs ${w.programs} (+${w.newPrograms})  heap ${w.heapMB}${(w as any).scale !== undefined && (w as any).scale !== 1 ? `  scale ${(w as any).scale}` : ""}${(w as any).gpuTimed ? `  timed ${(w as any).gpuTimed}` : ""}`;
 const topLaps = (w: Window) =>
   Object.entries(w.laps)
     .filter(([k]) => k.startsWith("tp:"))
@@ -468,6 +488,14 @@ for (const s of RUN) {
     if (SPOTS[place]) {
       await goTo(page, SPOTS[place]);
       res.places[`${place} still`] = note(`${place} still`, await measure(bcdp, page, SECS * 1000));
+      // (TRY=a,b: the same still with each of TRIES on — what each part of the frame costs)
+      for (const k of TRY) {
+        await page.evaluate(TRIES[k][0]);
+        await page.waitForTimeout(2000);
+        res.places[`${place} still ${k}`] = note(`  · ${k}`, await measure(bcdp, page, SECS * 1000));
+        await page.evaluate(TRIES[k][1]);
+        await page.waitForTimeout(1000);
+      }
       await pace(page);
       await page.waitForTimeout(800);
       res.places[`${place} walk`] = note(`${place} walk`, await measure(bcdp, page, SECS * 1000));

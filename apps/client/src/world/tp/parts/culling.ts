@@ -83,6 +83,37 @@ export class Culling {
     for (const r of g.stillRoots()) if (r.visible && r.parent) this.cullIn(r, f, 3);
   }
 
+  /** (plan 161 phase 7) The sun's shadow pass: what's built (the Grounds' still roots, a level or two in) and the
+   *  parked cars wholly outside its box — the same still boxes as the view's — off for it, into `out` (shown again
+   *  after it). Three tests each caster against the same box: the same map. */
+  cullForShadow(f: Frustum, out: Object3D[]) {
+    const g = this.c.around.grounds;
+    if (g) for (const r of g.stillRoots()) if (r.visible && r.parent) this.sunIn(r, f, 2, out);
+    for (const top of this.c.scene.children)
+      if (top.userData.cullKids && top.visible)
+        for (const o of top.children) {
+          if (!o.userData.still || !o.visible) continue;
+          const b = this.stillBox(o);
+          if (b && !f.intersectsBox(b)) {
+            o.visible = false;
+            out.push(o);
+          }
+        }
+  }
+
+  private sunIn(o: Object3D, f: Frustum, depth: number, out: Object3D[]) {
+    for (const c of o.children) {
+      if (!c.visible) continue;
+      const b = this.stillBox(c);
+      if (b) {
+        if (!f.intersectsBox(b)) {
+          c.visible = false;
+          out.push(c);
+        } else if (depth > 0 && c.children.length > 1) this.sunIn(c, f, depth - 1, out);
+      } else if (depth > 0 && c.children.length) this.sunIn(c, f, depth - 1, out);
+    }
+  }
+
   private cullIn(o: Object3D, f: Frustum, depth: number) {
     for (const c of o.children) {
       if (!c.visible) continue;

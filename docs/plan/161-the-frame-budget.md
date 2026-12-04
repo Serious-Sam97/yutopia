@@ -570,6 +570,58 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
    Budgets enforced in the frame: over budget, degrade in order — cloth reach, people rates, the static shadow, the
    hair pass, the resolution.
 
+   **Built 2026-12-04.** Measured first, with the bench taking a part of the frame away at a place (`TRY=noshadow,
+   shadowkept,ratio1,cap120,cap0`): in town on High the GPU was the pixels (17.6 ms a frame at 2×, 11.9 at 1×; the
+   sun's pass hardly any of it), the main thread three's walks (the shadow pass and the view's each over all ~10,000
+   things), its matrices and the draws. And one thing no part of the frame showed: **the frame rate cap** drew High's
+   lot at 37 where it could draw 76. Done:
+   - **The cap on a grid** (`world/frame-cap.ts`, `FrameCap`): a tick is drawn when it's nearer its slot of 1000/cap
+     ms than the next tick would be, that next tick's gap learned from the ticks after a skipped one. The old rule
+     (since the last drawn, less half the screen's average gap) skipped the tick 11 ms after a heavy frame, and the
+     one after came 18 ms later, the GPU still busy: every other tick. On a 120 Hz screen capped at 60 the same, any
+     frame past ~8 ms. Tests over steady, heavy, unsynced and stalled screens (`frame-cap.test.ts`). High's lot, lawn,
+     town and drive now at the cap. (The bench's Medium at 120 reads lower on the lawn and in the woods, 77–90: in the
+     headless browser a skipped tick's next comes 17 ms on, not 8.3 as on a screen — main 6.0 and GPU 6.6 ms there;
+     the old rule ran past the cap, 142–152.)
+   - **Dynamic resolution** (F8, `tp/dyn-res.ts`): the GPU's own time each frame (a timer query round the frame's
+     passes, read a few frames on, never waited for), and once a second the pixels scaled by the second's median
+     against 90% of the frame the cap allows: down by the square root of what's over (at least a step of 5%), up as
+     far as stays under 85% after 1.5 s, never under 70% of the setting's pixels nor under the screen's own CSS
+     pixel (Low: none). Without the timer, the setting's. `?dynres=off`. The crowd on High draws at 0.7.
+   - **Matrices only where something moved, on every tier** (`lazy-matrices.ts`, Low's since plan 72): of ~10,700
+     things ~780 move a frame (625 of them bones). High's lot 2.0 → 1.2 ms. `?matrices=three`.
+   - **The sun's pass only in its box** (`Culling.cullForShadow`): the Grounds' still roots (two levels in) and the
+     parked cars wholly outside the sun's 28 m box left out of its pass by their still boxes — three tests each
+     caster against the same box, so the same map; not when a lamp's or a spot's map is made in it. High's lot's
+     shadow 2.5 → 1.2 ms. `?suncull=off`. Stills on/off identical (`p161-p7-*.png`).
+   - **The name tags' layout** (`view.project`): each tag wrote its style, then the next one's place read the canvas's
+     size — the page laid out again per tag per frame; the size is now the one from the last resize.
+   - Not done, with numbers: the sun's map kept while nothing in its box moves — I'm always in it, breathing; the
+     bones only (three's skinning wants every bone's world matrix: 625 of the 780 made a frame); programs ≤ 250
+     (High 309–364, Low 263–288; new ones in play only arriving — the woods +10–16 —, a warm list per content kind
+     not made); defines as uniforms; the degrade chain beyond the resolution and Auto's tier (cloth reach, people's
+     rates, the hair pass). The M1 proxy's town (21 fps) is its draws (~30 µs each at 2.5×: a parked car 20–90 m off
+     is ~34 — cabin cloth, eight lamps, six lenses — phase 8's mid car) and its storeys.
+
+   | fps · draws | phase 6 (`161-phase6.json`) | phase 7 |
+   |---|---|---|
+   | High lot still / walk | 64.6 · 783 / 47.0 · 1,247 | 59.9 · 700 / 60.2 · 545 |
+   | High lawn still / walk | 59.4 · 332 / 62.5 · 326 | 60.1 · 235 / 59.9 · 233 |
+   | High woods still / walk | 49.8 · 786 / 20.0 · 1,346 | 43.9 · 460 / 40.8 · 1,054 |
+   | High town still / walk | 51.7 · 842 / 50.5 · 737 | 59.8 · 662 / 59.8 · 564 |
+   | High crowd · drive | 31.2 · 1,241 / 43.4 · 301 | 39.4 · 1,203 / 59.0 · 264 |
+   | M1 lot / lawn / woods (walk) | 46.5 / 47.2 / 48.8 | 52.3 / 57.7 / 59.2 |
+   | M1 town still / walk | 22.2 · 591 / 25.8 · 641 | 21.0 · 418 / 28.8 · 466 |
+   | M1 crowd · drive | 18.4 · 789 / 44.4 · 187 | 20.4 · 765 / 41.8 · 168 |
+   | Medium lot / lawn / woods (walk) | 101.7 / 112.2 / 67.1 | 112.9 / 89.7 / 80.3 |
+   | Medium town still / walk · crowd · drive | 71.0 / 51.9 / 38.7 / 114.1 | 78.2 / 78.7 / 47.5 / 98.0 |
+   | High tour: frames over 50 ms (worst) | 16 (137 ms) | 13 (129 ms) |
+
+   What it was for: High at its cap of 60 in the lot, on the lawn, in town and driving (the town 51.7 → 59.8, the
+   lot's main thread 13.1 → 10.3 ms), the crowd 31.2 → 39.4 at 0.7 of its pixels, the M1 proxy's lawn and woods ~60.
+   The woods on High (43.9 / 40.8 this run, 59.6 / 44.6 the run before, same build) are their arrival: 9,400–12,100
+   things and +16 programs this run against 6,800 and +0 then. Numbers: `161-phase7.json`.
+
 8. **Assets, memory and loading (F7).** gltfpack everywhere (positions 14-bit, normals 8-bit, UVs 12-bit, weights
    and masks uint8, morph targets quantized and meshopt-compressed), only live shapes on garments, the face's
    expressions on their own small mesh; KTX2 everywhere; the first-person arms' cuts compacted (14 MB each now).

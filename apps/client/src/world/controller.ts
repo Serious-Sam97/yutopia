@@ -66,8 +66,6 @@ import {
 } from "@yutopia/shared";
 import { isGameTv } from "@yutopia/shared/games";
 import { fmtMoney, JOBS } from "@yutopia/shared/jobs";
-import { jobSound } from "./jobs-sound";
-import { moneyCame, xpCame } from "./money-feed";
 import { LAW } from "@yutopia/shared/law";
 import { isRadio, type RadioState, radioOf } from "@yutopia/shared/media";
 import { type Species, toyAt } from "@yutopia/shared/pets";
@@ -103,7 +101,6 @@ import { mixer } from "./audio";
 import type { BuildController } from "./build/controller";
 import { builderMessages, builderSwing, builderTick } from "./builder";
 import { crimeMessages, crimeTick } from "./crime";
-import { caseMessages, caseTick } from "./detective";
 import { Arrival } from "./ctl/arrival";
 import { Whiteboards } from "./ctl/boards";
 import { Cable } from "./ctl/cable";
@@ -122,17 +119,21 @@ import { Smooth } from "./ctl/smooth";
 import { Steps } from "./ctl/steps";
 import { Tables } from "./ctl/tables";
 import { Water } from "./ctl/water";
+import { caseMessages, caseTick } from "./detective";
 import { panOf } from "./ear";
 import { fanfare, pianoNote, socialSound } from "./foley";
+import { FrameCap } from "./frame-cap";
 import type { GameRoom } from "./games/room";
 import type { GodController } from "./god/controller";
 import { layEdits, loadGrounds, wantEdits } from "./grounds-load";
+import { jobSound } from "./jobs-sound";
 import { loadJumps } from "./jumps-load";
 import { lawMessages, lawTick } from "./law";
 import { liftSound } from "./lift-sound";
 import { Media } from "./media";
 import type { MediaRoom } from "./media/room";
 import { type AvatarState, WorldModel } from "./model";
+import { moneyCame, xpCame } from "./money-feed";
 import { biIn, npcLabel } from "./npc-words";
 import type { OsRoom } from "./os/room";
 import { FramePerf } from "./perf";
@@ -306,7 +307,6 @@ export class WorldController {
   private hear = new Set<string>();
   private raf = 0;
   private lastFrame = 0;
-  private lastTick = 0;
   /** (plan 161) NPCs past what anyone sees of a person: no model, no avatar — a position the server keeps */
   private npcFar = new Set<string>();
   private npcAway(id: string, x: number, y: number): boolean {
@@ -316,8 +316,8 @@ export class WorldController {
     else if (d < NPC_FAR) this.npcFar.delete(id);
     return this.npcFar.has(id);
   }
-  private drawnAt = 0; // the rAF time of the last frame drawn (the cap counts from it)
-  private rafGap = 1000 / 60; // how often the screen asks for a frame (ms, smoothed)
+  /** which rAF ticks are drawn under the frame rate cap (frame-cap.ts) */
+  private readonly cap = new FrameCap();
   /** where each frame's time goes (perf.ts; `__yutopia.perf()`) */
   readonly framePerf = new FramePerf();
   objsRev = 0; // the things changed (tp.update is skipped while nothing it reads has)
@@ -570,23 +570,13 @@ export class WorldController {
     this.input.bindInput();
     this.loading.holdLoading("enter");
     this.lastFrame = performance.now();
-    this.lastTick = this.lastFrame;
     this.activeAt = this.lastFrame;
     const loop = (t: number) => {
       if (this.stopped) return;
       // asked first: a frame that throws mustn't end the loop
       this.raf = requestAnimationFrame(loop);
-      // Frames are drawn every n-th screen frame so they stay evenly spaced
-      // (a 144 Hz screen capped at 60 draws every 2nd: 72/s), from the
-      // screen's own rate, smoothed.
-      const gap = t - this.lastTick;
-      this.lastTick = t;
-      if (gap > 0 && gap < 100) this.rafGap += (gap - this.rafGap) * 0.1;
-      const cap = this.quality.fpsCap(t);
-      // (plan 161: by time since the last drawn one, less half a screen frame — the same n-th frame on a steady
-      // screen; counting rAFs, a screen without vsync (or a variable one) ran the idle cap of 30 at 40–78)
-      if (cap && t - this.drawnAt < 1000 / cap - Math.min(this.rafGap, 8) / 2) return;
-      this.drawnAt = t;
+      // Frames drawn at most the cap's a second, evenly, on whatever ticks the screen gives (frame-cap.ts)
+      if (!this.cap.tick(t, this.quality.fpsCap(t))) return;
       // (a rAF's time is when its frame began: a stalled tab's slow timer below may have stepped the
       // world to performance.now() since — past it. Nothing new to step then, and never a frame back
       // in time: a dt below 0 made a car's playback NaN, its passenger and their camera with it)
