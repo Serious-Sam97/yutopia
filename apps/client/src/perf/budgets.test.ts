@@ -37,6 +37,8 @@ test("an asset's kind by where it is, a served URL or a path under public/", () 
   assert.equal(assetKind("life/bikes/bmx-free-mid.glb"), "bike-mid");
   assert.equal(assetKind("life/guns/ak47-lod1.glb"), "gun-lod1");
   assert.equal(assetKind("life/wear-man-bs/top-tee-lod1.glb"), "garment-lod1");
+  assert.equal(assetKind("life/wear-man-bs/extra-backpack.glb"), "extra");
+  assert.equal(assetKind("life/wear-woman-bs/eyewear-aviators.glb"), "extra");
   assert.equal(assetKind("life/wear-woman-bs/hair-long-lod1.glb"), "hair-lod1");
   // (a level a kind hasn't: the kind's own)
   assert.equal(assetKind("life/guns/holster-far.glb"), "gun");

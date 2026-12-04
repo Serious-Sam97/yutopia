@@ -237,6 +237,9 @@ importers:
       '@types/three':
         specifier: 0.186.0
         version: 0.186.0
+      meshoptimizer:
+        specifier: 1.1.1
+        version: 1.1.1
       tailwindcss:
         specifier: ^4
         version: 4.3.3

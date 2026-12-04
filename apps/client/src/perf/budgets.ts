@@ -117,6 +117,8 @@ export const ASSET_BUDGETS = {
   /** a body (life/person-*.glb): every face shape and expression on it */
   body: { tris: 40_000, mats: 8, morphs: 80, prims: 12, mb: 4 },
   garment: { tris: 12_000, mats: 4, morphs: 40, prims: 4, mb: 1.5 },
+  /** a bag, a belt, a walkman, glasses (extras.py): a garment's numbers — plan 162 phase 2's, deferred */
+  extra: { tris: 12_000, mats: 4, morphs: 40, prims: 4, mb: 1.5 },
   hair: { tris: 40_000, mats: 2, morphs: 12, prims: 2, mb: 8 },
   beard: { tris: 12_000, mats: 2, morphs: 45, prims: 2, mb: 5.5 },
   hat: { tris: 6_000, mats: 3, morphs: 40, prims: 3, mb: 1 },
@@ -150,7 +152,7 @@ export type AssetKind = keyof typeof ASSET_BUDGETS;
 
 /** Kinds still over that a plan has left for later — `tools/asset-budgets.mts --strict` lists them but doesn't fail
  *  on them. Plan 162 (2026-12-04): its phases 2 (hats, beards), 4 (hair), 7 (near cars), 8 (bikes) and 9 (guns)
- *  deferred; garments until its phase 3 (the mid and far cars in since its phase 6). A phase that brings a kind in takes
+ *  deferred (extras with 2); garments in since its phase 3, the mid and far cars since its phase 6. A phase that brings a kind in takes
  *  it off. */
 export const KNOWN_OVER = new Set<AssetKind>([
   "hat",
@@ -161,7 +163,7 @@ export const KNOWN_OVER = new Set<AssetKind>([
   "bike-mid",
   "bike-far",
   "gun",
-  "garment",
+  "extra",
 ]);
 
 /** The kind a GLB is, by where it is (a path under public/, or its URL with or without `/a/<version>`); null: none
@@ -186,6 +188,7 @@ export function assetKind(path: string): AssetKind | null {
     if (name.startsWith("beard")) return at("beard");
     if (name.startsWith("hat")) return at("hat");
     if (name.startsWith("shoes")) return at("shoes");
+    if (name.startsWith("extra-") || name.startsWith("eyewear-")) return at("extra");
     return at("garment");
   }
   if (dir === "cars") return at("car");

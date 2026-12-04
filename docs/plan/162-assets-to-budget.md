@@ -250,6 +250,20 @@ what broke (a foxing stripe off its sole, a moc's cord, a collar's roll):
 Lost against the sheets: the treads (a snow boot's lugs, a sandal's scallops: the sole's side is smooth), a runner's
 stripes blockier, a loafer's lining edge at the heel lighter. Measured in the frame: phase 10.
 
+**Phase 3 (2026-12-04): the 80 sewn garments (both people).** **18.9k → 11.8k triangles** on average (most 26.5k →
+11.8k), 75.7 → 56.0 MB in all. Not re-sewn: a test sew of every garment at half its `faces` showed the sheet is only
+part of it — a vest's rolled collar, zip and bands are ~9.7k on their own, a puffer's ~8.3k, a tee's ~4k, all built
+after `thin()` — so `faces` alone would have left the quilted ones over 12k at a sheet too coarse to quilt. Instead
+the finished file is fitted (`apps/client/tools/glb-lod.mts fit 11800`, meshoptimizer's simplifier on the file's own
+triangles, its open edges held — a hem on the layer under it —, the points left unused dropped with every attribute
+gathered: weights, the body-shape and corrective morphs, `_cloth/_clotho`, `_off`, `_wear`), so whatever sew.py made
+stays as it made it; the `.cloth.json` (the live cloth's own coarse sheet) is untouched. Written back meshopt-encoded.
+Checked side by side (`asset-sheet.mts … body`, live cloth on): the puffer, vest over tee, cargo, the dress, hoodie
+over pleats, shirt and tie under a sportcoat, a parka over a turtleneck and long skirt — no difference to see. sew.py's
+usage says to fit after a sew. Bags, belts, a walkman and glasses (5 × 2, over on materials) are their own kind,
+`extra`, with phase 2 (deferred). `garment` off `KNOWN_OVER`. (`life-budget.test.ts`'s one red, the lorry trailer's
+far file at 3,296 triangles against its 2,600, is older than this plan.)
+
 **Phase 6 (2026-12-04): the mid and far cars (F5 b).** The 27 mid files **33 → 6.4 materials** on average (most 42 →
 8), primitives 80 → 34 (117 → 47), 9.2 → 7.8 MB; the 15 far files **19 → 1 material, 1 primitive**, 1.0 → 0.6 MB;
 triangles as they were. How (`build_cars.py bake_level`, both levels made again with `--keep-near`, the near files

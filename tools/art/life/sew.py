@@ -10,6 +10,9 @@
 # be pinched between them; the simulated cloth is brought back to the rest pose by the inverse of its skinning.
 #
 #   blender -b <dbg bs-WHO.blend: build_bs.py with BS_DEBUG> -P tools/art/life/sew.py -- OUT_DIR GARMENT[,…] [--stills DIR]
+#
+# (plan 162 phase 3) The game's files then fitted to the garment budget (12k) at the file, every point's attributes,
+# weights, shapes and live-cloth links kept: cd apps/client; node --experimental-strip-types tools/glb-lod.mts fit 11800 FILE…
 # writes OUT_DIR/GARMENT.glb (OUT_DIR: apps/client/public/life/wear-WHO-bs)
 import base64
 import math
