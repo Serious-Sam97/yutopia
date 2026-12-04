@@ -861,9 +861,12 @@ export function lotCover(
   cover = clamp(cover, 0.0, 1.0);
   vec3 packed = mix(vec3(0.52, 0.55, 0.59), vec3(0.76, 0.79, 0.83), rdFbm(P * 0.8));
   float slush = smoothstep(0.45, 0.8, rdNoise(P * 0.35 + 5.0)) * (1.0 - snow * 0.6);
-  packed = mix(packed, vec3(0.30, 0.27, 0.23), slush * 0.5);
+  packed = mix(packed, vec3(0.40, 0.40, 0.41), slush * 0.45);
   diffuseColor.rgb = packed;
-  diffuseColor.a = smoothstep(0.08, 0.55, cover) * 0.92 * smoothstep(0.1, 0.75, wxSnow);
+  // (packed snow's edge crisp and broken, not a blur into the asphalt — a soft one over this wide a range read as
+  // dark smears on the snow: plan 163 phase 7)
+  float edge = cover + (rdNoise(P * 3.1) - 0.5) * 0.14 + (rdNoise(P * 9.0) - 0.5) * 0.05;
+  diffuseColor.a = smoothstep(0.27, 0.36, edge) * 0.94 * smoothstep(0.1, 0.75, wxSnow);
 }`,
         );
     },

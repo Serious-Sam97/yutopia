@@ -1,5 +1,4 @@
 import { lotLayout } from "@yutopia/shared";
-import { renderAside } from "./aside";
 import { GRIP, type Ground, type Ruts } from "@yutopia/shared/car";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import { patchAt } from "@yutopia/shared/grounds";
@@ -44,6 +43,7 @@ import { windscreenRain, windscreenSnow } from "../tp/car/screen-tex";
 import { patchGrounds } from "../tp/light3d";
 import { baySnow } from "../tp/lot3d";
 import { wx, wxNow } from "../tp/wx3d";
+import { renderAside } from "./aside";
 
 // What the cars leave and throw (docs/plan/28-the-car.md, phase 5) and what
 // their cabins show (phase 4): tyre tracks in the snow that fill back in over
@@ -769,8 +769,10 @@ function slushTex(): CanvasTexture {
       const y = oy + Q / 2 + Math.sin(t) * d;
       const w = (0.16 + r() * 0.12) * Q;
       const grd = g.createRadialGradient(x, y, 0, x, y, w);
-      grd.addColorStop(0, "rgba(255,255,255,0.42)");
-      grd.addColorStop(0.55, "rgba(255,255,255,0.3)");
+      // (a wet patch's body even and its edge short: soft all through, nine of them read as smudges on the snow —
+      // plan 163 phase 7)
+      grd.addColorStop(0, "rgba(255,255,255,0.26)");
+      grd.addColorStop(0.78, "rgba(255,255,255,0.24)");
       grd.addColorStop(1, "rgba(255,255,255,0)");
       g.fillStyle = grd;
       g.beginPath();
