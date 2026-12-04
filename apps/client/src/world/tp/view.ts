@@ -46,6 +46,7 @@ import {
   spaceFloor,
   spaceFloors,
   spaceGroundOf,
+  spaceStoreyOf,
   stationOf,
   stopOver,
   surfaceAt,
@@ -378,7 +379,14 @@ type Floor3 = { world: World3; sig: string; lit?: Light3; wells: string };
 // (plan 91 phase 5: the floors held off the scene let go this far from them, this long; built again this near)
 const FLOORS_AWAY_M = 400;
 /** How near a town building's storeys are drawn (plan 112: its inside seen through its windows), m. */
-const SPACE_NEAR = 110; // (the kit's near level's: its rooms none, its panes past it — grounds3d KIT_FAR)
+// (plan 161 phase 5, F4: a town building's real inside only near — its ground storey, a storey above; past them its
+// stand-in rooms, grounds3d `rooms`; was every storey within 110 m, the kit's near level's)
+const ROOMS_REAL = typeof location !== "undefined" && new URLSearchParams(location.search).get("rooms") === "real";
+// (`?rooms=real`: every storey within 110 m, as before — to compare)
+const SPACE_NEAR = ROOMS_REAL ? 110 : 30;
+const SPACE_NEAR_UP = ROOMS_REAL ? 110 : 15;
+/** (plan 161 phase 5) A town storey's things built this many ms after a frame at a time (World3 budget). */
+const STOREY_SLICE = 4;
 const FLOORS_AWAY_MS = 120_000;
 const FLOORS_BACK_M = 300;
 /** Can a new layout be laid on this built floor (World3.relayout) — the same size and stairwells? */
@@ -1194,6 +1202,13 @@ export class ThirdPersonView {
               off.push(c);
             }
         }
+        // (plan 161 phase 5: a town building's storeys but mine cast nothing — its kit outside casts the building's
+        // shadow, and nothing of the sun reaches in past it: their walls and things were each a draw in every map)
+        for (const [f, b] of this.floors)
+          if (f !== this.level && b.world.root.visible && b.world.root.parent && isSpaceLevel(f)) {
+            b.world.root.visible = false;
+            off.push(b.world.root);
+          }
         const t0 = performance.now();
         try {
           (render as (l: unknown, s: unknown, c: Camera) => void)(lights, scene, camera);
@@ -1989,6 +2004,8 @@ void main() {
     // up or down only moves and shows them), built again when its layout changed
     const sig = `${layoutSig(map)}|${wellSig}|${freeSig(drawn.edges)}|${slabSig(drawn)}`;
     let mine = this.floors.get(level);
+    // (plan 161 phase 5: one still being built after the frames is mine now — the rest of it at once)
+    mine?.world.finish();
     // (a wall built or a tile laid: the floor kept, its walls and floor made again — World3.relayout;
     // another size or other stairwells: built anew)
     const relay = !!mine && mine.sig !== sig && sameShape(mine, drawn.map, wellSig);
@@ -2150,13 +2167,39 @@ void main() {
       return sf.storey < me.storey || (!this.buildPick.buildMode && !this.god?.cut && sf.storey === me.storey + 1);
     return this.spaceNear(sf);
   }
-  /** A town building's storey within SPACE_NEAR of where the camera looks (its plot's nearest point). */
-  private spaceNear(sf: { grid: { x0: number; y0: number; w: number; h: number } }): boolean {
+  /** A town building's storey near where the camera looks (its plot's nearest point) — (plan 161 phase 5, F4) its
+   *  real inside only near: a ground storey within SPACE_NEAR, one above within SPACE_NEAR_UP (kept a few metres
+   *  more once drawn); from further its stand-in rooms behind the openings (grounds3d `rooms`, `syncRooms`). */
+  private spaceNear(sf: {
+    index: number;
+    storey: number;
+    grid: { x0: number; y0: number; w: number; h: number };
+  }): boolean {
     const t = this.target;
     const { x0, y0, w, h } = sf.grid;
     const dx = Math.max(x0 - t.x, 0, t.x - (x0 + w));
     const dz = Math.max(y0 - t.z, 0, t.z - (y0 + h));
-    return dx * dx + dz * dz < SPACE_NEAR * SPACE_NEAR;
+    const r = (sf.storey === 0 ? SPACE_NEAR : SPACE_NEAR_UP) + (this.floors.get(sf.index)?.world.root.parent ? 6 : 0);
+    return dx * dx + dz * dz < r * r;
+  }
+  /** (plan 161 phase 5) Each walked-into town building's stand-in rooms shown where that storey's real inside isn't
+   *  drawn — placed, built, and in the scene. */
+  private syncRooms() {
+    const rooms = this.around.grounds?.statics?.rooms;
+    if (!rooms) return;
+    for (const [key, by] of rooms)
+      for (const [st, g] of by) {
+        const L = spaceStoreyOf(key, st)?.index;
+        const fl = L !== undefined ? this.floors.get(L) : undefined;
+        const real =
+          L !== undefined &&
+          (L === this.level ||
+            (this.floorShown(L) && !!fl?.world.root.parent && !this.floorQ.has(L) && !fl.world.pending));
+        g.visible = !real;
+      }
+    // (one being built a slice at a time isn't shown till it's whole — its stand-in rooms are)
+    for (const [f, b] of this.floors)
+      if (f !== this.level && isSpaceLevel(f) && b.world.root.parent) b.world.root.visible = !b.world.pending;
   }
   /** The town's storeys near now, as a key (placed again when it changes — plan 112). */
   private nearKey = "";
@@ -2231,11 +2274,25 @@ void main() {
   /** the town's storeys waiting to be placed (plan 161) */
   private floorQ = new Set<number>();
   private floorsDraining = false;
+  /** (plan 161 phase 5) a town storey whose things are still being built, a slice after each frame */
+  private floorPending(): [number, { world: World3 }] | null {
+    // (one taken out of the scene meanwhile waits, pending, till it's back)
+    for (const [f, b] of this.floors) if (b.world.pending && f !== this.level && b.world.root.parent) return [f, b];
+    return null;
+  }
   private drainFloors() {
-    if (this.floorsDraining || !this.floorQ.size) return;
+    if (this.floorsDraining || (!this.floorQ.size && !this.floorPending())) return;
     this.floorsDraining = true;
     afterFrameSteps(
       () => {
+        // (one begun: its next slice first — hidden behind its stand-in rooms till it's whole, syncRooms)
+        const pend = this.floorPending();
+        if (pend) {
+          const t0 = performance.now();
+          pend[1].world.more();
+          this.perf?.add("tp:storey", performance.now() - t0);
+          return false;
+        }
         let best = -1;
         let bd = Number.POSITIVE_INFINITY;
         if (!this.gone)
@@ -2259,7 +2316,13 @@ void main() {
         this.floorQ.delete(best);
         if (best !== this.level && this.floorShown(best) && floorsOf(this.building).includes(best)) {
           const t0 = performance.now();
-          this.placeFloor(best, this.allObjects);
+          // (its things a slice at a time: a big storey's were 100–380 ms in one step)
+          World3.sliceMs = STOREY_SLICE;
+          try {
+            this.placeFloor(best, this.allObjects);
+          } finally {
+            World3.sliceMs = 0;
+          }
           this.perf?.add("tp:storey", performance.now() - t0);
         }
         return false;
@@ -2275,7 +2338,33 @@ void main() {
     const wlm = levelMap(this.building, f);
     if (!wlm) return;
     const t0 = performance.now();
-    const drawn = drawnFloor(wlm, onLevel(all, wlm), all, this.structure);
+    // (plan 161 phase 5: one whose building, structure, things and stairwells are the ones it was last placed with —
+    // a door swung or a seat taken on another floor — only put where it is: planned, lit and updated again, each of
+    // the 55 storeys an edit anywhere cost)
+    const here = onLevel(all, wlm);
+    const wk0 = wellsKey({ floor: wellsOf(wlm, all), ceiling: wellsOf(wlm, all, "ceiling") });
+    const last = this.floorIn.get(f);
+    if (
+      b &&
+      last &&
+      last.bld === this.building &&
+      last.st === this.structure &&
+      last.wk === wk0 &&
+      b.lit === this.below.get(f) &&
+      last.here.length === here.length &&
+      last.here.every((o, i) => o === here[i])
+    ) {
+      const o = this.cornerTo(f);
+      b.lit?.setOffset(o.x, o.y, o.h);
+      if (!b.world.root.parent) this.scene.add(b.world.root);
+      b.world.root.position.set(o.x, o.h, o.y);
+      b.world.root.updateMatrix();
+      b.world.root.visible = true;
+      this.storeyWhy.set("same", (this.storeyWhy.get("same") ?? 0) + 1);
+      return;
+    }
+    this.floorIn.set(f, { bld: this.building, st: this.structure, wk: wk0, here });
+    const drawn = drawnFloor(wlm, here, all, this.structure);
     const t1 = performance.now();
     const { map: lm, objects: objs, wells, edges, rings, floorRings, slabs, decks, roofs, covered } = drawn;
     const wk = wellsKey(wells);
@@ -2331,6 +2420,8 @@ void main() {
     this.storeyMs.set(f, performance.now() - t0);
     this.storeyWhy.set(why, (this.storeyWhy.get(why) ?? 0) + 1);
   }
+  /** (plan 161 phase 5) what each floor but mine was last placed from (placeFloor: unchanged, only put where it is) */
+  private floorIn = new Map<number, { bld: MapDef; st: Structure | null; wk: string; here: WorldObjectDef[] }>();
   /** (plan 161) what each storey last cost to place, ms — the heavy ones found */
   readonly storeyMs = new Map<number, number>();
   /** (plan 161) how many storeys were placed, by why: new, relaid, made again, only their things updated */
@@ -3095,6 +3186,7 @@ void main() {
     this.syncLifts(performance.now());
     this.cellFrame();
     this.hiringFrame();
+    this.syncRooms();
     this.sub("tp:floors");
     // everyone where they are (the world's frame): the floors below down where they are, above not drawn
     bodies = bodies.flatMap((b) => {

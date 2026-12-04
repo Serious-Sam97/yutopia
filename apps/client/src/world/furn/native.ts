@@ -15,7 +15,7 @@ import { cleanText } from "@yutopia/shared/glyphs";
 import { frameOf } from "@yutopia/shared/shapes";
 import { slotTrackOf } from "@yutopia/shared/slotcar";
 import { BufferGeometry, Euler, Float32BufferAttribute, type Group, type Material, Matrix4, Vector3 } from "three";
-import { Out } from "../tp/kit3d";
+import { type Geo, Out } from "../tp/kit3d";
 import { poolTable3 } from "../tp/pooltable3d";
 import {
   bayBoardLook,
@@ -920,6 +920,27 @@ export function nativeDressInto(out: Out, d: { kind: string; x: number; y: numbe
   into(out, g, { x: d.x - 0.5, y: d.y - 0.5, rot: 0, w: 1, h: 1, lift: d.z }, 0);
 }
 
+// (plan 161 phase 5: frameTurn's arithmetic, step for step, into these — a storey's furniture is ~100k points, and
+// each turn handed back a new pair: a big storey's things took 80 ms)
+let TX = 0;
+let TY = 0;
+function turnAt(rot: number, w: number, h: number, u: number, v: number, n: boolean): void {
+  let X = u;
+  let Y = v;
+  let W = w;
+  let H = h;
+  for (let i = 0; i < rot; i++) {
+    const nx = (n ? 0 : H) - Y;
+    Y = X;
+    X = nx;
+    const t = W;
+    W = H;
+    H = t;
+  }
+  TX = X;
+  TY = Y;
+}
+
 function into(
   out: Out,
   g: BufferGeometry,
@@ -932,6 +953,7 @@ function into(
   const nor = g.attributes.normal.array;
   const col = g.attributes.color.array;
   const turn = frameTurn(fr);
+  const rot = fr.rot & 3;
   let x0 = Number.POSITIVE_INFINITY;
   let y0 = Number.POSITIVE_INFINITY;
   let x1 = Number.NEGATIVE_INFINITY;
@@ -945,37 +967,34 @@ function into(
   // smooth into `lit` for a drawer that has none)
   const matA = g.attributes.mat?.array as Float32Array | undefined;
   const uvA = g.attributes.uv?.array as Float32Array | undefined;
-  const P9: number[] = new Array(9).fill(0);
-  const N9: number[] = new Array(9).fill(0);
-  const U6: number[] = new Array(6).fill(0);
-  const C12: number[] = new Array(12).fill(0);
+  // (each material's bucket once — Geo.tri3's pushes, in its order)
+  const buckets: (Geo | undefined)[] = [];
   for (let t = 0; t < pos.length; t += 9) {
     if (matA && uvA) {
       const tv = t / 3;
+      const mi = matA[tv];
+      let bk = buckets[mi];
+      if (!bk) {
+        bk = out.textured ? out.mat(KIT_MATS[mi] ?? "plain") : out.lit;
+        buckets[mi] = bk;
+      }
       for (let k = 0; k < 3; k++) {
         const i = t + k * 3;
-        const [X, Y] = turn(pos[i], pos[i + 2] + pull, false);
-        P9[k * 3] = o.x + X;
-        P9[k * 3 + 1] = pos[i + 1] + lift;
-        P9[k * 3 + 2] = o.y + Y;
-        const [nx, nz] = turn(nor[i], nor[i + 2], true);
-        N9[k * 3] = nx;
-        N9[k * 3 + 1] = nor[i + 1];
-        N9[k * 3 + 2] = nz;
-        U6[k * 2] = uvA[(tv + k) * 2];
-        U6[k * 2 + 1] = uvA[(tv + k) * 2 + 1];
-        C12[k * 4] = col[i];
-        C12[k * 4 + 1] = col[i + 1];
-        C12[k * 4 + 2] = col[i + 2];
-        C12[k * 4 + 3] = CEL_ALPHA;
+        turnAt(rot, o.w, o.h, pos[i], pos[i + 2] + pull, false);
+        const px = o.x + TX;
+        const pz = o.y + TY;
+        bk.pos.push(px, pos[i + 1] + lift, pz);
+        turnAt(rot, o.w, o.h, nor[i], nor[i + 2], true);
+        bk.nor.push(TX, nor[i + 1], TY);
+        bk.uv.push(uvA[(tv + k) * 2], uvA[(tv + k) * 2 + 1]);
+        bk.col.push(col[i], col[i + 1], col[i + 2], CEL_ALPHA);
         if (pos[i + 1] < 0.2) {
-          x0 = Math.min(x0, P9[k * 3]);
-          x1 = Math.max(x1, P9[k * 3]);
-          y0 = Math.min(y0, P9[k * 3 + 2]);
-          y1 = Math.max(y1, P9[k * 3 + 2]);
+          x0 = Math.min(x0, px);
+          x1 = Math.max(x1, px);
+          y0 = Math.min(y0, pz);
+          y1 = Math.max(y1, pz);
         }
       }
-      (out.textured ? out.mat(KIT_MATS[matA[tv]] ?? "plain") : out.lit).tri3(P9, N9, U6, C12);
       continue;
     }
     for (let k = 0; k < 3; k++) {

@@ -142,6 +142,7 @@ import {
   type Packed,
   packBatches,
   packGeometry,
+  roomsByStorey,
 } from "./kit-buildings";
 import { kitRenderer } from "./kit-mats";
 import { roomUse } from "./kit-rooms";
@@ -2373,6 +2374,7 @@ export class Grounds3 {
       const lod = this.kitLod(cx, cz, [{ near, far }], geos);
       for (const g of geos) this.keep(g);
       this.root.add(lod);
+      if (inside.space) this.standInRooms(b, L, y0, cx, cz);
       // (its inside's ceiling, as high as its walls: through its windows no sky over the room — gone with the
       // outside while you're in, so the camera over your shoulder still sees down in; a space's storeys have
       // their own — plan 112)
@@ -2478,6 +2480,47 @@ export class Grounds3 {
     const under = y0 + L.eave - 0.3;
     this.cuts.set(b.key, { b, parts: added, under, space: !!inside.space });
     this.interior(inside);
+  }
+  /** (plan 161 phase 5, F4) Each walked-into building's stand-in rooms behind its openings, by storey (0 its
+   *  ground): the view shows a storey's where its real inside isn't drawn (`View.syncRooms`) — the real one only
+   *  near, these from the street. Near only, as the kit's own rooms are (past KIT_FAR its panes). */
+  readonly rooms = new Map<string, Map<number, Object3D>>();
+  private standInRooms(b: Building, L: Layout, y0: number, cx: number, cz: number) {
+    const fl = L.storeys ?? [];
+    // (an opening's storey: the last floor at or under its foot — the list's last is the top's ceiling)
+    const storeyOf = (y: number) => {
+      let s = 0;
+      for (let i = 0; i < fl.length - 1; i++) if (y - y0 >= fl[i] - 0.3) s = i;
+      return s;
+    };
+    const by = roomsByStorey(L, y0, roomUse(b.kind), storeyOf);
+    if (!by.size) return;
+    const lod = new LOD();
+    lod.name = `kit-rooms:${b.key}`;
+    lod.position.set(cx, 0, cz);
+    const near = new Group();
+    const map = new Map<number, Object3D>();
+    for (const [st, packed] of by) {
+      const g = new Group();
+      g.name = `rooms:${st}`;
+      for (const [k, p] of packed) {
+        const geo = this.keep(packGeometry([p]));
+        geo.translate(-cx, 0, -cz);
+        const m = new Mesh(
+          geo,
+          kitMaterial(k, (mm, on, kind) => this.glows(mm as MeshStandardMaterial, on, kind)),
+        );
+        m.castShadow = false;
+        m.receiveShadow = true;
+        g.add(m);
+      }
+      near.add(g);
+      map.set(st, g);
+    }
+    lod.addLevel(near, 0);
+    lod.addLevel(new Group(), KIT_FAR);
+    this.root.add(lod);
+    this.rooms.set(b.key, map);
   }
   /** Batches (a cell's or a building's) as an LOD at (cx, cz): its near level all of them, its far one without
    *  the parts (past KIT_FAR). Its geometries in `geos`, kept. */

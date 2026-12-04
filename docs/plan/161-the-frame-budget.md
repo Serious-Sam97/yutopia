@@ -442,6 +442,56 @@ pacing for 120 (the fps cap follows the display; the idle cap stays 30).
    building id per vertex for God mode's cut-away). Floors that aren't mine out of the sun's shadow. Objects indexed
    by floor with a revision each: a door or a seat touches one floor, not 55.
 
+   **Built 2026-12-04.** Measured first (`e2e/zz-p161-storeys.mts`, `zz-p161-storeyprof.mts`: a storey taken away and
+   placed again under the profiler, source-mapped): in town a storey was placed in one step after the frame, the
+   biggest (36, 321k triangles of furniture) 386–555 ms; the M1 proxy's town spent 113 ms a frame on them. Of a
+   storey's ~200 ms: its things drawn into buffers ~110 (`native.ts into`), merging ~35, three's bounding spheres
+   ~50, its walls ~18. Done:
+   - **F4: a town building's real inside only near** (`view.ts spaceNear`): its ground storey within 30 m of where
+     the camera looks, one above within 15 (kept 6 m more once drawn); every storey within 110 m before. From further
+     its **stand-in rooms** (`grounds3d.ts standInRooms`, `kit-buildings.ts roomsByStorey`): the kit's rooms behind the
+     openings — what every building you can't walk into already shows (plan 111) — made for the walk-in ones too, a
+     mesh a storey, drawn where that storey's real inside isn't (`syncRooms`), the near level of their own LOD (past
+     110 m the panes, as before). `?rooms=real` the old way, to compare. In town: 6 storeys placed, not every storey
+     of every building in 110 m; 59 of 65 storeys stand-ins.
+   - **A storey's things built a slice at a time** (`World3.budget`/`pending`, `drainFloors`): its areas and tall
+     things 4 ms after a frame at a time, hidden behind its stand-in rooms till it's whole; one I walk onto is finished
+     at once (`finish`). Storey 36: one step of 386 ms → 26 steps, the longest 37 (its walls and plan, in the first).
+   - **An unchanged floor isn't placed again** (`view.ts floorIn`): an object changed anywhere — a door, a seat —
+     placed every shown floor again (planned, lit, every thing's signature compared); one whose building, structure,
+     things (the same objects) and stairwells are the ones it was last placed from is only put where it is.
+   - **Other storeys cast nothing** (the shadow pass, `view.ts`): a town building's storeys but mine — its kit outside
+     casts the building's shadow, and the sun doesn't reach in past it.
+   - **A floor merged 16 m at a time** (`build.ts MERGE`): an area (8 m) is still what an edit draws again, its chunk
+     of 2 × 2 what's merged again with it — the lot's floor 292 → 147 meshes. `?mergecell=1` the old 8 m.
+   - **Cheaper builds, same buffers:** `into` (a thing's model into its floor's buffers) without a new pair a point
+     and its material's bucket found once a material, not a triangle (byte-identical over 60 kinds × 4 turns, both
+     looks); merged meshes bounded in one pass (`mergedBounds`: a box's sphere — never culled wrongly).
+   - Not done, measured: the 62 library textures in one array texture (~3 materials): a floor's draws are now a
+     material a 16 m chunk and the town's storeys mostly stand-ins — the array would rewrite every kit material's
+     shader for what's left; furniture instanced / a plain box past 8 m: furniture is already merged a chunk at a
+     time, so instancing adds draws; the HQ's windows re-authored (F7: phase 8's assets).
+
+   | fps · draws | phase 4 (`161-phase4.json`) | phase 5 |
+   |---|---|---|
+   | High lot still / walk | 46.9 · 818 / 43.7 · 843 | 49.2 · 978 / 47.3 · 856 |
+   | High lawn still / walk | 51.4 · 509 / 47.3 · 1,280 | 47.2 · 490 / 47.8 · 1,298 |
+   | High woods still / walk | 33.3 · 464 / 36.6 · 492 | 39.2 · 425 / 27.2 · 472 |
+   | High town still / walk | 27.5 · 3,023 / 29.8 · 2,987 | 32.3 · 3,538 / 31.9 · 2,811 |
+   | High crowd · drive | 26.6 · 1,502 / 45.8 · 2,189 | 25.4 · 1,423 / 45.1 · 2,186 |
+   | M1 lot / lawn / woods (walk) | 40.7 / 37.9 / 46.8 | 43.3 / 40.1 / 45.1 |
+   | M1 town still / walk | 5.5 · 2,595 / 7.4 · 2,879 | 11.6 · 2,621 / 12.9 · 2,718 |
+   | M1 crowd · drive | 20.2 · 1,004 / 25.2 · 2,085 | 18.4 · 1,041 / 23.4 · 2,096 |
+   | Medium lot / lawn / woods (walk) | 78.7 / 81.8 / 51.2 | 78.4 / 82.2 / 58.0 |
+   | Medium town still / walk · crowd · drive | 42.2 / 36.7 / 35.9 / 69.5 | 48.3 / 33.5 / 34.3 / 73.0 |
+   | High tour: frames over 50 ms (worst) | 111 (343 ms) | 70 (168 ms) |
+
+   What it was for, the town's storeys: the M1 proxy's town 5.5 → 11.6 fps (it spent 113 ms a frame placing them),
+   the tour's frames over 50 ms 111 → 70 and its worst 343 → 168 ms, High's town 27.5 → 32.3. The town's draws are
+   no fewer (3,023 → 3,538 standing: the stand-in rooms are a mesh or two a storey) — the town's draws are its
+   outsides, `tp.around`'s ~2,400: phase 6. The woods' walk on High (36.6 → 27.2) is the run's own: nothing of this
+   phase is there, and that walk has gone 21.8 to 36.6 between runs before. Numbers: `161-phase5.json`.
+
 6. **Outdoors (F1, F9).** Everything built goes in static 64 m cells (one mesh a material a LOD: kit buildings with
    their snow, settle and signs in an atlas; lamps, poles, fences, road pieces, lots) — ~10–15 draws a cell. Beyond
    ~250 m a district proxy, one draw. Trees in rings by distance, culled by cell (`BatchedMesh` or cell pools): full

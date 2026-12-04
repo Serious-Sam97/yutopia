@@ -19,6 +19,8 @@ export interface RoomQuad {
   lit?: boolean;
   /** each point's light (its colour times this): a room's darker in from its window */
   ks?: number[];
+  /** (plan 161) its opening's foot, the world's height — which storey it's of */
+  foot?: number;
 }
 /** What a building's rooms are for. */
 export type RoomUse = "home" | "shop" | "cafe" | "office" | "hall" | "bare";
@@ -309,6 +311,7 @@ export function roomQuads(L: Layout, y0: number, o: RoomOpts): RoomQuad[] {
       for (let j = first; j < out.length; j++) {
         const q = out[j];
         q.lit = lit;
+        q.foot = h.y0 + y0;
         if (LAMPS.has(q.c)) continue;
         q.ks = q.pts.map((p) => DAY * (1 - 0.55 * Math.min(1, (depthOf.get(p) ?? 0) / D)));
       }

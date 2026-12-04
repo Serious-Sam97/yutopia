@@ -74,6 +74,7 @@ import {
   RedFormat,
   Shape,
   ShapeUtils,
+  Sphere,
   SRGBColorSpace,
   Texture,
   UnsignedByteType,
@@ -118,6 +119,9 @@ const INK = "#2a1a12";
 /** A cell's side (m): the floor's walls and things are merged a cell at a time, one mesh per
  *  material, cells square to the world (docs/plan/72 phase 8: an edit rebuilds only its cells). */
 const CELL = 8;
+/** (plan 161 phase 5) Cells a side merged as one chunk (16 m): a floor's draws a material a chunk. `?mergecell=1` the
+ *  old 8 m, to compare. */
+const MERGE = typeof location !== "undefined" && new URLSearchParams(location.search).get("mergecell") === "1" ? 1 : 2;
 const TALL = 1.25; // tiles: furniture taller than this can fade
 const RUN = 4; // wall edges per fade group
 // the merged meshes' fade flags: a slot per fade group, 255 drawn, 0 dropped (World3.faded)
@@ -1078,9 +1082,34 @@ export class World3 {
     if (bake) this.flushBake();
   }
 
+  /** (plan 161 phase 5) How long an `update` may spend on its areas and tall things before it leaves the rest for
+   *  the next (`pending`): a town storey's first build, a slice after each frame — 0, all at once. Set from
+   *  `World3.sliceMs` as it's made (its first update is in the constructor). */
+  static sliceMs = 0;
+  budget = World3.sliceMs;
+  /** Areas or tall things left for the next update (budget). */
+  pending = false;
+  /** The next slice of what's pending. */
+  more() {
+    if (this.pending) this.update(this.objects);
+  }
+  /** Built the rest of what's pending, now, and all at once from here on (a floor I'm on). */
+  finish() {
+    this.budget = 0;
+    if (this.pending) this.update(this.objects);
+  }
+
   // ── furniture + clutter (again where it changed) ────────────────────────────
   update(objects: WorldObjectDef[]) {
     this.objects = objects;
+    const tStart = performance.now();
+    let built1 = false;
+    this.pending = false;
+    const over = () => {
+      if (!this.budget || !built1 || performance.now() - tStart < this.budget) return false;
+      this.pending = true;
+      return true;
+    };
     // (the house's ornate pieces: their Blender models loaded the first time one's here, the floor drawn again when
     // they're in — the quality pass)
     if (!ornateReady() && objects.some((o) => ORNATE_KINDS.has(o.kind)))
@@ -1172,6 +1201,8 @@ export class World3 {
       const sig = a.sig.sort().join(";");
       const had = this.areas.get(k);
       if (had?.sig === sig) continue;
+      if (over()) continue;
+      built1 = true;
       changed = true;
       const out = new Out(TEXTURED);
       const picks: Pick3[] = [];
@@ -1216,6 +1247,8 @@ export class World3 {
     for (const [id, t] of tallNow) {
       const had = this.tall.get(id);
       if (had?.sig === t.sig) continue;
+      if (over()) continue;
+      built1 = true;
       changed = true;
       if (had) this.unmount(had.built);
       const one = this.drawObject(t.o);
@@ -1396,7 +1429,17 @@ export class World3 {
     this.rechunk();
   }
 
-  private register(m: Mesh, k: string) {
+  /** (plan 161 phase 5) The merged chunk an area's pieces go in: MERGE × MERGE cells — an area (a cell) is still
+   *  what an edit draws again, its chunk what's merged again with it. */
+  private big(k: string): string {
+    if (MERGE === 1) return k;
+    const i = k.indexOf(",");
+    if (i < 0) return k;
+    return `${Math.floor(Number(k.slice(0, i)) / MERGE)},${Math.floor(Number(k.slice(i + 1)) / MERGE)}`;
+  }
+
+  private register(m: Mesh, k0: string) {
+    const k = this.big(k0);
     this.chunkOf.set(m, k);
     getOr(this.chunks, k, () => ({ meshes: new Set<Mesh>(), merged: [], dirty: true })).meshes.add(m);
     this.dirty(k);
@@ -1425,7 +1468,7 @@ export class World3 {
     this.fadeMeshes.set(f, list);
     for (const m of list) {
       this.fadeOfMesh.set(m, f);
-      this.dirty(m.userData.chunk as string);
+      this.dirty(this.big(m.userData.chunk as string));
     }
   }
 
@@ -1563,7 +1606,9 @@ export class World3 {
         (m.userData.home as Object3D).add(m);
         still(m);
       }
-      if (this.loose.has(k)) (this.loose.get(k) as { dirty: boolean }).dirty = true;
+      if (MERGE === 1) {
+        if (this.loose.has(k)) (this.loose.get(k) as { dirty: boolean }).dirty = true;
+      } else for (const [lk, l] of this.loose) if (this.big(lk) === k) l.dirty = true;
       if (!c.meshes.size) this.chunks.delete(k);
     }
   }
@@ -1613,7 +1658,7 @@ export class World3 {
       geo.setAttribute("color", new BufferAttribute(col, 4));
       if (hasUv) geo.setAttribute("uv", new BufferAttribute(uv, 2));
       geo.setAttribute("aFade", new BufferAttribute(fade, 1));
-      geo.computeBoundingSphere();
+      mergedBounds(geo, pos);
       const first = g[0];
       const base = (first.userData.base as Material | undefined) ?? (first.material as Material);
       // (the shared material itself: drawn in the same order among the rest as its pieces
@@ -2269,6 +2314,35 @@ function softShadows(
   g.restore();
 }
 
+/** (plan 161 phase 5) A merged geometry's box and sphere in one tight pass over its points — three's
+ *  computeBoundingSphere walks them twice through a Vector3 each (~50 ms of a big storey's 200 ms). The sphere is the
+ *  box's (round its middle, to its corner): a little looser, culled the same or later — never wrongly. */
+function mergedBounds(geo: BufferGeometry, pos: Float32Array): void {
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let z0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  let z1 = Number.NEGATIVE_INFINITY;
+  for (let i = 0; i < pos.length; i += 3) {
+    const x = pos[i];
+    const y = pos[i + 1];
+    const z = pos[i + 2];
+    if (x < x0) x0 = x;
+    if (x > x1) x1 = x;
+    if (y < y0) y0 = y;
+    if (y > y1) y1 = y;
+    if (z < z0) z0 = z;
+    if (z > z1) z1 = z;
+  }
+  if (!(x1 >= x0)) {
+    geo.computeBoundingSphere();
+    return;
+  }
+  geo.boundingBox = new Box3(new Vector3(x0, y0, z0), new Vector3(x1, y1, z1));
+  const c = new Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  geo.boundingSphere = new Sphere(c, Math.hypot(x1 - c.x, y1 - c.y, z1 - c.z));
+}
 /** The cell a place of a floor is in (its frame's; `c` the floor's corner in the world: cells are
  *  the world's). */
 const cellKey = (x: number, y: number, c: { x: number; y: number }) =>

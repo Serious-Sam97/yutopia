@@ -474,6 +474,31 @@ export function kitBatches(
   }
   return { near, far };
 }
+/** (plan 161 phase 5, F4) A walked-into building's rooms behind its openings — the stand-ins — by storey
+ *  (`storeyOf` an opening's foot, the world's height): each storey's drawn where its real inside isn't. */
+export function roomsByStorey(
+  L: Layout,
+  y0: number,
+  rooms: RoomOpts,
+  storeyOf: (y: number) => number,
+): Map<number, Packed> {
+  const by = new Map<number, Batches>();
+  const cc = new Color();
+  for (const q of roomQuads(L, y0, rooms)) {
+    const s = storeyOf(q.foot ?? y0);
+    let m = by.get(s);
+    if (!m) {
+      m = new Map();
+      by.set(s, m);
+    }
+    const a = acc(m, q.lit ? "room-lit" : "room");
+    if (q.ks) a.fanK(q.pts, q.n, cc.setHex(q.c), q.ks);
+    else a.fan(q.pts, q.n, cc.setHex(q.c));
+  }
+  const out = new Map<number, Packed>();
+  for (const [s, m] of by) out.set(s, packBatches(m));
+  return out;
+}
 function boxInto(
   a: Acc,
   x0: number,
