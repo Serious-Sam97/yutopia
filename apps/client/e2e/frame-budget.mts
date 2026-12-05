@@ -18,7 +18,7 @@
 //
 //   URL (http://localhost:3107) DIST (.next-prod: where the build's chunks and maps are) SETTINGS (high,m1,medium120)
 //   PLACES (lot,lawn,woods,town,crowd,drive) SECS (3) TOUR (1) IDLE (1) OUT (/tmp/frame-budget) LABEL (a name for
-//   this run: the JSON's file name) SETTLE (8000: ms landed before a window — longer lets storeys and land stream in
+//   this run: the JSON's file name) CROWD (20) RING (2,1: the crowd's nearest ring and the step to the next, m) SETTLE (8000: ms landed before a window — longer lets storeys and land stream in
 //   first, which on the M1 proxy can still be running at 8 s)
 // Writes OUT/<LABEL>.json; prints the table and the breaks. A few minutes a setting.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -72,7 +72,8 @@ const groupOf = `const tp0 = __yutopia.tp; const L = (window.__gl ??= (() => { c
     return L; })());
   const nm = (p) => (p.name || p.type).replace(/[:#@].*$/, "").replace(/-?[0-9]+$/, "");
   const g = (o) => { const ch = []; for (let p = o; p && p.parent; p = p.parent) ch.push(p); ch.reverse(); if (!ch.length) return "?";
-    const top = L.get(ch[0]) ?? nm(ch[0]); const sub = ch.slice(1).find((p) => p.name); const mt = Array.isArray(o.material) ? o.material[0] : o.material; return top + "/" + (sub ? nm(sub) : "m:" + (mt?.name || mt?.type || "-").replace(/[0-9]+/g, "")); };`;
+    const top = L.get(ch[0]) ?? nm(ch[0]); const sub = ch.slice(1).find((p) => p.name); const mt = Array.isArray(o.material) ? o.material[0] : o.material; const fl = (mt?.map ? "+map" : "") + (mt?.vertexColors ? "+vc" : "") + (o.isInstancedMesh ? "+inst" : "") + (mt?.alphaTest ? "+cut" : "") + (mt?.transparent ? "+clear" : "") + (o.userData?.pool ? "+pool" : "") + (o.userData?.card ? "+card" : "");
+    return top + "/" + (sub ? nm(sub) : "m:" + (mt?.name || mt?.type || "-").replace(/[0-9]+/g, "").replace(/^Mesh|Material$/g, "") + fl); };`;
 /** (TRY=census, plan 163) every draw in the window counted by group, main and shadow passes apart: draws, triangles
  *  (instances and draw range counted) and materials, printed as `census {...}` when the window ends */
 const census: [string, string] = [
@@ -270,7 +271,10 @@ async function pace(page: Page) {
 }
 const stopPace = (page: Page) => page.evaluate(() => clearInterval((window as any).__pace));
 
-// 20 people round me (the dev world-server's `bot:` tokens), a ring 2–6 m out
+// 20 people round me (the dev world-server's `bot:` tokens), a ring 2–6 m out — (plan 164) CROWD=<n>, RING=<nearest m>,<step m>
+// (four rings: RING=6,1.7 is 6–11 m, where people stand in a street or a match)
+const CROWD = Number(process.env.CROWD ?? 20);
+const [RING0, RING_STEP] = (process.env.RING ?? "2,1").split(",").map(Number);
 async function crowd(page: Page, n: number): Promise<Room[]> {
   const me = await page.evaluate(() => {
     const c = (window as any).__yutopia;
@@ -283,7 +287,7 @@ async function crowd(page: Page, n: number): Promise<Room[]> {
     const r = await new Client(WORLD).joinOrCreate("world", { token: `bot:${from + i}:Bench ${i}` });
     r.onMessage("*", () => {});
     const a = (i / n) * Math.PI * 2;
-    const d = 2 + (i % 4);
+    const d = RING0 + (i % 4) * RING_STEP;
     let seq = 0;
     const put = () =>
       r.send("pos", {
@@ -612,7 +616,7 @@ for (const s of RUN) {
       await stopPace(page);
     } else if (place === "crowd") {
       await goTo(page, SPOTS.lot);
-      const bots = await crowd(page, 20);
+      const bots = await crowd(page, CROWD);
       await page.waitForTimeout(10_000); // (their looks made: the build queue's, not the window's)
       await noon(page);
       await aim(page);

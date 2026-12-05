@@ -140,6 +140,31 @@ before anything's drawn. F5 a: ≥ 35 there is taken; people look the same on ev
    near each phase (people-3d, wardrobe, cloth, car ×3, bikes, damage, godmode-vehicles); the memcheck. The cost
    section.
 
+## Built
+
+**Phase 0 (2026-12-05): the finer census.** The bench's census names an unnamed mesh by its material's kind
+(`+map`, `+vc` vertex-coloured, `+inst`, `+cut`, `+clear`, `+pool`, `+card`); `CROWD=<n>` and `RING=<nearest>,<step>`
+set the crowd (RING=6,1.7: four rings 6–11 m). The laps stay means: read `over50` and the p95 beside them (one
+freeze reads as a steady lap).
+
+Main Street's `tp.around`, 491 draws a frame (a page tally of `renderBufferDirect` under `around.root`, 3 s):
+
+| What | Draws | Materials | Triangles |
+|---|---|---|---|
+| The trees' pools (instanced, cut: near, mid, far kinds a 64 m cell) | 104 | 2 | 718k |
+| Their impostor cards | 24 | 1 | 17k |
+| Plain-coloured pieces, a material a colour (`still` 62 + unnamed 51) | 113 | 63 | 262k |
+| Vertex-coloured and textured (the land's blocks, the kits' library walls) | 52 | 6 | 122k |
+| Vertex-coloured, plain | 49 | 10 | 83k |
+| Small textured things, each its own material (26 of them, 2.2k triangles in all) | 27 | 26 | 2k |
+| Instanced boxes | 24 | 3 | 217k |
+| The library's named materials (concrete, brick, slate, clapboard…) | ~32 | ~12 | 15k |
+| Kart Park, rooms, glass, the rest | ~66 | — | — |
+
+So F4: **the plain-coloured pieces by vertex colour** (113 draws of 63 materials → a draw a cell), **the trees' pools
+past the near ring in bigger cells** (128 draws for three kinds of spruce), and **the 26 one-off textured materials**
+found and shared. No texture array needed: the library's materials are already ~32 draws.
+
 ## Cost section
 
 To be written with phase 8 (plan 161's rule): draws, objects, main ms, GPU ms and heap at the town and the crowd,
