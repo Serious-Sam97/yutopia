@@ -133,6 +133,7 @@ import {
   tinted,
   type V,
 } from "./campus";
+import type { Occluder } from "./horizon";
 import {
   kitBatches,
   kitMaterial,
@@ -152,6 +153,7 @@ import { beam, railing, truss } from "./landmarks3d";
 import { lifeDress } from "./life-dress";
 import { lotDressing, lotPaintCanvas, lotSignCanvas } from "./lot3d";
 import { mergeDeep, mergeDeepSteps, type Paints, shadowProxy, wholeOf } from "./merge-static";
+import { occluderOf } from "./occluders";
 import {
   asphaltCanvas,
   crossingHeaps,
@@ -2386,12 +2388,14 @@ export class Grounds3 {
     const near = packBatches(raw.near);
     const far = packBatches(raw.far);
     const n = this.root.children.length;
+    let drawn: Object3D;
     if (inside) {
       // its own, near and far, round its middle
       const geos: BufferGeometry[] = [];
       const lod = this.kitLod(cx, cz, [{ near, far }], geos);
       for (const g of geos) this.keep(g);
       this.root.add(lod);
+      drawn = lod;
       if (inside.space) this.standInRooms(b, L, y0, cx, cz);
       // (its inside's ceiling, as high as its walls: through its windows no sky over the room — gone with the
       // outside while you're in, so the camera over your shoulder still sees down in; a space's storeys have
@@ -2425,7 +2429,9 @@ export class Grounds3 {
       for (const g of cell.geos) g.dispose();
       cell.geos = [];
       this.kitLod(cell.cx, cell.cz, cell.packs, cell.geos, cell.lod);
+      drawn = cell.lod;
     }
+    this.occlude(b, L, y0, drawn, inside);
     for (const sg of L.signs) this.kitSign(sg, y0);
     for (const p of L.lamps)
       this.lights.push({ p: new Vector3(p[0], y0 + p[1], p[2]), kind: "porch", color: 0xffd9a0, r: 6 });
@@ -2498,6 +2504,67 @@ export class Grounds3 {
     const under = y0 + L.eave - 0.3;
     this.cuts.set(b.key, { b, parts: added, under, space: !!inside.space });
     this.interior(inside);
+  }
+  /** (plan 165) What each kit building here hides with while it's drawn (tp/horizon.ts; Culling.layHorizon reads
+   *  them): its walled masses and its openings, its heights over `y0`; `drawn`: what's in the scene of it (not
+   *  shown: it hides nothing); `rooms`: its stand-in rooms by storey — a storey whose rooms are off has its real
+   *  inside drawn, and is seen through; `always`: the storeys seen through whatever (a walked-into building with no
+   *  space: its ground floor's real). */
+  readonly occluders = new Map<
+    string,
+    {
+      o: Occluder;
+      y0: number;
+      drawn: Object3D;
+      rooms: Map<number, Object3D> | null;
+      always: number;
+      x0: number;
+      z0: number;
+      x1: number;
+      z1: number;
+    }
+  >();
+  private occlude(b: Building, L: Layout, y0: number, drawn: Object3D, inside: ReturnType<typeof insideOf>) {
+    const fl = L.storeys ?? [];
+    // (a space's storeys as its rooms have them — standInRooms; one walked into without a space: its openings under
+    // its inside's height are its ground floor's, seen through — kit-rooms.ts `insideH`)
+    const H = inside && !inside.space ? inside.fy + insideHeight(b) : 0;
+    const o = occluderOf(L, (y) => {
+      if (H) return y < H + 0.5 ? 0 : 1;
+      let s = 0;
+      for (let i = 0; i < fl.length - 1; i++) if (y >= fl[i] - 0.3) s = i;
+      return s;
+    });
+    if (!o) {
+      this.occluders.delete(b.key);
+      return;
+    }
+    let x0 = Number.POSITIVE_INFINITY;
+    let z0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    let z1 = Number.NEGATIVE_INFINITY;
+    for (let m = 0; m < o.masses.length; m += 5) {
+      x0 = Math.min(x0, o.masses[m]);
+      z0 = Math.min(z0, o.masses[m + 1]);
+      x1 = Math.max(x1, o.masses[m + 2]);
+      z1 = Math.max(z1, o.masses[m + 3]);
+    }
+    const rooms = inside?.space ? (this.rooms.get(b.key) ?? null) : null;
+    // (a space's storey with openings and no rooms to stand behind them — solid doors only —: taken as seen through)
+    let always = H ? 1 : 0;
+    if (inside?.space)
+      for (let h = 8; h < o.holes.length; h += 9) if (!rooms?.has(o.holes[h])) always |= 1 << o.holes[h];
+    this.occluders.set(b.key, {
+      o,
+      y0,
+      drawn,
+      rooms,
+      always,
+      x0,
+      z0,
+      x1,
+      z1,
+    });
   }
   /** (plan 161 phase 5, F4) Each walked-into building's stand-in rooms behind its openings, by storey (0 its
    *  ground): the view shows a storey's where its real inside isn't drawn (`View.syncRooms`) — the real one only
@@ -5430,6 +5497,7 @@ export class Grounds3 {
   dispose() {
     for (const c of this.kitCells.values()) for (const g of c.geos) g.dispose();
     this.kitCells.clear();
+    this.occluders.clear();
     this.showEnd();
     this.circuit?.dispose();
     for (const o of this.circuitGone) o.dispose();

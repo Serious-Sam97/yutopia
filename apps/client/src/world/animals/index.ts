@@ -3,12 +3,14 @@
 // species' model (models.ts) on the land's height (or the water's, or the air over it), its clip by what it's doing
 // and its pace, the young smaller with a bigger head. Its acts (feed, stroke, skin, collect, ride) go in the action
 // menu; what came of them, and a bite, come back as toasts.
-import { addStrings, lang, tr, trMaybe } from "@/lib/i18n";
+
+import type { ServerMessages } from "@yutopia/shared";
+import { type AnimalPlaceDef, animalPlacesOf, penRect } from "@yutopia/shared/animals/habitat";
 import { type Doing, doingOf, type Pace, paceOf } from "@yutopia/shared/animals/mind";
 import {
   ANIMALS,
-  activeAt,
   type AnimalKind,
+  activeAt,
   CRATE_FOODS,
   CRATE_REACH,
   FEED_CRATES,
@@ -16,6 +18,10 @@ import {
   takes,
   YOUNG,
 } from "@yutopia/shared/animals/species";
+import { ALARM_HEARD, CALL_HEARD, CALL_NEAR } from "@yutopia/shared/animals/traits";
+import { byteFace } from "@yutopia/shared/facing";
+import { editsNow, heightAt, waterAt } from "@yutopia/shared/grounds";
+import { KH_FEEL, type MoveSpec } from "@yutopia/shared/move";
 import {
   BoxGeometry,
   type BufferGeometry,
@@ -29,20 +35,15 @@ import {
   Vector3,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { litMaterial } from "../look/lit";
-import { byteFace } from "@yutopia/shared/facing";
-import { KH_FEEL, type MoveSpec } from "@yutopia/shared/move";
-import { type AnimalPlaceDef, animalPlacesOf, penRect } from "@yutopia/shared/animals/habitat";
-import { editsNow, heightAt, waterAt } from "@yutopia/shared/grounds";
-import type { ServerMessages } from "@yutopia/shared";
+import { addStrings, lang, tr, trMaybe } from "@/lib/i18n";
 import type { WorldController } from "../controller";
+import { litMaterial } from "../look/lit";
 import { toast } from "../store";
-import { type AnimalBody, AnimalModels, gaitOf, modelOf, ownYoung, SHADOW_NEAR } from "./models";
-import { ANIMAL_STRINGS } from "./strings";
-import { ALARM_HEARD, CALL_HEARD, CALL_NEAR } from "@yutopia/shared/animals/traits";
 import { clipOf, onTheMove, STRIKE_MS } from "./clips";
 import { AnimalDebug, debugAsked } from "./debug";
+import { type AnimalBody, AnimalModels, gaitOf, modelOf, ownYoung, SHADOW_NEAR } from "./models";
 import { AnimalSound } from "./sound";
+import { ANIMAL_STRINGS } from "./strings";
 import { TinyLife } from "./tiny";
 
 addStrings(ANIMAL_STRINGS, "animals");
@@ -317,7 +318,9 @@ export class AnimalLife {
     // (plan 163 phase 3) the view's frustum: a body's drawn only in it (its meshes aren't culled by three — a skinned
     // body's bounds go stale as it moves)
     tp.camera.updateMatrixWorld();
-    this.frustum.setFromProjectionMatrix(this.viewProj.multiplyMatrices(tp.camera.projectionMatrix, tp.camera.matrixWorldInverse));
+    this.frustum.setFromProjectionMatrix(
+      this.viewProj.multiplyMatrices(tp.camera.projectionMatrix, tp.camera.matrixWorldInverse),
+    );
     for (const s of this.seen.values()) {
       // played back DELAY late, between the two samples round then
       const b = s.buf;
@@ -376,6 +379,14 @@ export class AnimalLife {
       this.ball.radius = Math.max(body.height, body.length) * k * 0.75 + 0.5 + (dist < SHADOW_NEAR ? 4 : 0);
       const shown = s.doing === "ridden" || this.frustum.intersectsSphere(this.ball);
       body.root.visible = shown;
+      // (plan 165: and behind the town's buildings it isn't drawn — the ball it's within, less the shadow's reach)
+      tp.culling.ball(
+        body.root,
+        this.ball.center.x,
+        this.ball.center.y,
+        this.ball.center.z,
+        s.doing === "ridden" ? 0 : Math.max(body.height, body.length) * k * 0.75 + 0.5,
+      );
       body.detail(dist);
       // what it plays: its doing, its pace — the clip's speed by how fast it really goes (plan 128 F11: no walking on
       // the spot; stood still and turning, it steps round)
@@ -401,7 +412,10 @@ export class AnimalLife {
         rate = g.rate;
       } else if (clip === "swim" && body.speeds.swim)
         // (its strokes at its own speed: how fast it really goes in the water, else its pace's)
-        rate = Math.max(0.35, Math.min(2.4, (s.walking ? s.spd : paceSpeed(s.kind, s.pace, s.young)) / (body.speeds.swim * drawn)));
+        rate = Math.max(
+          0.35,
+          Math.min(2.4, (s.walking ? s.spd : paceSpeed(s.kind, s.pace, s.young)) / (body.speeds.swim * drawn)),
+        );
       else if (clip === "walk") rate = Math.max(0.45, Math.min(2, (d.walk * 0.6) / Math.max(0.2, d.walk)));
       else if (clip === "run" || clip === "trot" || clip === "swim")
         rate = gaitOf(s.kind, paceSpeed(s.kind, s.pace, s.young), s.young, body.speeds, body.clip, drawn).rate;
@@ -413,7 +427,14 @@ export class AnimalLife {
       } else body.play(clip, rate);
       // (phase 13, F10a) its tracks in the snow: on the ground, walking or running (the footprints' own stride)
       // (the prints' z is the feet's: the land's height there)
-      if (dist < 45 && s.h < 0.05 && d.print !== "none" && s.pace !== "still" && s.pace !== "swim" && s.pace !== "fly") {
+      if (
+        dist < 45 &&
+        s.h < 0.05 &&
+        d.print !== "none" &&
+        s.pace !== "still" &&
+        s.pace !== "swim" &&
+        s.pace !== "fly"
+      ) {
         this.printAt.x = s.x;
         this.printAt.y = s.y;
         this.printAt.z = this.printAt.ground = y;
@@ -429,7 +450,16 @@ export class AnimalLife {
       }
       // (plan 129 F5: near, on the ground — its body along the slope, its feet on the land under them; a swimmer, a
       // bird aloft, one lying or ridden as they are)
-      if (shown && dist < 40 && s.h < 0.05 && !w && s.doing !== "ridden" && s.doing !== "dead" && s.doing !== "rest" && s.doing !== "sleep")
+      if (
+        shown &&
+        dist < 40 &&
+        s.h < 0.05 &&
+        !w &&
+        s.doing !== "ridden" &&
+        s.doing !== "dead" &&
+        s.doing !== "rest" &&
+        s.doing !== "sleep"
+      )
         body.plant(heightAt, s.yaw, drawn);
     }
   }
@@ -475,7 +505,16 @@ export class AnimalLife {
     // (heard as far as the server sent it: its species' call's reach, an alarm's)
     const far = (m.c === "alarm" ? ALARM_HEARD : (CALL_HEARD[kind] ?? CALL_NEAR)) * 1.05;
     if (dist > far) return;
-    this.sound.play(kind, m.c, m.x - cam.x, m.y - cam.z, yaw, (m.c === "alarm" ? 0.9 : 1) * (s?.young ? 0.6 : 1), undefined, far);
+    this.sound.play(
+      kind,
+      m.c,
+      m.x - cam.x,
+      m.y - cam.z,
+      yaw,
+      (m.c === "alarm" ? 0.9 : 1) * (s?.young ? 0.6 : 1),
+      undefined,
+      far,
+    );
   }
 
   /** Those near (x, y), nearest first (the prompt, the menu). */
@@ -485,13 +524,35 @@ export class AnimalLife {
     for (const c of FEED_CRATES) {
       const d = Math.hypot(c.x - x, c.z - y);
       if (d <= Math.max(r, CRATE_REACH))
-        out.push({ id: `crate:${c.key}`, kind: "pigeon", x: c.x, y: c.z, doing: "idle", young: false, name: "", n: 0, t: "", d });
+        out.push({
+          id: `crate:${c.key}`,
+          kind: "pigeon",
+          x: c.x,
+          y: c.z,
+          doing: "idle",
+          young: false,
+          name: "",
+          n: 0,
+          t: "",
+          d,
+        });
     }
     for (const s of this.seen.values()) {
       if (s.gone !== null) continue;
       const d = Math.hypot(s.x - x, s.y - y);
       if (d > r + ANIMALS[s.kind].len / 2) continue;
-      out.push({ id: s.id, kind: s.kind, x: s.x, y: s.y, doing: s.doing, young: s.young, name: s.name, n: s.n, t: s.t, d });
+      out.push({
+        id: s.id,
+        kind: s.kind,
+        x: s.x,
+        y: s.y,
+        doing: s.doing,
+        young: s.young,
+        name: s.name,
+        n: s.n,
+        t: s.t,
+        d,
+      });
     }
     return out.sort((a, b) => a.d - b.d);
   }
@@ -519,9 +580,15 @@ export class AnimalLife {
   }
 
   /** The action menu for one: what I can do with it now (what's in my left hand, what it's doing). */
-  menuFor(id: string, mySid: string): { title: string; subtitle?: string; items: { act: string; ok: boolean }[] } | null {
+  menuFor(
+    id: string,
+    mySid: string,
+  ): { title: string; subtitle?: string; items: { act: string; ok: boolean }[] } | null {
     if (id.startsWith("crate:"))
-      return { title: tr("animalFeedCrate" as never), items: CRATE_FOODS.map((f) => ({ act: `animalTake_${f}`, ok: true })) };
+      return {
+        title: tr("animalFeedCrate" as never),
+        items: CRATE_FOODS.map((f) => ({ act: `animalTake_${f}`, ok: true })),
+      };
     const a = this.get(id);
     if (!a) return null;
     const d = ANIMALS[a.kind];
@@ -577,7 +644,14 @@ export class AnimalLife {
     }
     if (m.act === "feed") {
       if (m.friend) toast(tr("animalFriendNow" as never).replace("{what}", what), "info", 6000);
-      else if (m.trust !== undefined) toast(tr("animalTrust" as never).replace("{what}", what).replace("{n}", String(Math.round(m.trust * 100))), "info", 2500);
+      else if (m.trust !== undefined)
+        toast(
+          tr("animalTrust" as never)
+            .replace("{what}", what)
+            .replace("{n}", String(Math.round(m.trust * 100))),
+          "info",
+          2500,
+        );
     }
   }
 

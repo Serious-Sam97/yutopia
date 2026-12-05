@@ -1206,6 +1206,9 @@ export class ThirdPersonView {
       else below.aim(this.culling.nowhere);
       // (and what's built past the view distance: not drawn — the settings' one distance, made and drawn)
       this.culling.drawR = mine ? gfxNow().view : Number.POSITIVE_INFINITY;
+      // (plan 165: and what the town's buildings hide from my eye — the horizon laid for this render; any other
+      // camera's, nothing hides; nor in God mode: what's being moved there is drawn where the hand has it)
+      this.culling.layHorizon(mine && !this.god);
       // the parked cars (still, a box each) out of this camera's view: off for this render
       // only — the shadow pass has them on again (they cast), and after it they're as they
       // were (the cars' own code shows and hides their models every frame)
@@ -1215,13 +1218,19 @@ export class ThirdPersonView {
             for (const o of top.children) {
               if (!o.userData.still || !o.visible) continue;
               const b = this.culling.stillBox(o);
-              if (b && (!f.intersectsBox(b) || (mine && (this.culling.beyond(b) || below.hidesFar(b))))) {
+              if (
+                b &&
+                (!f.intersectsBox(b) ||
+                  (mine && (this.culling.beyond(b) || below.hidesFar(b) || this.culling.hiddenPiece(o, b))))
+              ) {
                 o.visible = false;
                 this.culling.viewHid.push(o);
               }
             }
       // (and what's built outside, a piece at a time: the same way — Culling.cullOutdoors)
       if (this.culling.viewCull) this.culling.cullOutdoors(f);
+      // (plan 165: and the people, the animals, the depots behind the buildings)
+      if (mine) this.culling.occludeLoose(this.scene, f);
     };
     this.scene.onAfterRender = () => {
       if (!this.mainEnd) this.mainEnd = performance.now(); // (plan 161: the main pass's end — the first render of it)
@@ -3708,6 +3717,9 @@ void main() {
             (sh.state === "dissolve" && shadeT > (sh.killed ? 1.95 : 0.45)) ||
             (sh.fade ?? 1) < 0.5);
         p3.root.visible = !hidden3 && !notThere;
+        // (plan 165 F3 a: where they're drawn — behind the town's buildings they're posed and not drawn; not me, nor
+        // one knocked down: lying past their ball)
+        this.culling.ball(p3.root, b.x, (b.z ?? 0) + 1.2, b.y, b.id === meId || fell !== undefined ? 0 : 2);
         // (the light on them; out on the land, past the floor's light map, as a tint of their own)
         const c = this.eyes.lightOn(b, me);
         const L = landLight.value;

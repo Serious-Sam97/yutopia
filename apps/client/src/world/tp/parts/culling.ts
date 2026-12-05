@@ -3,6 +3,8 @@ import { cellOf } from "@yutopia/shared/structure";
 import { Box3, Frustum, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from "three";
 import { BelowCull, boxInParent, HIDDEN_LAYER } from "../below-cull";
 import type { World3 } from "../build";
+import type { Grounds3 } from "../grounds3d";
+import { Horizon } from "../horizon";
 import { type Gather, lazyMatrices, seal } from "../lazy-matrices";
 import { mergeStill, shadowProxy } from "../merge-static";
 import { splitTwoPass } from "../two-pass";
@@ -11,7 +13,7 @@ import type { ThirdPersonView } from "../view";
 /** What Culling reads of the ThirdPersonView (plan 72 phase 4: its dependencies, said). */
 export type CullingHost = Pick<
   ThirdPersonView,
-  "around" | "camera" | "floors" | "games3" | "level" | "lifts3" | "quality" | "scene" | "stairs3" | "world"
+  "around" | "camera" | "floors" | "games3" | "level" | "lifts3" | "quality" | "scene" | "stairs3" | "target" | "world"
 >;
 
 /** (plan 163 phase 2) how far from the kart park its small pieces are drawn (m), and what's small (a bounding radius,
@@ -19,6 +21,8 @@ export type CullingHost = Pick<
 const KART_NEAR = 150;
 const KART_SMALL = 3;
 const KART_FAR_CULL = typeof location === "undefined" || new URLSearchParams(location.search).get("kartfar") !== "off";
+/** (plan 165) what the town's buildings hide left out of my view; `?occl=off`: drawn, as it was (A/B) */
+const OCCLUDE = typeof location === "undefined" || new URLSearchParams(location.search).get("occl") !== "off";
 
 export class Culling {
   constructor(private readonly c: CullingHost) {}
@@ -77,6 +81,155 @@ export class Culling {
   /** (tests: e2e/weight.mts' A/B — off, nothing outside left out: the same picture, the long way) */
   outCull = true;
 
+  // ── what the town's buildings hide (plan 165: horizon.ts) ─────────────────────
+  /** The masses of the buildings drawn, round my view's eye — laid by `layHorizon` for each of its renders. */
+  readonly horizon = new Horizon();
+  /** Whether it's laid for the render being made (my own view's, with a building to hide behind). */
+  occluding = false;
+  /** (the census: what it hid in the last render of my view) */
+  occluded = 0;
+  private parts: Grounds3[] = [];
+  /** My view's render is about to be made (`mine`), or another camera's: the horizon laid from the eye — each kit
+   *  building that's drawn (in the scene and shown: not one cut away while I build in it, not one past the view
+   *  distance, not one whose model hasn't arrived), with the storeys of it seen through now (their stand-in rooms
+   *  off: the real inside's drawn). Any other camera: nothing hides. */
+  layHorizon(mine: boolean) {
+    this.occluding = false;
+    this.occluded = 0;
+    const g = this.c.around.grounds;
+    if (!mine || !OCCLUDE || this.occlOff || !g) return;
+    const e = this.eye;
+    const h = this.horizon;
+    const f = this.looseFrustum;
+    const box = this.landBox;
+    const t = this.c.target;
+    h.begin(e.x, e.y, e.z);
+    this.occlNow = performance.now();
+    const far2 = this.drawR === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : (this.drawR - 2) ** 2;
+    for (const p of g.shownParts(this.parts)) {
+      // (where the part stands in the world: slid, never turned)
+      const m = p.root.matrixWorld.elements;
+      if (m[0] !== 1 || m[5] !== 1 || m[10] !== 1) continue;
+      for (const oc of p.occluders.values()) {
+        if (!oc.drawn.visible || oc.drawn.parent !== p.root) continue;
+        // (one past the view distance isn't drawn: it hides nothing)
+        const dx = Math.max(oc.x0 + m[12] - e.x, 0, e.x - oc.x1 - m[12]);
+        const dz = Math.max(oc.z0 + m[14] - e.z, 0, e.z - oc.z1 - m[14]);
+        if (dx * dx + dz * dz > far2) continue;
+        // (nor the one I'm in, or at the wall of: the camera out in the street looks in at me through it — what's
+        // cut of it for that, and its glass at arm's length, aren't a mass's to say)
+        if (t.x > oc.x0 + m[12] - 1 && t.x < oc.x1 + m[12] + 1 && t.z > oc.z0 + m[14] - 1 && t.z < oc.z1 + m[14] + 1)
+          continue;
+        // (nor one wholly out of the view: what it'd hide is out of it too — and nothing's asked of those)
+        box.min.set(oc.x0 + m[12], -1e4, oc.z0 + m[14]);
+        box.max.set(oc.x1 + m[12], 1e4, oc.z1 + m[14]);
+        if (!f.intersectsBox(box)) continue;
+        let open = oc.always;
+        if (oc.rooms) for (const [st, r] of oc.rooms) if (!r.visible) open |= 1 << st;
+        h.add(oc.o, m[12], m[13] + oc.y0, m[14], open);
+      }
+    }
+    this.occluding = h.laid > 0;
+  }
+  /** Is all of this box behind the buildings, for the render being made? (`o`: whose, for the checks' list) */
+  hidden(b: Box3, o?: Object3D): boolean {
+    if (!this.occluding || !this.horizon.hides(b)) return false;
+    this.occluded++;
+    if (o) this.occlLog?.push(o);
+    return true;
+  }
+  /** A still piece (its box `b` from `stillBox`) behind the buildings? A piece's box is kept from when it was first
+   *  looked at; one filled in after — a model arriving in it, a thing growing in place — has outgrown it. Left out
+   *  at the screen's edge that's a sliver for a frame; behind a building it's the whole of it for as long as it
+   *  stands there. So a piece is hidden only by a box made within the last half second (each at its own moment:
+   *  not all of a street's in one frame). */
+  hiddenPiece(o: Object3D, b: Box3): boolean {
+    if (!this.occluding || !this.horizon.hides(b)) return false;
+    const e = this.stillBoxes.get(o);
+    if (e) {
+      if (e.at === undefined || this.occlNow - e.at > 500) {
+        e.v = -1;
+        const nb = this.stillBox(o);
+        const ne = this.stillBoxes.get(o);
+        if (ne) ne.at = this.occlNow - Math.random() * 250;
+        if (!nb || !this.horizon.hides(nb)) return false;
+      }
+    }
+    this.occluded++;
+    this.occlLog?.push(o);
+    return true;
+  }
+  private occlNow = 0;
+  /** (the checks: nothing hidden by the buildings while set — the same eye, the long way; and what they hid, listed) */
+  occlOff = false;
+  occlLog: Object3D[] | null = null;
+  private landBox = new Box3();
+  /** The streamed land's own pieces behind the buildings — its blocks, its road pieces (their geometry's box), a
+   *  cell's trees (their pool's box: grounds-stream.ts `bound`) — off for this render. Three leaves out each one
+   *  outside the view itself; nothing left out one behind a street of shops. */
+  private occludeLand(root: Object3D, f: Frustum) {
+    const box = this.landBox;
+    for (const c of root.children) {
+      const m = c as Mesh & { isInstancedMesh?: boolean; boundingBox?: Box3 | null };
+      if (!m.isMesh || !m.visible || !m.frustumCulled) continue;
+      const b = m.isInstancedMesh ? m.boundingBox : m.geometry.boundingBox;
+      if (!b || b.isEmpty()) continue;
+      // (where it stands: slid, never turned — its box slid with it)
+      const e = m.matrixWorld.elements;
+      if (e[0] !== 1 || e[5] !== 1 || e[10] !== 1 || e[1] !== 0 || e[2] !== 0 || e[4] !== 0) continue;
+      box.min.set(b.min.x + e[12], b.min.y + e[13], b.min.z + e[14]);
+      box.max.set(b.max.x + e[12], b.max.y + e[13], b.max.z + e[14]);
+      // (out of the view: three leaves it out itself)
+      if (f.intersectsBox(box) && this.hidden(box, m)) {
+        m.visible = false;
+        this.viewHid.push(m);
+      }
+    }
+  }
+  /** Where a thing that moves is drawn, for this frame — a person, an animal: a ball round it (`r` 0: it's not to
+   *  be left out — me, one thrown). Behind the buildings it isn't drawn for my view (F3 a: posed all the same, its
+   *  shadow cast): `occludeLoose`. */
+  ball(o: Object3D, x: number, y: number, z: number, r: number) {
+    let b = o.userData.ball as Float64Array | undefined;
+    if (!b) {
+      b = new Float64Array(4);
+      o.userData.ball = b;
+    }
+    b[0] = x;
+    b[1] = y;
+    b[2] = z;
+    b[3] = r;
+  }
+  /** The scene's own things behind the buildings, off for this render of my view: the people and the animals (the
+   *  ball each gave this frame), and the pieces of a root that says its children stand still (`occlKids`: the
+   *  depots' — each child marked `occl`, its box as the parked cars'). */
+  occludeLoose(scene: Object3D, f: Frustum) {
+    if (!this.occluding) return;
+    const h = this.horizon;
+    for (const top of scene.children) {
+      if (!top.visible) continue;
+      const u = top.userData;
+      const b = u.ball as Float64Array | undefined;
+      if (b) {
+        const r = b[3];
+        if (r > 0 && h.hidesAt(b[0] - r, b[1] - r, b[2] - r, b[0] + r, b[1] + r, b[2] + r)) {
+          this.occluded++;
+          this.occlLog?.push(top);
+          top.visible = false;
+          this.viewHid.push(top);
+        }
+      } else if (u.occlKids)
+        for (const o of top.children) {
+          if (!o.visible || !o.userData.occl) continue;
+          const sb = this.stillBox(o);
+          if (sb && f.intersectsBox(sb) && this.hiddenPiece(o, sb)) {
+            o.visible = false;
+            this.viewHid.push(o);
+          }
+        }
+    }
+  }
+
   /** The Grounds' still pieces — the statics, the kart park, the districts — off for one render when wholly
    *  outside its camera (view.ts' scene.onBeforeRender; the shadow pass has them on again, as the parked cars).
    *  Three tests each mesh against the view as it walks them; a piece left out isn't walked at all — the kart
@@ -89,41 +242,36 @@ export class Culling {
     // (the eye aimed by view.ts' onBeforeRender: my own view's; any other camera's, nothing past the walls)
     const g = this.c.around.grounds;
     if (!g) return;
+    // (plan 165: the kart park wholly behind the town — from Main Street it is —: none of it looked at)
+    const k = g.kartPark;
+    // (its box made every 5 s: only one that came out the same twice running — the park still being made, its
+    // models still arriving, isn't hidden by a box it has outgrown)
+    const ks = this.occluding && k?.root.visible && k.root.parent ? this.kartOf(k) : null;
+    if (k && ks?.settled && this.hidden(ks.box, k.root)) {
+      k.root.visible = false;
+      this.viewHid.push(k.root);
+    }
     for (const r of g.stillRoots()) if (r.visible && r.parent) this.cullIn(r, f, 3);
-    this.kartFar(g.kartPark);
+    this.kartFar(k);
+    if (this.occluding) this.occludeLand(g.root, f);
   }
 
   /** (plan 163 phase 2, F5 a) The kart park's small pieces — its cones, barriers, lamps, gantries, crowd, a circuit's
    *  bits — off for my view past KART_NEAR m of it: seen from town (~500 m) they were ~330 draws of a few pixels each.
    *  What stays is what's big (the track, the stands, the paddock merged). Its list made again as the park's made. */
-  private kartSmall: { root: Object3D; left: number; at: number; list: Object3D[]; box: Box3 } | null = null;
+  private kartSmall: {
+    root: Object3D;
+    left: number;
+    at: number;
+    list: Object3D[];
+    box: Box3;
+    settled: boolean;
+  } | null = null;
   private kartFar(
     k: { root: Object3D; left: number; kartWhole?: { cells: Object3D[]; whole: Object3D[] } | null } | null | undefined,
   ) {
     if (!k || !k.root.visible || !k.root.parent || !KART_FAR_CULL) return;
-    const now = performance.now();
-    let s = this.kartSmall;
-    if (!s || s.root !== k.root || s.left !== k.left || now - s.at > 5000) {
-      const list: Object3D[] = [];
-      k.root.updateMatrixWorld();
-      const sp = new Vector3();
-      const sc = new Vector3();
-      k.root.traverse((o) => {
-        const m = o as Mesh & { isInstancedMesh?: boolean };
-        if (!m.isMesh && !(o as { isLine?: boolean }).isLine && !(o as { isPoints?: boolean }).isPoints) return;
-        if (o.name.startsWith("kart-crowd") || m.isInstancedMesh) {
-          list.push(o);
-          return;
-        }
-        const g = m.geometry;
-        if (!g) return;
-        g.boundingSphere ?? g.computeBoundingSphere();
-        const r = g.boundingSphere?.radius ?? 0;
-        o.matrixWorld.decompose(sp, new Quaternion(), sc);
-        if (r * Math.max(sc.x, sc.y, sc.z) < KART_SMALL) list.push(o);
-      });
-      s = this.kartSmall = { root: k.root, left: k.left, at: now, list, box: new Box3().setFromObject(k.root) };
-    }
+    const s = this.kartOf(k);
     const e = this.eye;
     const b = s.box;
     const d = Math.hypot(Math.max(b.min.x - e.x, 0, e.x - b.max.x), Math.max(b.min.z - e.z, 0, e.z - b.max.z));
@@ -147,6 +295,35 @@ export class Culling {
         o.visible = true;
         this.viewShown.push(o);
       }
+  }
+  /** The kart park's small pieces and its box (made again as the park's made, and every 5 s). */
+  private kartOf(k: { root: Object3D; left: number }) {
+    const now = performance.now();
+    let s = this.kartSmall;
+    if (!s || s.root !== k.root || s.left !== k.left || now - s.at > 5000) {
+      const list: Object3D[] = [];
+      k.root.updateMatrixWorld();
+      const sp = new Vector3();
+      const sc = new Vector3();
+      k.root.traverse((o) => {
+        const m = o as Mesh & { isInstancedMesh?: boolean };
+        if (!m.isMesh && !(o as { isLine?: boolean }).isLine && !(o as { isPoints?: boolean }).isPoints) return;
+        if (o.name.startsWith("kart-crowd") || m.isInstancedMesh) {
+          list.push(o);
+          return;
+        }
+        const g = m.geometry;
+        if (!g) return;
+        g.boundingSphere ?? g.computeBoundingSphere();
+        const r = g.boundingSphere?.radius ?? 0;
+        o.matrixWorld.decompose(sp, new Quaternion(), sc);
+        if (r * Math.max(sc.x, sc.y, sc.z) < KART_SMALL) list.push(o);
+      });
+      const box = new Box3().setFromObject(k.root);
+      const settled = !!s && s.root === k.root && s.left === k.left && s.box.equals(box);
+      s = this.kartSmall = { root: k.root, left: k.left, at: now, list, box, settled };
+    }
+    return s;
   }
 
   /** (plan 161 phase 7) The sun's shadow pass: what's built (the Grounds' still roots, a level or two in) and the
@@ -185,7 +362,7 @@ export class Culling {
       if (!c.visible) continue;
       const b = this.stillBox(c);
       if (b) {
-        if (!f.intersectsBox(b) || this.beyond(b) || this.below3.hidesFar(b)) {
+        if (!f.intersectsBox(b) || this.beyond(b) || this.below3.hidesFar(b) || this.hiddenPiece(c, b)) {
           c.visible = false;
           this.viewHid.push(c);
         } else if ((this.below3.aimedNow || this.across(b)) && depth > 0 && c.children.length > 1)
@@ -317,7 +494,7 @@ export class Culling {
   // skinned or unculled meshes — their points move without the box knowing).
   // (kept by its world matrix and its `userData.cullV`: what's made again in place — plan 110's kit cells, a building
   // joining one — bumps it, its box made again: plan 111)
-  stillBoxes = new WeakMap<Object3D, { m: Matrix4; v: number; box: Box3 | null }>();
+  stillBoxes = new WeakMap<Object3D, { m: Matrix4; v: number; box: Box3 | null; at?: number }>();
 
   matricesMade = false; // (this frame's, all of them: frame())
 

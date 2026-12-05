@@ -28,6 +28,7 @@ import { STRIKE_LAND, townBounds } from "@yutopia/shared/land";
 import { LONG_ROAD } from "@yutopia/shared/longroad";
 import { STRIKE_YARD_ROOF } from "@yutopia/shared/strike/land";
 import {
+  Box3,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
@@ -689,6 +690,20 @@ vFade = 1.0;
     const out: Object3D[] = [];
     for (const s of [this.statics, this.next, this.kart, ...this.districts.values(), ...this.oldDistricts.values()])
       if (s) out.push(s.root);
+    return out;
+  }
+  /** (plan 165) The parts in the scene and shown — their kit buildings hide what's behind them (Grounds3.occluders;
+   *  Culling.layHorizon). */
+  shownParts(out: Grounds3[]): Grounds3[] {
+    out.length = 0;
+    const take = (s: Grounds3 | null | undefined) => {
+      if (s?.root.visible && s.root.parent && s.occluders.size) out.push(s);
+    };
+    take(this.statics);
+    take(this.next);
+    take(this.kart);
+    for (const s of this.districts.values()) take(s);
+    for (const s of this.oldDistricts.values()) take(s);
     return out;
   }
   setNight(k: number, land: Color) {
@@ -1598,10 +1613,17 @@ class Pool {
       }
     this.mesh.boundingSphere ??= new Sphere();
     const s = this.mesh.boundingSphere;
-    if (x0 > x1) s.set(new Vector3(), 0);
-    else {
+    // (plan 165: and their box — what's behind a building is told by it, Culling.occludeLand: the sphere round a
+    // 64 m cell of trees stands 45 m over them)
+    this.mesh.boundingBox ??= new Box3();
+    if (x0 > x1) {
+      s.set(new Vector3(), 0);
+      this.mesh.boundingBox.makeEmpty();
+    } else {
       s.center.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
       s.radius = Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2;
+      this.mesh.boundingBox.min.set(x0, y0, z0);
+      this.mesh.boundingBox.max.set(x1, y1, z1);
     }
   }
   /** (plan 163 phase 5) drawn with another model of its kind (a Blender spruce, its near or mid level) */

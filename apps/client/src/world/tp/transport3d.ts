@@ -193,6 +193,8 @@ export class Transport3 {
     private readonly G: G,
   ) {
     this.root.name = "transport";
+    // (plan 165: a depot behind the town's buildings isn't drawn — Culling.occludeLoose; each look says so)
+    this.root.userData.occlKids = true;
     tp.light.patch(this.paint);
     // (a soft round glow for the yard light: drawn on a canvas, additive)
     let glowTex: CanvasTexture | null = null;
@@ -409,6 +411,7 @@ export class Transport3 {
         if (models) {
           this.depotMats ??= new DepotMats(this.tp);
           const look = buildDepotLook(k, this.G, models, this.depotMats, this.tp, pt);
+          look.g.userData.occl = true;
           this.root.add(look.g);
           d = { g: look.g, sig, glow: null, look, ground: groundKey(k, this.G), ev };
         } else d = { ...this.buildDepot(k), sig, look: null };
