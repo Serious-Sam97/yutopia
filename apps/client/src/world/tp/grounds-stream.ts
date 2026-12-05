@@ -125,6 +125,11 @@ const TIERS = [
 /** (plan 161 phase 6) the near trees pooled by squares this big, each culled with the view; `?treecells=off` one pool
  *  a kind for all of them, as before */
 const TREE_CELL = 64;
+/** (plan 164 phase 6) the far blocks' trees by squares this big, a draw a kind a square: a draw a kind a block was
+ *  68 of Main Street's, for three kinds; `?fartrees=block` as before */
+const FAR_TREE_CELL = 256;
+const FAR_TREE_CELLS =
+  typeof location === "undefined" || new URLSearchParams(location.search).get("fartrees") !== "block";
 const TREE_CELLS = typeof location === "undefined" || new URLSearchParams(location.search).get("treecells") !== "off";
 /** (plan 161 phase 6) the trees' snow mounds drawn within this of me (a block's nearest point); `?mounds=all` all */
 const MOUND_M = 40;
@@ -167,6 +172,11 @@ interface Block {
   /** a far block's trees: its own instances, a mesh a kind — culled with the view (not in the
    *  pools, drawn all round you: ~100k of them in the long road's forest, 3 of 4 behind you) */
   far: InstancedMesh[];
+  /** (plan 164 phase 6) …or, by FAR_TREE_CELL squares, just its instances: a kind's matrices, and each one's own
+   *  kind where they're cards */
+  farTrees: { pool: number; m: Float32Array; kind?: Float32Array }[];
+  /** …and which making of it this is (one made again has other trees under the same key) */
+  farV: number;
   shown: boolean;
 }
 
@@ -1006,6 +1016,9 @@ vFade = 1.0;
       if (k) this.pools[i]?.setGeo(k.near);
     }
     for (const b of this.blocks.values()) for (const im of b.far) this.farCards(im);
+    // (the far squares' made again: their spruces' solids, and cards once they're drawn)
+    for (const c of this.farCells.values()) for (const f of c.values()) f.sig = "";
+    this.poolsDirty = true;
     this.levelAt = "";
   }
   /** (plan 163) A far block's spruces (the far pool's: past 150 m every spruce was its two plain cones) as cards, each
@@ -1293,10 +1306,24 @@ vFade = 1.0;
       freeBlock(old);
       mesh.visible = old.shown;
     }
-    const blk: Block = { key: k, tier, x0, z0, mesh, trees: new Map(), far: [], shown: old?.shown ?? false };
+    const blk: Block = {
+      key: k,
+      tier,
+      x0,
+      z0,
+      mesh,
+      trees: new Map(),
+      far: [],
+      farTrees: [],
+      farV: ++this.farSeq,
+      shown: old?.shown ?? false,
+    };
     for (const t of d.trees)
       if (tier === TIERS.length - 1) blk.trees.set(t.pool, t.m);
-      else {
+      else if (FAR_TREE_CELLS) {
+        if (t.m.length)
+          blk.farTrees.push({ pool: t.pool, m: t.m, kind: t.kind?.length === t.m.length / 16 ? t.kind : undefined });
+      } else {
         const pool = this.pools[t.pool].mesh;
         // (past 150 m the life look's trees without their cards — their solid parts and lumps: a card's
         // cut-out there is a few pixels and costs the frame; plan 73 phase 11)
@@ -1320,9 +1347,87 @@ vFade = 1.0;
 
   // the pools hold the trees of the blocks shown
   private fills = 0;
+  /** (plan 164 phase 6) the far blocks' trees by square: its key → a kind's mesh, and which blocks' it holds */
+  private farCells = new Map<string, Map<number, { im: InstancedMesh; sig: string }>>();
+  private farSeq = 0;
+  // The far squares hold the trees of the far blocks shown: one whose blocks changed is made again whole (a few
+  // hundred KB, when a block comes, goes or splits — every ~64 m walked).
+  private fillFar() {
+    const want = new Map<string, Map<number, Block[]>>();
+    for (const b of this.blocks.values()) {
+      if (!b.shown || !b.farTrees.length) continue;
+      const ck = `${Math.floor(b.x0 / FAR_TREE_CELL)},${Math.floor(b.z0 / FAR_TREE_CELL)}`;
+      let c = want.get(ck);
+      if (!c) {
+        c = new Map();
+        want.set(ck, c);
+      }
+      for (const t of b.farTrees) {
+        const l = c.get(t.pool);
+        if (l) l.push(b);
+        else c.set(t.pool, [b]);
+      }
+    }
+    const free = (f: { im: InstancedMesh }) => {
+      if (f.im.userData.card) f.im.geometry.dispose();
+      f.im.dispose();
+      f.im.removeFromParent();
+    };
+    for (const [ck, c] of this.farCells) {
+      const w = want.get(ck);
+      for (const [i, f] of c)
+        if (!w?.has(i)) {
+          free(f);
+          c.delete(i);
+        }
+      if (!c.size) this.farCells.delete(ck);
+    }
+    for (const [ck, w] of want) {
+      let c = this.farCells.get(ck);
+      if (!c) {
+        c = new Map();
+        this.farCells.set(ck, c);
+      }
+      for (const [i, blocks] of w) {
+        const sig = blocks.map((b) => `${b.key}@${b.farV}`).join(" ");
+        const was = c.get(i);
+        if (was?.sig === sig) continue;
+        const runs = blocks.map((b) => b.farTrees.find((t) => t.pool === i) as Block["farTrees"][number]);
+        let n = 0;
+        for (const r of runs) n += r.m.length;
+        const m = new Float32Array(n);
+        // (cards: where every block's spruces have their kinds, and their pictures are drawn)
+        const cards = !!this.imp && runs.every((r) => r.kind);
+        const kind = cards ? new Float32Array(n / 16) : null;
+        let at = 0;
+        for (const r of runs) {
+          m.set(r.m, at);
+          kind?.set(r.kind as Float32Array, at / 16);
+          at += r.m.length;
+        }
+        const pool = this.pools[i].mesh;
+        // (past 150 m the life look's trees without their cards — their solid parts and lumps: a card's
+        // cut-out there is a few pixels and costs the frame; plan 73 phase 11)
+        const far = (pool.geometry.userData.shadow as BufferGeometry | undefined) ?? pool.geometry;
+        const im = snowShadow(new InstancedMesh(far, pool.material, 0));
+        if (pool.customDepthMaterial && far === pool.geometry) im.customDepthMaterial = pool.customDepthMaterial;
+        im.instanceMatrix = new InstancedBufferAttribute(m, 16);
+        im.userData.pool = i;
+        im.count = n / 16;
+        if (kind) {
+          im.userData.kind = kind;
+          this.farCards(im);
+        }
+        this.root.add(im);
+        if (was) free(was);
+        c.set(i, { im, sig });
+      }
+    }
+  }
   private fillPools() {
     this.poolsDirty = false;
     this.fills++;
+    if (FAR_TREE_CELLS) this.fillFar();
     // (each pool told the blocks shown now: only those come or gone uploaded — the whole of them
     // again each time a block came or went was ~5 MB a frame at speed on the long road)
     if (!TREE_CELLS) {
@@ -1400,6 +1505,11 @@ vFade = 1.0;
     for (const b of this.blocks.values()) freeBlock(b);
     for (const p of this.pools) p.dispose();
     for (const c of this.cells.values()) for (const p of c.values()) p.dispose();
+    for (const c of this.farCells.values())
+      for (const f of c.values()) {
+        f.im.dispose();
+        f.im.removeFromParent();
+      }
     this.imp?.dispose();
     this.landMat.dispose();
     this.snowTex.dispose();
