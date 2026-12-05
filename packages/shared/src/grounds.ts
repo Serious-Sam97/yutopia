@@ -712,7 +712,7 @@ const wayOf = (d: WayDef, flare?: Way["flare"]): Way => ({
 export const WAYS: Way[] = [];
 /** The way a plot lies on (a sample of its line within it, or its carriageway over its edge),
  *  its name; or null. */
-function wayOver(r: { x0: number; z0: number; x1: number; z1: number }): string | null {
+export function wayOver(r: { x0: number; z0: number; x1: number; z1: number }): string | null {
   for (const w of WAYS)
     for (const [x, z] of w.line)
       if (x > r.x0 - w.w / 2 && x < r.x1 + w.w / 2 && z > r.z0 - w.w / 2 && z < r.z1 + w.w / 2) return w.name;

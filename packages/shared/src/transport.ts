@@ -46,6 +46,9 @@ export interface Stop {
   npc?: string;
   /** the player it's for */
   uid?: number;
+  /** (plan 168 F2a) a dock's bay (shared docks.ts): its origin on the wall, the heading out of it — the stop itself is
+   *  a point in the bay */
+  bay?: { x: number; z: number; a: number };
   /** (plan 159 F3a) its building's door itself (world x/z) — the stop's a step out from it */
   door?: [number, number];
   /** done (a parcel route's stop handed over, a bus stop served) */

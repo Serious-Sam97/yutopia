@@ -2,6 +2,7 @@ import { isLoadHeld } from "@yutopia/shared";
 import { type CarKind, carKindOf, lookFor, parkedPose, parseDamage } from "@yutopia/shared/car";
 import { modelHolds } from "@yutopia/shared/car/beds";
 import { buildLanes, nearestLane, pointOn } from "@yutopia/shared/car/lanes";
+import { BAY_STOP, bayFor, bayPoint } from "@yutopia/shared/docks";
 import { BUILDINGS, type Building, busKerbAt, DEPOTS, WAYS } from "@yutopia/shared/grounds";
 import { JOBS, payAt, rankOf } from "@yutopia/shared/jobs";
 import { biOf } from "@yutopia/shared/npc";
@@ -196,8 +197,22 @@ const stopAt = (b: Building, out = 2): Stop => {
   const [x, z] = doorOf(b, out);
   return { x, z, name: b.name, building: b.key, tag: "door", door: doorOf(b, 0) };
 };
-/** (plan 151) a building's dock: its door, a vehicle's length out */
-const dockAt = (b: Building): Stop => ({ ...stopAt(b, 4), name: `${b.name} dock`, tag: "dock" });
+/** (plan 168 phase 1, F2a) a building's dock: its bay (shared docks.ts — a side or the back, off the street), the stop
+ *  a point in it by the bumpers; with no bay anywhere, its door a vehicle's length out as before (plan 151) */
+const dockAt = (b: Building): Stop => {
+  const bay = bayFor(b);
+  if (!bay) return { ...stopAt(b, 4), name: `${b.name} dock`, tag: "dock" };
+  const at = bayPoint(bay, BAY_STOP);
+  return {
+    x: at.x,
+    z: at.z,
+    name: `${b.name} dock`,
+    building: b.key,
+    tag: "dock",
+    door: [bay.x, bay.z],
+    bay: { x: bay.x, z: bay.z, a: bay.a },
+  };
+};
 /** (plan 151) a cargo's name (en, pt), lower case */
 const cargoNames = (c: CargoKind): [string, string] => [CARGO[c].name[0].toLowerCase(), CARGO[c].name[1].toLowerCase()];
 const kindNames = (k: LoadKind): [string, string] => [KIND_NAME[k][0], KIND_NAME[k][1]];
@@ -424,8 +439,12 @@ registerFeature((room: WorldRoom) => {
     const cargo = pick1(f.makes);
     const size = CARGO[cargo].size;
     // (a car's boot, a van's, a box truck's or a lorry's worth)
-    const room_ = pick1([4, 4, 8, 10, 16, 18, 30, 40]);
-    const n = Math.max(1, Math.floor(room_ / size));
+    const rooms = [4, 4, 8, 10, 16, 18, 30, 40];
+    const count = (r: number) => Math.max(1, Math.floor(r / size));
+    // (plan 168: with none on the board a Driver may take — every one a lorry's, the Hauler's — this one's smaller)
+    const open = [...board.values()].some((l) => l.kind === "cargo" && !l.taken && l.needs !== "lorry");
+    const fit = open ? rooms : rooms.filter((r) => classFor(count(r) * size) !== "lorry");
+    const n = count(pick1(fit.length ? fit : rooms));
     return make("cargo", { town: true, name: tb.name }, dockAt(fb), [dockAt(tb)], cargo, n);
   };
   const makeTaxi = (): Load | null => {

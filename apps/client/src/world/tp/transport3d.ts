@@ -1,4 +1,5 @@
 import { DEPOT_BAYS_LOCAL, DEPOT_SHED, DEPOT_WINDOW, DEPOT_YARD } from "@yutopia/shared/depots";
+import { BAY, BAY_BUMP, type Bay, bayFor, inBayFrame } from "@yutopia/shared/docks";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import { backPoint, type CargoKind, DOCK_REACH, DOCKS, type RunView } from "@yutopia/shared/transport";
 import {
@@ -175,10 +176,10 @@ export class Transport3 {
   >();
   private depotMats: DepotMats | null = null;
   private readonly docks = new Map<string, Group>();
-  /** the kerb bays laid (`kerbBay`): their middle, the street's way, out from the door; length and width */
-  private readonly kerbs = new Map<
+  /** (plan 168 phase 1) the bays built, by building: where (`sig`), its signal's two lamps */
+  private readonly bays = new Map<
     string,
-    { x: number; z: number; tx: number; tz: number; nx: number; nz: number; L: number; W: number }
+    { bay: Pick<Bay, "x" | "z" | "a">; sig: string; red: MeshBasicMaterial; green: MeshBasicMaterial }
   >();
   /** the fleet's models wrapped (plan 157 F9a): their wrap (null: none yet), `done` both sides on (or a kind not
    *  wrapped), else tried again from `at` (ms) — a door open, say — less often each time; dropped with them */
@@ -343,30 +344,32 @@ export class Transport3 {
       this.guide.visible = false;
       return;
     }
+    const bay = dock.bay;
     if (!this.guide.visible) {
-      const kb = dock.building ? this.kerbs.get(dock.building) : undefined;
-      if (kb) {
-        // (a kerb bay's: on the pavement by its far end — the way the back comes in — facing the street)
-        const end = (back.x - kb.x) * kb.tx + (back.z - kb.z) * kb.tz >= 0 ? 1 : -1;
-        const x = kb.x - kb.nx * (kb.W / 2 + 0.6) + kb.tx * end * (kb.L / 2);
-        const z = kb.z - kb.nz * (kb.W / 2 + 0.6) + kb.tz * end * (kb.L / 2);
+      if (bay) {
+        // (plan 168: beside the bay's line, a step out from the wall, read from the way in)
+        const c0 = Math.cos(bay.a);
+        const s0 = Math.sin(bay.a);
+        const x = bay.x + c0 * 1.2 - s0 * (BAY.w / 2 + 0.55);
+        const z = bay.z + s0 * 1.2 + c0 * (BAY.w / 2 + 0.55);
         this.guide.position.set(x, this.ground(x, z), z);
-        this.guide.rotation.y = Math.atan2(kb.nx, kb.nz);
+        this.guide.rotation.y = Math.atan2(c0, s0);
       } else {
-        // (beside the bay: across the way in, from the building's door)
+        // (no bay: beside the stop, across the way in, from the building's door)
         const b = dock.building ? this.G.BUILDINGS.find((x) => x.key === dock.building) : undefined;
         const n = b ? doorAt(b, 0) : { nx: 0, nz: 1 };
-        const sx = -n.nz;
-        const sz = n.nx;
-        const x = dock.x + sx * 2.4;
-        const z = dock.z + sz * 2.4;
+        const x = dock.x - n.nz * 2.4;
+        const z = dock.z + n.nx * 2.4;
         this.guide.position.set(x, this.ground(x, z), z);
         this.guide.rotation.y = Math.atan2(n.nx, n.nz);
       }
       this.guide.visible = true;
     }
-    this.lampMat.color.setHex(d <= DOCK_REACH ? 0xff3b2e : d <= DOCK_REACH + 4 ? 0xffb02e : 0x46d26a);
-    const text = d <= DOCK_REACH ? "STOP" : `${d.toFixed(1)} m`;
+    // (the metres left: to the bumpers in a bay, to the stop without one)
+    const left = bay ? Math.max(0, inBayFrame(bay, back.x, back.z).along - BAY_BUMP) : Math.max(0, d - DOCK_REACH);
+    const stop = bay ? left <= 0.6 && d <= DOCK_REACH : d <= DOCK_REACH;
+    this.lampMat.color.setHex(stop ? 0xff3b2e : left <= 4 ? 0xffb02e : 0x46d26a);
+    const text = stop ? "STOP" : `${left.toFixed(1)} m`;
     if (text !== this.guideText) {
       this.guideText = text;
       const tex = textTex([text], 256, 120, true);
@@ -424,143 +427,171 @@ export class Transport3 {
         this.dropDepot(d);
         this.depots.delete(key);
       }
-    for (const d of DOCKS) {
-      if (d.building === "depot") continue;
-      const b = this.G.BUILDINGS.find((x) => x.key === d.building);
-      if (!b) continue;
-      const at = doorAt(b, 0);
-      const near = Math.hypot(me.x - at.x, me.y - at.z) < NEAR;
-      let g = this.docks.get(d.building);
+    // (plan 168 phase 1: every dock's bay — a depot's at its big door, its paint the depot's own — built when near,
+    // again when its building's moved; my run's dock's as the server found it)
+    const run = hud.get().transport?.run ?? null;
+    const mine = run?.kind === "cargo" ? (run.left > 0 ? run.from : (run.to[0] ?? null)) : null;
+    const keys = new Set<string>([...DOCKS.map((d) => d.building), ...this.G.DEPOTS.map((k) => k.key)]);
+    for (const key of keys) {
+      const b = this.G.BUILDINGS.find((x) => x.key === key);
+      const bay = (mine?.building === key ? mine.bay : undefined) ?? (b ? bayFor(b) : null);
+      let g = this.docks.get(key);
+      if (!b || !bay) {
+        if (g) this.dropBay(key);
+        continue;
+      }
+      const sig = `${bay.x.toFixed(2)},${bay.z.toFixed(2)},${bay.a.toFixed(3)}`;
+      if (g && this.bays.get(key)?.sig !== sig) {
+        this.dropBay(key);
+        g = undefined;
+      }
+      const near = Math.hypot(me.x - bay.x, me.y - bay.z) < NEAR;
       if (!g && near) {
-        g = this.dockBay(b);
-        this.docks.set(d.building, g);
+        g = this.bayGroup(b, bay, sig, !this.G.DEPOTS.some((k) => k.key === key));
+        this.docks.set(key, g);
       }
       if (g) g.visible = near && c.level === 0;
-    }
-  }
-
-  /** (2026-12-03, the user: "vaga junto ao meio-fio") the street a door gives onto: walked out from the door
-   *  till inside a way's carriageway (within 12 m) — where its kerb is, out from the door, and the way's run there.
-   *  Null for a yard's door (the silo's, the skate hall's): its bay painted out from the door as before. */
-  private kerbOf(b: GroundsModule.Building): { out: number; tx: number; tz: number } | null {
-    const at = doorAt(b, 0);
-    for (let o = 0; o <= 12; o += 0.25) {
-      const x = at.x + at.nx * o;
-      const z = at.z + at.nz * o;
-      for (const w of this.G.WAYS)
-        for (let i = 0; i < w.line.length; i++) {
-          const [lx, lz] = w.line[i];
-          if (Math.hypot(lx - x, lz - z) >= this.G.wayHalf(w, i) * 0.98) continue;
-          const [ax, az] = w.line[Math.max(0, i - 1)];
-          const [bx, bz] = w.line[Math.min(w.line.length - 1, i + 1)];
-          const l = Math.hypot(bx - ax, bz - az) || 1;
-          return { out: o, tx: (bx - ax) / l, tz: (bz - az) / l };
-        }
-    }
-    return null;
-  }
-
-  /** a dock's bay: at the kerb in front of the door when a street runs past (`kerbBay`), else painted out from
-   *  the door into its yard (a vehicle's width, its length out) with two rubber bumpers on the wall */
-  private dockBay(b: GroundsModule.Building): Group {
-    const k = this.kerbOf(b);
-    return k ? this.kerbBay(b, k) : this.yardBay(b);
-  }
-
-  /** a loading bay in the lane by the kerb, in front of the door: a yellow box along the street, hatched at its
-   *  ends, "CARGA E DESCARGA" / "LOADING ONLY" painted in it (the dock's stop, 4 m out, is in it) */
-  private kerbBay(b: GroundsModule.Building, k: { out: number; tx: number; tz: number }): Group {
-    const g = new Group();
-    g.name = `dock-${b.key}`;
-    const at = doorAt(b, 0);
-    const W = 2.7;
-    const L = 11;
-    const line = 0.12;
-    const cx = at.x + at.nx * (k.out + W / 2);
-    const cz = at.z + at.nz * (k.out + W / 2);
-    // (local z along the street, local x across it — +x away from the kerb)
-    const across = Math.sign(at.nx * -k.tz + at.nz * k.tx) || 1;
-    const parts: BufferGeometry[] = [
-      tinted(new BoxGeometry(line, 0.02, L).translate(-W / 2, 0.01, 0), PAINT),
-      tinted(new BoxGeometry(line, 0.02, L).translate(W / 2, 0.01, 0), PAINT),
-      tinted(new BoxGeometry(W + line, 0.02, line).translate(0, 0.01, -L / 2), PAINT),
-      tinted(new BoxGeometry(W + line, 0.02, line).translate(0, 0.01, L / 2), PAINT),
-    ];
-    // (its ends hatched: a vehicle's not to stand over them)
-    for (const e of [-1, 1])
-      for (let i = 0; i < 3; i++)
-        parts.push(
-          tinted(
-            new BoxGeometry(0.1, 0.02, 1.3)
-              .rotateY(Math.PI / 4)
-              .translate(-W / 2 + 0.55 + i * 0.8, 0.012, e * (L / 2 - 0.75)),
-            PAINT,
-          ),
+      // (its signal: green my run's dock, red a vehicle standing in it that isn't mine, else both dark)
+      const st = g?.visible ? this.bays.get(key) : undefined;
+      if (st) {
+        const myCar = c.cars?.myCarId();
+        let busy = false;
+        c.room?.state.vehicles?.forEach(
+          (v: { id: string; kind: string; x: number; z: number; a: number; trailer?: number }) => {
+            if (busy || v.id === myCar) return;
+            const back = backPoint(String(v.kind), v.x, v.z, v.a, Number(v.trailer) || 0);
+            const at = inBayFrame(bay, back.x, back.z);
+            busy = at.along > -1 && at.along < BAY.l && Math.abs(at.across) < BAY.w / 2;
+          },
         );
-    const m = new Mesh(mergeGeometries(parts, false), this.paint);
-    for (const p of parts) p.dispose();
-    m.receiveShadow = true;
-    g.add(m);
-    // the words, along the bay, read from the lane
-    const pt = lang() === "pt";
-    const tex = wordsTex(pt ? ["CARGA E DESCARGA"] : ["LOADING ONLY"]);
-    if (tex) {
-      this.texes.push(tex);
-      const mat = new MeshStandardMaterial({
-        map: tex,
-        transparent: true,
-        depthWrite: false,
-        roughness: 0.8,
-        polygonOffset: true,
-        polygonOffsetFactor: -2,
-      });
-      this.tp.light.patch(mat);
-      this.decalMats.push(mat);
-      const words = new Mesh(new PlaneGeometry(6, 1.1).rotateX(-Math.PI / 2).rotateY(Math.PI / 2), mat);
-      words.position.y = 0.022;
-      words.rotation.y = across > 0 ? Math.PI : 0;
-      words.receiveShadow = true;
-      g.add(words);
+        st.red.color.setHex(busy ? 0xff3b2e : 0x3a1512);
+        st.green.color.setHex(!busy && mine?.building === key ? 0x46d26a : 0x12301a);
+      }
     }
-    g.position.set(cx, this.ground(cx, cz), cz);
-    g.rotation.y = Math.atan2(k.tx, k.tz);
-    this.root.add(g);
-    this.kerbs.set(b.key, { x: cx, z: cz, tx: k.tx, tz: k.tz, nx: at.nx, nz: at.nz, L, W });
-    return g;
+    for (const key of [...this.docks.keys()]) if (!keys.has(key)) this.dropBay(key);
   }
 
-  /** a dock's bay painted out from its door (a vehicle's width, its length out) and two rubber bumpers on the wall */
-  private yardBay(b: GroundsModule.Building): Group {
+  private dropBay(key: string) {
+    const g = this.docks.get(key);
+    const st = this.bays.get(key);
+    if (g) this.drop(g);
+    st?.red.dispose();
+    st?.green.dispose();
+    this.docks.delete(key);
+    this.bays.delete(key);
+  }
+
+  /** (plan 168 phase 1, F2a) A dock's bay (shared docks.ts), in its own frame — +z out from the wall, x across —
+   *  lying on the ground as it rises and falls: its sides and mouth painted, a middle line to back along, the apron
+   *  past its mouth dashed, the wall's end hatched, "CARGA E DESCARGA"; on the wall a roll-up door between two rubber
+   *  bumpers over a kerb, a lamp over it, and its signal (red over green). `dress` off: a depot's — its own door and
+   *  paint (depot3d) — the signal only. */
+  private bayGroup(b: GroundsModule.Building, bay: Pick<Bay, "x" | "z" | "a">, sig: string, dress: boolean): Group {
     const g = new Group();
     g.name = `dock-${b.key}`;
-    const at = doorAt(b, 0.02);
-    const y = this.ground(at.x + at.nx * 4, at.z + at.nz * 4);
-    const W = 3.6;
-    const L = 9;
+    const ca = Math.cos(bay.a);
+    const sa = Math.sin(bay.a);
+    const y0 = this.ground(bay.x + ca * 0.3, bay.z + sa * 0.3);
+    /** the ground under a point of the bay's frame, from the group's own height */
+    const gy = (lx: number, lz: number) => this.ground(bay.x + ca * lz + sa * lx, bay.z + sa * lz - ca * lx) - y0;
+    const W = BAY.w;
+    const L = BAY.l;
     const line = 0.12;
-    const parts: BufferGeometry[] = [
-      // (its sides and its mouth; a hatched apron by the wall)
-      tinted(new BoxGeometry(line, 0.02, L).translate(-W / 2, 0.01, L / 2), PAINT),
-      tinted(new BoxGeometry(line, 0.02, L).translate(W / 2, 0.01, L / 2), PAINT),
-      tinted(new BoxGeometry(W + line, 0.02, line).translate(0, 0.01, L), PAINT),
-    ];
-    for (let i = 0; i < 5; i++)
+    const parts: BufferGeometry[] = [];
+    if (dress) {
+      /** a painted line from (x0, z0) to (x1, z1), in metre lengths each on its own ground */
+      const stripe = (x0: number, z0: number, x1: number, z1: number, w = line, dash = 0) => {
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        const n = Math.max(1, Math.round(len));
+        const ry = Math.atan2(x1 - x0, z1 - z0);
+        for (let i = 0; i < n; i++) {
+          if (dash && i % 2) continue;
+          const t = (i + 0.5) / n;
+          const x = x0 + (x1 - x0) * t;
+          const z = z0 + (z1 - z0) * t;
+          parts.push(
+            tinted(new BoxGeometry(w, 0.02, len / n + 0.02).rotateY(ry).translate(x, gy(x, z) + 0.02, z), PAINT),
+          );
+        }
+      };
+      stripe(-W / 2, 0, -W / 2, L);
+      stripe(W / 2, 0, W / 2, L);
+      stripe(-W / 2, L, W / 2, L);
+      // (the apron: where a trailer's nose stands — dashed)
+      stripe(-W / 2, L, -W / 2, BAY.apron, line, 1);
+      stripe(W / 2, L, W / 2, BAY.apron, line, 1);
+      // (the middle line to back along: white, dashed)
+      for (let z = 2; z < L - 0.5; z += 2)
+        parts.push(tinted(new BoxGeometry(0.08, 0.02, 1).translate(0, gy(0, z) + 0.02, z), WHITE));
+      // (the wall's end hatched: nothing's left standing there)
+      for (let i = 0; i < 5; i++) {
+        const x = -W / 2 + 0.45 + i * 0.63;
+        parts.push(
+          tinted(new BoxGeometry(0.1, 0.02, 1.1).rotateY(Math.PI / 4).translate(x, gy(x, 0.75) + 0.02, 0.75), PAINT),
+        );
+      }
+      // the dock on the wall: a roll-up door in its frame, a kerb under it, two rubber bumpers, a lamp over it
+      const DW = 2.9;
+      const DH = 3.3;
       parts.push(
-        tinted(
-          new BoxGeometry(0.1, 0.02, 1.1).rotateY(Math.PI / 4).translate(-W / 2 + 0.5 + i * 0.68, 0.012, 0.7),
-          PAINT,
-        ),
+        tinted(new BoxGeometry(DW, DH, 0.06).translate(0, DH / 2 + 0.25, 0.05), 0x8b9097),
+        tinted(new BoxGeometry(0.16, DH + 0.3, 0.14).translate(-DW / 2 - 0.08, (DH + 0.3) / 2 + 0.1, 0.07), 0x2c2f33),
+        tinted(new BoxGeometry(0.16, DH + 0.3, 0.14).translate(DW / 2 + 0.08, (DH + 0.3) / 2 + 0.1, 0.07), 0x2c2f33),
+        tinted(new BoxGeometry(DW + 0.32, 0.2, 0.16).translate(0, DH + 0.35, 0.08), 0x2c2f33),
+        tinted(new BoxGeometry(W, 0.25, 0.3).translate(0, 0.125, 0.15), 0x9a978f),
       );
-    // the bumpers: black rubber blocks either side of the door, a hand off the wall
-    for (const s of [-1, 1])
-      parts.push(tinted(new BoxGeometry(0.28, 0.42, 0.14).translate(s * 1.35, 1.05, 0.07), 0x18191b));
+      // (the door's slats)
+      for (let y = 0.5; y < DH + 0.2; y += 0.3)
+        parts.push(tinted(new BoxGeometry(DW - 0.04, 0.03, 0.02).translate(0, y, 0.09), 0x6f747b));
+      for (const s of [-1, 1])
+        parts.push(
+          tinted(new BoxGeometry(0.3, 0.5, BAY_BUMP - 0.04).translate(s * 1.05, 0.95, BAY_BUMP / 2), 0x18191b),
+        );
+      const head = new Mesh(new BoxGeometry(0.6, 0.1, 0.26).translate(0, DH + 0.62, 0.2), this.yardLamp);
+      g.add(head);
+    }
+    // its signal: a head on the wall beside the door, red over green
+    parts.push(tinted(new BoxGeometry(0.24, 0.56, 0.14).translate(W / 2 - 0.05, 2.75, 0.07), 0x202225));
     const m = new Mesh(mergeGeometries(parts, false), this.paint);
     for (const p of parts) p.dispose();
     m.receiveShadow = true;
     g.add(m);
-    g.position.set(at.x, y, at.z);
-    g.rotation.y = Math.atan2(at.nx, at.nz);
+    const red = new MeshBasicMaterial({ color: 0x3a1512 });
+    const green = new MeshBasicMaterial({ color: 0x12301a });
+    red.userData.own = green.userData.own = true;
+    const lens = (mat: MeshBasicMaterial, y: number) => {
+      const l = new Mesh(new SphereGeometry(0.085, 10, 8), mat);
+      l.position.set(W / 2 - 0.05, y, 0.15);
+      g.add(l);
+    };
+    lens(red, 2.88);
+    lens(green, 2.62);
+    if (dress) {
+      const pt = lang() === "pt";
+      const tex = wordsTex(pt ? ["CARGA E DESCARGA"] : ["LOADING ONLY"]);
+      if (tex) {
+        this.texes.push(tex);
+        const mat = new MeshStandardMaterial({
+          map: tex,
+          transparent: true,
+          depthWrite: false,
+          roughness: 0.8,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+        });
+        this.tp.light.patch(mat);
+        this.decalMats.push(mat);
+        // (read from the way in: its feet toward the mouth)
+        const words = new Mesh(new PlaneGeometry(W - 0.5, 0.62).rotateX(-Math.PI / 2).rotateY(Math.PI), mat);
+        words.position.set(0, gy(0, L - 1.1) + 0.035, L - 1.1);
+        words.receiveShadow = true;
+        g.add(words);
+      }
+    }
+    g.position.set(bay.x, y0, bay.z);
+    g.rotation.y = Math.atan2(ca, sa);
     this.root.add(g);
+    this.bays.set(b.key, { bay, sig, red, green });
     return g;
   }
 
@@ -601,7 +632,6 @@ export class Transport3 {
       return [dx * c - dz * sn, dx * sn + dz * c];
     };
     const b = this.G.BUILDINGS.find((x) => x.key === k.key);
-    if (b) g.add(this.dockBay(b));
     const parts: BufferGeometry[] = [];
     const put = (geo: BufferGeometry, lx: number, lz: number, dy = 0, ry = 0) => {
       const [x, z] = at(lx, lz);

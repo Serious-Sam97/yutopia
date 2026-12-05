@@ -249,3 +249,33 @@ the phone from anywhere; the vehicle it names stays advice).
 - Checks: shared transport 17/17 (the red one green); world-server transport 9 + care 1 (the mat test skips: no
   home's NPC out in its cast — phase 7 rewrites it); server and client typecheck clean. The cargo test failed once
   in the full file and passed alone four times, with and without these changes (its random cargo).
+
+### Phase 1 — docks (2026-12-05)
+
+- **`shared/docks.ts`** (new): a dock is a **bay** on a wall — origin on the wall's line at the bay's middle, `a` the
+  heading out of it (the cars' convention). `BAY` 3.4 × 9 m, apron to 12 m; bumpers 0.3 m off the wall.
+  `bayOf(building)`: a depot's is its big door; any other's the first place a bay and its apron fit — **the back first,
+  then the sides, the front last**; along a wall the middle, then toward the corners (0, ±0.3, ±0.45 of its free
+  length). `bayFault`: no other building, no way (`wayOver`, now exported), no home lot, no other depot's yard, dry,
+  no more than 1.2 m of rise, no tree, no street thing. `bayFor` keeps it by the building's rect. Also here, for
+  phase 2: `bayPose` / `inBay` / `bayGrade` (the tail's gap, the tail's and the nose's distance off the middle line,
+  the angle).
+- **Where they came out**: all 13 docks have one. Depot its big door (south); barn and silo east; farmhouse,
+  hardware, market, motors, gas, diner, boathouse south; skate hall and hotel north; the rest hut east. None on a
+  street.
+- **Server**: `dockAt` — the stop is a point in the bay 2.5 m out (`BAY_STOP`), `Stop.bay {x, z, a}` carried on it (a
+  run's bay is the server's: a tree felled since can't move it under a run); with no bay anywhere, the door as before.
+  The back-in is still by reach this phase (the bay's check and grade: phase 2).
+- **Client** (`tp/transport3d.ts`): the kerb bay and the yard bay are gone (`kerbOf`, `kerbBay`, `yardBay`); one
+  `bayGroup` — sides, mouth, a white middle line to back along, the apron dashed, the wall's end hatched, the words,
+  all in metre lengths lying on their own ground; on the wall a roll-up door in its frame, a kerb, two bumpers, a
+  lamp over it; a **signal** (red over green) at every bay and at every depot's big door: green = my run's dock,
+  red = somebody else's vehicle standing in it. The guide post beside the bay counts the metres to the bumpers.
+- Not done here: the wall's door is drawn, not the building kit's own (no opening cut in the wall); the depot's two
+  side doors' own lamps stay as they were (the signal is the big door's). Not looked at in the game yet — stills
+  with phase 19.
+- Found by the tests: since phase 0 hid the lorry's loads under rank 3, a board whose only cargo was a lorry's
+  showed a Driver none (two world-server tests red about one run in three). `makeCargo` now makes a smaller one
+  whenever no cargo a Driver may take is on the board.
+- Checks: shared docks 4/4, transport 17/17; world-server transport 9/9 (the two that were red four times running);
+  server and client typecheck clean; biome clean but the old unused import.
