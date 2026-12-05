@@ -403,6 +403,7 @@ const asked = (yaw: number, pitch: number) =>
         sm.autoUpdate = auto;
         return { n: H.length, px, per };
       };
+      const pxOf = new Map<number, number>();
       const streak = new Map<number, number>();
       const wrong = new Map<number, number>();
       let late = 0;
@@ -416,6 +417,7 @@ const asked = (yaw: number, pitch: number) =>
         if (s.px) late++;
         if (s.px > worst) worst = s.px;
         for (const [id, n] of s.per) {
+          pxOf.set(id, (pxOf.get(id) ?? 0) + n);
           const k = (streak.get(id) ?? 0) + 1;
           streak.set(id, k);
           if (k > KEEP) wrong.set(id, Math.max(wrong.get(id) ?? 0, n));
@@ -424,17 +426,34 @@ const asked = (yaw: number, pitch: number) =>
         return s;
       };
       // still
+      // (what moves by itself — someone walking out from behind a corner, a car — is a frame late too: a hole
+      // that's there more than KEEP frames running, the camera still, is the fault)
       let stillPx = 0;
-      for (let i = 0; i < 4; i++) {
+      let run = 0;
+      let told = 0;
+      let holes = 0;
+      const stillWho = new Set<number>();
+      for (let i = 0; i < 8; i++) {
         await raf();
         const s = step();
-        if (!moved()) stillPx += s.px;
+        holes += s.px;
+        for (const n of s.per.values()) told += n;
+        if (moved() || !s.px) {
+          run = 0;
+          continue;
+        }
+        if (++run > KEEP) {
+          stillPx += s.px;
+          for (const id of s.per.keys()) stillWho.add(id);
+        }
       }
       // turning: a fast look round (3.6° a frame), and back to rest
       for (let i = 0; i < 20; i++) {
         tp.yaw += Math.PI * 0.02;
         await raf();
-        step();
+        const s = step();
+        holes += s.px;
+        for (const n of s.per.values()) told += n;
       }
       for (let i = 0; i < 4; i++) {
         await raf();
@@ -459,6 +478,13 @@ const asked = (yaw: number, pitch: number) =>
         late,
         worst,
         stillPx,
+        holes,
+        told,
+        stillWho: [...stillWho].map((id) => whose(who[id])),
+        most: [...pxOf]
+          .sort((x, y) => y[1] - x[1])
+          .slice(0, 3)
+          .map(([id, n]) => `${n} ${whose(who[id])}`),
         wrong: [...wrong].map(([id, n]) => {
           const e = who[id]?.matrixWorld.elements;
           return `${whose(who[id])} at ${e ? `${e[12].toFixed(1)} ${e[13].toFixed(1)} ${e[14].toFixed(1)}` : "?"}: ${n} pixels, more than ${KEEP} frames running`;
@@ -511,7 +537,7 @@ let eyes = 0;
 let hid = 0;
 let left = 0;
 let covered = 0;
-const q = { eyes: 0, frames: 0, late: 0, worst: 0, hid: 0, bad: 0, blink: 0 };
+const q = { eyes: 0, frames: 0, late: 0, worst: 0, hid: 0, bad: 0, blink: 0, holes: 0, told: 0 };
 let from = { x: Number.NaN, y: 0 };
 for (const s of spots) {
   await go(s.x, s.y, process.env.AT || !(Math.hypot(s.x - from.x, s.y - from.y) < 300) ? 14_000 : 2500);
@@ -530,14 +556,18 @@ for (const s of spots) {
         q.frames += a.frames;
         q.late += a.late;
         q.hid += a.hid;
+        q.holes += a.holes;
+        q.told += a.told;
         if (a.worst > q.worst) q.worst = a.worst;
         qrow.push(`${a.hid}${a.late ? `(${a.late}·${a.worst}px)` : ""}`);
+        if (process.env.WHO && a.most.length) console.log(`      yaw ${yaw}: ${a.most.join(" · ")}`);
         if (a.wrong.length || a.stillPx) {
           q.bad++;
           console.log(
-            `  ✘ ${s.key} (${s.x.toFixed(0)}, ${s.y.toFixed(0)}) yaw ${yaw}: left out by the queries and seen — ${a.stillPx} pixels with the camera still`,
+            `  ✘ ${s.key} (${s.x.toFixed(0)}, ${s.y.toFixed(0)}) yaw ${yaw}: left out by the queries and seen — ${a.stillPx} pixels with the camera still, past its late frames`,
           );
           for (const w of a.wrong) console.log(`      ${w}`);
+          if (a.stillWho.length) console.log(`      still: ${a.stillWho.slice(0, 6).join(" · ")}`);
         }
         if (a.blink.length) {
           q.blink++;
@@ -574,7 +604,7 @@ for (const s of spots) {
 }
 if (q.eyes) {
   console.log(
-    `${q.eyes} eyes asked: ${(q.hid / q.eyes).toFixed(0)} things left out a frame; a hole in ${q.late} of ${q.frames} frames (still, turning 3.6° a frame, still), the worst ${q.worst} pixels of ${1440 * 900}`,
+    `${q.eyes} eyes asked: ${(q.hid / q.eyes).toFixed(0)} things left out a frame; a hole in ${q.late} of ${q.frames} frames (still, turning 3.6° a frame, still), the worst ${q.worst} pixels of ${1440 * 900}; whose, told for ${q.told} of ${q.holes} hole pixels`,
   );
   console.log(
     q.bad || q.blink
