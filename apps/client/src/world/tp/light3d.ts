@@ -1,4 +1,4 @@
-import { type MapDef, STOREY, type WorldObjectDef } from "@yutopia/shared";
+import { type MapDef, STOREY, VOID, type WorldObjectDef } from "@yutopia/shared";
 import { cellOf, floorAtPoint, inRing, layoutSig } from "@yutopia/shared/structure";
 import {
   Color,
@@ -277,16 +277,23 @@ export class Light3 {
     // one, the world's gave a lot with no open tile, kept for good — plan 163)
     const ax = map.world ? (map.ox ?? 0) : 0;
     const ay = map.world ? (map.oy ?? 0) : 0;
+    // (the world's ground floor: a tile with no floor at all is the land — out under the sky as the lot. Read as in,
+    // whoever stood on the land round the campus took the rooms' light: lit all night in the pitch dark, no snow
+    // on them — plan 163)
+    const land = !!map.st && (map.floor ?? 0) === 0;
+    const quarters = (x: number, y: number) =>
+      [0.25, 0.75].flatMap((u) => [0.25, 0.75].map((v) => floorAtPoint(map, x + ax + u, y + ay + v)));
     const d = new Uint8Array(W * H * 4);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
         const ch = cellOf(map, x + ax, y + ay);
         // (plan 130: a tile a slab's edge cuts off the whole metre — its middle out of it — open if its part is)
         const open = (c: string) => c === "a" || c === "c";
-        const part =
-          !open(ch) &&
-          [0.25, 0.75].some((u) => [0.25, 0.75].some((v) => open(floorAtPoint(map, x + ax + u, y + ay + v))));
-        d[(y * W + x) * 4] = (open(ch) || part) && !under(x + 0.5, y + 0.5) ? 255 : 0;
+        const q = open(ch) ? null : quarters(x, y);
+        const part = !!q?.some(open);
+        // (the land's only whole: a room's floor in any quarter keeps the tile in)
+        const bare = land && ch === VOID && !!q?.every((c) => c === VOID || open(c));
+        d[(y * W + x) * 4] = (open(ch) || part || bare) && !under(x + 0.5, y + 0.5) ? 255 : 0;
       }
     this.sky.dispose();
     this.sky = new DataTexture(d, W, H, RGBAFormat);

@@ -351,6 +351,25 @@ check. Most are anonymous and non-instanced, about 1k triangles each:
   - A shader without that loop keeps the sparkle whole.
   - Checked on a still: sparkles round the player's shadow on fresh snow, none in it. `wx3d.test.ts` checks the
     wiring.
+- **The land round the campus** (`tp/light3d.ts` `openSky`, checked after the lot's fix). The ground floor's light
+  map spans x −60…100, y −10…84, much of it land with no slab at all. Those tiles read as in (only the lot's 'a' and
+  'c' were open).
+  - Whoever stood there took the rooms' ambient. At 22:00, after 40 s of eyes, the player beside the lot stood fully
+    lit (shirt at 0.37) on black land, while on the lot a step away he was a silhouette. Nothing stood there got the
+    snow layer either (`wxOpen`).
+  - Now a tile of the world's ground floor with no floor at all is open, as the lot. A tile a room's edge cuts in
+    half stays in. A storey's slab-less tiles stay in.
+  - Checked on an offline world (:2667, its hour set to noon so the dark stays away), the client drawn at 22:00:
+    - the player on the land at night as dark as on the lot;
+    - by noon the lot's sun key on him (a touch brighter);
+    - the HQ's outside wall unchanged;
+    - the lot at night unchanged.
+  - `light3d-sky.test.ts`: the lot and the land open, the room and the half-cut tile in, world and local maps
+    alike, a storey's slab-less tiles in.
+- **Checked, nothing else:** in the main structure the mask's only open slabs are the lot ('a', x −56…−13) and its
+  concrete, an L (x −13…−10, and a spur to x 0 along y 16–20). 2,924 + 244 = 3,168 tiles, as built.
+- **The dev server** (:3100) still can't compile the world page. The VM has 11.6 of 15.6 GB in use with the client
+  idle: rw-* 6.8 GB, yc-* 1.8, circle-* 1.3. Stills stay on the host prod build.
 - **Still left:** `life-budget.test.ts`'s lorry-trailer far-model budget fails; nothing here touches it.
 
 ## Cost section
