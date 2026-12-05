@@ -229,6 +229,19 @@ export function LampErrand() {
           <small>{cargo}</small>
         </div>
       )}
+      {run.dockHand && (
+        <div className="l-errand-count" data-errand-dockhand="">
+          {run.dockHand.dir === "in"
+            ? pt
+              ? "Ajudante carregando"
+              : "Dock hand loading"
+            : pt
+              ? "Ajudante descarregando"
+              : "Dock hand unloading"}{" "}
+          · {run.dockHand.left} {pt ? "paletes" : "pallets"} ·{" "}
+          {Math.ceil(Math.max(0, run.dockHand.next - since) / 1000)} s
+        </div>
+      )}
       <Stops run={run} pt={pt} />
       {run.kind === "taxi" && run.fare === "on" && (
         <div className="l-errand-count" data-errand-meter="">

@@ -25,6 +25,7 @@ import {
   carries,
   chainNext,
   classFor,
+  DOCK_HAND_MS,
   DOCK_REACH,
   DOCKS,
   type Dock,
@@ -52,6 +53,7 @@ import {
   MAT_PAY,
   meter as meterPay,
   type Orderer,
+  palletOf,
   payFor,
   placesOf,
   priceOf,
@@ -149,6 +151,9 @@ interface Run {
   docks: number[];
   pulls: number;
   pullDir: number;
+  /** (plan 168 phase 3) the dock hand at work on a truck of mine in a bay: which, loading or unloading, at which
+   *  stop, the next pallet at (ms) */
+  job: { car: string; dir: "in" | "out"; stop: Stop; at: number } | null;
 }
 
 /** Someone with a load in their hands that's no run's (a thief's; plan 148: a log). */
@@ -234,6 +239,8 @@ const FAIL_LINES: Record<Exclude<FailWhy, "quit" | "fare">, readonly [string, st
 };
 /** (F11a) a kind held back from someone after failing one of it */
 const HOLD_MS = Number(process.env.YUTOPIA_HOLD_MS) || 5 * 60_000;
+/** (plan 168 phase 3) the dock hand's pace (a test's: shorter) */
+const HAND_MS = Number(process.env.YUTOPIA_DOCK_HAND_MS) || DOCK_HAND_MS;
 /** (plan 151) what one says taking their order at the door: [en, pt] */
 const THANKS: readonly [string, string][] = [
   ["Thanks — just what I was waiting for.", "Obrigado — era isso que eu estava esperando."],
@@ -844,6 +851,15 @@ registerFeature((room: WorldRoom) => {
       hold: r.holdAt ? Math.max(0, BUS_HOLD_MS - (now - r.holdAt)) : 0,
       rough: r.brakes + r.hits,
       docks: r.docks,
+      dockHand: r.job
+        ? {
+            dir: r.job.dir,
+            left: Math.ceil(
+              (r.job.dir === "in" ? r.left : (r.aboard.get(r.job.car) ?? 0)) / (palletOf(l.cargo, l.n) || 1),
+            ),
+            next: Math.max(0, r.job.at - now),
+          }
+        : undefined,
     };
   };
   const viewFor = (p: Player): TransportView => ({
@@ -1178,6 +1194,7 @@ registerFeature((room: WorldRoom) => {
       docks: [],
       pulls: 0,
       pullDir: 0,
+      job: null,
     };
     if (l.kind === "taxi") {
       if ("npc" in l.who) {
@@ -1307,6 +1324,23 @@ registerFeature((room: WorldRoom) => {
       if (!mayUse(p, car)) return say(p, "That's not your car to load.", "Esse carro não é seu para carregar.", "warn");
       const n = Math.min(r.left, Math.floor(roomIn(car) / size), roomFor(car, c));
       if (n <= 0) return say(p, "It's full.", "Está cheio.", "warn");
+      // (plan 168 phase 3, F1a) on pallets: the dock hand brings them one by one while it stands in the bay
+      const per = palletOf(c, r.load.n);
+      if (per) {
+        if (r.job) return;
+        r.job = { car: car.key, dir: "in", stop: r.load.from, at: Date.now() + HAND_MS };
+        const pallets = Math.ceil(n / per);
+        say(
+          p,
+          `The dock hand's loading: ${pallets} pallet${pallets > 1 ? "s" : ""}. Stay in the bay.`,
+          `O ajudante está carregando: ${pallets} palete${pallets > 1 ? "s" : ""}. Fique na vaga.`,
+        );
+        docked(p, r, dk?.grade ?? -1);
+        lid(car.key);
+        dirty = true;
+        sendTo(p);
+        return;
+      }
       r.left -= n;
       r.aboard.set(car.key, (r.aboard.get(car.key) ?? 0) + n);
       if (!r.hotAt) r.hotAt = Date.now();
@@ -1343,6 +1377,16 @@ registerFeature((room: WorldRoom) => {
       const mine = r.aboard.get(car.key) ?? 0;
       const dk = to && mine > 0 && r.hand === 0 && mayUse(p, car) ? dockedAt(car, to, r.pulls) : null;
       if (dk?.why && driving(p, car)) return say(p, dk.why[0], dk.why[1], "warn");
+      if (dk?.ok && to && palletOf(r.load.cargo, r.load.n)) {
+        if (r.job) return;
+        r.job = { car: car.key, dir: "out", stop: to, at: Date.now() + HAND_MS };
+        say(p, "The dock hand's unloading. Stay in the bay.", "O ajudante está descarregando. Fique na vaga.");
+        docked(p, r, dk.grade);
+        lid(car.key);
+        dirty = true;
+        sendTo(p);
+        return;
+      }
       if (dk?.ok) {
         docked(p, r, dk.grade);
         r.aboard.delete(car.key);
@@ -1827,6 +1871,54 @@ registerFeature((room: WorldRoom) => {
           r.trolley = false;
           setHands(p, null, 0);
           dirty = true;
+        }
+        // (plan 168 phase 3) the dock hand's job: a pallet each HAND_MS while the truck stands in the bay
+        if (r.job && l.cargo) {
+          const j = r.job;
+          const car = carOf(j.car);
+          const per = palletOf(l.cargo, l.n) || 1;
+          const size = CARGO[l.cargo].size;
+          if (!car || !car.stopped || !dockedAt(car, j.stop, 0).ok) {
+            r.job = null;
+            dirty = true;
+            say(p, "Out of the bay: the dock hand's stopped.", "Saiu da vaga: o ajudante parou.", "warn");
+          } else if (now >= j.at) {
+            j.at = now + HAND_MS;
+            dirty = true;
+            if (j.dir === "in") {
+              const n = Math.min(per, r.left, Math.floor(roomIn(car) / size), roomFor(car, l.cargo));
+              if (n > 0) {
+                r.left -= n;
+                r.aboard.set(car.key, (r.aboard.get(car.key) ?? 0) + n);
+                if (!r.hotAt) r.hotAt = now;
+                if (car.own(p.uid)) r.own = true;
+              }
+              const more = Math.min(r.left, Math.floor(roomIn(car) / size), roomFor(car, l.cargo));
+              if (n <= 0 || more <= 0) {
+                r.job = null;
+                const [cen, cpt] = cargoNames(l.cargo);
+                const on = r.aboard.get(car.key) ?? 0;
+                say(p, `Loaded: ${on} × ${cen}. Shut the back.`, `Carregado: ${on} × ${cpt}. Feche a traseira.`);
+              }
+            } else {
+              const mine = r.aboard.get(car.key) ?? 0;
+              const n = Math.min(per, mine);
+              if (n > 0) {
+                if (mine - n > 0) r.aboard.set(car.key, mine - n);
+                else r.aboard.delete(car.key);
+                r.given += n;
+              }
+              if (mine - n <= 0) {
+                r.job = null;
+                say(p, `Unloaded at ${stopName(j.stop)}.`, `Descarregado em ${stopName(j.stop, true)}.`);
+                if (r.given + r.lost >= l.n) {
+                  finish(r);
+                  continue;
+                }
+              }
+            }
+            sendTo(p);
+          }
         }
         // (plan 168 F2a) lining up at the dock: each time it stops backing and pulls forward again by the bay
         if (l.kind === "cargo" && p.busy.startsWith("drive:")) {

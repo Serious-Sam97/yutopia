@@ -96,6 +96,22 @@ export const CARGO_BOX: Record<CargoKind, [number, number, number]> = {
   log: [0.32, 0.32, 2.4],
 };
 
+// ── (plan 168 phase 3, F1a) pallets ──
+/** How many of a cargo ride a pallet (none: it never does — carried loose). */
+export const PALLET: Partial<Record<CargoKind, number>> = { crate: 4, milk: 6, hay: 4, timber: 4, tools: 4 };
+/** A load this big (boot places) and up comes on pallets. */
+export const PALLET_FROM = 8;
+/** A load's units a pallet (0: it's loose — by hand, by trolley). */
+export const palletOf = (c: CargoKind | null, n: number): number =>
+  c && PALLET[c] && CARGO[c].size * n >= PALLET_FROM ? (PALLET[c] as number) : 0;
+/** How many pallets `n` of it make (0: loose). */
+export const palletsOf = (c: CargoKind | null, n: number): number => {
+  const per = palletOf(c, n);
+  return per ? Math.ceil(n / per) : 0;
+};
+/** The dock hand brings a pallet this often (ms), the truck in the bay. */
+export const DOCK_HAND_MS = 12_000;
+
 /** (held.ts) what a cargo's held as in the hands; and back */
 export const heldOfCargo = (c: CargoKind): `load_${CargoKind}` => `load_${c}`;
 export const cargoOfHeld = (k: string): CargoKind | null => {
@@ -629,6 +645,8 @@ export interface RunView {
   damage: number;
   /** (plan 168 F2a) cargo: each back-in's grade so far (0–1) */
   docks?: number[];
+  /** (plan 168 phase 3) the dock hand at work on my truck: loading or unloading, the pallets left, ms to the next */
+  dockHand?: { dir: "in" | "out"; left: number; next: number };
   /** ms since taken, since picked up (food's warmth), its time */
   ms: number;
   hotMs: number;

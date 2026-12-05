@@ -338,3 +338,18 @@ the phone from anywhere; the vehicle it names stays advice).
   kind's last slot), "EXPRESS" on the phone's row. The job's perks say so (no empty one).
 - Waits: the backpack (9), the forklift (3), glass for the Senior driver (6), first call on the fleet.
 - The API's fixture of the default economy has `costs.loads` (the shared test that compares them).
+
+### Phase 3 — pallets and the forklift (2026-12-05, part a: the rules)
+
+- From the map of the code (an agent's read): no vehicle steers by its rear wheels (drive.ts `defOf` steers the
+  front axle; Jolt takes a steer angle a wheel, the input is one for all), none has a key-driven part told to the
+  others (the plough's blade never moves); `Vehicle` is at 53 of 64 fields; pallets are already models in
+  `depot.glb` (`pallet`, `palletload`, `palletstack`); the depot's fleet is by position (append, and
+  `DEPOT_BAYS_LOCAL` with it); a folk NPC with an act is job-folk.ts + grounds-life's `folk`.
+- **Built**: `PALLET` (crate 4, milk 6, hay 4, timber 4, tools 4 a pallet), `palletOf` / `palletsOf` (a load of 8
+  places and up), `DOCK_HAND_MS` 12 s. Backed into the bay with a load on pallets, nothing's at once any more:
+  **the dock hand's job** (`Run.job`) — a pallet every 12 s in (while there's room) or out, as long as the truck
+  stands in the bay; pulled out, he stops ("Out of the bay"), backed in again he goes on. The run card says
+  "Dock hand loading · 3 pallets · 9 s". Loose loads (under 8 places, parcels) as before: at once.
+- Not yet: the forklift itself, the dock hand seen (he's a rule so far), pallets drawn in the back and on the
+  dock, a rough set-down, no hand at night.

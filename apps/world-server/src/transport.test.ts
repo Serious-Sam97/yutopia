@@ -16,6 +16,8 @@ import { Client, type Room } from "colyseus.js";
 process.env.YUTOPIA_OFFLINE = "1";
 process.env.YUTOPIA_WORLD_SECRET = "test";
 process.env.YUTOPIA_INTERNAL_SECRET = "test";
+// (plan 168 phase 3: the dock hand's pallets come quickly here)
+process.env.YUTOPIA_DOCK_HAND_MS = "300";
 
 const PORT = 33600 + Math.floor(Math.random() * 100); // (its own hundred)
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };

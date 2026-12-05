@@ -76,3 +76,13 @@ test("the docking's pay: up to 15% of a cargo load by its grade, none for other 
   assert.ok(Math.abs(d.pose.gap - (0.5 - BAY_BUMP)) < 1e-6 && d.pose.off < 1e-6 && d.pose.angle < 1e-6);
   assert.ok(inBay(d.pose, d.width));
 });
+
+test("pallets: a load of 8 places and up of a cargo that rides them; parcels and small loads stay loose", async () => {
+  const { palletOf, palletsOf } = await import("./transport.ts");
+  assert.equal(palletOf("crate", 3), 0, "6 places: loose");
+  assert.equal(palletOf("crate", 4), 4);
+  assert.equal(palletsOf("crate", 9), 3);
+  assert.equal(palletsOf("milk", 15), 3);
+  assert.equal(palletOf("parcel", 40), 0);
+  assert.equal(palletsOf(null, 3), 0);
+});
