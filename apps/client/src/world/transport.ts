@@ -39,8 +39,11 @@ const name = (c: keyof typeof CARGO) => CARGO[c].name[pt() ? 1 : 0].toLowerCase(
 /** (plan 151 phase 8) one of Transport's sounds — its module (and the mixer) only when one plays */
 const sound = (k: import("./transport-sound").TransportSound, gain = 1) =>
   void import("./transport-sound").then((m) => m.transportSound(k, gain));
+/** (plan 168 phase 17) a load set down, knocked: by what it's made of */
+const thud = (cargo: string, gain = 1) =>
+  void import("./transport-sound").then((m) => m.transportSound(m.thudOf(cargo), gain));
 /** a sound at a place: quieter with distance, nothing past 40 m */
-const soundAt = (k: import("./transport-sound").TransportSound, x: number, z: number) => {
+export const soundAt = (k: import("./transport-sound").TransportSound, x: number, z: number) => {
   const c = ctl;
   if (!c) return;
   const d = Math.hypot(c.me.x - x, c.me.y - z);
@@ -60,11 +63,16 @@ export function transportMessages(room: NonNullable<WorldController["room"]>) {
     // (plan 151: the meter's click as it turns over; a bus's doors and its kneel at a stop held)
     if (r && was && r.id === was.id) {
       if (r.kind === "taxi" && Math.floor(r.meter) > Math.floor(was.meter)) sound("meter", 0.8);
-      if (r.kind === "bus" && r.hold > 0 && !(was.hold > 0)) {
-        sound("airbrake", 0.6);
-        setTimeout(() => sound("kneel", 0.7), 250);
-        setTimeout(() => sound("doors", 0.8), 700);
+      // (plan 168 phase 17: the doors and the kneel are the driver's keys since phase 12 — heard as they go)
+      if (r.kind === "bus") {
+        if (r.hold > 0 && !(was.hold > 0)) sound("airbrake", 0.6);
+        if ((r.doors ?? 0) !== (was.doors ?? 0)) sound("doors", 0.8);
+        if (!!r.kneel !== !!was.kneel) sound("kneel", 0.7);
       }
+      // (the kitchen's bell: my order's up)
+      if (r.kind === "food" && !r.cook && (was.cook ?? 0) > 0) sound("pass", 0.8);
+      // (the drop-and-hook's trailer let down in its bay: its legs wound)
+      if (r.hook === "off" && was.hook === "on") sound("winch", 0.8);
     }
     const leg = r?.leg ?? null;
     const key = leg ? `${Math.round(leg.x)},${Math.round(leg.z)}|${leg.name}|${lang()}` : "";
@@ -86,14 +94,18 @@ export function transportMessages(room: NonNullable<WorldController["room"]>) {
   });
   // (plan 168 phase 12) the bus's bell: a rider for the stop ahead
   room.onMessage("transport:bell", () => {
-    sound("beep", 0.5);
+    sound("busbell", 0.7);
     lampFeed(pt() ? "Campainha: parada solicitada." : "The bell: stop requested.", "info");
   });
   // (plan 159 F4b) one hand-over at a stop: its stamp, the register's sound, the stop ticked on the card
   room.onMessage("transport:handed", (m: ServerMessages["transport:handed"]) => {
     const at = performance.now();
     hud.set({ transportHanded: { ...m, at } });
-    jobSound("pay");
+    // (plan 168 phase 17: a door's bell for food, a knock for a parcel — then the register)
+    const mine = hud.get().transport?.run?.kind;
+    if (mine === "food") sound("bell", 0.7);
+    else if (mine === "parcels") sound("knock", 0.7);
+    setTimeout(() => jobSound("pay"), mine === "food" || mine === "parcels" ? 500 : 0);
     setTimeout(() => {
       if (hud.get().transportHanded?.at === at) hud.set({ transportHanded: null });
     }, 2600);
@@ -137,7 +149,11 @@ export function transportMessages(room: NonNullable<WorldController["room"]>) {
     c.cars.lidPulse(m.car);
     const at = c.cars.vehicleAt(m.car);
     if (!at) return;
-    soundAt(at.kind === "boxtruck" || at.kind === "lorry" ? "rollup" : "thud", at.x, at.z);
+    soundAt(
+      at.kind === "boxtruck" || at.kind === "lorry" ? "rollup" : at.kind === "van" ? "vandoor" : "thud",
+      at.x,
+      at.z,
+    );
   });
 }
 
@@ -327,6 +343,7 @@ export function transportAct(c: Host, kind: string, id: string): boolean {
   else if (kind === "load:back") {
     const act = id.split("|")[2];
     if (act === "open" || act === "shut" || act === "strap") c.send("transport:back", { car, act });
+    if (act === "strap") sound("strap", 0.8);
   }
   return true;
 }
@@ -406,7 +423,7 @@ function bedSync(c: WorldController) {
             if (!told) return;
             c.send("transport:knock", tip ? { car: key, j, tip: true } : { car: key, j });
             // (plan 168 phase 6: heard — a thud by how hard)
-            if (j > 0.15 || tip) sound("thud", Math.min(1, 0.35 + j * 0.65));
+            if (j > 0.15 || tip) thud(cargo, Math.min(1, 0.35 + j * 0.65));
           },
         },
         car.bed,
@@ -458,7 +475,7 @@ export function transportTick(c: WorldController) {
   const isLoad = (k: string) => k.startsWith("load_") || k === "trolley";
   if (held !== heldWas) {
     if (isLoad(held)) sound("lift", 0.9);
-    else if (isLoad(heldWas)) sound("thud", 0.7);
+    else if (isLoad(heldWas)) thud(heldWas, 0.7);
     heldWas = held;
   }
   const moved = Math.hypot(c.me.x - meWas.x, c.me.y - meWas.y);

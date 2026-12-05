@@ -408,3 +408,22 @@
   - `thud-2.mp3` — *Fall on carpet* by j0rd4nkzf, https://freesound.org/people/j0rd4nkzf/sounds/244259/ (CC0)
   - `thud-3.mp3` — *Body fall.wav* by DylanTheFish, https://freesound.org/people/DylanTheFish/sounds/417994/ (CC0)
   - `hooves-trot-1.mp3` — *Horse Clip Clopping Downhill (stereo)* by swiftoid, https://freesound.org/people/swiftoid/sounds/182504/ (CC0)
+- `transport/*` — Transport's (docs/plan/168-transport-in-depth.md, phase 17), found by `tools/sfx-transport-search.mjs`,
+  cut by `tools/sfx-weather.mjs` (`LIST=tools/sfx-transport.json DIR=transport`): each recording's events, peaking at
+  −3 dB, mono 80 kb/s. All CC0, taken by their titles and lengths — not yet picked by ear:
+  - `box-*.mp3` — *hit-tap-strike-cardboard-box-13-times.wav* by newagesoup, https://freesound.org/people/newagesoup/sounds/364932/ (CC0)
+  - `crate-*.mp3` — *wooden-crate-impact2.wav* by DeltaCode, https://freesound.org/people/DeltaCode/sounds/667654/ (CC0)
+  - `churn-*.mp3` — *Metal Canister Impact Hard* by h2p34, https://freesound.org/people/h2p34/sounds/650573/ (CC0)
+  - `slosh-*.mp3` — *Metal Water Bottle Sloshes* by simeonradivoev, https://freesound.org/people/simeonradivoev/sounds/804497/ (CC0)
+  - `glass-*.mp3` — *door wood old with inlaid glass close hard rattle or window pane shutter.flac* by kyles, https://freesound.org/people/kyles/sounds/455758/ (CC0)
+  - `rollup-*.mp3` — *sliding large metal garage door - 3* by FOSSarts, https://freesound.org/people/FOSSarts/sounds/761945/ (CC0)
+  - `strap-*.mp3` — *Ratchet strap-8* by nikerk, https://freesound.org/people/nikerk/sounds/812058/ (CC0)
+  - `airbrake-*.mp3` — *air_brakes_loud_fade_out.wav* by rabbydaw, https://freesound.org/people/rabbydaw/sounds/504865/ (CC0)
+  - `winch-*.mp3` — *ratchet pulley winch pull metal plastic junk slide rattle.flac* by kyles, https://freesound.org/people/kyles/sounds/454148/ (CC0)
+  - `knock-*.mp3` — *26.07.26- Knocking on Wooden Door 6* by Valerie-Vivegnis, https://freesound.org/people/Valerie-Vivegnis/sounds/865364/ (CC0)
+  - `doorbell-*.mp3` — *Doorbell* by oganesson, https://freesound.org/people/oganesson/sounds/555016/ (CC0)
+  - `kitchen-bell-*.mp3` — *Service bell louder* by Squidems, https://freesound.org/people/Squidems/sounds/709925/ (CC0)
+  - `meter-*.mp3` — *Relay 2* by JoontheFloof, https://freesound.org/people/JoontheFloof/sounds/740252/ (CC0)
+  - `bus-doors-*.mp3` — *bus_door_opening.wav* by 13FPanska_Sychra_Petr, https://freesound.org/people/13FPanska_Sychra_Petr/sounds/379372/ (CC0)
+  - `bus-bell-*.mp3` — *routemaster bell nice.mp3* by peteberry007, https://freesound.org/people/peteberry007/sounds/475211/ (CC0)
+  - `trolley-*.mp3` — *Machine_Manual_Pallet_Jack_RollingOnConcrete_Loop_Stereo* by Nox_Sound, https://freesound.org/people/Nox_Sound/sounds/877389/ (CC0)

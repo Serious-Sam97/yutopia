@@ -1249,6 +1249,8 @@ export class Cars {
         room.onMessage("car:coupled", (m: { id: string; on: boolean; x: number; z: number }) => {
           this.coupling.set(String(m.id), { on: !!m.on, at: this.time });
           this.bodyShot("boot", 0.6, this.root.localToWorld(new Vector3(m.x, this.G.heightAt(m.x, m.z) + 1.1, m.z)));
+          // (plan 168 phase 17: the kingpin home, or the legs wound down)
+          void import("../transport").then((t) => t.soundAt(m.on ? "kingpin" : "winch", m.x, m.z));
         }),
         room.onMessage("car:radio", () => {
           if (this.mine?.seat === 0) this.station = (this.station + 1) % 4;
@@ -3770,7 +3772,14 @@ export class Cars {
       // (plan 168 phase 3) a forklift's forks and what's on them
       if (l.kind === "forklift") {
         l.forkTo = (Number(v.fork) || 0) / 100;
-        l.pal = Number(v.pal) || 0;
+        // (plan 168 phase 17: a pallet onto the forks, off them — heard)
+        const pal = Number(v.pal) || 0;
+        if (l.pal !== undefined && pal !== l.pal)
+          void import("../transport").then((t) => {
+            const at = this.vehicleAt(id);
+            if (at) t.soundAt("pallet", at.x, at.z);
+          });
+        l.pal = pal;
       }
       // (plan 145) a lorry's trailer, as its driver says
       if (l.kind === "lorry") {

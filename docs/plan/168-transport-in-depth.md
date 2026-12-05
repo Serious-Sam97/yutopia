@@ -630,3 +630,23 @@ the phone from anywhere; the vehicle it names stays advice).
   run's test hears the dispatcher.
 - Left: the dispatchers as bodies of their own at the window (they speak through whoever's placed there); the
   hand-over of the backpack and the keys as an act (phase 18).
+
+### Phase 17 — sound (done)
+
+- Recordings, all CC0 (Freesound; `tools/sfx-transport-search.mjs` → `tools/sfx-transport.json` →
+  `LIST=tools/sfx-transport.json DIR=transport node tools/sfx-weather.mjs` → `public/sfx/transport`, 35 files, credited
+  in `public/sfx/CREDITS.md`): a cardboard box, a wooden crate, a metal canister (the churn) and a bottle's slosh (what's
+  in it), glass rattling in its frame, a metal door slid up, a ratchet strap, air brakes, a ratchet winch, a pallet
+  jack's wheels on concrete (the trolley), a knock, a doorbell, a service bell (the pass), a relay (the meter), a bus's
+  doors, a Routemaster's bell. CC0 needs no credit, so they're in CREDITS.md with the other sounds, not in
+  `tools/art/life/sources.json` (plan 75's list of CC-BY works).
+- `transport-sound.ts`: every kind plays its recording, its synthesized one kept under it as the stand-in. New kinds:
+  `crate`, `churn` (clank + slosh), `glass`, `pallet`, `strap`, `vandoor` (the cars' van door), `winch`, `kingpin`,
+  `pass`, `busbell`. `thudOf(cargo)`: a load set down or knocked in the back sounds of what it's made of.
+- Wired: a strap pulled; a van's back (its own door, not a thud); the kingpin home / the legs wound at `car:coupled`,
+  for all near; a pallet on or off a forklift's forks; the pass's bell as my order's done cooking; a doorbell (food) or a
+  knock (a parcel) before the register at a hand-over; the bus's bell (was the reverse beeper); the bus's doors and its
+  kneel as the driver keys them (were played on the hold, from before phase 12).
+- Left: picked by titles, not by ear — a `/dev` page to audition isn't made; nothing fitting found for a pallet, the
+  kingpin and a bus kneeling (made from the others, or synthesized); the scooter's engine is the cars' two-stroke set
+  (plan 92), the forklift's motor the cars' too.

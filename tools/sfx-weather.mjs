@@ -349,10 +349,23 @@ const CAR_LEN = {
   "horn-truck": 1.8,
   "horn-small": 1.2,
 };
+// (Transport's, plan 168 phase 17: a door rolled up whole, a winch's few turns, a trolley's roll; 1.5 s for any not here)
+const TR_LEN = {
+  rollup: 4,
+  winch: 2.5,
+  trolley: 2,
+  "bus-doors": 3,
+  airbrake: 2.5,
+  slosh: 2,
+  "kitchen-bell": 2.5,
+  doorbell: 3,
+  knock: 2,
+};
 /** (the guns', plan 79 phase 9: a shot's tail into the land, a far one's rolling; the handling short) */
 const hitLen = (slot) =>
   HIT_LEN[slot] ??
   (DIR === "cars" ? (CAR_LEN[slot] ?? 2) : null) ??
+  (DIR === "transport" ? (TR_LEN[slot] ?? 1.5) : null) ??
   (DIR === "vortex"
     ? (VX_LEN[slot] ?? 2.5)
     : DIR !== "guns"

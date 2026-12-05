@@ -1,0 +1,243 @@
+{
+  "_": "Transport's sound candidates (plan 168 phase 17): node tools/sfx-transport-search.mjs. All CC0 (Freesound).",
+  "box": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "364932",
+        "user": "newagesoup",
+        "title": "hit-tap-strike-cardboard-box-13-times.wav",
+        "preview": "https://cdn.freesound.org/previews/364/364932_4067257-hq.mp3",
+        "url": "https://freesound.org/people/newagesoup/sounds/364932/",
+        "dur": 5.6,
+        "downloads": 2044,
+        "note": "\"cardboard box drop\""
+      }
+    ]
+  },
+  "crate": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "667654",
+        "user": "DeltaCode",
+        "title": "wooden-crate-impact2.wav",
+        "preview": "https://cdn.freesound.org/previews/667/667654_3271378-hq.mp3",
+        "url": "https://freesound.org/people/DeltaCode/sounds/667654/",
+        "dur": 0.4,
+        "downloads": 332,
+        "note": "\"wood crate impact\""
+      }
+    ]
+  },
+  "churn": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "650573",
+        "user": "h2p34",
+        "title": "Metal Canister Impact Hard",
+        "preview": "https://cdn.freesound.org/previews/650/650573_9534185-hq.mp3",
+        "url": "https://freesound.org/people/h2p34/sounds/650573/",
+        "dur": 1.3,
+        "downloads": 1064,
+        "note": "\"metal canister clank\""
+      }
+    ]
+  },
+  "slosh": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "804497",
+        "user": "simeonradivoev",
+        "title": "Metal Water Bottle Sloshes",
+        "preview": "https://cdn.freesound.org/previews/804/804497_2278166-hq.mp3",
+        "url": "https://freesound.org/people/simeonradivoev/sounds/804497/",
+        "dur": 11.6,
+        "downloads": 86,
+        "note": "\"water slosh container\""
+      }
+    ]
+  },
+  "glass": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "455758",
+        "user": "kyles",
+        "title": "door wood old with inlaid glass close hard rattle or window pane shutter.flac",
+        "preview": "https://cdn.freesound.org/previews/455/455758_612689-hq.mp3",
+        "url": "https://freesound.org/people/kyles/sounds/455758/",
+        "dur": 7.8,
+        "downloads": 709,
+        "note": "\"window glass rattle\""
+      }
+    ]
+  },
+  "rollup": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "761945",
+        "user": "FOSSarts",
+        "title": "sliding large metal garage door - 3",
+        "preview": "https://cdn.freesound.org/previews/761/761945_14631530-hq.mp3",
+        "url": "https://freesound.org/people/FOSSarts/sounds/761945/",
+        "dur": 7.5,
+        "downloads": 58,
+        "note": "\"roll up door\""
+      }
+    ]
+  },
+  "strap": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "812058",
+        "user": "nikerk",
+        "title": "Ratchet strap-8",
+        "preview": "https://cdn.freesound.org/previews/812/812058_2039537-hq.mp3",
+        "url": "https://freesound.org/people/nikerk/sounds/812058/",
+        "dur": 1.6,
+        "downloads": 98,
+        "note": "\"ratchet strap\""
+      }
+    ]
+  },
+  "airbrake": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "504865",
+        "user": "rabbydaw",
+        "title": "air_brakes_loud_fade_out.wav",
+        "preview": "https://cdn.freesound.org/previews/504/504865_7708176-hq.mp3",
+        "url": "https://freesound.org/people/rabbydaw/sounds/504865/",
+        "dur": 5.5,
+        "downloads": 1322,
+        "note": "\"truck air brake release\""
+      }
+    ]
+  },
+  "winch": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "454148",
+        "user": "kyles",
+        "title": "ratchet pulley winch pull metal plastic junk slide rattle.flac",
+        "preview": "https://cdn.freesound.org/previews/454/454148_612689-hq.mp3",
+        "url": "https://freesound.org/people/kyles/sounds/454148/",
+        "dur": 3.8,
+        "downloads": 931,
+        "note": "\"winch\""
+      }
+    ]
+  },
+  "knock": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "865364",
+        "user": "Valerie-Vivegnis",
+        "title": "26.07.26- Knocking on Wooden Door 6",
+        "preview": "https://cdn.freesound.org/previews/865/865364_15375955-hq.mp3",
+        "url": "https://freesound.org/people/Valerie-Vivegnis/sounds/865364/",
+        "dur": 2,
+        "downloads": 323,
+        "note": "\"door knock\""
+      }
+    ]
+  },
+  "doorbell": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "555016",
+        "user": "oganesson",
+        "title": "Doorbell",
+        "preview": "https://cdn.freesound.org/previews/555/555016_12434214-hq.mp3",
+        "url": "https://freesound.org/people/oganesson/sounds/555016/",
+        "dur": 2,
+        "downloads": 425,
+        "note": "\"doorbell ding dong\""
+      }
+    ]
+  },
+  "kitchen-bell": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "709925",
+        "user": "Squidems",
+        "title": "Service bell louder",
+        "preview": "https://cdn.freesound.org/previews/709/709925_3199363-hq.mp3",
+        "url": "https://freesound.org/people/Squidems/sounds/709925/",
+        "dur": 6.9,
+        "downloads": 363,
+        "note": "\"service bell\""
+      }
+    ]
+  },
+  "meter": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "740252",
+        "user": "JoontheFloof",
+        "title": "Relay 2",
+        "preview": "https://cdn.freesound.org/previews/740/740252_16085440-hq.mp3",
+        "url": "https://freesound.org/people/JoontheFloof/sounds/740252/",
+        "dur": 0.3,
+        "downloads": 158,
+        "note": "\"relay click\""
+      }
+    ]
+  },
+  "bus-doors": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "379372",
+        "user": "13FPanska_Sychra_Petr",
+        "title": "bus_door_opening.wav",
+        "preview": "https://cdn.freesound.org/previews/379/379372_7024255-hq.mp3",
+        "url": "https://freesound.org/people/13FPanska_Sychra_Petr/sounds/379372/",
+        "dur": 2,
+        "downloads": 3890,
+        "note": "\"bus door open\""
+      }
+    ]
+  },
+  "bus-bell": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "475211",
+        "user": "peteberry007",
+        "title": "routemaster bell nice.mp3",
+        "preview": "https://cdn.freesound.org/previews/475/475211_4592862-hq.mp3",
+        "url": "https://freesound.org/people/peteberry007/sounds/475211/",
+        "dur": 2.3,
+        "downloads": 470,
+        "note": "\"bus bell\""
+      }
+    ]
+  },
+  "trolley": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "877389",
+        "user": "Nox_Sound",
+        "title": "Machine_Manual_Pallet_Jack_RollingOnConcrete_Loop_Stereo",
+        "preview": "https://cdn.freesound.org/previews/877/877389_9250976-hq.mp3",
+        "url": "https://freesound.org/people/Nox_Sound/sounds/877389/",
+        "dur": 8,
+        "downloads": 68,
+        "note": "\"pallet\""
+      }
+    ]
+  }
+}
