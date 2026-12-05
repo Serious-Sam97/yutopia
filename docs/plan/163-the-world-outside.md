@@ -343,6 +343,7 @@ check. Most are anonymous and non-instanced, about 1k triangles each:
       standing on it a silhouette, the eyes' fill coming up slowly.
   - For the month the mask was empty, the lot at night was lit like a room (moonlit blue). The cars beside it
     keep their light; they aren't drawn through the lot's light volume.
+  - Decided 2026-12-05: the pitch-black night stays. The moonlit lot was the bug, not a look to keep.
 - **The sparkle in shade** (`tp/wx3d.ts`). The snow layer runs before the lights, so the sparkle can't know the
   shadow there.
   - It's now worked out there (`wxSpark`) and added after the lights.
