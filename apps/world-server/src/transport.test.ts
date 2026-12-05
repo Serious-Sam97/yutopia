@@ -201,26 +201,85 @@ test("a food run: picked up hot at the kitchen, handed over at the door, paid in
   await waitFor(() => a.toasts.some((t) => t.startsWith("Pick it up at")));
   await standAt(a, food.from.x, food.from.z);
   a.room.send("transport:pick", {});
-  await waitFor(() => a.view?.run?.hand === 1);
-  await waitFor(() => /^load_(bag|pizza)$/.test(String(me(a.room).held)));
+  // (plan 168 phase 9, F12a: into the thermal backpack — every order of the run, the hands free)
+  await waitFor(() => a.view?.run?.pack === food.n);
+  assert.equal(a.view?.run?.hand, 0);
+  assert.equal(me(a.room).held, "");
+  await waitFor(() => (me(a.room).worn & 64) !== 0);
   // (plan 168 phase 0: with a load in hand there's no going off duty — off it, the run paid nothing and said nothing)
   a.room.send("jobs:duty", { job: "transport", on: false });
   await waitFor(() => a.toasts.some((t) => t.startsWith("Deliver your load")));
   assert.equal(a.view?.duty, true);
-  const to = food.to[0];
-  await standNear(a, to.x, to.z);
   const bank = a.money?.bank ?? 0;
-  a.room.send("transport:drop", {});
+  for (let i = 0; i < food.to.length; i++) {
+    const to = food.to[i];
+    await standNear(a, to.x, to.z);
+    a.room.send("transport:drop", {});
+    await waitFor(() => a.handed.length === i + 1);
+  }
   await waitFor(() => a.done.length === 1);
   assert.ok(a.done[0].pay > 0 && !a.done[0].failed, "paid");
-  // (plan 159 F4b: its one hand-over told too, the run's last)
-  assert.equal(a.handed.length, 1);
-  assert.equal(a.handed[0].last, true);
+  // (plan 159 F4b: each hand-over told too, the last the run's last)
+  assert.equal(a.handed.length, food.n);
+  assert.equal(a.handed[food.n - 1].last, true);
   assert.equal(a.handed[0].i, 1);
   assert.ok(a.done[0].tip > 0, "early: a tip");
   await waitFor(() => (a.money?.bank ?? 0) === bank + a.done[0].pay);
   await waitFor(() => a.view?.run === null);
   await waitFor(() => me(a.room).held === "");
+  await waitFor(() => (me(a.room).worn & 64) === 0);
+});
+
+test("(plan 168 phase 9, F12a) the thermal backpack: three doors' orders in it, cooling at half pace, a fall shakes them, one out a door", async () => {
+  const a = await person(1483, 84);
+  a.room.send("mod:hour", { h: 12 });
+  await hired(a);
+  const room = await roomOf(a);
+  assert.ok(room.transport);
+  const id = room.transport.offerFood("diner", 3);
+  assert.ok(id);
+  a.room.send("transport:board", {});
+  await waitFor(() => !!a.view?.board.some((l) => l.id === id));
+  const food = a.view?.board.find((l) => l.id === id);
+  assert.ok(food && food.n === food.to.length && food.n >= 2, `batched: ${food?.n}`);
+  assert.equal(new Set(food.to.map((s) => s.building)).size, food.n, "each a door of its own");
+  a.room.send("transport:take", { id });
+  await waitFor(() => a.view?.run?.id === id);
+  await waitFor(() => (me(a.room).worn & 64) !== 0);
+  assert.equal(a.view?.run?.packOn, true);
+  const from = a.view?.run?.from;
+  assert.ok(from);
+  await standNear(a, from.x, from.z);
+  await waitFor(() => !a.view?.run?.cook, 6000);
+  a.room.send("transport:pick", {});
+  await waitFor(() => a.view?.run?.pack === food.n);
+  assert.equal(a.view?.run?.left, 0);
+  assert.equal(me(a.room).held, "");
+  // (cooling at half pace: two seconds on, about one of warmth gone)
+  const t0 = Date.now();
+  await sleep(2000);
+  a.room.send("transport:board", {});
+  await waitFor(() => (a.view?.run?.hotMs ?? 0) > 0);
+  const hot = a.view?.run?.hotMs ?? 0;
+  const real = Date.now() - t0;
+  assert.ok(hot < real * 0.8 + 400, `cooled ${hot} of ${real}`);
+  // (a fall — down as the game puts you there — shakes every order in it; none on the ground)
+  a.room.send("mod:down", {});
+  await waitFor(() => a.toasts.some((x) => x.startsWith("The backpack took a knock")));
+  assert.equal(a.view?.run?.pack, food.n, "still in it");
+  assert.ok((a.view?.run?.damage ?? 0) > 0.1, `shaken: ${a.view?.run?.damage}`);
+  assert.ok(![...room.state.drops.values()].some((d) => String(d.item).startsWith("load:") && d.owner === 1483));
+  a.room.send("mod:refill", {});
+  await waitFor(() => !me(a.room).downAt);
+  // (one out at each door)
+  for (let i = 0; i < food.to.length; i++) {
+    await standNear(a, food.to[i].x, food.to[i].z);
+    a.room.send("transport:drop", {});
+    await waitFor(() => a.handed.length === i + 1);
+    if (i < food.to.length - 1) assert.equal(a.view?.run?.pack ?? 0, food.n - i - 1);
+  }
+  await waitFor(() => a.done.length === 1);
+  assert.ok(!a.done[0].failed);
 });
 
 test("a parcel round on a trolley; a parcel set down is stolen by someone else (F8a)", async () => {
@@ -820,7 +879,7 @@ test("(plan 168 phase 8) picked up inside: at the pass before the cook — early
   assert.equal(a.view?.run?.hand, 0);
   await waitFor(() => !a.view?.run?.cook, 6000);
   a.room.send("transport:pick", {});
-  await waitFor(() => a.view?.run?.hand === 1);
+  await waitFor(() => (a.view?.run?.pack ?? 0) >= 1);
   a.room.send("transport:quit", {});
   await waitFor(() => a.done.length === 1);
   // the post office's clerk, if one's at work: the round's parcels on the counter one by one
@@ -981,7 +1040,10 @@ test("nobody on duty: the town's courier brings my food, its cab takes me where 
     const b = await person(1462, 79);
     await standAt(b, 420, -393);
     b.room.send("transport:order", { kind: "food" });
-    await waitFor(() => b.toasts.some((t) => t.includes("a courier will see to it")));
+    await waitFor(() => b.toasts.some((t) => t.includes("a courier will see to it"))).catch((e) => {
+      console.log("DBG toasts", JSON.stringify(b.toasts), me(b.room).level, me(b.room).x, me(b.room).y);
+      throw e;
+    });
     await waitFor(() => b.toasts.some((t) => t.startsWith("A courier brought your food")), 20_000);
     b.room.send("transport:order", { kind: "taxi", to: "church" });
     await waitFor(() => b.toasts.some((t) => t.startsWith("The town's cab took you to")), 20_000);

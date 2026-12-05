@@ -206,7 +206,7 @@ export function LampErrand() {
         ? pt
           ? `Próxima parada · ${next}`
           : `Next stop · ${next}`
-        : run.hand > 0
+        : run.hand > 0 || (run.pack ?? 0) > 0
           ? pt
             ? `Leve até ${next}`
             : `Take it to ${next}`
@@ -254,6 +254,7 @@ export function LampErrand() {
           {[
             run.left > 0 ? `${run.left} ${pt ? "a pegar" : "to pick up"}` : "",
             run.hand > 0 ? `${run.hand} ${pt ? "na mão" : "in hand"}` : "",
+            (run.pack ?? 0) > 0 ? `${run.pack} ${pt ? "na mochila térmica" : "in the backpack"}` : "",
             inside > 0 ? `${inside} ${pt ? "no veículo" : "aboard"}` : "",
             `${run.given}/${run.n} ${pt ? "entregues" : "delivered"}`,
             run.lost > 0 ? `${run.lost} ${pt ? "perdidos" : "lost"}` : "",

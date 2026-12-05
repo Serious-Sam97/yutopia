@@ -498,3 +498,27 @@ the phone from anywhere; the vehicle it names stays advice).
   cooking; the clerk brings parcels one by one" (a cook and a clerk placed as God mode lays them).
 - Left: a pass or a counter on another floor than the ground's (the door then, as before); the trolley standing by
   the post office's door; the slide's clip (phase 18); the kitchen's bell (phase 17).
+
+### Phase 9 — the courier (F12a) — done
+
+- **The thermal backpack**: a food run's courier wears it — on foot, on a bicycle, on a scooter (`packWorn`), never
+  in a car — from the moment the run's taken to its last door; everyone sees it (`WORN.thermal`, bit 64 of
+  `Player.worn`, kept through `wear()`); an orange insulated bag on the back, leaning with it (`thermalPack` in
+  `cargo3d.ts`, `gearShow("thermal")`). Not an item of the pockets: the run's own, as the trolley is.
+- **Into it, hands free**: at the kitchen every order of the run goes into the backpack at once (`Run.pack`, up to
+  `PACK.holds` 3; `RunView.pack/packOn`) — the hands stay empty, so a bicycle's ridden with both. "Into the thermal
+  backpack · 3 orders"; on the card "3 in the backpack".
+- **Batched orders**: 45% of the board's food (`PACK.share`) is two or three doors from the one kitchen, each a home
+  of its own (`makeFood(from, doors)`; NPCs with a home first, then doors in town), priced over the whole way. One
+  out a door: "Hand over from the backpack · Ana · House 3"; each door its stamp, its line, its NPC fed there.
+- **Half the cooling** (`PACK.cool`): in the backpack the order's clock is held back by half of each tick — its
+  warmth, its pay's time and its time out all the same clock.
+- **A fall shakes them**: a hit, a fall or going down with orders in it knocks every one (`PACK.fall` through
+  phase 6's `strike`, and the run's damage) — nothing on the ground, "The backpack took a knock."
+- **The scooter's box**: four bags (`PLACES.scooter` 1 → 4).
+- `transport.offerFood(kitchen, doors)` for the tests.
+- Tests: shared "the thermal backpack: on foot, a bicycle, a scooter — never in a car"; the server's "three doors'
+  orders in it, cooling at half pace, a fall shakes them, one out a door"; the food run and the knocked-down tests
+  rewritten for it (in the backpack, not in the hands; shaken, not dropped).
+- Left: the backpack off and on as a clip (phase 18); a jump alone doesn't shake it (a fall does); pizza boxes ride
+  in it as bags do; first person doesn't draw it (as the Strike pack).

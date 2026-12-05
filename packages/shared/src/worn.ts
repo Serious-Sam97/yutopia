@@ -14,6 +14,9 @@ export const WORN = {
   slingDb: 16,
   /** (plan 123) an umbrella in her left hand: open over her in rain out on the land, else furled */
   umbrella: 32,
+  /** (plan 168 phase 9, F12a) the courier's thermal backpack on her back (Transport's, on duty: on foot, a bicycle,
+   *  a scooter) */
+  thermal: 64,
 } as const;
 export type Worn = keyof typeof WORN;
 

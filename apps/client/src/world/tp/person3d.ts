@@ -370,7 +370,7 @@ export interface Mats {
    *  null (the drawn one stands in) */
   gun?: (kind: string) => Object3D | null;
   /** (plan 119) the Strike Park's gear — a fresh copy of the knife, the charge or the pack, once the view has it */
-  gear?: (name: "knife" | "charge" | "pack") => Object3D | null;
+  gear?: (name: "knife" | "charge" | "pack" | "thermal") => Object3D | null;
   /** (plan 145) a Transport load in both hands (shared held.ts load_*), or the hand trolley: its model, life size */
   cargo?: (kind: string) => Object3D | null;
   /** (plan 148) a builder's tool (the axe, the hammer, the sledge): its model, life size, gripped at its origin */
@@ -2675,15 +2675,20 @@ export class Person3D {
   // ── (plan 119) the Strike Park's gear on a body: the knife (CS's slash and stab), the charge (in both hands, knelt
   // over planting or defusing), the pack on the carrier's back. Their own models (the view's lifeGear), placed each
   // frame under the body's root; the arms put to them after the pose (strike/flag.ts says who has what) ──
-  private gearObj: Record<"knife" | "charge" | "pack", Object3D | null> = { knife: null, charge: null, pack: null };
+  private gearObj: Record<"knife" | "charge" | "pack" | "thermal", Object3D | null> = {
+    knife: null,
+    charge: null,
+    pack: null,
+    thermal: null,
+  };
   private gearW = 0;
-  private gearShow(name: "knife" | "charge" | "pack", on: boolean): Object3D | null {
+  private gearShow(name: "knife" | "charge" | "pack" | "thermal", on: boolean): Object3D | null {
     let o = this.gearObj[name];
     if (on && !o) {
       o = this.mats.gear?.(name) ?? null;
       if (o) {
         o.traverse((m) => {
-          m.castShadow = name !== "pack" || this.part === "all";
+          m.castShadow = (name !== "pack" && name !== "thermal") || this.part === "all";
           m.frustumCulled = false;
         });
         this.root.add(o);
@@ -2927,6 +2932,8 @@ export class Person3D {
     // (the pack on the back: the body others see — never first person's arms, whose reload swung it into the view:
     // the user's feedback, 2026-11-23)
     const pack = this.gearShow("pack", this.part === "all" && !!id && strikeKeys.packs.has(id) && up);
+    // (plan 168 phase 9, F12a) the courier's thermal backpack: a food run's, on foot or astride — the same place
+    const thermal = this.gearShow("thermal", this.part === "all" && !!p.thermal && !pack && !this.limp?.on);
     this.gearW += ((knifeOn || holdOn || kneel ? 1 : 0) - this.gearW) * (1 - Math.exp(-dt * 14));
     const w = this.gearW;
     const shR = this.model.bone("shoulderR");
@@ -2949,6 +2956,19 @@ export class Person3D {
       pack.position.set((R.x + L.x) / 2, c.y - 0.04 * s, c.z - 0.17 * s);
       pack.quaternion.setFromAxisAngle(gY, Math.PI);
       pack.scale.setScalar(inv * s);
+    }
+    if (thermal) {
+      const chest = this.model.bone("chest");
+      const c = chest
+        ? this.root.worldToLocal(chest.getWorldPosition(gV[3]))
+        : gV[3].copy(R).add(L).multiplyScalar(0.5);
+      thermal.position.set((R.x + L.x) / 2, c.y - 0.06 * s, c.z - 0.13 * s);
+      // (with the back's lean — the hips to the shoulders —, so it rides the back on a bicycle too)
+      const hips = this.model.bone("hips");
+      const h = hips ? this.root.worldToLocal(hips.getWorldPosition(gV[4])) : null;
+      const lean = h ? Math.atan2((R.z + L.z) / 2 - h.z, Math.max(0.05, (R.y + L.y) / 2 - h.y)) : 0;
+      thermal.rotation.set(-lean, Math.PI, 0, "YXZ");
+      thermal.scale.setScalar(inv * s);
     }
     if (w < 0.01) return;
     const now = performance.now();
@@ -6152,7 +6172,7 @@ export class Person3D {
     this.dish?.dispose();
     this.dish = null;
     // (plan 119: the gear's copies share the view's loaded meshes — let go, never disposed)
-    for (const k of ["knife", "charge", "pack"] as const) this.gearShow(k, false);
+    for (const k of ["knife", "charge", "pack", "thermal"] as const) this.gearShow(k, false);
     this.model.dispose();
     this.shadow.geometry.dispose();
     (this.shadow.material as Material).dispose();

@@ -328,3 +328,16 @@ test("(plan 168 phase 8) kitchens and the post office by the hour: the diner nev
   for (let h = 0; h < 24; h++) assert.ok(["diner", "bakery", "bar"].some((k) => shopOpen(k, h)));
   assert.equal(Object.keys(SHOP_HOURS).length, 4);
 });
+
+test("(plan 168 phase 9, F12a) the thermal backpack: on foot, a bicycle, a scooter — never in a car; three orders, half the cooling", async () => {
+  const { PACK, packWorn, PLACES } = await import("./transport");
+  const { WORN, wears } = await import("./worn");
+  assert.ok(packWorn(null) && packWorn("bike_town") && packWorn("bike_bmx") && packWorn("scooter"));
+  assert.ok(!packWorn("van") && !packWorn("hatch") && !packWorn("bus"));
+  assert.equal(PACK.holds, 3);
+  assert.ok(PACK.batch[0] >= 2 && PACK.batch[1] <= PACK.holds);
+  assert.ok(PACK.cool > 0 && PACK.cool < 1);
+  assert.equal(PLACES.scooter, 4);
+  assert.equal(WORN.thermal, 64);
+  assert.ok(wears(64, "thermal") && !wears(63, "thermal"));
+});

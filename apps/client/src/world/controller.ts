@@ -3308,6 +3308,7 @@ export class WorldController {
       slingAk: wears(p.worn, "slingAk") || undefined,
       slingSn: wears(p.worn, "slingSn") || undefined,
       slingDb: wears(p.worn, "slingDb") || undefined,
+      thermal: wears(p.worn, "thermal") || undefined,
       // (plan 123) an umbrella in the left hand: open in rain or sleet out on the land, else furled
       umbrella: wears(p.worn, "umbrella") ? (this.wetAt(p) ? "open" : "shut") : undefined,
       arm: p.arm,

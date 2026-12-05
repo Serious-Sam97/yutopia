@@ -548,7 +548,7 @@ export const loadLines = (l: Pick<Load, "kind" | "from" | "to">): [string, strin
 
 // ── vehicles: the boot places each kind gives (F1: your own car too, if the load fits its boot) ──
 /** Boot places by car kind (shared car/specs.ts CarKind; a kind not here carries nothing). The scooter's box takes one
- *  food bag; the depot's box truck and lorry the big loads. */
+ *  food bags (plan 168 phase 9: four); the depot's box truck and lorry the big loads. */
 export const PLACES: Readonly<Record<string, number>> = {
   sedan: 4,
   hatch: 4,
@@ -557,7 +557,7 @@ export const PLACES: Readonly<Record<string, number>> = {
   pickup: 8,
   van: 10,
   snowcat: 2,
-  scooter: 1,
+  scooter: 4,
   boxtruck: 18,
   lorry: 40,
 };
@@ -665,6 +665,13 @@ export const shopOpen = (building: string, hour: number): boolean => {
 export const COOK_MS: readonly [number, number] = [12_000, 40_000];
 /** The clerk brings a round's parcels from the cage to the counter: one every this long (ms), the first there. */
 export const CLERK_MS = 4000;
+// ── (plan 168 phase 9, F12a) the courier: the thermal backpack ──
+/** Orders the backpack holds; how fast they cool in it (a share of the clock); the board's batches (doors a run:
+ *  least, most) and how often a food order is one; what a fall shakes them by. */
+export const PACK = { holds: 3, cool: 0.5, batch: [2, 3], share: 0.45, fall: 0.4 } as const;
+/** Worn on foot, on a bicycle, on a scooter — off in a car's seat (it's on the seat beside you). */
+export const packWorn = (riding: string | null): boolean =>
+  riding === null || riding === "scooter" || riding.startsWith("bike_");
 /** How near the pass or the counter (m) an order's taken. */
 export const PASS_REACH = 2.6;
 /** Within this of a dock (m), a vehicle's back: loaded or unloaded at once — the back-in (F6a). */
@@ -739,6 +746,9 @@ export interface RunView {
   /** ms since taken, since picked up (food's warmth), its time */
   ms: number;
   hotMs: number;
+  /** (plan 168 phase 9, F12a) the courier's backpack: how many orders are in it (worn: `packOn`) */
+  pack?: number;
+  packOn?: boolean;
   /** (plan 168 phase 8) food: still cooking — ms till it's up at the pass; parcels: how many are on the counter */
   cook?: number;
   ready?: number;

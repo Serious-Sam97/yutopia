@@ -185,7 +185,7 @@ async function standNear(p: Person, x: number, z: number) {
   await sleep(150);
 }
 
-test("plan 151: knocked down, the load falls where I lie — food hurt by it", async () => {
+test("plan 151: knocked down, food's hurt by it — in the backpack it's shaken, not dropped (plan 168 phase 9)", async () => {
   const a = await person(1462, 79);
   a.room.send("mod:hour", { h: 15 });
   await hired(a);
@@ -196,21 +196,16 @@ test("plan 151: knocked down, the load falls where I lie — food hurt by it", a
   await waitFor(() => a.view?.run?.id === food.id);
   await standAt(a, food.from.x, food.from.z);
   a.room.send("transport:pick", {});
-  await waitFor(() => a.view?.run?.hand === 1);
+  await waitFor(() => (a.view?.run?.pack ?? 0) >= 1);
   const room = await roomOf(a);
   const p = room.state.players.get(a.room.sessionId);
   assert.ok(p);
   // (down as the game puts you there — survival's goDown, the admins' mod:down)
   a.room.send("mod:down", {});
   await waitFor(() => !!me(a.room).downAt);
-  await waitFor(() => a.view?.run?.hand === 0);
-  await waitFor(() => a.toasts.some((t) => t.startsWith("You dropped the load")));
-  assert.ok((a.view?.run?.damage ?? 0) >= 0.2, `hurt: ${a.view?.run?.damage}`);
-  assert.ok(
-    [...room.state.drops.values()].some(
-      (d) => String(d.item).startsWith("load:") && Math.hypot(d.x - p.x, d.y - p.y) < 2,
-    ),
-  );
+  await waitFor(() => a.toasts.some((t) => t.startsWith("The backpack took a knock")));
+  await waitFor(() => (a.view?.run?.damage ?? 0) >= 0.19);
+  assert.ok((a.view?.run?.pack ?? 0) >= 1, "still in the backpack");
   a.room.send("mod:refill", {});
   await waitFor(() => !me(a.room).downAt);
   a.room.send("transport:quit", {});

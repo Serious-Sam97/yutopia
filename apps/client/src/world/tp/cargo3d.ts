@@ -147,6 +147,27 @@ export function cargoFar(c: CargoKind): BufferGeometry {
   made.set(key, g);
   return g;
 }
+/** (plan 168 phase 9, F12a) the courier's thermal backpack: a square insulated bag — its origin the middle of the face
+ *  against the back, +z out of it —, the lid's band, a reflective strip, the two straps over the shoulders. */
+export function thermalPack(): BufferGeometry {
+  let g = made.get("thermal");
+  if (g) return g;
+  const O = 0xe8731c;
+  const D = 0x24262a;
+  const ps = [
+    box(0.4, 0.42, 0.3, 0, 0, 0.15, O),
+    box(0.405, 0.05, 0.305, 0, 0.19, 0.15, D),
+    box(0.3, 0.035, 0.004, 0, 0.02, 0.302, 0xd8dcd8),
+    box(0.405, 0.03, 0.305, 0, -0.195, 0.15, D),
+    box(0.05, 0.4, 0.02, -0.12, 0.02, -0.01, D),
+    box(0.05, 0.4, 0.02, 0.12, 0.02, -0.01, D),
+    box(0.12, 0.02, 0.03, 0, 0.225, 0.15, D),
+  ];
+  g = mergeGeometries(ps, false);
+  for (const p of ps) p.dispose();
+  made.set("thermal", g);
+  return g;
+}
 /** One load's model (cached; never disposed — a handful of them): the life look's once adopted, else procedural. */
 export function cargoModel(c: CargoKind): BufferGeometry {
   return life.get(c) ?? cargoFar(c);

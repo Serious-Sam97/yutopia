@@ -198,6 +198,16 @@ export function transportPrompt(c: Host): Prompt | null {
       };
     return null;
   }
+  // (plan 168 phase 9, F12a) orders in the thermal backpack: one out of it at its door
+  if ((r.pack ?? 0) > 0) {
+    const at = stopHere(c, r);
+    if (at)
+      return {
+        objectId: `load:drop|${at.name}`,
+        kind: "load:drop",
+        label: P ? `Entregar da mochila · ${stopName(at, true)}` : `Hand over from the backpack · ${stopName(at)}`,
+      };
+  }
   const car = c.cars?.loadBackNear(BOOT_REACH);
   const aboard = (id: string) => r.aboard.find((a) => a.car === id)?.n ?? 0;
   if (car && aboard(car.id) > 0) {
@@ -239,7 +249,8 @@ export function transportPrompt(c: Host): Prompt | null {
   }
   if (r.left > 0 && near(c, r.from, r.from.inside ? PASS_REACH : DROP_REACH + 1.5)) {
     // (plan 168 phase 4, F8a) E: one in the hands; held, with two or more small ones left: the trolley's stack
-    const many = r.left > 1 && trolleyTakes(r.cargo) > 1 ? Math.min(r.left, trolleyTakes(r.cargo)) : 1;
+    const packed = r.kind === "food" && !!r.packOn;
+    const many = !packed && r.left > 1 && trolleyTakes(r.cargo) > 1 ? Math.min(r.left, trolleyTakes(r.cargo)) : 1;
     return {
       objectId: `load:pick|${r.id}`,
       kind: "load:pick",
@@ -253,9 +264,13 @@ export function transportPrompt(c: Host): Prompt | null {
             ? P
               ? "O atendente está trazendo a próxima"
               : "The clerk's fetching the next one"
-            : P
-              ? `Pegar · ${name(r.cargo)}`
-              : `Pick up · ${name(r.cargo)}`) +
+            : packed
+              ? P
+                ? `Pôr na mochila térmica · ${r.left} ${r.left > 1 ? "pedidos" : "pedido"}`
+                : `Into the thermal backpack · ${r.left} ${r.left > 1 ? "orders" : "order"}`
+              : P
+                ? `Pegar · ${name(r.cargo)}`
+                : `Pick up · ${name(r.cargo)}`) +
         (many > 1 ? (P ? ` — segure: o carrinho (${many})` : ` — hold: the trolley (${many})`) : ""),
     };
   }

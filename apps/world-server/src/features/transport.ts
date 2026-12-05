@@ -75,7 +75,9 @@ import {
   meter as meterPay,
   type Orderer,
   offBody,
+  PACK,
   PASS_REACH,
+  packWorn,
   palletCode,
   palletOf,
   payFor,
@@ -98,6 +100,7 @@ import {
   VEHICLE_NAME,
   warmth,
 } from "@yutopia/shared/transport";
+import { WORN } from "@yutopia/shared/worn";
 import { Drop, type Player, type Vehicle } from "../schema.ts";
 import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
@@ -133,7 +136,7 @@ export interface TransportHooks {
   /** (plan 168) a cargo load laid on the board by hand, dock to dock (their buildings): its id (the tests') */
   offer(from: string, to: string, cargo: CargoKind, n: number): string | null;
   /** (plan 168 phase 8) a food order laid on the board from this kitchen (the tests') */
-  offerFood(kitchen: string): string | null;
+  offerFood(kitchen: string, doors?: number): string | null;
   /** (plan 168 phase 3) the docks (their buildings) where the dock hand's at work on someone's truck now */
   handAt(): string[];
   /** a car of this key now (its kind, its back, stopped) */
@@ -194,6 +197,11 @@ interface Run {
   ruin: number;
   /** (plan 168 phase 8) food: when the cook has it up at the pass (0: no wait) */
   upAt: number;
+  /** (plan 168 phase 9, F12a) orders in the thermal backpack (hands free); the clock it last cooled by; the fall
+   *  it was last shaken by */
+  pack: number;
+  packAt?: number;
+  packJolt?: number;
   viewAt?: number;
   /** (plan 168 phase 7) how many the receivers refused (ruined) */
   refused: number;
@@ -502,7 +510,7 @@ registerFeature((room: WorldRoom) => {
   };
   /** (plan 168 phase 8) open at this hour (every hour with YUTOPIA_SHOPS_OPEN) */
   const shopIn = (key: string) => SHOPS_OPEN || shopOpen(key, room.state.hour);
-  const makeFood = (from?: string): Load | null => {
+  const makeFood = (from?: string, doors = 0): Load | null => {
     const open = KITCHENS.filter(shopIn);
     const kitchen = open.length ? bOf(from ?? pick1(open)) : undefined;
     if (!kitchen) return null;
@@ -521,13 +529,34 @@ registerFeature((room: WorldRoom) => {
     };
     // (plan 151: the bakery's a bag of bread; the bar's and the diner's pizza boxes or a bag)
     const cargo: CargoKind = kitchen.key === "bakery" || Math.random() < 0.6 ? "bag" : "pizza";
+    // (plan 168 phase 9, F12a) batched: two or three doors' orders from the one kitchen, for the backpack — each
+    // other door a home of its own
+    const want =
+      doors ||
+      (Math.random() < PACK.share
+        ? PACK.batch[0] + Math.floor(Math.random() * (PACK.batch[1] - PACK.batch[0] + 1))
+        : 1);
+    const tos = [to];
+    const others = homes.filter((o) => o.key !== h?.key).sort(() => Math.random() - 0.5);
+    for (const o of others) {
+      if (tos.length >= Math.min(want, PACK.holds)) break;
+      const ob = bOf(o.home);
+      if (!ob || ob.key === kitchen.key || tos.some((t) => t.building === ob.key)) continue;
+      tos.push({ ...stopAt(ob), name: `${o.name} · ${ob.name}`, npc: o.key, tag: "home", who: o.name });
+    }
+    // (not enough of them with a home: doors in town)
+    for (const ob of [...homesOfTown()].sort(() => Math.random() - 0.5)) {
+      if (tos.length >= Math.min(want, PACK.holds)) break;
+      if (ob.key === kitchen.key || tos.some((t) => t.building === ob.key)) continue;
+      tos.push({ ...stopAt(ob), name: ob.name, tag: "door" });
+    }
     return make(
       "food",
       h ? { npc: h.key, name: h.name } : { town: true, name: b.name },
       stopAt(kitchen),
-      [to],
+      tos,
       cargo,
-      1,
+      tos.length,
     );
   };
   const makeParcels = (): Load | null => {
@@ -899,7 +928,7 @@ registerFeature((room: WorldRoom) => {
     }
     // (all picked or nothing in hand and none left to pick: the next stop not done)
     const toGo = l.to.find((s) => !s.done) ?? null;
-    if (r.left > 0 && r.hand === 0 && sumAboard(r) === 0) return l.from;
+    if (r.left > 0 && r.hand === 0 && r.pack === 0 && sumAboard(r) === 0) return l.from;
     if (toGo?.uid) {
       const q = playerOf(toGo.uid);
       if (q) return { ...toGo, x: q.x, z: q.y };
@@ -912,6 +941,7 @@ registerFeature((room: WorldRoom) => {
     const l = r.load;
     const f = r.fareKey ? room.npcMind?.fareOf(r.fareKey) : null;
     const rank = rankOf(xpOf(r.uid));
+    const p0 = playerOf(r.uid);
     return {
       id: l.id,
       kind: l.kind,
@@ -946,6 +976,8 @@ registerFeature((room: WorldRoom) => {
       ruined: r.ruin,
       ms: now - (l.taken?.at ?? now),
       hotMs: r.hotAt ? now - r.hotAt : 0,
+      pack: r.pack || undefined,
+      packOn: (l.kind === "food" && !!p0 && packOn(p0)) || undefined,
       cook: r.upAt > now && !r.hotAt ? r.upAt - now : undefined,
       ready:
         l.from.inside && l.cargo === "parcel" && r.left > 0
@@ -1007,6 +1039,13 @@ registerFeature((room: WorldRoom) => {
     // (plan 151: a trolley's stack — its cargo and how many — rides in heldAt, so everyone draws it with its load;
     // plan 168 phase 4: parcels stacked in the arms, their count there — shared armsStack)
     p.heldAt = trolley ? trolleyCode(cargo, n) : cargo === "parcel" && n > 1 ? Math.min(ARMS_STACK, n) : Date.now();
+  };
+  /** (plan 168 phase 9, F12a) the thermal backpack on their back: a food run's, on foot, on a bicycle or a scooter */
+  const packOn = (p: Player) => {
+    if (runs.get(p.uid)?.load.kind !== "food") return false;
+    if (p.busy.startsWith("ride:")) return false;
+    const c = drivingOf(p);
+    return packWorn(p.busy.startsWith("drive:") ? (c?.kind ?? "car") : null);
   };
   const busyHands = (p: Player) => p.busy.startsWith("drive:") || p.busy.startsWith("ride:") || p.hp <= 0 || !!p.downAt;
   const mkDrop = (p: Player, cargo: CargoKind, n: number, owner: number, at?: { x: number; y: number }): Drop => {
@@ -1186,8 +1225,7 @@ registerFeature((room: WorldRoom) => {
     const base = Math.round(sum.pay * share);
     // the orderer's side: an NPC fed, a player told
     if (l.kind === "food") {
-      const to = l.to[0];
-      if (to?.npc) room.npcMind?.nudge(to.npc, { hunger: 100 });
+      for (const to of l.to) if (to.npc) room.npcMind?.nudge(to.npc, { hunger: 100 });
     }
     if ("uid" in l.who) {
       const q = playerOf(l.who.uid);
@@ -1360,6 +1398,7 @@ registerFeature((room: WorldRoom) => {
       dent: 0,
       ruin: 0,
       refused: 0,
+      pack: 0,
       hotAt: 0,
       own: false,
       fareKey: "",
@@ -1482,10 +1521,22 @@ registerFeature((room: WorldRoom) => {
     }
     const onCounter = inside && c === "parcel" ? onDesk(r) - (r.load.n - r.left) : r.left;
     if (onCounter <= 0) return say(p, "The clerk's fetching the next one.", "O atendente está buscando a próxima.");
-    const many = !!m?.trolley && trolleyTakes(c) > 1 ? Math.min(r.left, onCounter, trolleyTakes(c)) : 1;
+    // (plan 168 phase 9, F12a) food with the backpack on: every order of the run into it, the hands free
+    const packed = r.load.kind === "food" && packOn(p);
+    const many = packed
+      ? Math.min(r.left, PACK.holds - r.pack)
+      : !!m?.trolley && trolleyTakes(c) > 1
+        ? Math.min(r.left, onCounter, trolleyTakes(c))
+        : 1;
+    if (many <= 0) return;
     r.left -= many;
-    r.hand = many;
-    r.trolley = many > 1 || !!m?.trolley;
+    if (packed) {
+      r.pack += many;
+      r.packAt = Date.now();
+    } else {
+      r.hand = many;
+      r.trolley = many > 1 || !!m?.trolley;
+    }
     if (!r.hotAt) {
       r.hotAt = Date.now();
       // (plan 151 phase 4: food — the cook at work there hands the order over the counter)
@@ -1503,7 +1554,7 @@ registerFeature((room: WorldRoom) => {
         }
       }
     }
-    setHands(p, c, many, r.trolley && CARGO[c].carry);
+    if (!packed) setHands(p, c, many, r.trolley && CARGO[c].carry);
     dirty = true;
     sendTo(p);
   });
@@ -1693,8 +1744,10 @@ registerFeature((room: WorldRoom) => {
   room.on("transport:drop", (client) => {
     const p = ready(client);
     const r = p ? runs.get(p.uid) : undefined;
-    if (!p || !r || r.hand <= 0 || busyHands(p)) return;
+    if (!p || !r || (r.hand <= 0 && r.pack <= 0) || busyHands(p)) return;
     const l = r.load;
+    // (plan 168 phase 9, F12a) nothing in the hands: one out of the backpack, for this door
+    const fromPack = r.hand <= 0;
     const reach = l.kind === "cargo" ? DOCK_REACH : DROP_REACH + 0.6;
     // (plan 159: the nearest stop I'm at — terraced doors side by side: the one I stand at, not the first listed)
     const at = l.to
@@ -1738,7 +1791,7 @@ registerFeature((room: WorldRoom) => {
       giveAct(p, withId);
       taken = !!withId;
     }
-    const gave = l.kind === "parcels" ? 1 : r.hand;
+    const gave = l.kind === "parcels" || fromPack ? 1 : r.hand;
     // (plan 168 phase 7, F6b) who's there looks at it: the ruined refused (unpaid), a line by its state, by the
     // clock, by its warmth — a dock's foreman counts it off
     const nowAt = Date.now();
@@ -1759,7 +1812,9 @@ registerFeature((room: WorldRoom) => {
           Math.random(),
         );
     if (line && said) npcSay(said, ...line);
-    r.hand -= gave;
+    if (fromPack) r.pack -= gave;
+    else r.hand -= gave;
+    if (l.kind === "food" && at.npc) room.npcMind?.nudge(at.npc, { hunger: 100 });
     if (l.kind !== "cargo") at.done = true;
     // (plan 159 F4b: each hand-over seen — the stamp, its share of the pay, the stop ticked)
     const hc = clientOf(p);
@@ -1789,7 +1844,9 @@ registerFeature((room: WorldRoom) => {
         `Recusado: ${got.refused} estragado${got.refused > 1 ? "s" : ""}.`,
         "warn",
       );
-    if (r.hand <= 0) {
+    if (fromPack) {
+      // (the hands were never full)
+    } else if (r.hand <= 0) {
       r.trolley = false;
       // (the hands empty as they meet — the arms out first)
       const was = p.held;
@@ -2017,8 +2074,8 @@ registerFeature((room: WorldRoom) => {
   });
 
   const hooks: TransportHooks = {
-    offerFood(kitchen) {
-      const l = makeFood(kitchen);
+    offerFood(kitchen, doors) {
+      const l = makeFood(kitchen, doors);
       if (!l) return null;
       board.set(l.id, l);
       dirty = true;
@@ -2206,6 +2263,11 @@ registerFeature((room: WorldRoom) => {
           courierDone(couriers[i].load);
           couriers.splice(i, 1);
         }
+      // (plan 168 phase 9, F12a) the thermal backpack seen on a food run's courier — a bit of `worn`
+      for (const q of players()) {
+        const on = packOn(q);
+        if (on !== !!(q.worn & WORN.thermal)) q.worn = on ? q.worn | WORN.thermal : q.worn & ~WORN.thermal;
+      }
       // each run: the taxi's fare, the bus, out of time
       for (const r of [...runs.values()]) {
         const l = r.load;
@@ -2299,6 +2361,20 @@ registerFeature((room: WorldRoom) => {
             say(p, "The top one's off the stack.", "A de cima caiu da pilha.", "warn");
           }
           r.joltAt = Math.max(jolt, now - 400);
+        }
+        // (plan 168 phase 9, F12a) in the backpack: cooling at half pace (its clock held back), and a fall, a hit or
+        // going down shakes every order in it
+        if (r.pack > 0) {
+          if (r.hotAt && r.packAt) r.hotAt = Math.min(now, r.hotAt + (now - r.packAt) * (1 - PACK.cool));
+          r.packAt = now;
+          const jolt = Math.max(p.hitAt || 0, p.fellAt || 0, p.downAt || 0);
+          if (jolt > (r.packJolt ?? now - 400)) {
+            hurt(r, (PACK.fall * 0.5 * r.pack) / l.n);
+            strike(r, PACK.fall, r.pack);
+            say(p, "The backpack took a knock.", "A mochila levou uma pancada.", "warn");
+            sendTo(p);
+          }
+          r.packJolt = Math.max(jolt, now - 400);
         }
         // (plan 151 phase 0: down — knocked out, shot — what's in the hands falls where they lie; food's hurt by it)
         if (r.hand > 0 && l.cargo && (p.downAt || p.hp <= 0)) {

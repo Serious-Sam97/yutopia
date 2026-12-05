@@ -6,7 +6,7 @@ import { afterFrame, afterFrameSteps } from "../after-frame";
 import { panOf, setEarYaw } from "../ear";
 import { hairLit } from "../look/hair-pass";
 import { setBoardRenderer } from "../skate/board3d";
-import { adoptLife as adoptLifeCargo, cargoModel, trolleyModel } from "./cargo3d";
+import { adoptLife as adoptLifeCargo, cargoModel, thermalPack, trolleyModel } from "./cargo3d";
 import { cellGateModel, swingGate } from "./cell3d";
 import { HIRING, hiringSign } from "./hiring3d";
 import { taserModel } from "./taser3d";
@@ -4171,7 +4171,13 @@ void main() {
         },
         pball: (n) => heldPoolBall(n, (m) => this.light.patch(m)),
         gun: life ? (kind) => this.lifeGun(kind) : undefined,
-        gear: (name) => this.lifeGear(name),
+        // (plan 168 phase 9: the courier's thermal backpack its own, procedural)
+        gear: (name) => {
+          if (name !== "thermal") return this.lifeGear(name);
+          const m = new Mesh(thermalPack(), prop("vertex"));
+          m.castShadow = true;
+          return m;
+        },
         // (plan 145) a Transport load in the hands, or the hand trolley (a stack of parcels on it)
         cargo: (kind) => {
           // (plan 151: the trolley's stack — its load and how many — from its pusher's heldAt; a load in the hands the
