@@ -210,7 +210,7 @@ function step(o: Lz, gathering: boolean, whole: boolean) {
   const kids = c.kids;
   const n = kids.length;
   // (a thin one, itself as it was, not in a turn that takes all of it: its children in turns)
-  if (c.quiet && n >= THIN && !changed && !whole) return turns(o, c, gathering);
+  if (c.quiet && n >= THIN && !changed) return turns(o, c, gathering, whole);
   for (let i = 0; i < n; i++) {
     const x = kids[i] as Lz;
     const xk = x._lz;
@@ -227,8 +227,10 @@ function step(o: Lz, gathering: boolean, whole: boolean) {
 }
 
 // A thin one's children: this pass's quarter of them — each whole, but a thin one, which takes its own turns —
-// then the ones kept in hand.
-function turns(o: Lz, c: Kept, gathering: boolean) {
+// then the ones kept in hand. In a turn that takes all of it (`whole`: it's under a child on its turn — it won't be
+// back for three passes), every one of them, thin ones too: still one by one, so what moved in it is kept in hand
+// when its parent is (else it would wait its turn here a second time).
+function turns(o: Lz, c: Kept, gathering: boolean, whole: boolean) {
   const kids = c.kids;
   const n = kids.length;
   let hot = c.hot;
@@ -236,6 +238,10 @@ function turns(o: Lz, c: Kept, gathering: boolean) {
     // (the first time: all of them, till each is known still)
     hot = new Set(kids);
     c.hot = hot;
+  }
+  if (whole) {
+    for (let i = 0; i < n; i++) look(o, c, hot, kids[i] as Lz, gathering, true, true);
+    return;
   }
   c.turn = (c.turn + 1) & (EVERY - 1);
   for (let i = c.turn; i < n; i += EVERY) look(o, c, hot, kids[i] as Lz, gathering, true);
@@ -249,7 +255,7 @@ function turns(o: Lz, c: Kept, gathering: boolean) {
 // STILL looks, it's thin itself, it's three's own kind, or it gave the gather something (that list is every
 // frame's: one left to its turn must have had nothing for it — and one shown again since, or with the floor gone
 // up, is gathered on its turn: a few frames drawn though my floor hides it).
-function look(o: Lz, c: Kept, hot: Set<Object3D>, x: Lz, gathering: boolean, whole: boolean) {
+function look(o: Lz, c: Kept, hot: Set<Object3D>, x: Lz, gathering: boolean, whole: boolean, through = false) {
   let xk = x._lz;
   if (xk ? xk.own : x.updateMatrixWorld !== base || !!x.pivot) {
     x.updateMatrixWorld(c.v !== (xk?.pv ?? -2));
@@ -265,7 +271,7 @@ function look(o: Lz, c: Kept, hot: Set<Object3D>, x: Lz, gathering: boolean, who
   const g = gathering || (G !== null && x === G.root && x.visible);
   const before = moved;
   const outAt = g ? (G as Gather).out.length : 0;
-  step(x, g, whole && !thin);
+  step(x, g, whole && (through || !thin));
   xk = x._lz as Kept;
   xk.seen = pass;
   if (moved !== before) xk.still = 0;

@@ -250,3 +250,36 @@ test("a quiet part gathers what a waking one does", () => {
     assert.equal(got(a), got(b), `hidden, frame ${i}`);
   }
 });
+
+test("what moved in a group of many, deep in a still child, is kept in hand once seen", () => {
+  const { scene, groups } = town(true);
+  // (a group of many under a child of few: looked into only on that child's turn)
+  const inner = new Group();
+  groups[2].add(inner);
+  const leaves: Mesh[] = [];
+  for (let j = 0; j < 10; j++) {
+    const g = new Group();
+    g.position.set(0, 0, j);
+    inner.add(g);
+    const m = new Mesh(new BoxGeometry(1, 1, 1));
+    g.add(m);
+    leaves.push(m);
+  }
+  for (let i = 0; i < 80; i++) lazyMatrices(scene);
+  for (const m of leaves) {
+    const late = () => {
+      const y = m.matrixWorld.elements[13];
+      m.position.y += 1;
+      let n = 0;
+      while (m.matrixWorld.elements[13] === y && n < 20) {
+        lazyMatrices(scene);
+        n++;
+      }
+      return n;
+    };
+    const first = late();
+    assert.ok(first <= 4, `seen on its turn: ${first}`);
+    assert.equal(late(), 1, "then every pass");
+    assert.equal(late(), 1);
+  }
+});
