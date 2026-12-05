@@ -23,6 +23,8 @@ process.env.YUTOPIA_DOCK_HAND_HOURS = "0-24";
 // (plan 168 phase 8: the cook's quick, the clerk too)
 process.env.YUTOPIA_COOK_MS = "2500";
 process.env.YUTOPIA_CLERK_MS = "700";
+// (the shops open whatever the hour the room woke at: a test that needs one shut sets its own hour and asks)
+process.env.YUTOPIA_SHOPS_OPEN = "1";
 
 const PORT = 33600 + Math.floor(Math.random() * 100); // (its own hundred)
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
@@ -288,7 +290,10 @@ test("a parcel round on a trolley; a parcel set down is stolen by someone else (
   // (by day: after dark the teleport to the post office's spot lands ~4 m off it — the test fixes its hour)
   a.room.send("mod:hour", { h: 15 });
   await hired(a);
-  await waitFor(() => !!a.view?.board.some((l) => l.kind === "parcels"));
+  await waitFor(() => !!a.view?.board.some((l) => l.kind === "parcels")).catch((e) => {
+    console.log("DBG board", JSON.stringify(a.view?.board.map((l) => l.kind)), a.view?.duty, JSON.stringify(a.toasts));
+    throw e;
+  });
   const round = a.view?.board.find((l) => l.kind === "parcels");
   assert.ok(round);
   a.room.send("transport:take", { id: round.id });
@@ -568,6 +573,111 @@ test("(plan 168 phase 5) driven off with its doors open: told once; what falls o
   assert.equal(a.done[0].given, 2);
   assert.equal(a.done[0].refused, 1);
   assert.ok(a.done[0].pay > 0, "paid for the two");
+});
+
+test("(plan 168 phase 10, F5a) drop-and-hook: a trailer standing loaded in the yard, hitched, dropped short (still mine), dropped in the receiver's bay (delivered), the empty one back for a bonus", async () => {
+  const a = await person(1484, 85);
+  a.room.send("mod:hour", { h: 12 });
+  await hired(a);
+  const room = await roomOf(a);
+  const p = room.state.players.get(a.room.sessionId);
+  assert.ok(p && room.jobs && room.transport && room.carRig);
+  await room.jobs.done(p, "transport", 0, 320);
+  a.room.send("transport:board", {});
+  await waitFor(() => !!a.view?.board.some((l) => l.kind === "cargo" && l.from.bay && l.to[0].bay));
+  const like = a.view?.board.find((l) => l.kind === "cargo" && l.from.bay && l.to[0].bay);
+  assert.ok(like?.from.building && like.to[0].building);
+  const id = room.transport.offerHook(like.from.building, like.to[0].building, "crate", 24);
+  assert.ok(id);
+  a.room.send("transport:board", {});
+  await waitFor(() => !!a.view?.board.some((l) => l.id === id));
+  const load = a.view?.board.find((l) => l.id === id);
+  assert.ok(load?.hook && load.from.bay && load.to[0].bay);
+  a.room.send("transport:take", { id });
+  await waitFor(() => a.view?.run?.id === id);
+  // its trailer stands loaded in the sender's bay: a town lorry's, its tractor bare where it's parked
+  await waitFor(() => a.view?.run?.hook === "yard");
+  const lorry = a.view?.run?.hookCar ?? "";
+  assert.ok(lorry);
+  assert.equal(a.view?.run?.left, 0);
+  assert.deepEqual(
+    a.view?.run?.aboard.map((x) => [x.car, x.n]),
+    [[lorry, 24]],
+  );
+  assert.equal(a.view?.run?.leg?.tag, "trailer");
+  const { hookDrop, backPoint } = await import("@yutopia/shared/transport");
+  const { parkedPose, trailerHitch } = await import("@yutopia/shared/car");
+  const { BAY_BUMP, bayPoint } = await import("@yutopia/shared/docks");
+  const { fromSchema } = await import("./WorldRoom.ts");
+  const drop = hookDrop(load.from.bay);
+  const rig = () => room.carRig?.of(lorry);
+  assert.equal(rig()?.rig, 1);
+  assert.ok(Math.hypot((rig()?.drop?.x ?? 0) - drop.x, (rig()?.drop?.z ?? 0) - drop.z) < 0.1, "in the bay");
+  const obj = () => {
+    const o = room.state.objects.get(lorry);
+    assert.ok(o);
+    return o;
+  };
+  /** the lorry parked at (x, z) heading a; me at its door, or (`wheel`) beside its fifth wheel */
+  const park = async (x: number, z: number, h: number, wheel = false) => {
+    const o = obj();
+    const was = parkedPose(fromSchema(o));
+    const pr = JSON.parse(String(o.props));
+    pr.a = h;
+    pr.dx = (Number(pr.dx) || 0) + x - was.x;
+    pr.dz = (Number(pr.dz) || 0) + z - was.y;
+    o.props = JSON.stringify(pr);
+    const u = wheel ? -1.7 : 1.7;
+    await standAt(a, x + Math.cos(h) * u + Math.sin(h) * 2, z + Math.sin(h) * u - Math.cos(h) * 2);
+  };
+  const vid = `car:${lorry}`;
+  const hitch = async () => {
+    a.room.send("car:enter", { id: lorry, seat: 0 });
+    await waitFor(() => me(a.room).busy === `drive:${vid}` && !!a.room.state.vehicles?.get(vid));
+    a.room.send("car:hitch", { from: lorry });
+    await waitFor(() => a.room.state.vehicles?.get(vid)?.rig === 0);
+    a.room.send("car:leave", {});
+    await waitFor(() => me(a.room).busy === "");
+    await waitFor(() => !a.room.state.vehicles?.get(vid), 8000);
+  };
+  // the tractor backed under it: its fifth wheel at the kingpin
+  const h0 = trailerHitch(0, 0, drop.a);
+  await park(drop.x - h0.x, drop.z - h0.z, drop.a);
+  await hitch();
+  a.room.send("transport:board", {});
+  await waitFor(() => a.view?.run?.hook === "on");
+  // let down short of its dock: still mine
+  const o1 = parkedPose(fromSchema(obj()));
+  await park(o1.x, o1.y, o1.a, true);
+  a.room.send("car:unhitch", { id: lorry });
+  await waitFor(() => a.toasts.some((t) => t.startsWith("Dropped here")));
+  assert.equal(a.done.length, 0);
+  assert.equal(a.view?.run?.aboard[0]?.n, 24, "still in it");
+  await waitFor(() => rig()?.rig === 1);
+  await park(o1.x, o1.y, o1.a);
+  await hitch();
+  // backed into the receiver's bay, its doors at the bumpers; dropped there: delivered
+  const bay = load.to[0].bay;
+  const tail = bayPoint(bay, BAY_BUMP + 0.4, 0);
+  const t0 = backPoint("lorry", 0, 0, bay.a, 0, 0);
+  await park(tail.x - t0.x, tail.z - t0.z, bay.a, true);
+  a.room.send("car:unhitch", { id: lorry });
+  await waitFor(() => a.done.length === 1);
+  assert.ok(!a.done[0].failed && a.done[0].pay > 0, "paid");
+  assert.ok(a.toasts.some((t) => t.startsWith("Dropped at")));
+  assert.ok(a.toasts.some((t) => t.startsWith("The empty one's yours")));
+  await waitFor(() => rig()?.rig === 1);
+  // the empty one hitched again, stood in the depot's yard: its bonus
+  const o2 = parkedPose(fromSchema(obj()));
+  await park(o2.x, o2.y, o2.a);
+  await hitch();
+  const { BUILDINGS } = await import("@yutopia/shared/grounds");
+  const dep = BUILDINGS.find((b) => b.key === "depot");
+  assert.ok(dep);
+  const bank = a.money?.bank ?? 0;
+  await park(dep.x1 + 12, (dep.z0 + dep.z1) / 2, 0);
+  await waitFor(() => a.toasts.some((t) => t.startsWith("The empty trailer's back in the yard")), 8000);
+  await waitFor(() => (a.money?.bank ?? 0) > bank);
 });
 
 test("the back-in: a van out of line in the bay isn't loaded; straight in it, loaded at once, graded and paid for it", async () => {
@@ -1037,7 +1147,8 @@ test("the bus shift at rank 4: the line's driver gives way, I drive it stop to s
 test("nobody on duty: the town's courier brings my food, its cab takes me where I asked", async () => {
   process.env.YUTOPIA_COURIER_MS = "300";
   try {
-    const b = await person(1462, 79);
+    // (a sandbox of its own: nobody else's on duty in it)
+    const b = await person(1462, 87);
     await standAt(b, 420, -393);
     b.room.send("transport:order", { kind: "food" });
     await waitFor(() => b.toasts.some((t) => t.includes("a courier will see to it"))).catch((e) => {

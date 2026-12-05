@@ -1,5 +1,14 @@
 import { isLoadHeld } from "@yutopia/shared";
-import { type CarKind, carKindOf, lookFor, parkedPose, parseDamage } from "@yutopia/shared/car";
+import {
+  type CarKind,
+  carKindOf,
+  dropBack,
+  lookFor,
+  parkedPose,
+  parseDamage,
+  parseDrop,
+  type TrailerDrop,
+} from "@yutopia/shared/car";
 import { modelHolds } from "@yutopia/shared/car/beds";
 import { buildLanes, nearestLane, pointOn } from "@yutopia/shared/car/lanes";
 import { bayFor, yardOf } from "@yutopia/shared/dock-sites";
@@ -52,9 +61,11 @@ import {
   HAY_EVERY,
   HAY_WIND,
   type Handed,
+  HOOK,
   handedWhen,
   handOver,
   heldOfCargo,
+  hookDrop,
   isLoadDrop,
   isLoadKind,
   KIND_NAME,
@@ -137,6 +148,13 @@ export interface TransportHooks {
   offer(from: string, to: string, cargo: CargoKind, n: number): string | null;
   /** (plan 168 phase 8) a food order laid on the board from this kitchen (the tests') */
   offerFood(kitchen: string, doors?: number): string | null;
+  /** (plan 168 phase 10) a drop-and-hook load laid on the board (the tests') */
+  offerHook(from: string, to: string, cargo: CargoKind, n: number): string | null;
+  /** (plan 168 phase 10, F5a) a lorry's trailer about to be let down (still on its fifth wheel) by `p`: in its run's
+   *  receiver's bay that's the delivery; anywhere else it's still the run's */
+  unhitch?(id: string, p: Player): void;
+  /** (plan 168 phase 10) lorry `from`'s dropped trailer taken by lorry `to`: what's in it is aboard `to` now */
+  rehitch?(from: string, to: string): void;
   /** (plan 168 phase 3) the docks (their buildings) where the dock hand's at work on someone's truck now */
   handAt(): string[];
   /** a car of this key now (its kind, its back, stopped) */
@@ -200,6 +218,8 @@ interface Run {
   /** (plan 168 phase 9, F12a) orders in the thermal backpack (hands free); the clock it last cooled by; the fall
    *  it was last shaken by */
   pack: number;
+  /** (plan 168 phase 10, F5a) drop-and-hook: the lorry whose trailer stands loaded with it */
+  hook?: string;
   packAt?: number;
   packJolt?: number;
   viewAt?: number;
@@ -307,6 +327,8 @@ const FAIL_LINES: Record<Exclude<FailWhy, "quit" | "fare">, readonly [string, st
 const HOLD_MS = Number(process.env.YUTOPIA_HOLD_MS) || 5 * 60_000;
 /** (plan 168 phase 3) the dock hand's pace (a test's: shorter) */
 const HAND_MS = Number(process.env.YUTOPIA_DOCK_HAND_MS) || DOCK_HAND_MS;
+/** (plan 168 phase 10) an empty trailer's bonus stands this long (the tests' shorter) */
+const HOOK_BACK = Number(process.env.YUTOPIA_HOOK_BACK_MS) || HOOK.back;
 const SPRINT = GAITS.indexOf("sprint");
 /** (tests: YUTOPIA_DOCK_HAND_HOURS "0-24" — a dock hand whatever the hour the suite's run at) */
 const HAND_HOURS = ((): readonly [number, number] => {
@@ -610,7 +632,10 @@ registerFeature((room: WorldRoom) => {
     const open = [...board.values()].some((l) => l.kind === "cargo" && !l.taken && !l.express && l.needs !== "lorry");
     const fit = open ? rooms : rooms.filter((r) => classFor(count(r) * size) !== "lorry");
     const n = count(pick1(fit.length ? fit : rooms));
-    return make("cargo", { town: true, name: tb.name }, dockAt(fb), [dockAt(tb)], cargo, n);
+    const l = make("cargo", { town: true, name: tb.name }, dockAt(fb), [dockAt(tb)], cargo, n);
+    // (plan 168 phase 10, F5a) a lorry's load: most a trailer standing loaded in the sender's bay
+    if (l.needs === "lorry" && l.from.bay && l.to[0]?.bay && Math.random() < HOOK.share) l.hook = true;
+    return l;
   };
   const makeTaxi = (): Load | null => {
     const about = room.npcMind?.about() ?? [];
@@ -726,6 +751,8 @@ registerFeature((room: WorldRoom) => {
     vid: string;
     /** (plan 158) a lorry with no trailer on its fifth wheel: nothing goes in */
     bare: boolean;
+    /** (plan 168 phase 10) its trailer let down: where */
+    drop: TrailerDrop | null;
     /** (plan 159 F1) its model (the look's variant): what fits in its back is its measured back's */
     variant: string;
   }
@@ -807,20 +834,23 @@ registerFeature((room: WorldRoom) => {
         locked: !!def?.props?.locked,
         vid: v.id,
         bare: kind === "lorry" && v.rig !== 0,
+        drop: kind === "lorry" && v.rig === 1 ? parseDrop(v.drop) : null,
         variant: lookFor(o?.id ?? v.id, kind as CarKind, def?.props ?? { variant: v.colour, role: v.role }).variant,
       };
     }
     if (!def || def.props?.driven) return null;
     const pose = parkedPose(def);
     const kind = carKindOf(def.props?.model);
+    const pd = kind === "lorry" ? parseDrop(def.props?.drop) : null;
     return {
+      drop: pd,
       key: id,
       kind,
       x: pose.x,
       z: pose.y,
       a: pose.a,
       rel: Number(def.props?.trailer) || 0,
-      back: backPoint(kind, pose.x, pose.y, pose.a, Number(def.props?.trailer) || 0),
+      back: pd ? dropBack(pd) : backPoint(kind, pose.x, pose.y, pose.a, Number(def.props?.trailer) || 0),
       stopped: true,
       own: (uid) => Number(def.props?.ownerId) === uid,
       locked: !!def.props?.locked,
@@ -906,6 +936,7 @@ registerFeature((room: WorldRoom) => {
         mine: "uid" in l.who && l.who.uid === p.uid,
         held: heldLeft(p.uid, l.kind, now) || undefined,
         express: l.express || undefined,
+        hook: l.hook || undefined,
       }))
       .sort((a, b) => Number(b.player) - Number(a.player) || KIND_RANK[a.kind] - KIND_RANK[b.kind]);
   };
@@ -926,6 +957,11 @@ registerFeature((room: WorldRoom) => {
       const at = bus?.kind === "bus" ? null : room.busWhere?.();
       return at ? { x: at.x, z: at.z, name: "The bus" } : (l.to.find((s) => !s.done) ?? null);
     }
+    // (plan 168 phase 10) drop-and-hook: its trailer let down — in the yard, or on the way —: to it
+    if (r.hook) {
+      const d = room.carRig?.of(r.hook)?.drop;
+      if (d) return { x: d.x, z: d.z, name: l.from.name, tag: "trailer" };
+    }
     // (all picked or nothing in hand and none left to pick: the next stop not done)
     const toGo = l.to.find((s) => !s.done) ?? null;
     if (r.left > 0 && r.hand === 0 && r.pack === 0 && sumAboard(r) === 0) return l.from;
@@ -934,6 +970,35 @@ registerFeature((room: WorldRoom) => {
       if (q) return { ...toGo, x: q.x, z: q.y };
     }
     return toGo;
+  };
+  /** (plan 168 phase 10) a drop-and-hook run's trailer: standing in its sender's yard, on a fifth wheel, let down */
+  const hookState = (r: Run): "yard" | "on" | "off" => {
+    const L = r.hook ? room.carRig?.of(r.hook) : null;
+    if (!L || L.rig === 0) return "on";
+    const bay = r.load.from.bay;
+    const at = bay ? hookDrop(bay) : null;
+    return at && L.drop && Math.hypot(L.drop.x - at.x, L.drop.z - at.z) < 1 ? "yard" : "off";
+  };
+  /** the empties: a dropped-and-delivered trailer's lorry → whose run, its bonus (§, xp), till when */
+  const empties = new Map<string, { uid: number; pay: number; xp: number; until: number }>();
+  /** a lorry of the town's parked with its trailer on, nothing in it: its trailer the one stood in the yard — the
+   *  nearest the depot */
+  const hookLorry = (): string | null => {
+    const dep = bOf("depot");
+    const all = (room.carRig?.lorries() ?? [])
+      .map((id) => ({ id, L: room.carRig?.of(id) }))
+      .filter(
+        (q) =>
+          !!q.L &&
+          !q.L.live &&
+          q.L.rig === 0 &&
+          !q.L.owned &&
+          aboardOf(q.id) === 0 &&
+          !empties.has(q.id) &&
+          !looseAboard.get(q.id)?.size,
+      );
+    const d = (q: (typeof all)[number]) => (dep && q.L ? Math.hypot(q.L.x - dep.x0, q.L.z - dep.z0) : 0);
+    return all.sort((a, b) => d(a) - d(b))[0]?.id ?? null;
   };
   const sumAboard = (r: Run) => [...r.aboard.values()].reduce((a, b) => a + b, 0);
   const runView = (r: Run): RunView => {
@@ -976,6 +1041,8 @@ registerFeature((room: WorldRoom) => {
       ruined: r.ruin,
       ms: now - (l.taken?.at ?? now),
       hotMs: r.hotAt ? now - r.hotAt : 0,
+      hook: r.hook ? hookState(r) : undefined,
+      hookCar: r.hook,
       pack: r.pack || undefined,
       packOn: (l.kind === "food" && !!p0 && packOn(p0)) || undefined,
       cook: r.upAt > now && !r.hotAt ? r.upAt - now : undefined,
@@ -1126,6 +1193,9 @@ registerFeature((room: WorldRoom) => {
     const l = r.load;
     runs.delete(r.uid);
     board.delete(l.id);
+    // (plan 168 phase 10) a drop-and-hook run ended with its trailer still out: the yard fetches it (now, parked;
+    // driven off with: when it's next let alone)
+    if (r.hook) empties.set(r.hook, { uid: 0, pay: 0, xp: 0, until: 0 });
     const fail = failed || r.given <= 0;
     for (const id of r.dropped) {
       // (plan 168 F11a: a failed run's spill stays on the road — anyone's — till picked up or its ten minutes)
@@ -1440,6 +1510,23 @@ registerFeature((room: WorldRoom) => {
     dirty = true;
     const [len, lpt] = loadLines(l);
     say(p, `Taken: ${len}.`, `Pegou: ${lpt}.`);
+    // (plan 168 phase 10, F5a) drop-and-hook: a town lorry's trailer stands loaded in the sender's bay — its tractor
+    // waits bare where it's parked; none free: a dock load as any other
+    if (l.hook) {
+      const id = l.from.bay ? hookLorry() : null;
+      if (id && l.from.bay) {
+        room.carRig?.set(id, 1, hookDrop(l.from.bay));
+        r.hook = id;
+        r.aboard.set(id, l.n);
+        r.left = 0;
+        lid(id);
+        say(
+          p,
+          `Its trailer's standing loaded at ${stopName(l.from)}: take the tractor, back under it.`,
+          `A carreta está carregada em ${stopName(l.from, true)}: pegue o cavalo e engate de ré.`,
+        );
+      } else l.hook = undefined;
+    }
     if ("uid" in l.who) {
       const q = playerOf(l.who.uid);
       if (q)
@@ -1656,6 +1743,13 @@ registerFeature((room: WorldRoom) => {
       const mine = r.aboard.get(car.key) ?? 0;
       const dk = to && mine > 0 && r.hand === 0 && mayUse(p, car) ? dockedAt(car, to, r.pulls) : null;
       if (dk?.why && driving(p, car)) return say(p, dk.why[0], dk.why[1], "warn");
+      // (plan 168 phase 10) drop-and-hook: nothing's unloaded — the trailer's dropped here
+      if (dk?.ok && r.hook === car.key)
+        return say(
+          p,
+          "In the bay. Get out and drop it: legs down, unhitch at the fifth wheel.",
+          "Na vaga. Desça e solte: pés no chão, desengate na quinta roda.",
+        );
       if (dk?.ok && to && palletOf(r.load.cargo, r.load.n)) {
         if (r.job) return;
         if (handIn()) setBack(car, BACK.open);
@@ -2081,6 +2175,81 @@ registerFeature((room: WorldRoom) => {
       dirty = true;
       return l.id;
     },
+    offerHook(from, to, cargo, n) {
+      const id = hooks.offer(from, to, cargo, n);
+      const l = id ? board.get(id) : undefined;
+      if (!l?.from.bay || !l.to[0]?.bay) return null;
+      l.hook = true;
+      return id;
+    },
+    rehitch(from, to) {
+      for (const r of runs.values()) {
+        const n = r.aboard.get(from) ?? 0;
+        if (n > 0) {
+          r.aboard.delete(from);
+          r.aboard.set(to, (r.aboard.get(to) ?? 0) + n);
+        }
+        if (r.hook === from) r.hook = to;
+      }
+      const lm = looseAboard.get(from);
+      if (lm) {
+        looseAboard.delete(from);
+        looseAboard.set(to, lm);
+      }
+      const b = backs.get(from);
+      if (b !== undefined) {
+        backs.delete(from);
+        backs.set(to, b);
+      }
+      dirty = true;
+    },
+    unhitch(id, by) {
+      const r = [...runs.values()].find((q) => (q.aboard.get(id) ?? 0) > 0 && q.load.kind === "cargo");
+      const car = r ? carOf(id) : null;
+      if (!r || !car) return;
+      const p = playerOf(r.uid) ?? by;
+      const to = r.load.to[0];
+      const mine = r.aboard.get(id) ?? 0;
+      const dk = r.hook === id && to ? dockedAt(car, to, r.pulls) : null;
+      if (!dk?.ok) {
+        dirty = true;
+        return say(
+          p,
+          dk?.why?.[0] ?? `Dropped here — its load's still yours: ${to ? stopName(to) : "its dock"} is waiting.`,
+          dk?.why?.[1] ?? `Solta aqui — a carga ainda é sua: ${to ? stopName(to, true) : "a doca"} espera.`,
+          "warn",
+        );
+      }
+      // (in its receiver's bay: that's the delivery — the foreman counts it off as any other)
+      docked(p, r, dk.grade);
+      r.aboard.delete(id);
+      const got = receive(r, mine);
+      say(p, `Dropped at ${stopName(to)}: ${got.ok} in it.`, `Solta em ${stopName(to, true)}: ${got.ok} nela.`);
+      if (got.refused)
+        say(
+          p,
+          `The foreman's refused ${got.refused}: ruined.`,
+          `O encarregado recusou ${got.refused}: estragado.`,
+          "warn",
+        );
+      // (the empty one: back to the depot's yard within a while, a bonus)
+      const rank = rankOf(xpOf(r.uid));
+      empties.set(id, {
+        uid: r.uid,
+        pay: Math.round(payAt(r.load.pay, rank, room.economy.pay.transport) * HOOK.bonus),
+        xp: Math.round(r.load.xp * HOOK.bonus),
+        until: Date.now() + HOOK_BACK,
+      });
+      say(
+        p,
+        "The empty one's yours to take back to the depot's yard — a bonus.",
+        "A vazia é sua para levar de volta ao pátio do depósito — um bônus.",
+      );
+      r.hook = undefined;
+      dirty = true;
+      if (r.given + r.lost >= r.load.n) finish(r);
+      else sendTo(p);
+    },
     offer(from, to, cargo, n) {
       const fb = bOf(from);
       const tb = bOf(to);
@@ -2263,6 +2432,41 @@ registerFeature((room: WorldRoom) => {
           courierDone(couriers[i].load);
           couriers.splice(i, 1);
         }
+      // (plan 168 phase 10, F5a) the empties: hitched again and stood in the depot's yard, its bonus; out of time (or
+      // a run's that failed), fetched back onto its tractor once that's parked
+      for (const [id, e] of empties) {
+        const L = room.carRig?.of(id);
+        if (!L) {
+          empties.delete(id);
+          continue;
+        }
+        const dep = bOf("depot");
+        const home = !!dep && Math.hypot(L.x - (dep.x0 + dep.x1) / 2, L.z - (dep.z0 + dep.z1) / 2) < HOOK.yard;
+        if (e.pay > 0 && now < e.until && L.rig === 0 && home && !L.moving) {
+          empties.delete(id);
+          const q = playerOf(e.uid);
+          if (q) {
+            say(q, "The empty trailer's back in the yard.", "A carreta vazia voltou ao pátio.");
+            void room.jobs?.done(q, "transport", e.pay, e.xp, "Empty trailer back");
+          }
+          continue;
+        }
+        if (now >= e.until && !L.live) {
+          if (L.rig !== 0) room.carRig?.set(id, 0, null);
+          empties.delete(id);
+        }
+      }
+      // (a shot trailer tyre: mended in the depot's yard, the lorry stopped there by someone on duty)
+      for (const q of players()) {
+        const c = onDuty(q) ? drivingOf(q) : null;
+        if (!c || c.kind !== "lorry" || !c.stopped) continue;
+        const L = room.carRig?.of(c.key);
+        const dep = bOf("depot");
+        if (!L?.flat || !dep || Math.hypot(c.x - (dep.x0 + dep.x1) / 2, c.z - (dep.z0 + dep.z1) / 2) > HOOK.yard)
+          continue;
+        room.carRig?.mend(c.key);
+        say(q, "The yard's mended the trailer's tyre.", "O pátio consertou o pneu da carreta.");
+      }
       // (plan 168 phase 9, F12a) the thermal backpack seen on a food run's courier — a bit of `worn`
       for (const q of players()) {
         const on = packOn(q);

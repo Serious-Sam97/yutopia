@@ -520,6 +520,7 @@ export function transportTick(c: WorldController) {
     tried = key("out");
     const car = String(v.obj || vid);
     c.send("transport:unload", { car });
-    lampFeed(pt() ? "Descarregando na doca…" : "Unloading at the dock…", "info");
+    // (plan 168 phase 10: a drop-and-hook's isn't unloaded — the server says to drop it)
+    if (!r.hook) lampFeed(pt() ? "Descarregando na doca…" : "Unloading at the dock…", "info");
   }
 }

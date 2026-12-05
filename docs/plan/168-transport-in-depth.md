@@ -522,3 +522,32 @@ the phone from anywhere; the vehicle it names stays advice).
   rewritten for it (in the backpack, not in the hands; shaken, not dropped).
 - Left: the backpack off and on as a clip (phase 18); a jump alone doesn't shake it (a fall does); pizza boxes ride
   in it as bags do; first person doesn't draw it (as the Strike pack).
+
+### Phase 10 — the lorry: drop-and-hook (F5a) — done
+
+- **A trailer standing loaded** (`Load.hook`): 60% of the board's lorry loads (`HOOK.share`; both docks with a bay)
+  — "drop-and-hook: a loaded trailer" on the board. Taken, a town lorry's trailer (the nearest the depot parked
+  with its trailer on, nobody's own, empty: `hookLorry`) stands in the sender's bay, loaded (`hookDrop`: straight,
+  its doors 0.8 m off the wall; `Run.hook`, the load aboard that lorry's key, nothing left to pick) — its tractor
+  bare where it's parked. No lorry free: a dock load as any other.
+- **Hitch** as plan 158 (under 50°, 1.5 m/s, the legs' 2.2 s act): the leg's marker on the trailer (`tag:
+  "trailer"`), the card "Back under the trailer · Sawmill", then "Back it into Hardware's bay and drop it"
+  (`RunView.hook` yard · on · off, `hookCar`).
+- **Dropped in the receiver's bay = delivered**: the unhitch at the fifth wheel (`transport.unhitch`, looked at
+  while it's still on) — in the bay (phase 2's rule, the trailer's body) it's graded as any back-in, the foreman
+  counts it off (phase 7), the run's paid. Stopped in the bay still hitched: "In the bay. Get out and drop it."
+- **Dropped anywhere**: cars.ts's "Unload it first" lifted — a loaded trailer let down short is still the run's
+  ("Dropped here — its load's still yours"), the leg back on it; its load drawn in it where it stands
+  (`vehicleAt` by the dropped trailer). Another tractor backing under it takes its load with it (`rehitch`).
+- **The empty one back**: hitched again and stood in the depot's yard within 15 min (`HOOK.back`, 60 m of the
+  depot), a quarter of the load's pay and xp on top ("The empty trailer's back in the yard."). Left there, or a
+  run failed with its trailer out: the yard fetches it onto its tractor once that's parked.
+- **A shot trailer tyre** mended in the depot's yard: the lorry stopped there by someone on duty (`carRig.mend`).
+- `room.carRig` (cars.ts): a lorry's rig read and set, every lorry, the mend. `transport.offerHook` for the tests;
+  `YUTOPIA_HOOK_BACK_MS`.
+- Tests: shared "a trailer stood in a bay is in it"; the server's "drop-and-hook: a trailer standing loaded in the
+  yard, hitched, dropped short (still mine), dropped in the receiver's bay (delivered), the empty one back for a
+  bonus". The transport tests keep the shops open whatever hour the room woke at (`YUTOPIA_SHOPS_OPEN`: phase 8's
+  hours had the parcel tests red at night), the courier test a sandbox of its own.
+- Left: dock loads into a hitched trailer by forklift through the curtain side are phase 3's as they were (its
+  side isn't drawn open); a maker's own trailers (every one is a town lorry's); the empty one's own marker.

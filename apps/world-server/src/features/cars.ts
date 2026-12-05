@@ -784,6 +784,8 @@ registerFeature((room: WorldRoom) => {
     if (rel === null) return no(client, "hitchFar");
     // (another's: my own dropped trailer — if I'd one — theirs now, where it stands; else they've none)
     if (from !== v.obj) setRig(from, v.rig === 1 ? 1 : 2, v.rig === 1 ? parseDrop(v.drop) : null);
+    // (plan 168 phase 10: what's in that trailer goes with it — another tractor's now)
+    if (from !== v.obj) room.transport?.rehitch?.(from, v.obj);
     v.rig = 0;
     v.drop = "";
     v.trailer = clampTrailer(rel);
@@ -802,8 +804,9 @@ registerFeature((room: WorldRoom) => {
     if (L.moving) return no(client, "moving");
     const h = trailerHitch(L.x, L.z, L.a);
     if (Math.hypot(p.x - h.x, p.y - h.z) > HITCH.hand) return no(client, "far");
-    // (a load in it stays in it: emptied first)
-    if ((room.transport?.held(id) ?? 0) > 0) return no(client, "trailerLoaded");
+    // (plan 168 phase 10, F5a: a loaded one may be let down anywhere — still its run's to deliver; in its receiver's
+    // bay, that's the delivery: looked at while it's still on the fifth wheel)
+    room.transport?.unhitch?.(id, p);
     setRig(id, 1, dropOfRig(L.x, L.z, L.a, L.trailer));
     if (L.l) {
       L.l.veh.tp = 0;
@@ -2331,6 +2334,56 @@ registerFeature((room: WorldRoom) => {
     }
   };
 
+  // (plan 168 phase 10) a lorry's rig, for Transport's drop-and-hook: read, set (a trailer stood in a yard, fetched
+  // back), its trailer's flats mended
+  room.carRig = {
+    of: (id) => {
+      const L = lorryOf(id);
+      if (!L) return null;
+      const o = room.state.objects.get(id);
+      const pr = o ? (fromSchema(o).props ?? {}) : {};
+      const td = parseDamage(L.l ? L.l.veh.tdmg : pr.tdmg);
+      return {
+        rig: L.rig,
+        drop: L.drop,
+        live: !!L.l,
+        moving: L.moving,
+        x: L.x,
+        z: L.z,
+        a: L.a,
+        owned: !!pr.ownerId,
+        flat: (td.parts & (PART.flatFL | PART.flatFR | PART.flatRL | PART.flatRR)) !== 0,
+      };
+    },
+    set: (id, rig, drop) => {
+      setRig(id, rig, drop);
+      if (!lorryOf(id)?.l) saveLater(id);
+    },
+    lorries: () =>
+      [...room.state.objects.values()]
+        .filter((o) => o.kind === "car" && fromSchema(o).props?.model === "lorry")
+        .map((o) => o.id),
+    mend: (id) => {
+      const flats = ~(PART.flatFL | PART.flatFR | PART.flatRL | PART.flatRR);
+      const L = lorryOf(id);
+      if (!L) return;
+      if (L.l) {
+        const dm = parseDamage(L.l.veh.tdmg);
+        dm.parts &= flats;
+        L.l.veh.tdmg = damageString(dm);
+        return;
+      }
+      const o = room.state.objects.get(id);
+      if (!o) return;
+      const def = fromSchema(o);
+      const props: Record<string, unknown> = { ...(def.props ?? {}) };
+      const dm = parseDamage(props.tdmg);
+      dm.parts &= flats;
+      props.tdmg = damageString(dm);
+      room.state.objects.set(id, toSchema({ ...def, props }));
+      saveLater(id);
+    },
+  };
   // (plan 146) the law's: someone out of whatever seat they're in (booked from a car's back)
   room.carSeat = {
     out: (sid) => leaveSeat(sid, false),

@@ -341,3 +341,22 @@ test("(plan 168 phase 9, F12a) the thermal backpack: on foot, a bicycle, a scoot
   assert.equal(WORN.thermal, 64);
   assert.ok(wears(64, "thermal") && !wears(63, "thermal"));
 });
+
+test("(plan 168 phase 10, F5a) drop-and-hook: a trailer stood in a bay is in it — straight, its doors by the bumpers", async () => {
+  const { HOOK, hookDrop, dockPose } = await import("./transport");
+  const { inBay, bayGrade } = await import("./docks");
+  const { dropBack, trailerHitch } = await import("./car/trailer");
+  for (const a of [0, 1.1, Math.PI / 2, -2.4]) {
+    const bay = { x: 40, z: -12, a };
+    const d = hookDrop(bay);
+    assert.equal(d.a, a);
+    const b = dropBack(d);
+    assert.ok(Math.abs(Math.hypot(b.x - bay.x, b.z - bay.z) - 0.8) < 1e-6, "its doors 0.8 m off the wall");
+    // (a tractor under it, straight: the rig's in the bay, a good grade)
+    const h = trailerHitch(0, 0, a);
+    const { pose, width } = dockPose(bay, "lorry", d.x - h.x, d.z - h.z, a, 0);
+    assert.ok(inBay(pose, width), JSON.stringify(pose));
+    assert.ok(bayGrade(pose, width) > 0.9);
+  }
+  assert.ok(HOOK.share > 0 && HOOK.share < 1 && HOOK.bonus > 0 && HOOK.bonus < 1);
+});

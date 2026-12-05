@@ -4,7 +4,7 @@
 
 import { SPECS } from "./car/specs.ts";
 import { TRAILER, TRAILER_BACK, trailerBack } from "./car/trailer.ts";
-import { type BayPose, bayPose, DOCKING_BONUS } from "./docks.ts";
+import { BAY_BUMP, type BayPose, bayPose, DOCKING_BONUS } from "./docks.ts";
 import { RANK_XP } from "./jobs.ts";
 
 export const LOAD_KINDS = ["food", "parcels", "cargo", "taxi", "bus"] as const;
@@ -26,7 +26,7 @@ export const KIND_NAME: Record<LoadKind, readonly [string, string]> = {
 
 /** (plan 151) What a stop is, for its name in either language (`stopName`): a building's door, its dock, someone's
  *  home, a bus stop by a building, a fare at the kerb, a player where they stood, a player's parcel. */
-export type StopTag = "door" | "dock" | "home" | "bus" | "kerb" | "me" | "parcel";
+export type StopTag = "door" | "dock" | "home" | "bus" | "kerb" | "me" | "parcel" | "trailer";
 /** A place on a load's way: out on the land (x, z), what it's called, whose (an NPC's key, a player's uid). */
 export interface Stop {
   x: number;
@@ -215,6 +215,9 @@ export interface Load {
   at: number;
   /** (plan 168 phase 16) an express load: a short clock, the best pay — the Fleet boss's (EXPRESS) */
   express?: boolean;
+  /** (plan 168 phase 10, F5a) drop-and-hook: a trailer standing loaded in its sender's bay — hitched, hauled, backed
+   *  into the receiver's bay and dropped there */
+  hook?: boolean;
   /** taken: by whom, when, in what */
   taken?: { uid: number; at: number; vehicle?: string; own?: boolean };
   /** what's happened to it: picked up, its damage (0–1), what's left of a route */
@@ -262,6 +265,23 @@ export function backPoint(
   }
   const r = (SPECS[kind as keyof typeof SPECS]?.body.behind ?? 2.2) + out;
   return { x: x - Math.cos(a) * r, z: z - Math.sin(a) * r };
+}
+// ── (plan 168 phase 10, F5a) drop-and-hook ──
+export const HOOK = {
+  /** of the board's lorry loads, this share a trailer standing loaded */
+  share: 0.6,
+  /** the empty one hitched again and taken back to the depot's yard: this share of the load's pay on top */
+  bonus: 0.25,
+  /** …within this long of the drop (ms); after, the yard fetches it itself */
+  back: 15 * 60_000,
+  /** the depot's yard: this near its door (m) */
+  yard: 60,
+} as const;
+/** Where a trailer stands backed into a bay (its kingpin and heading: car/trailer.ts TrailerDrop): its doors half a
+ *  metre off the bumpers, straight down the middle. */
+export function hookDrop(bay: { x: number; z: number; a: number }): { x: number; z: number; a: number } {
+  const along = BAY_BUMP + 0.5 + TRAILER_BACK;
+  return { x: bay.x + Math.cos(bay.a) * along, z: bay.z + Math.sin(bay.a) * along, a: bay.a };
 }
 /** (plan 168 phase 2, F2a) How a vehicle sits in a dock's bay (docks.ts bayPose): what's backed in is its body — a
  *  lorry's, its trailer — its tail, its heading, its length; and that body's width. */
@@ -707,6 +727,8 @@ export interface BoardLoad {
   mine: boolean;
   /** (plan 168 F11a) its kind held back from me by dispatch: ms left */
   held?: number;
+  /** (plan 168 phase 10) drop-and-hook: a loaded trailer to hitch */
+  hook?: boolean;
   /** (plan 168 phase 16) an express load (the Fleet boss's) */
   express?: boolean;
 }
@@ -749,6 +771,10 @@ export interface RunView {
   /** (plan 168 phase 9, F12a) the courier's backpack: how many orders are in it (worn: `packOn`) */
   pack?: number;
   packOn?: boolean;
+  /** (plan 168 phase 10, F5a) drop-and-hook: its trailer standing loaded in the yard, on my fifth wheel, or let
+   *  down somewhere on the way (the lorry it's of: `hookCar`) */
+  hook?: "yard" | "on" | "off";
+  hookCar?: string;
   /** (plan 168 phase 8) food: still cooking — ms till it's up at the pass; parcels: how many are on the counter */
   cook?: number;
   ready?: number;

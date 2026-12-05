@@ -206,17 +206,25 @@ export function LampErrand() {
         ? pt
           ? `Próxima parada · ${next}`
           : `Next stop · ${next}`
-        : run.hand > 0 || (run.pack ?? 0) > 0
+        : run.hook === "yard" || run.hook === "off"
           ? pt
-            ? `Leve até ${next}`
-            : `Take it to ${next}`
-          : run.left > 0
+            ? `Engate a carreta de ré · ${run.hook === "yard" ? stopName(run.from, true) : "onde ficou"}`
+            : `Back under the trailer · ${run.hook === "yard" ? stopName(run.from) : "where it was left"}`
+          : run.hook === "on"
             ? pt
-              ? `Pegue em ${stopName(run.from, true)}`
-              : `Pick up at ${stopName(run.from)}`
-            : pt
-              ? `Siga para ${next}`
-              : `On to ${next}`;
+              ? `Entre de ré na vaga de ${next} e solte a carreta`
+              : `Back it into ${next}'s bay and drop it`
+            : run.hand > 0 || (run.pack ?? 0) > 0
+              ? pt
+                ? `Leve até ${next}`
+                : `Take it to ${next}`
+              : run.left > 0
+                ? pt
+                  ? `Pegue em ${stopName(run.from, true)}`
+                  : `Pick up at ${stopName(run.from)}`
+                : pt
+                  ? `Siga para ${next}`
+                  : `On to ${next}`;
   return (
     <div className="absolute l-glow l-errand" style={{ left: 36, top: 30, width: 340 }} data-lamp-errand="">
       <div className="l-cap">

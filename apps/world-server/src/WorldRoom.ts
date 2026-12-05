@@ -436,6 +436,24 @@ export class WorldRoom extends Room<WorldState> {
     hurt(id: string, n: number, by: Player): void;
     stun?(id: string, ms: number, fromX: number, fromY: number): void;
   }[] = [];
+  /** (plan 168 phase 10) features/cars.ts: a lorry's rig (0 its trailer on, 1 let down at `drop`, 2 none) by its
+   *  object's id — read, set, every lorry's id, its trailer's flats mended */
+  carRig?: {
+    of(id: string): {
+      rig: number;
+      drop: { x: number; z: number; a: number } | null;
+      live: boolean;
+      moving: boolean;
+      x: number;
+      z: number;
+      a: number;
+      owned: boolean;
+      flat: boolean;
+    } | null;
+    set(id: string, rig: number, drop: { x: number; z: number; a: number } | null): void;
+    lorries(): string[];
+    mend(id: string): void;
+  };
   /** (plan 146) features/cars.ts: a cuffed suspect put into a car's back seat, or out of whatever they sit in */
   carSeat: {
     out(sid: string): void;

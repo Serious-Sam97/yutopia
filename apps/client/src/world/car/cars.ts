@@ -5316,6 +5316,20 @@ export class Cars {
     key: string,
   ): { x: number; z: number; kind: CarKind; root: Object3D | null; mine: boolean; bed: ModelBed | null } | null {
     const p = this.parked.get(key);
+    // (plan 168 phase 10) a lorry's trailer let down: its load's in it where it stands, not at its tractor
+    const dk = this.dropKeys.get(key);
+    const dropped = dk ? [...this.drops()].find(([id]) => id === key)?.[1] : undefined;
+    if (dk && dropped) {
+      const look = p?.look ?? [...this.live.values()].find((l) => l.id === `car:${key}`)?.look;
+      return {
+        x: dropped.x,
+        z: dropped.z,
+        kind: "lorry",
+        root: this.trailers.rootOf(dk),
+        mine: false,
+        bed: look ? modelBed("lorry", look.variant) : null,
+      };
+    }
     if (p) {
       const root = p.full ? (p.kind === "lorry" ? this.trailers.rootOf(p.full) : p.full.root) : null;
       return { x: p.pose.x, z: p.pose.z, kind: p.kind, root, mine: false, bed: modelBed(p.kind, p.look.variant) };

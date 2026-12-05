@@ -45,7 +45,9 @@ export function TransportBoard() {
     // (plan 168 phase 13: what it is — its weight, whether it breaks, where it's loaded and left)
     if (l.cargo && (l.kind === "cargo" || l.n > 1)) bits.push(`${Math.round(payloadKg(l.cargo, l.n))} kg`);
     if (l.cargo && CARGO[l.cargo].frail >= 0.5) bits.push(pt ? "frágil" : "fragile");
-    if (l.kind === "cargo" && (l.from.bay || l.to[0]?.bay)) bits.push(pt ? "de ré na doca" : "back in at the dock");
+    if (l.hook) bits.push(pt ? "carreta pronta: engatar e soltar" : "drop-and-hook: a loaded trailer");
+    else if (l.kind === "cargo" && (l.from.bay || l.to[0]?.bay))
+      bits.push(pt ? "de ré na doca" : "back in at the dock");
     bits.push(km(l.dist), `${pt ? "prazo" : "time"} ${min(l.time)}`);
     // (plan 151 phase 0: what it needs, in my language; which of my own vehicles it fits)
     if (l.needs) bits.push(`${pt ? "veículo indicado:" : "vehicle advised:"} ${CLASS_NAME[l.needs][L]}`);
