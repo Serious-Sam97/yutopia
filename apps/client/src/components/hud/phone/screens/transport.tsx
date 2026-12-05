@@ -57,7 +57,12 @@ export function TransportBoard() {
         ? pt
           ? "termine a carga atual"
           : "finish your load first"
-        : "";
+        : // (plan 168 F11a: its kind held back from me after failing one)
+          l.held
+          ? pt
+            ? `retido pelo despacho · ${Math.ceil(l.held / 60_000)} min`
+            : `held back by dispatch · ${Math.ceil(l.held / 60_000)} min`
+          : "";
   return (
     <>
       {run && (

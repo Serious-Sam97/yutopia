@@ -602,6 +602,8 @@ export interface BoardLoad {
   fits: string[] | null;
   /** (plan 151) my own order (never mine to take) */
   mine: boolean;
+  /** (plan 168 F11a) its kind held back from me by dispatch: ms left */
+  held?: number;
 }
 /** My run under way. */
 export interface RunView {
@@ -661,6 +663,9 @@ export interface LoadDone {
   given: number;
   n: number;
   failed?: boolean;
+  /** (plan 168 F11a) why it failed; that kind held back from me this long (ms) */
+  why?: "late" | "ruined" | "lost" | "stolen" | "quit" | "fare";
+  held?: number;
   /** (plan 151) the done card's lines, at my rank (what each added or took) */
   own?: number;
   chain?: number;

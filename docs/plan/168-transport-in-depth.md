@@ -308,3 +308,15 @@ the phone from anywhere; the vehicle it names stays advice).
   wall, the door, bumpers, signal and lines right. Fixed from the stills: the words read from the way in (they were
   upside down), a concrete pad under the bay and its apron (the hotel's and the market's were painted on lawn), the
   rear camera 0.3 m clear of the tail (it was inside the van's body). The guide lines bend with the wheel.
+
+### Phase 14 — failing (2026-12-05, built ahead of 3–13)
+
+- `finish(r, failed, why)`: late (out of time), ruined, lost, stolen, quit (given back), fare. For the first four:
+  one of twelve dispatcher lines (`FAIL_LINES`), the chain ended, **that kind held back five minutes** (`heldBack`;
+  refused on taking, the phone board's row says so, `BoardLoad.held`), the done message carries `why` and `held`
+  (the big line names the cause). A failed run's boxes lying about stay on the road as loose ones (ten minutes)
+  in place of vanishing. `costs.loads` on the Economy page (shared, API validation and clean, the admin tick), off:
+  on, a failed load's pay is charged to who took it.
+- Checks: `transport-fail.test.ts` (out of time → the word, why, held, refused, given again) green; typechecks
+  clean. Not done: the API's Pest for the new key (run only on in-memory sqlite); the dispatcher's lines at the
+  window itself (phase 15).

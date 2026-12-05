@@ -162,6 +162,8 @@ const TAXI_BOARD_MS = 3 * 60_000;
 const COURIER_AFTER = 75_000;
 /** a run's never given up sooner than this (ms) */
 const GIVE_UP_MIN = 5 * 60_000;
+/** (a test's: every run out of time after this) */
+const GIVE_UP_TEST = Number(process.env.YUTOPIA_GIVE_UP_MS) || 0;
 /** what a food order is, eaten (inventory EATEN: health and warmth) */
 const MEAL = "meat_cooked";
 /** (tests: YUTOPIA_COURIER_MS shortens the wait for the courier and its ride, read when it's needed) */
@@ -193,6 +195,44 @@ const KNOCK_EVERY = 250;
 const SHARE: Record<LoadKind, number> = { food: 3, parcels: 3, cargo: 3, taxi: 2, bus: 1 };
 
 const pick1 = <T>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
+/** (plan 168 phase 14, F11a) why a run failed, and what the dispatcher says of each: [en, pt] */
+type FailWhy = "late" | "ruined" | "lost" | "stolen" | "quit" | "fare";
+const FAIL_LINES: Record<Exclude<FailWhy, "quit" | "fare">, readonly [string, string][]> = {
+  late: [
+    [
+      "They stopped waiting an hour ago. It's gone to someone else.",
+      "Desistiram de esperar faz tempo. Passei pra outro.",
+    ],
+    ["A clock comes with every load. Read it next time.", "Toda carga vem com relógio. Da próxima, olhe pra ele."],
+    [
+      "I had the customer on the line twice. Don't take what you can't make.",
+      "O cliente ligou duas vezes. Não pegue o que não dá conta.",
+    ],
+  ],
+  ruined: [
+    ["It got there in pieces. Nobody signs for pieces.", "Chegou em pedaços. Ninguém assina por pedaços."],
+    [
+      "Strap it, shut it, drive like it's yours. That one's a write-off.",
+      "Amarre, feche, dirija como se fosse seu. Essa foi pro lixo.",
+    ],
+    ["I've seen loads fall off a cliff in better shape.", "Já vi carga cair de barranco e chegar melhor."],
+  ],
+  lost: [
+    ["You left with a load and came back with a story.", "Você saiu com a carga e voltou com uma história."],
+    ["It's somewhere on a road. Not where it was going.", "Está em alguma estrada. Não onde devia."],
+    ["Count them in, count them out. You came up empty.", "Conte na entrada, conte na saída. Você voltou zerado."],
+  ],
+  stolen: [
+    ["Robbed. Lock the back and don't leave it standing open.", "Roubaram. Tranque a traseira e não largue aberta."],
+    [
+      "Somebody's selling our boxes tonight. Watch your back doors.",
+      "Tem alguém vendendo nossas caixas hoje. Olho na traseira.",
+    ],
+    ["It walked off while you weren't looking. It happens once.", "Sumiu enquanto você não olhava. Acontece uma vez."],
+  ],
+};
+/** (F11a) a kind held back from someone after failing one of it */
+const HOLD_MS = Number(process.env.YUTOPIA_HOLD_MS) || 5 * 60_000;
 /** (plan 151) what one says taking their order at the door: [en, pt] */
 const THANKS: readonly [string, string][] = [
   ["Thanks — just what I was waiting for.", "Obrigado — era isso que eu estava esperando."],
@@ -306,6 +346,9 @@ registerFeature((room: WorldRoom) => {
   const dropRun = new Map<string, number>(); // a Drop's id → its run's uid
   /** (plan 151 F2a) each runner's chain: its bonus share, when their last run was done */
   const chains = new Map<number, { k: number; at: number }>();
+  /** (plan 168 F11a) the kinds dispatch is holding back from someone (till when) */
+  const heldBack = new Map<number, Map<LoadKind, number>>();
+  const heldLeft = (uid: number, k: LoadKind, now: number) => Math.max(0, (heldBack.get(uid)?.get(k) ?? 0) - now);
   const chainOf = (uid: number, now: number) => {
     const c = chains.get(uid);
     return c ? chainNext(c.k, c.at, now) : 0;
@@ -718,6 +761,7 @@ registerFeature((room: WorldRoom) => {
         left: "uid" in l.who ? 0 : Math.max(0, BOARD_MS - (now - l.at)),
         fits: l.cargo && (l.kind === "cargo" || l.n > 1) ? fits(l.cargo, l.n) : null,
         mine: "uid" in l.who && l.who.uid === p.uid,
+        held: heldLeft(p.uid, l.kind, now) || undefined,
       }))
       .sort((a, b) => Number(b.player) - Number(a.player) || KIND_RANK[a.kind] - KIND_RANK[b.kind]);
   };
@@ -840,12 +884,15 @@ registerFeature((room: WorldRoom) => {
       : l.from.building === "bakery"
         ? { item: "bread", n: 2 }
         : { item: MEAL, n: 1 };
-  const finish = (r: Run, failed = false) => {
+  const finish = (r: Run, failed = false, why?: FailWhy) => {
     const l = r.load;
     runs.delete(r.uid);
     board.delete(l.id);
+    const fail = failed || r.given <= 0;
     for (const id of r.dropped) {
-      room.state.drops.delete(id);
+      // (plan 168 F11a: a failed run's spill stays on the road — anyone's — till picked up or its ten minutes)
+      if (fail && l.cargo && room.state.drops.has(id)) looseDrops.set(id, { cargo: l.cargo, at: Date.now() });
+      else room.state.drops.delete(id);
       dropRun.delete(id);
     }
     if (r.fareKey) room.npcMind?.fareOff(r.fareKey);
@@ -882,11 +929,32 @@ registerFeature((room: WorldRoom) => {
     }
     if (failed || r.given <= 0) {
       done.failed = true;
+      // (plan 168 phase 14, F11a) why: said by the caller, else read off the run — all of it gone, all of it ruined, or
+      // out of time; the run of good ones ends; the dispatcher's word, and that kind held back a while
+      const cause: FailWhy = why ?? (r.lost >= l.n ? "lost" : r.damage >= 0.99 ? "ruined" : "late");
+      done.why = cause;
+      chains.delete(r.uid);
+      const lines = cause === "quit" || cause === "fare" ? null : FAIL_LINES[cause];
+      if (lines) {
+        const m = heldBack.get(r.uid) ?? new Map<LoadKind, number>();
+        heldBack.set(r.uid, m);
+        m.set(l.kind, now + HOLD_MS);
+        done.held = HOLD_MS;
+      }
+      // (the Economy's costs.loads, off by default: what wasn't delivered is paid for)
+      if (lines && room.economy.costs.loads.on && l.pay > 0)
+        void room.money?.charge(r.uid, Math.round(l.pay), "load").then((took) => {
+          const q = playerOf(r.uid);
+          if (q && took > 0) say(q, `The load's on you: §${took}.`, `A carga ficou por sua conta: §${took}.`, "warn");
+        });
       if (p) {
         const c = clientOf(p);
         if (c) room.send(c, "transport:done", done);
         const [en, pt] = kindNames(l.kind);
-        say(p, `${en}: not delivered — the load's gone back.`, `${pt}: não entregue — a carga voltou.`, "warn");
+        if (lines) {
+          const [len, lpt] = pick1(lines);
+          say(p, `Dispatch: “${len}”`, `Despacho: “${lpt}”`, "warn");
+        } else say(p, `${en}: not delivered — the load's gone back.`, `${pt}: não entregue — a carga voltou.`, "warn");
         sendTo(p);
       }
       courierFor(l);
@@ -1032,6 +1100,17 @@ registerFeature((room: WorldRoom) => {
         `${KIND_NAME[l.kind][1]} abre no nível ${KIND_RANK[l.kind]}: ${JOBS.transport.ranks[KIND_RANK[l.kind] - 1][1] ?? JOBS.transport.ranks[KIND_RANK[l.kind] - 1][0]}.`,
         "warn",
       );
+    // (plan 168 F11a: a kind failed a moment ago is held back from them)
+    const hold = heldLeft(p.uid, l.kind, Date.now());
+    if (hold > 0 && !("uid" in l.who)) {
+      const m = Math.ceil(hold / 60_000);
+      return say(
+        p,
+        `Dispatch is holding ${KIND_NAME[l.kind][0].toLowerCase()} back from you: ${m} min.`,
+        `O despacho está segurando ${KIND_NAME[l.kind][1].toLowerCase()} de você: ${m} min.`,
+        "warn",
+      );
+    }
     // (plan 168 phase 0: a lorry's load is the Hauler's — rank 3)
     if (l.needs === "lorry" && rankOf(xpOf(p.uid)) < LORRY_RANK)
       return say(
@@ -1133,7 +1212,7 @@ registerFeature((room: WorldRoom) => {
       sendTo(p);
       return;
     }
-    finish(r, r.given === 0);
+    finish(r, r.given === 0, "quit");
   });
   room.on("transport:pick", (client, m) => {
     const p = ready(client);
@@ -1299,7 +1378,7 @@ registerFeature((room: WorldRoom) => {
     if (victim)
       say(victim, `Someone took ${n} × ${cen} from your load!`, `Alguém pegou ${n} × ${cpt} da sua carga!`, "warn");
     dirty = true;
-    if (o.given + o.lost >= o.load.n) finish(o, o.given === 0);
+    if (o.given + o.lost >= o.load.n) finish(o, o.given === 0, "stolen");
   };
   room.on("transport:drop", (client) => {
     const p = ready(client);
@@ -1684,8 +1763,8 @@ registerFeature((room: WorldRoom) => {
         // (out of time: food's from its pick-up — as its pay and warmth are —, the rest from when it was taken; never
         // under GIVE_UP_MIN — getting to a far kitchen or dock takes a while)
         const since = l.kind === "food" && r.hotAt ? r.hotAt : (l.taken?.at ?? now);
-        if (now - since > Math.max(GIVE_UP_MIN, l.time * GIVE_UP_AFTER)) {
-          finish(r, true);
+        if (now - since > (GIVE_UP_TEST || Math.max(GIVE_UP_MIN, l.time * GIVE_UP_AFTER))) {
+          finish(r, true, "late");
           continue;
         }
         if (!p) continue;
@@ -1774,7 +1853,7 @@ registerFeature((room: WorldRoom) => {
       // (gone for good — no other tab of theirs: a run that holds others up fails — the bus's line, a fare waiting at
       // the kerb — and their own orders nobody's taken come off the board)
       if (players().some((q) => q.uid === p.uid && q !== p)) return;
-      if (r && (r.load.kind === "bus" || r.fareKey)) finish(r, true);
+      if (r && (r.load.kind === "bus" || r.fareKey)) finish(r, true, "fare");
       for (const [id, l] of board)
         if ("uid" in l.who && l.who.uid === p.uid && !l.taken) {
           board.delete(id);
@@ -1877,7 +1956,7 @@ registerFeature((room: WorldRoom) => {
     }
     if (r.fareUid) {
       const q = playerOf(r.fareUid);
-      if (!q) return finish(r, true);
+      if (!q) return finish(r, true, "fare");
       const aboard = !!car && q.busy === `ride:car:${car.vid}`;
       if (aboard && car) {
         if (!r.meterAt) {

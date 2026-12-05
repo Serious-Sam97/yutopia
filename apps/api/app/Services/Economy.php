@@ -52,6 +52,9 @@ class Economy
             'economy.costs.clinic.fee' => ['required', 'integer', 'between:0,100000'],
             'economy.costs.shops' => ['required', 'array'],
             'economy.costs.shops.on' => ['required', 'boolean'],
+            // (plan 168 F11a: a load not delivered is paid for — older pages don't send it)
+            'economy.costs.loads' => ['sometimes', 'array'],
+            'economy.costs.loads.on' => ['sometimes', 'boolean'],
         ];
         foreach (self::JOBS as $j) {
             $r["economy.pay.$j"] = ['required', 'numeric', 'between:0,5'];
@@ -91,6 +94,7 @@ class Economy
                 'fines' => ['on' => (bool) $c['fines']['on'], 'perStar' => (int) $c['fines']['perStar']],
                 'clinic' => ['on' => (bool) $c['clinic']['on'], 'fee' => (int) $c['clinic']['fee']],
                 'shops' => ['on' => (bool) $c['shops']['on']],
+                'loads' => ['on' => (bool) ($c['loads']['on'] ?? false)],
             ],
         ];
     }

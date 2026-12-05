@@ -368,6 +368,8 @@ export interface Economy {
     clinic: { on: boolean; fee: number };
     /** the shops' prices (the catalog's `price`) */
     shops: { on: boolean };
+    /** (plan 168 F11a) a load not delivered — late, ruined, lost, stolen — is paid for by who took it */
+    loads: { on: boolean };
   };
 }
 export const DEFAULT_ECONOMY: Economy = {
@@ -387,6 +389,7 @@ export const DEFAULT_ECONOMY: Economy = {
     fines: { on: false, perStar: 250 },
     clinic: { on: false, fee: 100 },
     shops: { on: false },
+    loads: { on: false },
   },
 };
 const num = (v: unknown, lo: number, hi: number, d: number) => {
@@ -423,6 +426,7 @@ export function parseEconomy(raw: unknown): Economy {
       fines: { on: bool(c.fines?.on, D.costs.fines.on), perStar: Math.round(num(c.fines?.perStar, 0, 1e5, 250)) },
       clinic: { on: bool(c.clinic?.on, D.costs.clinic.on), fee: Math.round(num(c.clinic?.fee, 0, 1e5, 100)) },
       shops: { on: bool(c.shops?.on, D.costs.shops.on) },
+      loads: { on: bool(c.loads?.on, D.costs.loads.on) },
     },
   };
 }

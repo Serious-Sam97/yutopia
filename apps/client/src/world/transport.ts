@@ -88,7 +88,18 @@ export function transportMessages(room: NonNullable<WorldController["room"]>) {
     const P = pt();
     const kind = KIND_NAME[m.kind][P ? 1 : 0];
     if (m.failed) {
-      lampBig(P ? "CARGA PERDIDA" : "LOAD LOST", kind);
+      // (plan 168 F11a: what it failed for, and that kind held back a while)
+      const why: Record<string, [string, string]> = {
+        late: ["OUT OF TIME", "FORA DO PRAZO"],
+        ruined: ["LOAD RUINED", "CARGA DESTRUÍDA"],
+        lost: ["LOAD LOST", "CARGA PERDIDA"],
+        stolen: ["LOAD STOLEN", "CARGA ROUBADA"],
+        quit: ["LOAD GIVEN BACK", "CARGA DEVOLVIDA"],
+        fare: ["FARE LOST", "CORRIDA PERDIDA"],
+      };
+      const head = why[m.why ?? "lost"] ?? why.lost;
+      const min = m.held ? Math.ceil(m.held / 60_000) : 0;
+      lampBig(head[P ? 1 : 0], min ? `${kind} · ${P ? `retido por ${min} min` : `held back ${min} min`}` : kind);
       return;
     }
     // (plan 151 phase 4: the errand card counts its lines up — LampErrand.tsx; the register's chime)

@@ -74,6 +74,11 @@ const W = {
   fee: ["Fee §", "Taxa §"],
   shops: ["Shop prices", "Preços das lojas"],
   shopsS: ["Things in shops cost their price.", "As coisas nas lojas custam o preço."],
+  loads: ["Lost loads", "Cargas perdidas"],
+  loadsS: [
+    "A Transport load not delivered — late, ruined, lost, stolen — is paid for by whoever took it.",
+    "Uma carga do Transporte não entregue — atrasada, destruída, perdida, roubada — é paga por quem a pegou.",
+  ],
   save: ["Save", "Salvar"],
   saved: ["Saved — the world has it.", "Salvo — o mundo já usa."],
   defaults: ["Defaults", "Padrão"],
@@ -473,6 +478,18 @@ export default function EconomyPage() {
                 on={(b) =>
                   set((x) => {
                     x.costs.shops.on = b;
+                  })
+                }
+              />
+            </Section>
+            <Section title={w("loads")} sub={w("loadsS")}>
+              <Tick
+                label={w("loads")}
+                data="loads"
+                v={e.costs.loads.on}
+                on={(b) =>
+                  set((x) => {
+                    x.costs.loads.on = b;
                   })
                 }
               />
