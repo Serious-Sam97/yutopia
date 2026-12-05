@@ -701,6 +701,8 @@ export interface HudState {
   /** a pad's what I last touched (the prompts show its buttons) */
   padLive: boolean;
   held: { kind: string; at: number } | null; // what I carry (a mug, a ball…) and since when (server ms)
+  /** (plan 168 phase 4) out of breath under a heavy load carried long */
+  winded: boolean;
   throwArm: boolean; // the next floor click throws what I hold (or points the laser)
   cable: { consoleId: string } | null; // a console's cable in my hands, on the way to a TV
   wrap: { id: string } | null; // (plan 68) at a wrapping table: who it's for
@@ -953,6 +955,7 @@ const initial: HudState = {
   kartUi: false,
   padLive: false,
   held: null,
+  winded: false,
   throwArm: false,
   cable: null,
   wrap: null,

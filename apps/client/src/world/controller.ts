@@ -1150,9 +1150,9 @@ export class WorldController {
   }
 
   private heldShown = "";
-  putDown() {
-    // (plan 145) a Transport load set down where I stand
-    if (transportPutDown(this)) return;
+  putDown(drop = false) {
+    // (plan 145) a Transport load set down where I stand — (plan 168 phase 4) or dropped
+    if (transportPutDown(this, drop)) return;
     this.send("item:drop", {});
   }
 

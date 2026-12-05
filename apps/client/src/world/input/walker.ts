@@ -25,16 +25,24 @@ import {
   yawToByte,
 } from "@yutopia/shared/move";
 import type { Place } from "@yutopia/shared/physics/place";
+import {
+  BREATH_AFTER,
+  BREATH_FROM,
+  BREATH_SLOW,
+  CARGO,
+  type CargoKind,
+  carrySpeed,
+  carryWeight,
+} from "@yutopia/shared/transport";
 import { FULL_VITALS, freshClock, spendRoll, stepVitals } from "@yutopia/shared/vitals";
-import { CARGO, type CargoKind, carrySpeed, carryWeight } from "@yutopia/shared/transport";
+import { lang } from "@/lib/i18n";
+import { rooted } from "../builder-math";
+import { agencyLets } from "../case-math";
 import { anim137, root137, speeds137 } from "../chars/anim/switch";
 import type { WorldController } from "../controller";
-import { lang } from "@/lib/i18n";
-import { agencyLets } from "../case-math";
 import { lawKeys } from "../law-keys";
 import type { SkateRide } from "../skate/ride";
 import { hud, toast } from "../store";
-import { rooted } from "../builder-math";
 import { strikeKeys } from "../strike/flag";
 import { type Action, actionOf } from "./bindings";
 import { afterFirstStep, camKeys, HeldOver, MoveControls, type Press } from "./controls";
@@ -136,14 +144,23 @@ const AIR = 30; // s of air under the water (docs/plan/66-the-water.md, S3)
 // them and takes the moves they allow; here they're only how I move
 // (plan 151 phase 8) a heavy carry walks slower: the walk spec scaled by carrySpeed, memoized by the 5% step
 const carrySpecs = new Map<number, MoveSpec>();
+let carriedSince = 0;
 function carrySpecOf(): MoveSpec | null {
   const kind = hud.get().held?.kind;
-  if (!kind || !isCarryHeld(kind)) return null;
+  if (!kind || !isCarryHeld(kind)) {
+    carriedSince = 0;
+    return null;
+  }
   const run = hud.get().transport?.run;
   const trolley = kind === "trolley";
   const c = (trolley ? run?.cargo : kind.startsWith("load_") ? kind.slice(5) : null) as CargoKind | null;
   if (!c || !CARGO[c]) return null;
-  const k = Math.round(carrySpeed(carryWeight(c, trolley ? (run?.hand ?? 1) : 1, trolley)) * 20) / 20;
+  const w = carryWeight(c, trolley ? (run?.hand ?? 1) : 1, trolley);
+  // (plan 168 phase 4, F8a) out of breath: a heavy one carried long — slower still, till it's set down
+  if (!carriedSince) carriedSince = performance.now();
+  const winded = !trolley && w >= BREATH_FROM && performance.now() - carriedSince > BREATH_AFTER;
+  if (winded !== hud.get().winded) hud.set({ winded });
+  const k = Math.round(carrySpeed(w) * (winded ? BREATH_SLOW : 1) * 20) / 20;
   if (k >= 1) return null;
   let s = carrySpecs.get(k);
   if (!s) carrySpecs.set(k, (s = { ...SPEC, walk: SPEC.walk * k }));
@@ -638,13 +655,17 @@ export class Walker {
     }
     if (!frozen) this.dark?.steer(move);
     // (plan 145 F7a) a load in both hands, or a trolley: a walk — no run, no jump, no roll, no aim
-    if (isCarryHeld(hud.get().held?.kind)) {
-      move.walk = true;
-      move.sprint = false;
+    // (plan 168 phase 4, F8a: parcels in the arms may be run with, even jumped — and the stack's top one lost for it)
+    const carried = hud.get().held?.kind;
+    if (isCarryHeld(carried)) {
       move.aim = false;
-      move.jump = false;
-      move.jumpPressed = false;
       move.dodgePressed = false;
+      if (carried !== "load_parcel") {
+        move.walk = true;
+        move.sprint = false;
+        move.jump = false;
+        move.jumpPressed = false;
+      }
     }
     // (plan 146) cuffed or with my hands up: a walk — no run, jump, roll or aim; led behind an officer (or walked to a
     // car's back door): the law's stick, my own ignored

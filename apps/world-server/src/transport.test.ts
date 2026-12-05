@@ -5,9 +5,10 @@ import { ROOM_NAME } from "@yutopia/shared";
 import { buildLanes, nearestLane, pointOn } from "@yutopia/shared/car/lanes";
 import { heightAt, WAYS } from "@yutopia/shared/grounds";
 import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
+import { GAITS } from "@yutopia/shared/move";
 import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
 import { townCast } from "@yutopia/shared/npc/town";
-import { CARGO, type LoadDone, type TransportHanded, type TransportView } from "@yutopia/shared/transport";
+import { armsStack, CARGO, type LoadDone, type TransportHanded, type TransportView } from "@yutopia/shared/transport";
 import { Client, type Room } from "colyseus.js";
 
 // Transport (docs/plan/145-transport.md): hired at the depot's window, the board by rank, a food run (picked up hot at
@@ -268,6 +269,55 @@ test("a parcel round on a trolley; a parcel set down is stolen by someone else (
   // the thief sets it down again: nobody's now
   b.room.send("transport:put", {});
   await waitFor(() => me(b.room).held === "");
+});
+
+test("(plan 168 phase 4) parcels by hand: three stack in the arms, a sprint tips the top one, dropped they're knocked", async () => {
+  const a = await person(1463, 77);
+  a.room.send("mod:hour", { h: 15 });
+  await hired(a);
+  const room = await roomOf(a);
+  await waitFor(() => !!a.view?.board.some((l) => l.kind === "parcels" && l.n >= 4), 30_000);
+  const round = a.view?.board.find((l) => l.kind === "parcels" && l.n >= 4);
+  assert.ok(round);
+  a.room.send("transport:take", { id: round.id });
+  await waitFor(() => a.view?.run?.id === round.id);
+  await standNear(a, round.from.x, round.from.z);
+  // one, another, a third: a stack — its count told with what's held; a fourth refused
+  for (const n of [1, 2, 3]) {
+    a.room.send("transport:pick", {});
+    await waitFor(() => a.view?.run?.hand === n);
+  }
+  assert.equal(me(a.room).held, "load_parcel");
+  await waitFor(() => armsStack(me(a.room).held, me(a.room).heldAt) === 3);
+  a.room.send("transport:pick", {});
+  await sleep(200);
+  assert.equal(a.view?.run?.hand, 3);
+  assert.equal(a.view?.run?.damage, 0);
+  // a sprint: the top one's off, knocked
+  const at = { x: me(a.room).x as number, y: me(a.room).y as number };
+  const sprint = GAITS.indexOf("sprint");
+  a.room.send("pos", { x: at.x, y: at.y, z: heightAt(at.x, at.y), yaw: 96, a: 0, seq: 1, mv: sprint });
+  await waitFor(() => a.view?.run?.hand === 2);
+  a.room.send("pos", { x: at.x, y: at.y, z: heightAt(at.x, at.y), yaw: 96, a: 0, seq: 2, mv: 0 });
+  await waitFor(() => a.toasts.some((t) => t.startsWith("The top one")));
+  const tipped = a.view?.run?.damage ?? 0;
+  assert.ok(tipped > 0, "knocked");
+  await sleep(700);
+  assert.equal(a.view?.run?.hand, 2, "only the one");
+  // set down (held): no knock; picked up again, dropped (tapped): knocked
+  a.room.send("transport:put", {});
+  await waitFor(() => a.view?.run?.hand === 0);
+  assert.equal(a.view?.run?.damage, tipped);
+  a.room.send("transport:pick", {});
+  await waitFor(() => a.view?.run?.hand === 1);
+  a.room.send("transport:put", { drop: true });
+  await waitFor(() => a.view?.run?.hand === 0);
+  assert.ok((a.view?.run?.damage ?? 0) > tipped, "dropped: a knock");
+  // every one of them still mine on the ground
+  const mine = [...room.state.drops.values()].filter((d) => String(d.item) === "load:parcel" && d.owner === 1463);
+  assert.ok(mine.length >= 3);
+  a.room.send("transport:quit", {});
+  await waitFor(() => a.done.length === 1);
 });
 
 test("cargo at rank 2: by hand into a depot van's back and out, the back-in refused away from the dock", async () => {

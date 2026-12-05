@@ -258,7 +258,10 @@ export interface ClientMessages {
   "transport:load": { car: string };
   "transport:unload": { car: string; trolley?: boolean };
   "transport:drop": Record<string, never>;
-  "transport:put": Record<string, never>;
+  /** (plan 168 phase 4) `drop`: let go, not set down — a knock */
+  "transport:put": { drop?: boolean };
+  /** (plan 168 phase 4) the trolley I push took a kerb wrong: its stack on the ground */
+  "transport:tip": Record<string, never>;
   "transport:spill": { car: string; n: number; x: number; y: number };
   "transport:knock": { car: string; j: number };
   "transport:order": { kind: "food" | "parcels" | "taxi"; to?: string };

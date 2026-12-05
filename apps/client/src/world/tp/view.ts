@@ -4180,6 +4180,20 @@ void main() {
           const st = k === "trolley" ? trolleyStack(Number(code)) : null;
           const c = cargoOfHeld(k);
           const life = c ? this.lifeCargo(c) : (this.lifeCargo("parcel"), null);
+          // (plan 168 phase 4: parcels stacked in the arms — "load_parcel|n")
+          const many = k === "load_parcel" ? Math.min(3, Number(code) || 1) : 1;
+          if (life && many > 1) {
+            const pile = new Group();
+            pile.add(life);
+            for (let i = 1; i < many; i++) {
+              const one = this.lifeCargo("parcel");
+              if (!one) break;
+              one.position.y = i * 0.3;
+              one.rotation.y = i === 1 ? 0.14 : -0.1;
+              pile.add(one);
+            }
+            return pile;
+          }
           if (life) return life;
           const g = k === "trolley" ? trolleyModel(st?.cargo ?? "parcel", st?.n ?? 3) : c ? cargoModel(c) : null;
           if (!g) return null;

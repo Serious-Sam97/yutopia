@@ -2,6 +2,7 @@ import { isLoadHeld, type ServerMessages } from "@yutopia/shared";
 import { BAY, BAY_BUMP, BAY_GAP, inBayFrame } from "@yutopia/shared/docks";
 import { fmtMoney } from "@yutopia/shared/jobs";
 import {
+  ARMS_STACK,
   atStop,
   BOOT_REACH,
   backPoint,
@@ -174,29 +175,38 @@ export function transportPrompt(c: Host): Prompt | null {
         kind: "load:in",
         label: P ? `Pôr no porta-malas · ${name(r.cargo)}` : `Put in the back · ${name(r.cargo)}`,
       };
+    // (plan 168 phase 4, F8a) parcels stack to three in the arms
+    if (r.cargo === "parcel" && !r.trolley && r.hand < ARMS_STACK && r.left > 0 && near(c, r.from, DROP_REACH + 1.5))
+      return {
+        objectId: `load:pick|${r.id}`,
+        kind: "load:pick",
+        label: P
+          ? `Mais uma na pilha · ${r.hand + 1} de ${ARMS_STACK}`
+          : `One more on the stack · ${r.hand + 1} of ${ARMS_STACK}`,
+      };
     return null;
   }
   const car = c.cars?.loadBackNear(BOOT_REACH);
-  if (car && r.aboard.some((a) => a.car === car.id && a.n > 0))
+  if (car && r.aboard.some((a) => a.car === car.id && a.n > 0)) {
+    const mine = r.aboard.find((a) => a.car === car.id)?.n ?? 0;
+    const cart = mine > 1 && trolleyTakes(r.cargo) > 1;
     return {
       objectId: `load:out|${car.id}`,
       kind: "load:out",
-      label: P ? `Tirar · ${name(r.cargo)}` : `Take out · ${name(r.cargo)}`,
+      label:
+        (P ? `Tirar · ${name(r.cargo)}` : `Take out · ${name(r.cargo)}`) +
+        (cart ? (P ? " — segure: no carrinho" : " — hold: on the trolley") : ""),
     };
+  }
   if (r.left > 0 && near(c, r.from, DROP_REACH + 1.5)) {
-    // (F7a) two or more small ones left: the trolley's stack; else one in both hands
+    // (plan 168 phase 4, F8a) E: one in the hands; held, with two or more small ones left: the trolley's stack
     const many = r.left > 1 && trolleyTakes(r.cargo) > 1 ? Math.min(r.left, trolleyTakes(r.cargo)) : 1;
     return {
       objectId: `load:pick|${r.id}`,
       kind: "load:pick",
       label:
-        many > 1
-          ? P
-            ? `Carregar o carrinho · ${many} × ${name(r.cargo)}`
-            : `Load the trolley · ${many} × ${name(r.cargo)}`
-          : P
-            ? `Pegar · ${name(r.cargo)}`
-            : `Pick up · ${name(r.cargo)}`,
+        (P ? `Pegar · ${name(r.cargo)}` : `Pick up · ${name(r.cargo)}`) +
+        (many > 1 ? (P ? ` — segure: o carrinho (${many})` : ` — hold: the trolley (${many})`) : ""),
     };
   }
   return null;
@@ -207,25 +217,27 @@ export function transportAct(c: Host, kind: string, id: string): boolean {
   const r = hud.get().transport?.run;
   if (!kind.startsWith("load:") || !r) return false;
   const car = id.split("|")[1] ?? "";
-  if (kind === "load:pick")
-    c.send("transport:pick", { trolley: r.cargo ? r.left > 1 && trolleyTakes(r.cargo) > 1 : false });
+  // (plan 168 phase 4, F8a: E takes one in the hands — the trolley's E held: transportHold)
+  if (kind === "load:pick") c.send("transport:pick", {});
   else if (kind === "load:in") c.send("transport:load", { car });
-  // (plan 168 phase 0: a round's parcels, a load's crates — out on the trolley when more than one's left for the stops
-  // ahead; the last one in the hands)
-  else if (kind === "load:out") {
-    const mine = r.aboard.find((a) => a.car === car)?.n ?? 0;
-    c.send("transport:unload", {
-      car,
-      trolley: !!r.cargo && r.kind === "cargo" && mine > 1 && trolleyTakes(r.cargo) > 1,
-    });
-  } else if (kind === "load:drop") c.send("transport:drop", {});
+  else if (kind === "load:out") c.send("transport:unload", { car });
+  else if (kind === "load:drop") c.send("transport:drop", {});
   return true;
 }
 
 /** Put down (the held thing's key): a load set down where I stand. */
-export function transportPutDown(c: WorldController): boolean {
+export function transportPutDown(c: WorldController, drop = false): boolean {
   if (!isLoadHeld(hud.get().held?.kind)) return false;
-  c.send("transport:put", {});
+  c.send("transport:put", drop ? { drop: true } : {});
+  return true;
+}
+/** (plan 168 phase 4, F8a) E held on a pick-up or a take-out: with the trolley (small things, more than one). */
+export function transportHold(c: Host, kind: string, id: string): boolean {
+  const r = hud.get().transport?.run;
+  if (!r?.cargo || (kind !== "load:pick" && kind !== "load:out")) return false;
+  if (r.hand > 0 || trolleyTakes(r.cargo) <= 1) return transportAct(c, kind, id);
+  if (kind === "load:pick") c.send("transport:pick", { trolley: true });
+  else c.send("transport:unload", { car: id.split("|")[1] ?? "", trolley: true });
   return true;
 }
 
@@ -315,6 +327,12 @@ function dockNear(c: WorldController): boolean {
 let heldWas = "";
 let beepAt = 0;
 const meWas = { x: 0, y: 0 };
+/** (plan 168 phase 4) a kerb's step (m), the pace over it that tips a trolley (m/s): slower, it's eased over */
+const KERB_STEP = 0.07;
+const KERB_PACE = 0.9;
+let yWas = 0;
+let tickAt = 0;
+let tippedAt = 0;
 export function transportTick(c: WorldController) {
   ctl = c;
   bedSync(c);
@@ -330,6 +348,19 @@ export function transportTick(c: WorldController) {
   meWas.x = c.me.x;
   meWas.y = c.me.y;
   if (held === "trolley" && moved > 0.3 && moved < 5) sound("rattle", 0.5);
+  // (plan 168 phase 4, F8a) the trolley taken over a kerb at a walk's full pace: tipped, its stack on the ground — a
+  // step up or down of a kerb's height over a pace, not a slope's
+  const y = c.walker?.where().z ?? 0;
+  const dt = Math.max(1e-3, (performance.now() - tickAt) / 1000);
+  tickAt = performance.now();
+  const step = Math.abs(y - yWas);
+  yWas = y;
+  if (held === "trolley" && moved > 0.01 && moved < 1 && step > KERB_STEP && step < 0.45 && step / moved > 0.6) {
+    if (moved / dt > KERB_PACE && performance.now() - tippedAt > 3000) {
+      tippedAt = performance.now();
+      c.send("transport:tip", {});
+    }
+  }
   // (plan 151: the loads aboard, the markers, the depot's dressing — their own chunk, once there's any of it)
   const seen = Object.keys(hud.get().transportSeen).length > 0;
   const depotNear = c.level === 0 && Math.hypot(c.me.x - 307, c.me.y + 430) < 260;

@@ -33,6 +33,7 @@ const puffAt = new Vector3();
 const puffDir = new Vector3();
 
 import { SKATE_BAIL, skateOfCode } from "@yutopia/shared/skate";
+import { armsStack } from "@yutopia/shared/transport";
 import { HIP_H } from "../chars/moves";
 import { awayAt, BoardObj } from "../skate/board3d";
 import { strikeKeys } from "../strike/flag";
@@ -2780,7 +2781,15 @@ export class Person3D {
     const isLoad = held.startsWith("load_") || held === "trolley";
     const up = isLoad && !p.down && p.fell === undefined && !this.limp?.on;
     // (plan 151: the trolley's stack rides in heldAt — "trolley|code" for the view to pile it)
-    const kind = up ? (held === "trolley" ? `trolley|${Math.round(p.heldAt ?? 0)}` : held) : "";
+    // (plan 168 phase 4: and a stack of parcels in the arms — its count)
+    const stack = held === "load_parcel" ? armsStack(held, p.heldAt) : 1;
+    const kind = up
+      ? held === "trolley"
+        ? `trolley|${Math.round(p.heldAt ?? 0)}`
+        : stack > 1
+          ? `${held}|${stack}`
+          : held
+      : "";
     if (kind !== this.carryKind) {
       this.carryObj?.removeFromParent();
       this.carryObj = null;

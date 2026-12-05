@@ -24,7 +24,7 @@ import { thingLabel } from "../labels";
 import { lawAct, lawHold, lawPrompt } from "../law";
 import { activePad } from "../pads";
 import { type ActTarget, hud } from "../store";
-import { handsFull, transportAct, transportPrompt } from "../transport";
+import { handsFull, transportAct, transportHold, transportPrompt } from "../transport";
 import { INTERACT_RANGE } from "./common";
 
 /** What Focus reads of the WorldController (plan 72 phase 4: its dependencies, said). */
@@ -476,6 +476,8 @@ export class Focus {
     if (p && this.c.cars?.hold(p.kind, p.objectId)) return;
     // (plan 146: the lead's prompt held — the cuffs off)
     if (p && lawHold(this.c, p.kind, p.objectId)) return;
+    // (plan 168 phase 4: a pick-up or a take-out held — with the trolley)
+    if (p && transportHold(this.c, p.kind, p.objectId)) return;
     if (p?.kind.startsWith("car") || p?.kind.startsWith("ride")) return this.interact();
     const f = this.lock ?? this.c.walker?.targets?.focus;
     if (f && !f.menu) return this.interact();

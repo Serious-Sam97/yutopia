@@ -168,6 +168,19 @@ export const cargoOfDrop = (item: string): CargoKind | null => {
 };
 /** A trolley takes this many boot places of a load at once (F7a), small things only (size ≤ 2). */
 export const TROLLEY_PLACES = 6;
+// ── (plan 168 phase 4, F8a) by hand ──
+/** Parcels stack this high in the arms (a sprint, a jump or a bump tips the top one off). */
+export const ARMS_STACK = 3;
+/** A load in the hands at or over this weight (carryWeight) tires: after `BREATH_AFTER` ms carried, slower by
+ *  `BREATH_SLOW` — never stopped. Set down, the breath's back. */
+export const BREATH_FROM = 0.45;
+export const BREATH_AFTER = 30_000;
+export const BREATH_SLOW = 0.8;
+/** What a load takes: dropped (G tapped) — a share of its `frail`; the top parcel tipped off; a trolley tipped. */
+export const KNOCK = { drop: 0.15, tip: 0.2, trolley: 0.25 } as const;
+/** A stack of parcels in the arms rides in Player.heldAt as its count (2…ARMS_STACK); anything else there is a time. */
+export const armsStack = (held: string, heldAt: number | undefined): number =>
+  held === "load_parcel" && Number(heldAt) >= 2 && Number(heldAt) <= ARMS_STACK ? Math.round(Number(heldAt)) : 1;
 export const trolleyTakes = (c: CargoKind): number =>
   CARGO[c].size <= 2 ? Math.floor(TROLLEY_PLACES / CARGO[c].size) : 0;
 

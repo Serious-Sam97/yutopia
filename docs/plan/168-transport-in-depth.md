@@ -398,3 +398,21 @@ the phone from anywhere; the vehicle it names stays advice).
   the board's chance before: red one run in three after other tests had taken the cargo).
 - Left of phase 3: pallets drawn under the boxes in a truck's back (the boxes are, as before), a pallet as a Jolt body
   (it rides the forks as a model), the forklift's own sounds (phase 17), the guiding clip (phase 18).
+### Phase 4 — by hand and by trolley (2026-12-05)
+
+- **E, and E held** (F8a): a pick-up or a take-out on E is one in the hands; held, the trolley (small things, two or
+  more left) — `transportHold` off focus.ts's hold, the prompt says "— hold: the trolley (4)". It was picked for you
+  before.
+- **Parcels stack to three in the arms** (`ARMS_STACK`): E again at the pick-up, "One more on the stack · 2 of 3".
+  Its count rides in `Player.heldAt` (2…3: `armsStack` — no new field), drawn stacked for everyone. With a stack you
+  may run and jump (parcels only: every other load is a walk still) — and a sprint, a jump, a hit or a fall has the
+  top one off (`KNOCK.tip`), yours to pick up.
+- **G held sets down, G tapped drops** (350 ms): dropped is a knock (`KNOCK.drop` of its `frail`, by its share of the
+  load), said once ("Hold G to set it down"). A trolley's always parked.
+- **The trolley over a kerb** at a walk's full pace tips (`transport:tip`, its pusher's client sees the step: 7 cm or
+  more over a pace, faster than 0.9 m/s): its stack on the ground, knocked (`KNOCK.trolley`). Eased over, nothing.
+- **Out of breath**: a heavy one (`carryWeight` ≥ 0.45: a crate up) carried over 30 s — the walk 20% slower till it's
+  set down; the card says so.
+- Tests: shared `armsStack`; the server's "parcels by hand: three stack in the arms, a sprint tips the top one,
+  dropped they're knocked"; the trolley round as before.
+- Not seen live yet (with phases 5–6's probe). Left: the stack's own carry pose (phase 18).

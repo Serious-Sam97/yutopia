@@ -138,6 +138,7 @@ export function LampErrand() {
   const run = useRun();
   const at = useHud((s) => s.transportAt);
   const held = useHud((s) => s.held?.kind ?? "");
+  const winded = useHud((s) => s.winded);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!run) return;
@@ -285,7 +286,14 @@ export function LampErrand() {
       {done && <DoneCard d={done} pt={pt} />}
       {held.startsWith("load_") || held === "trolley" ? (
         <div className="l-cap" style={{ marginTop: 6 }}>
-          {pt ? "G · pôr no chão" : "G · set it down"}
+          {held === "trolley"
+            ? pt
+              ? "G · estacionar o carrinho · devagar no meio-fio"
+              : "G · park the trolley · slow over a kerb"
+            : pt
+              ? "G · segure: pousar · toque: largar"
+              : "G · hold: set down · tap: drop"}
+          {winded ? (pt ? " · sem fôlego: pouse um instante" : " · out of breath: set it down a moment") : ""}
         </div>
       ) : null}
     </div>

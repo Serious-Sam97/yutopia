@@ -18,8 +18,8 @@ import {
 import { count, type Inventory, isUsable, isWeapon, QUICK_SLOT, STACKS, WEAPONS } from "@yutopia/shared/inventory";
 import { sprayAt, sprayReset } from "@yutopia/shared/strike/spray";
 import { builderQuick } from "../builder";
-import { caseQuick } from "../detective";
 import type { WorldController } from "../controller";
+import { caseQuick } from "../detective";
 import type { Press } from "../input/controls";
 import type { Walker } from "../input/walker";
 import { lawKeys } from "../law-keys";
@@ -72,6 +72,9 @@ const SCOPE = { sway: 0.0035, hold: 3, steady: 0.12, spent: 2.2, back: 2 };
 const WINDED = 32;
 // the camera's share of a gun's kick, and how much of it settles back by itself at least (plan 79)
 const CAM_KICK = { share: 0.65, settle: 0.8 }; // (shared move.ts MV_WINDED: a copy — this chunk doesn't carry move.ts)
+
+/** (plan 168 phase 4) G held this long sets a load down; let go sooner, it's dropped. */
+const PUT_HOLD_MS = 350;
 
 export class Arms {
   private shotAt = 0;
@@ -153,6 +156,12 @@ export class Arms {
     // (Shift: the breath held, down the scope — aiming, it's no sprint: shared move step)
     const shift = (e: KeyboardEvent) => {
       if (e.code === "ShiftLeft" || e.code === "ShiftRight") this.shiftDown = e.type === "keydown";
+      // (plan 168 phase 4: G let go before the hold — the load dropped)
+      if (e.code === "KeyG" && e.type === "keyup" && this.putTimer) {
+        clearTimeout(this.putTimer);
+        this.putTimer = null;
+        this.ctl.putDown(true);
+      }
     };
     window.addEventListener("mouseup", up, true);
     window.addEventListener("blur", up as () => void);
@@ -258,6 +267,7 @@ export class Arms {
     return this.hud;
   }
 
+  private putTimer: ReturnType<typeof setTimeout> | null = null;
   // ── the keys (Dark's capturing keydown hands them here first) ─────────────
   /** Taken (true): the world doesn't get it. */
   key(e: KeyboardEvent): boolean {
@@ -267,8 +277,13 @@ export class Arms {
     // (on foot: riding, driving, at an arcade the keys are theirs; an action menu's numbers pick)
     // (plan 145 F7a) a load in my hands: no gun drawn, nothing swapped in — G sets it down
     const carrying = isLoadHeld(hud.get().held?.kind);
-    if (carrying && e.code === "KeyG" && !e.repeat && !this.ctl.cars?.inCar()) {
-      this.ctl.putDown();
+    // (plan 168 phase 4, F8a: held — set down, slow and safe; tapped — dropped, a knock)
+    if (carrying && e.code === "KeyG" && !this.ctl.cars?.inCar()) {
+      if (!e.repeat && !this.putTimer)
+        this.putTimer = setTimeout(() => {
+          this.putTimer = null;
+          this.ctl.putDown();
+        }, PUT_HOLD_MS);
       return true;
     }
     if (carrying && q >= 0) return true;

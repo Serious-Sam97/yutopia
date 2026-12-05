@@ -6,10 +6,12 @@ import { bayFor, yardOf } from "@yutopia/shared/dock-sites";
 import { BAY_ANGLE, BAY_GAP, BAY_STOP, bayGrade, bayPoint, inBay } from "@yutopia/shared/docks";
 import { BUILDINGS, type Building, busKerbAt, DEPOTS, WAYS } from "@yutopia/shared/grounds";
 import { JOBS, payAt, rankOf } from "@yutopia/shared/jobs";
+import { GAITS } from "@yutopia/shared/move";
 import { biOf } from "@yutopia/shared/npc";
 import { doorOf, route } from "@yutopia/shared/route";
 import { bi } from "@yutopia/shared/say";
 import {
+  ARMS_STACK,
   atStop,
   BOARD_MAX,
   BOARD_MS,
@@ -46,6 +48,7 @@ import {
   KIND_NAME,
   KIND_RANK,
   KITCHENS,
+  KNOCK,
   kindsAt,
   LORRY_RANK,
   type Load,
@@ -161,6 +164,8 @@ interface Run {
   docks: number[];
   pulls: number;
   pullDir: number;
+  /** (plan 168 phase 4) the last jump or bump the stack in my arms was checked against */
+  joltAt?: number;
   /** (plan 168 phase 3) a pallet of this load on the forks of the forklift I drive: how many units */
   fork: { vid: string; n: number } | null;
   /** (plan 168 phase 3) the dock hand at work on a truck of mine in a bay: which, loading or unloading, at which
@@ -253,6 +258,7 @@ const FAIL_LINES: Record<Exclude<FailWhy, "quit" | "fare">, readonly [string, st
 const HOLD_MS = Number(process.env.YUTOPIA_HOLD_MS) || 5 * 60_000;
 /** (plan 168 phase 3) the dock hand's pace (a test's: shorter) */
 const HAND_MS = Number(process.env.YUTOPIA_DOCK_HAND_MS) || DOCK_HAND_MS;
+const SPRINT = GAITS.indexOf("sprint");
 /** (tests: YUTOPIA_DOCK_HAND_HOURS "0-24" — a dock hand whatever the hour the suite's run at) */
 const HAND_HOURS = ((): readonly [number, number] => {
   const m = /^(\d+)-(\d+)$/.exec(process.env.YUTOPIA_DOCK_HAND_HOURS ?? "");
@@ -921,8 +927,9 @@ registerFeature((room: WorldRoom) => {
       return;
     }
     p.held = trolley ? "trolley" : heldOfCargo(cargo);
-    // (plan 151: a trolley's stack — its cargo and how many — rides in heldAt, so everyone draws it with its load)
-    p.heldAt = trolley ? trolleyCode(cargo, n) : Date.now();
+    // (plan 151: a trolley's stack — its cargo and how many — rides in heldAt, so everyone draws it with its load;
+    // plan 168 phase 4: parcels stacked in the arms, their count there — shared armsStack)
+    p.heldAt = trolley ? trolleyCode(cargo, n) : cargo === "parcel" && n > 1 ? Math.min(ARMS_STACK, n) : Date.now();
   };
   const busyHands = (p: Player) => p.busy.startsWith("drive:") || p.busy.startsWith("ride:") || p.hp <= 0 || !!p.downAt;
   const mkDrop = (p: Player, cargo: CargoKind, n: number, owner: number, at?: { x: number; y: number }): Drop => {
@@ -1296,6 +1303,15 @@ registerFeature((room: WorldRoom) => {
     const r = p ? runs.get(p.uid) : undefined;
     if (!p || !r || !r.load.cargo || busyHands(p)) return;
     const c = r.load.cargo;
+    // (plan 168 phase 4, F8a) parcels stack to three in the arms: one more on top
+    if (c === "parcel" && r.hand > 0 && r.hand < ARMS_STACK && !r.trolley && !m?.trolley && r.left > 0) {
+      if (!near(p, r.load.from, DROP_REACH + 1.5)) return;
+      r.left -= 1;
+      r.hand += 1;
+      setHands(p, c, r.hand);
+      dirty = true;
+      return sendTo(p);
+    }
     if (r.left <= 0 || r.hand > 0) return;
     if (!near(p, r.load.from, DROP_REACH + 1.5))
       return say(p, `Pick it up at ${stopName(r.load.from)}.`, `Pegue em ${stopName(r.load.from, true)}.`, "warn");
@@ -1578,19 +1594,39 @@ registerFeature((room: WorldRoom) => {
     }
     sendTo(p);
   });
-  room.on("transport:put", (client) => {
+  /** (plan 168 phase 4) what's in a run's hands onto the ground where they stand — `n` of it (all by default) —, theirs
+   *  to pick up again; `knock`: it wasn't set down (a share of its `frail`, by how much of the load it is) */
+  const toGround = (p: Player, r: Run, knock = 0, n = r.hand) => {
+    const c = r.load.cargo;
+    if (!c || n <= 0) return;
+    const d = mkDrop(p, c, n, p.uid);
+    r.dropped.add(d.id);
+    dropRun.set(d.id, r.uid);
+    if (knock) hurt(r, r.load.kind === "food" ? knock : (CARGO[c].frail * knock * n) / r.load.n);
+    r.hand -= n;
+    if (r.hand <= 0) {
+      r.hand = 0;
+      r.trolley = false;
+    }
+    setHands(p, r.hand ? c : null, r.hand, r.trolley && CARGO[c].carry);
+    dirty = true;
+    sendTo(p);
+  };
+  room.on("transport:put", (client, m) => {
     const p = ready(client);
     if (!p) return;
     const r = runs.get(p.uid);
     if (r?.load.cargo && r.hand > 0) {
-      const d = mkDrop(p, r.load.cargo, r.hand, p.uid);
-      r.dropped.add(d.id);
-      dropRun.set(d.id, r.uid);
-      r.hand = 0;
-      r.trolley = false;
-      setHands(p, null, 0);
-      dirty = true;
-      sendTo(p);
+      // (plan 168 phase 4, F8a) set down (held: slow, safe) or dropped (tapped: a knock)
+      const drop = !!m?.drop && !r.trolley;
+      toGround(p, r, drop ? KNOCK.drop : 0);
+      if (drop && CARGO[r.load.cargo].frail >= 0.15)
+        say(
+          p,
+          "Dropped: it took a knock. Hold G to set it down.",
+          "Largou: levou uma pancada. Segure G para pousar.",
+          "warn",
+        );
       return;
     }
     const h = loose.get(p.uid);
@@ -1600,6 +1636,14 @@ registerFeature((room: WorldRoom) => {
       loose.delete(p.uid);
       setHands(p, null, 0);
     }
+  });
+  // (plan 168 phase 4) the trolley took a kerb wrong (its pusher's client saw it): its stack on the ground, knocked
+  room.on("transport:tip", (client) => {
+    const p = ready(client);
+    const r = p ? runs.get(p.uid) : undefined;
+    if (!p || !r || !r.trolley || r.hand <= 0) return;
+    toGround(p, r, KNOCK.trolley);
+    say(p, "The trolley's tipped: its load's on the ground.", "O carrinho tombou: a carga está no chão.", "warn");
   });
   // the driver's client's Jolt boxes: n out of the back onto the road at (x, y)
   room.on("transport:spill", (client, m) => {
@@ -1720,16 +1764,20 @@ registerFeature((room: WorldRoom) => {
       const r = ownerRun !== undefined ? runs.get(ownerRun) : undefined;
       const mine = runs.get(p.uid);
       if (r && r.uid === p.uid) {
-        if (r.hand > 0) return;
-        const n = Math.min(d.n, CARGO[cargo].carry ? trolleyTakes(cargo) || 1 : 1);
-        r.hand = n;
-        r.trolley = n > 1;
+        // (plan 168 phase 4) a parcel back on the stack in my arms; from empty hands: up to three parcels in the arms,
+        // a bigger pile on its trolley (it was parked there)
+        const stacking = cargo === "parcel" && r.hand > 0 && r.hand < ARMS_STACK && !r.trolley;
+        if (r.hand > 0 && !stacking) return;
+        const arms = cargo === "parcel" && d.n <= ARMS_STACK;
+        const n = stacking ? 1 : Math.min(d.n, CARGO[cargo].carry ? (arms ? ARMS_STACK : trolleyTakes(cargo) || 1) : 1);
+        r.hand += n;
+        r.trolley = !stacking && !arms && n > 1;
         if (n >= d.n) {
           room.state.drops.delete(d.id);
           r.dropped.delete(d.id);
           dropRun.delete(d.id);
         } else d.n -= n;
-        setHands(p, cargo, n, r.trolley);
+        setHands(p, cargo, r.hand, r.trolley);
         hurt(r, 0);
         sendTo(p);
         return;
@@ -1889,6 +1937,15 @@ registerFeature((room: WorldRoom) => {
           continue;
         }
         if (!p) continue;
+        // (plan 168 phase 4, F8a) a stack of parcels in the arms: a sprint, a jump or a bump tips the top one off
+        if (l.cargo === "parcel" && r.hand > 1 && !r.trolley && !p.downAt && p.hp > 0) {
+          const jolt = Math.max(p.jumpAt || 0, p.hitAt || 0, p.fellAt || 0);
+          if ((p.mv & 7) === SPRINT || jolt > (r.joltAt || now - 400)) {
+            toGround(p, r, KNOCK.tip, 1);
+            say(p, "The top one's off the stack.", "A de cima caiu da pilha.", "warn");
+          }
+          r.joltAt = Math.max(jolt, now - 400);
+        }
         // (plan 151 phase 0: down — knocked out, shot — what's in the hands falls where they lie; food's hurt by it)
         if (r.hand > 0 && l.cargo && (p.downAt || p.hp <= 0)) {
           const d = mkDrop(p, l.cargo, r.hand, p.uid);

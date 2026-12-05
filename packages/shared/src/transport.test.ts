@@ -3,6 +3,8 @@ import test from "node:test";
 import { BUILDINGS, DEPOT } from "./grounds.ts";
 import { JOBS } from "./jobs.ts";
 import {
+  ARMS_STACK,
+  armsStack,
   atStop,
   BUS_HOLD_MS,
   busStopPay,
@@ -238,4 +240,14 @@ test("at a stop: its point, or its door itself — a dock's its point only", () 
   assert.ok(atStop(s, 6.5, 1.5, 3.5), "by its door");
   assert.ok(!atStop(s, 6.5, 1.5, 3.5, false), "a dock: not by a door");
   assert.ok(!atStop({ ...s, door: undefined }, 6.5, 1.5, 3.5));
+});
+
+test("(plan 168 phase 4) a stack of parcels in the arms: its count in heldAt, 2 to 3 — anything else is one", () => {
+  assert.equal(ARMS_STACK, 3);
+  assert.equal(armsStack("load_parcel", 2), 2);
+  assert.equal(armsStack("load_parcel", 3), 3);
+  assert.equal(armsStack("load_parcel", 0), 1);
+  assert.equal(armsStack("load_parcel", undefined), 1);
+  assert.equal(armsStack("load_parcel", 1_764_000_000_000), 1);
+  assert.equal(armsStack("load_crate", 3), 1);
 });
