@@ -131,6 +131,12 @@ const FAR_TREE_CELL = 256;
 const FAR_TREE_CELLS =
   typeof location === "undefined" || new URLSearchParams(location.search).get("fartrees") !== "block";
 const TREE_CELLS = typeof location === "undefined" || new URLSearchParams(location.search).get("treecells") !== "off";
+/** (plan 164 phase 9) where a kind's trees are few — a town's street trees: five a cell, a draw each — its pool by
+ *  squares this many cells a side instead, while the square holds no more than TREE_SPARSE of the kind (the woods'
+ *  cells, hundreds of trees each, stay cells: culled with the view); `?sparse=off` every kind by cell */
+const TREE_SPARSE_CELLS = 4;
+const TREE_SPARSE =
+  typeof location !== "undefined" && new URLSearchParams(location.search).get("sparse") === "off" ? 0 : 48;
 /** (plan 161 phase 6) the trees' snow mounds drawn within this of me (a block's nearest point); `?mounds=all` all */
 const MOUND_M = 40;
 const MOUNDS_ALL = typeof location !== "undefined" && new URLSearchParams(location.search).get("mounds") === "all";
@@ -1043,10 +1049,13 @@ vFade = 1.0;
     this.levelAt = key;
     for (const [ck, pools] of this.cells) {
       const comma = ck.indexOf(",");
-      const x0 = Number(ck.slice(0, comma)) * TREE_CELL;
-      const z0 = Number(ck.slice(comma + 1)) * TREE_CELL;
-      const dx = Math.max(x0 - x, 0, x - (x0 + TREE_CELL));
-      const dz = Math.max(z0 - z, 0, z - (z0 + TREE_CELL));
+      // (a square of cells — a kind's few trees: plan 164 phase 9 — is "S" and its own corner)
+      const sq = ck[0] === "S";
+      const size = sq ? TREE_CELL * TREE_SPARSE_CELLS : TREE_CELL;
+      const x0 = Number(ck.slice(sq ? 1 : 0, comma)) * size;
+      const z0 = Number(ck.slice(comma + 1)) * size;
+      const dx = Math.max(x0 - x, 0, x - (x0 + size));
+      const dz = Math.max(z0 - z, 0, z - (z0 + size));
       const near = Math.hypot(dx, dz) < WOODS_NEAR;
       for (const [n, i] of TREE_KINDS.pine.entries()) {
         const k = w[n];
@@ -1445,16 +1454,31 @@ vFade = 1.0;
     // (plan 161 phase 6: a pool a kind in each TREE_CELL square, culled with the view — one pool a kind drew every
     // tree to 150 m round me, three in four of them behind the camera or off to the side)
     const want = new Map<string, Map<number, Map<string, Float32Array>>>();
+    // (plan 164 phase 9: how many of each kind a square of cells holds — few: the square's one pool)
+    const SQ = TREE_CELL * TREE_SPARSE_CELLS;
+    const few = new Map<string, number>();
+    if (TREE_SPARSE)
+      for (const b of this.blocks.values()) {
+        if (!b.shown || !b.trees.size) continue;
+        const sk = `S${Math.floor(b.x0 / SQ)},${Math.floor(b.z0 / SQ)}`;
+        for (const [i, t] of b.trees) {
+          if (i === TREE_KINDS.mound && !MOUNDS_ALL && !this.moundNear.has(b.key)) continue;
+          const k = `${sk}:${i}`;
+          few.set(k, (few.get(k) ?? 0) + t.length / 16);
+        }
+      }
     for (const b of this.blocks.values()) {
       if (!b.shown || !b.trees.size) continue;
-      const ck = `${Math.floor(b.x0 / TREE_CELL)},${Math.floor(b.z0 / TREE_CELL)}`;
-      let c = want.get(ck);
-      if (!c) {
-        c = new Map();
-        want.set(ck, c);
-      }
+      const cell = `${Math.floor(b.x0 / TREE_CELL)},${Math.floor(b.z0 / TREE_CELL)}`;
+      const sk = `S${Math.floor(b.x0 / SQ)},${Math.floor(b.z0 / SQ)}`;
       for (const [i, t] of b.trees) {
         if (i === TREE_KINDS.mound && !MOUNDS_ALL && !this.moundNear.has(b.key)) continue;
+        const ck = (few.get(`${sk}:${i}`) ?? Infinity) <= TREE_SPARSE ? sk : cell;
+        let c = want.get(ck);
+        if (!c) {
+          c = new Map();
+          want.set(ck, c);
+        }
         let k = c.get(i);
         if (!k) {
           k = new Map();
