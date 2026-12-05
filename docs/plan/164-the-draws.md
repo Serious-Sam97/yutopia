@@ -1,6 +1,7 @@
 # Plan 164 — the draws: a crowd and the town at the frame rate
 
-**Status:** built 2026-12-05 — phases 0, 1, 2, 6, 7 and 9 (the parked bikes, the sparse tree kinds); 3 dropped, 4
+**Status:** built 2026-12-05 — phases 0, 1, 2, 6, 7, 9 (the parked bikes, the sparse tree kinds) and 10 (the
+Kart Park's cells drawn whole from past it); 3 dropped, 4
 and 5's near car not built (the reasons under Built); the checks, the localized specs and the cost section at the
 end. **F5's numbers on the M1's proxy aren't met**: the crowd 18 → ~23 fps (wanted ≥ 35), Main Street 32 → 37–39
 (wanted ≥ 55). Planned 2026-12-05. Forks decided one by one 2026-12-05: F1 a (**dropped 12-05 after phase 1's bench: see
@@ -319,6 +320,29 @@ this plan (6ab4b710), fps only.
   `tp/merge-static.ts`'s paint, `tp/grounds-stream.ts`'s `fillFar`; three flags to see the old way
   (`?paint=off`, `?fartrees=block`, phase 1's car range in `car/cars.ts`).
 
+**Phase 10 (2026-12-05): the Kart Park's cells drawn whole from past it** (asked for as "the park's far form").
+The form first meant — everything of it one mesh past ~250 m, its pictures a colour — didn't survive its census:
+the park's own box is 338 × 834 m and Main Street is 158 m from its edge, its pictured pieces are 30 m banners and
+striped kerbs that read at that range, and a copy of its 283,000 triangles is ~34 MB. Built instead
+(`tp/merge-static.ts` `wholeOf`, `parts/culling.ts` `kartFar`, `?kartwhole=off` the old): the merged cells of one
+material share one set of points — each cell's mesh draws its own run of it, its bounds its own, culled a cell at
+a time as before — and one hidden mesh a material draws all of it; past `KART_NEAR` (150 m: every cell in view or
+none) the view shows the whole for the cells, for that render only (`Culling.viewShown`, off again in
+`scene.onAfterRender`). The same points, nothing copied twice, no pixel changed: the paint's 24 draws → 6, the
+ink's 6 → 3 — **98 → 75** of the park's draws from Main Street. Its test in `merge-static.test.ts`.
+- **What the stills showed**: from that spot the park isn't in the picture at all — it is behind the bank. A count
+  of each draw's samples that passed (`ANY_SAMPLES_PASSED` round every draw of a frame, the build before this
+  phase): **~370 of the frame's 646 draws put no pixel on screen** — the park's 99 of 99, 152 of 245 of the
+  scene's own (parked cars, insides, the bus), 57 of 131 of the land and trees, 47 of 120 of the town's pieces.
+  Nothing in the game leaves out what a building hides (only what's outside the view, past the view distance or
+  behind my own floor's walls).
+- **And what the bench showed** (the M1's proxy, Main Street, back to back with the build before phase 9, twice a
+  side after a warm run): the frame's draws 639–662 → 562; standing 34.2 / 37.7 → 38.5 / 37.7 fps, the main thread
+  26.5 / 24.1 → 23.8 / 24.2 ms; walking 35.6 / 33.7 → 36.2 / 35.0. **Eighty draws fewer and the frame within a
+  run's spread of where it was**: these far draws were the cheap ones (a few triangles, the same program again),
+  nearer 10 µs each than the 30 phase 1–8's average gave. So the count of draws alone isn't the M1's town frame.
+- **Memory**: the memcheck on it, five cycles (the short car's life, no long road), every line ok — the page's heap 1,487 → 1,529 → 1,552 → 1,569 → 1,562 MB (a three-cycle run before it read +74 MB on its last cycle: the spread of a cycle, not a trend), geometries 4,145–4,263, programs 359 → 351. The cells' own copies of their points are let go as the shared set is made: the park holds what it held.
+
 **After phase 9** (aa144a8e, one run a side against the table's last column, then Main Street on the M1's proxy
 twice more a side, back to back): Main Street's frame 641 → 588 draws on Low, 692 → 647 on High. On the M1's proxy
 standing 37.2 → 38.1–39.0 fps, the main thread 24.5 → 23.3–24.0 ms; walking 35.3 → 36.0–36.6, 25.5 → 24.4–24.9
@@ -336,4 +360,7 @@ draw calls for ~590 draws now. Phase 9 sized the rest: the kit buildings' far le
 the Kart Park's ~97 from Main Street are its own materials (a far form of it, one mesh past ~250 m with its lamps
 kept, would be ~50 of them); the signs' atlas ~20; the land's blocks 47; the near car a plan of its own in
 Blender. Together they are perhaps 3 ms of the ~6 the M1 is short of in town (24 ms of main thread against the 18 a 55 fps frame has): the rest is the frame's whole main thread (three's
-render 38 % of it, the matrices 8 %, the game's own logic and people the rest), not one owner's draws.
+render 38 % of it, the matrices 8 %, the game's own logic and people the rest), not one owner's draws. Phase 10's
+count says where to look next: more than half of that view's draws are behind buildings — leaving out what the
+town hides (its buildings as occluders) is a plan of its own, and what it would give in milliseconds isn't
+measured: phase 10's 80 draws gave under one.
