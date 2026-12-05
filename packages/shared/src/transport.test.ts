@@ -360,3 +360,41 @@ test("(plan 168 phase 10, F5a) drop-and-hook: a trailer stood in a bay is in it 
   }
   assert.ok(HOOK.share > 0 && HOOK.share < 1 && HOOK.bonus > 0 && HOOK.bonus < 1);
 });
+
+test("(plan 168 phase 11, F10a) the fare's mood: what weighs on the tip; the meter by the second; forty lines and more", async () => {
+  const { FARE_LINES, FARE_MOODS, MOODS, fareLine, meter, payFor, METER_SEC } = await import("./transport");
+  const l = { kind: "taxi" as const, pay: 100, time: 120_000 };
+  const base = { ms: 60_000, meterM: 0 };
+  const tip = (o: Parameters<typeof payFor>[1]) => payFor(l, o).tip;
+  // early: a hurried fare tips more for it than a sleepy one
+  assert.ok(tip({ ...base, mood: "hurry" }) > tip({ ...base, mood: "chatty" }));
+  assert.ok(tip({ ...base, mood: "chatty" }) > tip({ ...base, mood: "sleepy" }));
+  // a hard brake: a nervous fare's tip gone twice as fast as a chatty one's, a hurried one's half as fast
+  const b = (mood: "nervous" | "chatty" | "hurry") =>
+    payFor(l, { ms: 100_000, meterM: 0, mood, brakes: 1 }).rough / payFor(l, { ms: 100_000, meterM: 0, mood }).tip;
+  assert.ok(b("nervous") > b("chatty") && b("chatty") > b("hurry"));
+  // late: a tourist doesn't mind (still tips), one in a hurry minds twice
+  const late = { ms: 180_000, meterM: 0 };
+  assert.ok(tip({ ...late, mood: "tourist" }) > 0);
+  assert.equal(tip({ ...late, mood: "chatty" }), 0);
+  assert.equal(payFor(l, { ...late, mood: "tourist" }).late, 0);
+  assert.ok(payFor(l, { ...late, mood: "hurry" }).late > payFor(l, { ...late, mood: "chatty" }).late);
+  // the long way: a tourist's tip half as much again
+  const short = payFor(l, { ms: 100_000, meterM: 1000, route: 1000, mood: "tourist" });
+  const long = payFor(l, { ms: 100_000, meterM: 1300, route: 1000, mood: "tourist" });
+  assert.ok(long.tip > short.tip * 1.3);
+  // the meter by the second
+  assert.equal(meter(1000, 100) - meter(1000), Math.round(100 * METER_SEC));
+  let n = 0;
+  for (const m of FARE_MOODS) {
+    assert.ok(MOODS[m].name[0] && MOODS[m].name[1]);
+    for (const [what, ls] of Object.entries(FARE_LINES[m])) {
+      assert.ok(ls.length > 0, `${m}.${what}`);
+      n += ls.length;
+      for (const x of ls) assert.ok(x[0] && x[1] && Buffer.byteLength(x[1]) < 200);
+    }
+    assert.deepEqual(fareLine(m, "in", 0), FARE_LINES[m].in[0]);
+    assert.ok(fareLine(m, "way", 0.999));
+  }
+  assert.ok(n >= 40, `${n} lines`);
+});

@@ -6654,6 +6654,8 @@ export class Cars {
           this.station = (this.station + 1) % 4;
           this.tunedTo = 0;
         }
+        // (plan 168 phase 11: a fare aboard has a word about it)
+        if (this.station > 0) this.host.room()?.send("transport:radio", {});
       }
     } else if (sw === "flash" && this.mine?.seat === 0) this.flashAt = this.time;
     else if (sw === "toot" && this.mine?.seat === 0) this.tootAt = this.time;

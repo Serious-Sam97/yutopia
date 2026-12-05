@@ -25,6 +25,8 @@ process.env.YUTOPIA_COOK_MS = "2500";
 process.env.YUTOPIA_CLERK_MS = "700";
 // (the shops open whatever the hour the room woke at: a test that needs one shut sets its own hour and asks)
 process.env.YUTOPIA_SHOPS_OPEN = "1";
+// (plan 168 phase 11: a fare's case in and out of the boot in a blink)
+process.env.YUTOPIA_LUGGAGE_MS = "300";
 
 const PORT = 33600 + Math.floor(Math.random() * 100); // (its own hundred)
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
@@ -1014,6 +1016,7 @@ test("(plan 168 phase 8) picked up inside: at the pass before the cook — early
 });
 
 test("an NPC's taxi: they walk to the kerb and wave, get in when I stop by them, out at their door — paid", async (t) => {
+  process.env.YUTOPIA_FARE_MOOD = "tourist";
   const { parkedPose } = await import("@yutopia/shared/car");
   const a = await person(1460, 77);
   // (the afternoon; one of the cast out and about — offline there's no town cast but what's sent)
@@ -1055,6 +1058,13 @@ test("an NPC's taxi: they walk to the kerb and wave, get in when I stop by them,
   await driveTo(a, vid, { x: leg.x + 3, z: leg.z }, () => a.view?.run?.fare === "on");
   await waitFor(() => a.view?.run?.fare === "on");
   await waitFor(() => a.toasts.some((t) => t.includes("got in")));
+  // (plan 168 phase 11, F10a: a mood each — said as they get in, on the card; the meter ticks by the second too)
+  assert.equal(a.view?.run?.mood, "tourist");
+  assert.ok(a.toasts.some((t) => t.includes("got in — a tourist")));
+  const m0 = a.view?.run?.meter ?? 0;
+  await sleep(1500);
+  a.room.send("transport:board", {});
+  await waitFor(() => (a.view?.run?.meter ?? 0) >= m0 && (a.view?.run?.meter ?? 0) > 0);
   await driveTo(a, vid, call.to[0], () => a.done.length > 0);
   await waitFor(() => a.done.length === 1);
   assert.ok(!a.done[0].failed && a.done[0].pay > 0, "paid");

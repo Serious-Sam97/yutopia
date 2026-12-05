@@ -53,10 +53,17 @@ import {
   dockLetter,
   dockPose,
   EXPRESS,
+  FARE_FAST,
+  FARE_MOODS,
+  type FareMood,
+  type FareSays,
   FORK,
+  fareLine,
   fitsIn,
   forkPoint,
   GIVE_UP_AFTER,
+  HAIL_AGAIN,
+  HAIL_NEAR,
   HARD_BRAKE,
   HAY_EVERY,
   HAY_WIND,
@@ -78,11 +85,13 @@ import {
   type Load,
   type LoadDone,
   type LoadKind,
+  LUGGAGE_MS,
   loadDrop,
   loadLine,
   loadLines,
   loadSecure,
   MAT_PAY,
+  MOODS,
   meter as meterPay,
   type Orderer,
   offBody,
@@ -220,6 +229,15 @@ interface Run {
   pack: number;
   /** (plan 168 phase 10, F5a) drop-and-hook: the lorry whose trailer stands loaded with it */
   hook?: string;
+  /** (plan 168 phase 11, F10a) an NPC fare's mood; a case for the boot — going in since, coming out since; when
+   *  they next speak on the way, last said I was going fast, last spoke of the radio */
+  mood?: FareMood;
+  luggage?: boolean;
+  lugIn?: number;
+  lugOut?: number;
+  chatAt?: number;
+  fastAt?: number;
+  radioAt?: number;
   packAt?: number;
   packJolt?: number;
   viewAt?: number;
@@ -327,6 +345,11 @@ const FAIL_LINES: Record<Exclude<FailWhy, "quit" | "fare">, readonly [string, st
 const HOLD_MS = Number(process.env.YUTOPIA_HOLD_MS) || 5 * 60_000;
 /** (plan 168 phase 3) the dock hand's pace (a test's: shorter) */
 const HAND_MS = Number(process.env.YUTOPIA_DOCK_HAND_MS) || DOCK_HAND_MS;
+/** (plan 168 phase 11) a fare's case into the boot and out (the tests' shorter); a mood forced, a second hail sure
+ *  or never (the tests') */
+const LUG_MS = Number(process.env.YUTOPIA_LUGGAGE_MS) || LUGGAGE_MS;
+const HAIL_CHANCE = process.env.YUTOPIA_HAIL_AGAIN ? Number(process.env.YUTOPIA_HAIL_AGAIN) : HAIL_AGAIN;
+const moodTest = () => process.env.YUTOPIA_FARE_MOOD as FareMood | undefined;
 /** (plan 168 phase 10) an empty trailer's bonus stands this long (the tests' shorter) */
 const HOOK_BACK = Number(process.env.YUTOPIA_HOOK_BACK_MS) || HOOK.back;
 const SPRINT = GAITS.indexOf("sprint");
@@ -637,8 +660,11 @@ registerFeature((room: WorldRoom) => {
     if (l.needs === "lorry" && l.from.bay && l.to[0]?.bay && Math.random() < HOOK.share) l.hook = true;
     return l;
   };
-  const makeTaxi = (): Load | null => {
-    const about = room.npcMind?.about() ?? [];
+  const makeTaxi = (near?: { x: number; z: number }): Load | null => {
+    // (plan 168 phase 11: `near` — a second fare hailing by where the last got out)
+    const about = (room.npcMind?.about() ?? []).filter(
+      (q) => !near || Math.hypot(q.x - near.x, q.y - near.z) <= HAIL_NEAR,
+    );
     const taken = new Set(
       [...board.values(), ...[...runs.values()].map((r) => r.load)]
         .map((l) => l.who)
@@ -672,7 +698,7 @@ registerFeature((room: WorldRoom) => {
     food: makeFood,
     parcels: makeParcels,
     cargo: makeCargo,
-    taxi: makeTaxi,
+    taxi: () => makeTaxi(),
   };
   const fillBoard = (now: number) => {
     for (const [id, l] of board) {
@@ -1056,7 +1082,11 @@ registerFeature((room: WorldRoom) => {
       to: l.to,
       fare: l.kind === "taxi" ? (f?.phase ?? (r.fareUid ? (r.meterAt ? "on" : "wait") : null)) : null,
       meterM: Math.round(r.meterM),
-      meter: r.meterAt ? payAt(meterPay(r.meterM), rank, room.economy.pay.transport) : 0,
+      meter: r.meterAt
+        ? payAt(meterPay(r.meterM, r.hotAt ? (now - r.hotAt) / 1000 : 0), rank, room.economy.pay.transport)
+        : 0,
+      mood: r.mood,
+      luggage: r.luggage || undefined,
       pay: payAt(l.pay, rank, room.economy.pay.transport),
       own: r.own,
       chain: chainOf(r.uid, now),
@@ -1286,6 +1316,9 @@ registerFeature((room: WorldRoom) => {
       damage: r.damage,
       own: r.own,
       meterM: l.kind === "taxi" && r.meterAt ? r.meterM : undefined,
+      meterS: l.kind === "taxi" && r.meterAt && r.hotAt ? (now - r.hotAt) / 1000 : undefined,
+      mood: r.mood,
+      route: l.dist,
       brakes: r.brakes,
       hits: r.hits,
       mat: r.given > 0 ? r.mat / r.given : 0,
@@ -1500,6 +1533,9 @@ registerFeature((room: WorldRoom) => {
           return say(p, `${l.who.name} found another way.`, `${l.who.name} arrumou outro jeito.`, "warn");
         }
         r.fareKey = l.who.npc;
+        // (plan 168 phase 11, F10a) a mood each, a case for the boot some
+        r.mood = moodTest() ?? pick1([...FARE_MOODS]);
+        r.luggage = Math.random() < MOODS[r.mood].luggage;
       } else if ("uid" in l.who) r.fareUid = l.who.uid;
     }
     if (l.kind === "bus" && !room.busTake?.(p))
@@ -2001,6 +2037,17 @@ registerFeature((room: WorldRoom) => {
       loose.delete(p.uid);
       setHands(p, null, 0);
     }
+  });
+  // (plan 168 phase 11) the cab's radio switched on, a fare aboard: a word about it, by their mood
+  room.on("transport:radio", (client) => {
+    const p = ready(client);
+    const r = p ? runs.get(p.uid) : undefined;
+    if (!p || !r || r.load.kind !== "taxi" || !r.mood || !r.meterAt || !r.fareKey) return;
+    const now = Date.now();
+    if (now - (r.radioAt ?? 0) < 15_000) return;
+    r.radioAt = now;
+    r.chatAt = now + MOODS[r.mood].talk * 1000;
+    fareSay(r, "radio");
   });
   // (plan 168 phase 4) the trolley took a kerb wrong (its pusher's client saw it): its stack on the ground, knocked
   room.on("transport:tip", (client) => {
@@ -2868,7 +2915,7 @@ registerFeature((room: WorldRoom) => {
     if (what === "brake") r.brakes += 1;
     else r.hits += 1;
     dirty = true;
-    const line = pick1(FARE[what]);
+    const line = r.mood ? fareLine(r.mood, what, Math.random()) : pick1(FARE[what]);
     if (r.fareKey) npcSay(r.fareKey, line[0], line[1]);
     else if (r.fareUid) {
       // (a player riding: the driver's told — the rider felt it)
@@ -2893,6 +2940,16 @@ registerFeature((room: WorldRoom) => {
       }
       if (f.phase === "wait" && car?.stopped && Math.hypot(car.x - f.x, car.z - f.y) <= STOP_REACH) {
         if (placesOf(car.kind) <= 0 || car.kind === "scooter") return;
+        // (plan 168 phase 11) a case: into the boot first — its lid up, a moment
+        if (r.luggage && !r.lugIn) {
+          r.lugIn = Date.now();
+          lid(car.key);
+          fareSay(r, "case");
+          say(p, "A case for the boot — a moment.", "Uma mala pro porta-malas — um instante.");
+          dirty = true;
+          return;
+        }
+        if (r.luggage && Date.now() - (r.lugIn ?? 0) < LUG_MS) return;
         if (room.npcMind?.board(r.fareKey, car.vid)) {
           r.meterAt = { x: car.x, z: car.z };
           r.hotAt = Date.now();
@@ -2904,10 +2961,17 @@ registerFeature((room: WorldRoom) => {
             const [en, pt] = FARE.in(to);
             npcSay(r.fareKey, en, pt);
           }
+          // (their mood said a breath after "where to")
+          r.chatAt = Date.now() + 6000;
+          const key = r.fareKey;
+          room.clock.setTimeout(() => {
+            if (runs.get(r.uid) === r && r.fareKey === key) fareSay(r, "in");
+          }, 2200);
+          const m = r.mood ? MOODS[r.mood].name : null;
           say(
             p,
-            `${l.who.name} got in. To ${to ? stopName(to) : "town"}.`,
-            `${l.who.name} entrou. Para ${to ? stopName(to, true) : "a cidade"}.`,
+            `${l.who.name} got in${m ? ` — ${m[0]}` : ""}. To ${to ? stopName(to) : "town"}.`,
+            `${l.who.name} entrou${m ? ` — ${m[1]}` : ""}. Para ${to ? stopName(to, true) : "a cidade"}.`,
           );
           dirty = true;
         }
@@ -2916,13 +2980,37 @@ registerFeature((room: WorldRoom) => {
       if (f.phase === "on" && car && f.vid === car.vid) {
         meter(r, car);
         roughRide(r, car, p);
+        fareWay(r, car);
         if (to && car.stopped && Math.hypot(car.x - to.x, car.z - to.z) <= STOP_REACH) {
-          const [en, pt] = FARE.out(r.brakes + r.hits === 0);
+          // (plan 168 phase 11: paid at the kerb, by their mood; a case out of the boot first)
+          if (r.luggage && !r.lugOut) {
+            r.lugOut = Date.now();
+            lid(car.key);
+            say(p, "Their case out of the boot — a moment.", "A mala saindo do porta-malas — um instante.");
+            dirty = true;
+            return;
+          }
+          if (r.luggage && Date.now() - (r.lugOut ?? 0) < LUG_MS) return;
+          const smooth = r.brakes + r.hits === 0;
+          const [en, pt] = r.mood ? fareLine(r.mood, smooth ? "good" : "bad", Math.random()) : FARE.out(smooth);
           npcSay(r.fareKey, en, pt);
           room.npcMind?.alight(r.fareKey, { x: to.x, y: to.z });
           r.fareKey = "";
           r.given = 1;
           finish(r);
+          // (a second fare may hail near by: on the board, said)
+          if (Math.random() < HAIL_CHANCE) {
+            const again = makeTaxi({ x: to.x, z: to.z });
+            if (again) {
+              board.set(again.id, again);
+              dirty = true;
+              say(
+                p,
+                `${again.who.name}'s hailing a cab near by — on your board.`,
+                `${again.who.name} está chamando um táxi aqui perto — no seu quadro.`,
+              );
+            }
+          }
         }
       }
       return;
@@ -2954,6 +3042,35 @@ registerFeature((room: WorldRoom) => {
           finish(r);
         }
       }
+    }
+  }
+  /** (plan 168 phase 11) what the fare says of their own accord */
+  function fareSay(r: Run, what: FareSays) {
+    if (!r.mood || !r.fareKey) return;
+    const [en, pt] = fareLine(r.mood, what, Math.random());
+    npcSay(r.fareKey, en, pt);
+  }
+  /** (plan 168 phase 11, F10a) on the way: a line now and then by their mood; going fast — cheered by one in a hurry,
+   *  a fright (a hard brake's worth) for a nervous one */
+  function fareWay(r: Run, car: Car) {
+    if (!r.mood) return;
+    const now = Date.now();
+    const m = MOODS[r.mood];
+    const v = room.state.vehicles.get(car.vid);
+    const speed = Math.abs(Number(v?.v) || 0);
+    if (speed > FARE_FAST && now - (r.fastAt ?? 0) > 20_000 && m.fast !== 0) {
+      r.fastAt = now;
+      r.chatAt = now + m.talk * 1000;
+      fareSay(r, "fast");
+      if (m.fast < 0) {
+        r.brakes += 1;
+        dirty = true;
+      }
+      return;
+    }
+    if (now >= (r.chatAt ?? 0)) {
+      r.chatAt = now + m.talk * 1000 * (0.7 + Math.random() * 0.6);
+      fareSay(r, "way");
     }
   }
   function meter(r: Run, car: Car) {

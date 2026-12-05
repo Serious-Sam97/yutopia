@@ -551,3 +551,25 @@ the phone from anywhere; the vehicle it names stays advice).
   hours had the parcel tests red at night), the courier test a sandbox of its own.
 - Left: dock loads into a hitched trailer by forklift through the curtain side are phase 3's as they were (its
   side isn't drawn open); a maker's own trailers (every one is a town lorry's); the empty one's own marker.
+
+### Phase 11 — taxi (F10a) — done
+
+- **A mood a fare** (`FareMood`: in a hurry, nervous, chatty, sleepy, a tourist; `MOODS`): drawn as the call's
+  taken, said as they get in ("Ana got in — a tourist. To the church."), on the card with what they tip for.
+- **What they say** (`FARE_LINES`, 67 lines by mood and by what happened; `fareLine`): getting in, on the way
+  (every 9–30 s by the mood — a sleepy one snores), a hard brake, a hit, going fast (over 21 m/s: cheered by one
+  in a hurry, a fright — a hard brake's worth — for a nervous one), the radio switched on (`transport:radio` from
+  the driver's client), the case, paying (a good ride, a bad one).
+- **What they tip for** (`payFor`'s `mood`, `route`, `meterS`): how much early swells the tip and late takes off
+  the fare (in a hurry ×2; a tourist never minds the clock), how much a rough ride takes off (nervous ×2, sleepy
+  ×1.6, in a hurry ×0.5), a tourist's long way (the meter 1.25× the route: the tip half as much again).
+- **The meter by the second too** (`METER_SEC` §0.15 at rank 1, on `meter(m, s)`): stopped, it still ticks; the
+  card's meter and the pay both.
+- **A case for the boot** (by the mood: a tourist 80%): the boot's lid up, a moment (`LUGGAGE_MS` 2.6 s) before
+  they get in, and again before they pay — "A case for the boot — a moment."
+- **A second fare** hails near by (40%, within 180 m of the kerb the last got out at): on the board, said.
+- Tests: shared "the fare's mood: what weighs on the tip; the meter by the second; forty lines and more"; the
+  server's NPC taxi test reads the mood, the line, the meter ticking stopped.
+- Left: the driver opening the boot himself (it opens by itself: the lid's act), the case drawn in the hand and
+  in the boot, the belt's click, a red light run (no lights in town) — the clips and props are phase 18's; a
+  player fare has no mood.

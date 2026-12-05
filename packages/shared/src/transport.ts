@@ -384,6 +384,10 @@ export function payFor(
     meterM?: number;
     brakes?: number;
     hits?: number;
+    /** (plan 168 phase 11) taxi: seconds on the meter; the fare's mood; the route's metres (a tourist's long way) */
+    meterS?: number;
+    mood?: FareMood;
+    route?: number;
     /** the share of the load left on mats (0–1) */
     mat?: number;
     /** the chain's bonus share (chainNext) */
@@ -394,7 +398,8 @@ export function payFor(
 ): PaySum {
   let price = l.pay;
   if (l.kind === "taxi" && o.meterM !== undefined)
-    price = Math.max(l.pay * METER_MIN, Math.min(l.pay * METER_MAX, meter(o.meterM)));
+    price = Math.max(l.pay * METER_MIN, Math.min(l.pay * METER_MAX, meter(o.meterM, o.meterS)));
+  const mood = l.kind === "taxi" && o.mood ? MOODS[o.mood] : null;
   const own = o.own ? price * OWN_BONUS : 0;
   const base = price + own;
   const damage = Math.max(0, Math.min(1, o.damage ?? 0));
@@ -403,13 +408,19 @@ export function payFor(
       ? 0.5 + 0.5 * warmth(o.ms, l.time)
       : o.ms <= l.time
         ? 1
-        : Math.max(0.5, 1 - 0.5 * ((o.ms - l.time) / l.time));
+        : Math.max(0.5, 1 - 0.5 * (mood ? mood.late : 1) * ((o.ms - l.time) / l.time));
   let tip = 0;
   let rough = 0;
   if (l.kind === "food") tip = o.ms <= l.time * TIP_EARLY && damage < 0.1 ? base * TIP : 0;
-  else if (l.kind === "taxi" && o.ms <= l.time) {
-    const full = base * TIP * (o.ms <= l.time * TIP_EARLY ? 1.5 : 1);
-    const smooth = Math.max(0, 1 - ROUGH_BRAKE * (o.brakes ?? 0) - ROUGH_HIT * (o.hits ?? 0));
+  else if (l.kind === "taxi" && (o.ms <= l.time || mood?.late === 0)) {
+    // (plan 168 phase 11: by their mood — how much early counts, how much a rough ride; a tourist's long way)
+    const early = o.ms <= l.time * TIP_EARLY ? 1 + 0.5 * (mood ? mood.early : 1) : 1;
+    const long = mood?.long && o.route && (o.meterM ?? 0) >= o.route * mood.long ? 1.5 : 1;
+    const full = base * TIP * early * long;
+    const smooth = Math.max(
+      0,
+      1 - (mood ? mood.ride : 1) * (ROUGH_BRAKE * (o.brakes ?? 0) + ROUGH_HIT * (o.hits ?? 0)),
+    );
     tip = full * smooth;
     rough = full - tip;
   }
@@ -459,8 +470,165 @@ export function priceOf(kind: LoadKind, dist: number, n = 1): { pay: number; xp:
 }
 
 /** (plan 151 F3a) The taxi's meter (§ at rank 1): the fare's price for the metres driven with them aboard — §25 down,
- *  §4.50 each 100 m; what it pays (held to METER_MIN–METER_MAX of the route's price). */
-export const meter = (m: number): number => priceOf("taxi", Math.max(0, m)).pay;
+ *  §4.50 each 100 m; what it pays (held to METER_MIN–METER_MAX of the route's price). (plan 168 phase 11: and by
+ *  the second, `s` with them aboard.) */
+export const meter = (m: number, s = 0): number =>
+  Math.round(priceOf("taxi", Math.max(0, m)).pay + Math.max(0, s) * METER_SEC);
+
+// ── (plan 168 phase 11, F10a) the fare: a mood each — what they say on the way, what weighs on their tip ──
+export type FareMood = "hurry" | "nervous" | "chatty" | "sleepy" | "tourist";
+export const FARE_MOODS: readonly FareMood[] = ["hurry", "nervous", "chatty", "sleepy", "tourist"];
+export interface MoodRule {
+  name: [string, string];
+  /** how much being early swells the tip (1: as plan 151's), how much being late takes off the fare */
+  early: number;
+  late: number;
+  /** how much a hard brake or a hit takes off the tip (1: as plan 151's) */
+  ride: number;
+  /** going fast: liked (1), feared (−1: felt as a hard brake), all the same (0) */
+  fast: -1 | 0 | 1;
+  /** wants the long way: the meter this many times the route's metres swells the tip by half (0: no) */
+  long: number;
+  /** has a case for the boot this often */
+  luggage: number;
+  /** talks this often on the way (s between lines, about) */
+  talk: number;
+}
+export const MOODS: Readonly<Record<FareMood, MoodRule>> = {
+  hurry: {
+    name: ["in a hurry", "com pressa"],
+    early: 2,
+    late: 2,
+    ride: 0.5,
+    fast: 1,
+    long: 0,
+    luggage: 0.15,
+    talk: 16,
+  },
+  nervous: { name: ["nervous", "nervoso"], early: 0.5, late: 1, ride: 2, fast: -1, long: 0, luggage: 0.25, talk: 18 },
+  chatty: { name: ["chatty", "falante"], early: 1, late: 1, ride: 1, fast: 0, long: 0, luggage: 0.25, talk: 9 },
+  sleepy: { name: ["sleepy", "sonolento"], early: 0.5, late: 0.5, ride: 1.6, fast: 0, long: 0, luggage: 0.2, talk: 30 },
+  tourist: { name: ["a tourist", "turista"], early: 0, late: 0, ride: 1, fast: 0, long: 1.25, luggage: 0.8, talk: 12 },
+};
+/** A hard brake's worth of fright for a nervous fare, going faster than this (m/s) — and what a hurried one cheers. */
+export const FARE_FAST = 21;
+/** A case into the boot, and out of it (ms). */
+export const LUGGAGE_MS = 2600;
+/** After a fare's let off, this often another hails near by (and within this far, m). */
+export const HAIL_AGAIN = 0.4;
+export const HAIL_NEAR = 180;
+export type FareSays = "in" | "way" | "brake" | "hit" | "fast" | "radio" | "good" | "bad" | "case";
+type L2 = [string, string];
+/** What a fare says, by their mood and what's happened. */
+export const FARE_LINES: Readonly<Record<FareMood, Readonly<Record<FareSays, readonly L2[]>>>> = {
+  hurry: {
+    in: [["Quick as you can — I'm late.", "O mais rápido que der — estou atrasado."]],
+    way: [
+      ["Can we go any faster?", "Dá pra ir mais rápido?"],
+      ["I should've been there ten minutes ago.", "Eu devia ter chegado há dez minutos."],
+      ["Take the short way, please.", "Pelo caminho mais curto, por favor."],
+      ["Come on, come on…", "Vamos, vamos…"],
+    ],
+    brake: [
+      ["No time for that!", "Não tenho tempo pra isso!"],
+      ["Just keep moving!", "Só não para!"],
+    ],
+    hit: [["Great. Now I'm really late.", "Ótimo. Agora atrasei de vez."]],
+    fast: [
+      ["That's more like it!", "Agora sim!"],
+      ["Yes — keep it there.", "Isso — mantém assim."],
+    ],
+    radio: [["Turn it up or off, I don't care — just drive.", "Aumenta ou desliga, tanto faz — só dirige."]],
+    good: [["Made it. You're a lifesaver — keep it.", "Cheguei. Você me salvou — fica com o troco."]],
+    bad: [["Too slow. Here.", "Devagar demais. Toma."]],
+    case: [["My bag — quick, in the boot.", "Minha mala — rápido, no porta-malas."]],
+  },
+  nervous: {
+    in: [["Carefully, please. I don't like cars.", "Com cuidado, por favor. Não gosto de carro."]],
+    way: [
+      ["Not too fast, all right?", "Não muito rápido, tá?"],
+      ["Is that ice on the road?", "Aquilo é gelo na pista?"],
+      ["Both hands on the wheel, please.", "As duas mãos no volante, por favor."],
+      ["I'll just hold on to this.", "Vou só me segurar aqui."],
+    ],
+    brake: [
+      ["Oh! Please don't do that!", "Ai! Não faz isso, por favor!"],
+      ["My heart…", "Meu coração…"],
+    ],
+    hit: [
+      ["I knew it! I knew it!", "Eu sabia! Eu sabia!"],
+      ["Let me out. No — don't stop here.", "Me deixa descer. Não — aqui não."],
+    ],
+    fast: [
+      ["Too fast! Too fast!", "Rápido demais! Rápido demais!"],
+      ["Slow down, I'm begging you.", "Devagar, eu imploro."],
+    ],
+    radio: [["Could you turn that down? I need to concentrate.", "Pode abaixar? Preciso me concentrar."]],
+    good: [["That was… actually fine. Thank you.", "Foi… até tranquilo. Obrigado."]],
+    bad: [["Never again.", "Nunca mais."]],
+    case: [["Gently with the case, it's fragile.", "Devagar com a mala, é frágil."]],
+  },
+  chatty: {
+    in: [["Evening! Lovely cab. Had it long?", "Boa! Belo táxi. Faz tempo que tem?"]],
+    way: [
+      ["My cousin drove a cab once. Lasted a week.", "Meu primo foi taxista uma vez. Durou uma semana."],
+      ["They say the lake freezes solid by the solstice.", "Dizem que o lago congela inteiro no solstício."],
+      ["Have you tried the diner's pie? You must.", "Já provou a torta da lanchonete? Tem que provar."],
+      ["I don't usually talk this much.", "Eu não costumo falar tanto assim."],
+      [
+        "Who's the best tipper you ever had? Don't say me yet.",
+        "Quem te deu a melhor gorjeta? Não diz que fui eu ainda.",
+      ],
+      ["That house there — sold twice this year.", "Aquela casa ali — vendida duas vezes este ano."],
+    ],
+    brake: [["Whoa! Where was I? Oh — yes.", "Opa! Onde eu estava? Ah — sim."]],
+    hit: [["Well, that's one for the story.", "Bom, essa vai pra história."]],
+    fast: [["Brisk! I like a driver with somewhere to be.", "Ligeiro! Gosto de motorista com destino."]],
+    radio: [["Oh, I love this one! Leave it on.", "Ah, adoro essa! Deixa tocar."]],
+    good: [["Lovely chat, lovely ride. Keep the change!", "Ótimo papo, ótima corrida. Fica com o troco!"]],
+    bad: [["Bumpy, but good company. Here.", "Sacudiu, mas boa companhia. Toma."]],
+    case: [["Mind my case? It's got my whole life in it.", "Cuida da mala? Minha vida inteira está aí."]],
+  },
+  sleepy: {
+    in: [["Mm. Wake me when we're there.", "Hm. Me acorda quando chegar."]],
+    way: [
+      ["Zzz…", "Zzz…"],
+      ["…five more minutes…", "…só mais cinco minutos…"],
+      ["Mm? Are we there?", "Hm? Já chegamos?"],
+    ],
+    brake: [["Wha—! I was asleep!", "Qu—! Eu estava dormindo!"]],
+    hit: [["Hey! Some of us are sleeping!", "Ei! Tem gente dormindo!"]],
+    fast: [["Zzz…", "Zzz…"]],
+    radio: [["Could you turn that off? Trying to sleep.", "Dá pra desligar? Quero dormir."]],
+    good: [["Slept the whole way. Perfect.", "Dormi o caminho todo. Perfeito."]],
+    bad: [["Didn't sleep a wink. Here.", "Não preguei o olho. Toma."]],
+    case: [["Mm… the case… boot.", "Hm… a mala… porta-malas."]],
+  },
+  tourist: {
+    in: [["No rush at all — show me the town!", "Sem pressa nenhuma — me mostra a cidade!"]],
+    way: [
+      ["Oh! What's that building?", "Ah! Que prédio é aquele?"],
+      ["Could we go round by the lake?", "Dá pra passar pelo lago?"],
+      ["It's all so white. Wonderful.", "É tudo tão branco. Maravilhoso."],
+      ["Slow here — I want a picture.", "Devagar aqui — quero uma foto."],
+      ["Is it always this cold?", "É sempre frio assim?"],
+    ],
+    brake: [["Oof — my camera!", "Ufa — minha câmera!"]],
+    hit: [["Is that… part of the tour?", "Isso… faz parte do passeio?"]],
+    fast: [["Not so fast, I can't see anything!", "Não tão rápido, não vejo nada!"]],
+    radio: [["Local music! Turn it up!", "Música daqui! Aumenta!"]],
+    good: [["What a tour! Worth every coin.", "Que passeio! Valeu cada moeda."]],
+    bad: [["Quick, wasn't it? I saw nothing.", "Rápido, né? Não vi nada."]],
+    case: [["Both cases, please — careful with the skis.", "As duas malas, por favor — cuidado com os esquis."]],
+  },
+};
+/** One of a mood's lines for what happened (`pick`: 0–1). */
+export const fareLine = (mood: FareMood, what: FareSays, pick: number): L2 => {
+  const ls = FARE_LINES[mood][what];
+  return ls[Math.min(ls.length - 1, Math.floor(Math.max(0, pick) * ls.length))] as L2;
+};
+/** The meter's second (§ at rank 1): stopped or crawling, it still ticks. */
+export const METER_SEC = 0.15;
 
 /** (plan 168 phase 0) A lorry's load (a trailer's worth) opens with the Hauler's rank. */
 export const LORRY_RANK = 3;
@@ -775,6 +943,9 @@ export interface RunView {
    *  down somewhere on the way (the lorry it's of: `hookCar`) */
   hook?: "yard" | "on" | "off";
   hookCar?: string;
+  /** (plan 168 phase 11) taxi: the fare's mood, a case in the boot */
+  mood?: FareMood;
+  luggage?: boolean;
   /** (plan 168 phase 8) food: still cooking — ms till it's up at the pass; parcels: how many are on the counter */
   cook?: number;
   ready?: number;

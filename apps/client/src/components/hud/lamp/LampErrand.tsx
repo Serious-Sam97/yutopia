@@ -4,9 +4,11 @@ import { fmtMoney } from "@yutopia/shared/jobs";
 import {
   CARGO,
   dockLetter,
+  type FareMood,
   KIND_NAME,
   type LoadDone,
   loadLine,
+  MOODS,
   RULES,
   stopName,
   warmth,
@@ -17,6 +19,15 @@ import { useHud } from "@/world/store";
 
 // (plan 145) GTA's objective, top left: the load I've taken — what and where to, its clock (red once late), food's
 // warmth (F4a), its damage (F2a), where its boxes are (in my hands, in vehicles, handed over), what to do next.
+
+/** (plan 168 phase 11) what each mood tips for, in a few words */
+const MOOD_TIP: Record<FareMood, [string, string]> = {
+  hurry: ["tips for speed", "gorjeta pela rapidez"],
+  nervous: ["tips for a gentle ride", "gorjeta pela suavidade"],
+  chatty: ["tips for a good ride", "gorjeta por uma boa corrida"],
+  sleepy: ["tips for no jolts", "gorjeta por não sacudir"],
+  tourist: ["tips for the long way", "gorjeta pelo caminho longo"],
+};
 
 const mmss = (ms: number) => {
   const s = Math.max(0, Math.round(Math.abs(ms) / 1000));
@@ -363,6 +374,14 @@ export function LampErrand() {
         </div>
       )}
       <Stops run={run} pt={pt} />
+      {run.kind === "taxi" && run.mood && (
+        <div className="l-errand-count" data-errand-mood="">
+          {pt ? "passageiro" : "fare"}: <b>{MOODS[run.mood].name[pt ? 1 : 0]}</b>
+          {" · "}
+          {MOOD_TIP[run.mood][pt ? 1 : 0]}
+          {run.luggage ? (pt ? " · mala no porta-malas" : " · a case in the boot") : ""}
+        </div>
+      )}
       {run.kind === "taxi" && run.fare === "on" && (
         <div className="l-errand-count" data-errand-meter="">
           {pt ? "taxímetro" : "meter"} <b>{fmtMoney(run.meter)}</b> · {(run.meterM / 1000).toFixed(1)} km
