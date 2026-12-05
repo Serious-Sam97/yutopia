@@ -598,3 +598,19 @@ the phone from anywhere; the vehicle it names stays advice).
 - Left: each door drawn on its own (the two open and shut together: `Vehicle.stop`), the kneel drawn, the
   bell's own sound (phase 17 — a beep for now), riders drawn standing and falling (they sit; phase 18's clips),
   the bay's lines at a stop.
+
+### Phases 13 and 16 — the rest — done
+
+- **13**: a round's stops numbered on the radar and the marker ("2/5 · House 3"); the done card says how far it
+  was (`LoadDone.dist`). (The back's state, the pips, the docking and care lines came with phases 5–7.)
+- **16, glass** (`CargoKind` "glass", `GLASS_RANK` 4 — the Senior driver's): frames of panes on edge from the
+  hardware store's dock, two to four a load; the least knock cracks a pane (`RULES.glass`: dent 0.12, ruin 0.3 —
+  a knock a crate shrugs off), laid over it's gone (`tips`); "glass: on edge, strapped, slowly" on the board's
+  row; hidden from the ranks under, refused if asked for; never the only cargo load a Driver could have had. Its
+  held kind (`load_glass`), its box, its model (a timber frame, pale green panes; procedural).
+- **16, first call on the fleet**: the Fleet boss, on duty, calls the fleet home from the phone ("The fleet") —
+  every depot vehicle parked about, empty, nobody by it, comes home fuelled (`transport:fleet`,
+  `carSeat.chop`). `TransportView.rank`.
+- Test: shared "glass: the Senior driver's — a knock a crate shrugs off cracks a pane, laid over it's gone".
+- Left: glass's own Blender model in cargo.glb (procedural till then); a glazier's as its sender (the hardware
+  store's dock sends it).

@@ -76,6 +76,8 @@ function DoneCard({ d, pt }: { d: LoadDone & { at: number }; pt: boolean }) {
   const k = (i: number) => Math.max(0, Math.min(1, (t - i * STEP) / STEP));
   const total = shown.reduce((a, [, v], i) => a + v * k(i), 0);
   const notes = [
+    // (plan 168 phase 13: how far it was)
+    d.dist ? `${(d.dist / 1000).toFixed(1)} km` : "",
     d.meter ? `${pt ? "taxímetro" : "meter"} ${fmtMoney(d.meter)}` : "",
     d.rough ? `${pt ? "gorjeta perdida no solavanco" : "tip lost to a rough ride"} ${fmtMoney(d.rough)}` : "",
     d.given < d.n ? `${d.given}/${d.n} ${pt ? "entregues" : "delivered"}` : "",

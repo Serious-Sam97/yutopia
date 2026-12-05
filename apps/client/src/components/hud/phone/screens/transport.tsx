@@ -6,6 +6,7 @@ import {
   CARGO,
   CLASS_NAME,
   dockLetter,
+  EXPRESS,
   KIND_NAME,
   KIND_RANK,
   LOAD_KINDS,
@@ -45,6 +46,7 @@ export function TransportBoard() {
     // (plan 168 phase 13: what it is — its weight, whether it breaks, where it's loaded and left)
     if (l.cargo && (l.kind === "cargo" || l.n > 1)) bits.push(`${Math.round(payloadKg(l.cargo, l.n))} kg`);
     if (l.cargo && CARGO[l.cargo].frail >= 0.5) bits.push(pt ? "frágil" : "fragile");
+    if (l.glass) bits.push(pt ? "vidro: em pé, amarrado, devagar" : "glass: on edge, strapped, slowly");
     if (l.hook) bits.push(pt ? "carreta pronta: engatar e soltar" : "drop-and-hook: a loaded trailer");
     else if (l.kind === "cargo" && (l.from.bay || l.to[0]?.bay))
       bits.push(pt ? "de ré na doca" : "back in at the dock");
@@ -182,6 +184,8 @@ export function TransportBoard() {
 
 /** (F5a) anyone's own order: free; a driver on duty takes it, or the town's courier. */
 export function TransportOrders() {
+  // (plan 168 phase 16: the Fleet boss's call on the fleet)
+  const fleet = useHud((h) => h.transport);
   const w = useWorld();
   const pt = lang() === "pt";
   const [to, setTo] = useState("");
@@ -199,6 +203,23 @@ export function TransportOrders() {
   );
   return (
     <>
+      {fleet?.duty && (fleet.rank ?? 0) >= EXPRESS.rank && (
+        <>
+          <div className={s.sec}>{pt ? "A frota" : "The fleet"}</div>
+          <div className={cx(s.glass, s.list)}>
+            <button
+              type="button"
+              className={s.row}
+              data-transport-fleet=""
+              onClick={() => w?.send("transport:fleet", {})}
+            >
+              {pt
+                ? "Chamar a frota de volta — os veículos largados por aí, abastecidos"
+                : "Call the fleet home — its vehicles left about, fuelled"}
+            </button>
+          </div>
+        </>
+      )}
       <div className={s.sec}>{pt ? "Pedir" : "Order"}</div>
       <div className={cx(s.glass, s.list)} data-transport-orders>
         <div className={s.row} style={{ cursor: "default", flexWrap: "wrap", gap: 6 }}>

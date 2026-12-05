@@ -317,6 +317,7 @@ const CARRY_BOX: Record<string, [number, number, number]> = {
   timber: [0.36, 0.15, 1.4],
   tools: [0.6, 0.32, 0.3],
   log: [0.32, 0.32, 2.4],
+  glass: [0.84, 0.62, 0.16],
 };
 /** (plan 151 phase 8) a load's kg (shared transport.ts CARGO kg — copied, like the boxes): a heavy one leans her back */
 const CARRY_KG: Record<string, number> = {
@@ -329,6 +330,7 @@ const CARRY_KG: Record<string, number> = {
   timber: 35,
   tools: 28,
   log: 110,
+  glass: 30,
 };
 const carryLeanQ = new Quaternion();
 const carryParQ = new Quaternion();

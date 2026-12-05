@@ -65,6 +65,17 @@ export const HELD = {
   },
   load_hay: { label: "Hay bale", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true, carry: true },
   load_timber: { label: "Timber", uses: 1, first: 0, every: 0, linger: 0, from: ["transport"], toy: true, carry: true },
+  // (plan 168 phase 16) a frame of glass panes: the Senior driver's
+  load_glass: {
+    label: "Glass panes",
+    uses: 1,
+    first: 0,
+    every: 0,
+    linger: 0,
+    from: ["transport"],
+    toy: true,
+    carry: true,
+  },
   load_tools: {
     label: "Tool chest",
     uses: 1,

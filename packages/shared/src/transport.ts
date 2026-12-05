@@ -66,7 +66,9 @@ export interface Stop {
 }
 
 /** What a load is made of, carried by hand or on a vehicle (a job item: never in the pack, never saved). */
-export type CargoKind = "bag" | "pizza" | "parcel" | "crate" | "milk" | "hay" | "timber" | "tools" | "log";
+export type CargoKind = "bag" | "pizza" | "parcel" | "crate" | "milk" | "hay" | "timber" | "tools" | "log" | "glass";
+/** (plan 168 phase 16) Glass is the Senior driver's (rank 4): the board shows its loads from there up. */
+export const GLASS_RANK = 4;
 export const CARGO: Record<
   CargoKind,
   {
@@ -87,6 +89,8 @@ export const CARGO: Record<
   tools: { name: ["Tool chests", "Caixas de ferramentas"], size: 2, frail: 0.15, carry: true, kg: 28 },
   // (plan 148) a log off a felled tree: on the shoulder, or hauled in a pickup's bed, a truck, a trailer
   log: { name: ["Logs", "Toras"], size: 3, frail: 0, carry: true, kg: 110 },
+  // (plan 168 phase 16) panes in a frame, stood on edge: the Senior driver's — a knock a crate shrugs off cracks one
+  glass: { name: ["Glass panes", "Vidros"], size: 3, frail: 0.95, carry: true, kg: 30 },
 };
 /** each load's box: width (across the chest), height, depth (m) — drawn (cargo3d), on Jolt, and what fits in a back
  *  (car/beds.ts, plan 159) */
@@ -101,6 +105,8 @@ export const CARGO_BOX: Record<CargoKind, [number, number, number]> = {
   tools: [0.6, 0.32, 0.3],
   // (plan 148) a log off a felled tree: lying along its depth
   log: [0.32, 0.32, 2.4],
+  // (plan 168 phase 16) a frame of panes on edge
+  glass: [0.84, 0.62, 0.16],
 };
 
 // ── (plan 168 phase 3, F1a) pallets ──
@@ -866,7 +872,7 @@ export const DOCKS: readonly Dock[] = [
   { building: "barn", makes: ["hay", "milk"] },
   { building: "silo", makes: ["hay"] },
   { building: "farmhouse", makes: ["milk"] },
-  { building: "hardware", makes: ["timber", "tools"] },
+  { building: "hardware", makes: ["timber", "tools", "glass"] },
   { building: "market", makes: ["crate"] },
   { building: "motors", makes: ["tools"] },
   { building: "gas", makes: [] },
@@ -940,6 +946,8 @@ export interface BoardLoad {
   held?: number;
   /** (plan 168 phase 10) drop-and-hook: a loaded trailer to hitch */
   hook?: boolean;
+  /** (plan 168 phase 16) glass: the Senior driver's */
+  glass?: boolean;
   /** (plan 168 phase 16) an express load (the Fleet boss's) */
   express?: boolean;
 }
@@ -1022,6 +1030,8 @@ export interface TransportView {
   run: RunView | null;
   /** my Transport XP's kinds open */
   kinds: LoadKind[];
+  /** (plan 168 phase 16) my Transport rank (1–5) */
+  rank?: number;
   /** on duty for Transport */
   duty: boolean;
 }
@@ -1049,6 +1059,8 @@ export interface LoadDone {
   /** (plan 168 F2a) the dockings: what they added, their grade (0–1; none backed in: left out) */
   dock?: number;
   dockG?: number;
+  /** (plan 168 phase 13) how far it was (m) */
+  dist?: number;
   /** the chain's share now (0–CHAIN_MAX), for "×n in a row" */
   chainK?: number;
   /** the load's line's parts, named on the client (stopName) */
@@ -1241,6 +1253,13 @@ export const RULES: Record<CargoKind, CargoRule> = {
   },
   tools: { dent: 0.2, ruin: 0.45, note: ["Fragile · this way up", "Frágil · este lado para cima"] },
   log: { dent: 2, ruin: 2, long: true, note: ["Long: tailgate down", "Comprida: tampa baixa"] },
+  // (plan 168 phase 16) glass: the least knock cracks a pane, a drop's the end of it; laid over, it's gone
+  glass: {
+    dent: 0.12,
+    ruin: 0.3,
+    tips: true,
+    note: ["Glass · on edge, strapped, slowly", "Vidro · em pé, amarrado, devagar"],
+  },
 };
 /** What a knock `j` makes of a box in state `s` (BOX): never better. */
 export const boxAfter = (c: CargoKind, s: number, j: number): number =>

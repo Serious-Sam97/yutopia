@@ -67,6 +67,7 @@ import {
   fitsIn,
   forkPoint,
   GIVE_UP_AFTER,
+  GLASS_RANK,
   HAIL_AGAIN,
   HAIL_NEAR,
   HARD_BRAKE,
@@ -662,15 +663,20 @@ registerFeature((room: WorldRoom) => {
     const fb = bOf(f.building);
     const tb = bOf(t.building);
     if (!fb || !tb) return null;
-    const cargo = pick1(f.makes);
+    // (plan 168 phase 16: glass is the Senior driver's — never the only cargo load a Driver could have had)
+    const open = [...board.values()].some(
+      (l) => l.kind === "cargo" && !l.taken && !l.express && l.needs !== "lorry" && l.cargo !== "glass",
+    );
+    const plain = f.makes.filter((c) => c !== "glass");
+    const cargo = pick1(open || !plain.length ? f.makes : plain);
     const size = CARGO[cargo].size;
     // (a car's boot, a van's, a box truck's or a lorry's worth)
     const rooms = [4, 4, 8, 10, 16, 18, 30, 40];
     const count = (r: number) => Math.max(1, Math.floor(r / size));
     // (plan 168: with none on the board a Driver may take — every one a lorry's, the Hauler's — this one's smaller)
-    const open = [...board.values()].some((l) => l.kind === "cargo" && !l.taken && !l.express && l.needs !== "lorry");
     const fit = open ? rooms : rooms.filter((r) => classFor(count(r) * size) !== "lorry");
-    const n = count(pick1(fit.length ? fit : rooms));
+    // (glass: a few frames, a van's or a pickup's worth)
+    const n = cargo === "glass" ? 2 + Math.floor(Math.random() * 3) : count(pick1(fit.length ? fit : rooms));
     const l = make("cargo", { town: true, name: tb.name }, dockAt(fb), [dockAt(tb)], cargo, n);
     // (plan 168 phase 10, F5a) a lorry's load: most a trailer standing loaded in the sender's bay
     if (l.needs === "lorry" && l.from.bay && l.to[0]?.bay && Math.random() < HOOK.share) l.hook = true;
@@ -958,7 +964,13 @@ registerFeature((room: WorldRoom) => {
       ...new Set(mine.filter((k) => fitsIn(k.kind, c, n) && modelHolds(k.kind, k.variant, c) >= n).map((k) => k.kind)),
     ];
     return [...board.values()]
-      .filter((l) => !l.taken && (l.needs !== "lorry" || rank >= LORRY_RANK) && (!l.express || rank >= EXPRESS.rank))
+      .filter(
+        (l) =>
+          !l.taken &&
+          (l.needs !== "lorry" || rank >= LORRY_RANK) &&
+          (!l.express || rank >= EXPRESS.rank) &&
+          (l.cargo !== "glass" || rank >= GLASS_RANK),
+      )
       .map((l) => ({
         id: l.id,
         kind: l.kind,
@@ -979,6 +991,7 @@ registerFeature((room: WorldRoom) => {
         held: heldLeft(p.uid, l.kind, now) || undefined,
         express: l.express || undefined,
         hook: l.hook || undefined,
+        glass: l.cargo === "glass" || undefined,
       }))
       .sort((a, b) => Number(b.player) - Number(a.player) || KIND_RANK[a.kind] - KIND_RANK[b.kind]);
   };
@@ -1131,6 +1144,7 @@ registerFeature((room: WorldRoom) => {
     board: onDuty(p) ? boardFor(p) : [],
     run: runs.get(p.uid) ? runView(runs.get(p.uid) as Run) : null,
     kinds: kindsAt(xpOf(p.uid)),
+    rank: rankOf(xpOf(p.uid)),
     duty: onDuty(p),
   });
   const sendTo = (p: Player) => {
@@ -1267,6 +1281,7 @@ registerFeature((room: WorldRoom) => {
     const done: LoadDone = {
       id: l.id,
       kind: l.kind,
+      dist: l.dist,
       pay: 0,
       tip: 0,
       late: 0,
@@ -1494,6 +1509,13 @@ registerFeature((room: WorldRoom) => {
         p,
         `Lorry loads open at rank ${LORRY_RANK}: ${JOBS.transport.ranks[LORRY_RANK - 1][0]}.`,
         `Cargas de carreta abrem no nível ${LORRY_RANK}: ${JOBS.transport.ranks[LORRY_RANK - 1][1]}.`,
+        "warn",
+      );
+    if (l.cargo === "glass" && rankOf(xpOf(p.uid)) < GLASS_RANK)
+      return say(
+        p,
+        `Glass opens at rank ${GLASS_RANK}: ${JOBS.transport.ranks[GLASS_RANK - 1][0]}.`,
+        `Vidro abre no nível ${GLASS_RANK}: ${JOBS.transport.ranks[GLASS_RANK - 1][1]}.`,
         "warn",
       );
     if ("uid" in l.who && l.who.uid === p.uid)
@@ -2058,6 +2080,38 @@ registerFeature((room: WorldRoom) => {
       loose.delete(p.uid);
       setHands(p, null, 0);
     }
+  });
+  // (plan 168 phase 16) the Fleet boss's first call on the fleet: its vehicles left about — parked, empty, nobody by
+  // them — called home, fuelled
+  room.on("transport:fleet", (client) => {
+    const p = ready(client);
+    if (!p || !onDuty(p)) return;
+    if (rankOf(xpOf(p.uid)) < EXPRESS.rank)
+      return say(
+        p,
+        `The fleet's the ${JOBS.transport.ranks[EXPRESS.rank - 1][0]}'s to call.`,
+        `Chamar a frota é do ${JOBS.transport.ranks[EXPRESS.rank - 1][1]}.`,
+        "warn",
+      );
+    let n = 0;
+    for (const o of [...room.state.objects.values()]) {
+      if (o.kind !== "car") continue;
+      const pr = fromSchema(o).props ?? {};
+      if (pr.role !== "depot" || pr.driven || !pr.parkedAt) continue;
+      if (aboardOf(o.id) > 0 || looseAboard.get(o.id)?.size || empties.has(o.id)) continue;
+      if ([...runs.values()].some((r) => r.hook === o.id)) continue;
+      const c = carOf(o.id);
+      if (!c || players().some((q) => q.level === 0 && Math.hypot(q.x - c.x, q.y - c.z) < 30)) continue;
+      room.carSeat?.chop(o.id);
+      n++;
+    }
+    say(
+      p,
+      n ? `${n} of the fleet called home, fuelled.` : "The fleet's all home, or in use.",
+      n
+        ? `${n} da frota chamado${n > 1 ? "s" : ""} de volta, abastecido${n > 1 ? "s" : ""}.`
+        : "A frota está toda em casa, ou em uso.",
+    );
   });
   // (plan 168 phase 12, F10a) the bus's doors — a key each — and its kneel: the driver's, stopped
   room.on("transport:bus", (client, m) => {

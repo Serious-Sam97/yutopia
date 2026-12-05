@@ -121,6 +121,15 @@ function parts(c: CargoKind): Part[] {
       );
       return [tb, ...ends, stub, stubEnd];
     }
+    case "glass":
+      // (plan 168 phase 16: a timber frame, its panes on edge between the rails — pale green)
+      return [
+        box(w, 0.05, d, 0, 0.025, 0, 0x8a6a42),
+        box(0.05, h, d, -w / 2 + 0.025, h / 2, 0, 0x8a6a42),
+        box(0.05, h, d, w / 2 - 0.025, h / 2, 0, 0x8a6a42),
+        box(w, 0.05, d * 0.5, 0, h - 0.025, 0, 0x8a6a42),
+        ...[-0.045, -0.015, 0.015, 0.045].map((z) => box(w - 0.12, h - 0.12, 0.008, 0, h / 2, z, 0xbfe3dc)),
+      ];
     case "tools":
       return [
         box(w, h * 0.8, d, 0, h * 0.4, 0, 0xa8322a),

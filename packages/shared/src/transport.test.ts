@@ -416,3 +416,18 @@ test("(plan 168 phase 12, F10a) the bus: a timetable by stop, the kerb's grade, 
   assert.ok(busRide({ rough: 0, kerb: 1, when: "early" }) < busRide({ rough: 0, kerb: 1, when: "on" }));
   assert.equal(busRide({ rough: 9, kerb: 0, when: "early" }), 0.6);
 });
+
+test("(plan 168 phase 16) glass: the Senior driver's — a knock a crate shrugs off cracks a pane, laid over it's gone", async () => {
+  const { BOX, CARGO, CARGO_BOX, GLASS_RANK, RULES, boxAfter, heldOfCargo, cargoOfHeld } = await import("./transport");
+  const { isLoadHeld } = await import("./held");
+  assert.equal(GLASS_RANK, 4);
+  assert.ok(CARGO.glass.frail > CARGO.milk.frail);
+  assert.equal(CARGO_BOX.glass.length, 3);
+  assert.ok(RULES.glass.dent < RULES.tools.dent && RULES.glass.ruin < RULES.tools.ruin && RULES.glass.tips);
+  // (a knock that leaves a crate whole cracks a pane; one that dents a crate ruins it)
+  assert.equal(boxAfter("crate", BOX.whole, 0.2), BOX.whole);
+  assert.equal(boxAfter("glass", BOX.whole, 0.2), BOX.dented);
+  assert.equal(boxAfter("glass", BOX.whole, 0.5), BOX.ruined);
+  assert.ok(isLoadHeld(heldOfCargo("glass")));
+  assert.equal(cargoOfHeld("load_glass"), "glass");
+});

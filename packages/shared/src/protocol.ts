@@ -262,6 +262,8 @@ export interface ClientMessages {
   "transport:put": { drop?: boolean };
   /** (plan 168 phase 4) the trolley I push took a kerb wrong: its stack on the ground */
   "transport:tip": Record<string, never>;
+  /** (plan 168 phase 16) the Fleet boss's first call on the fleet: its idle vehicles left about called home */
+  "transport:fleet": Record<string, never>;
   /** (plan 168 phase 12) the bus I drive: a door opened or shut (`open` unsaid: the other way), knelt or raised */
   "transport:bus": { door?: "front" | "back"; open?: boolean; kneel?: boolean };
   /** (plan 168 phase 11) the cab's radio switched on with a fare aboard: they've a word about it */

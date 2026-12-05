@@ -75,6 +75,9 @@ export function transportMessages(room: NonNullable<WorldController["room"]>) {
       if (leg) {
         // (plan 151 phase 1: its name in my language, from the stop's tag)
         legName = stopName(leg, pt());
+        // (plan 168 phase 13: a round's stops numbered — on the radar and the marker)
+        const at = r && r.to.length > 1 ? r.to.findIndex((q) => q.x === leg.x && q.z === leg.z) : -1;
+        if (r && at >= 0) legName = `${at + 1}/${r.to.length} · ${legName}`;
         return { lamp: { ...s.lamp, waypoint: { x: leg.x, y: leg.z, name: legName } } };
       }
       // (done: my run's marker off — one I set myself kept)
