@@ -182,6 +182,16 @@ grounds ~300, cars 121), people's poses 3.9, matrices 3.8, logic 3.5.
 The tight crowd (20 within 2–5 m) is everyone whole, by distance: 461 draws in the frame and 244 in the shadow
 pass. What's left for it: one shadow a person (phase 2), and a whole person's small pieces.
 
+**Phase 2 (2026-12-05): one shadow a person.** `chars/life-shadow.ts` + `chars/life.ts` (`oneShadow`): once a look
+is whole, the pieces that cast the plain way (the body, each of the shoes' pieces, clothes, a hat, a bag) give their
+far index's triangles to one skinned geometry a side, on the person's own skeleton, drawn only by the shadow pass
+(the layer of `tp/below-cull.ts`); those pieces stop casting. A piece with its own depth look — hair cards cut by
+their picture, cloth that's displaced — keeps its own shadow draw. Brows' and lashes' groomed cards no longer cast
+(a shadow of an eyelash). One person a frame at most, not sooner than 12 ms after the last. Me on the lot: 8 shadow
+draws → 3, the shadow the same in the stills. The tight crowd on High: people's shadow draws **257 → 65**, the
+shadow pass 2.8–3.1 → 1.4–1.6 ms; the rate as it was (33 → 34 fps: the main pass's 455 draws of whole people are
+what's left there).
+
 ## Cost section
 
 To be written with phase 8 (plan 161's rule): draws, objects, main ms, GPU ms and heap at the town and the crowd,

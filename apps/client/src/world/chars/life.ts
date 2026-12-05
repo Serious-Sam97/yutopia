@@ -29,6 +29,7 @@ import {
   MeshBasicMaterial,
   type Object3D,
   Quaternion,
+  type Side,
   type Skeleton,
   SkinnedMesh,
   Sphere,
@@ -43,6 +44,7 @@ import { fadeAtCut } from "./capcut";
 import { HairChains } from "./hair-chains";
 import { fingerAt } from "./hands";
 import type { Anchor, HangSpec, Kit, SpringSpec } from "./kit";
+import { SHADOW_ONLY_LAYER, shadowGeometry } from "./life-shadow";
 import type { HandFrame } from "./props";
 import { JOINTS, type JointName, PARENT, type RestPose } from "./rig";
 
@@ -681,7 +683,9 @@ export class LifeLook {
     sm.name = `life-${part.name}`;
     // (plan 134: a sewn garment is one sheet of cloth — in the shadow map it shadowed itself in stripes a
     // centimetre apart; the body under it, drawn a few millimetres in, casts the person's shadow)
-    sm.castShadow = !/^(eyes|lashes|brows|teeth|tongue)$/.test(part.name) && !part.hides;
+    // (plan 164: nor the groomed brows' and lashes' cards — a draw each into the shadow map for a millimetre's shade)
+    sm.castShadow =
+      !/^(eyes|lashes|brows|teeth|tongue|wear-(lashes|brows)(-.+)?-groom)$/.test(part.name) && !part.hides;
     sm.userData.cast = sm.castShadow;
     sm.receiveShadow = true;
     // (culled by a sphere round the whole figure, generous enough for any pose — as today's)
@@ -756,10 +760,71 @@ export class LifeLook {
   /** (plan 161 phase 3, F1 b) Within a few metres every part; past them the small ones a draw each that can't be
    *  seen there (`fineOff`) — and (plan 162 phase 5) every part's far index. Cheap to call every frame. */
   setDetail(near: boolean): void {
+    this.oneShadow();
     if (near !== this.fineOff) return void (this.owed && this.reshape());
     this.fineOff = !near;
     this.reshape();
     this.setState(this.state);
+  }
+
+  /** (plan 164 phase 2) Their shadow in one draw (chars/life-shadow.ts): the pieces that cast one as three's own
+   *  depth pass draws them — not those cut by a texture or hung on chains: the hair's cards — give their far triangles
+   *  to one mesh a shadow side on the shadow pass's layer, and stop casting. Made once, a person every few
+   *  milliseconds (a copy of ~15k points), where shadows are drawn at all. */
+  private shadows: SkinnedMesh[] = [];
+  private shadowOf = new Set<number>();
+  private shadowTried = false;
+  private static shadowNext = 0;
+  private oneShadow(): void {
+    if (this.shadowTried || !this.bound || this.part !== "all" || !this.meshes.length) return;
+    if (!this.h.renderer.shadowMap.enabled) return;
+    const now = performance.now();
+    if (now < LifeLook.shadowNext) return;
+    this.shadowTried = true;
+    const bySide = new Map<Side, number[]>();
+    for (const [i, sm] of this.meshes.entries()) {
+      if (!sm || i === this.farAt || !sm.userData.cast || Array.isArray(sm.material)) continue;
+      const m = this.parts[i].own as Material & { map?: unknown; alphaMap?: unknown; displacementMap?: unknown };
+      if (
+        sm.customDepthMaterial ||
+        (m.alphaTest > 0 && (m.map || m.alphaMap)) ||
+        m.alphaToCoverage ||
+        m.displacementMap ||
+        sm.geometry.groups.length
+      )
+        continue;
+      const side = m.shadowSide ?? (({ 0: 1, 1: 0, 2: 2 } as Record<number, Side>)[m.side] as Side);
+      const l = bySide.get(side);
+      if (l) l.push(i);
+      else bySide.set(side, [i]);
+    }
+    for (const [side, list] of bySide) {
+      // (one piece alone: its own draw is that one draw)
+      if (list.length < 2) continue;
+      const g = shadowGeometry(
+        list.map((i) => {
+          const full = this.alts.get(i)?.full ?? this.meshes[i].geometry;
+          return { geometry: full, index: farIndex(full, this.M.lifeLod1(full)) ?? full.getIndex() };
+        }),
+      );
+      if (!g) continue;
+      LifeLook.shadowNext = now + 12;
+      const mat = new MeshBasicMaterial({ side });
+      mat.shadowSide = side;
+      const sh = new SkinnedMesh(g, mat);
+      sh.name = "life-shadow";
+      sh.castShadow = true;
+      sh.receiveShadow = false;
+      sh.frustumCulled = true;
+      sh.boundingSphere = new Sphere(new Vector3(0, this.height * 0.5, 0), this.height * 0.75);
+      sh.layers.set(SHADOW_ONLY_LAYER);
+      sh.bindMode = "attached";
+      sh.bind(this.bound.skeleton, new Matrix4());
+      this.bound.root.add(sh);
+      this.shadows.push(sh);
+      for (const i of list) this.shadowOf.add(i);
+    }
+    if (this.shadows.length) this.setState(this.state);
   }
 
   /** Each mesh's geometry for how far it's seen: past ~7 m its far index (plan 162), at the middle level groomed hair's
@@ -888,7 +953,9 @@ export class LifeLook {
       const thin = this.fineOff && /^(teeth|tongue|wear-lashes-groom)$/.test(part.name);
       sm.visible = here && !(over && fine) && !thin;
       // (and the shoes' small pieces — laces, metal, a second material — no shadow of their own: a centimetre's)
-      sm.castShadow = !!sm.userData.cast && !(this.fineOff && /^wear-shoes-[a-z]+-/.test(part.name));
+      // (plan 164: nor one whose shadow the one mesh casts)
+      sm.castShadow =
+        !!sm.userData.cast && !this.shadowOf.has(i) && !(this.fineOff && /^wear-shoes-[a-z]+-/.test(part.name));
       if (over) sm.material = part.name === "hair" && this.cut ? this.cut : over;
       else sm.material = s === "away" && this.away[i] ? this.away[i] : own;
       const d = this.depth.get(i);
@@ -901,6 +968,8 @@ export class LifeLook {
         e.visible = e.userData.want;
       }
     });
+    // (their one shadow with their own pieces: the far figure casts its own)
+    for (const sh of this.shadows) sh.visible = !this.farOn;
   }
 
   /** The eyes' bones (PersonModel's, made with the skeleton). */
@@ -1002,6 +1071,13 @@ export class LifeLook {
     if (this.gone) return;
     this.gone = true;
     for (const sm of [...this.meshes, ...this.depth.values(), ...this.edges.values()]) sm.removeFromParent();
+    for (const sh of this.shadows) {
+      sh.removeFromParent();
+      sh.geometry.dispose();
+      (sh.material as Material).dispose();
+    }
+    this.shadows.length = 0;
+    this.shadowOf.clear();
     for (const u of this.unhair) u();
     this.unhair.length = 0;
     this.edges.clear();
