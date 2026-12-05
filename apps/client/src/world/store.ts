@@ -726,6 +726,8 @@ export interface HudState {
   /** (plan 159 F4b) the last hand-over at a stop: the stamp across the screen a moment */
   transportHanded: (import("@yutopia/shared/transport").TransportHanded & { at: number }) | null;
   transportSeen: import("@yutopia/shared/transport").TransportSeen["cars"];
+  /** (plan 168 phase 5) each vehicle's back, by its key: BACK's bits */
+  transportBacks: Record<string, number>;
   /** (plan 146) my own law as the server last told it (stars, circle, cuffs, the cell); the police board (everyone's);
    *  a crime I saw (R reports it till its `until`, server ms); my cuffing someone (an officer: whom, done at — ms) */
   law: import("@yutopia/shared/law").LawSelf | null;
@@ -972,6 +974,7 @@ const initial: HudState = {
   transportDone: null,
   transportHanded: null,
   transportSeen: {},
+  transportBacks: {},
   law: null,
   lawBoard: null,
   lawSaw: null,

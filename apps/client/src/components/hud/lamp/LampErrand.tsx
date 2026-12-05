@@ -158,6 +158,9 @@ export function LampErrand() {
   const left = run.time - ms;
   const hot = run.kind === "food" && run.hotMs > 0 ? warmth(run.hotMs + since, run.time) : null;
   const inside = run.aboard.reduce((a, b) => a + b.n, 0);
+  // (the worst of its vehicles' backs)
+  const back =
+    (["open", "loose", "strapped", "shut"] as const).find((s) => run.aboard.some((a) => a.back === s)) ?? null;
   const cargo = run.cargo ? CARGO[run.cargo].name[pt ? 1 : 0] : "";
   const next = run.leg ? stopName(run.leg, pt) : "";
   const what =
@@ -228,6 +231,22 @@ export function LampErrand() {
             .filter(Boolean)
             .join(" · ")}{" "}
           <small>{cargo}</small>
+        </div>
+      )}
+      {/* (plan 168 phase 5, F3a) the back's state: open or unstrapped, it can spill */}
+      {back && (
+        <div
+          className="l-cap"
+          style={{ marginTop: 4, color: back === "open" || back === "loose" ? "#c0392b" : undefined }}
+        >
+          {
+            {
+              open: pt ? "Traseira aberta — feche antes de sair" : "Back open — shut it before you go",
+              loose: pt ? "Carga solta — amarre (ao lado da caçamba)" : "Load loose — strap it down (beside the bed)",
+              shut: pt ? "Traseira fechada" : "Back shut",
+              strapped: pt ? "Carga amarrada" : "Load strapped down",
+            }[back]
+          }
         </div>
       )}
       {run.dockHand?.self && (

@@ -13,12 +13,15 @@ import { bi } from "@yutopia/shared/say";
 import {
   ARMS_STACK,
   atStop,
+  BACK,
   BOARD_MAX,
   BOARD_MS,
   BOOT_REACH,
   type BoardLoad,
   BUS_HOLD_MS,
+  backOf,
   backPoint,
+  backSecure,
   busStopPay,
   CARGO,
   type CargoKind,
@@ -69,8 +72,10 @@ import {
   type RunView,
   STOP_REACH,
   STOPPED,
+  STRAP_REACH,
   type Stop,
   stopName,
+  strapsOn,
   type TransportSeen,
   type TransportView,
   trolleyCode,
@@ -166,6 +171,8 @@ interface Run {
   pullDir: number;
   /** (plan 168 phase 4) the last jump or bump the stack in my arms was checked against */
   joltAt?: number;
+  /** (plan 168 phase 5) told once that they drove off with the back open or the load unstrapped */
+  backSaid?: boolean;
   /** (plan 168 phase 3) a pallet of this load on the forks of the forklift I drive: how many units */
   fork: { vid: string; n: number } | null;
   /** (plan 168 phase 3) the dock hand at work on a truck of mine in a bay: which, loading or unloading, at which
@@ -214,6 +221,8 @@ const MAT_MS = 4 * 60_000;
 /** (plan 148) a felled tree's logs lie longer */
 const looseMs = (c: CargoKind) => (c === "log" ? 45 * 60_000 : LOOSE_MS);
 const KNOCK_EVERY = 250;
+/** (plan 168 phase 5) a spill's boxes lie each its own, up to this many (the rest one pile with the last) */
+const SPILL_EACH = 12;
 /** each kind's share of the board */
 const SHARE: Record<LoadKind, number> = { food: 3, parcels: 3, cargo: 3, taxi: 2, bus: 1 };
 
@@ -391,6 +400,9 @@ registerFeature((room: WorldRoom) => {
   let seq = 0;
   let seenAt = 0;
   let seenSig = "";
+  /** (plan 168 phase 5, F3a) each vehicle's back, by its key: BACK's bits (none: shut, no strap on) */
+  const backs = new Map<string, number>();
+  const shutSaid = new Map<number, number>();
   /** (plan 151 F1a) what's aboard each vehicle (a run's load, a loose one), as everyone draws it */
   const seenNow = (): TransportSeen["cars"] => {
     const out: TransportSeen["cars"] = {};
@@ -868,7 +880,24 @@ registerFeature((room: WorldRoom) => {
       left: r.left,
       hand: r.hand,
       trolley: r.trolley,
-      aboard: [...r.aboard].filter(([, n]) => n > 0).map(([car, n]) => ({ car, n })),
+      aboard: [...r.aboard]
+        .filter(([, n]) => n > 0)
+        .map(([car, n]) => {
+          // (plan 168 phase 5: and its back's state, where it has one to forget)
+          const c = carOf(car);
+          const bits = c ? backBits(c) : 0;
+          const back =
+            !c || !backOf(c.kind)
+              ? undefined
+              : bits & BACK.open
+                ? ("open" as const)
+                : !strapsOn(c.kind)
+                  ? ("shut" as const)
+                  : bits & BACK.strapped
+                    ? ("strapped" as const)
+                    : ("loose" as const);
+          return back ? { car, n, back } : { car, n };
+        }),
       given: r.given,
       lost: r.lost,
       damage: r.damage,
@@ -1378,6 +1407,8 @@ registerFeature((room: WorldRoom) => {
       const per = palletOf(c, r.load.n);
       if (per) {
         if (r.job) return;
+        // (phase 5: the dock hand opens the back himself; none at this hour — mine to open)
+        if (handIn()) setBack(car, BACK.open);
         r.job = { car: car.key, dir: "in", stop: r.load.from, at: Date.now() + HAND_MS };
         const pallets = Math.ceil(n / per);
         if (handIn())
@@ -1407,6 +1438,7 @@ registerFeature((room: WorldRoom) => {
     }
     if (r.hand <= 0 || busyHands(p)) return;
     if (!near(p, car.back, BOOT_REACH + 0.4)) return say(p, "Stand at its back.", "Fique atrás dele.", "warn");
+    if (!backOpen(car)) return say(p, ...SHUT_FIRST, "warn");
     if (r.hand * size > roomIn(car) || r.hand > roomFor(car, c))
       return say(p, "No room left in it.", "Não cabe mais nada.", "warn");
     lid(car.key);
@@ -1431,6 +1463,7 @@ registerFeature((room: WorldRoom) => {
       if (dk?.why && driving(p, car)) return say(p, dk.why[0], dk.why[1], "warn");
       if (dk?.ok && to && palletOf(r.load.cargo, r.load.n)) {
         if (r.job) return;
+        if (handIn()) setBack(car, BACK.open);
         r.job = { car: car.key, dir: "out", stop: to, at: Date.now() + HAND_MS };
         if (handIn())
           say(p, "The dock hand's unloading. Stay in the bay.", "O ajudante está descarregando. Fique na vaga.");
@@ -1456,6 +1489,7 @@ registerFeature((room: WorldRoom) => {
     if (busyHands(p) || !near(p, car.back, BOOT_REACH + 0.4)) return;
     if (r?.load.cargo && (r.aboard.get(car.key) ?? 0) > 0) {
       if (r.hand > 0) return;
+      if (!backOpen(car)) return say(p, ...SHUT_FIRST, "warn");
       const has = r.aboard.get(car.key) ?? 0;
       const c = r.load.cargo;
       const n = m?.trolley && trolleyTakes(c) > 1 ? Math.min(has, trolleyTakes(c)) : 1;
@@ -1662,9 +1696,17 @@ registerFeature((room: WorldRoom) => {
       if (has <= 0 || !r.load.cargo || n0 <= 0) continue;
       const n = Math.min(has, n0);
       r.aboard.set(car.key, has - n);
-      const d = mkDrop(p, r.load.cargo, n, r.uid, { x, y });
-      r.dropped.add(d.id);
-      dropRun.set(d.id, r.uid);
+      // (plan 168 phase 5: each its own on the road, along where it fell — a big spill's last ones a pile)
+      for (let i = 0; i < n; i++) {
+        const rest = i === SPILL_EACH - 1 ? n - i : 1;
+        const d = mkDrop(p, r.load.cargo, rest, r.uid, {
+          x: x + Math.cos(i * 2.4) * 0.45 * Math.sqrt(i),
+          y: y + Math.sin(i * 2.4) * 0.45 * Math.sqrt(i),
+        });
+        r.dropped.add(d.id);
+        dropRun.set(d.id, r.uid);
+        if (rest > 1) break;
+      }
       hurt(r, (CARGO[r.load.cargo].frail * 0.35 * n) / r.load.n);
       const q = playerOf(r.uid);
       const [cen, cpt] = cargoNames(r.load.cargo);
@@ -1742,6 +1784,39 @@ registerFeature((room: WorldRoom) => {
   };
   /** (plan 151 phase 5) its back opened a moment, for everyone (a boot's lid, a roll-up door) as a load goes in or out */
   const lid = (key: string) => room.broadcast("transport:lid", { car: key });
+  /** (plan 168 phase 5) the back's bits of a vehicle with one; a boot, a box: always as good as open and shut */
+  const backBits = (car: Car) => (backOf(car.kind) ? (backs.get(car.key) ?? 0) : 0);
+  const backOpen = (car: Car) => !backOf(car.kind) || !!(backBits(car) & BACK.open);
+  const setBack = (car: Car, bits: number) => {
+    if (!backOf(car.kind) || (backs.get(car.key) ?? 0) === bits) return;
+    if (bits) backs.set(car.key, bits);
+    else backs.delete(car.key);
+    seenAt = 0;
+    dirty = true;
+  };
+  const SHUT_FIRST: [string, string] = ["Open its back first.", "Abra a traseira antes."];
+  room.on("transport:back", (client, m) => {
+    const p = ready(client);
+    const car = p ? carOf(String(m?.car ?? "")) : null;
+    if (!p || !car || !backOf(car.kind) || busyHands(p) || !car.stopped) return;
+    if (car.locked && !car.own(p.uid)) return say(p, "It's locked.", "Está trancado.", "warn");
+    const bits = backBits(car);
+    const act = String(m?.act ?? "");
+    if (act === "strap") {
+      if (!strapsOn(car.kind) || bits & BACK.strapped) return;
+      if (Math.hypot(p.x - car.x, p.y - car.z) > STRAP_REACH) return;
+      if (bits & BACK.open) return say(p, "Tailgate up first.", "Feche a tampa antes.", "warn");
+      setBack(car, bits | BACK.strapped);
+      say(p, "Strapped down.", "Carga amarrada.");
+      sendTo(p);
+      return;
+    }
+    if (!near(p, car.back, BOOT_REACH + 0.6)) return say(p, "Stand at its back.", "Fique atrás dele.", "warn");
+    // (opened: its strap's off with it)
+    if (act === "open") setBack(car, BACK.open);
+    else if (act === "shut") setBack(car, bits & ~BACK.open);
+    sendTo(p);
+  });
 
   const hooks: TransportHooks = {
     offer(from, to, cargo, n) {
@@ -1914,10 +1989,11 @@ registerFeature((room: WorldRoom) => {
       if (now - seenAt >= 500) {
         seenAt = now;
         const cars = seenNow();
-        const sig = JSON.stringify(cars);
+        const bk = Object.fromEntries(backs);
+        const sig = JSON.stringify([cars, bk]);
         if (sig !== seenSig) {
           seenSig = sig;
-          room.broadcast("transport:seen", { cars });
+          room.broadcast("transport:seen", { cars, backs: bk });
         }
       }
       for (let i = couriers.length - 1; i >= 0; i--)
@@ -1937,6 +2013,35 @@ registerFeature((room: WorldRoom) => {
           continue;
         }
         if (!p) continue;
+        // (plan 168 phase 5, F3a) driving off with the back open, or an open bed's load unstrapped: said once
+        {
+          let loose: Car | null = null;
+          let any = false;
+          for (const [k, n] of r.aboard) {
+            const car = n > 0 ? carOf(k) : null;
+            if (!car || backSecure(car.kind, backBits(car))) continue;
+            any = true;
+            if (driving(p, car) && !car.stopped) loose = car;
+          }
+          if (!any) r.backSaid = false;
+          else if (loose && !r.backSaid) {
+            r.backSaid = true;
+            if (backBits(loose) & BACK.open)
+              say(
+                p,
+                "The back's open: your load will be out on the road. Stop and shut it.",
+                "A traseira está aberta: a carga vai cair na rua. Pare e feche.",
+                "warn",
+              );
+            else
+              say(
+                p,
+                "The load's not strapped down: easy on the corners.",
+                "A carga não está amarrada: devagar nas curvas.",
+                "warn",
+              );
+          }
+        }
         // (plan 168 phase 4, F8a) a stack of parcels in the arms: a sprint, a jump or a bump tips the top one off
         if (l.cargo === "parcel" && r.hand > 1 && !r.trolley && !p.downAt && p.hp > 0) {
           const jolt = Math.max(p.jumpAt || 0, p.hitAt || 0, p.fellAt || 0);
@@ -2040,7 +2145,13 @@ registerFeature((room: WorldRoom) => {
             const sp = Math.abs(fv.v);
             const stack = j.stop.stack ?? j.stop;
             const atStack = Math.hypot(pt.x - stack.x, pt.z - stack.z) <= FORK.stack;
-            const atTruck = offBody(pt, car.back, car) <= FORK.reach;
+            const byTruck = offBody(pt, car.back, car) <= FORK.reach;
+            // (phase 5: through its open back only — no dock hand to open it at night)
+            const atTruck = byTruck && backOpen(car);
+            if (byTruck && !atTruck && sp < FORK.still && now - (shutSaid.get(r.uid) ?? 0) > 8000) {
+              shutSaid.set(r.uid, now);
+              say(p, "Its back's shut: open it first.", "A traseira está fechada: abra antes.", "warn");
+            }
             const pallets = (n: number) => `${n} pallet${n === 1 ? "" : "s"}`;
             const paletes = (n: number) => `${n} palete${n === 1 ? "" : "s"}`;
             if (r.fork && h > FORK.tipH && sp > FORK.tipV) {
@@ -2186,7 +2297,7 @@ registerFeature((room: WorldRoom) => {
     },
     join(client, p) {
       if (runs.has(p.uid)) dirty = true;
-      room.send(client, "transport:seen", { cars: seenNow() });
+      room.send(client, "transport:seen", { cars: seenNow(), backs: Object.fromEntries(backs) });
     },
     dispose() {
       room.transport = null;

@@ -6,7 +6,10 @@ import {
   ARMS_STACK,
   armsStack,
   atStop,
+  BACK,
   BUS_HOLD_MS,
+  backOf,
+  backSecure,
   busStopPay,
   CARGO,
   CHAIN_MAX,
@@ -22,6 +25,7 @@ import {
   payloadKg,
   priceOf,
   stopName,
+  strapsOn,
   trolleyCode,
   trolleyStack,
   warmth,
@@ -250,4 +254,16 @@ test("(plan 168 phase 4) a stack of parcels in the arms: its count in heldAt, 2 
   assert.equal(armsStack("load_parcel", undefined), 1);
   assert.equal(armsStack("load_parcel", 1_764_000_000_000), 1);
   assert.equal(armsStack("load_crate", 3), 1);
+});
+
+test("(plan 168 phase 5) a back's state: doors shut is secure; a pickup's shut and strapped; a boot's always", () => {
+  assert.equal(backOf("van"), "doors");
+  assert.equal(backOf("pickup"), "tailgate");
+  assert.equal(backOf("sedan"), null);
+  assert.ok(backSecure("sedan", 0) && backSecure("scooter", BACK.open));
+  assert.ok(backSecure("van", 0) && !backSecure("van", BACK.open));
+  assert.ok(!backSecure("pickup", 0), "tailgate up, not strapped: loose");
+  assert.ok(backSecure("pickup", BACK.strapped));
+  assert.ok(!backSecure("pickup", BACK.strapped | BACK.open));
+  assert.ok(strapsOn("pickup") && !strapsOn("boxtruck"));
 });

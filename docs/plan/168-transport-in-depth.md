@@ -416,3 +416,27 @@ the phone from anywhere; the vehicle it names stays advice).
 - Tests: shared `armsStack`; the server's "parcels by hand: three stack in the arms, a sprint tips the top one,
   dropped they're knocked"; the trolley round as before.
 - Not seen live yet (with phases 5–6's probe). Left: the stack's own carry pose (phase 18).
+
+### Phase 5 — securing (2026-12-05)
+
+- **The back's state** (F3a): `BACK` bits — open, strapped — a vehicle, kept by the server by the vehicle's key
+  (`backs`), told to all with `transport:seen` (`backs`), on my run's card with each vehicle (`aboard[].back`: open /
+  shut / loose / strapped). No Vehicle field spent. `backOf(kind)`: doors (van, box truck, the trailer), a tailgate
+  (pickup); a boot, a scooter's box: nothing to open, nothing to forget.
+- **By hand**: a load goes in or comes out through an open back only ("Open its back first."). E at the back opens
+  it; open, E takes out (held: the trolley) and **G shuts**; with nothing to take, E shuts. A pickup's load, its
+  tailgate up, is loose till it's **strapped** (E beside the bed or at its back); opened, the strap's off.
+- **At a dock** the dock hand opens the back himself as he starts; at night it's yours (on the forklift at a shut
+  back: "Its back's shut: open it first."). "Loaded… Shut the back." was said already: now it means it.
+- **Driven off** with it open, or a pickup's load loose: said once (again after it's been put right). The driver's
+  Jolt bed loses its tail's wall while it's open (`bedSolids(…, back)`): the boxes slide out under the throttle, up
+  a hill; strapped, an open bed has a lid a stack's height over its walls — nothing goes over the side.
+- **A spill lies each box its own** on the road (twelve, the rest one pile with the last), yours to pick up.
+- **Seen**: the doors / the tailgate stay open on the model, parked and driven (`lids`, by `transportBacks`); two
+  ratchet straps over a strapped pickup's load, for everyone (`StillLoad.setStrap`, the driver's `CargoBed`).
+- Tests: shared `backSecure`; the server's by-hand test now through the van's doors and the pickup's tailgate and
+  strap; "driven off with its doors open: told once; what falls out lies on the road each its own".
+- A parked vehicle with its back open keeps its whole model to 40 m (`OPEN_BACK_NEAR`): a merged one's doors
+  don't swing.
+- Left: the trailer's doors and the depot pickup's dropside bed (`pickup-flatbed`) have no part to swing; the acts' clips (doors, strap: phase 18);
+  the slam and the ratchet (phase 17).

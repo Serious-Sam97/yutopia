@@ -2,8 +2,18 @@ import { CAR_BODY } from "@yutopia/shared/car";
 import { bedHolds, bedSpace, type ModelBed } from "@yutopia/shared/car/beds";
 import type { PhysicsWorld } from "@yutopia/shared/physics";
 import { box3 } from "@yutopia/shared/shapes";
-import { CARGO, type CargoKind, LORRY_BACK } from "@yutopia/shared/transport";
-import { Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from "three";
+import { BACK, CARGO, type CargoKind, LORRY_BACK } from "@yutopia/shared/transport";
+import {
+  BoxGeometry,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  type Object3D,
+  Quaternion,
+  Vector3,
+} from "three";
 import { cargoModel, cargoSize } from "./tp/cargo3d";
 
 // (plan 145 F2a) A load's boxes in the back of the vehicle I drive, on Jolt: a little world of their own — the back's
@@ -20,6 +30,8 @@ const STEP = 1 / 60;
  *  the rest of a big count not drawn, nor what wouldn't fit under its roof (bedHolds) */
 export const maxBoxes = (kind: string): number => (kind === "lorry" ? 44 : kind === "boxtruck" ? 32 : 24);
 const G = 9.81;
+/** (plan 168 phase 5) how far over an open bed's walls its strap holds a load down (m: a stack rides above them) */
+const STRAP_OVER = 0.55;
 /** a hit this hard (m/s, a box's speed changed in one step) knocks it */
 const KNOCK_DV = 2.2;
 
@@ -127,15 +139,20 @@ export { bedHolds };
 
 /** (plan 159 F1) The Jolt bed's statics: the model's own walls (bedFromModel), or the hand numbers' box — the floor,
  *  the front wall, the sides, the tail; shut: a roof too. Open: the sides and tailgate a bed's height. */
-export function bedSolids(b: Bed, c?: CargoKind) {
-  // (a load longer than an open bed rides with its tailgate down, over it: a pickup's logs)
-  const down = !!c && b.open && cargoSize(c)[2] > b.x1 - b.x0 - 0.04;
-  if (b.solids) {
-    const all = down || !b.tail ? b.solids : [...b.solids, b.tail];
-    return all.map(([x0, y0, z0, x1, y1, z1]) => box3(x0, z0, x1, z1, y0, y1));
-  }
+export function bedSolids(b: Bed, c?: CargoKind, back = 0) {
+  // (a load longer than an open bed rides with its tailgate down, over it: a pickup's logs — plan 168 phase 5, F3a:
+  // and a back left open, its doors' or its tailgate's wall gone; an open bed's load strapped down: a lid over it)
+  const down = (!!c && b.open && cargoSize(c)[2] > b.x1 - b.x0 - 0.04) || !!(back & BACK.open);
   const t = 0.1;
   const { zl, zr } = b;
+  const strap =
+    b.open && back & BACK.strapped && !(back & BACK.open)
+      ? [box3(b.x0 - t, zl - t, b.x1 + t, zr + t, b.floor + b.wall + STRAP_OVER, b.floor + b.wall + STRAP_OVER + t)]
+      : [];
+  if (b.solids) {
+    const all = down || !b.tail ? b.solids : [...b.solids, b.tail];
+    return [...all.map(([x0, y0, z0, x1, y1, z1]) => box3(x0, z0, x1, z1, y0, y1)), ...strap];
+  }
   const solids = [
     box3(b.x0 - 0.3, zl - 0.3, b.x1 + 0.3, zr + 0.3, b.floor - t, b.floor),
     box3(b.x1, zl - t, b.x1 + t, zr + t, b.floor, b.floor + b.wall + (b.open ? 0.9 : 0)),
@@ -144,12 +161,47 @@ export function bedSolids(b: Bed, c?: CargoKind) {
   ];
   if (!down) solids.push(box3(b.x0 - t, zl - t, b.x0, zr + t, b.floor, b.floor + b.wall));
   if (!b.open) solids.push(box3(b.x0 - t, zl - t, b.x1 + t, zr + t, b.floor + b.wall, b.floor + b.wall + t));
-  return solids;
+  return [...solids, ...strap];
 }
 
 /** (plan 151 F1a) A load seen still in a vehicle that isn't on my Jolt bed — someone else's, a parked one: its boxes
  *  at their slots, one InstancedMesh (one draw), in the model's frame like the bed's. */
+/** (plan 168 phase 5) An open bed's ratchet straps, in the bed's frame: two bands over the load, down to its sides. */
+let strapMat: MeshStandardMaterial | null = null;
+function strapsOf(b: Bed, drop = 0): Group {
+  strapMat ??= new MeshStandardMaterial({ color: 0xd08a12, roughness: 0.9, metalness: 0 });
+  const g = new Group();
+  g.name = "cargo-straps";
+  const y = b.floor + b.wall + 0.32 - drop;
+  const w = b.zr - b.zl + 0.08;
+  for (const k of [0.3, 0.72]) {
+    const x = b.x0 + (b.x1 - b.x0) * k;
+    const over = new Mesh(new BoxGeometry(0.055, 0.012, w), strapMat);
+    over.position.set(x, y, (b.zl + b.zr) / 2);
+    g.add(over);
+    for (const z of [b.zl - 0.04, b.zr + 0.04]) {
+      const side = new Mesh(new BoxGeometry(0.055, 0.34, 0.012), strapMat);
+      side.position.set(x, y - 0.17, z);
+      g.add(side);
+    }
+  }
+  return g;
+}
+const strapsOff = (g: Group | null) => {
+  if (!g) return;
+  g.removeFromParent();
+  for (const m of g.children) (m as Mesh).geometry.dispose();
+};
+
 export class StillLoad {
+  private straps: Group | null = null;
+  /** (plan 168 phase 5) strapped down, or not */
+  setStrap(on: boolean) {
+    if (on === !!this.straps) return;
+    strapsOff(this.straps);
+    this.straps = on && this.bed.open ? strapsOf(this.bed) : null;
+    if (this.straps) this.group.add(this.straps);
+  }
   readonly group = new Group();
   private mesh: InstancedMesh | null = null;
   n = 0;
@@ -279,7 +331,18 @@ export class CargoBed {
       return;
     }
     this.world = w;
-    w.setStatic("bed", bedSolids(this.bed, this.cargo));
+    w.setStatic("bed", bedSolids(this.bed, this.cargo, this.back));
+  }
+  /** (plan 168 phase 5) its back opened, shut, strapped (BACK's bits): its walls made again */
+  private back = 0;
+  private straps: Group | null = null;
+  setBack(bits: number) {
+    if (bits === this.back) return;
+    this.back = bits;
+    this.world?.setStatic("bed", bedSolids(this.bed, this.cargo, bits));
+    strapsOff(this.straps);
+    this.straps = this.bed.open && bits & BACK.strapped && !(bits & BACK.open) ? strapsOf(this.bed, this.cog) : null;
+    if (this.straps) this.group.add(this.straps);
   }
 
   /** As many boxes as the server says are aboard (up to maxBoxes drawn): more laid in from the front, fewer taken. */

@@ -337,6 +337,8 @@ export class Transport3 {
           this.tp.lifeCargo(cargo);
         }
         sl.set(n, cargoRev());
+        // (plan 168 phase 5: an open bed's load strapped down)
+        sl.setStrap(((hud.get().transportBacks[key] ?? 0) & 3) === 2);
         if (sl.group.parent !== at.root) at.root.add(sl.group);
       }
     for (const [k, sl] of this.still)

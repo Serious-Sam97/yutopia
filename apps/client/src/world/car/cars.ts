@@ -823,6 +823,8 @@ function overlaps(x: number, z: number, hx: number, hz: number, a: number, o: So
 // just hit keeps the old reach a while: its whole model takes a dent or a hole as it is, a mid one is made again)
 const NEAR = 5.5;
 const NEAR_LOW = 4;
+/** (plan 168 phase 5) a parked vehicle with its back open: its whole model (its doors swung) from this far (m) */
+const OPEN_BACK_NEAR = 40;
 const NEAR_HIT = 14;
 const HIT_HELD = 20;
 const MID = 70;
@@ -3148,7 +3150,13 @@ export class Cars {
       const wk = `${o.props?.dmg ?? ""}|${o.props?.holes ?? ""}|${chainsOf(o.props)}`;
       if (p.wkSeen !== undefined && p.wkSeen !== wk) p.hot = this.time + HIT_HELD;
       p.wkSeen = wk;
-      const reach = near && p.hot !== undefined && this.time < p.hot ? Math.max(near, NEAR_HIT) : near;
+      // (plan 168 phase 5: its back left open — a whole model from further off: a merged one's doors don't swing)
+      const openBack = near && (hud.get().transportBacks[o.id] ?? 0) & 1;
+      const reach = openBack
+        ? Math.max(near, OPEN_BACK_NEAR)
+        : near && p.hot !== undefined && this.time < p.hot
+          ? Math.max(near, NEAR_HIT)
+          : near;
       const atD = Math.min(camD, Math.hypot(P.x - mx, P.z - mz));
       const want: "near" | "mid" | "far" = atD < reach + pad ? "near" : camD < MID + padM || !body ? "mid" : "far";
       // (plan 101: a bike has no far outline — past a hundred and forty metres, not drawn, nor made)
@@ -5289,6 +5297,13 @@ export class Cars {
     };
   }
 
+  /** (plan 168 phase 5) the live vehicle a transport key (its object's id, or its own) names */
+  private liveOfKey(key: string): LiveView | null {
+    const room = this.host.room();
+    for (const l of this.live.values())
+      if (l.id === key || String((room?.state.vehicles?.get(l.id) as VehWire | undefined)?.obj ?? "") === key) return l;
+    return null;
+  }
   /** (plan 151 phase 5) A load put in or taken out of a vehicle's back (its transport key: a parked car's object id
    *  or a live one's): its boot or roll-up opens a moment. */
   lidPulse(id: string, secs = 1.8) {
@@ -5409,12 +5424,16 @@ export class Cars {
     this.host.room()?.state.players.forEach((p: { busy?: string }) => {
       if (p.busy?.startsWith("boot:")) want.add(p.busy.slice(5));
     });
+    // (plan 168 phase 5, F3a: a back left open stays open — parked, and driven off)
+    const backs = hud.get().transportBacks;
+    for (const id in backs) if (backs[id] & 1) want.add(id);
     for (const id of want) if (!this.lids.has(id)) this.lids.set(id, 0);
     for (const [id, a] of this.lids) {
       const to = want.has(id) ? 1.15 : 0;
       const next = a + (to - a) * Math.min(1, dt * (to > a ? 4 : 6));
       const p = this.parked.get(id);
       p?.full?.setPart?.("boot", next);
+      if (!p && backs[id] !== undefined) this.liveOfKey(id)?.model.setPart?.("boot", next);
       // (plan 98 phase 6: its catch going up, its slam coming down)
       if (a === 0 && next > 0) this.lidHeard(id, "boot", 0.35);
       if (to === 0 && next < 0.01) {

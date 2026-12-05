@@ -4,7 +4,9 @@ import { fmtMoney } from "@yutopia/shared/jobs";
 import {
   ARMS_STACK,
   atStop,
+  BACK,
   BOOT_REACH,
+  backOf,
   backPoint,
   CARGO,
   DOCK_REACH,
@@ -13,8 +15,10 @@ import {
   payloadKg,
   type RunView,
   STOPPED,
+  STRAP_REACH,
   type Stop,
   stopName,
+  strapsOn,
   trolleyTakes,
 } from "@yutopia/shared/transport";
 import { lang } from "@/lib/i18n";
@@ -114,7 +118,7 @@ export function transportMessages(room: NonNullable<WorldController["room"]>) {
   });
   // (plan 151 F1a) every vehicle's load aboard, sent on change: drawn still in theirs (tp/transport3d.ts)
   room.onMessage("transport:seen", (m: ServerMessages["transport:seen"]) => {
-    hud.set({ transportSeen: m.cars ?? {} });
+    hud.set({ transportSeen: m.cars ?? {}, transportBacks: m.backs ?? {} });
     void import("./tp/transport3d").then((t) => ctl && t.transport3d(ctl));
   });
   // (plan 151 phase 5) a load in or out of a vehicle's back: its boot or roll-up opens a moment, heard
@@ -169,6 +173,7 @@ export function transportPrompt(c: Host): Prompt | null {
               : `Hand over · ${stopName(at)}`,
       };
     const car = c.cars?.loadBackNear(BOOT_REACH);
+    if (car && backShut(car)) return openPrompt(car, P);
     if (car)
       return {
         objectId: `load:in|${car.id}`,
@@ -187,16 +192,38 @@ export function transportPrompt(c: Host): Prompt | null {
     return null;
   }
   const car = c.cars?.loadBackNear(BOOT_REACH);
-  if (car && r.aboard.some((a) => a.car === car.id && a.n > 0)) {
-    const mine = r.aboard.find((a) => a.car === car.id)?.n ?? 0;
+  const aboard = (id: string) => r.aboard.find((a) => a.car === id)?.n ?? 0;
+  if (car && aboard(car.id) > 0) {
+    // (plan 168 phase 5, F3a) through its open back only; open, G shuts it
+    if (backShut(car)) {
+      // (a pickup's, shut and not strapped yet: the strap from here too)
+      if (strapsOn(car.kind) && !(backBits(car.id) & BACK.strapped)) return strapPrompt(car.id, P);
+      return openPrompt(car, P);
+    }
+    const mine = aboard(car.id);
     const cart = mine > 1 && trolleyTakes(r.cargo) > 1;
     return {
       objectId: `load:out|${car.id}`,
       kind: "load:out",
       label:
         (P ? `Tirar · ${name(r.cargo)}` : `Take out · ${name(r.cargo)}`) +
-        (cart ? (P ? " — segure: no carrinho" : " — hold: on the trolley") : ""),
+        (cart ? (P ? " — segure: no carrinho" : " — hold: on the trolley") : "") +
+        (backOf(car.kind) ? (P ? " · G: fechar" : " · G: shut it") : ""),
     };
+  }
+  // (an open back with nothing of mine to take: shut it)
+  if (car && backOf(car.kind) && !backShut(car) && !(r.left > 0 && near(c, r.from, DROP_REACH + 1.5)))
+    return {
+      objectId: `load:back|${car.id}|shut`,
+      kind: "load:back",
+      label: P ? "Fechar a traseira" : "Shut the back",
+    };
+  // (a pickup's load, its tailgate up: strapped down from beside it)
+  for (const a of r.aboard) {
+    if (a.n <= 0) continue;
+    const at = c.cars?.vehicleAt(a.car);
+    if (!at || !strapsOn(at.kind) || backBits(a.car) & (BACK.open | BACK.strapped)) continue;
+    if (Math.hypot(c.me.x - at.x, c.me.y - at.z) <= STRAP_REACH - 0.4) return strapPrompt(a.car, P);
   }
   if (r.left > 0 && near(c, r.from, DROP_REACH + 1.5)) {
     // (plan 168 phase 4, F8a) E: one in the hands; held, with two or more small ones left: the trolley's stack
@@ -212,6 +239,35 @@ export function transportPrompt(c: Host): Prompt | null {
   return null;
 }
 
+const backBits = (id: string) => hud.get().transportBacks[id] ?? 0;
+/** (plan 168 phase 5) a vehicle with a back to open (doors, a tailgate), shut now */
+const backShut = (car: { id: string; kind: string }) => !!backOf(car.kind) && !(backBits(car.id) & BACK.open);
+const openPrompt = (car: { id: string; kind: string }, P: boolean): Prompt => ({
+  objectId: `load:back|${car.id}|open`,
+  kind: "load:back",
+  label:
+    backOf(car.kind) === "tailgate"
+      ? P
+        ? "Baixar a tampa"
+        : "Let the tailgate down"
+      : P
+        ? "Abrir as portas"
+        : "Open the doors",
+});
+const strapPrompt = (id: string, P: boolean): Prompt => ({
+  objectId: `load:back|${id}|strap`,
+  kind: "load:back",
+  label: P ? "Amarrar a carga" : "Strap the load down",
+});
+/** (plan 168 phase 5) G with empty hands at an open back: shut. True: it was. */
+export function transportBackKey(c: Host): boolean {
+  if (c.level !== 0 || c.cars?.inCar() || !hud.get().transport?.run) return false;
+  const car = c.cars?.loadBackNear(BOOT_REACH);
+  if (!car || !backOf(car.kind) || backShut(car)) return false;
+  c.send("transport:back", { car: car.id, act: "shut" });
+  return true;
+}
+
 /** E on a Transport prompt: true if it was one. */
 export function transportAct(c: Host, kind: string, id: string): boolean {
   const r = hud.get().transport?.run;
@@ -222,6 +278,10 @@ export function transportAct(c: Host, kind: string, id: string): boolean {
   else if (kind === "load:in") c.send("transport:load", { car });
   else if (kind === "load:out") c.send("transport:unload", { car });
   else if (kind === "load:drop") c.send("transport:drop", {});
+  else if (kind === "load:back") {
+    const act = id.split("|")[2];
+    if (act === "open" || act === "shut" || act === "strap") c.send("transport:back", { car, act });
+  }
   return true;
 }
 
@@ -306,6 +366,7 @@ function bedSync(c: WorldController) {
         .then(() => {
           if (bed !== b) return;
           const at = bedAt(car);
+          b.setBack(hud.get().transportBacks[key] ?? 0);
           if (at) b.setCount(n, at.root);
           if (!raf) raf = requestAnimationFrame(() => bedFrame(c));
         });
@@ -313,6 +374,8 @@ function bedSync(c: WorldController) {
     return;
   }
   const at = bedAt(car);
+  // (plan 168 phase 5: its back as it stands — open, its tail's wall is gone)
+  bed.setBack(hud.get().transportBacks[key] ?? 0);
   if (at) bed.setCount(n, at.root);
   if (!raf) raf = requestAnimationFrame(() => bedFrame(c));
 }

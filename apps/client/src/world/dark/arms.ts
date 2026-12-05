@@ -298,6 +298,8 @@ export class Arms {
       return true;
     }
     // (in a car G is its own — the police car's siren; no flare's thrown from a seat: plan 93 S2)
+    // (plan 168 phase 5: empty hands at a truck's open back — shut)
+    if (!carrying && e.code === "KeyG" && !e.repeat && this.ctl.backKey()) return true;
     if (e.code === "KeyG" && !this.ctl.cars?.inCar() && inv && (count(inv, "flare") > 0 || this.heldFlare())) {
       this.flare();
       return true;

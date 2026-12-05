@@ -146,7 +146,7 @@ import { hud, lampBig, lampSay, type Person, toast } from "./store";
 import { strikeKeys } from "./strike/flag";
 import { setLandHoleUniforms } from "./tp/land-holes";
 import type { Body3, CamMode, ThirdPersonView } from "./tp/view";
-import { transportMessages, transportPutDown, transportTick } from "./transport";
+import { transportBackKey, transportMessages, transportPutDown, transportTick } from "./transport";
 
 // map edits that act on a floor (the one I'm on, unless they say)
 const FLOOR_EDITS = new Set<string>([
@@ -1150,6 +1150,10 @@ export class WorldController {
   }
 
   private heldShown = "";
+  /** (plan 168 phase 5) G, empty hands, at a truck's open back: shut */
+  backKey(): boolean {
+    return transportBackKey(this);
+  }
   putDown(drop = false) {
     // (plan 145) a Transport load set down where I stand — (plan 168 phase 4) or dropped
     if (transportPutDown(this, drop)) return;

@@ -348,10 +348,47 @@ test("cargo at rank 2: by hand into a depot van's back and out, the back-in refu
   const r = SPECS[carKindOf(def.props?.model)].body.behind + 0.35;
   const back = { x: pose.x - Math.cos(pose.a) * (r + 0.4), z: pose.y - Math.sin(pose.a) * (r + 0.4) };
   await standAt(a, back.x, back.z);
+  // (plan 168 phase 5, F3a) through its open doors only: shut, refused; opened, in; shut again, it's "shut"
+  a.room.send("transport:load", { car: van.id });
+  await waitFor(() => a.toasts.some((t) => t.startsWith("Open its back first")));
+  assert.equal(a.view?.run?.hand, 1);
+  a.room.send("transport:back", { car: van.id, act: "open" });
   a.room.send("transport:load", { car: van.id });
   await waitFor(() => a.view?.run?.hand === 0 && a.view.run.aboard.some((x) => x.car === van.id && x.n === 1));
+  const backOf = (id: string) => a.view?.run?.aboard.find((x) => x.car === id)?.back;
+  await waitFor(() => backOf(van.id) === "open");
+  a.room.send("transport:back", { car: van.id, act: "shut" });
+  await waitFor(() => backOf(van.id) === "shut");
+  a.toasts.length = 0;
+  a.room.send("transport:unload", { car: van.id });
+  await waitFor(() => a.toasts.some((t) => t.startsWith("Open its back first")));
+  a.room.send("transport:back", { car: van.id, act: "open" });
   a.room.send("transport:unload", { car: van.id });
   await waitFor(() => a.view?.run?.hand === 1);
+  a.room.send("transport:back", { car: van.id, act: "shut" });
+  // the depot's pickup: its tailgate down, the crate in, up again — loose till it's strapped; opened, the strap's off
+  const pickup = [...room.state.objects.values()].find(
+    (o) => o.kind === "car" && String(o.props).includes('"role":"depot"') && String(o.props).includes('"pickup"'),
+  );
+  if (pickup && cargo.cargo !== "timber") {
+    const pd = fromSchema(pickup);
+    const pp = parkedPose(pd);
+    const pr = SPECS[carKindOf(pd.props?.model)].body.behind + 0.75;
+    await standAt(a, pp.x - Math.cos(pp.a) * pr, pp.y - Math.sin(pp.a) * pr);
+    a.room.send("transport:back", { car: pickup.id, act: "open" });
+    a.room.send("transport:load", { car: pickup.id });
+    await waitFor(() => backOf(pickup.id) === "open");
+    a.room.send("transport:back", { car: pickup.id, act: "strap" });
+    await waitFor(() => a.toasts.some((t) => t.startsWith("Tailgate up first")));
+    a.room.send("transport:back", { car: pickup.id, act: "shut" });
+    await waitFor(() => backOf(pickup.id) === "loose");
+    a.room.send("transport:back", { car: pickup.id, act: "strap" });
+    await waitFor(() => backOf(pickup.id) === "strapped");
+    a.room.send("transport:back", { car: pickup.id, act: "open" });
+    await waitFor(() => backOf(pickup.id) === "open");
+    a.room.send("transport:unload", { car: pickup.id });
+    await waitFor(() => a.view?.run?.hand === 1);
+  }
   // the dock: handed over by hand
   const to = cargo.to[0];
   await standAt(a, to.x, to.z);
@@ -362,6 +399,65 @@ test("cargo at rank 2: by hand into a depot van's back and out, the back-in refu
     await waitFor(() => a.done.length === 1);
   }
   assert.ok(a.done[0].pay > 0);
+});
+
+test("(plan 168 phase 5) driven off with its doors open: told once; what falls out lies on the road each its own, mine to pick up", async () => {
+  const a = await person(1473, 78);
+  await hired(a);
+  const room = await roomOf(a);
+  const p = room.state.players.get(a.room.sessionId);
+  assert.ok(p && room.jobs && room.transport);
+  await room.jobs.done(p, "transport", 0, 120);
+  const id = room.transport.offer("barn", "market", "crate", 3);
+  assert.ok(id);
+  a.room.send("transport:board", {});
+  await waitFor(() => !!a.view?.board.some((l) => l.id === id));
+  const cargo = a.view?.board.find((l) => l.id === id);
+  assert.ok(cargo);
+  a.room.send("transport:take", { id });
+  await waitFor(() => a.view?.run?.id === id);
+  const van = [...room.state.objects.values()].find(
+    (o) => o.kind === "car" && String(o.props).includes('"role":"depot"') && String(o.props).includes('"van"'),
+  );
+  assert.ok(van, "a depot van");
+  const { carKindOf, parkedPose, SPECS } = await import("@yutopia/shared/car");
+  const { fromSchema } = await import("./WorldRoom.ts");
+  const def = fromSchema(van);
+  const pose = parkedPose(def);
+  const r = SPECS[carKindOf(def.props?.model)].body.behind + 0.75;
+  const back = { x: pose.x - Math.cos(pose.a) * r, z: pose.y - Math.sin(pose.a) * r };
+  // three crates in by hand through its open doors — left open
+  a.room.send("transport:back", { car: van.id, act: "open" });
+  for (const n of [1, 2, 3]) {
+    await standAt(a, cargo.from.x, cargo.from.z);
+    a.room.send("transport:pick", {});
+    await waitFor(() => a.view?.run?.hand === 1);
+    await standAt(a, back.x, back.z);
+    if (n === 1) a.room.send("transport:back", { car: van.id, act: "open" });
+    a.room.send("transport:load", { car: van.id });
+    await waitFor(() => a.view?.run?.hand === 0 && !!a.view.run.aboard.some((x) => x.car === van.id && x.n === n));
+  }
+  assert.equal(a.view?.run?.aboard[0].back, "open");
+  // in, and away
+  await standAt(a, pose.x - Math.sin(pose.a) * 1.6, pose.y + Math.cos(pose.a) * 1.6);
+  a.room.send("car:enter", { id: van.id, seat: 0 });
+  const vid = `car:${van.id}`;
+  await waitFor(() => me(a.room).busy === `drive:${vid}`);
+  await waitFor(() => !!a.room.state.vehicles?.get(vid));
+  a.toasts.length = 0;
+  const to = { x: pose.x + Math.cos(pose.a + Math.PI) * 30, z: pose.y + Math.sin(pose.a + Math.PI) * 30 };
+  await driveTo(a, vid, to, () => a.toasts.some((t) => t.startsWith("The back's open")));
+  assert.equal(a.toasts.filter((t) => t.startsWith("The back's open")).length, 1, "once");
+  // two out of the back (its driver's client says: its Jolt boxes left the bed)
+  const v = a.room.state.vehicles?.get(vid);
+  a.room.send("transport:spill", { car: van.id, n: 2, x: v.x, y: v.z });
+  await waitFor(() => a.view?.run?.aboard.find((x) => x.car === van.id)?.n === 1);
+  const mine = [...room.state.drops.values()].filter((d) => String(d.item) === "load:crate" && d.owner === 1473);
+  assert.equal(mine.length, 2, "each its own");
+  assert.ok(mine.every((d) => d.n === 1));
+  assert.ok(a.toasts.some((t) => t.includes("fell out of the back")));
+  a.room.send("transport:quit", {});
+  await waitFor(() => a.done.length === 1);
 });
 
 test("the back-in: a van out of line in the bay isn't loaded; straight in it, loaded at once, graded and paid for it", async () => {

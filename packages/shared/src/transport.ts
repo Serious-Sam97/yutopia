@@ -692,7 +692,8 @@ export interface RunView {
   left: number;
   hand: number;
   trolley: boolean;
-  aboard: { car: string; n: number }[];
+  /** (plan 168 phase 5) `back`: its doors or tailgate open, shut, an open bed's load strapped or not (loose) */
+  aboard: { car: string; n: number; back?: "open" | "shut" | "strapped" | "loose" }[];
   given: number;
   lost: number;
   /** 0–1 */
@@ -788,4 +789,21 @@ export interface TransportHanded {
  *  id) — [cargo, n]. (A trolley's stack rides in Player.heldAt: trolleyCode.) */
 export interface TransportSeen {
   cars: Record<string, [CargoKind, number]>;
+  /** (plan 168 phase 5) each vehicle's back that isn't shut and bare: BACK's bits */
+  backs?: Record<string, number>;
 }
+
+// ── (plan 168 phase 5, F3a) the back: open, shut, strapped ──
+/** A back's state, bits. */
+export const BACK = { open: 1, strapped: 2 } as const;
+/** What a vehicle's back is: doors (a van's, a box truck's, a trailer's), a tailgate (a pickup's) — null: a boot, a
+ *  box, a rack: nothing to open by hand for a load, nothing to forget. */
+export const backOf = (kind: string): "doors" | "tailgate" | null =>
+  kind === "van" || kind === "boxtruck" || kind === "lorry" ? "doors" : kind === "pickup" ? "tailgate" : null;
+/** An open bed's load is strapped down (a pickup's): unstrapped, it may go over the side. */
+export const strapsOn = (kind: string): boolean => kind === "pickup";
+/** Nothing can leave it: shut, and strapped where it's strapped. */
+export const backSecure = (kind: string, bits: number): boolean =>
+  !backOf(kind) || (!(bits & BACK.open) && (!strapsOn(kind) || !!(bits & BACK.strapped)));
+/** How near its middle a strap's thrown from (m). */
+export const STRAP_REACH = 4.2;

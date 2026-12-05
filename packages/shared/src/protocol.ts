@@ -262,6 +262,8 @@ export interface ClientMessages {
   "transport:put": { drop?: boolean };
   /** (plan 168 phase 4) the trolley I push took a kerb wrong: its stack on the ground */
   "transport:tip": Record<string, never>;
+  /** (plan 168 phase 5) its back opened or shut (at its back), its load strapped down (beside it) */
+  "transport:back": { car: string; act: "open" | "shut" | "strap" };
   "transport:spill": { car: string; n: number; x: number; y: number };
   "transport:knock": { car: string; j: number };
   "transport:order": { kind: "food" | "parcels" | "taxi"; to?: string };
