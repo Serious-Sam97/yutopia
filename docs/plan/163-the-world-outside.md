@@ -371,6 +371,16 @@ check. Most are anonymous and non-instanced, about 1k triangles each:
   concrete, an L (x −13…−10, and a spur to x 0 along y 16–20). 2,924 + 244 = 3,168 tiles, as built.
 - **The dev server** (:3100) still can't compile the world page. The VM has 11.6 of 15.6 GB in use with the client
   idle: rw-* 6.8 GB, yc-* 1.8, circle-* 1.3. Stills stay on the host prod build.
+- **The woods' walk at 47 fps** (2026-12-05, the bench at every place: High's only place off its cap out of town).
+  - Not a slow frame: one frozen 0.85 s, spread over the bench's 3 s window (its `post` lap "5 ms").
+  - The first head ever within the hair pass's 2.5 m (`look/hair-pass.ts`) compiled its hair's, brows' and lashes'
+    alpha-to-coverage programs, the pass's own and six depth ones in that frame. In the woods the third person's
+    camera, pushed in by the trees, sits at that line: walking crossed it.
+  - Now each groomed material's near programs are made ahead (`warmOne`: one a frame, the browser's parallel
+    compile, into the pass's target under the hair layer's lights), and the pass's own with its quad's mesh.
+  - Hair once near stays near to 2.8 m: at the line it swapped passes frame to frame (18–41% of a walk's frames).
+  - Checked on a prod build, lot → lawn → 30 s in the woods → walking: new programs 10 → 0, the worst gap between
+    frames 852 → 56 ms; the bench's woods walk 47.3 → 58 fps, 0 new programs. Near hair's look the same (stills).
 - **Still left:** `life-budget.test.ts`'s lorry-trailer far-model budget fails; nothing here touches it.
 
 ## Cost section

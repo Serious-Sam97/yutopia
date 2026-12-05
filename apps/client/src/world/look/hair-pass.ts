@@ -35,6 +35,8 @@ export const HAIR_LAYER = 9;
 /** How near a head's hair is drawn multisampled (m): talking distance, a close-up, first person. Farther, at the
  *  third person's ~4 m, the soft edge read smoother (and the hair keeps the frame's AO, which this pass misses). */
 const NEAR = 2.5;
+/** How much farther hair already near stays near (m). */
+const NEAR_KEPT = 0.3;
 /** The target's sides grown in steps of this (px): resized rarely. */
 const STEP = 128;
 
@@ -142,7 +144,9 @@ export class HairPass extends Pass {
       e.head.getWorldPosition(_p);
       const d = _p.distanceTo(cam.position);
       const shown = e.mesh.visible && !!e.mesh.parent && isShown(e.mesh);
-      const near = shown && d < this.near && !e.soft;
+      // (a head at the line — the third person's camera pushed in by a tree, walking — swapped passes frame to frame:
+      // once near it stays to a little farther)
+      const near = shown && d < (e.near ? this.near + NEAR_KEPT : this.near) && !e.soft;
       if (near !== e.near) {
         e.near = near;
         e.mesh.layers.set(near ? HAIR_LAYER : 0);
@@ -195,6 +199,48 @@ export class HairPass extends Pass {
     }
   }
 
+  /** The near look's programs made ahead, off the frame (the browser's parallel compile), a material a frame: the
+   *  first head ever within NEAR — the camera pushed in by a tree in the woods, a close-up — compiled its hair's,
+   *  brows' and lashes' alpha-to-coverage programs and this pass's own in that frame: 0.85 s frozen, once a session
+   *  (the bench's woods walk at 47 fps, its post lap "5 ms" the freeze spread over its window). Each as the pass
+   *  draws it: into its target, lit by the hair layer's lights. */
+  private warmed = new WeakSet<Material>();
+  private warmedOwn = false;
+  private warmOne(renderer: WebGLRenderer, read: WebGLRenderTarget) {
+    const prev = renderer.getRenderTarget();
+    if (!this.warmedOwn) {
+      this.warmedOwn = true;
+      // (the quad's own mesh, as it draws itself: another geometry's attributes made another program)
+      const own = (this.quad as unknown as { _mesh: Mesh })._mesh;
+      renderer.setRenderTarget(read);
+      void renderer.compileAsync(own, this.camera).catch(() => undefined);
+      renderer.setRenderTarget(prev);
+      return;
+    }
+    for (const e of entries) {
+      const m = e.mesh.material as Material;
+      if (e.near || e.soft || !e.mesh.parent || this.warmed.has(m)) continue;
+      this.warmed.add(m);
+      const cam = this.camera;
+      const mask = cam.layers.mask;
+      m.alphaToCoverage = true;
+      m.alphaTest = 0.3;
+      cam.layers.set(HAIR_LAYER);
+      renderer.setRenderTarget(this.rt);
+      try {
+        void renderer.compileAsync(e.mesh, cam, this.scene).catch(() => undefined);
+      } finally {
+        renderer.setRenderTarget(prev);
+        cam.layers.mask = mask;
+        m.alphaToCoverage = false;
+        m.alphaTest = 0.5;
+        // (the frame's own program looked up again at its next draw: the compile left the near one current)
+        m.needsUpdate = true;
+      }
+      return;
+    }
+  }
+
   render(renderer: WebGLRenderer, _write: WebGLRenderTarget, read: WebGLRenderTarget) {
     this.drawn = 0;
     if (!this.on) {
@@ -206,6 +252,7 @@ export class HairPass extends Pass {
     const fw = read.width;
     const fh = read.height;
     const box = this.gather(fw, fh);
+    this.warmOne(renderer, read);
     if (!box) return;
     const [x, y, w, h] = box;
     // (its target only ever grows, by steps)
