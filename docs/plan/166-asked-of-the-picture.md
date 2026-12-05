@@ -1,6 +1,6 @@
 # Plan 166 — asked of the picture: what the frame's own depth hides isn't drawn
 
-**Status:** planned 2026-12-05, nothing built. Forks decided one by one 2026-12-05: **F1 a** (a frame late, nothing
+**Status:** phase 0 done 2026-12-05 — the stop line passed (below); building. Forks decided one by one 2026-12-05: **F1 a** (a frame late, nothing
 more), **F2 a** (the horizon kept under it), **F3 a** (everything outdoors, the people and the animals too), **F4 a**
 (every quality), **F5 a** (a stop line at phase 0: ≥ 2 ms facing south-west and ≥ 1 ms facing north-east on the M1's
 proxy, or it isn't built), **F6 a** (no sign-offs: the proof, the bench and stills at the end).
@@ -39,6 +39,29 @@ tested, nothing written, a query each.
   costs ~22 µs there (plan 165: 322 draws ≈ 7 ms), so 175 draws ≈ 3.9 ms, 93 ≈ 2.0 ms. Asked the plain way the
   north-east view would gain nothing. The asking has to be cheap (below): the plan stands or falls on it.
 - The GPU's side of a query (ANGLE on Metal) isn't measured yet: phase 0.
+
+## Phase 0 — the try, and the stop line (2026-12-05)
+
+`TRY=occq` in `e2e/frame-budget.mts`: the whole loop in the page, over plan 165's build (`.next-prod8`), Low,
+throttled 2.5× (the M1's proxy), a still; the same page with it off (`none`) beside it, twice a side where runs
+disagreed. Main-thread ms a frame, fps, the GPU process's ms:
+
+| standing at | off | on | gained | hidden a frame | queries a frame |
+|---|---|---|---|---|---|
+| Main Street, south-west | 23.2 · 23.8 ms, 38.5 fps, gpu 12.3 | 20.4 · 21.2 ms, 43.2 fps, gpu 6.9 | **2.7 ms** (2.5 in an earlier run: 21.4 → 18.9, 42 → 47.3 fps) | 176 | 45 |
+| Main Street, north-east | 21.1 · 20.4 ms, 42.9 fps, gpu 9.8 | 19.9 · 19.6 ms, 45.0 fps, gpu 6.3 | **1.0 ms** (0.9 and 1.0 in two earlier runs without the people asked) | 115 | 33 |
+| the lot | 17.1 ms, 53.3 fps, gpu 9.9 | 15.7 ms, 56.4 fps, gpu 6.9 | 1.4 ms | 109 | — |
+| the woods | 14.4 ms, 60 fps (capped), gpu 10.9 | 12.8 ms, gpu 7.8 | 1.6 ms | 131 | — |
+
+- **The stop line (F5 a) is passed, north-east only just**: ≥ 2 ms south-west (2.5–2.7), ≥ 1 ms north-east (0.9,
+  1.0, 1.0 over three runs — at the line, inside the bench's run-to-run spread; what tips it: the GPU's side falls
+  a third there too, and the frame rate rises 1.5–2.7 fps in every run).
+- **The asking is cheap**: 0.15–0.18 ms to ask and 0.05 ms to read a frame, unthrottled.
+- **The GPU gains more than the main thread**: its process's time falls 25–45% everywhere.
+- **Answers late**: read the frame after, they were in on all but 1–9 frames of ~240–290 in the town and the lot,
+  but late on 35 of 310 in the woods — and the try draws everything on a late frame. The build keeps an answer
+  till the next one's in (below).
+- The aim (≥ 46 fps both ways) isn't promised by this: 43–47 south-west, 45 north-east, by the run.
 
 ## The idea
 
