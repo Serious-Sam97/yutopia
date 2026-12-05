@@ -36,6 +36,9 @@ export class Culling {
   looseFrustum = new Frustum();
 
   viewHid: Object3D[] = []; // (parked cars out of the current render's view)
+  /** (plan 164 phase 10) what's on for the current render alone — a far form drawn in its pieces' place: off again
+   *  after it (view.ts' scene.onAfterRender) */
+  viewShown: Object3D[] = [];
   /** How far my view draws what's built (the view distance's: lib/graphics.ts VIEW — the town, the kart park, the
    *  districts, the parked cars no further, whatever's made; the far land past it); Infinity for any other camera. */
   drawR = Number.POSITIVE_INFINITY;
@@ -94,7 +97,9 @@ export class Culling {
    *  bits — off for my view past KART_NEAR m of it: seen from town (~500 m) they were ~330 draws of a few pixels each.
    *  What stays is what's big (the track, the stands, the paddock merged). Its list made again as the park's made. */
   private kartSmall: { root: Object3D; left: number; at: number; list: Object3D[]; box: Box3 } | null = null;
-  private kartFar(k: { root: Object3D; left: number } | null | undefined) {
+  private kartFar(
+    k: { root: Object3D; left: number; kartWhole?: { cells: Object3D[]; whole: Object3D[] } | null } | null | undefined,
+  ) {
     if (!k || !k.root.visible || !k.root.parent || !KART_FAR_CULL) return;
     const now = performance.now();
     let s = this.kartSmall;
@@ -127,6 +132,20 @@ export class Culling {
       if (o.visible) {
         o.visible = false;
         this.viewHid.push(o);
+      }
+    // (plan 164 phase 10: and its merged cells, a material's in one draw — the same points: from out here every
+    // cell of it is in view or none is, so a draw a cell bought nothing)
+    const w = k.kartWhole;
+    if (!w) return;
+    for (const o of w.cells)
+      if (o.visible) {
+        o.visible = false;
+        this.viewHid.push(o);
+      }
+    for (const o of w.whole)
+      if (!o.visible) {
+        o.visible = true;
+        this.viewShown.push(o);
       }
   }
 

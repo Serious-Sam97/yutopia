@@ -1227,6 +1227,9 @@ export class ThirdPersonView {
       if (!this.mainEnd) this.mainEnd = performance.now(); // (plan 161: the main pass's end — the first render of it)
       for (const o of this.culling.viewHid) o.visible = true;
       this.culling.viewHid.length = 0;
+      // (plan 164 phase 10: and what was on for it alone — the kart park's far form)
+      for (const o of this.culling.viewShown) o.visible = false;
+      this.culling.viewShown.length = 0;
     };
     // (the shadow pass sees what's left out: three tests a caster's layers against the view's
     // camera there, not the light's — so for that pass the camera takes the hidden layer too)

@@ -151,7 +151,7 @@ import { landAround, SURF } from "./land-block";
 import { beam, railing, truss } from "./landmarks3d";
 import { lifeDress } from "./life-dress";
 import { lotDressing, lotPaintCanvas, lotSignCanvas } from "./lot3d";
-import { mergeDeep, mergeDeepSteps, type Paints, shadowProxy } from "./merge-static";
+import { mergeDeep, mergeDeepSteps, type Paints, shadowProxy, wholeOf } from "./merge-static";
 import {
   asphaltCanvas,
   crossingHeaps,
@@ -225,6 +225,8 @@ const GROUNDS_CELL = 48;
 const KART_MERGE = typeof location === "undefined" || new URLSearchParams(location.search).get("kartmerge") !== "off";
 // (plan 164 phase 6: `?paint=off` — a material at a time, as before: the same picture)
 const KART_PAINT = typeof location === "undefined" || new URLSearchParams(location.search).get("paint") !== "off";
+/** (plan 164 phase 10: `?kartwhole=off` — the park's merged cells drawn a cell at a time from anywhere, to compare) */
+const KART_WHOLE = typeof location === "undefined" || new URLSearchParams(location.search).get("kartwhole") !== "off";
 const KIT_PROXY = typeof location === "undefined" || new URLSearchParams(location.search).get("kitproxy") !== "off";
 /** How high a building's inside's walls go (its rooms you walk into: the farm's under their roofs; the rest open
  *  above, a ceiling over them from outside — kitBuilding). */
@@ -4313,6 +4315,9 @@ export class Grounds3 {
     this.lights.push({ p: new Vector3(KART_GATE.x, gy + 6.6, KART_GATE.z + 1), kind: "porch", color: 0xffd9a0, r: 8 });
     this.pool(KART_GATE.x, KART_GATE.z + 3, 6, 0xffd9a0);
   }
+  /** (plan 164 phase 10) the park's merged cells and, a material each, the one mesh that draws them all (hidden:
+   *  the view's far cull shows it in their place) */
+  kartWhole: { cells: Mesh[]; whole: Mesh[] } | null = null;
   private kartPark() {
     if (!this.parkMod) {
       if (!this.parkLoading) {
@@ -4346,6 +4351,13 @@ export class Grounds3 {
     if (KART_MERGE)
       mergeDeep(g, (o) => o.name.startsWith("kart-"), 48, new Set(park.glows.map((x) => x.m)), paints, !!paints);
     if (paints) for (const m of paints.values()) this.disposables.push(m);
+    // (plan 164 phase 10: and from past the park — every cell of it in view or none — a material's cells one draw:
+    // the same points, drawn whole (parts/culling.ts kartFar shows it for cells; 24 of its paint's draws → 4))
+    if (KART_MERGE && KART_WHOLE) {
+      const w = wholeOf(g);
+      this.kartWhole = w.whole.length ? w : null;
+      this.disposables.push(w);
+    }
     this.root.add(g);
     this.disposables.push(park);
     this.parkBuilt = true;

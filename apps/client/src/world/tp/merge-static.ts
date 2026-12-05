@@ -368,6 +368,102 @@ export function mergeDeep(
   return n;
 }
 
+/** (plan 164 phase 10) A merged place seen whole from afar: its merged meshes (`root`'s own "still" ones, as
+ *  mergeDeep leaves them) that share a material, shadows and layout — a cell's each, a draw each — given one set of
+ *  points between them: each cell's mesh draws its own run of it (its bounds its own: culled a cell at a time, as
+ *  before), and a `whole` mesh, hidden, draws all of it in one. Nothing is copied twice and no pixel changes: whoever
+ *  shows the whole hides the cells (parts/culling.ts kartFar: from past the place, where every cell is in view or
+ *  none is). */
+export function wholeOf(root: Object3D): { cells: Mesh[]; whole: Mesh[]; dispose(): void } {
+  const groups = new Map<string, Mesh[]>();
+  for (const c of root.children) {
+    const m = c as Mesh & { isInstancedMesh?: boolean; isSkinnedMesh?: boolean };
+    if (!m.isMesh || m.name !== "still" || !m.visible || Array.isArray(m.material)) continue;
+    if (m.isInstancedMesh || m.isSkinnedMesh || m.children.length) continue;
+    const g = m.geometry;
+    if (g.index || g.groups.length || Object.keys(g.morphAttributes).length) continue;
+    if (g.drawRange.start !== 0 || g.drawRange.count !== Number.POSITIVE_INFINITY) continue;
+    m.updateMatrix();
+    if (!m.matrix.equals(IDENTITY)) continue;
+    let plain = true;
+    const layout = Object.keys(g.attributes)
+      .sort()
+      .map((n) => {
+        const a = g.getAttribute(n) as BufferAttribute;
+        if (!a.isBufferAttribute) plain = false;
+        return `${n}:${a.itemSize}:${a.array?.constructor.name}:${a.normalized}`;
+      })
+      .join(",");
+    if (!plain || !g.getAttribute("position")) continue;
+    // (not by what casts: the whole casts nothing, and each cell keeps its own)
+    const key = `${(m.material as Material).uuid}|${m.receiveShadow}|${m.renderOrder}|${m.layers.mask}|${layout}`;
+    const l = groups.get(key);
+    if (l) l.push(m);
+    else groups.set(key, [m]);
+  }
+  const cells: Mesh[] = [];
+  const whole: Mesh[] = [];
+  const made: BufferGeometry[] = [];
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const first = list[0];
+    const names = Object.keys(first.geometry.attributes);
+    let total = 0;
+    const from: number[] = [];
+    for (const m of list) {
+      from.push(total);
+      total += m.geometry.getAttribute("position").count;
+    }
+    const all = new BufferGeometry();
+    for (const n of names) {
+      const b = first.geometry.getAttribute(n) as BufferAttribute;
+      const Arr = b.array.constructor as Float32ArrayConstructor;
+      const arr = new Arr(total * b.itemSize);
+      for (const [i, m] of list.entries())
+        arr.set((m.geometry.getAttribute(n) as BufferAttribute).array as Float32Array, from[i] * b.itemSize);
+      all.setAttribute(n, new BufferAttribute(arr, b.itemSize, b.normalized));
+    }
+    for (const [i, m] of list.entries()) {
+      const old = m.geometry;
+      old.boundingSphere ?? old.computeBoundingSphere();
+      old.boundingBox ?? old.computeBoundingBox();
+      const g = new BufferGeometry();
+      for (const n of names) g.setAttribute(n, all.getAttribute(n));
+      g.setDrawRange(from[i], old.getAttribute("position").count);
+      // (its own bounds, not the run's whole: three would work them out from every point there is)
+      g.boundingSphere = old.boundingSphere?.clone() ?? null;
+      g.boundingBox = old.boundingBox?.clone() ?? null;
+      g.userData = { ...old.userData };
+      m.geometry = g;
+      old.dispose();
+      made.push(g);
+      cells.push(m);
+    }
+    all.userData = { ...first.geometry.userData };
+    all.computeBoundingSphere();
+    all.computeBoundingBox();
+    made.push(all);
+    const mesh = new Mesh(all, first.material);
+    // (seen from afar only: past the sun's maps — the cells cast, as they did)
+    mesh.castShadow = false;
+    mesh.receiveShadow = first.receiveShadow;
+    mesh.renderOrder = first.renderOrder;
+    mesh.layers.mask = first.layers.mask;
+    mesh.name = "whole";
+    mesh.visible = false;
+    root.add(mesh);
+    whole.push(mesh);
+  }
+  return {
+    cells,
+    whole,
+    dispose() {
+      for (const g of made) g.dispose();
+      for (const m of whole) m.removeFromParent();
+    },
+  };
+}
+
 /** (plan 163 phase 1) mergeDeep a cell at a time: what's to merge gathered now (and each piece's look shared), each
  *  `step()` one cell's merged — the new meshes, how many went in — null when done, or when `root` has left the scene
  *  (a district let go before it's through). A district's ~1,000 pieces at once were a frame's worth of copying. */
