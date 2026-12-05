@@ -479,3 +479,22 @@ the phone from anywhere; the vehicle it names stays advice).
   (and said so), the ruined one refused, paid for two.
 - Left: the walk-out is plan 151's `answerDoor` as it was (a clip: phase 18); a dock's foreman is the dock hand —
   his line is on the stamp, not over his head.
+
+### Phase 8 — pick-ups inside (2026-12-05)
+
+- **At the pass, at the counter** (F7a): a food order or a parcel round taken while someone's at work in its
+  building (a placed NPC with a job there, plan 123: `npcMind.passOf(building)` — before them, where customers are
+  served) is picked up **there** (`Stop.inside`, the run's `from` moved to it; within `PASS_REACH`): in through the
+  door. At the door: "Inside: at the pass." Nobody at work there: at the door, as it was.
+- **The cook cooks it**: from when it's taken, up in 12–40 s (`COOK_MS`; `Run.upAt`) — early, "Still cooking: 9 s."
+  on the prompt and the card; the order's own clock starts when it's in your hands, as before. Slid over, the door
+  it's for said ("Order up — Ana · House 3. Still hot!").
+- **The clerk brings the round's parcels** to the counter one every 4 s (`CLERK_MS`), the first there: "3 on the
+  counter" on the card; none yet — "The clerk's fetching the next one."
+- **By the hour** (`SHOP_HOURS`, `shopOpen`): the diner never shuts, the bakery 5–19, the bar 16–3, the post office
+  8–20 — the board makes no load from a shut one. (`YUTOPIA_SHOPS_OPEN` for a test that needs them all.)
+- `transport.offerFood(kitchen)`: a food order laid on the board by hand (the tests').
+- Tests: shared `shopOpen`; the server's "picked up inside: at the pass before the cook — early, it's still
+  cooking; the clerk brings parcels one by one" (a cook and a clerk placed as God mode lays them).
+- Left: a pass or a counter on another floor than the ground's (the door then, as before); the trolley standing by
+  the post office's door; the slide's clip (phase 18); the kitchen's bell (phase 17).

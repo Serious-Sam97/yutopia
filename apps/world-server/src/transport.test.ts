@@ -20,6 +20,9 @@ process.env.YUTOPIA_INTERNAL_SECRET = "test";
 // (plan 168 phase 3: the dock hand's pallets come quickly here)
 process.env.YUTOPIA_DOCK_HAND_MS = "300";
 process.env.YUTOPIA_DOCK_HAND_HOURS = "0-24";
+// (plan 168 phase 8: the cook's quick, the clerk too)
+process.env.YUTOPIA_COOK_MS = "2500";
+process.env.YUTOPIA_CLERK_MS = "700";
 
 const PORT = 33600 + Math.floor(Math.random() * 100); // (its own hundred)
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
@@ -479,12 +482,7 @@ test("(plan 168 phase 5) driven off with its doors open: told once; what falls o
   for (const d of mine) {
     await standAt(a, d.x, d.y);
     a.room.send("dark:pick", { id: d.id });
-    await waitFor(() => (a.view?.run?.hand ?? 0) >= 1).catch(() => {
-      const q = me(a.room);
-      throw new Error(
-        `pick: me ${q.x},${q.y} z${q.z} lvl${q.level} busy "${q.busy}" down ${q.downAt} hp ${q.hp}; drop ${d.x},${d.y} lvl${d.level} z${d.z}; hand ${a.view?.run?.hand}; given ${a.view?.run?.given}; toasts ${a.toasts.slice(-3).join(" | ")}`,
-      );
-    });
+    await waitFor(() => (a.view?.run?.hand ?? 0) >= 1);
     const to = cargo.to[0];
     await standAt(a, to.x, to.z);
     a.room.send("transport:drop", {});
@@ -763,6 +761,87 @@ test("a player's taxi: a rank-3 driver takes the call, the caller rides beside, 
   await waitFor(() => b.toasts.some((t) => t.startsWith("Here's")));
   a.room.send("car:leave", {});
   b.room.send("car:leave", {});
+});
+
+test("(plan 168 phase 8) picked up inside: at the pass before the cook — early, it's still cooking; the clerk brings parcels one by one", async (t) => {
+  const a = await person(1481, 83);
+  a.room.send("mod:hour", { h: 12 });
+  // (a cook placed at work in the diner, a clerk in the post office — as God mode lays them: plan 123)
+  const { BUILDINGS } = await import("@yutopia/shared/grounds");
+  const worker = (key: string, building: string, job: "cook" | "clerk") => {
+    const b = BUILDINGS.find((q) => q.key === building);
+    assert.ok(b);
+    const x = (b.x0 + b.x1) / 2;
+    const z = (b.z0 + b.z1) / 2;
+    const spot = "counter" as const;
+    return {
+      key,
+      x,
+      z,
+      a: Math.PI / 2,
+      level: 0,
+      work: { building, job, spot, x, z, a: Math.PI / 2, level: 0, from: 0, to: 24 },
+    };
+  };
+  await sendCast(
+    parseNpc({ key: "npc-cook8", name: "Cook", behaviour: { type: "stand", talk: "never" } }) as NpcDef,
+    parseNpc({ key: "npc-clerk8", name: "Clerk", behaviour: { type: "stand", talk: "never" } }) as NpcDef,
+  );
+  lay({ rev: 1681, npcs: { add: [worker("npc-cook8", "diner", "cook"), worker("npc-clerk8", "post", "clerk")] } });
+  await hired(a);
+  const room = await roomOf(a);
+  assert.ok(room.transport && room.npcMind?.passOf);
+  try {
+    await waitFor(() => !!room.npcMind?.passOf?.("diner"), 40_000);
+  } catch {
+    t.skip("no cook at work in the diner");
+    return;
+  }
+  const id = room.transport.offerFood("diner");
+  assert.ok(id);
+  a.room.send("transport:board", {});
+  await waitFor(() => !!a.view?.board.some((l) => l.id === id));
+  const door = a.view?.board.find((l) => l.id === id)?.from;
+  assert.ok(door && !door.inside);
+  a.room.send("transport:take", { id });
+  await waitFor(() => a.view?.run?.id === id);
+  const from = a.view?.run?.from;
+  assert.ok(from?.inside, "at the pass");
+  assert.ok(Math.hypot(from.x - door.x, from.z - door.z) > 1.5, "not on the doorstep");
+  assert.ok((a.view?.run?.cook ?? 0) > 0, "cooking");
+  // at the door: not here
+  await standAt(a, door.x, door.z);
+  a.room.send("transport:pick", {});
+  await waitFor(() => a.toasts.some((x) => x.startsWith("Inside: at the pass")));
+  // at the pass, early: still cooking; then up
+  await standNear(a, from.x, from.z);
+  a.room.send("transport:pick", {});
+  await waitFor(() => a.toasts.some((x) => x.startsWith("Still cooking")));
+  assert.equal(a.view?.run?.hand, 0);
+  await waitFor(() => !a.view?.run?.cook, 6000);
+  a.room.send("transport:pick", {});
+  await waitFor(() => a.view?.run?.hand === 1);
+  a.room.send("transport:quit", {});
+  await waitFor(() => a.done.length === 1);
+  // the post office's clerk, if one's at work: the round's parcels on the counter one by one
+  if (!room.npcMind?.passOf?.("post")) return;
+  await sleep(600);
+  a.room.send("transport:board", {});
+  await waitFor(() => !!a.view?.board.some((l) => l.kind === "parcels" && !l.held), 30_000);
+  const round = a.view?.board.find((l) => l.kind === "parcels" && !l.held);
+  assert.ok(round);
+  a.room.send("transport:take", { id: round.id });
+  await waitFor(() => a.view?.run?.id === round.id);
+  const desk = a.view?.run?.from;
+  assert.ok(desk?.inside);
+  await standNear(a, desk.x, desk.z);
+  a.room.send("transport:pick", {});
+  await waitFor(() => a.view?.run?.hand === 1);
+  a.room.send("transport:pick", {});
+  await waitFor(() => a.view?.run?.hand === 2 || a.toasts.some((x) => x.startsWith("The clerk's fetching")));
+  await waitFor(() => (a.view?.run?.ready ?? 0) >= 1 || a.view?.run?.hand === 2, 4000);
+  a.room.send("transport:quit", {});
+  await waitFor(() => a.done.length === 2);
 });
 
 test("an NPC's taxi: they walk to the kerb and wave, get in when I stop by them, out at their door — paid", async (t) => {

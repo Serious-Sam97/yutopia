@@ -28,6 +28,8 @@ import {
   CARGO,
   type CargoKind,
   CHAIN_MAX,
+  CLERK_MS,
+  COOK_MS,
   cargoOfDrop,
   carries,
   chainNext,
@@ -73,6 +75,7 @@ import {
   meter as meterPay,
   type Orderer,
   offBody,
+  PASS_REACH,
   palletCode,
   palletOf,
   payFor,
@@ -85,6 +88,7 @@ import {
   STOPPED,
   STRAP_REACH,
   type Stop,
+  shopOpen,
   stopName,
   strapsOn,
   type TransportSeen,
@@ -128,6 +132,8 @@ export interface TransportHooks {
   onAboard: ((cargo: CargoKind, byCar: Record<string, number>) => void) | null;
   /** (plan 168) a cargo load laid on the board by hand, dock to dock (their buildings): its id (the tests') */
   offer(from: string, to: string, cargo: CargoKind, n: number): string | null;
+  /** (plan 168 phase 8) a food order laid on the board from this kitchen (the tests') */
+  offerFood(kitchen: string): string | null;
   /** (plan 168 phase 3) the docks (their buildings) where the dock hand's at work on someone's truck now */
   handAt(): string[];
   /** a car of this key now (its kind, its back, stopped) */
@@ -186,6 +192,9 @@ interface Run {
   /** (plan 168 phase 6, F4a) of what's still mine: how many boxes are dented, ruined */
   dent: number;
   ruin: number;
+  /** (plan 168 phase 8) food: when the cook has it up at the pass (0: no wait) */
+  upAt: number;
+  viewAt?: number;
   /** (plan 168 phase 7) how many the receivers refused (ruined) */
   refused: number;
   /** hay's last bale off in the wind (ms) */
@@ -240,6 +249,10 @@ const MAT_MS = 4 * 60_000;
 /** (plan 148) a felled tree's logs lie longer */
 const looseMs = (c: CargoKind) => (c === "log" ? 45 * 60_000 : LOOSE_MS);
 const KNOCK_EVERY = 250;
+/** (plan 168 phase 8; the tests') shops open at every hour; the cook's and the clerk's time */
+const SHOPS_OPEN = !!process.env.YUTOPIA_SHOPS_OPEN;
+const COOK_TEST = Number(process.env.YUTOPIA_COOK_MS) || 0;
+const CLERK_EVERY = Number(process.env.YUTOPIA_CLERK_MS) || CLERK_MS;
 /** (plan 168 phase 5) a spill's boxes lie each its own, up to this many (the rest one pile with the last) */
 const SPILL_EACH = 12;
 /** each kind's share of the board */
@@ -487,8 +500,11 @@ registerFeature((room: WorldRoom) => {
       at: Date.now(),
     };
   };
-  const makeFood = (): Load | null => {
-    const kitchen = bOf(pick1(KITCHENS));
+  /** (plan 168 phase 8) open at this hour (every hour with YUTOPIA_SHOPS_OPEN) */
+  const shopIn = (key: string) => SHOPS_OPEN || shopOpen(key, room.state.hour);
+  const makeFood = (from?: string): Load | null => {
+    const open = KITCHENS.filter(shopIn);
+    const kitchen = open.length ? bOf(from ?? pick1(open)) : undefined;
     if (!kitchen) return null;
     // (F5a) an NPC at home, hungry first; else anyone with a home; else a door in town
     const homes = room.npcMind?.homes() ?? [];
@@ -516,7 +532,7 @@ registerFeature((room: WorldRoom) => {
   };
   const makeParcels = (): Load | null => {
     const post = bOf("post");
-    if (!post) return null;
+    if (!post || !shopIn("post")) return null;
     const doors = townDoors().filter((b) => b.key !== "post" && !isDepot(b.key) && b.key !== "station");
     const n = 3 + Math.floor(Math.random() * 4);
     const pickd: Building[] = [];
@@ -930,6 +946,11 @@ registerFeature((room: WorldRoom) => {
       ruined: r.ruin,
       ms: now - (l.taken?.at ?? now),
       hotMs: r.hotAt ? now - r.hotAt : 0,
+      cook: r.upAt > now && !r.hotAt ? r.upAt - now : undefined,
+      ready:
+        l.from.inside && l.cargo === "parcel" && r.left > 0
+          ? Math.max(0, Math.min(l.n, 1 + Math.floor((now - (l.taken?.at ?? now)) / CLERK_EVERY)) - (l.n - r.left))
+          : undefined,
       time: l.time,
       leg: legOf(r),
       from: l.from,
@@ -1316,9 +1337,18 @@ registerFeature((room: WorldRoom) => {
       );
     if ("uid" in l.who && l.who.uid === p.uid)
       return say(p, "That's your own order.", "Esse é o seu próprio pedido.", "warn");
+    // (plan 168 phase 8, F7a) picked up inside: at the pass before the cook at work there, at the clerk's counter —
+    // nobody at work: at the door, as it was. The cook starts on it now: up in a while
+    const pass =
+      (l.kind === "food" || l.kind === "parcels") && l.from.building ? room.npcMind?.passOf?.(l.from.building) : null;
+    if (pass) l.from = { ...l.from, x: pass.x, z: pass.z, inside: true };
     const r: Run = {
       load: l,
       uid: p.uid,
+      upAt:
+        pass && l.kind === "food"
+          ? Date.now() + (COOK_TEST || COOK_MS[0] + Math.random() * (COOK_MS[1] - COOK_MS[0]))
+          : 0,
       left: l.kind === "taxi" || l.kind === "bus" ? 0 : l.n,
       hand: 0,
       trolley: false,
@@ -1419,9 +1449,15 @@ registerFeature((room: WorldRoom) => {
     const r = p ? runs.get(p.uid) : undefined;
     if (!p || !r || !r.load.cargo || busyHands(p)) return;
     const c = r.load.cargo;
+    const inside = !!r.load.from.inside;
+    /** (plan 168 phase 8) the round's parcels the clerk has on the counter by now */
+    const onDesk = (q: Run) =>
+      Math.min(q.load.n, 1 + Math.floor((Date.now() - (q.load.taken?.at ?? Date.now())) / CLERK_EVERY));
     // (plan 168 phase 4, F8a) parcels stack to three in the arms: one more on top
     if (c === "parcel" && r.hand > 0 && r.hand < ARMS_STACK && !r.trolley && !m?.trolley && r.left > 0) {
-      if (!near(p, r.load.from, DROP_REACH + 1.5)) return;
+      if (!near(p, r.load.from, inside ? PASS_REACH : DROP_REACH + 1.5)) return;
+      if (inside && onDesk(r) - (r.load.n - r.left) <= 0)
+        return say(p, "The clerk's fetching the next one.", "O atendente está buscando a próxima.");
       r.left -= 1;
       r.hand += 1;
       setHands(p, c, r.hand);
@@ -1429,9 +1465,24 @@ registerFeature((room: WorldRoom) => {
       return sendTo(p);
     }
     if (r.left <= 0 || r.hand > 0) return;
-    if (!near(p, r.load.from, DROP_REACH + 1.5))
-      return say(p, `Pick it up at ${stopName(r.load.from)}.`, `Pegue em ${stopName(r.load.from, true)}.`, "warn");
-    const many = !!m?.trolley && trolleyTakes(c) > 1 ? Math.min(r.left, trolleyTakes(c)) : 1;
+    if (!near(p, r.load.from, inside ? PASS_REACH : DROP_REACH + 1.5))
+      return inside
+        ? say(
+            p,
+            r.load.kind === "food" ? "Inside: at the pass." : "Inside: at the counter.",
+            r.load.kind === "food" ? "Lá dentro: no balcão da cozinha." : "Lá dentro: no balcão.",
+            "warn",
+          )
+        : say(p, `Pick it up at ${stopName(r.load.from)}.`, `Pegue em ${stopName(r.load.from, true)}.`, "warn");
+    // (plan 168 phase 8) early: the cook's still on it
+    const cooking = r.upAt - Date.now();
+    if (cooking > 0) {
+      const s = Math.ceil(cooking / 1000);
+      return say(p, `Still cooking: ${s} s.`, `Ainda no fogo: ${s} s.`);
+    }
+    const onCounter = inside && c === "parcel" ? onDesk(r) - (r.load.n - r.left) : r.left;
+    if (onCounter <= 0) return say(p, "The clerk's fetching the next one.", "O atendente está buscando a próxima.");
+    const many = !!m?.trolley && trolleyTakes(c) > 1 ? Math.min(r.left, onCounter, trolleyTakes(c)) : 1;
     r.left -= many;
     r.hand = many;
     r.trolley = many > 1 || !!m?.trolley;
@@ -1442,7 +1493,13 @@ registerFeature((room: WorldRoom) => {
         const cook = room.npcMind?.handOver?.(r.load.from.building, p.sid, p.x, p.y);
         if (cook) {
           giveAct(p, cook.id, "take");
-          npcSay(cook.key, "Order up — still hot!", "Pedido pronto — ainda quente!");
+          // (plan 168 phase 8: slid over the pass, and the door it's for)
+          const to = r.load.to[0];
+          npcSay(
+            cook.key,
+            to ? `Order up — ${stopName(to)}. Still hot!` : "Order up — still hot!",
+            to ? `Pedido pronto — ${stopName(to, true)}. Ainda quente!` : "Pedido pronto — ainda quente!",
+          );
         }
       }
     }
@@ -1960,6 +2017,13 @@ registerFeature((room: WorldRoom) => {
   });
 
   const hooks: TransportHooks = {
+    offerFood(kitchen) {
+      const l = makeFood(kitchen);
+      if (!l) return null;
+      board.set(l.id, l);
+      dirty = true;
+      return l.id;
+    },
     offer(from, to, cargo, n) {
       const fb = bOf(from);
       const tb = bOf(to);
@@ -2154,6 +2218,16 @@ registerFeature((room: WorldRoom) => {
           continue;
         }
         if (!p) continue;
+        // (plan 168 phase 8: the cook's clock and the clerk's counter, told as they go — a second apart)
+        if (
+          l.from.inside &&
+          r.left > 0 &&
+          now - (r.viewAt ?? 0) > 1000 &&
+          (r.upAt > now || (l.cargo === "parcel" && now - (l.taken?.at ?? now) < (l.n + 1) * CLERK_EVERY))
+        ) {
+          r.viewAt = now;
+          sendTo(p);
+        }
         // (plan 168 phase 5, F3a) driving off with the back open, or an open bed's load unstrapped: said once
         {
           let loose: Car | null = null;

@@ -263,6 +263,22 @@ export function LampErrand() {
           <small>{cargo}</small>
         </div>
       )}
+      {/* (plan 168 phase 8, F7a) picked up inside: the cook's still on it; the clerk's bringing them out */}
+      {run.from?.inside && run.left > 0 && run.hand === 0 && (
+        <div className="l-cap" style={{ marginTop: 4 }}>
+          {run.kind === "food"
+            ? run.cook
+              ? pt
+                ? `Lá dentro, no balcão da cozinha — no fogo: ${Math.ceil(run.cook / 1000)} s`
+                : `Inside, at the pass — still cooking: ${Math.ceil(run.cook / 1000)} s`
+              : pt
+                ? "Lá dentro, no balcão da cozinha — pedido pronto"
+                : "Inside, at the pass — order's up"
+            : pt
+              ? `Lá dentro, no balcão — ${run.ready ?? 0} no balcão`
+              : `Inside, at the counter — ${run.ready ?? 0} on the counter`}
+        </div>
+      )}
       {/* (plan 168 phase 6, F4a) a pip a box still mine: whole, dented, ruined — and its cargo's rule */}
       {run.cargo && run.n <= 24 && (
         <div className="l-cap" style={{ marginTop: 4, letterSpacing: 1 }}>

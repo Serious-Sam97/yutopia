@@ -2192,6 +2192,17 @@ registerFeature((room: WorldRoom) => {
       setAct(l, "take", 1500, sid);
       return l.npc.id;
     },
+    /** (plan 168 phase 8) where a customer's served in `building` now: before whoever's at work there (the cook's
+     *  pass, the clerk's counter) — null: nobody at work */
+    passOf(building: string): { x: number; z: number; key: string } | null {
+      for (const l of lives.values()) {
+        const k = l.place.work;
+        if (l.mode !== "work" || !l.inWork || !k || k.building !== building || k.level !== 0) continue;
+        const f = frontOf(l);
+        if (f) return { x: f.x, z: f.y, key: l.key };
+      }
+      return null;
+    },
     handOver(building: string, sid: string, x: number, y: number): { key: string; id: string } | null {
       let best: Life | null = null;
       let bd = 14;

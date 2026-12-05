@@ -353,6 +353,8 @@ export class WorldRoom extends Room<WorldState> {
     ): string | null;
     /** (plan 151) the cook at work in `building` nearest (x, y) hands it over to `sid` (null: nobody at work there) */
     handOver?(building: string, sid: string, x: number, y: number): { key: string; id: string } | null;
+    /** (plan 168 phase 8) where a customer's served in a building now (its cook's pass, its clerk's counter) */
+    passOf?(building: string): { x: number; z: number; key: string } | null;
     /** (plan 151) one out and about near (x, y) takes it from `sid` (their id; null: not there) */
     takeFrom?(key: string, sid: string, x: number, y: number): string | null;
     /** who's out and about (a fare's choice) */

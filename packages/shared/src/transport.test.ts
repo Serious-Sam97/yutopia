@@ -32,6 +32,8 @@ import {
   RECEIVER,
   RULES,
   receiverLine,
+  SHOP_HOURS,
+  shopOpen,
   stopName,
   strapsOn,
   trolleyCode,
@@ -314,4 +316,15 @@ test("(plan 168 phase 7) the receiver: the good ones first, the ruined refused; 
     RECEIVER.short.includes(receiverLine({ state: "whole", when: "late", dock: true, short: true }, 0) as never),
   );
   for (const l of Object.values(RECEIVER)) for (const [en, pt] of l) assert.ok(en.length < 120 && pt.length < 120);
+});
+
+test("(plan 168 phase 8) kitchens and the post office by the hour: the diner never shuts, the bar's open over midnight", () => {
+  for (let h = 0; h < 24; h++) assert.ok(shopOpen("diner", h));
+  assert.ok(shopOpen("bakery", 6) && !shopOpen("bakery", 21));
+  assert.ok(shopOpen("bar", 23) && shopOpen("bar", 1) && !shopOpen("bar", 10));
+  assert.ok(shopOpen("post", 9) && !shopOpen("post", 22) && !shopOpen("post", 3));
+  assert.ok(shopOpen("market", 3), "no hours: always");
+  // at every hour a kitchen cooks
+  for (let h = 0; h < 24; h++) assert.ok(["diner", "bakery", "bar"].some((k) => shopOpen(k, h)));
+  assert.equal(Object.keys(SHOP_HOURS).length, 4);
 });

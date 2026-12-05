@@ -45,6 +45,8 @@ export interface Stop {
   skipped?: boolean;
   /** the building it's at (grounds.ts BUILDINGS' key), if any */
   building?: string;
+  /** (plan 168 phase 8) a pick-up inside: at the kitchen's pass, the post office's counter (x/z are there) */
+  inside?: boolean;
   /** (plan 168 phase 3) a dock's pallets' place, beside its bay */
   stack?: { x: number; z: number };
   /** the NPC it's for (their cast key) */
@@ -645,6 +647,26 @@ export const DOCKS: readonly Dock[] = [
 ];
 /** The kitchens food's picked up at. */
 export const KITCHENS = ["diner", "bakery", "bar"] as const;
+// ── (plan 168 phase 8, F7a) pick-ups inside: at the pass, at the counter — by the hour ──
+/** When a kitchen cooks for the board, when the post office gives out rounds: [from, till) by the town's hour (over
+ *  midnight when from > till). The diner never shuts. */
+export const SHOP_HOURS: Record<string, readonly [number, number]> = {
+  diner: [0, 24],
+  bakery: [5, 19],
+  bar: [16, 3],
+  post: [8, 20],
+};
+export const shopOpen = (building: string, hour: number): boolean => {
+  const h = SHOP_HOURS[building];
+  if (!h) return true;
+  return h[0] < h[1] ? hour >= h[0] && hour < h[1] : hour >= h[0] || hour < h[1];
+};
+/** The cook cooks an order from when it's taken: up after this long (ms: least, most) — early, you wait at the pass. */
+export const COOK_MS: readonly [number, number] = [12_000, 40_000];
+/** The clerk brings a round's parcels from the cage to the counter: one every this long (ms), the first there. */
+export const CLERK_MS = 4000;
+/** How near the pass or the counter (m) an order's taken. */
+export const PASS_REACH = 2.6;
 /** Within this of a dock (m), a vehicle's back: loaded or unloaded at once — the back-in (F6a). */
 export const DOCK_REACH = 5;
 /** Within this of a vehicle's back (m), a load's put in or taken out by hand. */
@@ -717,6 +739,9 @@ export interface RunView {
   /** ms since taken, since picked up (food's warmth), its time */
   ms: number;
   hotMs: number;
+  /** (plan 168 phase 8) food: still cooking — ms till it's up at the pass; parcels: how many are on the counter */
+  cook?: number;
+  ready?: number;
   time: number;
   /** where to now: the pick-up, the next stop, the fare */
   leg: Stop | null;

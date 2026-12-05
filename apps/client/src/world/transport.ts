@@ -12,6 +12,7 @@ import {
   DOCK_REACH,
   DROP_REACH,
   KIND_NAME,
+  PASS_REACH,
   payloadKg,
   type RunView,
   STOPPED,
@@ -181,7 +182,13 @@ export function transportPrompt(c: Host): Prompt | null {
         label: P ? `Pôr no porta-malas · ${name(r.cargo)}` : `Put in the back · ${name(r.cargo)}`,
       };
     // (plan 168 phase 4, F8a) parcels stack to three in the arms
-    if (r.cargo === "parcel" && !r.trolley && r.hand < ARMS_STACK && r.left > 0 && near(c, r.from, DROP_REACH + 1.5))
+    if (
+      r.cargo === "parcel" &&
+      !r.trolley &&
+      r.hand < ARMS_STACK &&
+      r.left > 0 &&
+      near(c, r.from, r.from.inside ? PASS_REACH : DROP_REACH + 1.5)
+    )
       return {
         objectId: `load:pick|${r.id}`,
         kind: "load:pick",
@@ -212,7 +219,12 @@ export function transportPrompt(c: Host): Prompt | null {
     };
   }
   // (an open back with nothing of mine to take: shut it)
-  if (car && backOf(car.kind) && !backShut(car) && !(r.left > 0 && near(c, r.from, DROP_REACH + 1.5)))
+  if (
+    car &&
+    backOf(car.kind) &&
+    !backShut(car) &&
+    !(r.left > 0 && near(c, r.from, r.from.inside ? PASS_REACH : DROP_REACH + 1.5))
+  )
     return {
       objectId: `load:back|${car.id}|shut`,
       kind: "load:back",
@@ -225,14 +237,25 @@ export function transportPrompt(c: Host): Prompt | null {
     if (!at || !strapsOn(at.kind) || backBits(a.car) & (BACK.open | BACK.strapped)) continue;
     if (Math.hypot(c.me.x - at.x, c.me.y - at.z) <= STRAP_REACH - 0.4) return strapPrompt(a.car, P);
   }
-  if (r.left > 0 && near(c, r.from, DROP_REACH + 1.5)) {
+  if (r.left > 0 && near(c, r.from, r.from.inside ? PASS_REACH : DROP_REACH + 1.5)) {
     // (plan 168 phase 4, F8a) E: one in the hands; held, with two or more small ones left: the trolley's stack
     const many = r.left > 1 && trolleyTakes(r.cargo) > 1 ? Math.min(r.left, trolleyTakes(r.cargo)) : 1;
     return {
       objectId: `load:pick|${r.id}`,
       kind: "load:pick",
       label:
-        (P ? `Pegar · ${name(r.cargo)}` : `Pick up · ${name(r.cargo)}`) +
+        // (plan 168 phase 8: still cooking, or the clerk's on his way with the next)
+        (r.cook
+          ? P
+            ? `No fogo · ${Math.ceil(r.cook / 1000)} s`
+            : `Still cooking · ${Math.ceil(r.cook / 1000)} s`
+          : r.ready === 0
+            ? P
+              ? "O atendente está trazendo a próxima"
+              : "The clerk's fetching the next one"
+            : P
+              ? `Pegar · ${name(r.cargo)}`
+              : `Pick up · ${name(r.cargo)}`) +
         (many > 1 ? (P ? ` — segure: o carrinho (${many})` : ` — hold: the trolley (${many})`) : ""),
     };
   }
