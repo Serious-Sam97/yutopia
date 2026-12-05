@@ -1544,6 +1544,8 @@ export class Grounds3 {
     wet.userData.wx = "water";
     const under = this.keep(litMaterial({ color: 0x000000, side: BackSide }));
     under.userData.wx = "under";
+    // (plan 166: its waves lift it out of its own flat box — never asked whether the picture's depth hides it)
+    under.userData.occq = false;
     // the ice and, a little under it, the water: each vertex how far from its shore (wxSide: 0 the
     // middle, 1 a shore — signed across a ribbon, so its middle comes out between)
     const sided = (g: BufferGeometry, side: (i: number, x: number, z: number) => number) => {

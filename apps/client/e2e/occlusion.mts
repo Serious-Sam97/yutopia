@@ -19,6 +19,7 @@
 // late, two when the GPU's behind, so a thing may be missing that long as it comes into sight — turning — and no
 // longer; with the camera still, nothing's missing at all, and nothing blinks (hidden, drawn, hidden…).
 //   OCCQ: unset — both proofs; "only" — the queries' alone; "0" — the horizon's alone
+//   LEVEL (0; with AT: an eye indoors, e.g. AT=20,20 LEVEL=3) VIEW (3p; 1p: first person)
 //   URL (:3107) Q (low) SPOTS (all) AT (x,y: one eye instead of the tour) YAWS (-0.75,-0.25,0.25,0.75) PITCH FROM (with SPOTS: a stretch of the tour)
 //   node --experimental-strip-types e2e/occlusion.mts
 import { chromium, request } from "@playwright/test";
@@ -37,11 +38,11 @@ const tok = (
 const browser = await chromium.launch({ args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 await page.addInitScript(
-  ([t, q]) => {
+  ([t, q, v]) => {
     localStorage.setItem("yutopia:token", t as string);
-    localStorage.setItem("yutopia:prefs", JSON.stringify({ quality: q, view: "3p", cam3p: "chase", maxFps: 60 }));
+    localStorage.setItem("yutopia:prefs", JSON.stringify({ quality: q, view: v, cam3p: "chase", maxFps: 60 }));
   },
-  [tok, process.env.Q ?? "low"] as const,
+  [tok, process.env.Q ?? "low", process.env.VIEW ?? "3p"] as const,
 );
 page.on("pageerror", (e) => console.log(`  (page error: ${e.message.slice(0, 200)})`));
 await page.goto(`${base}/${process.env.QS ?? ""}`);
@@ -51,7 +52,7 @@ await page.waitForFunction(
   { timeout: 300_000 },
 );
 const go = async (x: number, y: number, wait: number) => {
-  await page.evaluate((p) => (window as any).__yutopia.teleport({ ...p, level: 0 }), { x, y });
+  await page.evaluate((p) => (window as any).__yutopia.teleport(p), { x, y, level: Number(process.env.LEVEL ?? 0) });
   await page.waitForTimeout(wait);
 };
 

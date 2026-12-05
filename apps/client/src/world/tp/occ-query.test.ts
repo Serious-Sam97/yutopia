@@ -243,10 +243,12 @@ test("what a box can't speak for is never asked: bounds not trusted, skinned, dr
   (marker.material as MeshBasicMaterial).depthTest = false;
   const told = r.box(26);
   told.userData.occq = false;
+  const waves = r.box(28);
+  (waves.material as MeshBasicMaterial).userData.occq = false;
   for (let i = 0; i < 4; i++) {
     const f = r.frame();
     assert.equal(f.hid.length, 0);
-    assert.equal(f.drew.length, 4);
+    assert.equal(f.drew.length, 5);
   }
   assert.equal(r.occ.stats.queries, 0);
 });

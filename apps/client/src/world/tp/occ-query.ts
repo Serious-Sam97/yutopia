@@ -246,7 +246,7 @@ export class OccQuery {
   }
 
   /** A thing's unit: none for what a box can't speak for (not a mesh; one whose own bounds aren't trusted —
-   *  `frustumCulled` off —, morphed, or skinned outside a person's or an animal's root; `userData.occq === false`). */
+   *  `frustumCulled` off —, morphed, or skinned outside a person's or an animal's root; `userData.occq === false` on it or its material). */
   private make(ob: Object3D): Unit | null {
     const m = ob as Mesh;
     if (!m.isMesh) return null;
@@ -262,6 +262,9 @@ export class OccQuery {
       }
     if ((m as { isSkinnedMesh?: boolean }).isSkinnedMesh || !m.frustumCulled || m.userData.occq === false) return null;
     if (m.morphTargetInfluences?.length || (m as { isBatchedMesh?: boolean }).isBatchedMesh) return null;
+    // (and one whose material says so: a shader that moves its points out of its box)
+    const mat = m.material as Material | Material[] | undefined;
+    for (const x of Array.isArray(mat) ? mat : [mat]) if (x?.userData.occq === false) return null;
     return this.unit(ob, false);
   }
   private unit(o: Object3D, ball: boolean): Unit {
@@ -398,10 +401,10 @@ export class OccQuery {
     if (u.ball) return true;
     const mat = (u.o as Mesh).material as Material | Material[];
     if (Array.isArray(mat)) {
-      for (const x of mat) if (!x.depthTest) return false;
+      for (const x of mat) if (x && !x.depthTest) return false;
       return true;
     }
-    return mat.depthTest;
+    return !mat || mat.depthTest;
   }
   private inView(u: Unit, f: Frustum): boolean {
     for (const p of f.planes) {

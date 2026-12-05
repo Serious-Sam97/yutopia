@@ -120,6 +120,8 @@ own making, a wall at x = 10), and three lines in the view's `scene.onBeforeRend
   most); one that stays hidden starts over.
 - Off in God mode, for any camera but mine, for a second render of the frame, and with `?occq=off`; `tp.occq.off`
   switches it in the page (the bench's `TRY=occq-off,occq-on`, the proof).
+- **Never asked** by its material's word (`material.userData.occq = false`): the water's underside — its waves lift
+  it out of its own flat box (the water itself is see-through: never a unit).
 - **Not built** (phase 5): the parked cars' shared parts and the other things with `frustumCulled` off stay drawn —
   each is one mesh over the whole town, with no box that says anything.
 
@@ -136,12 +138,16 @@ frames: the chase camera's eye swings 0.3 m a frame with it), still again (40 fr
   the camera still no hole lasts more than two frames (what moves by itself — someone walking out from behind a
   corner — is a frame late too) — **and nothing blinks** (in and out of hiding 8 times in 40 still frames): Low
   152 of 152 eyes, High 152 of 152.
-- **What a frame late looks like**: a hole in 116 of 4,256 frames on Low (139 of 4,864 on High), all but a few
-  while turning; of the 49 eyes that had one, the middle one's worst frame was 62 pixels of 1,296,000, seven had
-  over 1,000, two over 10,000 (17,000 and 49,000 — 4% of the picture, a wall coming round a corner at 0.3 m a
-  frame). That is F1 a: seen for a frame or two in a fast turn, not grown, not waited for.
+- **What a frame late looks like**: a hole in 125 of 4,864 frames on Low (139 of 4,864 on High), all but a few
+  while turning; of the 53 eyes that had one on Low, the middle one's worst frame was 55 pixels of 1,296,000, eight
+  had over 1,000, two over 10,000 (17,000 and 26,000 — 2% of the picture; on High the worst was 53,000, 4%: a wall
+  coming round a corner at 0.3 m a frame). That is F1 a: seen for a frame or two in a fast turn, not grown, not
+  waited for.
 - Before the two fixes above the same tour had a hole in 492 frames, the worst 280,285 pixels, and 8 eyes with
   something blinking.
+- **Where the tour doesn't go** (the double check): indoors — the HQ's first and third floors, Low and High, 105–124
+  things left out a frame — and in first person on Main Street, in the lot and indoors: nothing seen past its late
+  frames, nothing blinking; holes of 1–5 pixels in 7 of 768 frames.
 - Its limits: what's painted is drawn plain — a crown's wind sway, a shader's own cutting away aren't in it (the
   box is a metre bigger for the first); and the ball round a person is plan 165's.
 
