@@ -303,3 +303,8 @@ the phone from anywhere; the vehicle it names stays advice).
   crooked in the bay isn't loaded, straight it's loaded at once and graded A, short of the bumpers not unloaded,
   a little off the line unloaded and graded lower, the docking paid — green twice, with the cargo, hire and
   parcels tests; typechecks clean. Not looked at in the game (the ghost, the camera): stills with phase 19.
+- **Looked at in the game** (a prod build on :3114, my own offline world on :2667, `e2e/zz-docks168.mts`: a still of
+  the market's, the barn's, the hotel's, the depot's, the gas station's and the skate hall's): every bay on its
+  wall, the door, bumpers, signal and lines right. Fixed from the stills: the words read from the way in (they were
+  upside down), a concrete pad under the bay and its apron (the hotel's and the market's were painted on lawn), the
+  rear camera 0.3 m clear of the tail (it was inside the van's body). The guide lines bend with the wheel.

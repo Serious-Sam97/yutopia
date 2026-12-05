@@ -6470,9 +6470,10 @@ export class Cars {
         const bare = l.kind === "lorry" && (this.host.room()?.state.vehicles?.get(m.vid)?.rig ?? 0) !== 0;
         const kind = bare ? "boxtruck" : l.kind;
         const b = backBody(kind, l.pose.p.x, l.pose.p.z, a, l.trailer ?? 0);
-        const high = l.kind === "lorry" && !bare ? 3.4 : Math.max(1.5, l.spec.body.height * 0.9);
+        const high = l.kind === "lorry" && !bare ? 3.4 : Math.max(1.5, l.spec.body.height * 0.95);
         const gy = this.G.heightAt(b.tail.x, b.tail.z);
-        cam.position.set(b.tail.x + Math.cos(b.a) * 0.1, gy + high, b.tail.z + Math.sin(b.a) * 0.1);
+        // (just clear of the tail: the body behind the lens, not round it)
+        cam.position.set(b.tail.x - Math.cos(b.a) * 0.3, gy + high, b.tail.z - Math.sin(b.a) * 0.3);
         cam.lookAt(b.tail.x - Math.cos(b.a) * 3.2, gy, b.tail.z - Math.sin(b.a) * 3.2);
         cam.fov = 96;
         cam.updateProjectionMatrix();

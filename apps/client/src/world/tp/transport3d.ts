@@ -557,10 +557,13 @@ export class Transport3 {
           const x = x0 + (x1 - x0) * t;
           const z = z0 + (z1 - z0) * t;
           parts.push(
-            tinted(new BoxGeometry(w, 0.02, len / n + 0.02).rotateY(ry).translate(x, gy(x, z) + 0.02, z), PAINT),
+            tinted(new BoxGeometry(w, 0.02, len / n + 0.02).rotateY(ry).translate(x, gy(0, z) + 0.05, z), PAINT),
           );
         }
       };
+      // (its pad: concrete under the bay and its apron, a slab a metre lying on its own ground — a dock isn't lawn)
+      for (let z = 0; z < BAY.apron; z++)
+        parts.push(tinted(new BoxGeometry(W + 0.9, 0.05, 1.03).translate(0, gy(0, z + 0.5) + 0.02, z + 0.5), 0x5d5f61));
       stripe(-W / 2, 0, -W / 2, L);
       stripe(W / 2, 0, W / 2, L);
       stripe(-W / 2, L, W / 2, L);
@@ -568,13 +571,13 @@ export class Transport3 {
       stripe(-W / 2, L, -W / 2, BAY.apron, line, 1);
       stripe(W / 2, L, W / 2, BAY.apron, line, 1);
       // (the middle line to back along: white, dashed)
-      for (let z = 2; z < L - 0.5; z += 2)
-        parts.push(tinted(new BoxGeometry(0.08, 0.02, 1).translate(0, gy(0, z) + 0.02, z), WHITE));
+      for (let z = 2.5; z < L - 0.5; z += 2)
+        parts.push(tinted(new BoxGeometry(0.08, 0.02, 1).translate(0, gy(0, z) + 0.05, z), WHITE));
       // (the wall's end hatched: nothing's left standing there)
       for (let i = 0; i < 5; i++) {
         const x = -W / 2 + 0.45 + i * 0.63;
         parts.push(
-          tinted(new BoxGeometry(0.1, 0.02, 1.1).rotateY(Math.PI / 4).translate(x, gy(x, 0.75) + 0.02, 0.75), PAINT),
+          tinted(new BoxGeometry(0.1, 0.02, 1.1).rotateY(Math.PI / 4).translate(x, gy(0, 0.75) + 0.05, 0.75), PAINT),
         );
       }
       // the dock on the wall: a roll-up door in its frame, a kerb under it, two rubber bumpers, a lamp over it
@@ -629,8 +632,8 @@ export class Transport3 {
         this.tp.light.patch(mat);
         this.decalMats.push(mat);
         // (read from the way in: its feet toward the mouth)
-        const words = new Mesh(new PlaneGeometry(W - 0.5, 0.62).rotateX(-Math.PI / 2).rotateY(Math.PI), mat);
-        words.position.set(0, gy(0, L - 1.1) + 0.035, L - 1.1);
+        const words = new Mesh(new PlaneGeometry(W - 0.5, 0.62).rotateX(-Math.PI / 2), mat);
+        words.position.set(0, gy(0, L - 1.1) + 0.062, L - 1.1);
         words.receiveShadow = true;
         g.add(words);
       }
