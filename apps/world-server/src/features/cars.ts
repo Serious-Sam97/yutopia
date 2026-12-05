@@ -1,4 +1,4 @@
-import { ANIM, bayId, CAR_COLOURS, faceByte, levelMap, lotLayout, quarterOf, quarterYaw } from "@yutopia/shared";
+import { ANIM, bayId, CAR_COLOURS, faceByte, JOB_ACT_MS, levelMap, lotLayout, quarterOf, quarterYaw } from "@yutopia/shared";
 import { isBikeKind, RACKS } from "@yutopia/shared/bike";
 import {
   addHole,
@@ -808,6 +808,18 @@ registerFeature((room: WorldRoom) => {
     // bay, that's the delivery: looked at while it's still on the fifth wheel)
     room.transport?.unhitch?.(id, p);
     setRig(id, 1, dropOfRig(L.x, L.z, L.a, L.trailer));
+    // (plan 168 phase 18: bent to the legs' handle, winding them down)
+    if (!p.act) {
+      const at = Date.now();
+      p.act = "crank";
+      p.actAt = at;
+      room.clock.setTimeout(() => {
+        if (p.act === "crank" && p.actAt === at) {
+          p.act = "";
+          p.actAt = 0;
+        }
+      }, JOB_ACT_MS.crank);
+    }
     if (L.l) {
       L.l.veh.tp = 0;
       L.l.veh.tr = 0;

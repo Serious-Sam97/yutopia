@@ -180,6 +180,17 @@ export const SOCIAL_MS: Record<Social, number> = {
   hug: 2600,
   kiss: 1600,
 };
+/** (plan 168 phase 18) the jobs' own acts, one body's: a strap thrown over and ratcheted, a tailgate or a van's doors
+ *  swung, the trailer's legs wound, the backpack swung round for what's in it; a receiver's look at a dented box, their
+ *  refusal of a ruined one — how long each (ms) */
+export const JOB_ACT_MS: Record<string, number> = {
+  strap: 1900,
+  tailgate: 900,
+  crank: 1900,
+  pack: 1200,
+  look: 1500,
+  refuse: 1700,
+};
 export const CONTACT = 0.45;
 // how close you have to be (tiles between the two); a wave carries across a room
 export const SOCIAL_REACH: Record<Social, number> = {

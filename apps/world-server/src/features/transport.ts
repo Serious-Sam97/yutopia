@@ -1,4 +1,4 @@
-import { isLoadHeld } from "@yutopia/shared";
+import { isLoadHeld, JOB_ACT_MS } from "@yutopia/shared";
 import {
   type CarKind,
   carKindOf,
@@ -1785,6 +1785,19 @@ registerFeature((room: WorldRoom) => {
     p.actAt = Date.now();
     p.actWith = withId;
   };
+  /** (plan 168 phase 18) one of the job's own acts (shared JOB_ACT_MS): on their body for its length, then let go */
+  const jobAct = (p: Player, act: string) => {
+    const at = Date.now();
+    p.act = act;
+    p.actAt = at;
+    p.actWith = "";
+    room.clock.setTimeout(() => {
+      if (p.act === act && p.actAt === at) {
+        p.act = "";
+        p.actAt = 0;
+      }
+    }, JOB_ACT_MS[act] ?? 1500);
+  };
   room.on("transport:load", (client, m) => {
     const p = ready(client);
     const r = p ? runs.get(p.uid) : undefined;
@@ -2019,7 +2032,9 @@ registerFeature((room: WorldRoom) => {
           "";
         said = npcKey;
       }
-      giveAct(p, withId);
+      // (plan 168 phase 18: out of the backpack — swung round for it, then handed)
+      if (fromPack) jobAct(p, "pack");
+      else giveAct(p, withId);
       taken = !!withId;
     }
     const gave = l.kind === "parcels" || fromPack ? 1 : r.hand;
@@ -2043,6 +2058,12 @@ registerFeature((room: WorldRoom) => {
           Math.random(),
         );
     if (line && said) npcSay(said, ...line);
+    // (plan 168 phase 18: a dented one looked over, a ruined one waved off — once they've had it in their hands)
+    if (said && got.state !== "whole") {
+      const key = said;
+      const g = got.state === "refused" ? "refuse" : "look";
+      room.clock.setTimeout(() => room.npcMind?.gesture?.(key, g, JOB_ACT_MS[g]), 900);
+    }
     if (fromPack) r.pack -= gave;
     else r.hand -= gave;
     if (l.kind === "food" && at.npc) room.npcMind?.nudge(at.npc, { hunger: 100 });
@@ -2383,6 +2404,7 @@ registerFeature((room: WorldRoom) => {
       );
       if (bits & BACK.open && !long) return say(p, "Tailgate up first.", "Feche a tampa antes.", "warn");
       setBack(car, bits | BACK.strapped);
+      jobAct(p, "strap");
       say(p, "Strapped down.", "Carga amarrada.");
       sendTo(p);
       return;
@@ -2391,6 +2413,7 @@ registerFeature((room: WorldRoom) => {
     // (opened: its strap's off with it)
     if (act === "open") setBack(car, BACK.open);
     else if (act === "shut") setBack(car, bits & ~BACK.open);
+    if (act === "open" || act === "shut") jobAct(p, "tailgate");
     sendTo(p);
   });
 

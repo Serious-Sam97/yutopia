@@ -2175,6 +2175,16 @@ registerFeature((room: WorldRoom) => {
   if (room.npcMind) Object.assign(room.npcMind, fareApi);
   // ── (plan 151) the delivery moment: one at home comes to their door for it; a cook hands the order over the counter ──
   const deliveryApi = {
+    gesture(key: string, act: string, ms: number): boolean {
+      const l = lives.get(key);
+      if (!l || l.npc.car || l.mode === "down" || l.inHome) return false;
+      setAct(l, act, ms);
+      const at = l.npc.actAt;
+      room.clock.setTimeout(() => {
+        if (l.npc.act === act && l.npc.actAt === at) setAct(l, "", 0);
+      }, ms);
+      return true;
+    },
     answerDoor(key: string, at: Point, face: Point, sid: string, ms: number): string | null {
       const l = lives.get(key);
       if (!l || l.taken || l.npc.car || l.fare || l.bus || l.mode === "down" || l.visit || isDriver(l)) return null;

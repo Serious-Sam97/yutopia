@@ -455,6 +455,8 @@ test("cargo at rank 2: by hand into a depot van's back and out, the back-in refu
     await waitFor(() => backOf(pickup.id) === "loose");
     a.room.send("transport:back", { car: pickup.id, act: "strap" });
     await waitFor(() => backOf(pickup.id) === "strapped");
+    // (plan 168 phase 18: seen at it — the strap thrown over and ratcheted)
+    assert.equal((await roomOf(a)).state.players.get(a.room.sessionId)?.act, "strap");
     a.room.send("transport:back", { car: pickup.id, act: "open" });
     await waitFor(() => backOf(pickup.id) === "open");
     a.room.send("transport:unload", { car: pickup.id });

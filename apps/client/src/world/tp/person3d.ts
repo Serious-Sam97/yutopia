@@ -1,4 +1,4 @@
-import { drinkAs, faceOf, type HeldKind, heldState, isDrink, isHeld, isSocial, SOCIAL_MS } from "@yutopia/shared";
+import { drinkAs, faceOf, type HeldKind, heldState, isDrink, isHeld, isSocial, JOB_ACT_MS, SOCIAL_MS } from "@yutopia/shared";
 import { AIM_BLADE, BEAM } from "@yutopia/shared/beam";
 import { LAW } from "@yutopia/shared/law";
 import { flowOfCode, KH_FEEL, KH_MOVE, unpackMv } from "@yutopia/shared/move";
@@ -6008,7 +6008,8 @@ export class Person3D {
       this.actSeen = performance.now();
     }
     const kind = p.act === "take" ? "give" : p.act;
-    const len = (isSocial(kind) ? SOCIAL_MS[kind] : 1500) / 1000;
+    // (plan 168 phase 18: the jobs' acts their own lengths)
+    const len = (isSocial(kind) ? SOCIAL_MS[kind] : (JOB_ACT_MS[kind] ?? 1500)) / 1000;
     // (plan 123: a hug's, a handshake's arms to where the other one's drawn — straight ahead, they face each other)
     const t = (performance.now() - this.actSeen) / 1000;
     return p.actTo ? { what: p.act, t, len, with: [0, p.actTo] } : { what: p.act, t, len };

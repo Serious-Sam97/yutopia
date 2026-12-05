@@ -1150,7 +1150,95 @@ const MEET_Y: Record<string, number> = {
   hug: 1.3,
   kiss: 1.36,
 };
+/** (plan 168 phase 18) The jobs' acts, one body's (shared JOB_ACT_MS), `k` 0…1 through each: the hands to where the
+ *  thing is before her — a strap thrown over the load and its ratchet pumped; a tailgate (a van's doors) swung; the
+ *  trailer's legs wound, bent to the handle; the backpack swung round off the right shoulder and what's in it brought
+ *  out; a receiver looking a box over; their palm up and their head shaken at a ruined one. */
+function jobAct(what: string, k: number): Act | null {
+  const c: Ch = { sL: 0.06, eL: -0.3 };
+  const on = win(k, 0, 0.88, 0.1);
+  let R: Hand | undefined;
+  let L: Hand | undefined;
+  let hr: HandShape = HANDS.grip;
+  let hl: HandShape = HANDS.relaxed;
+  switch (what) {
+    case "strap": {
+      // the throw (the hand from the hip, up and over), then both hands at the ratchet, the right pumping its handle
+      const th = clamp01(k / 0.3);
+      const pump = clamp01((k - 0.36) / 0.6);
+      if (k < 0.34) {
+        const a = smoother(th);
+        R = { at: [-0.24, 0.9 + 1.05 * Math.sin(a * Math.PI * 0.62), -0.1 + 0.62 * a], w: on, pole: ELBOW_OUT };
+        hr = a > 0.75 ? HANDS.open : HANDS.grip;
+        Object.assign(c, { sx: -0.06 + 0.16 * a, sz: 0.05 });
+      } else {
+        const p = Math.sin(pump * TAU * 5);
+        R = { at: [-0.13, 1.02 + 0.11 * p, 0.42], w: on, pole: ELBOW_DOWN };
+        L = { at: [0.14, 0.98, 0.4], w: on, pole: ELBOW_DOWN };
+        hl = HANDS.grip;
+        Object.assign(c, { sx: 0.12 + 0.03 * p, nx: 0.18 });
+      }
+      break;
+    }
+    case "tailgate": {
+      // both hands on it, swung through an arc
+      const a = Math.sin(clamp01(k) * Math.PI);
+      R = { at: [-0.3, 0.98 + 0.2 * a, 0.42 + 0.12 * a], w: on, pole: ELBOW_DOWN };
+      L = { at: [0.3, 0.98 + 0.2 * a, 0.42 + 0.12 * a], w: on, pole: ELBOW_DOWN };
+      hl = HANDS.grip;
+      Object.assign(c, { sx: 0.1 * a });
+      break;
+    }
+    case "crank": {
+      // bent to the legs' handle: the right hand round and round, the left on the trailer's frame
+      const a = k * TAU * 4;
+      R = { at: [-0.2, 0.86 + 0.14 * Math.sin(a), 0.46 + 0.14 * Math.cos(a)], w: on, pole: ELBOW_OUT };
+      L = { at: [0.22, 1.08, 0.42], w: on, pole: ELBOW_DOWN };
+      hl = HANDS.open;
+      Object.assign(c, { sx: 0.26 * on + 0.03 * Math.sin(a), nx: 0.15, dy: -0.12 * on });
+      break;
+    }
+    case "pack": {
+      // the right hand back over the shoulder to the pack's lid, then out ahead with what was in it
+      const back = win(k, 0.05, 0.45, 0.12);
+      const out = win(k, 0.52, 0.86, 0.12);
+      R =
+        k < 0.5
+          ? { at: [-0.2, 1.52, -0.14], w: back, pole: [-0.6, 0.6, 0.6] }
+          : { at: [-0.12, 1.14, 0.4], w: out, pole: ELBOW_DOWN };
+      Object.assign(c, { dy: -0.3 * back, ny: -0.35 * back, sx: 0.05 * out });
+      break;
+    }
+    case "look": {
+      // a box turned in the hands, looked over
+      const turn = Math.sin(k * TAU * 1.5);
+      R = { at: [-0.17, 1.08 + 0.04 * turn, 0.34], w: on, pole: ELBOW_DOWN };
+      L = { at: [0.17, 1.08 - 0.04 * turn, 0.34], w: on, pole: ELBOW_DOWN };
+      hr = HANDS.loose;
+      hl = HANDS.loose;
+      Object.assign(c, { nx: 0.38 * on, ny: 0.12 * turn * on });
+      break;
+    }
+    case "refuse": {
+      // the palm up between us, the head shaken: not this one
+      R = { at: [-0.14, 1.32, 0.4], w: on, pole: ELBOW_DOWN, palm: [0, 0, 1], point: [0, 1, 0] };
+      hr = HANDS.open;
+      Object.assign(c, { ny: 0.34 * Math.sin(k * TAU * 2.5) * on, sx: -0.05 * on, nx: 0.05 });
+      break;
+    }
+    default:
+      return null;
+  }
+  const p = upper(c);
+  Object.assign(p, shape(-1, hr), shape(1, hl));
+  const hands: Hands = {};
+  if (R && R.w > 0.01) hands.R = R;
+  if (L && L.w > 0.01) hands.L = L;
+  return { pose: p, hands: hands.R || hands.L ? hands : null };
+}
 export function together2(what: string, k: number, contact: number, w: [number, number] = [0, 1.2]): Act {
+  const job = jobAct(what, k);
+  if (job) return job;
   const c: Ch = {};
   const into = smoother(k / contact);
   const after = clamp01((k - contact) / (1 - contact));

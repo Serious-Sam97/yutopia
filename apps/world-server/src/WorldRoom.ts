@@ -351,6 +351,9 @@ export class WorldRoom extends Room<WorldState> {
       sid: string,
       ms: number,
     ): string | null;
+    /** (plan 168 phase 18) an act of their own on their body for `ms` (a look at a box, a refusal) — nothing while
+     *  they're in a car, down or gone */
+    gesture?(key: string, act: string, ms: number): boolean;
     /** (plan 151) the cook at work in `building` nearest (x, y) hands it over to `sid` (null: nobody at work there) */
     handOver?(building: string, sid: string, x: number, y: number): { key: string; id: string } | null;
     /** (plan 168 phase 8) where a customer's served in a building now (its cook's pass, its clerk's counter) */

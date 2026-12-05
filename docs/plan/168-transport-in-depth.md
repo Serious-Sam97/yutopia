@@ -650,3 +650,23 @@ the phone from anywhere; the vehicle it names stays advice).
 - Left: picked by titles, not by ear — a `/dev` page to audition isn't made; nothing fitting found for a pallet, the
   kingpin and a bus kneeling (made from the others, or synthesized); the scooter's engine is the cars' two-stroke set
   (plan 92), the forklift's motor the cars' too.
+
+### Phase 18 — motion (done)
+
+- The jobs' own acts, one body's (`JOB_ACT_MS`, shared `actions.ts`), posed in `chars/anim/acts.ts` `jobAct` (the
+  hands to where the thing is, over the stand — the same road as a wave or a hand-over, `Player.act`/`Npc.act`, no
+  new field): `strap` (thrown up and over, then both hands at the ratchet, the right pumping), `tailgate` (both hands
+  on it through its arc — a van's doors too), `crank` (bent to the legs' handle, the right hand round four times, the
+  left on the frame), `pack` (the right hand back over the shoulder to the backpack, then out with what was in it),
+  `look` (a box turned in the hands, the head down to it), `refuse` (the palm up between them, the head shaken).
+- The server starts them: `transport:back` (strap; open/shut), a hand-over out of the backpack (in place of the
+  give), `car:unhitch` on foot (cars.ts), and the receiver — `npcMind.gesture(key, act, ms)` — a dented box looked
+  over, a ruined one waved off, 0.9 s after they've taken it.
+- Already there, kept: the lift from the knees and the set-down (plan 151's dip), the stack in the arms (phase 4),
+  the receiver's walk-out and the cook's hand-over (plan 151 `answerDoor`/`handOver`), the fare's wave at the kerb
+  and getting in (plan 145).
+- Tests: `feel.test.ts` (each act's hands at work within reach, let go at its end; the strap over the head; the
+  crank round), `transport.test.ts` (strapping is seen).
+- Left: captured clips (these are keyed by hand, like the socials before plan 137); into the boot as its own act;
+  a dock hand's guiding arms and riders boarding a bus — neither has a body (the dock hand is a clock, the riders a
+  count).

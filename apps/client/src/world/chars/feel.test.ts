@@ -521,6 +521,19 @@ test("phase 6: the everyday — no NaN; sat down she's down, up she's stood; a h
   // (they face her 1.2 m ahead: their space turned round)
   const gap = Math.hypot(me.at[0] - -them.at[0], me.at[1] - them.at[1], me.at[2] - (1.2 - them.at[2]));
   assert.ok(gap < 0.08, `the hands ${gap.toFixed(2)} m apart`);
+  // (plan 168 phase 18) the jobs' acts: each one's hands at work through its middle, within an arm's reach, let go
+  // at its end; the strap thrown over the head, the crank's hand round a circle; an act that isn't one, as it was
+  for (const w of ["strap", "tailgate", "crank", "pack", "look", "refuse"]) {
+    for (const k of w === "pack" ? [0.25, 0.7] : [0.2, 0.5, 0.8]) {
+      const h = A.together2(w, k, 0.45).hands?.R;
+      assert.ok(h && h.w > 0.5, `${w} at ${k}: the right hand at work`);
+      assert.ok(Math.hypot(h.at[0] + 0.2, h.at[1] - 1.4, h.at[2]) < 0.85, `${w} at ${k}: within reach`);
+    }
+    assert.ok(!A.together2(w, 1, 0.45).hands?.R, `${w}: let go at its end`);
+  }
+  assert.ok((A.together2("strap", 0.28, 0.45).hands?.R?.at[1] ?? 0) > 1.7, "the strap thrown over");
+  const turn = Array.from({ length: 9 }, (_, i) => A.together2("crank", 0.4 + i / 32, 0.45).hands?.R?.at[1] ?? 0);
+  assert.ok(Math.max(...turn) - Math.min(...turn) > 0.2, "the crank goes round");
 });
 
 test("phase 7: the dark — no NaN; struck she's thrown from the blow and guards; the crawl's hands held", async () => {
