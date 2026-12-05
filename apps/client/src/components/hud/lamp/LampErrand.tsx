@@ -1,7 +1,7 @@
 "use client";
 
 import { fmtMoney } from "@yutopia/shared/jobs";
-import { CARGO, KIND_NAME, type LoadDone, loadLine, stopName, warmth } from "@yutopia/shared/transport";
+import { CARGO, dockLetter, KIND_NAME, type LoadDone, loadLine, stopName, warmth } from "@yutopia/shared/transport";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { useHud } from "@/world/store";
@@ -25,13 +25,25 @@ function DoneCard({ d, pt }: { d: LoadDone & { at: number }; pt: boolean }) {
   const lines: [string, number][] = [
     [
       pt ? "Pagamento" : "Pay",
-      d.pay - (d.tip ?? 0) - (d.chain ?? 0) - (d.own ?? 0) + (d.late ?? 0) + (d.damage ?? 0) + (d.mat ?? 0),
+      d.pay -
+        (d.tip ?? 0) -
+        (d.chain ?? 0) -
+        (d.own ?? 0) -
+        (d.dock ?? 0) +
+        (d.late ?? 0) +
+        (d.damage ?? 0) +
+        (d.mat ?? 0),
     ],
     [pt ? "Gorjeta" : "Tip", d.tip ?? 0],
     [pt ? "Carro próprio" : "Own car", d.own ?? 0],
     [
       d.chainK ? `${pt ? "Sequência" : "Chain"} +${Math.round(d.chainK * 100)}%` : pt ? "Sequência" : "Chain",
       d.chain ?? 0,
+    ],
+    // (plan 168 F2a: the back-ins' grade — A, B, C, D — and what it added)
+    [
+      d.dockG !== undefined ? `${pt ? "Encostada" : "Docking"} ${dockLetter(d.dockG)}` : pt ? "Encostada" : "Docking",
+      d.dock ?? 0,
     ],
     [pt ? "Atraso" : "Late", -(d.late ?? 0)],
     [pt ? "Avarias" : "Damage", -(d.damage ?? 0)],

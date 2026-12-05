@@ -311,6 +311,69 @@ test("cargo at rank 2: by hand into a depot van's back and out, the back-in refu
   assert.ok(a.done[0].pay > 0);
 });
 
+test("the back-in: a van out of line in the bay isn't loaded; straight in it, loaded at once, graded and paid for it", async () => {
+  const a = await person(1471, 79);
+  await hired(a);
+  const room = await roomOf(a);
+  const p = room.state.players.get(a.room.sessionId);
+  assert.ok(p && room.jobs);
+  await room.jobs.done(p, "transport", 0, 120);
+  a.room.send("transport:board", {});
+  await waitFor(() => !!a.view?.kinds.includes("cargo") && !!a.view?.board.some((l) => l.kind === "cargo"));
+  const cargo = a.view?.board.find((l) => l.kind === "cargo");
+  assert.ok(cargo?.cargo && cargo.from.bay && cargo.to[0].bay, "its docks have bays");
+  a.room.send("transport:take", { id: cargo.id });
+  await waitFor(() => a.view?.run?.id === cargo.id);
+  const van = [...room.state.objects.values()].find(
+    (o) => o.kind === "car" && String(o.props).includes('"role":"depot"') && String(o.props).includes('"van"'),
+  );
+  assert.ok(van, "a depot van");
+  const { carKindOf, parkedPose, SPECS } = await import("@yutopia/shared/car");
+  const { BAY_BUMP, bayPoint } = await import("@yutopia/shared/docks");
+  const { fromSchema } = await import("./WorldRoom.ts");
+  const behind = SPECS[carKindOf(fromSchema(van).props?.model)].body.behind;
+  /** the van parked in a bay: its tail `gap` m off the bumpers, `off` m off the middle line, turned `turn` rad */
+  const park = async (bay: { x: number; z: number; a: number }, gap: number, off = 0, turn = 0, aside = 0) => {
+    const at = bayPoint(bay, BAY_BUMP + gap + behind, off);
+    const was = parkedPose(fromSchema(van));
+    const pr = JSON.parse(String(van.props));
+    pr.a = bay.a + turn;
+    pr.dx = (Number(pr.dx) || 0) + at.x - was.x;
+    pr.dz = (Number(pr.dz) || 0) + at.z - was.y;
+    van.props = JSON.stringify(pr);
+    // (at its tail — or `aside` of it: near enough to use it, too far to take a box out by hand)
+    const tail = bayPoint(bay, BAY_BUMP + gap - (aside ? 0 : 0.9), off + aside);
+    await standAt(a, tail.x, tail.z);
+  };
+  // crooked: nothing loaded
+  await park(cargo.from.bay, 0.3, 0, 0.4);
+  a.room.send("transport:load", { car: van.id });
+  await sleep(400);
+  assert.equal(a.view?.run?.aboard.length ?? 0, 0, "not loaded out of line");
+  // straight, close: loaded at once
+  await park(cargo.from.bay, 0.3);
+  a.room.send("transport:load", { car: van.id });
+  await waitFor(() => !!a.view?.run?.aboard.some((x) => x.car === van.id && x.n >= 1));
+  assert.ok((a.view?.run?.docks?.[0] ?? 0) > 0.9, "graded high");
+  assert.ok(a.toasts.some((t) => t.includes("Docking: A")));
+  // at the drop's bay, too far out: not unloaded; a little off the line: unloaded, graded lower
+  await park(cargo.to[0].bay, 2.5, 0, 0, 5);
+  a.room.send("transport:unload", { car: van.id });
+  await sleep(400);
+  assert.equal(a.view?.run?.given, 0, "not unloaded short of the bumpers");
+  await park(cargo.to[0].bay, 1, 0.35);
+  a.room.send("transport:unload", { car: van.id });
+  await waitFor(() => (a.view?.run?.given ?? 0) > 0 || a.done.length === 1);
+  if (!a.done.length) {
+    assert.ok((a.view?.run?.docks?.[1] ?? 1) < 0.8, "graded lower");
+    a.room.send("transport:quit", {});
+    await waitFor(() => a.done.length === 1);
+  }
+  assert.ok(a.done[0].pay > 0);
+  assert.ok((a.done[0].dock ?? 0) > 0, "the docking paid");
+  assert.ok((a.done[0].dockG ?? 0) > 0.5 && (a.done[0].dockG ?? 1) < 0.99);
+});
+
 test("a player's food order: on the board first for whoever's on duty; nobody on duty — a courier", async () => {
   const a = await person(1456, 75);
   const b = await person(1457, 75);

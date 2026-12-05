@@ -1,7 +1,8 @@
 import { DEPOT_BAYS_LOCAL, DEPOT_SHED, DEPOT_WINDOW, DEPOT_YARD } from "@yutopia/shared/depots";
-import { BAY, BAY_BUMP, type Bay, bayFor, inBayFrame } from "@yutopia/shared/docks";
+import { bayFor } from "@yutopia/shared/dock-sites";
+import { BAY, BAY_ANGLE, BAY_BUMP, BAY_GAP, type Bay, inBayFrame } from "@yutopia/shared/docks";
 import type * as GroundsModule from "@yutopia/shared/grounds";
-import { backPoint, type CargoKind, DOCK_REACH, DOCKS, type RunView } from "@yutopia/shared/transport";
+import { backBody, backPoint, type CargoKind, DOCK_REACH, DOCKS, type RunView } from "@yutopia/shared/transport";
 import {
   AdditiveBlending,
   BoxGeometry,
@@ -175,6 +176,12 @@ export class Transport3 {
     { g: Group; sig: string; glow: Sprite | null; look: DepotLook | null; ground?: string; ev?: number }
   >();
   private depotMats: DepotMats | null = null;
+  /** (plan 168 F2a) the bay's ghost while backing in: its two sides and its bumper line, each lit green once that
+   *  side of the body is inside it (the bumper's: the tail close enough), amber till then */
+  private readonly ghost = new Group();
+  private readonly ghostMats = [0, 1, 2].map(
+    () => new MeshBasicMaterial({ color: 0xffb02e, transparent: true, opacity: 0.85, depthWrite: false }),
+  );
   private readonly docks = new Map<string, Group>();
   /** (plan 168 phase 1) the bays built, by building: where (`sig`), its signal's two lamps */
   private readonly bays = new Map<
@@ -246,6 +253,21 @@ export class Transport3 {
     this.guide.add(post, lamp, this.guideSign);
     this.guide.visible = false;
     this.root.add(this.guide);
+    {
+      // (the ghost: local +z out of the bay, −x its left looking out — the bay group's frame)
+      const side = (x: number, m: MeshBasicMaterial) => {
+        const l = new Mesh(new BoxGeometry(0.2, 0.03, BAY.l).translate(x, 0, BAY.l / 2), m);
+        l.renderOrder = 3;
+        this.ghost.add(l);
+      };
+      side(-BAY.w / 2, this.ghostMats[0]);
+      side(BAY.w / 2, this.ghostMats[1]);
+      const end = new Mesh(new BoxGeometry(BAY.w, 0.03, 0.24).translate(0, 0, BAY_BUMP), this.ghostMats[2]);
+      end.renderOrder = 3;
+      this.ghost.add(end);
+      this.ghost.visible = false;
+      this.root.add(this.ghost);
+    }
     tp.scene.add(this.root);
     // (plan 156: where Transport hires — every depot's window — for the desk's prompt)
     noteDepots(G.DEPOTS);
@@ -335,16 +357,41 @@ export class Transport3 {
     const v = vid ? c.room?.state.vehicles?.get(vid) : undefined;
     const dock = r?.kind === "cargo" ? (r.left > 0 ? r.from : (r.to[0] ?? null)) : null;
     if (!r || !dock || !v || !c.cars?.driving()) {
-      this.guide.visible = false;
+      this.guide.visible = this.ghost.visible = false;
       return;
     }
     const back = backPoint(String(v.kind), v.x, v.z, v.a, Number(v.trailer) || 0);
     const d = Math.hypot(back.x - dock.x, back.z - dock.z);
     if (d > 30) {
-      this.guide.visible = false;
+      this.guide.visible = this.ghost.visible = false;
       return;
     }
     const bay = dock.bay;
+    this.ghost.visible = !!bay;
+    if (bay) {
+      const gx = bay.x + Math.cos(bay.a) * 4.5;
+      const gz = bay.z + Math.sin(bay.a) * 4.5;
+      this.ghost.position.set(bay.x, this.ground(gx, gz) + 0.09, bay.z);
+      this.ghost.rotation.y = Math.atan2(Math.cos(bay.a), Math.sin(bay.a));
+      // (each side's: the body's tail and nose corners on that side inside the line; only once it's about straight)
+      const b = backBody(String(v.kind), v.x, v.z, v.a, Number(v.trailer) || 0);
+      const t = inBayFrame(bay, b.tail.x, b.tail.z);
+      const n = inBayFrame(bay, b.tail.x + Math.cos(b.a) * b.len, b.tail.z + Math.sin(b.a) * b.len);
+      let da = Math.abs(b.a - bay.a) % (Math.PI * 2);
+      if (da > Math.PI) da = Math.PI * 2 - da;
+      const inside = t.along < BAY.l + 1 && da <= BAY_ANGLE * 1.5;
+      const half = BAY.w / 2 - b.width / 2 + 0.05;
+      const ok = [
+        inside && Math.max(t.across, n.across) <= half,
+        inside && Math.min(t.across, n.across) >= -half,
+        inside && t.along - BAY_BUMP <= BAY_GAP && da <= BAY_ANGLE,
+      ];
+      const pulse = 0.7 + 0.2 * Math.sin(performance.now() / 180);
+      ok.forEach((on, i) => {
+        this.ghostMats[i].color.setHex(on ? 0x46d26a : 0xffb02e);
+        this.ghostMats[i].opacity = on ? 0.9 : pulse;
+      });
+    }
     if (!this.guide.visible) {
       if (bay) {
         // (plan 168: beside the bay's line, a step out from the wall, read from the way in)
@@ -764,6 +811,7 @@ export class Transport3 {
     this.paint.dispose();
     this.ringMat.dispose();
     this.lampMat.dispose();
+    for (const m of this.ghostMats) m.dispose();
     this.yardLamp.dispose();
     this.glowMat.dispose();
     this.guideTex?.dispose();

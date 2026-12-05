@@ -3,7 +3,8 @@
 // data and the sums both sides read. Pay goes through plan 144's jobs.done (by rank, the Economy's scale).
 
 import { SPECS } from "./car/specs.ts";
-import { TRAILER_BACK, trailerBack } from "./car/trailer.ts";
+import { TRAILER, TRAILER_BACK, trailerBack } from "./car/trailer.ts";
+import { type BayPose, bayPose, DOCKING_BONUS } from "./docks.ts";
 import { RANK_XP } from "./jobs.ts";
 
 export const LOAD_KINDS = ["food", "parcels", "cargo", "taxi", "bus"] as const;
@@ -186,6 +187,37 @@ export function backPoint(
   const r = (SPECS[kind as keyof typeof SPECS]?.body.behind ?? 2.2) + out;
   return { x: x - Math.cos(a) * r, z: z - Math.sin(a) * r };
 }
+/** (plan 168 phase 2, F2a) How a vehicle sits in a dock's bay (docks.ts bayPose): what's backed in is its body — a
+ *  lorry's, its trailer — its tail, its heading, its length; and that body's width. */
+export function dockPose(
+  bay: { x: number; z: number; a: number },
+  kind: string,
+  x: number,
+  z: number,
+  a: number,
+  rel = 0,
+): { pose: BayPose; width: number } {
+  const b = backBody(kind, x, z, a, rel);
+  return { pose: bayPose(bay, b.tail, b.a, b.len), width: b.width };
+}
+/** What's backed in of a vehicle: its body — a lorry's, its trailer — its tail (world x/z), heading, length, width. */
+export function backBody(
+  kind: string,
+  x: number,
+  z: number,
+  a: number,
+  rel = 0,
+): { tail: { x: number; z: number }; a: number; len: number; width: number } {
+  const tail = backPoint(kind, x, z, a, rel, 0);
+  if (kind === "lorry") return { tail, a: a + rel, len: TRAILER.length, width: TRAILER.width };
+  const b = SPECS[kind as keyof typeof SPECS]?.body;
+  return { tail, a, len: b ? b.ahead + b.behind : 4.5, width: b?.width ?? 1.9 };
+}
+/** A docking's grade as a letter: A from 0.85, B from 0.6, C from 0.3, else D. */
+export const dockLetter = (g: number): "A" | "B" | "C" | "D" =>
+  g >= 0.85 ? "A" : g >= 0.6 ? "B" : g >= 0.3 ? "C" : "D";
+/** The kinds with a rear camera (a key, driving): the ones you can't see out of the back of. */
+export const REAR_CAM: ReadonlySet<string> = new Set(["van", "boxtruck", "lorry", "bus", "ploughtruck"]);
 /** (the trailer's length behind its kingpin, for the bed) */
 export const LORRY_BACK = TRAILER_BACK;
 
@@ -238,6 +270,8 @@ export interface PaySum {
   meter: number;
   /** taxi: the smooth-ride tip lost to hard brakes and hits */
   rough: number;
+  /** (plan 168 F2a) cargo: what the dockings' grade added */
+  dock: number;
   /** parcels left on the mat: what they didn't pay (F4a) */
   mat: number;
 }
@@ -258,6 +292,8 @@ export function payFor(
     mat?: number;
     /** the chain's bonus share (chainNext) */
     chain?: number;
+    /** (plan 168 F2a) cargo: the dockings' grade, 0–1 (none backed in: left out) */
+    dock?: number;
   },
 ): PaySum {
   let price = l.pay;
@@ -284,8 +320,10 @@ export function payFor(
   const after = base * onTime * (1 - damage);
   const mat = after * Math.max(0, Math.min(1, o.mat ?? 0)) * (1 - MAT_PAY);
   const chain = (after - mat) * Math.max(0, Math.min(CHAIN_MAX, o.chain ?? 0));
+  const dock = l.kind === "cargo" ? after * DOCKING_BONUS * Math.max(0, Math.min(1, o.dock ?? 0)) : 0;
   return {
-    pay: Math.max(0, Math.round(after - mat + chain + tip)),
+    pay: Math.max(0, Math.round(after - mat + chain + tip + dock)),
+    dock: Math.round(dock),
     late: Math.round(base * (1 - onTime)),
     tip: Math.round(tip),
     damage: Math.round(base * onTime * damage),
@@ -581,6 +619,8 @@ export interface RunView {
   lost: number;
   /** 0–1 */
   damage: number;
+  /** (plan 168 F2a) cargo: each back-in's grade so far (0–1) */
+  docks?: number[];
   /** ms since taken, since picked up (food's warmth), its time */
   ms: number;
   hotMs: number;
@@ -627,6 +667,9 @@ export interface LoadDone {
   meter?: number;
   rough?: number;
   mat?: number;
+  /** (plan 168 F2a) the dockings: what they added, their grade (0–1; none backed in: left out) */
+  dock?: number;
+  dockG?: number;
   /** the chain's share now (0–CHAIN_MAX), for "×n in a row" */
   chainK?: number;
   /** the load's line's parts, named on the client (stopName) */

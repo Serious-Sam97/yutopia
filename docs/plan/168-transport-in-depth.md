@@ -279,3 +279,27 @@ the phone from anywhere; the vehicle it names stays advice).
   whenever no cargo a Driver may take is on the board.
 - Checks: shared docks 4/4, transport 17/17; world-server transport 9/9 (the two that were red four times running);
   server and client typecheck clean; biome clean but the old unused import.
+
+### Phase 2 — the back-in, graded (2026-12-05)
+
+- **Shared**: `docks.ts` is now the bay's geometry alone (light: the HUD's and `transport.ts` import it) and
+  `dock-sites.ts` the search in Grounds (`bayFault`, `bayOf`, `bayFor`) — `transport.ts` importing the first had
+  pulled all of Grounds onto the page. `backBody` (what's backed in: a lorry's is its trailer), `dockPose`,
+  `dockLetter` (A ≥ 0.85, B ≥ 0.6, C ≥ 0.3, D), `payFor`'s `dock` (to +15% of a cargo load's pay after time and
+  damage), `LoadDone.dock / dockG`, `RunView.docks`, `REAR_CAM` (van, box truck, lorry, bus, plough truck).
+- **Server**: `dockedAt` — at a dock with a bay only **in the bay** counts (≤ 12°, the tail ≤ 1.2 m from the bumpers,
+  the body between the lines); out of it the driver is told which (nose in, crooked, far, over the lines) — once a
+  stop, the client asks once. Each back-in's grade kept (`Run.docks`), "Docking: A" said; a pull forward by the
+  bay (backing, then forward again within 26 m) takes a fifth off the next grade. The done card's line is the mean.
+  By hand at a vehicle's back as before (not judged).
+- **Client**: the load asked for once the tail's on the bay's ground (the server judges); the bay's **ghost** while
+  backing — its two sides and its bumper line amber, each green once that side of the body is inside it (the
+  bumper's: close enough and straight); the done card's "Docking B +§". **The rear camera** (P; the keys' slip says
+  so on those vehicles): on the tail — a lorry's, its trailer's — high, looking back and down, 96°; guide lines
+  (`tp/car/rear-guide.ts`) from the two back corners over the next 6 m, red / amber / green with bars at 1, 3 and
+  5 m, **bending with the wheel** (a bicycle model about the rear axle; which way a turn of the wheel turns it is
+  learned from the car as it moves); a trailer's straight.
+- Checks: shared docks 5/5 (the grade from pose, the pay) + transport 17/17; world-server: a new test — a van
+  crooked in the bay isn't loaded, straight it's loaded at once and graded A, short of the bumpers not unloaded,
+  a little off the line unloaded and graded lower, the docking paid — green twice, with the cargo, hire and
+  parcels tests; typechecks clean. Not looked at in the game (the ghost, the camera): stills with phase 19.

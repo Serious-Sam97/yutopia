@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BAY, BAY_BUMP, bayFault, bayFor, bayGrade, bayPoint, bayPose, bayRect, inBay, inBayFrame } from "./docks.ts";
+import { bayFault, bayFor } from "./dock-sites.ts";
+import { BAY, BAY_BUMP, bayGrade, bayPoint, bayPose, bayRect, inBay, inBayFrame } from "./docks.ts";
 import { BUILDINGS, DEPOTS } from "./grounds.ts";
 import { DOCKS } from "./transport.ts";
 
@@ -54,4 +55,24 @@ test("backed in: straight and close is in the bay and graded high; crooked, wide
   const soso = bayPose(bay, { x: BAY_BUMP + 0.7, z: 0.3 }, 0.05, 7);
   assert.ok(inBay(soso, 2.4));
   assert.ok(bayGrade(soso, 2.4) < 0.6 && bayGrade(soso, 2.4) >= 0);
+});
+
+test("the docking's pay: up to 15% of a cargo load by its grade, none for other kinds; a van backed into a bay is posed by its tail", async () => {
+  const { payFor, dockPose, dockLetter } = await import("./transport.ts");
+  const l = { kind: "cargo" as const, pay: 200, time: 60_000 };
+  const none = payFor(l, { ms: 1000 });
+  const best = payFor(l, { ms: 1000, dock: 1 });
+  const half = payFor(l, { ms: 1000, dock: 0.5 });
+  assert.equal(none.dock, 0);
+  assert.equal(best.dock, 30);
+  assert.equal(best.pay, none.pay + 30);
+  assert.equal(half.dock, 15);
+  assert.equal(payFor({ ...l, kind: "parcels" }, { ms: 1000, dock: 1 }).dock, 0);
+  assert.deepEqual([dockLetter(0.9), dockLetter(0.7), dockLetter(0.4), dockLetter(0.1)], ["A", "B", "C", "D"]);
+  // (a van straight in a bay heading +x, its tail 0.5 m off the wall)
+  const { SPECS } = await import("./car/specs.ts");
+  const bay = { x: 0, z: 0, a: 0 };
+  const d = dockPose(bay, "van", 0.5 + SPECS.van.body.behind, 0, 0);
+  assert.ok(Math.abs(d.pose.gap - (0.5 - BAY_BUMP)) < 1e-6 && d.pose.off < 1e-6 && d.pose.angle < 1e-6);
+  assert.ok(inBay(d.pose, d.width));
 });

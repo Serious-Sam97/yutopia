@@ -95,7 +95,7 @@ import { hitchTrailer } from "@yutopia/shared/car/rig";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import { plateFor } from "@yutopia/shared/law";
 import type { PulledCar } from "@yutopia/shared/physics";
-import { backPoint } from "@yutopia/shared/transport";
+import { backBody, backPoint, REAR_CAM } from "@yutopia/shared/transport";
 import { stepVitals } from "@yutopia/shared/vitals";
 import type { WorldState } from "@yutopia/state";
 import {
@@ -144,6 +144,7 @@ import { Radio } from "../sound";
 import { hud, toast } from "../store";
 import { BikeModel } from "../tp/bike/model";
 import { CarCamera } from "../tp/car/camera";
+import { RearGuide } from "../tp/car/rear-guide";
 import { FarFleet, type FarSlot } from "../tp/car/far-fleet";
 import {
   buildCar,
@@ -284,6 +285,7 @@ addStrings(
     carH_kWindow: ["window", "janela"],
     carH_kRadio: ["radio", "rádio"],
     carH_kCamera: ["camera", "câmera"],
+    carH_kRear: ["rear camera", "câmera de ré"],
     carH_kOut: ["get out", "sair"],
     carH_kGears: ["gear up · down", "marcha acima · abaixo"],
     carH_kDiff: ["diff lock", "bloqueio do diferencial"],
@@ -1071,6 +1073,9 @@ export class Cars {
   /** (plan 93 S2) gun mode — a gun drawn in my seat: aiming out of my window, the look there (straight out as
    *  it starts) */
   private aimWas = false;
+  /** (plan 168 phase 2) the rear camera on (P; a van's, a truck's, a lorry's, a bus's), its guide lines */
+  private rearCam = false;
+  private rearGuide: RearGuide | null = null;
   private aimLook = { yaw: 0, pitch: 0 };
   /** (plan 93 S2) others' shots, by who (`arms:shot`): someone sat in a car fired out of its window that way */
   private shotsBy = new Map<string, { t: number; yaw: number; pitch: number }>();
@@ -5952,6 +5957,8 @@ export class Cars {
       return;
     }
     if (was && (!now || now.vid !== was.vid || now.seat !== was.seat)) {
+      this.rearCam = false;
+      this.rearGuide?.hide();
       // out (or moved seat): my sim, its Jolt car and sound go (the driver out: the engine's stop, its tick)
       if (was.seat === 0 && was.started) was.sound?.switchOff();
       was.sound?.dispose();
@@ -6455,6 +6462,38 @@ export class Cars {
         v3.set(seat.hip.x + 0.06, 1.3, seat.hip.z).applyMatrix4(l.model.root.matrixWorld);
         cam.position.copy(v3);
       }
+      // (plan 168 phase 2: the rear camera — on the tail (a lorry's: its trailer's), high, looking back and down, wide;
+      // its guide lines on the ground behind, bending with the wheel)
+      if (this.rearCam && !aimNow && m.seat === 0 && REAR_CAM.has(l.kind)) {
+        const fw = hE.set(-1, 0, 0).applyQuaternion(l.pose.q);
+        const a = Math.atan2(fw.z, fw.x);
+        const bare = l.kind === "lorry" && (this.host.room()?.state.vehicles?.get(m.vid)?.rig ?? 0) !== 0;
+        const kind = bare ? "boxtruck" : l.kind;
+        const b = backBody(kind, l.pose.p.x, l.pose.p.z, a, l.trailer ?? 0);
+        const high = l.kind === "lorry" && !bare ? 3.4 : Math.max(1.5, l.spec.body.height * 0.9);
+        const gy = this.G.heightAt(b.tail.x, b.tail.z);
+        cam.position.set(b.tail.x + Math.cos(b.a) * 0.1, gy + high, b.tail.z + Math.sin(b.a) * 0.1);
+        cam.lookAt(b.tail.x - Math.cos(b.a) * 3.2, gy, b.tail.z - Math.sin(b.a) * 3.2);
+        cam.fov = 96;
+        cam.updateProjectionMatrix();
+        this.rearGuide ??= new RearGuide();
+        const trailer = l.kind === "lorry" && !bare;
+        const vf = l.pose.v.x * Math.cos(a) + l.pose.v.z * Math.sin(a);
+        this.rearGuide.update(
+          tp.scene,
+          { x: b.tail.x, y: gy, z: b.tail.z },
+          b.a,
+          b.width,
+          trailer ? 2.6 : Math.max(0.4, l.spec.body.behind - (l.spec.wheelbase - l.spec.front)),
+          trailer ? 0 : (m.sim?.str ?? 0) * l.spec.steer.max,
+          l.spec.wheelbase,
+          vf,
+          dt,
+        );
+      } else {
+        if (this.rearCam && (m.seat !== 0 || !REAR_CAM.has(l.kind))) this.rearCam = false;
+        this.rearGuide?.hide();
+      }
       // (a probe's close look — e2e/car-gunseat.mts: from, to, the world's)
       const peek = (globalThis as { __camPeek?: () => { from: number[]; to: number[] } | null }).__camPeek?.();
       if (peek) {
@@ -6522,6 +6561,10 @@ export class Cars {
       this.wipers = ((this.wipers + 1) % 4) as 0 | 1 | 2 | 3;
       this.wipersAuto = false;
     } else if (sw === "camera") this.cam.cycle();
+    else if (sw === "rear") {
+      const l = this.mine ? this.live.get(this.mine.vid) : null;
+      this.rearCam = !this.rearCam && !!l && this.mine?.seat === 0 && REAR_CAM.has(l.kind);
+    }
     // (plan 94 P10: the keys' slip, again — or away, if it's up)
     else if (sw === "keys") this.keysAt = this.time - this.keysAt < 9.5 ? -99 : this.time;
     // (plan 94 G6, F10b: its doors locked from the driver's seat — its empty seats then its keys' alone — or not)
@@ -7844,6 +7887,7 @@ export class Cars {
     if (m.sim?.spec.low) rows.push([["K"], `${t("carH_kDiff")} · J ${t("carH_kRange")}`]);
     const l = this.live.get(m.vid);
     if (l?.role === "police") rows.push([["G"], t("carH_kSiren")]);
+    if (l && REAR_CAM.has(l.kind)) rows.push([["P"], t("carH_kRear")]);
     rows.push([["X"], t("carH_kOut")]);
     return rows;
   }
@@ -8074,6 +8118,7 @@ export class Cars {
   }
 
   dispose() {
+    this.rearGuide?.dispose();
     this.karts?.dispose();
     this.baySnow.dispose();
     this.farFleet?.dispose();

@@ -1,4 +1,5 @@
 import { isLoadHeld, type ServerMessages } from "@yutopia/shared";
+import { BAY, BAY_BUMP, BAY_GAP, inBayFrame } from "@yutopia/shared/docks";
 import { fmtMoney } from "@yutopia/shared/jobs";
 import {
   atStop,
@@ -352,7 +353,13 @@ export function transportTick(c: WorldController) {
   stillSince ||= now;
   if (now - stillSince < 1200) return;
   const back = backPoint(String(v.kind), v.x, v.z, v.a, Number(v.trailer) || 0);
-  const at = (s: { x: number; z: number }) => Math.hypot(back.x - s.x, back.z - s.z) <= DOCK_REACH;
+  // (plan 168 F2a: at a dock with a bay, asked for once its tail's in the bay's ground — the server says whether it's
+  // in line, and what's wrong if not; no bay: within reach as before)
+  const at = (s: Stop) => {
+    if (!s.bay) return Math.hypot(back.x - s.x, back.z - s.z) <= DOCK_REACH;
+    const f = inBayFrame(s.bay, back.x, back.z);
+    return f.along < BAY_BUMP + BAY_GAP + 2.5 && f.along > -1 && Math.abs(f.across) < BAY.w * 0.75;
+  };
   const key = (w: string) => `${w}|${r.id}|${r.left}|${r.aboard.length}`;
   if (r.left > 0 && at(r.from) && tried !== key("in")) {
     tried = key("in");

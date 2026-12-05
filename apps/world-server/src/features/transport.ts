@@ -2,7 +2,8 @@ import { isLoadHeld } from "@yutopia/shared";
 import { type CarKind, carKindOf, lookFor, parkedPose, parseDamage } from "@yutopia/shared/car";
 import { modelHolds } from "@yutopia/shared/car/beds";
 import { buildLanes, nearestLane, pointOn } from "@yutopia/shared/car/lanes";
-import { BAY_STOP, bayFor, bayPoint } from "@yutopia/shared/docks";
+import { bayFor } from "@yutopia/shared/dock-sites";
+import { BAY_ANGLE, BAY_GAP, BAY_STOP, bayGrade, bayPoint, inBay } from "@yutopia/shared/docks";
 import { BUILDINGS, type Building, busKerbAt, DEPOTS, WAYS } from "@yutopia/shared/grounds";
 import { JOBS, payAt, rankOf } from "@yutopia/shared/jobs";
 import { biOf } from "@yutopia/shared/npc";
@@ -28,6 +29,8 @@ import {
   DOCKS,
   type Dock,
   DROP_REACH,
+  dockLetter,
+  dockPose,
   fitsIn,
   GIVE_UP_AFTER,
   HARD_BRAKE,
@@ -140,6 +143,11 @@ interface Run {
   late: number;
   /** (plan 151 F4a) parcels left on mats */
   mat: number;
+  /** (plan 168 F2a) cargo: each back-in's grade (0–1); the pulls forward made lining up for the one coming, and which
+   *  way it was last moving by the bay (−1 backing, 1 forward) */
+  docks: number[];
+  pulls: number;
+  pullDir: number;
 }
 
 /** Someone with a load in their hands that's no run's (a thief's; plan 148: a log). */
@@ -535,6 +543,8 @@ registerFeature((room: WorldRoom) => {
     x: number;
     z: number;
     a: number;
+    /** a lorry's trailer's angle to it */
+    rel: number;
     back: { x: number; z: number };
     stopped: boolean;
     own: (uid: number) => boolean;
@@ -548,6 +558,49 @@ registerFeature((room: WorldRoom) => {
   /** (the back-in's: its driver, or at its back — a locked one its owner's alone) */
   const mayUse = (p: Player, car: Car): boolean =>
     (!!car.vid && p.busy === `drive:${car.vid}`) || (near(p, car.back, 8) && (car.own(p.uid) || !car.locked));
+  /** (plan 168 phase 2, F2a) Backed in at a dock's stop: in its bay — straight, close to the bumpers, between the
+   *  lines — and how well (0–1, less for each pull forward it took); a dock with no bay: its back within reach, not
+   *  graded (−1). Not in: why, when it's near enough to have been tried. */
+  const dockedAt = (car: Car, s: Stop, pulls: number): { ok: boolean; grade: number; why: [string, string] | null } => {
+    const d = Math.hypot(car.back.x - s.x, car.back.z - s.z);
+    if (!s.bay) return { ok: d <= DOCK_REACH, grade: -1, why: null };
+    const { pose, width } = dockPose(s.bay, car.kind, car.x, car.z, car.a, car.rel);
+    if (inBay(pose, width)) return { ok: true, grade: bayGrade(pose, width, pulls), why: null };
+    if (d > DOCK_REACH + 4) return { ok: false, grade: 0, why: null };
+    if (pose.angle > Math.PI / 2)
+      return {
+        ok: false,
+        grade: 0,
+        why: ["Back in: its tail to the dock's door.", "Entre de ré: a traseira na porta da doca."],
+      };
+    if (pose.angle > BAY_ANGLE)
+      return {
+        ok: false,
+        grade: 0,
+        why: ["Not straight in the bay: pull forward and line up.", "Torto na vaga: vá à frente e alinhe."],
+      };
+    if (pose.gap > BAY_GAP)
+      return {
+        ok: false,
+        grade: 0,
+        why: ["Too far from the bumpers: back up closer.", "Longe dos batentes: chegue mais de ré."],
+      };
+    return {
+      ok: false,
+      grade: 0,
+      why: ["Over the bay's lines: come in between them.", "Em cima das faixas: entre no meio da vaga."],
+    };
+  };
+  /** a back-in made: its grade kept for the pay, said */
+  const docked = (p: Player, r: Run, grade: number) => {
+    r.pulls = 0;
+    r.pullDir = 0;
+    if (grade < 0) return;
+    r.docks.push(grade);
+    const g = dockLetter(grade);
+    say(p, `Docking: ${g}.`, `Encostada: ${g}.`);
+  };
+  const driving = (p: Player, car: Car) => !!car.vid && p.busy === `drive:${car.vid}`;
   const carOf = (id: string): Car | null => {
     const v: Vehicle | undefined =
       room.state.vehicles.get(id) ?? [...room.state.vehicles.values()].find((q) => q.obj === id);
@@ -561,6 +614,7 @@ registerFeature((room: WorldRoom) => {
         x: v.x,
         z: v.z,
         a: v.a,
+        rel: Number(v.trailer) || 0,
         back: backPoint(kind, v.x, v.z, v.a, Number(v.trailer) || 0),
         stopped: Math.abs(v.v) < STOPPED,
         own: (uid) => Number(def?.props?.ownerId) === uid,
@@ -579,6 +633,7 @@ registerFeature((room: WorldRoom) => {
       x: pose.x,
       z: pose.y,
       a: pose.a,
+      rel: Number(def.props?.trailer) || 0,
       back: backPoint(kind, pose.x, pose.y, pose.a, Number(def.props?.trailer) || 0),
       stopped: true,
       own: (uid) => Number(def.props?.ownerId) === uid,
@@ -725,6 +780,7 @@ registerFeature((room: WorldRoom) => {
       chain: chainOf(r.uid, now),
       hold: r.holdAt ? Math.max(0, BUS_HOLD_MS - (now - r.holdAt)) : 0,
       rough: r.brakes + r.hits,
+      docks: r.docks,
     };
   };
   const viewFor = (p: Player): TransportView => ({
@@ -849,6 +905,7 @@ registerFeature((room: WorldRoom) => {
       hits: r.hits,
       mat: r.given > 0 ? r.mat / r.given : 0,
       chain,
+      dock: r.docks.length ? r.docks.reduce((a, g) => a + g, 0) / r.docks.length : undefined,
     });
     const base = Math.round(sum.pay * share);
     // the orderer's side: an NPC fed, a player told
@@ -885,6 +942,8 @@ registerFeature((room: WorldRoom) => {
           meter: at(sum.meter),
           rough: at(sum.rough),
           mat: at(sum.mat),
+          dock: at(sum.dock),
+          dockG: r.docks.length ? r.docks.reduce((a, g) => a + g, 0) / r.docks.length : undefined,
           chainK: chain,
         });
       sendTo(p);
@@ -1011,6 +1070,9 @@ registerFeature((room: WorldRoom) => {
       paid: 0,
       late: 0,
       mat: 0,
+      docks: [],
+      pulls: 0,
+      pullDir: 0,
     };
     if (l.kind === "taxi") {
       if ("npc" in l.who) {
@@ -1132,12 +1194,10 @@ registerFeature((room: WorldRoom) => {
     const c = r.load.cargo;
     if (!takes(car, c)) return cantCarry(p, car.kind, c);
     const size = CARGO[c].size;
-    // (F6a) the back-in: its back at the dock, stopped — all of it at once (as much as fits)
-    const atDock =
-      r.hand === 0 &&
-      r.left > 0 &&
-      car.stopped &&
-      Math.hypot(car.back.x - r.load.from.x, car.back.z - r.load.from.z) <= DOCK_REACH;
+    // (F6a; plan 168 F2a) the back-in: stopped in the dock's bay — all of it at once (as much as fits)
+    const dk = r.hand === 0 && r.left > 0 && car.stopped ? dockedAt(car, r.load.from, r.pulls) : null;
+    if (dk?.why && driving(p, car)) return say(p, dk.why[0], dk.why[1], "warn");
+    const atDock = !!dk?.ok;
     if (atDock) {
       if (!mayUse(p, car)) return say(p, "That's not your car to load.", "Esse carro não é seu para carregar.", "warn");
       const n = Math.min(r.left, Math.floor(roomIn(car) / size), roomFor(car, c));
@@ -1149,6 +1209,7 @@ registerFeature((room: WorldRoom) => {
       dirty = true;
       const [cen, cpt] = cargoNames(c);
       say(p, `Loaded ${n} × ${cen} from the dock.`, `Carregou ${n} × ${cpt} da doca.`);
+      docked(p, r, dk?.grade ?? -1);
       lid(car.key);
       sendTo(p);
       return;
@@ -1175,13 +1236,10 @@ registerFeature((room: WorldRoom) => {
     if (r?.load.cargo && r.load.kind === "cargo" && car.stopped) {
       const to = r.load.to[0];
       const mine = r.aboard.get(car.key) ?? 0;
-      if (
-        to &&
-        mine > 0 &&
-        r.hand === 0 &&
-        mayUse(p, car) &&
-        Math.hypot(car.back.x - to.x, car.back.z - to.z) <= DOCK_REACH
-      ) {
+      const dk = to && mine > 0 && r.hand === 0 && mayUse(p, car) ? dockedAt(car, to, r.pulls) : null;
+      if (dk?.why && driving(p, car)) return say(p, dk.why[0], dk.why[1], "warn");
+      if (dk?.ok) {
+        docked(p, r, dk.grade);
         r.aboard.delete(car.key);
         r.given += mine;
         dirty = true;
@@ -1664,6 +1722,21 @@ registerFeature((room: WorldRoom) => {
           r.trolley = false;
           setHands(p, null, 0);
           dirty = true;
+        }
+        // (plan 168 F2a) lining up at the dock: each time it stops backing and pulls forward again by the bay
+        if (l.kind === "cargo" && p.busy.startsWith("drive:")) {
+          const s = r.left > 0 ? l.from : l.to[0];
+          const v = room.state.vehicles.get(p.busy.slice(6));
+          if (s?.bay && v && Math.hypot(v.x - s.bay.x, v.z - s.bay.z) < 26) {
+            const dir = v.v < -0.4 ? -1 : v.v > 0.6 ? 1 : 0;
+            if (dir && dir !== r.pullDir) {
+              if (dir === 1 && r.pullDir === -1) r.pulls++;
+              r.pullDir = dir;
+            }
+          } else if (r.pulls || r.pullDir) {
+            r.pulls = 0;
+            r.pullDir = 0;
+          }
         }
         if (l.kind === "taxi") taxiStep(r, p);
         if (l.kind === "bus") busStep(r, p);

@@ -21,12 +21,14 @@ import type { Controls } from "@yutopia/shared/car";
 //   flash      U               —           (the lights flashed twice — plan 93 S10)
 //   toot       Y               —           (the horn's two-tone tap)
 //   camera     C  look back B  Y / △  right stick press
+//   rear cam   P               —           (plan 168: a van's, a truck's, a lorry's, a bus's — its guide lines)
 //   look round the mouse (dragged, or the view's mouse look) · the right stick (car/cars.ts)
 //   get out    X               X / □
 //
 // A phone has neither: the screen's own wheel and pedals (car/cars.ts) set `touch`.
 
 export type Switch =
+  | "rear"
   | "lights"
   | "left"
   | "right"
@@ -61,6 +63,7 @@ const KEY_SWITCH: Record<string, Switch> = {
   KeyT: "unstick",
   KeyG: "siren",
   KeyC: "camera",
+  KeyP: "rear",
   KeyX: "exit",
   KeyE: "up",
   KeyQ: "down",

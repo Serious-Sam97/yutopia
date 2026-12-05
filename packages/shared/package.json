@@ -23,6 +23,7 @@
     "./say": "./src/say.ts",
     "./transport": "./src/transport.ts",
     "./docks": "./src/docks.ts",
+    "./dock-sites": "./src/dock-sites.ts",
     "./law": "./src/law.ts",
     "./uniform": "./src/uniform.ts",
     "./fam/police": "./src/fam/police.ts",
