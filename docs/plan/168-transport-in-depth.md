@@ -382,5 +382,19 @@ the phone from anywhere; the vehicle it names stays advice).
 - Tests: shared 150 green (depots: the fleet's eighth bay; the docks' forklifts not counted as a depot's fleet);
   the server's "the forklift: on one, the pallets are mine…" (a box truck in the bay, loaded and unloaded pallet by
   pallet). `lorry-trailer-far.glb` is over its triangle budget in life-budget.test.ts — as it was before this.
-- Not yet (3c): the dock hand seen at work, pallets drawn in the truck's back, no hand at night, the forklift's own
-  sounds (phase 17), a pallet as a Jolt body (it rides the forks as a model).
+
+### Phase 3 — the dock hand (2026-12-05, part c)
+
+- **Seen**: a dock hand at every dock with a bay (job-folk.ts: 13 of them, a name each, a hi-vis vest and a beanie),
+  between the bay and his pallets, by day — `DOCK_HAND_HOURS` 6 to 20; off shift he's gone (a `shift` folk: away when
+  its spot's null). He greets ("Back it in straight and I'll load you. Or take the forklift."); his arms up
+  (`act` wave, till phase 18's guiding clip) while he's at work on a truck in his bay (`transport.handAt`).
+- **No hand at night**: backed in with pallets outside his hours, told so ("No dock hand at this hour: the pallets are
+  yours. Take the forklift.") — the job stands, nothing moves till you're on the forklift; the run card says it
+  (`dockHand.night`).
+- `transport.offer(from, to, cargo, n)`: a cargo load laid on the board by hand (the tests': the board's own are by
+  chance).
+- Tests: `transport-night.test.ts` (no hand: told, nothing loaded); the forklift's test on a laid load (it waited on
+  the board's chance before: red one run in three after other tests had taken the cargo).
+- Left of phase 3: pallets drawn under the boxes in a truck's back (the boxes are, as before), a pallet as a Jolt body
+  (it rides the forks as a model), the forklift's own sounds (phase 17), the guiding clip (phase 18).

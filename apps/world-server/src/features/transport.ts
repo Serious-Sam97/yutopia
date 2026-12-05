@@ -25,11 +25,13 @@ import {
   carries,
   chainNext,
   classFor,
+  DOCK_HAND_HOURS,
   DOCK_HAND_MS,
   DOCK_REACH,
   DOCKS,
   type Dock,
   DROP_REACH,
+  dockHandIn,
   dockLetter,
   dockPose,
   EXPRESS,
@@ -104,6 +106,10 @@ export interface TransportHooks {
   held(car: string): number;
   /** (plan 148) a car's loose loads changed: every car's of `cargo` (features/builder.ts tells the clients) */
   onAboard: ((cargo: CargoKind, byCar: Record<string, number>) => void) | null;
+  /** (plan 168) a cargo load laid on the board by hand, dock to dock (their buildings): its id (the tests') */
+  offer(from: string, to: string, cargo: CargoKind, n: number): string | null;
+  /** (plan 168 phase 3) the docks (their buildings) where the dock hand's at work on someone's truck now */
+  handAt(): string[];
   /** a car of this key now (its kind, its back, stopped) */
   car(key: string): {
     key: string;
@@ -247,6 +253,11 @@ const FAIL_LINES: Record<Exclude<FailWhy, "quit" | "fare">, readonly [string, st
 const HOLD_MS = Number(process.env.YUTOPIA_HOLD_MS) || 5 * 60_000;
 /** (plan 168 phase 3) the dock hand's pace (a test's: shorter) */
 const HAND_MS = Number(process.env.YUTOPIA_DOCK_HAND_MS) || DOCK_HAND_MS;
+/** (tests: YUTOPIA_DOCK_HAND_HOURS "0-24" — a dock hand whatever the hour the suite's run at) */
+const HAND_HOURS = ((): readonly [number, number] => {
+  const m = /^(\d+)-(\d+)$/.exec(process.env.YUTOPIA_DOCK_HAND_HOURS ?? "");
+  return m ? [Number(m[1]), Number(m[2])] : DOCK_HAND_HOURS;
+})();
 /** (plan 151) what one says taking their order at the door: [en, pt] */
 const THANKS: readonly [string, string][] = [
   ["Thanks — just what I was waiting for.", "Obrigado — era isso que eu estava esperando."],
@@ -676,6 +687,12 @@ registerFeature((room: WorldRoom) => {
     say(p, `Docking: ${g}.`, `Encostada: ${g}.`);
   };
   const driving = (p: Player, car: Car) => !!car.vid && p.busy === `drive:${car.vid}`;
+  /** (plan 168 phase 3) a dock hand at work at this hour (none at night) */
+  const handIn = () => dockHandIn(room.state.hour, HAND_HOURS);
+  const NO_HAND = [
+    "No dock hand at this hour: the pallets are yours. Take the forklift.",
+    "Sem ajudante a esta hora: os paletes são seus. Pegue a empilhadeira.",
+  ] as const;
   /** (plan 168 phase 3) the forklift this player drives, if they're on one */
   const forkOf = (uid: number): Vehicle | null => {
     const q = [...room.state.players.values()].find((x) => x.uid === uid);
@@ -873,6 +890,7 @@ registerFeature((room: WorldRoom) => {
             next: Math.max(0, r.job.at - now),
             ...(r.fork ? { fork: r.fork.n } : {}),
             ...(forkOf(r.uid) ? { self: true } : {}),
+            ...(handIn() ? {} : { night: true }),
           }
         : undefined,
     };
@@ -1346,11 +1364,13 @@ registerFeature((room: WorldRoom) => {
         if (r.job) return;
         r.job = { car: car.key, dir: "in", stop: r.load.from, at: Date.now() + HAND_MS };
         const pallets = Math.ceil(n / per);
-        say(
-          p,
-          `The dock hand's loading: ${pallets} pallet${pallets > 1 ? "s" : ""}. Stay in the bay.`,
-          `O ajudante está carregando: ${pallets} palete${pallets > 1 ? "s" : ""}. Fique na vaga.`,
-        );
+        if (handIn())
+          say(
+            p,
+            `The dock hand's loading: ${pallets} pallet${pallets > 1 ? "s" : ""}. Stay in the bay.`,
+            `O ajudante está carregando: ${pallets} palete${pallets > 1 ? "s" : ""}. Fique na vaga.`,
+          );
+        else say(p, ...NO_HAND);
         docked(p, r, dk?.grade ?? -1);
         lid(car.key);
         dirty = true;
@@ -1396,7 +1416,9 @@ registerFeature((room: WorldRoom) => {
       if (dk?.ok && to && palletOf(r.load.cargo, r.load.n)) {
         if (r.job) return;
         r.job = { car: car.key, dir: "out", stop: to, at: Date.now() + HAND_MS };
-        say(p, "The dock hand's unloading. Stay in the bay.", "O ajudante está descarregando. Fique na vaga.");
+        if (handIn())
+          say(p, "The dock hand's unloading. Stay in the bay.", "O ajudante está descarregando. Fique na vaga.");
+        else say(p, ...NO_HAND);
         docked(p, r, dk.grade);
         lid(car.key);
         dirty = true;
@@ -1678,6 +1700,19 @@ registerFeature((room: WorldRoom) => {
   const lid = (key: string) => room.broadcast("transport:lid", { car: key });
 
   const hooks: TransportHooks = {
+    offer(from, to, cargo, n) {
+      const fb = bOf(from);
+      const tb = bOf(to);
+      if (!fb || !tb) return null;
+      const l = make("cargo", { town: true, name: tb.name }, dockAt(fb), [dockAt(tb)], cargo, n);
+      board.set(l.id, l);
+      dirty = true;
+      return l.id;
+    },
+    handAt() {
+      if (!handIn()) return [];
+      return [...runs.values()].flatMap((r) => (r.job?.stop.building && !forkOf(r.uid) ? [r.job.stop.building] : []));
+    },
     pick(client, p, d) {
       const cargo = cargoOfDrop(d.item);
       if (!cargo || busyHands(p)) return;
@@ -2014,6 +2049,9 @@ registerFeature((room: WorldRoom) => {
               if (palletOut(car, n)) continue;
               sendTo(p);
             }
+          } else if (!handIn()) {
+            // (no hand at night: nothing moves till I'm on the forklift)
+            j.at = now + HAND_MS;
           } else if (now >= j.at) {
             j.at = now + HAND_MS;
             dirty = true;

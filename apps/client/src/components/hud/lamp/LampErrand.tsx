@@ -251,7 +251,13 @@ export function LampErrand() {
           · <b>I</b> {pt ? "sobe" : "up"} <b>K</b> {pt ? "desce" : "down"}
         </div>
       )}
-      {run.dockHand && !run.dockHand.self && (
+      {run.dockHand?.night && !run.dockHand.self && (
+        <div className="l-errand-count" data-errand-nohand="">
+          {pt ? "Sem ajudante a esta hora · pegue a empilhadeira" : "No dock hand at this hour · take the forklift"} ·{" "}
+          {run.dockHand.left} {pt ? "paletes" : "pallets"}
+        </div>
+      )}
+      {run.dockHand && !run.dockHand.self && !run.dockHand.night && (
         <div className="l-errand-count" data-errand-dockhand="">
           {run.dockHand.dir === "in"
             ? pt

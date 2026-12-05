@@ -1,10 +1,13 @@
 import { ANIM, seatByte, spaceGroundOf } from "@yutopia/shared";
 import { layoutOf } from "@yutopia/shared/building-styles";
 import { DEPOT_DESK, type DepotKit, depotHeading, depotPoint, TOWN_DEPOT } from "@yutopia/shared/depots";
+import { bayFor, yardOf } from "@yutopia/shared/dock-sites";
+import { bayPoint, inBayFrame } from "@yutopia/shared/docks";
 import { faceByte } from "@yutopia/shared/facing";
 import { BUILDINGS, DEPOTS, STATION, STREET } from "@yutopia/shared/grounds";
 import { CLINIC_KEY, isJob, type JobId } from "@yutopia/shared/jobs";
 import { biOf } from "@yutopia/shared/npc";
+import { DOCKS, dockHandIn } from "@yutopia/shared/transport";
 import { wire } from "../cast.ts";
 import { Npc, type Player } from "../schema.ts";
 import { seatFacing, type WorldRoom } from "../WorldRoom.ts";
@@ -28,6 +31,8 @@ interface Folk {
   /** greeted lately, by uid */
   met: Map<number, number>;
   placed: boolean;
+  /** (plan 168) works by the hour: away when their spot's null */
+  shift?: boolean;
 }
 
 const GREET_R = 3.2;
@@ -81,6 +86,21 @@ const LOOKS = {
     bottom: "trousers",
     bottomColor: "#5fa59a",
     shoes: "sneakers",
+  },
+  dockhand: {
+    gender: "masculine",
+    skin: "#b98a68",
+    hair: "short",
+    hairColor: "#2a211b",
+    top: "sweater",
+    topColor: "#4a5560",
+    outer: "vest",
+    outerColor: "#e58a1f",
+    bottom: "trousers",
+    bottomColor: "#2e3138",
+    shoes: "boots",
+    accessory: "beanie",
+    accessoryColor: "#27323d",
   },
   teller: {
     gender: "masculine",
@@ -220,6 +240,66 @@ registerFeature((room: WorldRoom) => {
     hi: () => ["Next, please! Deposits and withdrawals here.", "Próximo! Depósitos e saques aqui."],
   });
 
+  // (plan 168 phase 3, F1a) a dock hand at every dock with a bay, by its pallets, by day (shared DOCK_HAND_HOURS):
+  // his arms up while he's at work on a truck in his bay (transport.ts handAt)
+  const HAND_NAMES = [
+    "Zé",
+    "Tonho",
+    "Beto",
+    "Chico",
+    "Nando",
+    "Duda",
+    "Juca",
+    "Tião",
+    "Leco",
+    "Miro",
+    "Guto",
+    "Dinho",
+    "Caco",
+  ];
+  const hands = new Map<string, Folk>();
+  DOCKS.forEach((d, i) => {
+    const f = make(
+      `folk:dockhand:${d.building}`,
+      HAND_NAMES[i % HAND_NAMES.length],
+      "Dock hand\x1fAjudante de doca",
+      LOOKS.dockhand,
+      {
+        job: "transport",
+        spot: () => {
+          if (!dockHandIn(room.state.hour)) return null;
+          const b = BUILDINGS.find((q) => q.key === d.building);
+          const bay = b ? bayFor(b) : null;
+          if (!b || !bay) return null;
+          // (between the bay and his pallets, a step nearer the wall, facing the bay's mouth)
+          const st = yardOf(b, bay).stack;
+          const f = inBayFrame(bay, st.x, st.z);
+          const at = bayPoint(bay, Math.max(1.4, f.along - 1.6), f.across * 0.62);
+          return { x: at.x, y: at.z, level: 0, a: bay.a };
+        },
+        hi: (hired) =>
+          hired
+            ? [
+                "Back it in straight and I'll load you. Or take the forklift.",
+                "Encoste reto que eu carrego. Ou pegue a empilhadeira.",
+              ]
+            : ["Mind the bay: trucks back in here.", "Cuidado com a vaga: caminhão entra de ré aqui."],
+      },
+    );
+    f.shift = true;
+    hands.set(d.building, f);
+  });
+  const handsTick = () => {
+    const at = new Set(room.transport?.handAt() ?? []);
+    for (const [key, f] of hands) {
+      if (!f.placed) continue;
+      const on = at.has(key);
+      if (on === (f.npc.act === "wave")) continue;
+      f.npc.act = on ? "wave" : "";
+      f.npc.actAt = on ? Date.now() : 0;
+    }
+  };
+
   /** One at their spot: stood facing as it says, or sat in the chair under it (the receptionist's, the nurse's). */
   const pose = (f: Folk, at: { x: number; y: number; level: number; a: number }) => {
     const n = f.npc;
@@ -243,6 +323,12 @@ registerFeature((room: WorldRoom) => {
     syncDispatchers();
     for (const f of folk) {
       const at = f.spot();
+      // (plan 168: off shift — a dock hand at night — gone home)
+      if (!at && f.shift && f.placed) {
+        room.state.npcs.delete(f.npc.id);
+        f.placed = false;
+        f.npc.act = "";
+      }
       // (plan 156: moved with their place — a depot God mode moved)
       const there = f.npc.level === at?.level && Math.hypot(f.npc.x - at.x, f.npc.y - at.y) < 1.5;
       if (!at || (f.placed && (f === nurse || there))) continue;
@@ -347,6 +433,7 @@ registerFeature((room: WorldRoom) => {
       if (now - greetAt > 700) {
         greetAt = now;
         greet(now);
+        handsTick();
       }
     },
     // (woken at the clinic — inside its door: WorldRoom.clinicSpot — the receptionist sees them out)

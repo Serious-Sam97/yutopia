@@ -113,6 +113,10 @@ export const palletsOf = (c: CargoKind | null, n: number): number => {
 };
 /** The dock hand brings a pallet this often (ms), the truck in the bay. */
 export const DOCK_HAND_MS = 12_000;
+/** The dock hands' hours (from, to): at night there's none — the pallets are yours, on the forklift. */
+export const DOCK_HAND_HOURS = [6, 20] as const;
+export const dockHandIn = (hour: number, hours: readonly [number, number] = DOCK_HAND_HOURS): boolean =>
+  hour >= hours[0] && hour < hours[1];
 
 // ── (plan 168 phase 3, F1a) the forklift ──
 /** Its forks: how high they go (m, at 1), how fast (of that a second); set down at or under `low`, at a truck's bed at
@@ -690,6 +694,8 @@ export interface RunView {
     /** (the forklift) units on my forks; I'm on one: the hand's left it to me */
     fork?: number;
     self?: boolean;
+    /** no dock hand at this hour: the forklift's the only way */
+    night?: boolean;
   };
   /** ms since taken, since picked up (food's warmth), its time */
   ms: number;

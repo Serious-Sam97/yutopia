@@ -86,3 +86,19 @@ test("pallets: a load of 8 places and up of a cargo that rides them; parcels and
   assert.equal(palletOf("parcel", 40), 0);
   assert.equal(palletsOf(null, 3), 0);
 });
+
+test("(plan 168 phase 3) the dock hands' hours: 6 to 20 — none at night", async () => {
+  const { dockHandIn, DOCK_HAND_HOURS } = await import("./transport.ts");
+  assert.deepEqual([...DOCK_HAND_HOURS], [6, 20]);
+  for (const [h, on] of [
+    [5.9, false],
+    [6, true],
+    [12, true],
+    [19.99, true],
+    [20, false],
+    [23.5, false],
+    [0, false],
+  ] as const)
+    assert.equal(dockHandIn(h), on, `${h} h`);
+  assert.ok(dockHandIn(3, [0, 24]));
+});

@@ -18,6 +18,7 @@ process.env.YUTOPIA_WORLD_SECRET = "test";
 process.env.YUTOPIA_INTERNAL_SECRET = "test";
 // (plan 168 phase 3: the dock hand's pallets come quickly here)
 process.env.YUTOPIA_DOCK_HAND_MS = "300";
+process.env.YUTOPIA_DOCK_HAND_HOURS = "0-24";
 
 const PORT = 33600 + Math.floor(Math.random() * 100); // (its own hundred)
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
@@ -384,14 +385,13 @@ test("the forklift: on one, the pallets are mine — forks down at the dock's st
   assert.ok(p && room.jobs);
   await room.jobs.done(p, "transport", 0, 120);
   const { palletsOf, forkPoint, FORK } = await import("@yutopia/shared/transport");
-  const onPallets = () =>
-    a.view?.board.find((l) => l.kind === "cargo" && !l.held && l.needs !== "lorry" && palletsOf(l.cargo, l.n) >= 2);
+  // (a load on pallets laid on the board: two pallets of crates — a box truck's, a Driver's to take —, the barn's dock
+  // to the market's)
+  const id = room.transport?.offer("barn", "market", "crate", 8);
+  assert.ok(id && palletsOf("crate", 8) === 2);
   a.room.send("transport:board", {});
-  for (let i = 0; i < 60 && !onPallets(); i++) {
-    await sleep(1000);
-    a.room.send("transport:board", {});
-  }
-  const cargo = onPallets();
+  await waitFor(() => !!a.view?.board.some((l) => l.id === id));
+  const cargo = a.view?.board.find((l) => l.id === id);
   assert.ok(
     cargo?.cargo && cargo.from.bay && cargo.from.stack && cargo.to[0].bay && cargo.to[0].stack,
     "a load on pallets",
