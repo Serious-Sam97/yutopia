@@ -272,14 +272,20 @@ export class Light3 {
     this.skySig = sig;
     const W = map.width;
     const H = map.height;
+    // (its tiles read in the map's own frame: a world map's are the world's — its corner at (ox, oy) — a local view's
+    // its own. The view's first one at start is the world's, the next its local view, the same key: read as a local
+    // one, the world's gave a lot with no open tile, kept for good — plan 163)
+    const ax = map.world ? (map.ox ?? 0) : 0;
+    const ay = map.world ? (map.oy ?? 0) : 0;
     const d = new Uint8Array(W * H * 4);
     for (let y = 0; y < H; y++)
       for (let x = 0; x < W; x++) {
-        const ch = cellOf(map, x, y);
+        const ch = cellOf(map, x + ax, y + ay);
         // (plan 130: a tile a slab's edge cuts off the whole metre — its middle out of it — open if its part is)
         const open = (c: string) => c === "a" || c === "c";
         const part =
-          !open(ch) && [0.25, 0.75].some((u) => [0.25, 0.75].some((v) => open(floorAtPoint(map, x + u, y + v))));
+          !open(ch) &&
+          [0.25, 0.75].some((u) => [0.25, 0.75].some((v) => open(floorAtPoint(map, x + ax + u, y + ay + v))));
         d[(y * W + x) * 4] = (open(ch) || part) && !under(x + 0.5, y + 0.5) ? 255 : 0;
       }
     this.sky.dispose();

@@ -234,7 +234,7 @@ check. Most are anonymous and non-instanced, about 1k triangles each:
 - **A sun key with shade.** Under the open sky by day the fill is a quarter less (`1 − 0.55k`) and the sun stronger
   (`1 + 1.0k`), so the lit side stays where it was. Measured on stills at noon: town's walls in shade ~7% darker,
   its sunlit road the same.
-- **Not on this balance:** the campus and the lot are lit by their light volumes (`yu|lightvol-*`).
+- **Not on this balance (fixed in the leftovers):** the lot's open-sky mask was empty — see below.
 - **Looked at and left as they are:**
   - Contact shade under cars and people is GTAO's on High (post3d.ts `addAO`); Medium has none.
   - The sky's environment on world materials: the grounds' materials are rough, and an env on them all is a cost
@@ -329,10 +329,29 @@ check. Most are anonymous and non-instanced, about 1k triangles each:
   - A sunlit cheek of the default tone (#c68a5e) at noon measured RGB 199,115,63, saturation 0.69.
   - `SKIN_RICH` 1.1 → 0.8 brings it to ~0.56; the arm went 0.45 → 0.35.
   - The deepest tones (lightness below 0.35) are kept up to +0.25 richer, so they don't go ashen.
-- **Still left:**
-  - The campus and lot light volumes aren't on the sun key.
-  - The snow's sparkle doesn't know the sun's shadow (the layer runs before the lights).
-  - `life-budget.test.ts`'s lorry-trailer far-model budget fails; nothing here touches it.
+- **The lot's open sky** (`tp/light3d.ts` `openSky`). The lot didn't follow the sun key: with the sun turned to
+  0.02 its pixels didn't move, while town's did. The cause was its open-sky mask (`lmSky`), all zeros: 0 open tiles
+  of 160×94.
+  - At start the view hands the light the world-frame map once (view.ts `light.update(map…)`). Its tiles were read
+    as a local view's, so the lot's tiles (x −56…−13) were looked up at x 0…160, which is not open sky.
+  - The next update brings the local view, but with the same key (the same origin, the same floor), so it was
+    skipped. The mask stayed empty for good: 3,168 open tiles when built again.
+  - Broken since plan 72's world frame (d9f17754, 2026-11-05). Now the tiles are read in the map's own frame.
+  - What the mask drives comes back on the lot:
+    - by day, the sun key and the open sky's ambient;
+    - after dark, 10-25's "outside after dark is pitch black" (a70223a6): the lot black away from lamps, a person
+      standing on it a silhouette, the eyes' fill coming up slowly.
+  - For the month the mask was empty, the lot at night was lit like a room (moonlit blue). The cars beside it
+    keep their light; they aren't drawn through the lot's light volume.
+- **The sparkle in shade** (`tp/wx3d.ts`). The snow layer runs before the lights, so the sparkle can't know the
+  shadow there.
+  - It's now worked out there (`wxSpark`) and added after the lights.
+  - It's scaled by how much of the sun the directional light's shadow left at that pixel (`wxSunSeen`, read in
+    three's directional loop, which the light patches expand first).
+  - A shader without that loop keeps the sparkle whole.
+  - Checked on a still: sparkles round the player's shadow on fresh snow, none in it. `wx3d.test.ts` checks the
+    wiring.
+- **Still left:** `life-budget.test.ts`'s lorry-trailer far-model budget fails; nothing here touches it.
 
 ## Cost section
 

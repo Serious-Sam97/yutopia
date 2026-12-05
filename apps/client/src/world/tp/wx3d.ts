@@ -587,7 +587,8 @@ const FRAG = `
         vec3 gn = normalize(wxNw + 0.9 * (vec3(wxH(gc + 1.3), wxH(gc + 2.7), wxH(gc + 5.1)) - 0.5));
         vec3 gh = normalize(normalize(cameraPosition - gp) + normalize(wxSun.xyz));
         float sp = pow(max(dot(gn, gh), 0.0), 160.0) * (1.0 - smoothstep(0.1, 0.32, length(fract(gq) - 0.5)));
-        totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * sp * 4.0 * cov * (1.0 - 0.7 * wxMelt) * wxSun.w * (1.0 - smoothstep(9.0, 22.0, gd));
+        // (added after the lights, as much as the sun reaches it — none in shade: SPARK_LIT)
+        wxSpark = vec3(1.0, 0.97, 0.9) * sp * 4.0 * cov * (1.0 - 0.7 * wxMelt) * wxSun.w * (1.0 - smoothstep(9.0, 22.0, gd));
       }
     }
 #endif
@@ -686,6 +687,27 @@ export function kindOf(m: Material): WxKind {
   if (k) return k;
   return m.transparent ? "none" : "thing";
 }
+// (plan 163) the sparkle (FRAG's wxSpark) only where the sun reaches: the directional lights' loop — expanded by the light
+// patch before the layer (light3d.ts balanced) — tells how much of the sun its shadow left (wxSunSeen), and the sparkle's
+// added after the lights by it. A shader whose loop isn't expanded keeps it whole (wxSunSeen 1).
+const SPARK_DIR = "directionalLight = directionalLights[ i ];";
+const SPARK_SHADOW = "#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )";
+const SPARK_RE = "RE_Direct( directLight, geometryPosition";
+function sparkLit(fs: string): string {
+  const d = fs.indexOf(SPARK_DIR);
+  if (d < 0) return fs;
+  const sh = fs.indexOf(SPARK_SHADOW, d);
+  const re = fs.indexOf(SPARK_RE, d);
+  if (sh < 0 || re < 0 || sh > re) return fs;
+  return (
+    fs.slice(0, sh) +
+    "wxDirPre = dot( directLight.color, vec3( 1.0 ) );\n\t\t" +
+    fs.slice(sh, re) +
+    "wxSunSeen = max( wxSunSeen, dot( directLight.color, vec3( 1.0 ) ) / max( wxDirPre, 1e-5 ) );\n\t\t" +
+    fs.slice(re)
+  ).replace("DirectionalLight directionalLight;", "DirectionalLight directionalLight;\n\twxSunSeen = 0.0;");
+}
+
 /** The whole layer on an outdoor material's shader: the press and the dusting by its kind. */
 export function layerShader(
   sh: { uniforms: Record<string, unknown>; vertexShader: string; fragmentShader: string },
@@ -722,8 +744,13 @@ export function layerShader(
     )
     .replace(
       "#include <emissivemap_fragment>",
-      `${own ? FRAG.replaceAll("wxSnow", "wxCarSnow") : FRAG}\n#include <emissivemap_fragment>`,
+      `vec3 wxSpark = vec3( 0.0 );\nfloat wxSunSeen = 1.0;\nfloat wxDirPre = 0.0;\n${own ? FRAG.replaceAll("wxSnow", "wxCarSnow") : FRAG}\n#include <emissivemap_fragment>`,
+    )
+    .replace(
+      "#include <lights_fragment_end>",
+      "#include <lights_fragment_end>\ntotalEmissiveRadiance += wxSpark * clamp( wxSunSeen, 0.0, 1.0 );",
     );
+  sh.fragmentShader = sparkLit(sh.fragmentShader);
 }
 
 /** The grass's detail (W3): fine blades light and dark, soft clumps, a little clover and a few small

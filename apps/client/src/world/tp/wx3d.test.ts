@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { groundsRng } from "@yutopia/shared/grounds";
-import { BoxGeometry } from "three";
+import { BoxGeometry, ShaderChunk } from "three";
 import { G, tinted } from "./campus";
 import { landAround } from "./land-block";
 import { driftAlong, flatSnow, icicles, slopeSnow, snowBox } from "./snow3d";
@@ -186,6 +186,38 @@ test("the shaders: the press on the vertex, the dusting by kind, none on a 'none
   layerShader(none, "none");
   assert.doesNotMatch(none.fragmentShader, /wxGrain/);
   assert.match(none.vertexShader, /wxTag/, "the press still");
+});
+
+test("the sparkle only where the sun reaches: read off the directional lights' shadow, added after the lights", () => {
+  const sh = {
+    uniforms: {} as Record<string, unknown>,
+    vertexShader: "#include <common>\nvoid main() {\n#include <begin_vertex>\n#include <project_vertex>\n}",
+    fragmentShader: `#include <common>\nvoid main() {\n#include <emissivemap_fragment>\n${ShaderChunk.lights_fragment_begin}\n#include <lights_fragment_end>\n}`,
+  };
+  layerShader(sh, "land");
+  const f = sh.fragmentShader;
+  const at = (s: string) => f.indexOf(s);
+  assert.ok(
+    at("vec3 wxSpark") >= 0 && at("vec3 wxSpark") < at("wxSpark = vec3(1.0, 0.97, 0.9)"),
+    "declared before it's set",
+  );
+  assert.match(f, /wxSunSeen = 0\.0;/);
+  const loop = at("directionalLight = directionalLights[ i ];");
+  const shadow = f.indexOf("directLight.color *= ( directLight.visible", loop);
+  assert.ok(loop < at("wxDirPre = dot") && at("wxDirPre = dot") < shadow, "before its shadow");
+  assert.ok(at("wxSunSeen = max") > shadow, "after its shadow");
+  assert.ok(at("totalEmissiveRadiance += wxSpark") > at("#include <lights_fragment_end>"), "after the lights");
+  assert.doesNotMatch(f, /totalEmissiveRadiance \+= vec3\(1\.0, 0\.97, 0\.9\) \* sp/, "not before them");
+  // (a shader whose loop isn't expanded: the sparkle whole, as before)
+  const bare = {
+    uniforms: {} as Record<string, unknown>,
+    vertexShader: sh.vertexShader,
+    fragmentShader:
+      "#include <common>\nvoid main() {\n#include <emissivemap_fragment>\n#include <lights_fragment_end>\n}",
+  };
+  layerShader(bare, "land");
+  assert.doesNotMatch(bare.fragmentShader, /wxSunSeen = 0\.0/);
+  assert.match(bare.fragmentShader, /float wxSunSeen = 1\.0;/);
 });
 
 test("the view's ease: at once the first time, then eased; going when it falls; held for the stills", () => {
