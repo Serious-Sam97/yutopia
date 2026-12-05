@@ -1,8 +1,9 @@
 # Plan 164 — the draws: a crowd and the town at the frame rate
 
-**Status:** built 2026-12-05 — phases 0, 1, 2, 6 and 7; 3 dropped, 4 and 5 not built (the reasons under Built); the
-checks and the cost section at the end. **F5's numbers on the M1's proxy aren't met**: the crowd 18 → 23.5 fps
-(wanted ≥ 35), Main Street 32 → 35 (wanted ≥ 55). Planned 2026-12-05. Forks decided one by one 2026-12-05: F1 a (**dropped 12-05 after phase 1's bench: see
+**Status:** built 2026-12-05 — phases 0, 1, 2, 6, 7 and 9 (the parked bikes, the sparse tree kinds); 3 dropped, 4
+and 5's near car not built (the reasons under Built); the checks, the localized specs and the cost section at the
+end. **F5's numbers on the M1's proxy aren't met**: the crowd 18 → ~23 fps (wanted ≥ 35), Main Street 32 → 37–39
+(wanted ≥ 55). Planned 2026-12-05. Forks decided one by one 2026-12-05: F1 a (**dropped 12-05 after phase 1's bench: see
 Built**), F2 a, F3 a, F5 a, F6 b (no sign-offs: every
 phase straight through, the stills at the end); F4 by phase 0's census.
 
@@ -247,10 +248,39 @@ group in one go, so the group never learnt which of its own children had moved):
 the next pass. Stills side by side, phase 1's build against the last: a person's shadow, the Kart Park, the lot's
 parked cars from two sides, the far tree line, the woods — the same. The memcheck: see the cost section.
 
-**Not run:** the localized Playwright specs this phase lists (people-3d, wardrobe, cloth, the cars', bikes, damage,
-godmode-vehicles): every one of them swaps the shared dev world for its fixture and most log in as Ana. What they
-would cover was checked by the unit tests (`life-shadow`, `merge-static`, `lazy-matrices`), the probes above and
-the stills; **God mode moving a town piece with the quiet pass on wasn't exercised by hand**.
+**The localized specs, run after (2026-12-05, the last build, the dev world exported before and brought back
+after):** green — `people-3d`, `wardrobe` ×3, `car` ×3, `car-look`, `godmode-buildings`, `godmode-select`,
+`godmode-vehicles`, `godmode` (publish and roll back), `grounds` ×4, `kart-layout`, `kart-park`, `lighting` ×4:
+God mode placing, moving and removing with the quiet pass on is in those. `sway` was red on this build **and on
+phase 1's**: its made satchel is rigid on the pelvis since plan 134 phase 4 (`tools/art/life/extras.py`
+`side_bag`), it never swung — the spec now wears the backpack (548e8a58), green. `godmode-redraw` is flaky on
+both builds (a 33 ms frame against its 25: 2 red of 7 runs on phase 1's build, 4 of 9 on the last; the same with
+`?fartrees=block` and `?paint=off`): a frame's margin on this machine, not these phases', left as it is. **Not
+run:** the bikes' and the damage's checks — they are scripts that play as Ana (`e2e/*.mts`), not specs.
+
+**Phase 9 (2026-12-05): what the M1's profile points at.** A CPU profile of Main Street on the M1's proxy
+(`PROFILE=1`): three's own render 38 % of the frame (`renderBufferDirect` 22 %, the render list 9 %), the lazy
+matrix pass 8 %, outside JS 27.5 %. Phase 1 → 8 took 173 draws and 7.1 ms off that frame: ~30 µs a draw there.
+- **A parked bike** (`tp/bike/model.ts`, `car/cars.ts` `BIKE_FAR`): it was a draw a material, 23, out to 140 m —
+  five of them stand on Main Street. Still, its plain pieces are one mesh a side (23 → 17 at it); past 30 m (in
+  again at 26) all of it is one mesh, its colours, roughness and metalness on its points (`car/far-fleet.ts`'s
+  material), the clear lens and the spokes' cut-out disc left out (a first try drew the disc whole: grey plates
+  for wheels at 44 m — seen in the stills). 23 → 1; `?bikefar=off` the old.
+- **Sparse tree kinds by the square** (`tp/grounds-stream.ts` `TREE_SPARSE`): a far block's kind with ≤ 48 trees
+  in its 256 m square goes into the square's pool, not its 64 m cell's (a draw a kind a cell for a handful of
+  trees): 83 → 74 of Main Street's tree draws. `?sparse=off` the old.
+- Together **529 → 471 draws** from Main Street on Low (a frame's own count, the same spot and hour).
+- **Sized and not built.** *The kit buildings' far cells merged across cells*: four cells are in view from Main
+  Street, 13 draws over 9 materials — 4 draws to win. *The Kart Park by bigger merge cells*: 97 → 100 / 95 / 83
+  draws at 144 / 96 / 400 m — its draws are its materials (20 pictured boards, 14 lamps with their own glow, the
+  bridge, the gantry), not its cells; tried and taken out. *The near car at load* (phase 5 without Blender): of a
+  saloon's 160 pieces 68 are plain (chrome, rubber, steel, the gaps: 16 kinds), and what could safely be one mesh
+  a part — not the wheels (the rim's colour, the discs and a changed wheel are found by name), not the lamps'
+  reflectors (a shot finds them), not the body's chrome and rubber (the rear bumper is cut out of them) — is ~30
+  draws of the ~138 drawn, on the one car I'm at; a burnt one's chrome would stay bright (the far material takes
+  its roughness from its points). Not built: the plan's ≤ 40 is its materials (trim, vinyl, dash and the
+  underside each their own picture; 50 materials), an atlas and a re-export of every car in Blender — a plan of
+  its own.
 
 ## Cost section
 
@@ -289,9 +319,21 @@ this plan (6ab4b710), fps only.
   `tp/merge-static.ts`'s paint, `tp/grounds-stream.ts`'s `fillFar`; three flags to see the old way
   (`?paint=off`, `?fartrees=block`, phase 1's car range in `car/cars.ts`).
 
+**After phase 9** (aa144a8e, one run a side against the table's last column, then Main Street on the M1's proxy
+twice more a side, back to back): Main Street's frame 641 → 588 draws on Low, 692 → 647 on High. On the M1's proxy
+standing 37.2 → 38.1–39.0 fps, the main thread 24.5 → 23.3–24.0 ms; walking 35.3 → 36.0–36.6, 25.5 → 24.4–24.9
+(this pair's own runs: the table's 35.1 and 22.3 were another hour's, and a first run with a storey loading in it
+is left out). Medium 120 there 89.8 → 102.8 standing, 83.3 → 86.8 walking; High 59.2 standing, 57.2 walking. The
+crowd and the lot as they were (nothing here was theirs: the crowd 37.4 on High, 21.6 on the M1's proxy, 49.6 on
+Medium — within a run's spread of the table). A millisecond: the town's draws that were cheap to take are taken.
+The memcheck on it, three cycles (the short car's life, no long road): every line ok — the page's heap 1531.6 → 1551.9 MB against the warm cycle, geometries 4039 → 4064, textures 616 → 609, programs 354 → 351; the world-server's heap 236.2 → 236.8 MB. The unit tests near it (`lazy-matrices`, `merge-static`, `culling`, `street-bounds`: 43) and the type-check pass.
+
 **Left, by what the numbers say:** the crowd is people — 22 draws each and their poses (people 6.1 ms + matrices 4.0
 of the M1's 40); F1's merged person was dropped on phase 1's bench (the 6–11 m ring, where it would apply, already
 holds), so the next step there is fewer draws on the *near* person (the 9 see-through ones: brows 5, lashes 3
 could be one card set) rather than a far stand-in. The town on the M1 is `main` — three's own render list and
-draw calls for ~650 draws: the signs' atlas, the kit buildings' far levels and the land's blocks (phase 6's
-leftovers), and phase 5's cars in Blender.
+draw calls for ~590 draws now. Phase 9 sized the rest: the kit buildings' far levels are 4 draws, not worth it;
+the Kart Park's ~97 from Main Street are its own materials (a far form of it, one mesh past ~250 m with its lamps
+kept, would be ~50 of them); the signs' atlas ~20; the land's blocks 47; the near car a plan of its own in
+Blender. Together they are perhaps 3 ms of the ~6 the M1 is short of in town (24 ms of main thread against the 18 a 55 fps frame has): the rest is the frame's whole main thread (three's
+render 38 % of it, the matrices 8 %, the game's own logic and people the rest), not one owner's draws.
