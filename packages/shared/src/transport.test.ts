@@ -431,3 +431,24 @@ test("(plan 168 phase 16) glass: the Senior driver's — a knock a crate shrugs 
   assert.ok(isLoadHeld(heldOfCargo("glass")));
   assert.equal(cargoOfHeld("load_glass"), "glass");
 });
+
+test("(plan 168 phase 15) the people: two dispatchers by the hour, a dock hand's couple of lines by his dock", async () => {
+  const { DISPATCH, DISPATCHERS, dispatcherAt, dispatchLine, DOCK_HAND, dockHandLine, COOK_WAIT, CLERK_SAYS } =
+    await import("./transport");
+  assert.equal(dispatcherAt(6), "day");
+  assert.equal(dispatcherAt(17.9), "day");
+  assert.equal(dispatcherAt(18), "night");
+  assert.equal(dispatcherAt(3), "night");
+  assert.ok(dispatchLine(10, "first", 0)[0].startsWith(`${DISPATCHERS.day.name}: “`));
+  assert.ok(dispatchLine(23, "good", 0.99)[1].startsWith(`${DISPATCHERS.night.name}: “`));
+  for (const who of ["day", "night"] as const)
+    for (const ls of Object.values(DISPATCH[who])) {
+      assert.ok(ls.length > 0);
+      for (const l of ls) assert.ok(l[0] && l[1] && Buffer.byteLength(l[1]) < 200);
+    }
+  // the same man at the same dock: the same two lines, another dock another man's
+  assert.deepEqual(dockHandLine("sawmill", "in", 0), dockHandLine("sawmill", "in", 2));
+  assert.notDeepEqual(dockHandLine("sawmill", "in", 0), dockHandLine("sawmill", "in", 1));
+  assert.ok(DOCK_HAND.in.includes(dockHandLine("barn", "in")) && DOCK_HAND.done.includes(dockHandLine("barn", "done")));
+  assert.ok(COOK_WAIT.length >= 3 && CLERK_SAYS.length >= 3);
+});

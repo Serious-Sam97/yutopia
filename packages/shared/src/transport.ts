@@ -460,6 +460,126 @@ export function busStopPay(l: Pick<Load, "pay" | "time" | "to">, i: number, ms: 
   return { pay: Math.round(each * onTime), late: Math.round(each * (1 - onTime)) };
 }
 
+// ── (plan 168 phase 15) the people: the dispatchers (two — the day's, the night's), the dock hands, the cook, the
+// clerk — what each says ──
+export interface Dispatcher {
+  name: string;
+  /** on from this hour to that one (the other the rest of the day) */
+  from: number;
+  to: number;
+}
+export const DISPATCHERS: { day: Dispatcher; night: Dispatcher } = {
+  day: { name: "Marta", from: 6, to: 18 },
+  night: { name: "Joaquim", from: 18, to: 6 },
+};
+export const dispatcherAt = (hour: number): "day" | "night" => {
+  const h = ((hour % 24) + 24) % 24;
+  return h >= DISPATCHERS.day.from && h < DISPATCHERS.day.to ? "day" : "night";
+};
+export type DispatchSays = "first" | "good" | "pack" | "keys" | "off";
+type Line = [string, string];
+/** What the dispatcher on says: the shift's first load, a good run, the backpack handed over, the fleet's keys, off
+ *  duty. (A bad run's word is phase 14's, by its cause.) */
+export const DISPATCH: Readonly<Record<"day" | "night", Readonly<Record<DispatchSays, readonly Line[]>>>> = {
+  day: {
+    first: [
+      [
+        "First one of the day. Bring it back in one piece — and yourself.",
+        "A primeira do dia. Volte inteiro — você e a carga.",
+      ],
+      ["Morning. Board's full, roads are white. Off you go.", "Bom dia. Quadro cheio, estrada branca. Pode ir."],
+    ],
+    good: [
+      ["Clean run. That's how it's done.", "Corrida limpa. É assim que se faz."],
+      ["They rang to say thanks. That never happens.", "Ligaram pra agradecer. Isso nunca acontece."],
+      ["On time and whole. I'll remember that.", "No horário e inteira. Vou lembrar disso."],
+    ],
+    pack: [
+      [
+        "Backpack's on the hook by the door. Zip it — it's cold out.",
+        "A mochila está no gancho da porta. Feche o zíper — está frio.",
+      ],
+    ],
+    keys: [
+      [
+        "Keys are on the board. Check the doors before you pull out.",
+        "As chaves estão no quadro. Confira as portas antes de sair.",
+      ],
+    ],
+    off: [["Go on, then. Same again tomorrow.", "Vai lá. Amanhã tem mais."]],
+  },
+  night: {
+    first: [
+      ["Night shift. Fewer cars, more ice. Take it steady.", "Turno da noite. Menos carros, mais gelo. Vai com calma."],
+      [
+        "Evening. No dock hands till six — the forklift's yours.",
+        "Boa noite. Sem ajudantes até as seis — a empilhadeira é sua.",
+      ],
+    ],
+    good: [
+      ["Not a scratch, in the dark. Good.", "Nem um arranhão, no escuro. Bom."],
+      ["Quick and quiet. That's a night driver.", "Rápido e sem barulho. Isso é motorista da noite."],
+      ["That's one less to worry about.", "Uma preocupação a menos."],
+    ],
+    pack: [["Backpack's by the heater. Bring it back dry.", "A mochila está perto do aquecedor. Devolva seca."]],
+    keys: [
+      [
+        "Keys. Lights on, and mind the deer on the east road.",
+        "Chaves. Farol aceso, e cuidado com os cervos na estrada leste.",
+      ],
+    ],
+    off: [["Get some sleep. I can't.", "Vai dormir. Eu não posso."]],
+  },
+};
+/** One of the dispatcher's lines at this hour, with their name: [en, pt]. */
+export const dispatchLine = (hour: number, what: DispatchSays, pick: number): Line => {
+  const who = dispatcherAt(hour);
+  const ls = DISPATCH[who][what];
+  const l = ls[Math.min(ls.length - 1, Math.floor(Math.max(0, pick) * ls.length))] as Line;
+  const n = DISPATCHERS[who].name;
+  return [`${n}: “${l[0]}”`, `${n}: “${l[1]}”`];
+};
+/** A dock hand's lines — a line or two each, by his dock: as the truck's backed in, as he's done. */
+export const DOCK_HAND: { in: readonly Line[]; done: readonly Line[] } = {
+  in: [
+    ["Straight as a ruler. Stay put, I'll have it on.", "Reto como régua. Fica aí que eu carrego."],
+    ["That'll do. Mind your toes.", "Tá bom assim. Cuidado com os pés."],
+    ["Morning. Handbrake on? Good.", "Bom dia. Freio de mão puxado? Ótimo."],
+    ["Seen worse. Hold it there.", "Já vi pior. Segura aí."],
+    ["Right on the bumpers. Lovely.", "Certinho nos batentes. Beleza."],
+    ["Don't move — pallets coming.", "Não se mexe — lá vêm os paletes."],
+  ],
+  done: [
+    ["That's the lot. Shut her up.", "É tudo. Pode fechar."],
+    ["All on. Go easy over the kerbs.", "Tudo em cima. Devagar nos meios-fios."],
+    ["Done. Sign nothing — just go.", "Pronto. Não assina nada — só vai."],
+    ["Last one. Strap it if it's a pickup.", "O último. Amarra, se for picape."],
+    ["There. Tell Marta I said hello.", "Pronto. Fala pra Marta que mandei um oi."],
+    ["Full. Drive it like it's yours.", "Cheio. Dirige como se fosse seu."],
+  ],
+};
+/** Which of a dock's hand's lines: the same man at the same dock says the same couple of things. */
+export const dockHandLine = (building: string, what: "in" | "done", turn = 0): Line => {
+  let h = 0;
+  for (let i = 0; i < building.length; i++) h = (h * 31 + building.charCodeAt(i)) >>> 0;
+  const ls = DOCK_HAND[what];
+  return ls[(h + (turn % 2)) % ls.length] as Line;
+};
+/** The cook, asked before it's up; the post office's clerk, the round on the counter. */
+export const COOK_WAIT: readonly Line[] = [
+  ["Two minutes — it's in the pan.", "Dois minutos — está na frigideira."],
+  ["Not yet! Do I come and rush your driving?", "Ainda não! Eu vou lá apressar sua direção?"],
+  ["Nearly. Stand there and look hungry.", "Quase. Fica aí com cara de fome."],
+];
+export const CLERK_SAYS: readonly Line[] = [
+  [
+    "Here's the first. The rest are coming — mind the top one.",
+    "Aí vai a primeira. O resto já vem — cuidado com a de cima.",
+  ],
+  ["Sorted by street. Don't shuffle them.", "Separadas por rua. Não embaralhe."],
+  ["Sign here. No — I'm joking. Off you go.", "Assina aqui. Não — brincadeira. Pode ir."],
+];
+
 // ── (plan 168 phase 12, F10a) the bus: a timetable, doors by the driver's keys, the kerb, the ride ──
 export const BUS = {
   /** at a stop this long before it's due: early (riders not there yet) — a tenth off its pay */

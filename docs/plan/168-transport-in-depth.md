@@ -614,3 +614,19 @@ the phone from anywhere; the vehicle it names stays advice).
 - Test: shared "glass: the Senior driver's — a knock a crate shrugs off cracks a pane, laid over it's gone".
 - Left: glass's own Blender model in cargo.glb (procedural till then); a glazier's as its sender (the hardware
   store's dock sends it).
+
+### Phase 15 — the people — done
+
+- **Two dispatchers by the hour** (`DISPATCHERS`: Marta 6–18, Joaquim the night; `dispatcherAt`, `dispatchLine`):
+  a word for the shift's first load, for a good run (whole, on time, nothing refused, no rough ride — most
+  times), with the backpack (the shift's first food), with the fleet's keys (its first cargo), going off duty;
+  on the feed under their name ("Marta: “Clean run. That's how it's done.”"), and said aloud by whoever God mode
+  has at work at the depot's window. A bad run's word is phase 14's.
+- **Dock hands, a line or two each** (`DOCK_HAND`, `dockHandLine`: the same man at the same dock says the same
+  couple of things): as the truck's backed in, as he's done.
+- **The cook** asked before it's up (`COOK_WAIT`), **the clerk** with the round's first parcel (`CLERK_SAYS`);
+  receivers by state are phase 7's.
+- Tests: shared "the people: two dispatchers by the hour, a dock hand's couple of lines by his dock"; the food
+  run's test hears the dispatcher.
+- Left: the dispatchers as bodies of their own at the window (they speak through whoever's placed there); the
+  hand-over of the backpack and the keys as an act (phase 18).

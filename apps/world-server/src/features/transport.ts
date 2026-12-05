@@ -43,18 +43,23 @@ import {
   type CargoKind,
   CHAIN_MAX,
   CLERK_MS,
+  CLERK_SAYS,
   COOK_MS,
+  COOK_WAIT,
   cargoOfDrop,
   carries,
   chainNext,
   classFor,
+  type DispatchSays,
   DOCK_HAND_HOURS,
   DOCK_HAND_MS,
   DOCK_REACH,
   DOCKS,
   type Dock,
   DROP_REACH,
+  dispatchLine,
   dockHandIn,
+  dockHandLine,
   dockLetter,
   dockPose,
   EXPRESS,
@@ -541,6 +546,25 @@ registerFeature((room: WorldRoom) => {
   /** (plan 151) an NPC's line, both languages (over their head) */
   const npcSay = (key: string, en: string, pt: string) => room.npcMind?.sayLine(key, biOf({ en, pt }));
   const onDuty = (p: Player) => !!room.jobs?.onDuty(p, "transport");
+  /** (plan 168 phase 15) the dispatcher on at this hour — the day's, the night's — has a word: on the feed, and from
+   *  whoever works the depot's window, if someone does */
+  const dispatch = (p: Player, what: DispatchSays) => {
+    const [en, pt] = dispatchLine(room.state.hour, what, Math.random());
+    say(p, en, pt);
+    const at = room.npcMind?.passOf?.("depot");
+    if (at) npcSay(at.key, en.replace(/^[^“]*“|”$/g, ""), pt.replace(/^[^“]*“|”$/g, ""));
+  };
+  /** who's had the shift's first load, the backpack, the keys from the dispatcher (till they're off duty) */
+  const told = new Map<number, Set<DispatchSays>>();
+  const dispatchOnce = (p: Player, what: DispatchSays): boolean => {
+    if (!onDuty(p)) return false;
+    const s = told.get(p.uid) ?? new Set<DispatchSays>();
+    if (s.has(what)) return false;
+    s.add(what);
+    told.set(p.uid, s);
+    dispatch(p, what);
+    return true;
+  };
   const xpOf = (uid: number) => room.jobs?.of(uid).find((j) => j.job === "transport")?.xp ?? 0;
   const newId = (k: string) => `${k[0]}${(++seq).toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
 
@@ -1361,6 +1385,17 @@ registerFeature((room: WorldRoom) => {
       dock: r.docks.length ? r.docks.reduce((a, g) => a + g, 0) / r.docks.length : undefined,
     });
     const base = Math.round(sum.pay * share);
+    // (plan 168 phase 15: a good run — whole, on time, nothing refused — has the dispatcher's word, most times)
+    if (
+      p &&
+      share >= 1 &&
+      r.damage < 0.05 &&
+      r.refused === 0 &&
+      r.brakes + r.hits === 0 &&
+      ms <= l.time &&
+      Math.random() < 0.6
+    )
+      dispatch(p, "good");
     // the orderer's side: an NPC fed, a player told
     if (l.kind === "food") {
       for (const to of l.to) if (to.npc) room.npcMind?.nudge(to.npc, { hunger: 100 });
@@ -1589,6 +1624,12 @@ registerFeature((room: WorldRoom) => {
     dirty = true;
     const [len, lpt] = loadLines(l);
     say(p, `Taken: ${len}.`, `Pegou: ${lpt}.`);
+    // (plan 168 phase 15) the dispatcher: the shift's first load; the backpack with the first food, the fleet's keys
+    // with the first cargo
+    if (!dispatchOnce(p, "first")) {
+      if (l.kind === "food") dispatchOnce(p, "pack");
+      else if (l.kind === "cargo") dispatchOnce(p, "keys");
+    }
     // (plan 168 phase 10, F5a) drop-and-hook: a town lorry's trailer stands loaded in the sender's bay — its tractor
     // waits bare where it's parked; none free: a dock load as any other
     if (l.hook) {
@@ -1683,6 +1724,12 @@ registerFeature((room: WorldRoom) => {
     const cooking = r.upAt - Date.now();
     if (cooking > 0) {
       const s = Math.ceil(cooking / 1000);
+      // (plan 168 phase 15: the cook's own word about it)
+      const cook = r.load.from.building ? room.npcMind?.passOf?.(r.load.from.building) : null;
+      if (cook) {
+        const [en, pt] = pick1([...COOK_WAIT]);
+        npcSay(cook.key, en, pt);
+      }
       return say(p, `Still cooking: ${s} s.`, `Ainda no fogo: ${s} s.`);
     }
     const onCounter = inside && c === "parcel" ? onDesk(r) - (r.load.n - r.left) : r.left;
@@ -1695,6 +1742,14 @@ registerFeature((room: WorldRoom) => {
         ? Math.min(r.left, onCounter, trolleyTakes(c))
         : 1;
     if (many <= 0) return;
+    // (plan 168 phase 15: the clerk's word with the round's first)
+    if (inside && c === "parcel" && r.left === r.load.n && r.load.from.building) {
+      const clerk = room.npcMind?.passOf?.(r.load.from.building);
+      if (clerk) {
+        const [en, pt] = pick1([...CLERK_SAYS]);
+        npcSay(clerk.key, en, pt);
+      }
+    }
     r.left -= many;
     if (packed) {
       r.pack += many;
@@ -1772,13 +1827,16 @@ registerFeature((room: WorldRoom) => {
         if (handIn()) setBack(car, BACK.open);
         r.job = { car: car.key, dir: "in", stop: r.load.from, at: Date.now() + HAND_MS };
         const pallets = Math.ceil(n / per);
-        if (handIn())
+        if (handIn()) {
           say(
             p,
             `The dock hand's loading: ${pallets} pallet${pallets > 1 ? "s" : ""}. Stay in the bay.`,
             `O ajudante está carregando: ${pallets} palete${pallets > 1 ? "s" : ""}. Fique na vaga.`,
           );
-        else say(p, ...NO_HAND);
+          // (plan 168 phase 15: and his own word, by his dock)
+          const [den, dpt] = dockHandLine(r.load.from.building ?? r.load.from.name, "in", r.docks.length);
+          say(p, `Dock hand: “${den}”`, `Ajudante: “${dpt}”`);
+        } else say(p, ...NO_HAND);
         docked(p, r, dk?.grade ?? -1);
         lid(car.key);
         dirty = true;
@@ -2638,6 +2696,11 @@ registerFeature((room: WorldRoom) => {
       }
       // (plan 168 phase 9, F12a) the thermal backpack seen on a food run's courier — a bit of `worn`
       for (const q of players()) {
+        // (plan 168 phase 15: off duty — the dispatcher's goodnight, and the next shift's first is a first again)
+        if (told.has(q.uid) && !onDuty(q)) {
+          told.delete(q.uid);
+          dispatch(q, "off");
+        }
         const on = packOn(q);
         if (on !== !!(q.worn & WORN.thermal)) q.worn = on ? q.worn | WORN.thermal : q.worn & ~WORN.thermal;
       }
@@ -2818,6 +2881,10 @@ registerFeature((room: WorldRoom) => {
             const [cen, cpt] = cargoNames(cargo);
             const on = r.aboard.get(c.key) ?? 0;
             say(p, `Loaded: ${on} × ${cen}. Shut the back.`, `Carregado: ${on} × ${cpt}. Feche a traseira.`);
+            if (handIn()) {
+              const [den, dpt] = dockHandLine(j.stop.building ?? j.stop.name, "done", r.docks.length);
+              say(p, `Dock hand: “${den}”`, `Ajudante: “${dpt}”`);
+            }
             return true;
           };
           /** a pallet out of the truck and down at the dock; true: the run's done with it */

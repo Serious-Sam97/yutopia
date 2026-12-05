@@ -200,6 +200,8 @@ test("a food run: picked up hot at the kitchen, handed over at the door, paid in
   a.room.send("transport:take", { id: food.id });
   await waitFor(() => a.view?.run?.id === food.id);
   assert.deepEqual(a.view?.run?.leg && [a.view.run.leg.x, a.view.run.leg.z], [food.from.x, food.from.z]);
+  // (plan 168 phase 15: the dispatcher on at this hour has a word for the shift's first load)
+  await waitFor(() => a.toasts.some((t) => /^(Marta|Joaquim): “/.test(t)));
   // (not at the kitchen: nothing in hand)
   a.room.send("transport:pick", {});
   await waitFor(() => a.toasts.some((t) => t.startsWith("Pick it up at")));
