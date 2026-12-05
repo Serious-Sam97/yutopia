@@ -50,6 +50,8 @@ const LABEL = process.env.LABEL ?? new Date().toISOString().slice(0, 16).replace
 /** (plan 162 phase 10) SHOTS=1: the view at each place saved after its window, OUT/<LABEL>-<setting>-<place>.png — two
  *  builds' runs side by side */
 const SHOTS = process.env.SHOTS === "1";
+/** (plan 165) the way the camera faces at the still places, in half turns (the old look: -0.75) */
+const YAW = Number(process.env.YAW ?? -0.75);
 const shot = async (page: Page, s: string, place: string) => {
   if (SHOTS) await page.screenshot({ path: `${OUT}/${LABEL}-${s}-${place}.png` }).catch(() => {});
 };
@@ -128,6 +130,26 @@ const TRIES: Record<string, [string, string]> = {
     "__yutopia.tp.post = __yutopia.tp._post",
   ],
   census: [census[0], census[1]],
+  // (plan 165) the bound of leaving out what's hidden: two frames with a samples-passed count round every one of the
+  // view's draws, and what put no pixel on screen in either is not drawn for the view from then on (shown again for
+  // the shadow pass and after the frame, as the view's own hiding is) — a still only: it is this eye's hidden set
+  occluded: [
+    `(async () => { const tp = __yutopia.tp, R = tp.renderer, gl = R.getContext(), orig = R.renderBufferDirect.bind(R);
+      const raf = () => new Promise((r) => requestAnimationFrame(r)); const seen = new Map();
+      for (let k = 0; k < 2; k++) { const rec = [];
+        R.renderBufferDirect = (cam, scene, geo, mat, obj, group) => {
+          if (cam !== tp.camera || mat.isMeshDepthMaterial || mat.isMeshDistanceMaterial) return orig(cam, scene, geo, mat, obj, group);
+          const q = gl.createQuery(); gl.beginQuery(gl.ANY_SAMPLES_PASSED, q); orig(cam, scene, geo, mat, obj, group); gl.endQuery(gl.ANY_SAMPLES_PASSED);
+          rec.push([q, obj]); };
+        await raf(); rec.length = 0; await raf(); await raf(); R.renderBufferDirect = orig;
+        await new Promise((r) => setTimeout(r, 400));
+        for (const [q, o] of rec) { const v = gl.getQueryParameter(q, gl.QUERY_RESULT); gl.deleteQuery(q); const t = seen.get(o) ?? [0, 0]; t[0]++; if (v) t[1]++; seen.set(o, t); } }
+      const hid = []; let draws = 0; for (const [o, t] of seen) { draws += t[0] / 2; if (!t[1]) hid.push(o); }
+      const w = window; w.__occ = { hid, draws: Math.round(draws), was: tp.scene.onBeforeRender };
+      tp.scene.onBeforeRender = function (r, s, cam, rt) { w.__occ.was.call(this, r, s, cam, rt);
+        if (cam !== tp.camera) return; for (const o of hid) if (o.visible) { o.visible = false; tp.culling.viewHid.push(o); } }; })()`,
+    "(() => { const o = window.__occ; __yutopia.tp.scene.onBeforeRender = o.was; return 'occluded: ' + o.hid.length + ' things of ~' + o.draws + ' draws not drawn'; })()",
+  ],
 };
 /** (TRY=no@<re>) every mesh under a top-level scene group whose census name matches <re> not drawn */
 for (const k of (process.env.TRY ?? "").split(",")) {
@@ -233,12 +255,12 @@ async function goTo(page: Page, at: { x: number; y: number; level: number }, set
 /** (plan 161 phase 3) the camera the same way every run — the iso's old look, a little down — : where it faced last
  *  run to run, a place's draws were 500 one run and 1,700 the next */
 const aim = (page: Page) =>
-  page.evaluate(() => {
+  page.evaluate((yaw) => {
     const tp = (window as any).__yutopia.tp;
     if (!tp) return;
-    tp.yaw = -Math.PI * 0.75;
+    tp.yaw = Math.PI * yaw;
     tp.pitch = 0.25;
-  });
+  }, YAW);
 const noon = (page: Page) =>
   page.evaluate(() => {
     const c = (window as any).__yutopia;
