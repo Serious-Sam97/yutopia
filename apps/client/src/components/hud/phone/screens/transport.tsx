@@ -5,10 +5,12 @@ import {
   type BoardLoad,
   CARGO,
   CLASS_NAME,
+  dockLetter,
   KIND_NAME,
   KIND_RANK,
   LOAD_KINDS,
   loadLine,
+  payloadKg,
   placeName,
   stopName,
   VEHICLE_NAME,
@@ -40,9 +42,13 @@ export function TransportBoard() {
   const line = (l: BoardLoad) => {
     const bits = [KIND_NAME[l.kind][L]];
     if (l.cargo) bits.push(`${l.n} × ${CARGO[l.cargo].name[L].toLowerCase()}`);
+    // (plan 168 phase 13: what it is — its weight, whether it breaks, where it's loaded and left)
+    if (l.cargo && (l.kind === "cargo" || l.n > 1)) bits.push(`${Math.round(payloadKg(l.cargo, l.n))} kg`);
+    if (l.cargo && CARGO[l.cargo].frail >= 0.5) bits.push(pt ? "frágil" : "fragile");
+    if (l.kind === "cargo" && (l.from.bay || l.to[0]?.bay)) bits.push(pt ? "de ré na doca" : "back in at the dock");
     bits.push(km(l.dist), `${pt ? "prazo" : "time"} ${min(l.time)}`);
     // (plan 151 phase 0: what it needs, in my language; which of my own vehicles it fits)
-    if (l.needs) bits.push(`${pt ? "precisa de" : "needs"} ${CLASS_NAME[l.needs][L]}`);
+    if (l.needs) bits.push(`${pt ? "veículo indicado:" : "vehicle advised:"} ${CLASS_NAME[l.needs][L]}`);
     if (l.fits?.length)
       bits.push(`${pt ? "cabe no seu" : "fits your"} ${l.fits.map((k) => VEHICLE_NAME[k]?.[L] ?? k).join(", ")}`);
     return bits.join(" · ");
@@ -75,6 +81,9 @@ export function TransportBoard() {
                 <div className={s.sub} style={{ whiteSpace: "normal" }}>
                   {run.leg ? `${pt ? "Agora" : "Now"}: ${stopName(run.leg, pt)}` : ""} · {fmtMoney(run.pay)}
                   {run.own ? (pt ? " · seu veículo +15%" : " · your vehicle +15%") : ""}
+                  {run.docks?.length
+                    ? ` · ${pt ? "encostadas" : "docking"} ${run.docks.map((g) => dockLetter(g)).join(" ")}`
+                    : ""}
                 </div>
               </div>
               <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
@@ -90,6 +99,13 @@ export function TransportBoard() {
             </div>
           </div>
         </>
+      )}
+      {!view.duty && !run && (
+        <div className={s.sub} style={{ padding: 10, whiteSpace: "normal" }} data-transport-off="">
+          {pt
+            ? "Fora de serviço: o quadro abre quando você entra em serviço no guichê de um depósito."
+            : "Off duty: the board opens when you go on duty at a depot's window."}
+        </div>
       )}
       {view.duty && (
         <>

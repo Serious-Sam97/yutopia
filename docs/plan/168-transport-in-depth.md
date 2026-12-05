@@ -320,3 +320,12 @@ the phone from anywhere; the vehicle it names stays advice).
 - Checks: `transport-fail.test.ts` (out of time → the word, why, held, refused, given again) green; typechecks
   clean. Not done: the API's Pest for the new key (run only on in-memory sqlite); the dispatcher's lines at the
   window itself (phase 15).
+
+### Phase 13 — the board and what you're told (2026-12-05, first part)
+
+- The phone board's rows: the load's weight (kg), "fragile" (crates, milk), "back in at the dock" where its docks
+  have bays, "vehicle advised" in place of "needs" (F9c: any load taken from anywhere), the time. My run's row and
+  the run card: each back-in's grade (A–D). The run card's stops numbered. Off duty: the phone says why the board
+  is shut and where to go on duty.
+- Waits on later phases: the back's state (5), each box's state as pips and the done card's care line (6), the
+  stops on the radar numbered (with 7).

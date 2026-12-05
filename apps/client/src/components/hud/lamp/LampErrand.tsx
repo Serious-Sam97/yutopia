@@ -123,7 +123,7 @@ function Stops({ run, pt }: { run: NonNullable<ReturnType<typeof useRun>>; pt: b
     <div className="l-errand-stops" data-errand-stops="">
       {run.to.slice(0, 8).map((s, i) => (
         <div key={`${s.name}|${i}`} className={s.done ? "done" : s === next ? "next" : ""}>
-          <i>{s.done ? "✓" : s === next ? "●" : "○"}</i>
+          <i>{s.done ? "✓" : i + 1}</i>
           <span>{stopName(s, pt)}</span>
           {s.done && s.out ? <small>{pt ? "capacho" : "mat"}</small> : null}
         </div>
@@ -202,6 +202,11 @@ export function LampErrand() {
         {run.chain > 0 && (
           <span className="l-errand-chain" title={pt ? "Sequência" : "Chain bonus"}>
             ×{(1 + run.chain).toFixed(1)}
+          </span>
+        )}
+        {(run.docks?.length ?? 0) > 0 && (
+          <span className="l-errand-chain" title={pt ? "Encostadas" : "Docking"} data-errand-docks="">
+            {(run.docks ?? []).map((g) => dockLetter(g)).join(" ")}
           </span>
         )}
         {run.damage > 0.01 && (
