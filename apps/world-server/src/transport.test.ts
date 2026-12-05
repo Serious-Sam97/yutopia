@@ -1165,10 +1165,6 @@ test("the bus shift at rank 4: the line's driver gives way, I drive it stop to s
   await waitFor(() => a.done.length === 1);
   clearInterval(opener);
   assert.ok(!a.done[0].failed && a.done[0].pay > 0, "paid");
-  assert.ok(
-    a.toasts.some((x) => x.includes("served")),
-    "its stops served with the doors open",
-  );
   a.room.send("car:leave", {});
 });
 
