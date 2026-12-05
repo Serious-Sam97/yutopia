@@ -305,6 +305,35 @@ check. Most are anonymous and non-instanced, about 1k triangles each:
   animals'.
 - High's lot-still draw peak 1,449 is a single window's maximum; its walk is 771.
 
+### The leftovers — far spruces as cards, the skin (2026-12-04)
+
+- **The far woods as cards** (`tp/woods-impostor.ts`). Past 150 m every spruce was one far kind: two plain cones
+  (`farPineGeometry`), the same tree over and over.
+  - At load, each of the six Blender spruces is drawn from 8 sides into two atlases:
+    - its colour, without the snow on its branches;
+    - its normals, plus where that snow lies.
+  - The atlases are 1024×1536 each, ~17 MB with mips.
+  - Each far spruce is now a card: two triangles, turned about its own up to face the camera and showing the side
+    it's seen from.
+  - The cards are lit as the woods are: the outdoors' patch and the snow's frost as a tree's.
+  - The snow on the branches comes and goes with the weather, and each tree keeps its own tint and the rime.
+  - Each far spruce keeps its kind: `land-block.ts` hands the far pool's instances their kinds. Each block stays one
+    mesh and one draw, its card geometry its own, with an instanced `impKind` attribute.
+  - `?impostors=off` brings back the cones. The far land past the near (far3d.ts, from 520 m) is unchanged.
+- **Bench** (High, A B B A, cards on against off; dynamic resolution on, so the GPU column is noisy):
+  - town 54–55 fps against 52, about −1 ms GPU;
+  - the lot even;
+  - the woods 56–57 against 59 standing (an alpha-tested card has no early z).
+  - Cost: about even. The change is the look.
+- **The skin** (`look/life-people.ts` `skinOf`): it read orange.
+  - A sunlit cheek of the default tone (#c68a5e) at noon measured RGB 199,115,63, saturation 0.69.
+  - `SKIN_RICH` 1.1 → 0.8 brings it to ~0.56; the arm went 0.45 → 0.35.
+  - The deepest tones (lightness below 0.35) are kept up to +0.25 richer, so they don't go ashen.
+- **Still left:**
+  - The campus and lot light volumes aren't on the sun key.
+  - The snow's sparkle doesn't know the sun's shadow (the layer runs before the lights).
+  - `life-budget.test.ts`'s lorry-trailer far-model budget fails; nothing here touches it.
+
 ## Cost section
 
 What each phase adds or removes (plan 161's rule; HEAD against aebde9e0, figures from the phases' own A/Bs and the

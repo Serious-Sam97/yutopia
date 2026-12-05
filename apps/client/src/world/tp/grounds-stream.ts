@@ -64,6 +64,7 @@ import {
   groundsShared,
   pineGeometry,
 } from "./grounds3d";
+import { kitRenderer } from "./kit-mats";
 import { type BlockData, blockData, TREE_KINDS } from "./land-block";
 import { patchLandHoles } from "./land-holes";
 import { landPool } from "./land-pool";
@@ -76,11 +77,13 @@ import {
   lifeTreeDepth,
   lifeTreeMaterial,
   solidUV,
+  treeAtlas,
 } from "./life-trees";
 import { deviceMemory, GONE_PAST, type Reach } from "./reach";
 import type { Themes } from "./sky";
 import type { PieceAsk } from "./way-piece";
 import { loadWoods, type WoodsKind } from "./woods-glb";
+import { bakeImpostors, type Impostors } from "./woods-impostor";
 import {
   boulderGeometry,
   freshStumpGeometry,
@@ -130,6 +133,8 @@ const MOUNDS_ALL = typeof location !== "undefined" && new URLSearchParams(locati
  *  its nearest point (m), its mid level past it */
 const WOODS_GLB = typeof location === "undefined" || new URLSearchParams(location.search).get("woods") !== "old";
 const WOODS_NEAR = 30;
+// (the far blocks' spruces as cards — woods-impostor.ts; `?impostors=off` their solid level as before)
+const IMPOSTORS = typeof location === "undefined" || new URLSearchParams(location.search).get("impostors") !== "off";
 const RADIUS = 440; // land out to here (the fog has it all by then)
 const LOOK_S = 1.5; // going fast: what's built first is what's nearest where you'll be this soon
 // the rest of the Grounds out past the rest's circle (docs/plan/69, L2): made by district, these
@@ -983,15 +988,36 @@ vFade = 1.0;
   /** (plan 163 phase 5) the Blender spruces in the pools: the kinds', each cell's (its level by how near), the far
    *  blocks' (their solid) */
   private woods: WoodsKind[] | null = null;
+  /** (plan 163) the far blocks' spruces as cards: their pictures drawn once the spruces are in */
+  private imp: Impostors | null = null;
   private takeWoods(w: WoodsKind[]) {
     this.woods = w;
+    const r = kitRenderer();
+    if (IMPOSTORS && r && w.length === TREE_KINDS.pine.length)
+      this.imp = bakeImpostors(
+        r,
+        w.map((k) => k.near),
+        treeAtlas(),
+        this.patch,
+        this.rime,
+      );
     for (const [n, i] of TREE_KINDS.pine.entries()) {
       const k = w[n];
-      if (!k) continue;
-      this.pools[i]?.setGeo(k.near);
-      for (const b of this.blocks.values()) for (const im of b.far) if (im.userData.pool === i) im.geometry = k.solid;
+      if (k) this.pools[i]?.setGeo(k.near);
     }
+    for (const b of this.blocks.values()) for (const im of b.far) this.farCards(im);
     this.levelAt = "";
+  }
+  /** (plan 163) A far block's spruces (the far pool's: past 150 m every spruce was its two plain cones) as cards, each
+   *  its own kind's, once they're drawn. */
+  private farCards(im: InstancedMesh) {
+    const kind = im.userData.kind as Float32Array | undefined;
+    if (!this.imp || !kind || im.userData.card) return;
+    im.geometry = this.imp.card(kind);
+    im.material = this.imp.mat;
+    im.customDepthMaterial = undefined;
+    im.userData.card = true;
+    im.boundingSphere = null;
   }
   private levelAt = "";
   /** (plan 163 phase 5) each cell's spruces near (within WOODS_NEAR of its nearest point) or mid — worked out again
@@ -1280,6 +1306,10 @@ vFade = 1.0;
         im.instanceMatrix = new InstancedBufferAttribute(t.m, 16);
         im.userData.pool = t.pool;
         im.count = t.m.length / 16;
+        if (t.kind?.length === im.count) {
+          im.userData.kind = t.kind;
+          this.farCards(im);
+        }
         im.visible = mesh.visible && im.count > 0;
         this.root.add(im);
         blk.far.push(im);
@@ -1370,6 +1400,7 @@ vFade = 1.0;
     for (const b of this.blocks.values()) freeBlock(b);
     for (const p of this.pools) p.dispose();
     for (const c of this.cells.values()) for (const p of c.values()) p.dispose();
+    this.imp?.dispose();
     this.landMat.dispose();
     this.snowTex.dispose();
     this.statics.dispose();
@@ -1542,6 +1573,8 @@ function freeBlock(b: Block) {
   b.mesh?.geometry.dispose();
   b.mesh?.removeFromParent();
   for (const m of b.far) {
+    // (a card's geometry is its block's own: its instances' kinds)
+    if (m.userData.card) m.geometry.dispose();
     m.dispose();
     m.removeFromParent();
   }

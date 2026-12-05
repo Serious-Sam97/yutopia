@@ -6,8 +6,8 @@ import {
   groundsRng,
   KART_FENCE,
   pineVariant,
-  stumpsIn,
   type Surface,
+  stumpsIn,
   type Tree,
   terrainAt,
   treeDensity,
@@ -200,8 +200,9 @@ export interface BlockData {
   under: Uint32Array;
   /** the skirts' triangles (the grid's are the main thread's: what the ground floor covers skipped) */
   skirt: Uint32Array;
-  /** its trees: per pool, the instances' matrices */
-  trees: { pool: number; m: Float32Array }[];
+  /** its trees: per pool, the instances' matrices (the far spruces', `kind`: which of the six each is — plan 163's
+   *  cards draw it) */
+  trees: { pool: number; m: Float32Array; kind?: Float32Array }[];
 }
 
 /** A block of land worked out (`v`: the edits it's made under, handed back as is). */
@@ -267,6 +268,8 @@ export function blockData(a: BlockAsk, v: number): BlockData {
     for (let cx = Math.floor(x0 / CHUNK); cx < (x0 + size) / CHUNK; cx++)
       trees.push(...(near && chunk ? chunk.trees : treesIn(cx, cz)));
   const by = new Map<number, number[]>();
+  // (each far spruce's own kind, in the far pool's order)
+  const farKind: number[] = [];
   const m = new Matrix4();
   const q = new Quaternion();
   const up = new Vector3(0, 1, 0);
@@ -307,6 +310,7 @@ export function blockData(a: BlockAsk, v: number): BlockData {
       // (shared grounds.ts: its trunk's height is the same choice — docs/plan/50-the-volume.md)
       const pv = pineVariant(t);
       put(near ? K.pine[pv] : K.far, t, t.s * 1.45, t.s * 1.45 * sy);
+      if (!near) farKind.push(pv);
       if (near) put(K.mound, t, 2.2 * t.s, 0.45, -0.2, false);
     } else if (near) {
       put(t.kind === "birch" ? K.birch[v] : K.bare[v], t, t.s * (t.kind === "bare" ? 1.7 : 1), t.s * sy);
@@ -338,13 +342,23 @@ export function blockData(a: BlockAsk, v: number): BlockData {
     around: new Float32Array(around),
     under: new Uint32Array(under),
     skirt: new Uint32Array(skirt),
-    trees: [...by].map(([pool, l]) => ({ pool, m: new Float32Array(l) })),
+    trees: [...by].map(([pool, l]) =>
+      pool === K.far
+        ? { pool, m: new Float32Array(l), kind: new Float32Array(farKind) }
+        : { pool, m: new Float32Array(l) },
+    ),
   };
 }
 
 /** What a block's data hands a worker's postMessage to move rather than copy. */
 export function blockBuffers(d: BlockData): ArrayBuffer[] {
-  return [d.pos, d.col, d.uv, d.around, d.under, d.skirt, ...d.trees.map((t) => t.m)].map(
-    (a) => a.buffer as ArrayBuffer,
-  );
+  return [
+    d.pos,
+    d.col,
+    d.uv,
+    d.around,
+    d.under,
+    d.skirt,
+    ...d.trees.flatMap((t) => (t.kind ? [t.m, t.kind] : [t.m])),
+  ].map((a) => a.buffer as ArrayBuffer);
 }

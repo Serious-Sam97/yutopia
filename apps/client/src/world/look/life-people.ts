@@ -2275,11 +2275,13 @@ export interface LifeBody {
   dispose(): void;
 }
 
-/** An avatar's skin colour as the surface's own under the life light: a little darker, a little richer. */
+/** An avatar's skin colour as the surface's own under the life light: a little darker, a little less rich (the sun
+ *  adds its own). */
 /** The most a hair's or brow's colour may lift the file's (its 8-bit dark texture: more bands). */
 const HAIR_GAIN = 16;
 const SKIN_LIT = 0.84;
-const SKIN_RICH = 1.1;
+// (plan 163: 1.1 read orange in the sun — a sunlit cheek of the default tone at saturation ~0.69; 0.8 puts it ~0.5)
+const SKIN_RICH = 0.8;
 
 /** How far out the extras (a bag's straps, a lanyard) sit by the thickest top or coat worn: their file's
  *  `coat` shape's weight (props.py: OVER 0.2 dm off the tights at 0, COAT 0.45 at 1 — 5.7: a backpack's
@@ -2312,7 +2314,11 @@ export function skinOf(hex: string): Color {
   s.getHSL(hsl);
   // (the lightest the most: lit, they ran into the curve's shoulder and went chalk white)
   const light = Math.min(1, Math.max(0, (hsl.l - 0.55) / 0.4));
-  return s.setHSL(hsl.h, Math.min(1, hsl.s * (SKIN_RICH + 0.3 * light)), hsl.l).multiplyScalar(SKIN_LIT - 0.28 * light);
+  // (and the deepest kept rich: less, they'd go ashen — plan 163)
+  const deep = Math.min(1, Math.max(0, (0.35 - hsl.l) / 0.15));
+  return s
+    .setHSL(hsl.h, Math.min(1, hsl.s * (SKIN_RICH + 0.3 * light + 0.25 * deep)), hsl.l)
+    .multiplyScalar(SKIN_LIT - 0.28 * light);
 }
 
 /** The far person's own part: each vertex coloured by what it is (its vertex colour: R the clothes —
