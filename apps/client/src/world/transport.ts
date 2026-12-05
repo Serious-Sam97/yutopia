@@ -198,8 +198,15 @@ export function transportAct(c: Host, kind: string, id: string): boolean {
   if (kind === "load:pick")
     c.send("transport:pick", { trolley: r.cargo ? r.left > 1 && trolleyTakes(r.cargo) > 1 : false });
   else if (kind === "load:in") c.send("transport:load", { car });
-  else if (kind === "load:out") c.send("transport:unload", { car, trolley: false });
-  else if (kind === "load:drop") c.send("transport:drop", {});
+  // (plan 168 phase 0: a round's parcels, a load's crates — out on the trolley when more than one's left for the stops
+  // ahead; the last one in the hands)
+  else if (kind === "load:out") {
+    const mine = r.aboard.find((a) => a.car === car)?.n ?? 0;
+    c.send("transport:unload", {
+      car,
+      trolley: !!r.cargo && r.kind === "cargo" && mine > 1 && trolleyTakes(r.cargo) > 1,
+    });
+  } else if (kind === "load:drop") c.send("transport:drop", {});
   return true;
 }
 
@@ -289,7 +296,7 @@ function bedSync(c: WorldController) {
 // ── (F6a) the back-in: stopped with my vehicle's back at the dock — loaded, or unloaded, at once ──
 let stillSince = 0;
 let tried = "";
-/** a dock of a cargo kind near me (any building's — its bay's paint drawn) */
+/** driving with the board's view in: the back-in's guide may be asked for */
 function dockNear(c: WorldController): boolean {
   return !!c.cars?.driving() && hud.get().transport !== null;
 }

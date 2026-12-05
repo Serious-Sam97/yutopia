@@ -34,7 +34,8 @@ test("Transport hires at the depot's window, the depot a building on the Grounds
   assert.equal(p.y, DEPOT.window.z);
   const d = BUILDINGS.find((b) => b.key === "depot");
   assert.ok(d, "the depot on the Grounds");
-  assert.ok(p.y > DEPOT.z1 && p.y - DEPOT.z1 < 2, "the window just out from its south wall");
+  // (plan 157: the dispatcher's annex stands 2 m out of the south wall — the hatch is on its front)
+  assert.ok(p.y > DEPOT.z1 && p.y - DEPOT.z1 < 3, "the window just out from its annex on the south wall");
 });
 
 test("the kinds open by rank: food and parcels, then cargo, the taxi, the bus", () => {

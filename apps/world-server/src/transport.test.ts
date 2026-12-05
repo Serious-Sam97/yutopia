@@ -196,6 +196,10 @@ test("a food run: picked up hot at the kitchen, handed over at the door, paid in
   a.room.send("transport:pick", {});
   await waitFor(() => a.view?.run?.hand === 1);
   await waitFor(() => /^load_(bag|pizza)$/.test(String(me(a.room).held)));
+  // (plan 168 phase 0: with a load in hand there's no going off duty — off it, the run paid nothing and said nothing)
+  a.room.send("jobs:duty", { job: "transport", on: false });
+  await waitFor(() => a.toasts.some((t) => t.startsWith("Deliver your load")));
+  assert.equal(a.view?.duty, true);
   const to = food.to[0];
   await standNear(a, to.x, to.z);
   const bank = a.money?.bank ?? 0;

@@ -37,6 +37,7 @@ import {
   KIND_RANK,
   KITCHENS,
   kindsAt,
+  LORRY_RANK,
   type Load,
   type LoadDone,
   type LoadKind,
@@ -77,6 +78,9 @@ export interface TransportHooks {
   pick(client: WorldClient, p: Player, d: Drop): void;
   /** (F8a, plans 146/147) someone took another's load: who from, who, what */
   onStolen: ((from: number, by: number, cargo: CargoKind, n: number) => void) | null;
+  /** (plan 168 phase 0) has a run in hand: back in the game they're on duty still, and can't go off it till it's done or
+   *  given back — a run finished off duty paid nothing and said nothing */
+  has(uid: number): boolean;
   /** (plan 148) a loose load laid on the land (a felled tree's logs): nobody's, anyone's to carry off */
   lay(cargo: CargoKind, n: number, x: number, y: number, yaw?: number): void;
   /** (plan 148) the loose load in someone's hands (none: null) — and taken out of them (the saw's) */
@@ -385,11 +389,12 @@ registerFeature((room: WorldRoom) => {
     // (round in an order a postman would walk it: nearest next)
     const to: Stop[] = [];
     let at = stopAt(post);
-    // (plan 151 F4a: a home whose NPC is out, or one door in four: nobody in — left on the mat)
+    // (plan 168 phase 0: a home's door is its NPC's — they take it at the door; nobody in is known on arrival, never
+    // rolled here)
     const homes = room.npcMind?.homes() ?? [];
-    const rest = pickd.map((b) => {
+    const rest: Stop[] = pickd.map((b) => {
       const h = homes.find((q) => q.home === b.key);
-      return { ...stopAt(b), out: h ? !h.inHome : Math.random() < 0.25 };
+      return h ? { ...stopAt(b), npc: h.key, who: h.name, tag: "home" as const } : stopAt(b);
     });
     while (rest.length) {
       rest.sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z));
@@ -621,7 +626,7 @@ registerFeature((room: WorldRoom) => {
       ...new Set(mine.filter((k) => fitsIn(k.kind, c, n) && modelHolds(k.kind, k.variant, c) >= n).map((k) => k.kind)),
     ];
     return [...board.values()]
-      .filter((l) => !l.taken)
+      .filter((l) => !l.taken && (l.needs !== "lorry" || rank >= LORRY_RANK))
       .map((l) => ({
         id: l.id,
         kind: l.kind,
@@ -949,6 +954,14 @@ registerFeature((room: WorldRoom) => {
         `${KIND_NAME[l.kind][1]} abre no nível ${KIND_RANK[l.kind]}: ${JOBS.transport.ranks[KIND_RANK[l.kind] - 1][1] ?? JOBS.transport.ranks[KIND_RANK[l.kind] - 1][0]}.`,
         "warn",
       );
+    // (plan 168 phase 0: a lorry's load is the Hauler's — rank 3)
+    if (l.needs === "lorry" && rankOf(xpOf(p.uid)) < LORRY_RANK)
+      return say(
+        p,
+        `Lorry loads open at rank ${LORRY_RANK}: ${JOBS.transport.ranks[LORRY_RANK - 1][0]}.`,
+        `Cargas de carreta abrem no nível ${LORRY_RANK}: ${JOBS.transport.ranks[LORRY_RANK - 1][1]}.`,
+        "warn",
+      );
     if ("uid" in l.who && l.who.uid === p.uid)
       return say(p, "That's your own order.", "Esse é o seu próprio pedido.", "warn");
     const r: Run = {
@@ -1025,7 +1038,12 @@ registerFeature((room: WorldRoom) => {
     // (given back: onto the board again if it's whole and a player's)
     if (r.given === 0 && "uid" in l.who) {
       runs.delete(p.uid);
-      for (const id of r.dropped) room.state.drops.delete(id);
+      for (const id of r.dropped) {
+        room.state.drops.delete(id);
+        dropRun.delete(id);
+      }
+      r.dropped.clear();
+      r.aboard.clear();
       if (r.fareKey) room.npcMind?.fareOff(r.fareKey);
       setHands(p, null, 0);
       l.taken = undefined;
@@ -1469,6 +1487,7 @@ registerFeature((room: WorldRoom) => {
       void client;
     },
     onStolen: null,
+    has: (uid) => runs.has(uid),
     lay(cargo, n, x, y, yaw) {
       const d = new Drop();
       const now = Date.now();

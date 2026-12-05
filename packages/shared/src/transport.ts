@@ -325,6 +325,9 @@ export function priceOf(kind: LoadKind, dist: number, n = 1): { pay: number; xp:
  *  §4.50 each 100 m; what it pays (held to METER_MIN–METER_MAX of the route's price). */
 export const meter = (m: number): number => priceOf("taxi", Math.max(0, m)).pay;
 
+/** (plan 168 phase 0) A lorry's load (a trailer's worth) opens with the Hauler's rank. */
+export const LORRY_RANK = 3;
+
 /** The kinds open at Transport XP `xp`. */
 export function kindsAt(xp: number): LoadKind[] {
   let rank = 1;

@@ -149,7 +149,13 @@ registerFeature((room: WorldRoom) => {
         // (F1a: everyone arrives off duty — a crash left some on)
         list
           .filter((j) => isJob(j.job))
-          .map((j) => ({ job: j.job, xp: j.xp | 0, hired: !!j.hired, onDuty: false })),
+          // (plan 168 phase 0: but a Transport run still in hand is still their shift)
+          .map((j) => ({
+            job: j.job,
+            xp: j.xp | 0,
+            hired: !!j.hired,
+            onDuty: !!j.hired && j.job === "transport" && !!room.transport?.has(uid),
+          })),
       );
       send(uid);
     },
@@ -266,6 +272,14 @@ registerFeature((room: WorldRoom) => {
       const [en, pt] = placeName(job);
       return say(client, `Go on duty at the ${en}.`, `Entre em serviço no local: ${pt}.`, "warn");
     }
+    // (plan 168 phase 0: a load in hand is delivered or given back first — off duty it would pay nothing)
+    if (!on && job === "transport" && room.transport?.has(p.uid))
+      return say(
+        client,
+        "Deliver your load, or give it back, before going off duty.",
+        "Entregue sua carga, ou devolva, antes de sair de serviço.",
+        "warn",
+      );
     j.onDuty = on;
     save(p.uid, true);
     send(p.uid);
