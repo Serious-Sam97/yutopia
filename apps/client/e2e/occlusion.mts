@@ -12,6 +12,13 @@
 //
 // The same pass counts what was drawn for nothing (opaque, no sample passed over the finished depth): what's left to
 // leave out, by any cause.
+//
+// Plan 166 — and what the picture's own depth hides (tp/occ-query.ts), asked of it a frame before: `asked` below.
+// After each frame the game draws, what the queries left out of it is painted — each thing its own pink — and the
+// frame drawn again with all of it in: a pixel of a pink is a hole in the picture, and whose. An answer's a frame
+// late, two when the GPU's behind, so a thing may be missing that long as it comes into sight — turning — and no
+// longer; with the camera still, nothing's missing at all, and nothing blinks (hidden, drawn, hidden…).
+//   OCCQ: unset — both proofs; "only" — the queries' alone; "0" — the horizon's alone
 //   URL (:3107) Q (low) SPOTS (all) AT (x,y: one eye instead of the tour) YAWS (-0.75,-0.25,0.25,0.75) PITCH FROM (with SPOTS: a stretch of the tour)
 //   node --experimental-strip-types e2e/occlusion.mts
 import { chromium, request } from "@playwright/test";
@@ -239,6 +246,8 @@ const proof = (yaw: number, pitch: number) =>
         };
         const pink = (d: Uint8ClampedArray, i: number) => d[i] - d[i + 1] > 60 && d[i + 2] - d[i + 1] > 60;
         C.occlOff = true;
+        // (and the queries: what's painted is to be drawn if anything lets it)
+        if (tp.occq) tp.occq.off = true;
         const before = await grab();
         const was = cands.map((o) => o.material);
         for (const o of cands) {
@@ -260,6 +269,7 @@ const proof = (yaw: number, pitch: number) =>
           o.material = was[i];
         });
         C.occlOff = false;
+        if (tp.occq) tp.occq.off = false;
       }
       const wrong = tally(got.b, true);
       return {
@@ -276,6 +286,189 @@ const proof = (yaw: number, pitch: number) =>
     },
     [yaw, pitch] as const,
   );
+
+/** (plan 166) One eye, the queries': still, turning, still — see the top. */
+const asked = (yaw: number, pitch: number) =>
+  page.evaluate(
+    async ([yaw, pitch]) => {
+      const c = (window as any).__yutopia;
+      const tp = c.tp;
+      const Q = tp.occq;
+      if (!Q?.orig) return { none: true as const };
+      const R = tp.renderer;
+      const gl: WebGL2RenderingContext = R.getContext();
+      const raf = () => new Promise((r) => requestAnimationFrame(r));
+      const KEEP = 2;
+      tp.yaw = Math.PI * yaw;
+      tp.pitch = pitch;
+      c.activeAt = performance.now() + 1e9;
+      // (the camera come to rest: the same matrix three frames running)
+      const camAt = new Float64Array(16);
+      const moved = () => {
+        const e = tp.camera.matrixWorld.elements;
+        let d = 0;
+        for (let i = 0; i < 16; i++) {
+          d = Math.max(d, Math.abs(e[i] - camAt[i]));
+          camAt[i] = e[i];
+        }
+        return d > 1e-5;
+      };
+      for (let i = 0, rest = 0; i < 120 && rest < 3; i++) {
+        await raf();
+        rest = moved() ? 0 : rest + 1;
+      }
+      let Basic: any = null;
+      tp.scene.traverse((o: any) => {
+        const m = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (!Basic && m?.type === "MeshBasicMaterial") Basic = m.constructor;
+      });
+      if (!Basic) return { none: true as const };
+      const whose = (o: any) => {
+        const path: string[] = [];
+        for (let p = o; p && path.length < 5; p = p.parent) path.push(p.name || p.type);
+        return path
+          .reverse()
+          .join(">")
+          .replace(/-?\d+(\.\d+)?/g, "N");
+      };
+      // each thing left out its own pink: 14 reds × 14 blues, no green
+      const ids = new Map<any, number>();
+      const who: any[] = [];
+      const paints = new Map<string, any>();
+      const paint = (id: number, side: number) => {
+        const k = `${id}:${side}`;
+        let m = paints.get(k);
+        if (!m) {
+          m = new Basic();
+          m.color.setRGB((200 + 4 * (id % 14)) / 255, 0, (200 + 4 * (((id / 14) | 0) % 14)) / 255, "srgb");
+          m.fog = false;
+          m.toneMapped = false;
+          m.side = side;
+          paints.set(k, m);
+        }
+        return m;
+      };
+      const w = gl.drawingBufferWidth;
+      const h = gl.drawingBufferHeight;
+      const A = new Uint8Array(w * h * 4);
+      const B = new Uint8Array(w * h * 4);
+      const pink = (d: Uint8Array, i: number) => d[i] - d[i + 1] > 60 && d[i + 2] - d[i + 1] > 60;
+      const sm = R.shadowMap;
+      const again = (into: Uint8Array) => {
+        R.setRenderTarget(null);
+        R.clear();
+        R.render(tp.scene, tp.camera);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, into);
+      };
+      /** the frame the game just drew, drawn again with what was left out of it in, painted: pixels by whose */
+      const shot = () => {
+        const H: any[] = Q.hidden.slice();
+        const per = new Map<number, number>();
+        if (!H.length) return { n: 0, px: 0, per };
+        const was: [any, any][] = [];
+        for (const u of H) {
+          let id = ids.get(u);
+          if (id === undefined) {
+            id = ids.size % 196;
+            ids.set(u, id);
+            who[id] = u.o;
+          }
+          const one = (o: any) => {
+            if (!o.isMesh || !o.material) return;
+            const base = Array.isArray(o.material) ? o.material[0] : o.material;
+            was.push([o, o.material]);
+            o.material = paint(id as number, base?.side ?? 0);
+          };
+          if (u.ball) u.o.traverse(one);
+          else one(u.o);
+        }
+        const auto = sm.autoUpdate;
+        sm.autoUpdate = false;
+        again(B);
+        for (const [o, m] of was) o.material = m;
+        let px = 0;
+        for (let i = 0; i < B.length; i += 4) if (pink(B, i)) px++;
+        if (px) {
+          // (pink of its own in the picture — a sign, a coat — isn't ours: the same frame, nothing painted)
+          again(A);
+          px = 0;
+          for (let i = 0; i < B.length; i += 4) {
+            if (!pink(B, i) || pink(A, i)) continue;
+            px++;
+            if (B[i + 1] > 2 || B[i] < 198 || B[i + 2] < 198) continue;
+            const id = Math.round((B[i] - 200) / 4) + 14 * Math.round((B[i + 2] - 200) / 4);
+            per.set(id, (per.get(id) ?? 0) + 1);
+          }
+        }
+        sm.autoUpdate = auto;
+        return { n: H.length, px, per };
+      };
+      const streak = new Map<number, number>();
+      const wrong = new Map<number, number>();
+      let late = 0;
+      let worst = 0;
+      let hid = 0;
+      let frames = 0;
+      const step = () => {
+        const s = shot();
+        frames++;
+        hid += s.n;
+        if (s.px) late++;
+        if (s.px > worst) worst = s.px;
+        for (const [id, n] of s.per) {
+          const k = (streak.get(id) ?? 0) + 1;
+          streak.set(id, k);
+          if (k > KEEP) wrong.set(id, Math.max(wrong.get(id) ?? 0, n));
+        }
+        for (const id of [...streak.keys()]) if (!s.per.has(id)) streak.delete(id);
+        return s;
+      };
+      // still
+      let stillPx = 0;
+      for (let i = 0; i < 4; i++) {
+        await raf();
+        const s = step();
+        if (!moved()) stillPx += s.px;
+      }
+      // turning: a fast look round (3.6° a frame), and back to rest
+      for (let i = 0; i < 20; i++) {
+        tp.yaw += Math.PI * 0.02;
+        await raf();
+        step();
+      }
+      for (let i = 0; i < 4; i++) {
+        await raf();
+        step();
+      }
+      // still again: who's hidden, frame by frame — a thing in and out of it over and over is blinking
+      const flips = new Map<any, number>();
+      let prev = new Set<any>(Q.hidden.map((u: any) => u.o));
+      for (let i = 0; i < 40; i++) {
+        await raf();
+        const now = new Set<any>(Q.hidden.map((u: any) => u.o));
+        for (const o of now) if (!prev.has(o)) flips.set(o, (flips.get(o) ?? 0) + 1);
+        for (const o of prev) if (!now.has(o)) flips.set(o, (flips.get(o) ?? 0) + 1);
+        prev = now;
+      }
+      for (const m of paints.values()) m.dispose();
+      const blink = [...flips].filter(([, n]) => n >= 8).map(([o, n]) => `${whose(o)} ×${n}`);
+      return {
+        none: false as const,
+        hid: Math.round(hid / Math.max(1, frames)),
+        frames,
+        late,
+        worst,
+        stillPx,
+        wrong: [...wrong].map(([id, n]) => {
+          const e = who[id]?.matrixWorld.elements;
+          return `${whose(who[id])} at ${e ? `${e[12].toFixed(1)} ${e[13].toFixed(1)} ${e[14].toFixed(1)}` : "?"}: ${n} pixels, more than ${KEEP} frames running`;
+        }),
+        blink,
+      };
+    },
+    [yaw, pitch] as const,
+  );
+const OCCQ = process.env.OCCQ ?? "";
 
 // the tour: each kit building that hides, from 7 m off one of its sides (a side each in turn)
 let spots: { key: string; x: number; y: number }[];
@@ -304,6 +497,13 @@ if (process.env.AT) {
   });
   spots = spots.filter((s) => Math.hypot(s.x - tx, s.y - ty) < Number(process.env.REACH ?? 260));
   if (process.env.SPOTS) spots = spots.slice(Number(process.env.FROM ?? 0), Number(process.env.SPOTS));
+  // (plan 166: and where no building hides anything — the land and the trees do)
+  else if (OCCQ !== "0")
+    spots.push(
+      { key: "the lot", x: -24, y: 18 },
+      { key: "the lawn", x: -80, y: 22 },
+      { key: "the woods", x: -180, y: 22 },
+    );
 }
 console.log(`${spots.length} eyes × ${YAWS.length} ways`);
 let bad = 0;
@@ -311,12 +511,44 @@ let eyes = 0;
 let hid = 0;
 let left = 0;
 let covered = 0;
+const q = { eyes: 0, frames: 0, late: 0, worst: 0, hid: 0, bad: 0, blink: 0 };
+let from = { x: Number.NaN, y: 0 };
 for (const s of spots) {
-  await go(s.x, s.y, process.env.AT ? 14_000 : 2500);
+  await go(s.x, s.y, process.env.AT || !(Math.hypot(s.x - from.x, s.y - from.y) < 300) ? 14_000 : 2500);
+  from = s;
   const row: string[] = [];
+  const qrow: string[] = [];
   for (const yaw of YAWS) {
     // (a camera looking a little down, and from over the roofs every other one)
     const pitch = process.env.PITCH ? Number(process.env.PITCH) : eyes % 2 ? 0.25 : 0.7;
+    if (OCCQ !== "0") {
+      let a = await asked(yaw, pitch);
+      // (a thing that walked or drove into sight as it was looked at: once more before it counts)
+      if (!a.none && (a.wrong.length || a.blink.length)) a = await asked(yaw, pitch);
+      if (!a.none) {
+        q.eyes++;
+        q.frames += a.frames;
+        q.late += a.late;
+        q.hid += a.hid;
+        if (a.worst > q.worst) q.worst = a.worst;
+        qrow.push(`${a.hid}${a.late ? `(${a.late}·${a.worst}px)` : ""}`);
+        if (a.wrong.length || a.stillPx) {
+          q.bad++;
+          console.log(
+            `  ✘ ${s.key} (${s.x.toFixed(0)}, ${s.y.toFixed(0)}) yaw ${yaw}: left out by the queries and seen — ${a.stillPx} pixels with the camera still`,
+          );
+          for (const w of a.wrong) console.log(`      ${w}`);
+        }
+        if (a.blink.length) {
+          q.blink++;
+          console.log(`  ✘ ${s.key} yaw ${yaw}: blinking — ${a.blink.slice(0, 6).join(" · ")}`);
+        }
+      }
+    }
+    if (OCCQ === "only") {
+      eyes++;
+      continue;
+    }
     let r = await proof(yaw, pitch);
     // (a thing that moved between the frame's cull and its draw — a car, a person —: once more before it counts)
     if (!r.none && r.wrong) r = await proof(yaw, pitch);
@@ -337,7 +569,23 @@ for (const s of spots) {
       for (const w of r.wrongBy ?? []) console.log(`      ${w}`);
     }
   }
-  console.log(`  ${s.key.padEnd(16)} hid/left for nothing: ${row.join("  ")}`);
+  if (OCCQ !== "only") console.log(`  ${s.key.padEnd(16)} hid/left for nothing: ${row.join("  ")}`);
+  if (qrow.length) console.log(`  ${s.key.padEnd(16)} asked — left out (late frames·worst): ${qrow.join("  ")}`);
+}
+if (q.eyes) {
+  console.log(
+    `${q.eyes} eyes asked: ${(q.hid / q.eyes).toFixed(0)} things left out a frame; a hole in ${q.late} of ${q.frames} frames (still, turning 3.6° a frame, still), the worst ${q.worst} pixels of ${1440 * 900}`,
+  );
+  console.log(
+    q.bad || q.blink
+      ? `✘ ${q.bad} eyes where a thing left out was seen past its late frames, ${q.blink} where something blinked`
+      : "✔ nothing left out is seen past its late frames; nothing blinks",
+  );
+  bad += q.bad + q.blink;
+}
+if (OCCQ === "only") {
+  await browser.close();
+  process.exit(bad ? 1 : 0);
 }
 console.log(
   `${eyes} eyes: the horizon hid ${hid} draws (${(hid / eyes).toFixed(0)} an eye); ${left} more drawn for nothing (${(left / eyes).toFixed(0)} an eye)`,

@@ -150,84 +150,13 @@ const TRIES: Record<string, [string, string]> = {
         if (cam !== tp.camera) return; for (const o of hid) if (o.visible) { o.visible = false; tp.culling.viewHid.push(o); } }; })()`,
     "(() => { const o = window.__occ; __yutopia.tp.scene.onBeforeRender = o.was; return 'occluded: ' + o.hid.length + ' things of ~' + o.draws + ' draws not drawn'; })()",
   ],
-  // (plan 166 phase 0) the try of asking the picture: every drawn opaque thing with a box of its own asked of the
-  // frame's finished depth (at its first see-through draw: its box drawn, nothing written, an occlusion query) —
-  // one seen, every 8th frame; one hidden, every frame, eight to a query — the answers read the frame after, and what
-  // passed nothing not drawn for my view (shown for the shadow pass, as the view's own hiding is). No answer: drawn.
-  occq: [
-    `(() => { const w = window, tp = __yutopia.tp, R = tp.renderer, gl = R.getContext(), C = tp.culling;
-      const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; };
-      const v0 = gl.getParameter(gl.VERTEX_ARRAY_BINDING), b0 = gl.getParameter(gl.ARRAY_BUFFER_BINDING);
-      const prog = gl.createProgram();
-      gl.attachShader(prog, sh(gl.VERTEX_SHADER, "#version 300 es\\nin vec3 p; uniform mat4 m; void main() { gl_Position = m * vec4(p, 1.0); }"));
-      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, "#version 300 es\\nprecision lowp float; out vec4 o; void main() { o = vec4(1.0); }"));
-      gl.bindAttribLocation(prog, 0, "p"); gl.linkProgram(prog); const um = gl.getUniformLocation(prog, "m");
-      const q8 = [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]], f6 = [[0,1,2,3],[5,4,7,6],[4,0,3,7],[1,5,6,2],[3,2,6,7],[4,5,1,0]], tri = [];
-      for (const [a, b, c, d] of f6) for (const i of [a, c, b, a, d, c]) tri.push(...q8[i]);
-      const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(tri), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
-      gl.bindVertexArray(v0); gl.bindBuffer(gl.ARRAY_BUFFER, b0);
-      const MODE = gl.ANY_SAMPLES_PASSED_CONSERVATIVE, pool = [], VP = new Float64Array(16), M = new Float32Array(16);
-      const st = { frames: 0, queries: 0, hid: 0, late: 0, reveals: 0, asked: 0, askMs: 0, readMs: 0 };
-      const o = w.__oq = { st, orig: R.renderBufferDirect.bind(R), was: tp.scene.onBeforeRender, units: [], marked: [] };
-      let frame = 0, main = false, asked = false, pending = null; const drawnNow = []; let hidden = [];
-      const box = (u) => { const ob = u.o; if (u.ball) { const b = ob.userData.ball, r = b ? b[3] : 0; u.at = frame;
-          if (!(r > 0)) { u.x0 = u.y0 = u.z0 = -1e9; u.x1 = u.y1 = u.z1 = 1e9; return true; }
-          u.x0 = b[0] - r; u.y0 = b[1] - r; u.z0 = b[2] - r; u.x1 = b[0] + r; u.y1 = b[1] + r; u.z1 = b[2] + r; return true; }
-        const bb = ob.isInstancedMesh ? (ob.boundingBox ?? (ob.computeBoundingBox(), ob.boundingBox)) : (ob.geometry.boundingBox ?? (ob.geometry.computeBoundingBox(), ob.geometry.boundingBox));
-        if (!bb || bb.isEmpty()) return false; const m = ob.matrixWorld.elements; let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
-        for (let i = 0; i < 8; i++) { const x = i & 1 ? bb.max.x : bb.min.x, y = i & 2 ? bb.max.y : bb.min.y, z = i & 4 ? bb.max.z : bb.min.z;
-          const wx = m[0] * x + m[4] * y + m[8] * z + m[12], wy = m[1] * x + m[5] * y + m[9] * z + m[13], wz = m[2] * x + m[6] * y + m[10] * z + m[14];
-          if (wx < x0) x0 = wx; if (wx > x1) x1 = wx; if (wy < y0) y0 = wy; if (wy > y1) y1 = wy; if (wz < z0) z0 = wz; if (wz > z1) z1 = wz; }
-        const px = 0.05 + (x1 - x0) * 0.01, py = 0.05 + (y1 - y0) * 0.01, pz = 0.05 + (z1 - z0) * 0.01;
-        u.x0 = x0 - px; u.y0 = y0 - py; u.z0 = z0 - pz; u.x1 = x1 + px; u.y1 = y1 + py; u.z1 = z1 + pz; u.mx = m[12]; u.my = m[13]; u.mz = m[14]; u.at = frame; return true; };
-      const make = (ob) => { if (!ob.isMesh) return null;
-        // (a person, an animal: the ball its root gave this frame — plan 165's — asked for all of it)
-        if (ob.isSkinnedMesh) { let r = ob.parent; while (r && !r.userData.ball) r = r.parent; if (!r) return null;
-          if (!r.__u) { r.__u = { o: r, ball: true, due: (Math.random() * 8) | 0, hid: false, ans: 0, at: 0, f: 0, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, mx: 0, my: 0, mz: 0 }; o.units.push(r.__u); o.marked.push(r); }
-          return r.__u; }
-        if (!ob.frustumCulled) return null;
-        const u = { o: ob, ball: false, due: (Math.random() * 8) | 0, hid: false, ans: 0, at: 0, f: 0, x0: 0, y0: 0, z0: 0, x1: 0, y1: 0, z1: 0, mx: 0, my: 0, mz: 0 }; if (!box(u)) return null; o.units.push(u); return u; };
-      const fresh = (u) => { if (u.ball) return box(u); const m = u.o.matrixWorld.elements; if (m[12] !== u.mx || m[13] !== u.my || m[14] !== u.mz || frame - u.at > 90) box(u); };
-      const draw = (u) => { const sx = u.x1 - u.x0, sy = u.y1 - u.y0, sz = u.z1 - u.z0;
-        for (let r = 0; r < 4; r++) { M[r] = VP[r] * sx; M[4 + r] = VP[4 + r] * sy; M[8 + r] = VP[8 + r] * sz; M[12 + r] = VP[r] * u.x0 + VP[4 + r] * u.y0 + VP[8 + r] * u.z0 + VP[12 + r]; }
-        gl.uniformMatrix4fv(um, false, M); gl.drawArrays(gl.TRIANGLES, 0, 36); };
-      const ask = (cam) => { const t0 = performance.now(); const E = cam.matrixWorld.elements, ex = E[12], ey = E[13], ez = E[14];
-        const P = cam.projectionMatrix.elements, V = cam.matrixWorldInverse.elements;
-        for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) VP[c * 4 + r] = P[r] * V[c * 4] + P[4 + r] * V[c * 4 + 1] + P[8 + r] * V[c * 4 + 2] + P[12 + r] * V[c * 4 + 3];
-        const near = (u) => ex > u.x0 - 1 && ex < u.x1 + 1 && ey > u.y0 - 1 && ey < u.y1 + 1 && ez > u.z0 - 1 && ez < u.z1 + 1;
-        const batch = { q: [], who: [], frame };
-        // the seen whose turn it is, one by one
-        const one = []; for (const u of drawnNow) { if (((frame + u.due) & 7) !== 0 && u.ans !== -1) continue; fresh(u); if (near(u)) { u.ans = 0; continue; } one.push(u); }
-        // the hidden, eight to a query (one the eye has come to: seen)
-        const groups = []; let g = null; for (const u of hidden) { fresh(u); if (near(u)) continue; if (!g || g.length === 8) groups.push(g = []); g.push(u); }
-        if (!one.length && !groups.length) { pending = batch; st.askMs += performance.now() - t0; return; }
-        const pv = gl.getParameter(gl.VERTEX_ARRAY_BINDING), pp = gl.getParameter(gl.CURRENT_PROGRAM);
-        R.state.buffers.color.setMask(false); R.state.buffers.depth.setMask(false); R.state.buffers.depth.setTest(true); R.state.buffers.depth.setFunc(3); R.state.disable(gl.CULL_FACE); R.state.setPolygonOffset(false);
-        gl.useProgram(prog); gl.bindVertexArray(vao);
-        for (const u of one) { const q = pool.pop() ?? gl.createQuery(); gl.beginQuery(MODE, q); draw(u); gl.endQuery(MODE); batch.q.push(q); batch.who.push(u); }
-        for (const gr of groups) { const q = pool.pop() ?? gl.createQuery(); gl.beginQuery(MODE, q); for (const u of gr) draw(u); gl.endQuery(MODE); batch.q.push(q); batch.who.push(gr); }
-        gl.bindVertexArray(pv); gl.useProgram(pp);
-        pending = batch; st.queries += batch.q.length; st.asked += one.length; st.askMs += performance.now() - t0; };
-      // the answers of the frame before: who's hidden for this one
-      const read = () => { const t0 = performance.now(); const b = pending; pending = null; const next = [];
-        if (b && b.q.length) { const ok = b.frame === frame - 1 && gl.getQueryParameter(b.q[b.q.length - 1], gl.QUERY_RESULT_AVAILABLE);
-          if (!ok) st.late++;
-          for (let i = 0; i < b.q.length; i++) { const seen = !ok || gl.getQueryParameter(b.q[i], gl.QUERY_RESULT); pool.push(b.q[i]); const x = b.who[i];
-            if (Array.isArray(x)) { for (const u of x) { if (seen) { u.hid = false; u.ans = -1; st.reveals++; } else next.push(u); } }
-            else if (seen) { x.hid = false; x.ans = 0; } else { x.hid = true; x.ans = 1; next.push(x); } } }
-        // (a hidden one not asked again — the eye came to it — is seen)
-        hidden = next; st.readMs += performance.now() - t0; };
-      tp.scene.onBeforeRender = function (r, s, cam, rt) { o.was.call(this, r, s, cam, rt);
-        main = cam === tp.camera && !tp.mainEnd; if (!main) return;
-        frame++; asked = false; drawnNow.length = 0; read(); st.frames++;
-        for (const u of hidden) { const ob = u.o; if (ob.visible && ob.parent) { ob.visible = false; C.viewHid.push(ob); st.hid++; } } };
-      R.renderBufferDirect = (cam, scene, geo, mat, ob, group) => {
-        if (main && cam === tp.camera && !mat.isMeshDepthMaterial && !mat.isMeshDistanceMaterial) {
-          if (!mat.transparent) { if (ob.__f !== frame) { ob.__f = frame; let u = ob.__u; if (u === undefined) { u = ob.__u = make(ob); o.marked.push(ob); } if (u && u.f !== frame) { u.f = frame; drawnNow.push(u); } } }
-          else if (!asked) { asked = true; ask(cam); } }
-        return o.orig(cam, scene, geo, mat, ob, group); }; })()`,
-    "(() => { const o = window.__oq, tp = __yutopia.tp, s = o.st, f = Math.max(1, s.frames); tp.scene.onBeforeRender = o.was; tp.renderer.renderBufferDirect = o.orig; for (const ob of o.marked) delete ob.__u; return 'occq: ' + (s.hid / f).toFixed(0) + ' things hidden a frame, ' + (s.queries / f).toFixed(0) + ' queries a frame (' + (s.asked / f).toFixed(0) + ' of them one seen thing), ' + (s.reveals / f).toFixed(1) + ' shown again a frame, answers late ' + s.late + ' of ' + s.frames + ' frames; asking ' + (s.askMs / f).toFixed(2) + ' ms, reading ' + (s.readMs / f).toFixed(2) + ' ms a frame'; })()",
+  // (plan 166) the picture asked or not, in the same page: `occq-off` is the frame without it — what the frame's own
+  // depth hides drawn all the same —, `occq-on` the frame with it, saying what it came to. (Phase 0's try of it, the
+  // whole loop as a page script, is in 40ef3ea3: the build's own took its place.)
+  "occq-off": ["(() => { __yutopia.tp.occq.off = true; })()", "(() => { __yutopia.tp.occq.off = false; })()"],
+  "occq-on": [
+    "(() => { const q = __yutopia.tp.occq; q.off = false; q.stats = { frames: 0, hid: 0, queries: 0, late: 0, shown: 0 }; })()",
+    "(() => { const s = __yutopia.tp.occq.stats, f = Math.max(1, s.frames); return 'occq: ' + (s.hid / f).toFixed(0) + ' things hidden a frame, ' + (s.queries / f).toFixed(0) + ' queries a frame, ' + (s.shown / f).toFixed(1) + ' shown again a frame, an answer late on ' + s.late + ' of ' + s.frames + ' frames'; })()",
   ],
 };
 /** (TRY=no@<re>) every mesh under a top-level scene group whose census name matches <re> not drawn */

@@ -147,6 +147,7 @@ import { activePad } from "../pads";
 import type { FramePerf } from "../perf";
 import { Arms3 } from "./arms3d";
 import { HIDDEN_LAYER } from "./below-cull";
+import { OccQuery } from "./occ-query";
 import { type FadeGroup, World3 } from "./build";
 import { BuildLayer } from "./build3d";
 import { facadeWindows, inOutline, type Outline, outlineSlabs } from "./campus";
@@ -758,6 +759,8 @@ export class ThirdPersonView {
   readonly printsPart: Prints = new Prints(this);
 
   readonly renderer: WebGLRenderer;
+  /** (plan 166) what the frame's own depth hides, asked of it: left out of my view's next render */
+  readonly occq: OccQuery;
   /** (plan 105) the mouse's look on a board: pixels moved since the skate camera last took them */
   skLook = 0;
   /** (plan 103) the camera's way behind a board */
@@ -1178,6 +1181,7 @@ export class ThirdPersonView {
     // thread. The GPU here sorts what's hidden itself; `?sort=three` as before)
     if (SORT_BY_PROGRAM) this.renderer.setOpaqueSort(byProgram(this.renderer));
     this.dynRes = new DynRes(this.renderer.getContext() as WebGL2RenderingContext);
+    this.occq = new OccQuery(this.renderer);
     // (plan 103: the boards' GLBs load with this renderer's textures)
     setBoardRenderer(this.renderer);
     this.renderer.setClearAlpha(1);
@@ -1231,8 +1235,15 @@ export class ThirdPersonView {
       if (this.culling.viewCull) this.culling.cullOutdoors(f);
       // (plan 165: and the people, the animals, the depots behind the buildings)
       if (mine) this.culling.occludeLoose(this.scene, f);
+      // (plan 166: and what the last frame's own depth hid — asked of it there, answered here; my view's main render
+      // only, the first of the frame, and not in God mode)
+      if (cam === this.camera && !this.mainEnd) {
+        if (mine && !this.god) this.occq.begin(cam, f, this.culling.viewHid, this.scene);
+        else this.occq.idle();
+      }
     };
-    this.scene.onAfterRender = () => {
+    this.scene.onAfterRender = (_r, _s, cam) => {
+      this.occq.end(cam);
       if (!this.mainEnd) this.mainEnd = performance.now(); // (plan 161: the main pass's end — the first render of it)
       for (const o of this.culling.viewHid) o.visible = true;
       this.culling.viewHid.length = 0;
@@ -4958,6 +4969,7 @@ void main() {
 
   gone = false;
   destroy() {
+    this.occq.dispose();
     this.homeLots.dispose();
     this.mood.bubbles?.dispose();
     this.body.sway?.dispose();
