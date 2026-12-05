@@ -27,6 +27,7 @@ import { gfxNow } from "@/lib/graphics";
 import { DARK_LEFT, type Daylight, darkK, EYES_LIFT } from "../art/daylight";
 import { Campus, GROUND, type Outline } from "./campus";
 import { GroundsStream } from "./grounds-stream";
+import { quiet } from "./lazy-matrices";
 import { landBounce, landLight, litBalance, patchGrounds, patchOutdoors } from "./light3d";
 
 /** The Strike Park's floods' light on the land, at full (a warm white, about the park's own lit floor) */
@@ -193,6 +194,9 @@ export class Surroundings {
     // the campus draws the building itself
     this.campus = new Campus(map, T, cuts, outline);
     this.root.add(this.campus.root);
+    // (plan 164 phase 7: the campus, the Grounds and the town stand still — the matrix pass takes their groups'
+    // children in turns, but what moves or is added: lazy-matrices.ts)
+    quiet(this.root);
     // all of it out under the sky: the open sky's balance of sun and fill (light3d.ts)
     const seen = new Set<Material>();
     this.campus.root.traverse((o) => {

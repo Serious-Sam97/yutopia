@@ -192,6 +192,16 @@ draws → 3, the shadow the same in the stills. The tight crowd on High: people'
 shadow pass 2.8–3.1 → 1.4–1.6 ms; the rate as it was (33 → 34 fps: the main pass's 455 draws of whole people are
 what's left there).
 
+**Phase 7 (2026-12-05): the quiet parts.** `tp/lazy-matrices.ts` (`quiet`, on the surroundings' root in
+`tp/sky.ts`): the town round me is ~3,550 objects whose matrices' inputs were compared every frame — 0.7 of the
+walk's 1.4 ms on High — and in two seconds one of them moved (a sprite). Under a quiet root a group of 8 children
+or more takes them in turns: each pass the ones something moved in within the last 30 looks, the big groups among
+them (each takes its own turns), whatever gave the floor's cull something, and a quarter of the rest in turn, each
+of those whole. A thing added is looked into at once (`Object3D.add` tells every such group over it); one that
+starts to move where nothing did shows it up to three frames late, once. Main Street's matrices: High **1.7 → 1.1
+ms** (walking 1.8 → 1.4), the M1's proxy **4.0 → 2.9** (walking 4.3 → 3.3). Not the ≤ 2 ms written above: what's
+left is the people's bones and the cars, which do move.
+
 ## Cost section
 
 To be written with phase 8 (plan 161's rule): draws, objects, main ms, GPU ms and heap at the town and the crowd,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Box3, BoxGeometry, Group, Mesh, type Object3D, PerspectiveCamera, Scene } from "three";
-import { type Gather, lazyMatrices, seal } from "./lazy-matrices";
+import { type Gather, lazyMatrices, quiet, seal } from "./lazy-matrices";
 
 // The lazy pass (Low and Lowest) makes the same world matrices as three's own, whatever moved:
 // each frame of a run of moves, its matrices against a twin scene's, updated three's way.
@@ -87,4 +87,166 @@ test("it gathers what's low enough under the root, shown", () => {
   g.out.length = 0;
   lazyMatrices(scene, g);
   assert.equal(g.out.length, 0);
+});
+
+// Plan 164 phase 7: under a quiet root a group of many children takes them in turns. Whatever moves there shows
+// within four passes — the same pass once it's known to move — and what's added shows at once.
+
+// a root of 16 groups, three boxes each with one on top; the sixth holds ten (a thin one in a thin one)
+function town(sleeps: boolean) {
+  const scene = new Scene();
+  const root = new Group();
+  scene.add(root);
+  const geo = new BoxGeometry(1, 1, 1);
+  const groups: Group[] = [];
+  const all: Object3D[] = [];
+  for (let i = 0; i < 16; i++) {
+    const g = new Group();
+    g.position.set(i * 3, 0, 0);
+    root.add(g);
+    groups.push(g);
+    all.push(g);
+    for (let j = 0; j < (i === 5 ? 10 : 3); j++) {
+      const m = new Mesh(geo);
+      // (odd groups low: under the floor of the gather's test)
+      m.position.set(0, i % 2 ? -4 : 4, j * 2);
+      g.add(m);
+      const top = new Mesh(geo);
+      top.position.set(0, 1, 0);
+      m.add(top);
+      all.push(m, top);
+    }
+  }
+  if (sleeps) quiet(root);
+  return { scene, root, groups, all };
+}
+type Town = ReturnType<typeof town>;
+const leafOf = (w: Town, g: number, j: number) => w.groups[g].children[j].children[0];
+
+test("a quiet part: its still children take turns, and what moves is looked into", () => {
+  const lazy = town(true);
+  const ref = town(false);
+  const same = (what: string) => {
+    for (const [k, o] of lazy.all.entries()) close(o, ref.all[k], `${what}, object ${k}`);
+  };
+  const frame = (move?: (w: Town) => void) => {
+    move?.(lazy);
+    move?.(ref);
+    lazyMatrices(lazy.scene);
+    ref.scene.updateMatrixWorld();
+  };
+  // not yet known still: every pass's move, that pass
+  for (let i = 0; i < 10; i++) {
+    frame((w) => leafOf(w, 2, 1).position.set(i, 0, 0));
+    same(`fresh ${i}`);
+  }
+  // left to their turns: a move shows within three passes more — a leaf, a box in the thin group, a group itself
+  const moves: ((w: Town, v: number) => void)[] = [
+    (w, v) => leafOf(w, 3, 0).position.set(0, v, 0),
+    (w, v) => w.groups[5].children[7].position.set(v, 0, 1),
+    (w, v) => w.groups[9].position.set(v, v, v),
+  ];
+  for (const [n, move] of moves.entries()) {
+    for (let i = 0; i < 40 + n; i++) frame();
+    same(`still ${n}`);
+    frame((w) => move(w, 7));
+    let late = 0;
+    const differs = () =>
+      lazy.all.some((o, k) =>
+        o.matrixWorld.elements.some((e, x) => Math.abs(e - ref.all[k].matrixWorld.elements[x]) > 1e-9),
+      );
+    while (differs()) {
+      frame();
+      assert.ok(++late <= 3, `move ${n} shown within three passes more`);
+    }
+    // …and from then the same pass
+    for (let i = 0; i < 5; i++) {
+      frame((w) => move(w, 8 + i));
+      same(`move ${n} again ${i}`);
+    }
+  }
+  // the root itself moved: everything, at once
+  for (let i = 0; i < 40; i++) frame();
+  frame((w) => w.root.position.set(-2, 0, 9));
+  same("the root moved");
+  // a thing added deep in a still group: its matrix that pass
+  for (let i = 0; i < 40; i++) frame();
+  frame((w) => {
+    const m = new Mesh(new BoxGeometry(1, 1, 1));
+    m.position.set(0.5, 0.25, 4);
+    leafOf(w, 12, 2).add(m);
+    w.all.push(m);
+  });
+  same("added");
+  // one moved in from another group, into the thin one and into a plain one: at once too
+  for (let i = 0; i < 40; i++) frame();
+  frame((w) => w.groups[5].add(w.groups[14].children[1]));
+  same("moved under the thin group");
+  for (let i = 0; i < 40; i++) frame();
+  frame((w) => w.groups[1].children[0].add(leafOf(w, 10, 2)));
+  same("moved under a box");
+});
+
+test("a still child isn't looked into but on its turn", () => {
+  const { scene, groups } = town(true);
+  // a leaf's place changed with no one told, eight times, each after a long stillness: made within three passes
+  // more — and not always on the first (it is left alone)
+  let lateOnes = 0;
+  for (let n = 0; n < 8; n++) {
+    const leaf = groups[n + 6].children[1].children[0];
+    for (let i = 0; i < 40 + n; i++) lazyMatrices(scene);
+    const y = leaf.matrixWorld.elements[13];
+    leaf.position.y += 5;
+    lazyMatrices(scene);
+    let late = 0;
+    while (leaf.matrixWorld.elements[13] === y) {
+      lazyMatrices(scene);
+      assert.ok(++late <= 3, "within three passes more");
+    }
+    if (late) lateOnes++;
+  }
+  assert.ok(lateOnes >= 4, `left alone most passes (late ${lateOnes} of 8)`);
+});
+
+test("a quiet part gathers what a waking one does", () => {
+  const a = { ...town(true), g: null as unknown as Gather };
+  const b = { ...town(false), g: null as unknown as Gather };
+  a.g = { root: a.root, below: -1, out: [] };
+  b.g = { root: b.root, below: -1, out: [] };
+  const frame = (move?: (w: Town) => void) => {
+    move?.(a);
+    move?.(b);
+    for (const w of [a, b]) {
+      w.g.out.length = 0;
+      lazyMatrices(w.scene, w.g);
+    }
+  };
+  const got = (w: typeof a) =>
+    w.g.out
+      .filter((x) => !(x instanceof Box3))
+      .map((x) => w.all.indexOf(x as Mesh))
+      .sort((x, y) => x - y)
+      .join(",");
+  for (let i = 0; i < 50; i++) {
+    frame();
+    assert.equal(got(a), got(b), `still, frame ${i}`);
+  }
+  assert.ok(got(a).length > 20);
+  // a box of a high group sunk under the floor: gathered within four passes, and from then every pass
+  frame((w) => w.groups[2].children[0].position.setY(-9));
+  for (let i = 0; i < 3 && got(a) !== got(b); i++) frame();
+  assert.equal(got(a), got(b));
+  for (let i = 0; i < 50; i++) {
+    frame();
+    assert.equal(got(a), got(b), `after, frame ${i}`);
+  }
+  // a box of a low group hidden: out of the list that pass (its group gives the gather something: kept in hand)
+  frame((w) => {
+    w.groups[3].children[1].visible = false;
+  });
+  assert.equal(got(a), got(b));
+  for (let i = 0; i < 8; i++) {
+    frame();
+    assert.equal(got(a), got(b), `hidden, frame ${i}`);
+  }
 });
