@@ -151,7 +151,7 @@ import { landAround, SURF } from "./land-block";
 import { beam, railing, truss } from "./landmarks3d";
 import { lifeDress } from "./life-dress";
 import { lotDressing, lotPaintCanvas, lotSignCanvas } from "./lot3d";
-import { mergeDeep, mergeDeepSteps, shadowProxy } from "./merge-static";
+import { mergeDeep, mergeDeepSteps, type Paints, shadowProxy } from "./merge-static";
 import {
   asphaltCanvas,
   crossingHeaps,
@@ -223,6 +223,8 @@ const GROUNDS_MERGE =
 /** (plan 163 phase 1) the squares a district's pieces are merged by (m): each still culled on its own */
 const GROUNDS_CELL = 48;
 const KART_MERGE = typeof location === "undefined" || new URLSearchParams(location.search).get("kartmerge") !== "off";
+// (plan 164 phase 6: `?paint=off` — a material at a time, as before: the same picture)
+const KART_PAINT = typeof location === "undefined" || new URLSearchParams(location.search).get("paint") !== "off";
 const KIT_PROXY = typeof location === "undefined" || new URLSearchParams(location.search).get("kitproxy") !== "off";
 /** How high a building's inside's walls go (its rooms you walk into: the farm's under their roofs; the rest open
  *  above, a ceiling over them from outside — kitBuilding). */
@@ -4337,7 +4339,13 @@ export class Grounds3 {
     // (plan 161 phase 6: its still pieces merged a material and 48 m at a time — the stands, the paddock, the rack's
     // karts and their ink were ~1,500 draws, seen from Main Street; what changes — the gantry's lights, the bridge,
     // the crowd, the circuit — is named and left)
-    if (KART_MERGE) mergeDeep(g, (o) => o.name.startsWith("kart-"), 48, new Set(park.glows.map((x) => x.m)));
+    // (plan 164 phase 6: and its plain-coloured pieces by paint, whatever their colours — a material a colour and a
+    // finish was 33 draws a cell, and a piece alone with its colour wasn't merged: 117 draws of it from Main Street)
+    const paints: Paints | null = KART_PAINT ? new Map() : null;
+    // (and what's left alone in its cell — a mast's lamp with its own glow — across the park, a material at a time)
+    if (KART_MERGE)
+      mergeDeep(g, (o) => o.name.startsWith("kart-"), 48, new Set(park.glows.map((x) => x.m)), paints, !!paints);
+    if (paints) for (const m of paints.values()) this.disposables.push(m);
     this.root.add(g);
     this.disposables.push(park);
     this.parkBuilt = true;

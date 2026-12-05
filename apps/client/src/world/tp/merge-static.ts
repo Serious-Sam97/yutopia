@@ -10,13 +10,18 @@ import {
   BackSide,
   BufferAttribute,
   BufferGeometry,
+  type Color,
+  DataTexture,
   DoubleSide,
   FrontSide,
   type Material,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  type MeshStandardMaterial,
+  NearestFilter,
   type Object3D,
+  RGBAFormat,
   type Side,
   Vector3,
 } from "three";
@@ -40,18 +45,139 @@ function mergeable(m: Mesh, root: Object3D, seeThrough = false): boolean {
   );
 }
 
+// ── plan 164 phase 6: plain-coloured pieces, one draw whatever their colours ──
+// A place built of painted pieces — the Kart Park's stands, a street's props — has a material a colour and a finish:
+// merged a material at a time it was still 33 draws a cell there, and a piece alone with its colour in a cell
+// wasn't merged at all (117 draws of the park, seen from Main Street). A plain piece — a standard material with a
+// colour, a roughness and a metalness and nothing else — can be drawn by one material instead: its colour on its
+// points, its roughness and metalness read from a picture a texel a finish (three's own roughnessMap and
+// metalnessMap: no shader of ours), by a uv that's the same all over the piece. The same light on the same
+// triangles; the finish to 1/255.
+
+/** A piece drawn by a paint material: which, its own colour, and its finish's place in the palette. */
+interface Paint {
+  mat: Material;
+  color: Color;
+  u: number;
+}
+/** A place's paint materials, by what's left of a look without its colour and finish (its owner frees them). */
+export type Paints = Map<string, Material>;
+
+const PALETTE = 256;
+let palette: { tex: DataTexture; at: Map<number, number> } | null = null;
+// a finish's place in the palette (0…255; null: it's full — that piece keeps its own material)
+function finishAt(rough: number, metal: number): number | null {
+  if (!palette) {
+    const tex = new DataTexture(new Uint8Array(PALETTE * 4), PALETTE, 1, RGBAFormat);
+    tex.magFilter = NearestFilter;
+    tex.minFilter = NearestFilter;
+    tex.generateMipmaps = false;
+    palette = { tex, at: new Map() };
+  }
+  const g = Math.round(Math.min(1, Math.max(0, rough)) * 255);
+  const b = Math.round(Math.min(1, Math.max(0, metal)) * 255);
+  const k = g * 256 + b;
+  let i = palette.at.get(k);
+  if (i === undefined) {
+    i = palette.at.size;
+    if (i >= PALETTE) return null;
+    palette.at.set(k, i);
+    // (three reads roughness from green, metalness from blue)
+    const d = palette.tex.image.data as Uint8Array;
+    d[i * 4 + 1] = g;
+    d[i * 4 + 2] = b;
+    d[i * 4 + 3] = 255;
+    palette.tex.needsUpdate = true;
+  }
+  return i;
+}
+
+/** What's left of a plain material's look without its colour, roughness and metalness — or null: not one paint can
+ *  draw (a picture, colours on its points already, see-through, lit of itself, a look of its own). */
+function paintKey(m: Material): string | null {
+  const x = m as MeshStandardMaterial;
+  if (m.type !== "MeshStandardMaterial" || x.map || m.vertexColors || m.transparent || m.alphaTest) return null;
+  if (x.emissiveIntensity && x.emissive.getHex()) return null;
+  if (lookKey(m) === null) return null;
+  return [
+    x.flatShading,
+    m.side,
+    m.shadowSide,
+    m.polygonOffset,
+    m.polygonOffsetFactor,
+    m.polygonOffsetUnits,
+    m.depthWrite,
+    m.depthTest,
+    x.fog,
+    m.toneMapped,
+    m.visible,
+    x.wireframe,
+    m.blending,
+    m.colorWrite,
+    x.envMapIntensity,
+  ].join("|");
+}
+
+// the paint for `m`'s kind of look: `m` again, white, every finish's — its colour and finish come from the piece
+function paintFor(paints: Paints, key: string, m: Material): Material {
+  let p = paints.get(key);
+  if (!p) {
+    const c = m.clone() as MeshStandardMaterial;
+    c.name = "paint";
+    c.color.setRGB(1, 1, 1);
+    c.vertexColors = true;
+    c.roughness = 1;
+    c.metalness = 1;
+    c.roughnessMap = (palette as NonNullable<typeof palette>).tex;
+    c.metalnessMap = c.roughnessMap;
+    p = c;
+    paints.set(key, p);
+  }
+  return p;
+}
+
+// a piece's geometry (its own copy, not indexed) as a paint draws it: its places and normals, its colour on every
+// point (16 bits a channel: a dark paint is a small number), its finish's texel as its uv
+function painted(geo: BufferGeometry, p: Paint): BufferGeometry {
+  const pos = geo.getAttribute("position");
+  if (!geo.getAttribute("normal")) geo.computeVertexNormals();
+  const out = new BufferGeometry();
+  out.setAttribute("position", pos);
+  out.setAttribute("normal", geo.getAttribute("normal"));
+  const n = pos.count;
+  const col = new Uint16Array(n * 3);
+  const r = Math.round(Math.min(1, Math.max(0, p.color.r)) * 65535);
+  const g = Math.round(Math.min(1, Math.max(0, p.color.g)) * 65535);
+  const b = Math.round(Math.min(1, Math.max(0, p.color.b)) * 65535);
+  const uv = new Float32Array(n * 2);
+  const u = (p.u + 0.5) / PALETTE;
+  for (let i = 0; i < n; i++) {
+    col[i * 3] = r;
+    col[i * 3 + 1] = g;
+    col[i * 3 + 2] = b;
+    uv[i * 2] = u;
+    uv[i * 2 + 1] = 0.5;
+  }
+  out.setAttribute("color", new BufferAttribute(col, 3, true));
+  out.setAttribute("uv", new BufferAttribute(uv, 2));
+  return out;
+}
+
 // `list` grouped by material, shadows and attributes; each group of two or more drawn as one
 // mesh added to `into` (`xf`: a mesh's matrix into `into`, or null: its points as they are).
-// Returns the new meshes and the ones that went into them.
+// Returns the new meshes and the ones that went into them. (`paint`: the pieces a paint draws —
+// grouped by their paint, whatever their own materials.)
 function mergeGroups(
   list: Mesh[],
   into: Object3D,
   xf: ((m: Mesh) => Matrix4) | null,
+  paint: Map<Mesh, Paint> | null = null,
 ): { meshes: Mesh[]; used: Mesh[] } {
   const groups = new Map<string, Mesh[]>();
   for (const m of list) {
-    const attrs = Object.keys(m.geometry.attributes).sort().join(",");
-    const key = `${(m.material as { uuid: string }).uuid}|${m.castShadow}|${m.receiveShadow}|${m.renderOrder}|${attrs}`;
+    const p = paint?.get(m);
+    const attrs = p ? "paint" : Object.keys(m.geometry.attributes).sort().join(",");
+    const key = `${((p ? p.mat : m.material) as { uuid: string }).uuid}|${m.castShadow}|${m.receiveShadow}|${m.renderOrder}|${attrs}`;
     let g = groups.get(key);
     if (!g) {
       g = [];
@@ -73,14 +199,15 @@ function mergeGroups(
         // moved: three draws one alone with its faces the other way, merged it was drawn from behind, lit dark)
         if (t.determinant() < 0) turnRound(geo);
       }
-      return geo;
+      const p = paint?.get(m);
+      return p ? painted(geo, p) : geo;
     });
     const one = concat(geos);
     for (const geo of geos) geo.dispose();
     if (!one) continue;
     one.computeBoundingSphere();
     const first = g[0];
-    const mesh = new Mesh(one, first.material);
+    const mesh = new Mesh(one, paint?.get(first)?.mat ?? first.material);
     mesh.castShadow = first.castShadow;
     mesh.receiveShadow = first.receiveShadow;
     mesh.renderOrder = first.renderOrder;
@@ -229,8 +356,13 @@ export function mergeDeep(
   cell = 48,
   /** materials that change after (a glow turned up at night): never taken as another's look */
   own: ReadonlySet<Material> = new Set(),
+  /** (plan 164 phase 6) its plain-coloured pieces drawn by these paints, whatever their colours (made as needed) */
+  paints: Paints | null = null,
+  /** (plan 164 phase 6) what's left alone in its cell after — a lamp head with its own glow, a mast — merged across
+   *  the whole place, a material at a time: a few triangles each, drawn as one whatever the view */
+  rest = false,
 ): number {
-  const s = mergeDeepSteps(root, keep, cell, own);
+  const s = mergeDeepSteps(root, keep, cell, own, undefined, paints, rest);
   let n = 0;
   for (let r = s.step(); r; r = s.step()) n += r.used;
   return n;
@@ -246,6 +378,10 @@ export function mergeDeepSteps(
   own: ReadonlySet<Material> = new Set(),
   /** only what's under these (each `root`'s own child or deeper): a building's pieces of a district (default: all) */
   from?: readonly Object3D[],
+  /** (plan 164 phase 6) the place's paints: its plain-coloured pieces merged whatever their colours (null: a material
+   *  at a time, as ever) */
+  paints: Paints | null = null,
+  rest = false,
 ): { readonly cells: number; step(): { meshes: Mesh[]; used: number } | null } {
   root.updateMatrixWorld(true);
   const inv = new Matrix4().copy(root.matrixWorld).invert();
@@ -282,8 +418,23 @@ export function mergeDeepSteps(
       if (was) m.material = was;
       else looks.set(k, m.material as Material);
     }
+  // (plan 164 phase 6: the plain-coloured ones, each by the paint of its kind)
+  const paint = paints ? new Map<Mesh, Paint>() : null;
+  if (paints && paint)
+    for (const list of by.values())
+      for (const m of list) {
+        const mat = m.material as MeshStandardMaterial;
+        if (own.has(mat)) continue;
+        const k = paintKey(mat);
+        if (k === null) continue;
+        const u = finishAt(mat.roughness, mat.metalness);
+        if (u === null) continue;
+        paint.set(m, { mat: paintFor(paints, k, mat), color: mat.color, u });
+      }
   const rel = new Matrix4();
   const lists = [...by.values()];
+  // (the rest: every cell's pieces again as one last list — those a cell's merge left are still in the scene)
+  if (rest && lists.length > 1) lists.unshift(lists.flat());
   const wasIn = !!root.parent;
   return {
     cells: lists.length,
@@ -294,7 +445,7 @@ export function mergeDeepSteps(
       const here = list.filter((m) => m.parent && m.visible);
       if (!here.length) return { meshes: [], used: 0 };
       for (const m of here) m.updateWorldMatrix(true, false);
-      const r = mergeGroups(here, root, (m) => rel.multiplyMatrices(inv, m.matrixWorld));
+      const r = mergeGroups(here, root, (m) => rel.multiplyMatrices(inv, m.matrixWorld), paint);
       drop(root, r.used);
       return { meshes: r.meshes, used: r.used.length };
     },

@@ -270,13 +270,20 @@ function baked(m: Mesh, mat: MeshStandardMaterial) {
     g.deleteAttribute("_rm");
   }
   if (mat.name !== "plain") return;
-  const f = farMaterial();
-  f.name = "plain";
-  f.side = mat.side;
-  f.userData = { ...mat.userData, plain: true };
-  mat.dispose();
+  // (plan 164 phase 6: the file's one `plain` one of ours, as it was one of the file's — a material a part, every
+  // part's baked mesh was alone with its own and a parked car's merge left them a draw each: ~14 of its ~27)
+  let f = bakedPlain.get(mat);
+  if (!f) {
+    f = farMaterial();
+    f.name = "plain";
+    f.side = mat.side;
+    f.userData = { ...f.userData, ...mat.userData, plain: true };
+    mat.dispose();
+    bakedPlain.set(mat, f);
+  }
   m.material = f;
 }
+const bakedPlain = new WeakMap<Material, MeshStandardMaterial>();
 
 /** (plan 162 phase 6) A baked file's livery zones — one mesh, each point its zone (`_zone`, an index into its
  *  material's `ids`; the far's in its one `plain` mesh, −1 off a zone) — back as a mesh a zone, its material named
