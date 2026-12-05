@@ -2,7 +2,8 @@
 import { expect, type Page, request } from "@playwright/test";
 import { ANA, API, BIA, enter, test, token, useWorld } from "./helpers";
 
-// The sway in the world (docs/plan/61-the-sway.md, phase 6): Ana wears a satchel and a ponytail
+// The sway in the world (docs/plan/61-the-sway.md, phase 6): Ana wears a backpack (the made satchel is rigid on the
+// pelvis since plan 134 phase 4 — tools/art/life/extras.py side_bag: on the pack's spring it stood off) and a ponytail
 // and runs; on Bia's screen, near her, Ana's bag and hair swing on Jolt — their bones turning
 // frame to frame, never NaN — and on Ana's own the same, while nothing's thrown. 3D in two
 // browsers: run it with the GPU (YUTOPIA_GPU=1).
@@ -44,7 +45,7 @@ test("a bag and a ponytail swing on Jolt, on her screen and on someone's near", 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   try {
-    await api.put(`${API}/api/avatar`, { data: { ...before, extra: "satchel", hair: "ponytail", top: "tee" } });
+    await api.put(`${API}/api/avatar`, { data: { ...before, extra: "backpack", hair: "ponytail", top: "tee" } });
     await prefs(page);
     await enter(page, ta, lab);
     const ana = await page.evaluate(() => (window as any).__yutopia.room.sessionId as string);
