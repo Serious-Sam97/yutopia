@@ -1,6 +1,7 @@
 # Plan 164 — the draws: a crowd and the town at the frame rate
 
-**Status:** planned 2026-12-05. Forks decided one by one 2026-12-05: F1 a, F2 a, F3 a, F5 a, F6 b (no sign-offs: every
+**Status:** planned 2026-12-05. Forks decided one by one 2026-12-05: F1 a (**dropped 12-05 after phase 1's bench: see
+Built**), F2 a, F3 a, F5 a, F6 b (no sign-offs: every
 phase straight through, the stills at the end); F4 by phase 0's census.
 
 Plans 161–163 took the code, the assets and the world outside to budget. A bench of every place on 2026-12-05
@@ -122,7 +123,7 @@ before anything's drawn. F5 a: ≥ 35 there is taken; people look the same on ev
    and within ~5 m (back out past 6); the swap warmed ahead (`warm-model.ts`). The damage, the doors and the
    lamps a mid car shows checked at 6 m.
 2. **One shadow a person** (F2). Past the hero range the pieces cast nothing; one mesh does.
-3. **The merged person** (F1). Made with the look (`chars/life.ts`, `lifeBodyPrep`'s budget a frame): the opaque
+3. **The merged person** (F1). *(not built: the 6–11 m crowd measured, see Built)* Made with the look (`chars/life.ts`, `lifeBodyPrep`'s budget a frame): the opaque
    pieces' `lod1` triangles in one skinned geometry on the body's skeleton, the hair's cards another; the outfit
    material (F1 a) or flat colours (b). Tier by distance with the hysteresis `setDetail` has; me, whoever I talk to
    and the nearest few always whole. Live cloth and face shapes only on the whole ones (as tier B today).
@@ -164,6 +165,22 @@ Main Street's `tp.around`, 491 draws a frame (a page tally of `renderBufferDirec
 So F4: **the plain-coloured pieces by vertex colour** (113 draws of 63 materials → a draw a cell), **the trees' pools
 past the near ring in bigger cells** (128 draws for three kinds of spruce), and **the 26 one-off textured materials**
 found and shared. No texture array needed: the library's materials are already ~32 draws.
+
+**Phase 1 (2026-12-05): parked cars at their mid model.** `car/cars.ts`: a parked car's whole model only within
+5.5 m of me or of the camera, whichever's nearer (4 m on Low; it was 14 m round the camera, 8 on Low), back to its
+mid one past 7.5 m. One just hit — its dents, holes or chains changed — keeps the old 14 m for 20 s: a whole model
+takes a dent as it is, a mid one is made again. Main Street on High: the cars' draws 213 → 84, the main pass 8.7 →
+6.3 ms, the main thread's frame 14.5 → 11.9 ms, 58.8 → 59.9 fps. Low was at 8 m already: no change there.
+
+**The crowd at 6–11 m, measured (`RING=6,1.7`), and F1 dropped.** 20 people in four rings 6–11 m round me: High
+**59.3 fps** (main thread 15.6 ms), the M1's proxy 28 (33.4 ms). Their draws: 93–110 in the frame (~5 a person:
+plan 161's tier B and plan 162's far figure from 11 m) and 129 in the shadow pass. A merged same-look person there
+saves ~80 draws — 1.1 ms on High, 2.2 on the M1's proxy — for this plan's hardest phase: **not built** (the user,
+2026-12-05). What the M1's proxy pays at that ring is the rest: the main pass 17.6 ms for 631 draws (the lot and
+grounds ~300, cars 121), people's poses 3.9, matrices 3.8, logic 3.5.
+
+The tight crowd (20 within 2–5 m) is everyone whole, by distance: 461 draws in the frame and 244 in the shadow
+pass. What's left for it: one shadow a person (phase 2), and a whole person's small pieces.
 
 ## Cost section
 

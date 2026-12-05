@@ -744,6 +744,9 @@ interface ParkedView {
   stillDone: boolean;
   /** the dents its still model was made with (they change: made again) */
   baked?: string;
+  /** (plan 164) its dents and holes as last seen, and till when one just hit is whole from farther off */
+  wkSeen?: string;
+  hot?: number;
   pose: { x: number; z: number; a: number; y: number };
 }
 // a parked car I knocked: sliding on its locked wheels till it stops, then told to the server
@@ -804,8 +807,13 @@ function overlaps(x: number, z: number, hx: number, hz: number, a: number, o: So
 
 // (docs/plan/92) a parked car near: its whole model (its cabin, its engine); round you: its mid one;
 // past that its body's outline — a metre or two more to go back than to come (no flicker on the line)
-const NEAR = 14;
-const NEAR_LOW = 8;
+// (plan 164 phase 1: near is at it — from me or from the camera, whichever's nearer — not 14 m round the camera: on a
+// street parked both sides one car was always within 14 m, its whole model ~200 of the town's ~1,000 draws. A car
+// just hit keeps the old reach a while: its whole model takes a dent or a hole as it is, a mid one is made again)
+const NEAR = 5.5;
+const NEAR_LOW = 4;
+const NEAR_HIT = 14;
+const HIT_HELD = 20;
 const MID = 70;
 // (plan 161 phase 4: a driven car past this — by day, plain — drawn as its far outline: cars.ts liveFar)
 const LIVE_FAR = 90;
@@ -3121,16 +3129,20 @@ export class Cars {
       const body = farKeyOf(look.variant, bodyOf(look.variant));
       const pad = p.level === "near" ? 2 : 0;
       const padM = p.level === "mid" || p.level === "near" ? 4 : 0;
-      const want: "near" | "mid" | "far" = camD < near + pad ? "near" : camD < MID + padM || !body ? "mid" : "far";
+      // (its dents changed since its still model was made — knocked where it stands: made again, the old one
+      // shown till the new one's in)
+      const wk = `${o.props?.dmg ?? ""}|${o.props?.holes ?? ""}|${chainsOf(o.props)}`;
+      if (p.wkSeen !== undefined && p.wkSeen !== wk) p.hot = this.time + HIT_HELD;
+      p.wkSeen = wk;
+      const reach = near && p.hot !== undefined && this.time < p.hot ? Math.max(near, NEAR_HIT) : near;
+      const atD = Math.min(camD, Math.hypot(P.x - mx, P.z - mz));
+      const want: "near" | "mid" | "far" = atD < reach + pad ? "near" : camD < MID + padM || !body ? "mid" : "far";
       // (plan 101: a bike has no far outline — past a hundred and forty metres, not drawn, nor made)
       const bikeK = !!p.spec.bike;
       if (bikeK && p.full) p.full.root.visible = camD < BIKE_SHOWN;
       if (bikeK && camD > BIKE_SHOWN && !p.full) continue;
       // (nothing built till the cars' manifest is in: a moment after the chunk)
       const r = carManifest() ? tp?.renderer : undefined;
-      // (its dents changed since its still model was made — knocked where it stands: made again, the old one
-      // shown till the new one's in)
-      const wk = `${o.props?.dmg ?? ""}|${o.props?.holes ?? ""}|${chainsOf(o.props)}`;
       // (plan 94 P3: shot where it stands — a pane gone since I last saw it, its glass out of its frame)
       const dNow = dmgOf(o.props?.dmg);
       const partsNow = dNow.parts;
