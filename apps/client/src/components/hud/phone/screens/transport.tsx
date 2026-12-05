@@ -40,7 +40,7 @@ export function TransportBoard() {
   if (!w || !view) return null;
   const run = view.run;
   const line = (l: BoardLoad) => {
-    const bits = [KIND_NAME[l.kind][L]];
+    const bits = [l.express ? `${pt ? "EXPRESSA" : "EXPRESS"} · ${KIND_NAME[l.kind][L]}` : KIND_NAME[l.kind][L]];
     if (l.cargo) bits.push(`${l.n} × ${CARGO[l.cargo].name[L].toLowerCase()}`);
     // (plan 168 phase 13: what it is — its weight, whether it breaks, where it's loaded and left)
     if (l.cargo && (l.kind === "cargo" || l.n > 1)) bits.push(`${Math.round(payloadKg(l.cargo, l.n))} kg`);

@@ -31,6 +31,7 @@ import {
   DROP_REACH,
   dockLetter,
   dockPose,
+  EXPRESS,
   fitsIn,
   GIVE_UP_AFTER,
   HARD_BRAKE,
@@ -493,7 +494,7 @@ registerFeature((room: WorldRoom) => {
     const rooms = [4, 4, 8, 10, 16, 18, 30, 40];
     const count = (r: number) => Math.max(1, Math.floor(r / size));
     // (plan 168: with none on the board a Driver may take — every one a lorry's, the Hauler's — this one's smaller)
-    const open = [...board.values()].some((l) => l.kind === "cargo" && !l.taken && l.needs !== "lorry");
+    const open = [...board.values()].some((l) => l.kind === "cargo" && !l.taken && !l.express && l.needs !== "lorry");
     const fit = open ? rooms : rooms.filter((r) => classFor(count(r) * size) !== "lorry");
     const n = count(pick1(fit.length ? fit : rooms));
     return make("cargo", { town: true, name: tb.name }, dockAt(fb), [dockAt(tb)], cargo, n);
@@ -544,11 +545,28 @@ registerFeature((room: WorldRoom) => {
         dirty = true;
       }
     }
-    const count = (k: LoadKind) => [...board.values()].filter((l) => l.kind === k && !("uid" in l.who)).length;
+    // (an express load is over and above its kind's share: the ranks under the Fleet boss's don't see it)
+    const count = (k: LoadKind) =>
+      [...board.values()].filter((l) => l.kind === k && !("uid" in l.who) && !l.express).length;
     for (const k of Object.keys(MAKERS) as Exclude<LoadKind, "bus">[]) {
       if (board.size >= BOARD_MAX) break;
       if (count(k) >= SHARE[k]) continue;
       const l = MAKERS[k]();
+      // (plan 168 phase 16) one express load on the board at a time — food, parcels or cargo: a short clock, the best
+      // pay, the Fleet boss's
+      if (
+        l &&
+        k !== "taxi" &&
+        !("uid" in l.who) &&
+        Math.random() < 0.2 &&
+        count(k) > 0 &&
+        ![...board.values()].some((q) => q.express)
+      ) {
+        l.express = true;
+        l.time = Math.round(l.time * EXPRESS.time);
+        l.pay = Math.round(l.pay * EXPRESS.pay);
+        l.xp = Math.round(l.xp * EXPRESS.xp);
+      }
       if (l) {
         board.set(l.id, l);
         dirty = true;
@@ -743,7 +761,7 @@ registerFeature((room: WorldRoom) => {
       ...new Set(mine.filter((k) => fitsIn(k.kind, c, n) && modelHolds(k.kind, k.variant, c) >= n).map((k) => k.kind)),
     ];
     return [...board.values()]
-      .filter((l) => !l.taken && (l.needs !== "lorry" || rank >= LORRY_RANK))
+      .filter((l) => !l.taken && (l.needs !== "lorry" || rank >= LORRY_RANK) && (!l.express || rank >= EXPRESS.rank))
       .map((l) => ({
         id: l.id,
         kind: l.kind,
@@ -762,6 +780,7 @@ registerFeature((room: WorldRoom) => {
         fits: l.cargo && (l.kind === "cargo" || l.n > 1) ? fits(l.cargo, l.n) : null,
         mine: "uid" in l.who && l.who.uid === p.uid,
         held: heldLeft(p.uid, l.kind, now) || undefined,
+        express: l.express || undefined,
       }))
       .sort((a, b) => Number(b.player) - Number(a.player) || KIND_RANK[a.kind] - KIND_RANK[b.kind]);
   };
@@ -1098,6 +1117,13 @@ registerFeature((room: WorldRoom) => {
         p,
         `${KIND_NAME[l.kind][0]} opens at rank ${KIND_RANK[l.kind]}: ${JOBS.transport.ranks[KIND_RANK[l.kind] - 1][0]}.`,
         `${KIND_NAME[l.kind][1]} abre no nível ${KIND_RANK[l.kind]}: ${JOBS.transport.ranks[KIND_RANK[l.kind] - 1][1] ?? JOBS.transport.ranks[KIND_RANK[l.kind] - 1][0]}.`,
+        "warn",
+      );
+    if (l.express && rankOf(xpOf(p.uid)) < EXPRESS.rank)
+      return say(
+        p,
+        `Express loads open at rank ${EXPRESS.rank}: ${JOBS.transport.ranks[EXPRESS.rank - 1][0]}.`,
+        `Cargas expressas abrem no nível ${EXPRESS.rank}: ${JOBS.transport.ranks[EXPRESS.rank - 1][1]}.`,
         "warn",
       );
     // (plan 168 F11a: a kind failed a moment ago is held back from them)

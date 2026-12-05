@@ -79,9 +79,10 @@ export const JOBS: Record<JobId, JobDef> = {
     perks: [
       ["Food and parcels", "Comida e encomendas"],
       ["Cargo loads", "Cargas"],
-      ["Taxi fares", "Corridas de táxi"],
+      ["The lorry and taxi fares", "A carreta e corridas de táxi"],
       ["Drive the bus", "Dirigir o ônibus"],
-      ["", ""],
+      // (plan 168 phase 16: every rank opens something)
+      ["Express loads: short clock, best pay", "Cargas expressas: prazo curto, melhor pagamento"],
     ],
   },
   police: {

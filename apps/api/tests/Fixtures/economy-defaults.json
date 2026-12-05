@@ -35,6 +35,9 @@
     },
     "shops": {
       "on": false
+    },
+    "loads": {
+      "on": false
     }
   }
 }

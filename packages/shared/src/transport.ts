@@ -12,6 +12,8 @@ export type LoadKind = (typeof LOAD_KINDS)[number];
 export const isLoadKind = (k: unknown): k is LoadKind =>
   typeof k === "string" && (LOAD_KINDS as readonly string[]).includes(k);
 
+/** (plan 168 phase 16) The Fleet boss's express loads: this rank, this share of a load's time, this much of its pay. */
+export const EXPRESS = { rank: 5, time: 0.6, pay: 1.6, xp: 1.5 } as const;
 /** (F1a) each kind opens at a rank of the Transport job. */
 export const KIND_RANK: Record<LoadKind, number> = { food: 1, parcels: 1, cargo: 2, taxi: 3, bus: 4 };
 export const KIND_NAME: Record<LoadKind, readonly [string, string]> = {
@@ -139,6 +141,8 @@ export interface Load {
   needs: VehicleClass | null;
   /** made at (ms) — off the board after BOARD_MS untaken */
   at: number;
+  /** (plan 168 phase 16) an express load: a short clock, the best pay — the Fleet boss's (EXPRESS) */
+  express?: boolean;
   /** taken: by whom, when, in what */
   taken?: { uid: number; at: number; vehicle?: string; own?: boolean };
   /** what's happened to it: picked up, its damage (0–1), what's left of a route */
@@ -604,6 +608,8 @@ export interface BoardLoad {
   mine: boolean;
   /** (plan 168 F11a) its kind held back from me by dispatch: ms left */
   held?: number;
+  /** (plan 168 phase 16) an express load (the Fleet boss's) */
+  express?: boolean;
 }
 /** My run under way. */
 export interface RunView {

@@ -329,3 +329,12 @@ the phone from anywhere; the vehicle it names stays advice).
   is shut and where to go on duty.
 - Waits on later phases: the back's state (5), each box's state as pips and the done card's care line (6), the
   stops on the radar numbered (with 7).
+
+### Phase 16 — ranks (2026-12-05, first part)
+
+- Every rank opens something: Courier food and parcels; Driver cargo; Hauler the lorry (phase 0) and taxi; Senior
+  driver the bus; **Fleet boss express loads** (`EXPRESS`: 60% of the time, 160% of the pay, 150% of the XP) — one
+  on the board at a time, over and above its kind's share (the ranks under don't see it, and it never takes a
+  kind's last slot), "EXPRESS" on the phone's row. The job's perks say so (no empty one).
+- Waits: the backpack (9), the forklift (3), glass for the Senior driver (6), first call on the fleet.
+- The API's fixture of the default economy has `costs.loads` (the shared test that compares them).
