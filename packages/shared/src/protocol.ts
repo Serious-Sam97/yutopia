@@ -265,7 +265,8 @@ export interface ClientMessages {
   /** (plan 168 phase 5) its back opened or shut (at its back), its load strapped down (beside it) */
   "transport:back": { car: string; act: "open" | "shut" | "strap" };
   "transport:spill": { car: string; n: number; x: number; y: number };
-  "transport:knock": { car: string; j: number };
+  /** (plan 168 phase 6) `tip`: one of them tipped over (a churn: spilled) */
+  "transport:knock": { car: string; j: number; tip?: boolean };
   "transport:order": { kind: "food" | "parcels" | "taxi"; to?: string };
   // (plan 146) the law: a crime I saw reported (R); hands up (H) and down; an officer's cuffs (held), the lead, the back
   // seat, booking at the desk, the cuffs off; the taser's pull (its aim, as arms:fire's) and its fresh cartridge; the

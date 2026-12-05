@@ -440,3 +440,42 @@ the phone from anywhere; the vehicle it names stays advice).
   don't swing.
 - Left: the trailer's doors and the depot pickup's dropside bed (`pickup-flatbed`) have no part to swing; the acts' clips (doors, strap: phase 18);
   the slam and the ratchet (phase 17).
+
+### Phase 6 — a state a box, a rule a cargo (2026-12-05)
+
+- **A box's state** (F4a): whole → dented → ruined (`BOX`), only ever worse. The server keeps how many of what's
+  still mine are dented and ruined (`Run.dent`, `Run.ruin`, `strike(r, j, n)`), told on the run (`dented`,
+  `ruined`) and to all with what's aboard (`transport:seen`: `[cargo, n, dented, ruined]`).
+- **A rule a cargo** (`RULES`): the knock that dents one, that ruins one — tools break at a knock a crate shrugs
+  off, hay never; **milk** churns tip (the driver's Jolt box on its side: `transport:knock { tip }` — spilled,
+  ruined); **hay** is off an open bed in the wind over 60 km/h unless it's strapped (a bale every 3 s, on the road,
+  mine to pick up); **timber and logs** ride over a let-down tailgate — strapped is all they need (`loadSecure`),
+  a red flag on their end. Each rule's line on the run's card.
+- **What knocks**: the driver's boxes by how hard they hit (as before, now a box each), a drop (G tapped), the top
+  parcel off the stack, a tipped trolley, a spill out of the back, a fall with it in the hands (`KNOCK_J`).
+  A vehicle burnt out takes its load with it.
+- **Seen**: the dented darker, the ruined dark and crushed — in others' and parked vehicles (`StillLoad`, an
+  instance's colour and scale) and on the driver's Jolt boxes; a pip a box on the run's card (■ ◩ □).
+- **Heard**: a thud by how hard, in the cab.
+- `Run.damage` (the pay's care) stands as it was beside it; the receiver's refusal of the ruined is phase 7.
+- Tests: shared `boxAfter` / `loadSecure`; the server's spill test goes on — the two that fell are dented, a hard
+  knock ruins the one aboard, a light one does nothing.
+- Left: a model a state in `cargo.py` (a tint and a crush stand in); the milk's white trail; crates' "bottom takes
+  the weight"; glass (a new cargo: with phase 16's fragile loads); the camera's nudge; the body's lean by the
+  load's height.
+
+### Phase 7 — the receiver (2026-12-05)
+
+- **They look at it** (F6b): a hand-over is `receive(r, g)` — the good ones taken first (`handOver`), **the ruined
+  refused**: unpaid, out of the run, counted (`Run.refused`, the done card's "1 refused (ruined): unpaid"; a run
+  with nothing taken fails as "ruined"). By hand at a door, at a dock at once, and pallet by pallet off the forks
+  ("Refused off that pallet: 2 ruined.").
+- **30 lines in place of 4** (`RECEIVER`, `receiverLine`): refused, dented, then by warmth (food: hot, warm, cold)
+  or by the clock (`handedWhen`: early under 60% of its time, on time, late); a dock's foreman counts ("All there.
+  Signed." / "You're short. I sign for what I see."). Said by whoever came to the door, and on the stamp.
+- **The stamp says what counted**: "Delivered · 2/3 — dented · late", "Refused · 3/3", the line under it; its pay
+  is what was taken.
+- Tests: shared `handOver` / `handedWhen` / the 30 lines; the server's spill test to its end — the two dented taken
+  (and said so), the ruined one refused, paid for two.
+- Left: the walk-out is plan 151's `answerDoor` as it was (a clip: phase 18); a dock's foreman is the dock hand —
+  his line is on the stamp, not over his head.

@@ -7,9 +7,11 @@ import {
   armsStack,
   atStop,
   BACK,
+  BOX,
   BUS_HOLD_MS,
   backOf,
   backSecure,
+  boxAfter,
   busStopPay,
   CARGO,
   CHAIN_MAX,
@@ -17,13 +19,19 @@ import {
   carryWeight,
   chainNext,
   fitsIn,
+  handedWhen,
+  handOver,
   kindsAt,
   loadLine,
+  loadSecure,
   loadSize,
   meter,
   payFor,
   payloadKg,
   priceOf,
+  RECEIVER,
+  RULES,
+  receiverLine,
   stopName,
   strapsOn,
   trolleyCode,
@@ -266,4 +274,44 @@ test("(plan 168 phase 5) a back's state: doors shut is secure; a pickup's shut a
   assert.ok(backSecure("pickup", BACK.strapped));
   assert.ok(!backSecure("pickup", BACK.strapped | BACK.open));
   assert.ok(strapsOn("pickup") && !strapsOn("boxtruck"));
+});
+
+test("(plan 168 phase 6) a state a box, a rule a cargo: a knock dents or ruins by the cargo; never better", () => {
+  assert.equal(boxAfter("crate", BOX.whole, 0.2), BOX.whole);
+  assert.equal(boxAfter("crate", BOX.whole, 0.5), BOX.dented);
+  assert.equal(boxAfter("crate", BOX.dented, 0.5), BOX.ruined);
+  assert.equal(boxAfter("crate", BOX.whole, 0.9), BOX.ruined);
+  assert.equal(boxAfter("crate", BOX.ruined, 0.1), BOX.ruined);
+  // tools break at a knock a crate shrugs off; hay never
+  assert.equal(boxAfter("tools", BOX.whole, 0.25), BOX.dented);
+  assert.equal(boxAfter("crate", BOX.whole, 0.25), BOX.whole);
+  assert.equal(boxAfter("hay", BOX.whole, 1), BOX.whole);
+  assert.ok(RULES.milk.tips && RULES.hay.wind && RULES.timber.long);
+  // timber over a let-down tailgate: strapped is all it needs; a crate needs it up too
+  assert.ok(loadSecure("pickup", BACK.open | BACK.strapped, "timber"));
+  assert.ok(!loadSecure("pickup", BACK.open | BACK.strapped, "crate"));
+  assert.ok(!loadSecure("pickup", BACK.open, "timber"));
+  assert.ok(loadSecure("van", 0, "timber"));
+});
+
+test("(plan 168 phase 7) the receiver: the good ones first, the ruined refused; a line by what they got", () => {
+  // five still mine, one ruined, two dented: handing three over — all taken, none of them the ruined one
+  assert.deepEqual(handOver(3, 5, 2, 1), { ok: 3, refused: 0, dented: 1 });
+  // the last one's the ruined one
+  assert.deepEqual(handOver(1, 1, 0, 1), { ok: 0, refused: 1, dented: 0 });
+  // a pallet of four, two of what's left ruined
+  assert.deepEqual(handOver(4, 4, 0, 2), { ok: 2, refused: 2, dented: 0 });
+  assert.equal(handedWhen(10, 100), "early");
+  assert.equal(handedWhen(80, 100), "ontime");
+  assert.equal(handedWhen(120, 100), "late");
+  const n = Object.values(RECEIVER).reduce((a, l) => a + l.length, 0);
+  assert.equal(n, 30);
+  assert.ok(RECEIVER.refused.includes(receiverLine({ state: "refused", when: "early" }, 0.5) as never));
+  assert.ok(RECEIVER.dented.includes(receiverLine({ state: "dented", when: "ontime", warm: 1 }, 0.99) as never));
+  assert.ok(RECEIVER.cold.includes(receiverLine({ state: "whole", when: "late", warm: 0.1 }, 0) as never));
+  assert.ok(RECEIVER.late.includes(receiverLine({ state: "whole", when: "late" }, 0) as never));
+  assert.ok(
+    RECEIVER.short.includes(receiverLine({ state: "whole", when: "late", dock: true, short: true }, 0) as never),
+  );
+  for (const l of Object.values(RECEIVER)) for (const [en, pt] of l) assert.ok(en.length < 120 && pt.length < 120);
 });

@@ -319,7 +319,7 @@ export class Transport3 {
     const keep = new Set<string>();
     const driving = !!cars?.driving();
     if (cars)
-      for (const [key, [cargo, n]] of Object.entries(seen)) {
+      for (const [key, [cargo, n, dent, ruin]] of Object.entries(seen)) {
         const at = cars.vehicleAt(key);
         if (!at?.root || n <= 0) continue;
         // (the one I drive: its boxes on Jolt instead)
@@ -336,7 +336,7 @@ export class Transport3 {
           // (the life look's loads asked for: the piles made again with them when in)
           this.tp.lifeCargo(cargo);
         }
-        sl.set(n, cargoRev());
+        sl.set(n, cargoRev(), dent ?? 0, ruin ?? 0);
         // (plan 168 phase 5: an open bed's load strapped down)
         sl.setStrap(((hud.get().transportBacks[key] ?? 0) & 3) === 2);
         if (sl.group.parent !== at.root) at.root.add(sl.group);

@@ -450,14 +450,67 @@ test("(plan 168 phase 5) driven off with its doors open: told once; what falls o
   assert.equal(a.toasts.filter((t) => t.startsWith("The back's open")).length, 1, "once");
   // two out of the back (its driver's client says: its Jolt boxes left the bed)
   const v = a.room.state.vehicles?.get(vid);
-  a.room.send("transport:spill", { car: van.id, n: 2, x: v.x, y: v.z });
+  // (behind it, on the road)
+  a.room.send("transport:spill", { car: van.id, n: 2, x: v.x - Math.cos(v.a) * 6, y: v.z - Math.sin(v.a) * 6 });
   await waitFor(() => a.view?.run?.aboard.find((x) => x.car === van.id)?.n === 1);
   const mine = [...room.state.drops.values()].filter((d) => String(d.item) === "load:crate" && d.owner === 1473);
   assert.equal(mine.length, 2, "each its own");
   assert.ok(mine.every((d) => d.n === 1));
   assert.ok(a.toasts.some((t) => t.includes("fell out of the back")));
-  a.room.send("transport:quit", {});
+  // (plan 168 phase 6, F4a) a state a box: the two that fell are dented; a hard knock ruins the one still aboard —
+  // told to all with what's aboard; only ever worse
+  await waitFor(() => a.view?.run?.dented === 2 && !a.view.run.ruined);
+  await sleep(300);
+  a.room.send("transport:knock", { car: van.id, j: 1 });
+  await waitFor(() => a.view?.run?.ruined === 1);
+  assert.equal(a.view?.run?.dented, 2);
+  assert.ok(a.toasts.some((t) => t.startsWith("That one's ruined")));
+  await sleep(300);
+  a.room.send("transport:knock", { car: van.id, j: 0.1 });
+  await sleep(300);
+  assert.equal(a.view?.run?.ruined, 1, "a light knock: nothing");
+  // (plan 168 phase 7, F6b) the receiver: the two dented taken (and said so), the ruined one refused — unpaid
+  const vv = a.room.state.vehicles?.get(vid);
+  // (stopped where it is, then out)
+  await driveTo(a, vid, { x: vv.x, z: vv.z }, () => Math.hypot(vv.vx, vv.vz) < 0.1);
+  const tail = { x: vv.x - Math.cos(vv.a) * r, z: vv.z - Math.sin(vv.a) * r };
+  a.room.send("car:leave", {});
+  await waitFor(() => !String(me(a.room).busy).startsWith("drive:"));
+  for (const d of mine) {
+    await standAt(a, d.x, d.y);
+    a.room.send("dark:pick", { id: d.id });
+    await waitFor(() => (a.view?.run?.hand ?? 0) >= 1).catch(() => {
+      const q = me(a.room);
+      throw new Error(
+        `pick: me ${q.x},${q.y} z${q.z} lvl${q.level} busy "${q.busy}" down ${q.downAt} hp ${q.hp}; drop ${d.x},${d.y} lvl${d.level} z${d.z}; hand ${a.view?.run?.hand}; given ${a.view?.run?.given}; toasts ${a.toasts.slice(-3).join(" | ")}`,
+      );
+    });
+    const to = cargo.to[0];
+    await standAt(a, to.x, to.z);
+    a.room.send("transport:drop", {});
+    await waitFor(() => a.view?.run?.hand === 0);
+    // (the hand-over's act done: the arms down)
+    await waitFor(() => me(a.room).held === "");
+    await sleep(900);
+  }
+  await waitFor(() => a.view?.run?.given === 2);
+  assert.equal(a.handed.length, 2);
+  assert.ok(a.handed.every((h) => h.state === "dented" && h.said && !h.refused));
+  assert.ok(a.handed[0].pay > 0);
+  // back at the van (where it stopped): the last one out through its open doors, and to the dock — refused
+  await standAt(a, tail.x, tail.z);
+  a.room.send("transport:unload", { car: van.id });
+  await waitFor(() => a.view?.run?.hand === 1);
+  await standAt(a, cargo.to[0].x, cargo.to[0].z);
+  a.room.send("transport:drop", {});
   await waitFor(() => a.done.length === 1);
+  assert.equal(a.handed.length, 3);
+  assert.equal(a.handed[2].state, "refused");
+  assert.equal(a.handed[2].refused, 1);
+  assert.equal(a.handed[2].pay, 0);
+  assert.equal(a.done[0].given, 2);
+  assert.equal(a.done[0].refused, 1);
+  assert.ok(a.done[0].pay > 0, "paid for the two");
 });
 
 test("the back-in: a van out of line in the bay isn't loaded; straight in it, loaded at once, graded and paid for it", async () => {

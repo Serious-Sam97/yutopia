@@ -17,11 +17,13 @@ import {
   BOARD_MAX,
   BOARD_MS,
   BOOT_REACH,
+  BOX,
   type BoardLoad,
   BUS_HOLD_MS,
   backOf,
   backPoint,
   backSecure,
+  boxAfter,
   busStopPay,
   CARGO,
   type CargoKind,
@@ -45,6 +47,11 @@ import {
   forkPoint,
   GIVE_UP_AFTER,
   HARD_BRAKE,
+  HAY_EVERY,
+  HAY_WIND,
+  type Handed,
+  handedWhen,
+  handOver,
   heldOfCargo,
   isLoadDrop,
   isLoadKind,
@@ -52,6 +59,7 @@ import {
   KIND_RANK,
   KITCHENS,
   KNOCK,
+  KNOCK_J,
   kindsAt,
   LORRY_RANK,
   type Load,
@@ -60,6 +68,7 @@ import {
   loadDrop,
   loadLine,
   loadLines,
+  loadSecure,
   MAT_PAY,
   meter as meterPay,
   type Orderer,
@@ -69,7 +78,9 @@ import {
   payFor,
   placesOf,
   priceOf,
+  RULES,
   type RunView,
+  receiverLine,
   STOP_REACH,
   STOPPED,
   STRAP_REACH,
@@ -81,6 +92,7 @@ import {
   trolleyCode,
   trolleyTakes,
   VEHICLE_NAME,
+  warmth,
 } from "@yutopia/shared/transport";
 import { Drop, type Player, type Vehicle } from "../schema.ts";
 import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
@@ -171,6 +183,13 @@ interface Run {
   pullDir: number;
   /** (plan 168 phase 4) the last jump or bump the stack in my arms was checked against */
   joltAt?: number;
+  /** (plan 168 phase 6, F4a) of what's still mine: how many boxes are dented, ruined */
+  dent: number;
+  ruin: number;
+  /** (plan 168 phase 7) how many the receivers refused (ruined) */
+  refused: number;
+  /** hay's last bale off in the wind (ms) */
+  windAt?: number;
   /** (plan 168 phase 5) told once that they drove off with the back open or the load unstrapped */
   backSaid?: boolean;
   /** (plan 168 phase 3) a pallet of this load on the forks of the forklift I drive: how many units */
@@ -406,10 +425,16 @@ registerFeature((room: WorldRoom) => {
   /** (plan 151 F1a) what's aboard each vehicle (a run's load, a loose one), as everyone draws it */
   const seenNow = (): TransportSeen["cars"] => {
     const out: TransportSeen["cars"] = {};
-    const put = (key: string, c: CargoKind, n: number) => {
-      if (n > 0 && (!out[key] || out[key][1] < n)) out[key] = [c, n];
+    const put = (key: string, c: CargoKind, n: number, dent = 0, ruin = 0) => {
+      if (n > 0 && (!out[key] || out[key][1] < n)) out[key] = dent || ruin ? [c, n, dent, ruin] : [c, n];
     };
-    for (const r of runs.values()) if (r.load.cargo) for (const [k, n] of r.aboard) put(k, r.load.cargo, n);
+    // (plan 168 phase 6: a run's dented and ruined boxes drawn among what's aboard — the ruined first)
+    for (const r of runs.values())
+      if (r.load.cargo)
+        for (const [k, n] of r.aboard) {
+          const ruin = Math.min(n, r.ruin);
+          put(k, r.load.cargo, n, Math.min(n - ruin, r.dent), ruin);
+        }
     for (const [k, m] of looseAboard) for (const [c, n] of m) put(k, c, n);
     return out;
   };
@@ -901,6 +926,8 @@ registerFeature((room: WorldRoom) => {
       given: r.given,
       lost: r.lost,
       damage: r.damage,
+      dented: (settle(r), r.dent),
+      ruined: r.ruin,
       ms: now - (l.taken?.at ?? now),
       hotMs: r.hotAt ? now - r.hotAt : 0,
       time: l.time,
@@ -979,6 +1006,53 @@ registerFeature((room: WorldRoom) => {
     r.damage = Math.max(0, Math.min(1, r.damage + amount));
     dirty = true;
   };
+  /** (plan 168 phase 6, F4a) what's still this run's (not handed over, not lost), and its boxes' states kept within it */
+  const pool = (r: Run) => Math.max(0, r.load.n - r.given - r.lost);
+  const settle = (r: Run) => {
+    const n = pool(r);
+    while (r.dent + r.ruin > n) {
+      if (r.dent > 0) r.dent--;
+      else r.ruin--;
+    }
+  };
+  /** (plan 168 phase 7, F6b) `g` boxes handed to a receiver: the good ones taken (given), the ruined refused — unpaid,
+   *  out of the run (lost) —; how it went, for their line and the stamp. */
+  const receive = (r: Run, g: number): { ok: number; refused: number; state: Handed } => {
+    settle(r);
+    const h = handOver(g, pool(r), r.dent, r.ruin);
+    r.given += h.ok;
+    r.lost += h.refused;
+    r.refused += h.refused;
+    r.ruin -= h.refused;
+    r.dent -= h.dented;
+    settle(r);
+    return { ok: h.ok, refused: h.refused, state: h.ok <= 0 ? "refused" : h.dented > 0 ? "dented" : "whole" };
+  };
+  /** A knock `j` (0–1) to `n` of a run's boxes, by its cargo's rule: a whole one dented or ruined, a dented one
+   *  ruined — a state only worsens. Returns how many were ruined by it. */
+  const strike = (r: Run, j: number, n = 1): number => {
+    const c = r.load.cargo;
+    if (!c || j <= 0) return 0;
+    settle(r);
+    let lost = 0;
+    for (let k = 0; k < n; k++) {
+      const whole = pool(r) - r.dent - r.ruin;
+      const to = boxAfter(c, whole > 0 ? BOX.whole : BOX.dented, j);
+      if (whole > 0) {
+        if (to === BOX.dented) r.dent++;
+        else if (to === BOX.ruined) {
+          r.ruin++;
+          lost++;
+        }
+      } else if (r.dent > 0 && to === BOX.ruined) {
+        r.dent--;
+        r.ruin++;
+        lost++;
+      }
+    }
+    dirty = true;
+    return lost;
+  };
 
   // ── done, failed ──
   /** (plan 151) what a food order is, eaten: the bakery's bread, the pizza boxes' slices, else a hot meal */
@@ -1018,6 +1092,7 @@ registerFeature((room: WorldRoom) => {
       late: 0,
       damage: 0,
       given: r.given,
+      refused: r.refused || undefined,
       n: l.n,
       from: l.from,
       to: last,
@@ -1035,7 +1110,15 @@ registerFeature((room: WorldRoom) => {
       done.failed = true;
       // (plan 168 phase 14, F11a) why: said by the caller, else read off the run — all of it gone, all of it ruined, or
       // out of time; the run of good ones ends; the dispatcher's word, and that kind held back a while
-      const cause: FailWhy = why ?? (r.lost >= l.n ? "lost" : r.damage >= 0.99 ? "ruined" : "late");
+      const cause: FailWhy =
+        why ??
+        (r.refused > 0 && r.refused >= r.lost
+          ? "ruined"
+          : r.lost >= l.n
+            ? "lost"
+            : r.damage >= 0.99
+              ? "ruined"
+              : "late");
       done.why = cause;
       chains.delete(r.uid);
       const lines = cause === "quit" || cause === "fare" ? null : FAIL_LINES[cause];
@@ -1115,6 +1198,7 @@ registerFeature((room: WorldRoom) => {
           rough: at(sum.rough),
           mat: at(sum.mat),
           dock: at(sum.dock),
+          refused: r.refused || undefined,
           dockG: r.docks.length ? r.docks.reduce((a, g) => a + g, 0) / r.docks.length : undefined,
           chainK: chain,
         });
@@ -1243,6 +1327,9 @@ registerFeature((room: WorldRoom) => {
       given: 0,
       lost: 0,
       damage: 0,
+      dent: 0,
+      ruin: 0,
+      refused: 0,
       hotAt: 0,
       own: false,
       fareKey: "",
@@ -1477,9 +1564,17 @@ registerFeature((room: WorldRoom) => {
       if (dk?.ok) {
         docked(p, r, dk.grade);
         r.aboard.delete(car.key);
-        r.given += mine;
+        // (plan 168 phase 7: the foreman counts them off — the ruined left out)
+        const got = receive(r, mine);
         dirty = true;
-        say(p, `Unloaded ${mine} at ${stopName(to)}.`, `Descarregou ${mine} em ${stopName(to, true)}.`);
+        say(p, `Unloaded ${got.ok} at ${stopName(to)}.`, `Descarregou ${got.ok} em ${stopName(to, true)}.`);
+        if (got.refused)
+          say(
+            p,
+            `The foreman's refused ${got.refused}: ruined.`,
+            `O encarregado recusou ${got.refused}: estragado.`,
+            "warn",
+          );
         lid(car.key);
         if (r.given + r.lost >= r.load.n) finish(r);
         else sendTo(p);
@@ -1563,6 +1658,7 @@ registerFeature((room: WorldRoom) => {
       (at.npc ? !room.npcMind?.homes().find((h) => h.key === at.npc)?.inHome : !!at.out) &&
       !at.uid;
     let taken = false;
+    let said = "";
     if (nobody && l.cargo) {
       const d = mkDrop(p, l.cargo, 1, 0, { x: at.x, y: at.z });
       mats.set(d.id, { at: Date.now(), from: r.uid });
@@ -1580,21 +1676,34 @@ registerFeature((room: WorldRoom) => {
           room.npcMind?.takeFrom?.(npcKey, p.sid, p.x, p.y) ??
           room.npcMind?.answerDoor?.(npcKey, { x: at.x, y: at.z }, { x: p.x, y: p.y }, p.sid, 6000) ??
           "";
-        if (withId) npcSay(npcKey, ...THANKS[Math.floor(Math.random() * THANKS.length)]);
+        said = npcKey;
       }
       giveAct(p, withId);
       taken = !!withId;
     }
     const gave = l.kind === "parcels" ? 1 : r.hand;
-    if (l.kind === "parcels") {
-      at.done = true;
-      r.given += 1;
-      r.hand -= 1;
-    } else {
-      r.given += r.hand;
-      r.hand = 0;
-      if (l.kind === "food") at.done = true;
-    }
+    // (plan 168 phase 7, F6b) who's there looks at it: the ruined refused (unpaid), a line by its state, by the
+    // clock, by its warmth — a dock's foreman counts it off
+    const nowAt = Date.now();
+    const since = l.kind === "food" && r.hotAt ? r.hotAt : (l.taken?.at ?? nowAt);
+    const got = nobody ? { ok: gave, refused: 0, state: "whole" as Handed } : receive(r, gave);
+    if (nobody) r.given += gave;
+    const when = handedWhen(nowAt - since, l.time);
+    const line = nobody
+      ? undefined
+      : receiverLine(
+          {
+            state: got.state,
+            when,
+            warm: l.kind === "food" && r.hotAt ? warmth(nowAt - r.hotAt, l.time) : undefined,
+            dock: l.kind === "cargo",
+            short: l.kind === "cargo" && r.lost > 0,
+          },
+          Math.random(),
+        );
+    if (line && said) npcSay(said, ...line);
+    r.hand -= gave;
+    if (l.kind !== "cargo") at.done = true;
     // (plan 159 F4b: each hand-over seen — the stamp, its share of the pay, the stop ticked)
     const hc = clientOf(p);
     if (hc)
@@ -1605,13 +1714,24 @@ registerFeature((room: WorldRoom) => {
         // (its share at my rank, as the board shows it — on the mat at MAT_PAY; the done card counts time, damage
         // and the chain on the whole)
         pay: Math.round(
-          (payAt(l.pay, rankOf(xpOf(p.uid)), room.economy.pay.transport) * gave * (nobody ? MAT_PAY : 1)) /
+          (payAt(l.pay, rankOf(xpOf(p.uid)), room.economy.pay.transport) * got.ok * (nobody ? MAT_PAY : 1)) /
             Math.max(1, l.n),
         ),
         out: nobody || undefined,
         taken: taken || undefined,
         last: r.given + r.lost >= l.n || undefined,
+        state: nobody ? undefined : got.state,
+        when: nobody ? undefined : when,
+        refused: got.refused || undefined,
+        said: line,
       });
+    if (got.refused && !said)
+      say(
+        p,
+        `Refused: ${got.refused} ruined.`,
+        `Recusado: ${got.refused} estragado${got.refused > 1 ? "s" : ""}.`,
+        "warn",
+      );
     if (r.hand <= 0) {
       r.trolley = false;
       // (the hands empty as they meet — the arms out first)
@@ -1636,7 +1756,10 @@ registerFeature((room: WorldRoom) => {
     const d = mkDrop(p, c, n, p.uid);
     r.dropped.add(d.id);
     dropRun.set(d.id, r.uid);
-    if (knock) hurt(r, r.load.kind === "food" ? knock : (CARGO[c].frail * knock * n) / r.load.n);
+    if (knock) {
+      hurt(r, r.load.kind === "food" ? knock : (CARGO[c].frail * knock * n) / r.load.n);
+      strike(r, knock === KNOCK.trolley ? KNOCK_J.trolley : knock === KNOCK.tip ? KNOCK_J.tip : KNOCK_J.drop, n);
+    }
     r.hand -= n;
     if (r.hand <= 0) {
       r.hand = 0;
@@ -1708,6 +1831,7 @@ registerFeature((room: WorldRoom) => {
         if (rest > 1) break;
       }
       hurt(r, (CARGO[r.load.cargo].frail * 0.35 * n) / r.load.n);
+      strike(r, KNOCK_J.spill, n);
       const q = playerOf(r.uid);
       const [cen, cpt] = cargoNames(r.load.cargo);
       if (q) say(q, `${n} × ${cen} fell out of the back!`, `${n} × ${cpt} caíram da traseira!`, "warn");
@@ -1723,7 +1847,20 @@ registerFeature((room: WorldRoom) => {
     knockAt.set(p.uid, now);
     const j = Math.max(0, Math.min(1, Number(m?.j) || 0));
     for (const r of runs.values())
-      if ((r.aboard.get(car.key) ?? 0) > 0 && r.load.cargo) hurt(r, CARGO[r.load.cargo].frail * j * 0.08);
+      if ((r.aboard.get(car.key) ?? 0) > 0 && r.load.cargo) {
+        hurt(r, CARGO[r.load.cargo].frail * j * 0.08);
+        // (plan 168 phase 6, F4a: the box that took it — by its cargo's rule; a churn tipped over is spilled)
+        const tipped = !!m?.tip && !!RULES[r.load.cargo].tips;
+        const was = r.ruin;
+        strike(r, tipped ? 1 : j);
+        const q = playerOf(r.uid);
+        if (q && r.ruin > was) {
+          const [cen, cpt] = cargoNames(r.load.cargo);
+          if (tipped) say(q, "A churn's tipped over: spilled.", "Um latão tombou: derramou.", "warn");
+          else say(q, `That one's ruined (${cen}).`, `Essa estragou (${cpt}).`, "warn");
+          sendTo(q);
+        }
+      }
   });
   // (F5a) a player's own order — free (plan 144 F6): onto the board first; an NPC courier if nobody's on duty
   room.on("transport:order", (client, m) => {
@@ -1805,7 +1942,11 @@ registerFeature((room: WorldRoom) => {
     if (act === "strap") {
       if (!strapsOn(car.kind) || bits & BACK.strapped) return;
       if (Math.hypot(p.x - car.x, p.y - car.z) > STRAP_REACH) return;
-      if (bits & BACK.open) return say(p, "Tailgate up first.", "Feche a tampa antes.", "warn");
+      // (plan 168 phase 6: timber, logs — over the tailgate, let down: strapped as it lies)
+      const long = [...runs.values()].some(
+        (r) => (r.aboard.get(car.key) ?? 0) > 0 && !!r.load.cargo && !!RULES[r.load.cargo].long,
+      );
+      if (bits & BACK.open && !long) return say(p, "Tailgate up first.", "Feche a tampa antes.", "warn");
       setBack(car, bits | BACK.strapped);
       say(p, "Strapped down.", "Carga amarrada.");
       sendTo(p);
@@ -2019,7 +2160,7 @@ registerFeature((room: WorldRoom) => {
           let any = false;
           for (const [k, n] of r.aboard) {
             const car = n > 0 ? carOf(k) : null;
-            if (!car || backSecure(car.kind, backBits(car))) continue;
+            if (!car || loadSecure(car.kind, backBits(car), l.cargo)) continue;
             any = true;
             if (driving(p, car) && !car.stopped) loose = car;
           }
@@ -2042,6 +2183,40 @@ registerFeature((room: WorldRoom) => {
               );
           }
         }
+        // (plan 168 phase 6: a fire reaches the load — burnt out with it aboard, it's gone)
+        for (const [k, n] of r.aboard) {
+          if (n <= 0) continue;
+          const v = room.state.vehicles.get(k) ?? [...room.state.vehicles.values()].find((q) => q.obj === k);
+          const o = room.state.objects.get(k);
+          const dmg = v ? v.dmg : o ? String(fromSchema(o).props?.dmg ?? "") : "";
+          if (!dmg || parseDamage(dmg).fire < 3) continue;
+          r.aboard.delete(k);
+          r.lost += n;
+          settle(r);
+          dirty = true;
+          say(p, "Your load's burnt with it.", "Sua carga queimou junto.", "warn");
+        }
+        if (r.given + r.lost >= l.n && l.cargo && !r.hand && !r.left) {
+          finish(r, r.given === 0, "lost");
+          continue;
+        }
+        // (plan 168 phase 6) hay on an open bed, not strapped, over 60 km/h: a bale off in the wind every few seconds
+        if (l.cargo && RULES[l.cargo].wind && now - (r.windAt ?? 0) > HAY_EVERY)
+          for (const [k, n] of r.aboard) {
+            const car = n > 0 ? carOf(k) : null;
+            const v = car?.vid ? room.state.vehicles.get(car.vid) : undefined;
+            if (!car || !v || !strapsOn(car.kind) || backBits(car) & BACK.strapped) continue;
+            if (Math.hypot(v.vx, v.vz) < HAY_WIND) continue;
+            r.windAt = now;
+            r.aboard.set(k, n - 1);
+            const d = mkDrop(p, l.cargo, 1, r.uid, { x: car.back.x, y: car.back.z });
+            r.dropped.add(d.id);
+            dropRun.set(d.id, r.uid);
+            dirty = true;
+            say(p, "A bale's off in the wind: strap it down.", "Um fardo voou com o vento: amarre a carga.", "warn");
+            sendTo(p);
+            break;
+          }
         // (plan 168 phase 4, F8a) a stack of parcels in the arms: a sprint, a jump or a bump tips the top one off
         if (l.cargo === "parcel" && r.hand > 1 && !r.trolley && !p.downAt && p.hp > 0) {
           const jolt = Math.max(p.jumpAt || 0, p.hitAt || 0, p.fellAt || 0);
@@ -2057,6 +2232,7 @@ registerFeature((room: WorldRoom) => {
           r.dropped.add(d.id);
           dropRun.set(d.id, r.uid);
           hurt(r, l.kind === "food" ? 0.25 : (CARGO[l.cargo].frail * 0.3 * r.hand) / l.n);
+          strike(r, KNOCK_J.fall, r.hand);
           r.hand = 0;
           r.trolley = false;
           setHands(p, null, 0);
@@ -2123,7 +2299,15 @@ registerFeature((room: WorldRoom) => {
           };
           /** a pallet out of the truck and down at the dock; true: the run's done with it */
           const palletOut = (c: Car, n: number): boolean => {
-            r.given += n;
+            // (plan 168 phase 7: the foreman counts each pallet off — its ruined boxes left out)
+            const got = receive(r, n);
+            if (got.refused)
+              say(
+                p,
+                `Refused off that pallet: ${got.refused} ruined.`,
+                `Recusado nesse palete: ${got.refused} estragado.`,
+                "warn",
+              );
             if ((r.aboard.get(c.key) ?? 0) > 0) return false;
             r.job = null;
             say(p, `Unloaded at ${stopName(j.stop)}.`, `Descarregado em ${stopName(j.stop, true)}.`);

@@ -1,7 +1,16 @@
 "use client";
 
 import { fmtMoney } from "@yutopia/shared/jobs";
-import { CARGO, dockLetter, KIND_NAME, type LoadDone, loadLine, stopName, warmth } from "@yutopia/shared/transport";
+import {
+  CARGO,
+  dockLetter,
+  KIND_NAME,
+  type LoadDone,
+  loadLine,
+  RULES,
+  stopName,
+  warmth,
+} from "@yutopia/shared/transport";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { useHud } from "@/world/store";
@@ -59,6 +68,8 @@ function DoneCard({ d, pt }: { d: LoadDone & { at: number }; pt: boolean }) {
     d.meter ? `${pt ? "taxímetro" : "meter"} ${fmtMoney(d.meter)}` : "",
     d.rough ? `${pt ? "gorjeta perdida no solavanco" : "tip lost to a rough ride"} ${fmtMoney(d.rough)}` : "",
     d.given < d.n ? `${d.given}/${d.n} ${pt ? "entregues" : "delivered"}` : "",
+    // (plan 168 phase 7: what the receivers wouldn't have)
+    d.refused ? `${d.refused} ${pt ? "recusado (estragado): sem pagamento" : "refused (ruined): unpaid"}` : "",
   ].filter(Boolean);
   const where = d.from && d.to ? `${stopName(d.from, pt)} → ${stopName(d.to, pt)}` : "";
   return (
@@ -94,13 +105,32 @@ export function LampStamp() {
   const h = useHud((s) => s.transportHanded);
   if (!h) return null;
   const pt = lang() === "pt";
-  const word = h.out ? (pt ? "No capacho" : "On the mat") : pt ? "Entregue" : "Delivered";
+  // (plan 168 phase 7, F6b: the stamp says what counted — refused, dented, by the clock)
+  const refused = h.state === "refused";
+  const word = h.out
+    ? pt
+      ? "No capacho"
+      : "On the mat"
+    : refused
+      ? pt
+        ? "Recusado"
+        : "Refused"
+      : pt
+        ? "Entregue"
+        : "Delivered";
+  const counted = [
+    h.state === "dented" ? (pt ? "amassado" : "dented") : "",
+    !refused && h.refused ? (pt ? `${h.refused} recusado` : `${h.refused} refused`) : "",
+    h.when === "early" ? (pt ? "adiantado" : "early") : h.when === "late" ? (pt ? "atrasado" : "late") : "",
+  ].filter(Boolean);
   return (
     <div className="absolute l-stamp-wrap" data-lamp-stamp="" key={h.at}>
-      <div className={`l-stamp${h.out ? " out" : ""}`}>
+      <div className={`l-stamp${h.out || refused ? " out" : ""}`}>
         <div className="l-stamp-word">
           {word} · {h.i}/{h.n}
         </div>
+        {counted.length > 0 && <div className="l-stamp-sub">{counted.join(" · ")}</div>}
+        {h.said && <div className="l-stamp-sub">“{h.said[pt ? 1 : 0]}”</div>}
         <div className="l-stamp-sub">
           {stopName(h.stop, pt)}
           {h.pay > 0 && (
@@ -231,6 +261,23 @@ export function LampErrand() {
             .filter(Boolean)
             .join(" · ")}{" "}
           <small>{cargo}</small>
+        </div>
+      )}
+      {/* (plan 168 phase 6, F4a) a pip a box still mine: whole, dented, ruined — and its cargo's rule */}
+      {run.cargo && run.n <= 24 && (
+        <div className="l-cap" style={{ marginTop: 4, letterSpacing: 1 }}>
+          {Array.from({ length: Math.max(0, run.n - run.given - run.lost) }, (_, i) => {
+            const ruin = run.ruined ?? 0;
+            const dent = run.dented ?? 0;
+            const st = i < ruin ? 2 : i < ruin + dent ? 1 : 0;
+            return (
+              // biome-ignore lint/suspicious/noArrayIndexKey: pips, by place
+              <span key={i} style={{ color: ["#5c7a3a", "#c98a1b", "#b03a2e"][st] }}>
+                {["■", "◩", "□"][st]}
+              </span>
+            );
+          })}{" "}
+          <small>{RULES[run.cargo].note[pt ? 1 : 0]}</small>
         </div>
       )}
       {/* (plan 168 phase 5, F3a) the back's state: open or unstrapped, it can spill */}

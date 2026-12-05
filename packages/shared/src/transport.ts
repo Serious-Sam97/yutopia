@@ -694,6 +694,9 @@ export interface RunView {
   trolley: boolean;
   /** (plan 168 phase 5) `back`: its doors or tailgate open, shut, an open bed's load strapped or not (loose) */
   aboard: { car: string; n: number; back?: "open" | "shut" | "strapped" | "loose" }[];
+  /** (plan 168 phase 6, F4a) of what's still mine (not handed over, not lost): how many are dented, ruined */
+  dented?: number;
+  ruined?: number;
   given: number;
   lost: number;
   /** 0–1 */
@@ -760,6 +763,8 @@ export interface LoadDone {
   meter?: number;
   rough?: number;
   mat?: number;
+  /** (plan 168 phase 7) how many the receivers refused (ruined: unpaid) */
+  refused?: number;
   /** (plan 168 F2a) the dockings: what they added, their grade (0–1; none backed in: left out) */
   dock?: number;
   dockG?: number;
@@ -771,12 +776,116 @@ export interface LoadDone {
 }
 /** (plan 159 F4b) One hand-over at a stop, told to the courier as it's made: the stamp ("DELIVERED · 2/3"), its share
  *  of the run's pay (at rank 1 — the done card pays the run at its rank), whether it was left on the mat. */
+// ── (plan 168 phase 7, F6b) the receiver: who's there looks at what they're handed ──
+/** How a hand-over went, for the receiver's line and the stamp. */
+export type Handed = "whole" | "dented" | "refused";
+export type HandedWhen = "early" | "ontime" | "late";
+/** By the clock: `ms` since it was taken (food: since it was picked up), of the `time` it's given. */
+export const handedWhen = (ms: number, time: number): HandedWhen =>
+  ms <= time * 0.6 ? "early" : ms <= time ? "ontime" : "late";
+type Lines = readonly [string, string][];
+/** The receiver's lines (30): by what they got — refused, dented — else by warmth (food) or by the clock; a dock's
+ *  foreman counts. */
+export const RECEIVER: {
+  refused: Lines;
+  dented: Lines;
+  early: Lines;
+  ontime: Lines;
+  late: Lines;
+  hot: Lines;
+  warm: Lines;
+  cold: Lines;
+  dock: Lines;
+  short: Lines;
+} = {
+  refused: [
+    ["I'm not signing for that. Take it back.", "Isso eu não assino. Pode levar de volta."],
+    ["Look at the state of it! No.", "Olha o estado disso! Não."],
+    ["That's ruined. It's yours, not mine.", "Está estragado. É seu, não meu."],
+    ["What did you do, drive through a wall? No, thank you.", "Você atravessou uma parede? Não, obrigado."],
+  ],
+  dented: [
+    ["It's seen better days… I'll take it.", "Já viu dias melhores… mas eu fico."],
+    ["Bit knocked about, isn't it? All right.", "Meio amassado, não? Tudo bem."],
+    ["Hm. Dented. I'll be telling dispatch.", "Hm. Amassado. Vou avisar o despacho."],
+    ["Careful with the next one, eh?", "Mais cuidado na próxima, hein?"],
+  ],
+  early: [
+    ["Already? That was quick. Thank you!", "Já? Que rápido. Obrigado!"],
+    ["Didn't expect you for a while yet. Lovely.", "Não esperava tão cedo. Ótimo."],
+    ["You must have flown. Cheers!", "Você deve ter voado. Valeu!"],
+  ],
+  ontime: [
+    ["Thanks — just what I was waiting for.", "Obrigado — era isso que eu estava esperando."],
+    ["Lovely, thanks.", "Ótimo, valeu."],
+    ["Right on time. Mind the step.", "Bem na hora. Cuidado com o degrau."],
+  ],
+  late: [
+    ["About time. I'd nearly given up.", "Até que enfim. Quase desisti."],
+    ["You took the scenic route, did you?", "Veio pelo caminho mais bonito, foi?"],
+    ["It was due a while ago, you know.", "Era para ter chegado faz tempo, sabia?"],
+  ],
+  hot: [
+    ["Still steaming! Perfect.", "Ainda soltando fumaça! Perfeito."],
+    ["Hot — just as I like it. Thanks.", "Quente — do jeito que eu gosto. Valeu."],
+    ["Smells wonderful. Cheers!", "Que cheiro bom. Valeu!"],
+  ],
+  warm: [
+    ["Warm enough. Thanks.", "Morno, dá para o gasto. Obrigado."],
+    ["Could be hotter, but it'll do.", "Podia estar mais quente, mas serve."],
+  ],
+  cold: [
+    ["It's stone cold.", "Está gelado."],
+    ["Cold. I'll have to heat it up myself.", "Frio. Vou ter que esquentar eu mesmo."],
+    ["Did you walk it round the town first?", "Você deu uma volta na cidade antes?"],
+  ],
+  dock: [
+    ["All there. Signed.", "Tudo aí. Assinado."],
+    ["Counted and right. Off you go.", "Contado e certo. Pode ir."],
+    ["That's the lot. Good work.", "É tudo. Bom trabalho."],
+  ],
+  short: [
+    ["You're short. I sign for what I see.", "Está faltando. Eu assino o que eu vejo."],
+    ["That's not what the sheet says.", "Não é o que diz a folha."],
+  ],
+};
+/** The receiver's line for a hand-over (`pick`: 0–1, which of the lines). */
+export function receiverLine(
+  o: { state: Handed; when: HandedWhen; warm?: number; dock?: boolean; short?: boolean },
+  pick: number,
+): [string, string] {
+  const of = (l: Lines) => l[Math.min(l.length - 1, Math.floor(Math.max(0, pick) * l.length))];
+  if (o.state === "refused") return of(RECEIVER.refused);
+  if (o.state === "dented") return of(RECEIVER.dented);
+  if (o.dock) return of(o.short ? RECEIVER.short : RECEIVER.dock);
+  if (o.warm !== undefined) return of(o.warm >= 0.8 ? RECEIVER.hot : o.warm >= 0.4 ? RECEIVER.warm : RECEIVER.cold);
+  return of(RECEIVER[o.when]);
+}
+/** A hand-over of `g` boxes out of `pool` still mine, `ruin` of them ruined, `dent` dented: the receiver takes the
+ *  good ones first — refused: only what's left when there's nothing else to hand them; dented: any of those taken. */
+export function handOver(
+  g: number,
+  pool: number,
+  dent: number,
+  ruin: number,
+): { ok: number; refused: number; dented: number } {
+  const good = Math.max(0, pool - ruin);
+  const ok = Math.min(g, good);
+  const whole = Math.max(0, good - dent);
+  return { ok, refused: g - ok, dented: Math.max(0, ok - whole) };
+}
+
 export interface TransportHanded {
   /** handed over so far, of n */
   i: number;
   n: number;
   stop: Stop;
   pay: number;
+  /** (plan 168 phase 7) what counted: how it was taken, by the clock; how many were refused; what they said */
+  state?: Handed;
+  when?: HandedWhen;
+  refused?: number;
+  said?: [string, string];
   /** nobody in: left on the mat */
   out?: boolean;
   /** someone took it from my hands (an NPC come to the door, a player) */
@@ -788,7 +897,8 @@ export interface TransportHanded {
 /** (plan 151 F1a) Every load aboard every vehicle, for all to see (sent on change): by the vehicle's key (its object's
  *  id) — [cargo, n]. (A trolley's stack rides in Player.heldAt: trolleyCode.) */
 export interface TransportSeen {
-  cars: Record<string, [CargoKind, number]>;
+  /** (plan 168 phase 6: and how many of them are dented, ruined — drawn so) */
+  cars: Record<string, [CargoKind, number, number?, number?]>;
   /** (plan 168 phase 5) each vehicle's back that isn't shut and bare: BACK's bits */
   backs?: Record<string, number>;
 }
@@ -805,5 +915,59 @@ export const strapsOn = (kind: string): boolean => kind === "pickup";
 /** Nothing can leave it: shut, and strapped where it's strapped. */
 export const backSecure = (kind: string, bits: number): boolean =>
   !backOf(kind) || (!(bits & BACK.open) && (!strapsOn(kind) || !!(bits & BACK.strapped)));
+/** (plan 168 phase 6) …timber and logs ride over a let-down tailgate: strapped is all they need. */
+export const loadSecure = (kind: string, bits: number, c: CargoKind | null): boolean =>
+  c && RULES[c].long && strapsOn(kind) ? !!(bits & BACK.strapped) : backSecure(kind, bits);
+
+// ── (plan 168 phase 6, F4a) a state a box, a rule a cargo ──
+/** A box: whole, dented (it still counts, less for care), ruined (the receiver won't have it). Only ever worse. */
+export const BOX = { whole: 0, dented: 1, ruined: 2 } as const;
+export interface CargoRule {
+  /** the knock (0–1: a box's speed changed in a step, a drop, a fall) that dents one; that ruins one outright */
+  dent: number;
+  ruin: number;
+  /** stands tall and tips: tipped over, it's spilled — ruined */
+  tips?: boolean;
+  /** light and wide: off an open bed over HAY_WIND unless it's strapped */
+  wind?: boolean;
+  /** long: over a let-down tailgate, flagged */
+  long?: boolean;
+  /** how it's said on the board and the card */
+  note: [string, string];
+}
+export const RULES: Record<CargoKind, CargoRule> = {
+  bag: { dent: 0.3, ruin: 0.7, note: ["Shakes: easy on the bumps", "Sacode: devagar nos buracos"] },
+  pizza: { dent: 0.25, ruin: 0.6, note: ["Keep it flat", "Mantenha na horizontal"] },
+  parcel: { dent: 0.5, ruin: 0.9, note: ["Handle with care", "Cuidado ao manusear"] },
+  crate: { dent: 0.45, ruin: 0.85, note: ["Stacked three high", "Empilhados de três"] },
+  milk: {
+    dent: 0.5,
+    ruin: 0.9,
+    tips: true,
+    note: ["Churns tip in a hard corner: spilled", "Latões tombam em curva forte: derramam"],
+  },
+  hay: {
+    dent: 2,
+    ruin: 2,
+    wind: true,
+    note: ["Light: strap it down over 60 km/h", "Leve: amarre acima de 60 km/h"],
+  },
+  timber: {
+    dent: 0.9,
+    ruin: 2,
+    long: true,
+    note: ["Long: tailgate down, strapped, flagged", "Comprida: tampa baixa, amarrada, com bandeira"],
+  },
+  tools: { dent: 0.2, ruin: 0.45, note: ["Fragile · this way up", "Frágil · este lado para cima"] },
+  log: { dent: 2, ruin: 2, long: true, note: ["Long: tailgate down", "Comprida: tampa baixa"] },
+};
+/** What a knock `j` makes of a box in state `s` (BOX): never better. */
+export const boxAfter = (c: CargoKind, s: number, j: number): number =>
+  j >= RULES[c].ruin ? BOX.ruined : j >= RULES[c].dent ? Math.min(BOX.ruined, s + 1) : s;
+/** The knocks Transport's own rules give (the driver's Jolt boxes give theirs by how hard they hit). */
+export const KNOCK_J = { drop: 0.5, tip: 0.5, trolley: 0.55, spill: 0.7, fall: 0.6, rough: 0.7 } as const;
+/** Hay off an open bed, unstrapped, over this (m/s: 60 km/h): a bale every HAY_EVERY ms. */
+export const HAY_WIND = 60 / 3.6;
+export const HAY_EVERY = 3000;
 /** How near its middle a strap's thrown from (m). */
 export const STRAP_REACH = 4.2;

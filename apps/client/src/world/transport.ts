@@ -356,7 +356,12 @@ function bedSync(c: WorldController) {
         0,
         {
           spill: (k, x, y) => told && c.send("transport:spill", { car: key, n: k, x, y }),
-          knock: (j) => told && c.send("transport:knock", { car: key, j }),
+          knock: (j, tip) => {
+            if (!told) return;
+            c.send("transport:knock", tip ? { car: key, j, tip: true } : { car: key, j });
+            // (plan 168 phase 6: heard — a thud by how hard)
+            if (j > 0.15 || tip) sound("thud", Math.min(1, 0.35 + j * 0.65));
+          },
         },
         car.bed,
       );
@@ -377,6 +382,9 @@ function bedSync(c: WorldController) {
   // (plan 168 phase 5: its back as it stands — open, its tail's wall is gone)
   bed.setBack(hud.get().transportBacks[key] ?? 0);
   if (at) bed.setCount(n, at.root);
+  // (plan 168 phase 6: the dented and the ruined among them — the ruined first)
+  const ruin = Math.min(n, r?.ruined ?? 0);
+  bed.setStates(Math.min(n - ruin, r?.dented ?? 0), ruin);
   if (!raf) raf = requestAnimationFrame(() => bedFrame(c));
 }
 

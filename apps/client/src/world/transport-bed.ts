@@ -2,9 +2,10 @@ import { CAR_BODY } from "@yutopia/shared/car";
 import { bedHolds, bedSpace, type ModelBed } from "@yutopia/shared/car/beds";
 import type { PhysicsWorld } from "@yutopia/shared/physics";
 import { box3 } from "@yutopia/shared/shapes";
-import { BACK, CARGO, type CargoKind, LORRY_BACK } from "@yutopia/shared/transport";
+import { BACK, BOX, CARGO, type CargoKind, LORRY_BACK, RULES } from "@yutopia/shared/transport";
 import {
   BoxGeometry,
+  Color,
   Group,
   InstancedMesh,
   Matrix4,
@@ -166,6 +167,20 @@ export function bedSolids(b: Bed, c?: CargoKind, back = 0) {
 
 /** (plan 151 F1a) A load seen still in a vehicle that isn't on my Jolt bed — someone else's, a parked one: its boxes
  *  at their slots, one InstancedMesh (one draw), in the model's frame like the bed's. */
+/** (plan 168 phase 6, F4a) a box's state drawn: whole, dented (darker), ruined (dark, and crushed to this height) */
+const TINT = [new Color(1, 1, 1), new Color(0.7, 0.66, 0.6), new Color(0.36, 0.32, 0.28)];
+const CRUSH = 0.7;
+let flagMat: MeshStandardMaterial | null = null;
+/** a long load's red flag, at its end past an open bed's tail */
+function flagOf(b: Bed, c: CargoKind): Mesh {
+  flagMat ??= new MeshStandardMaterial({ color: 0xd0201a, roughness: 0.8, side: 2 });
+  const f = new Mesh(new BoxGeometry(0.01, 0.3, 0.3), flagMat);
+  const over = Math.max(0.2, cargoSize(c)[2] - (b.x1 - b.x0));
+  f.position.set(b.x0 - over - 0.02, b.floor + 0.22, b.zc);
+  f.name = "cargo-flag";
+  return f;
+}
+
 /** (plan 168 phase 5) An open bed's ratchet straps, in the bed's frame: two bands over the load, down to its sides. */
 let strapMat: MeshStandardMaterial | null = null;
 function strapsOf(b: Bed, drop = 0): Group {
@@ -218,11 +233,22 @@ export class StillLoad {
     this.group.rotation.y = Math.PI;
   }
   /** `rev`: cargo3d's model revision (the life GLB in: made again with it) */
-  set(n: number, rev: number) {
+  private states = "";
+  private flag: Mesh | null = null;
+  /** (plan 168 phase 6, F4a) `dent`, `ruin`: how many of them are dented, ruined — drawn darker, the ruined crushed */
+  set(n: number, rev: number, dent = 0, ruin = 0) {
     const want = Math.min(maxBoxes(this.kind), bedHolds(this.bed, this.cargo), Math.max(0, n));
-    if (want === this.n && rev === this.rev) return;
+    const states = `${dent}|${ruin}`;
+    if (want === this.n && rev === this.rev && states === this.states) return;
     this.n = want;
     this.rev = rev;
+    this.states = states;
+    // (a long load over an open bed's tail: a red flag on its end)
+    if (!!want !== !!this.flag && RULES[this.cargo].long && this.bed.open) {
+      this.flag?.removeFromParent();
+      this.flag = want ? flagOf(this.bed, this.cargo) : null;
+      if (this.flag) this.group.add(this.flag);
+    }
     this.mesh?.removeFromParent();
     this.mesh?.dispose();
     this.mesh = null;
@@ -233,11 +259,16 @@ export class StillLoad {
     const M = new Matrix4();
     const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
     const one = new Vector3(1, 1, 1);
+    const crushed = new Vector3(1, CRUSH, 1);
     for (let i = 0; i < want; i++) {
       const at = bedSlot(b, this.cargo, i);
-      M.compose(new Vector3(at.x, at.y - at.half[1], at.z), q, one);
+      // (the last laid in — the top, the tail's — are the ones that show it)
+      const st = i >= want - ruin ? BOX.ruined : i >= want - ruin - dent ? BOX.dented : BOX.whole;
+      M.compose(new Vector3(at.x, at.y - at.half[1], at.z), q, st === BOX.ruined ? crushed : one);
       m.setMatrixAt(i, M);
+      if (dent || ruin) m.setColorAt(i, TINT[st]);
     }
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
     m.instanceMatrix.needsUpdate = true;
     m.computeBoundingSphere();
     m.castShadow = true;
@@ -254,6 +285,8 @@ export class StillLoad {
 
 interface Box {
   id: number;
+  /** (plan 168 phase 6) tipped over already told (a churn) */
+  tipped?: boolean;
   mesh: Object3D;
   half: [number, number, number];
   vel: [number, number, number];
@@ -305,7 +338,8 @@ export class CargoBed {
     cog: number,
     private readonly out: {
       spill: (n: number, x: number, y: number) => void;
-      knock: (j: number) => void;
+      /** `tip`: one of them tipped over (plan 168 phase 6: a churn — spilled) */
+      knock: (j: number, tip?: boolean) => void;
     },
     /** (plan 159) its model's back as measured (none: its kind's hand numbers) */
     model: ModelBed | null = null,
@@ -334,6 +368,30 @@ export class CargoBed {
     w.setStatic("bed", bedSolids(this.bed, this.cargo, this.back));
   }
   /** (plan 168 phase 5) its back opened, shut, strapped (BACK's bits): its walls made again */
+  private get tips() {
+    return !!RULES[this.cargo].tips;
+  }
+  /** (plan 168 phase 6, F4a) how many of them are dented, ruined (the server's count): the last laid in drawn so */
+  private states = "";
+  setStates(dent: number, ruin: number) {
+    const key = `${dent}|${ruin}|${this.boxes.length}`;
+    if (key === this.states) return;
+    this.states = key;
+    const n = this.boxes.length;
+    CargoBed.tints ??= [1, 2].map((s) => {
+      const m = (CargoBed.mat as MeshStandardMaterial).clone();
+      m.color.copy(TINT[s]);
+      return m;
+    });
+    this.boxes.forEach((bx, i) => {
+      const st = i >= n - ruin ? BOX.ruined : i >= n - ruin - dent ? BOX.dented : BOX.whole;
+      const m = bx.mesh.children[0] as Mesh;
+      if (!m) return;
+      m.material = st === BOX.whole ? (CargoBed.mat as MeshStandardMaterial) : (CargoBed.tints?.[st - 1] ?? m.material);
+      m.scale.y = st === BOX.ruined ? CRUSH : 1;
+    });
+  }
+  static tints: MeshStandardMaterial[] | null = null;
   private back = 0;
   private straps: Group | null = null;
   setBack(bits: number) {
@@ -428,6 +486,11 @@ export class CargoBed {
       }
       bx.mesh.position.set(x, y - this.cog, z);
       bx.mesh.quaternion.set(this.pose[3], this.pose[4], this.pose[5], this.pose[6]);
+      // (plan 168 phase 6: a churn on its side — its up no longer up)
+      if (this.tips && !bx.tipped && 1 - 2 * (this.pose[3] ** 2 + this.pose[5] ** 2) < 0.35) {
+        bx.tipped = true;
+        this.out.knock(1, true);
+      }
       // a hard hit: its speed changed a lot in a frame
       if (w.thingVel(bx.id, this.tmpV)) {
         const dv = Math.hypot(this.tmpV[0] - bx.vel[0], this.tmpV[1] - bx.vel[1], this.tmpV[2] - bx.vel[2]);
