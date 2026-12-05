@@ -8,7 +8,7 @@ import { SPECS } from "./specs.ts";
 
 test("MOTORS sells every drivable vehicle; a plate keeps 8 of A–Z 0–9 · -", () => {
   // (plan 143: all but the bus — God mode's, for a bus driver; plan 145: the depot's box truck and lorry)
-  const notSold = ["bus", "boxtruck", "lorry"];
+  const notSold = ["bus", "boxtruck", "lorry", "forklift"];
   assert.deepEqual(
     [...BUYABLE].sort(),
     Object.keys(SPECS)

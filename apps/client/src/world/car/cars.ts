@@ -95,7 +95,7 @@ import { hitchTrailer } from "@yutopia/shared/car/rig";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import { plateFor } from "@yutopia/shared/law";
 import type { PulledCar } from "@yutopia/shared/physics";
-import { backBody, backPoint, REAR_CAM } from "@yutopia/shared/transport";
+import { backBody, backPoint, cargoOfPallet, FORK, REAR_CAM } from "@yutopia/shared/transport";
 import { stepVitals } from "@yutopia/shared/vitals";
 import type { WorldState } from "@yutopia/state";
 import {
@@ -144,7 +144,6 @@ import { Radio } from "../sound";
 import { hud, toast } from "../store";
 import { BikeModel } from "../tp/bike/model";
 import { CarCamera } from "../tp/car/camera";
-import { RearGuide } from "../tp/car/rear-guide";
 import { FarFleet, type FarSlot } from "../tp/car/far-fleet";
 import {
   buildCar,
@@ -160,6 +159,7 @@ import {
   releaseCarFile,
 } from "../tp/car/glb";
 import type { Sedan } from "../tp/car/model";
+import { RearGuide } from "../tp/car/rear-guide";
 import { CarRig } from "../tp/car/rig";
 import { carFit } from "../tp/car/seatfit";
 import type { BrowserPhysics } from "../tp/physics3d";
@@ -552,6 +552,13 @@ const hJ = new Vector3();
 
 interface LiveView {
   id: string;
+  /** (plan 168 phase 3) a forklift's forks: as drawn (0…1), its driver's word; what's on them (palletCode); mine: what I
+   *  last said and when */
+  forkH?: number;
+  forkTo?: number;
+  pal?: number;
+  forkSaid?: number;
+  forkSentAt?: number;
   /** (plan 145) a lorry's trailer: its angle as drawn (rad), the server's word it eases to; mine: where the tractor was
    *  last frame (pulled from there), what I last said and when */
   trailer?: number;
@@ -3731,6 +3738,11 @@ export class Cars {
         for (const sl of [...doorSlots(l.kind), "boot", "bonnet"]) this.warmBody(sl);
       }
       this.reveal(l);
+      // (plan 168 phase 3) a forklift's forks and what's on them
+      if (l.kind === "forklift") {
+        l.forkTo = (Number(v.fork) || 0) / 100;
+        l.pal = Number(v.pal) || 0;
+      }
       // (plan 145) a lorry's trailer, as its driver says
       if (l.kind === "lorry") {
         l.trailerTo = Number(v.trailer) || 0;
@@ -5772,13 +5784,19 @@ export class Cars {
       const locked = s1.fl & CAR_FLAGS.brake && (s1.slip ?? 0) > Math.abs(sp) * 0.6 && Math.abs(sp) > 2;
       const a = driven.includes(i) ? (l.spinD ?? l.spin) : l.spin;
       w.spin.rotation.z = (locked ? w.spin.rotation.z / (w.turnK ?? 1) : a) * (w.turnK ?? 1);
-      if (w.front) w.steer.rotation.y = -steer;
+      // (plan 168: a forklift steers by its rear wheels, the other way)
+      if (spec.rearSteer ? !w.front : w.front) w.steer.rotation.y = spec.rearSteer ? steer : -steer;
       // (plan 93 S1: a flat, down on its rim)
       if (w.rest) w.steer.position.y = w.rest.y + (this.wcs[i] ?? 0) + (m.flatY?.[i] ?? 0);
     });
     // (plan 95 F6a: its flats squashed where its wheels are now — posed)
     if ((l.parts ?? 0) & (PART.flatFL | PART.flatFR | PART.flatRL | PART.flatRR)) m.flatsTick?.();
     m.steering.rotation.z = -steer * spec.steer.ratio;
+    // (plan 168 phase 3) a forklift's forks, eased to its driver's word
+    if (l.kind === "forklift") {
+      l.forkH = (l.forkH ?? 0) + ((l.forkTo ?? 0) - (l.forkH ?? 0)) * Math.min(1, dt * 8);
+      m.setFork?.(l.forkH, cargoOfPallet(l.pal ?? 0));
+    }
     // (plan 98 phase 20: its rims blurred at speed)
     m.setWheelFx?.(sp / spec.wheel.r, 0);
     // its lamps from its switches
@@ -6309,6 +6327,17 @@ export class Cars {
         m.sentAt = now;
         room.send("car:state", toWire(s, ++m.seq, this.flags(s), m.simMs));
       }
+      // (plan 168 phase 3) a forklift's forks: up on I, down on K (held) — said ten times a second
+      if (l.kind === "forklift" && m.seat === 0) {
+        const h = Math.max(0, Math.min(1, (l.forkH ?? l.forkTo ?? 0) + this.input.mast() * FORK.rate * dt));
+        l.forkH = h;
+        l.model.setFork?.(h, cargoOfPallet(l.pal ?? 0));
+        if (now - (l.forkSentAt ?? 0) >= 100 && Math.abs(h - (l.forkSaid ?? -1)) > 0.004) {
+          l.forkSentAt = now;
+          l.forkSaid = h;
+          room.send("car:fork", { h: Math.round(h * 100) });
+        }
+      }
       // (plan 158) a lorry's trailer: its own body on my Jolt (rigSync), its angles to the tractor said ten times a second
       if (l.kind === "lorry" && m.seat === 0 && d instanceof Drive && d.trailer) {
         const a = trailerAngles(s.q, d.trailer.st.q);
@@ -6601,7 +6630,8 @@ export class Cars {
     } else if (sw === "fill" && this.mine?.seat === 0) {
       const v = this.host.room()?.state.vehicles?.get(this.mine.vid) as VehWire | undefined;
       this.host.room()?.send("car:fill", { on: !v?.filling });
-    } else if (sw === "diff" && this.mine?.sim) this.mine.sim.lock = !this.mine.sim.lock;
+    } else if (sw === "diff" && this.mine?.sim && this.live.get(this.mine.vid)?.kind !== "forklift")
+      this.mine.sim.lock = !this.mine.sim.lock;
     else if (sw === "range" && this.mine?.sim) this.mine.sim.low = !this.mine.sim.low;
     else if (sw === "window" && this.mine) {
       // (plan 93 S5) my seat's own window: down, or up again
@@ -8185,6 +8215,9 @@ interface VehWire {
   tr?: number;
   rig?: number;
   drop?: string;
+  /** (plan 168 phase 3) a forklift's forks (×100), what's on them */
+  fork?: number;
+  pal?: number;
   /** (plan 143) a bus at a stop: its number ("" not at one) */
   stop?: string;
   x: number;

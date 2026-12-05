@@ -229,6 +229,7 @@ const OWN_MODEL = new Set<CarKind>([
   "snowcat",
   "ploughtruck",
   "tractor",
+  "forklift",
   "toboggan",
   "bus",
   "boxtruck",

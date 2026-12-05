@@ -844,6 +844,8 @@ export interface ClientMessages {
   "car:take": { kind: "boot" | "glove"; id: string; i: number; slot?: number; at?: [number, number, number] }; // (at: plan 125 F14a — where it was laid in the case)
   // a passenger's radio button (the driver's client changes the station)
   "car:radio": Record<string, never>;
+  /** (plan 168 phase 3) a forklift's forks, from its driver: how high, 0…100 */
+  "car:fork": { h: number };
   // my car stuck (stopped): pulled out to the nearest clear spot (features/cars.ts; shared freeSpot)
   "car:unstick": Record<string, never>;
   "mod:drivers": Record<string, never>; // an admin: every NPC driver parked back at their car's home (plan 143)

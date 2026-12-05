@@ -28,7 +28,16 @@ export const DEPOT_DESK = { x: -4.15, z: 8.05 } as const;
 export const DEPOT_SPAN = { x0: -17, z0: -7, x1: 17, z1: 22 } as const;
 
 /** (plan 145) The fleet, in the order of its bays: vans, the pickup, the box truck, the lorry, two scooters. */
-export const DEPOT_FLEET_KINDS = ["van", "van", "pickup", "boxtruck", "lorry", "scooter", "scooter"] as const;
+export const DEPOT_FLEET_KINDS = [
+  "van",
+  "van",
+  "pickup",
+  "boxtruck",
+  "lorry",
+  "scooter",
+  "scooter",
+  "forklift",
+] as const;
 /** (plan 145) The fleet's bays in the kit's frame (`a`: the nose's heading, atan2 of its z, x): the vans, the pickup,
  *  the scooters and the box truck nosed in to the shed along the yard's shed side (the middle — before the window —
  *  left clear to walk up to it); the lorry along the far side heading +x, its trailer straight behind. */
@@ -45,6 +54,8 @@ export const DEPOT_BAYS_LOCAL: readonly { x: number; z: number; a: number }[] = 
     { x: 302.6 - TOWN_DEPOT.x, z: DEPOT_YARD.z1 - 2.3, a: 0 },
     nosedIn(309.6, 0.92),
     nosedIn(310.9, 0.92),
+    // (plan 168 phase 3) the forklift, past the scooters: its forks' tips 2.4 ahead of its middle
+    nosedIn(312.2, 2.4),
   ];
 })();
 

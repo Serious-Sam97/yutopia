@@ -173,6 +173,9 @@ export function voiceOf(kind: CarKind, variant?: string): EngineVoice | null {
     // (plan 145) the scooter: a two-stroke too, small (car/sound.ts plays it lighter and higher)
     case "scooter":
       return "two";
+    // (plan 168) the forklift: a small diesel
+    case "forklift":
+      return "diesel-light";
     case "snowcat":
     case "ploughtruck":
     case "tractor":
@@ -197,7 +200,7 @@ export const startSlot = (v: EngineVoice): string =>
         : "start-four";
 /** The horn's slot for a kind. */
 export const hornSlot = (kind: CarKind): string =>
-  kind === "hatch" || kind === "snowmobile" || kind === "scooter"
+  kind === "hatch" || kind === "snowmobile" || kind === "scooter" || kind === "forklift"
     ? "horn-small"
     : kind === "pickup" ||
         kind === "van" ||

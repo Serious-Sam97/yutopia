@@ -24,6 +24,8 @@ test("(plan 156) the town depot's kit is plan 145's numbers, exactly", () => {
     [302.6, -419.3],
     [309.6, -429.48],
     [310.9, -429.48],
+    // (plan 168 phase 3: the forklift, past the scooters)
+    [312.2, -428.0],
   ];
   DEPOT_BAYS.forEach((b, i) => {
     assert.ok(near(b.x, was[i][0]) && near(b.z, was[i][1]), `bay ${i}: ${b.x},${b.z}`);
@@ -56,9 +58,11 @@ test("(plan 156) a turned kit: its yard on its door's side, its window by the do
 
 test("(plan 156) the fleets: the town's moves with its depot (same ids), God mode's own after, gone with it", () => {
   const plain = homesOf(null);
-  assert.equal(plain.filter((h) => h.role === "depot").length, DEPOT_FLEET.length);
+  // (plan 168 phase 3: the docks' forklifts are Transport's too — `dock-fork-<building>` — not a depot's fleet)
+  const fleet = (h: { role?: string; id: string }) => h.role === "depot" && !h.id.startsWith("dock-fork-");
+  assert.equal(plain.filter(fleet).length, DEPOT_FLEET.length);
   const moved: GroundsEdits = { rev: 1, depots: { change: { depot: { x: 307, z: -439, face: "e" } } } };
-  const m = homesOf(moved).filter((h) => h.role === "depot");
+  const m = homesOf(moved).filter(fleet);
   assert.deepEqual(
     m.map((h) => h.id),
     DEPOT_FLEET.map((_, i) => depotFleetId("depot", i)),
@@ -68,7 +72,7 @@ test("(plan 156) the fleets: the town's moves with its depot (same ids), God mod
     "moved with it",
   );
   const added: GroundsEdits = { rev: 1, depots: { add: [{ key: "god-depot-1", x: 0, z: -900, face: "n" }] } };
-  const a = homesOf(added).filter((h) => h.role === "depot");
+  const a = homesOf(added).filter(fleet);
   assert.equal(a.length, DEPOT_FLEET.length * 2);
   assert.ok(a.some((h) => h.id === "god-depot-1-fleet-0"));
   // (the steps God mode's laying takes: the new fleet made; taken away again, gone)

@@ -229,7 +229,29 @@ export function LampErrand() {
           <small>{cargo}</small>
         </div>
       )}
-      {run.dockHand && (
+      {run.dockHand?.self && (
+        <div className="l-errand-count" data-errand-forklift="">
+          {pt ? "Na empilhadeira" : "On the forklift"} · {run.dockHand.left} {pt ? "paletes" : "pallets"}
+          {run.dockHand.fork ? (pt ? " · um no garfo" : " · one on the forks") : ""} ·{" "}
+          {run.dockHand.fork
+            ? run.dockHand.dir === "in"
+              ? pt
+                ? "garfo no alto, ao caminhão"
+                : "forks up, to the truck"
+              : pt
+                ? "garfo no chão, na pilha"
+                : "forks down, at the stack"
+            : run.dockHand.dir === "in"
+              ? pt
+                ? "garfo no chão, na pilha"
+                : "forks down, at the stack"
+              : pt
+                ? "garfo no alto, ao caminhão"
+                : "forks up, to the truck"}{" "}
+          · <b>I</b> {pt ? "sobe" : "up"} <b>K</b> {pt ? "desce" : "down"}
+        </div>
+      )}
+      {run.dockHand && !run.dockHand.self && (
         <div className="l-errand-count" data-errand-dockhand="">
           {run.dockHand.dir === "in"
             ? pt

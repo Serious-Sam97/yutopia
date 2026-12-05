@@ -23,6 +23,7 @@ import type { Controls } from "@yutopia/shared/car";
 //   camera     C  look back B  Y / △  right stick press
 //   rear cam   P               —           (plan 168: a van's, a truck's, a lorry's, a bus's — its guide lines)
 //   look round the mouse (dragged, or the view's mouse look) · the right stick (car/cars.ts)
+//   forks      I up · K down   —           (plan 168: a forklift's, held — it has no diff to lock)
 //   get out    X               X / □
 //
 // A phone has neither: the screen's own wheel and pedals (car/cars.ts) set `touch`.
@@ -103,7 +104,7 @@ export class CarInput {
   }
 
   keyDown(code: string): boolean {
-    const known = code in KEY_SWITCH || DRIVE_KEYS.has(code) || code === "KeyH" || code === "KeyB";
+    const known = code in KEY_SWITCH || DRIVE_KEYS.has(code) || code === "KeyH" || code === "KeyB" || code === "KeyI";
     if (!known) return false;
     if (!this.keys.has(code) && KEY_SWITCH[code]) this.pressed.push(KEY_SWITCH[code]);
     this.keys.add(code);
@@ -116,6 +117,10 @@ export class CarInput {
   /** (plan 101) a key held now (a bike's Shift, Q, Z, E) */
   held(...codes: string[]): boolean {
     return codes.some((c) => this.keys.has(c));
+  }
+  /** (plan 168 phase 3) a forklift's mast: up (1), down (−1), held */
+  mast(): number {
+    return (this.keys.has("KeyI") ? 1 : 0) - (this.keys.has("KeyK") ? 1 : 0);
   }
   /** (plan 101) a pad's button held now */
   padHeld(pad: Gamepad | null, i: number): boolean {

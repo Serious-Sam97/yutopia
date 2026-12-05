@@ -1,8 +1,17 @@
 import { DEPOT_BAYS_LOCAL, DEPOT_SHED, DEPOT_WINDOW, DEPOT_YARD } from "@yutopia/shared/depots";
 import { bayFor } from "@yutopia/shared/dock-sites";
-import { BAY, BAY_ANGLE, BAY_BUMP, BAY_GAP, type Bay, inBayFrame } from "@yutopia/shared/docks";
+import { BAY, BAY_ANGLE, BAY_BUMP, BAY_GAP, type Bay, bayPoint, inBayFrame } from "@yutopia/shared/docks";
 import type * as GroundsModule from "@yutopia/shared/grounds";
-import { backBody, backPoint, type CargoKind, DOCK_REACH, DOCKS, type RunView } from "@yutopia/shared/transport";
+import {
+  backBody,
+  backPoint,
+  type CargoKind,
+  DOCK_REACH,
+  DOCKS,
+  palletOf,
+  type RunView,
+  type Stop,
+} from "@yutopia/shared/transport";
 import {
   AdditiveBlending,
   BoxGeometry,
@@ -40,6 +49,7 @@ import {
   groundKey,
   sayOnBoard,
 } from "./depot3d";
+import { dropPallet, palletModel } from "./pallet";
 import type { ThirdPersonView } from "./view";
 
 // (docs/plan/151-transport-quality.md, phases 5 and 7) Transport as it's seen, its own chunk (loaded the first time
@@ -284,6 +294,7 @@ export class Transport3 {
     const r = hud.get().transport?.run ?? null;
     this.marker(c, r);
     this.backIn(c, r);
+    if (this.tick % 15 === 7) this.pallets(c, r);
     if (this.tick++ % 15 === 0) {
       this.places(c);
     }
@@ -333,6 +344,45 @@ export class Transport3 {
         sl.dispose();
         this.still.delete(k);
       }
+  }
+
+  // ── (plan 168 phase 3, F1a) my run's pallets: standing by its dock's bay — those still to load, those set down ──
+  private readonly stacks = new Group();
+  private stackSig = "";
+  private pallets(c: WorldController, r: RunView | null) {
+    const per = r?.kind === "cargo" ? palletOf(r.cargo, r.n) : 0;
+    const onForks = r?.dockHand?.fork ? 1 : 0;
+    const at = (s: Stop | undefined, n: number) => (s?.stack && s.bay && n > 0 ? { s, n: Math.min(12, n) } : null);
+    const sets =
+      r && per && c.level === 0 ? [at(r.from, Math.ceil(r.left / per)), at(r.to[0], Math.ceil(r.given / per))] : [];
+    const sig =
+      sets.map((q) => (q ? `${q.s.stack?.x.toFixed(1)},${q.s.stack?.z.toFixed(1)},${q.n}` : "")).join("|") +
+      (r?.cargo ?? "") +
+      onForks;
+    if (sig === this.stackSig) return;
+    this.stackSig = sig;
+    for (const g of [...this.stacks.children]) {
+      g.removeFromParent();
+      dropPallet(g as Group);
+    }
+    if (!this.stacks.parent) this.root.add(this.stacks);
+    for (const q of sets) {
+      const st = q?.s.stack;
+      const bay = q?.s.bay;
+      if (!q || !st || !bay) continue;
+      // (a row along the wall, away from the bay; the nearest is the one taken)
+      const f = inBayFrame(bay, st.x, st.z);
+      const side = Math.sign(f.across) || 1;
+      for (let i = 0; i < q.n; i++) {
+        const row = i % 2;
+        const col = Math.floor(i / 2);
+        const pos = bayPoint(bay, f.along - row * 1.25, f.across + side * col * 1.45);
+        const g = palletModel(r?.cargo ?? null);
+        g.position.set(pos.x, this.ground(pos.x, pos.z) + 0.01, pos.z);
+        g.rotation.y = Math.atan2(Math.cos(bay.a), Math.sin(bay.a)) + Math.PI / 2;
+        this.stacks.add(g);
+      }
+    }
   }
 
   // ── the next stop's ring and chevron ──
@@ -811,6 +861,7 @@ export class Transport3 {
       const m = o as Mesh;
       if (m.isMesh) m.geometry.dispose();
     });
+    for (const g of this.stacks.children) dropPallet(g as Group);
     this.paint.dispose();
     this.ringMat.dispose();
     this.lampMat.dispose();

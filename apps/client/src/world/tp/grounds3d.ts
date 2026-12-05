@@ -4319,7 +4319,8 @@ export class Grounds3 {
       [437, -298, 0],
       [437.2, -296.6, 0.2],
       [438.4, -297.4, 1.4],
-      [466, -300, 0.1],
+      // (plan 168: clear of the barn's dock — its pallets and its forklift stand at z −300…−304)
+      [466, -294.5, 0.1],
     ]) {
       const y = groundAt(x, z);
       bales.push(

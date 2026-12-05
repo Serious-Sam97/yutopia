@@ -13,6 +13,8 @@ export const CAR_BODY = {
   // (plan 143) the bus: the Esker Shuttle's 10 m
   bus: { ahead: 5.0, behind: 5.0, width: 2.42, height: 2.85 },
   tractor: { ahead: 1.75, behind: 1.55, width: 1.9, height: 2.4 },
+  // (plan 168: the forklift's body — its forks reach 1.2 m past it)
+  forklift: { ahead: 1.08, behind: 1.28, width: 1.2, height: 2.2 },
   toboggan: { ahead: 0.75, behind: 1.05, width: 0.6, height: 0.35 },
   // (plan 101) the bicycles, their riders sat on them (the rider's head the height)
   bike_town: { ahead: 1.03, behind: 0.79, width: 0.62, height: 1.62 },

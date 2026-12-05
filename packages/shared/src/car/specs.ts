@@ -24,6 +24,8 @@ export type CarKind =
   | "boxtruck"
   | "lorry"
   | "tractor"
+  // (plan 168 phase 3) the docks' forklift: it steers by its rear wheels, its mast lifts a pallet
+  | "forklift"
   | "toboggan"
   // (plan 101) the bicycles
   | BikeKind;
@@ -81,6 +83,8 @@ export interface CarSpec {
   pushed?: boolean;
   /** a blade on its nose (the plough truck): the road's fresh snow cleared where it goes */
   blade?: boolean;
+  /** (plan 168) steered by its rear wheels (the forklift): the front axle fixed, the rear turned the other way */
+  rearSteer?: boolean;
   aero: { cda: number };
   fuel: { litres: number; perKm: number }; // tank, and use at a steady 80 km/h
   /** (plan 158) its springs (Hz at the wheel, front and back) where the cars' own (drive.ts FEEL.hz) won't do: a
@@ -652,6 +656,56 @@ export const TRACTOR: CarSpec = {
   fuel: { litres: 60, perKm: 0.2 },
 };
 
+/** (plan 168 phase 3) The docks' forklift: a 3 t counterbalance truck — heavy behind, short, slow (18 km/h), its
+ *  drive wheels under the mast and its small rear wheels steering it (it turns about its front axle: the forks swing
+ *  wide, the tail tighter than any car's). */
+export const FORKLIFT: CarSpec = {
+  kind: "forklift",
+  mass: 3200,
+  inertia: [900, 1900, 1700],
+  cog: 0.55,
+  wheelbase: 1.42,
+  front: 0.72,
+  track: 1.0,
+  clearance: 0.12,
+  body: CAR_BODY.forklift,
+  wheel: { r: 0.3, width: 0.2, inertia: 1.2 },
+  axles: [
+    { k: 160000, bump: 9000, rebound: 11000, travel: 0.03, droop: 0.02, arb: 30000, roll: 0.3, brake: 2600 },
+    { k: 140000, bump: 8000, rebound: 10000, travel: 0.03, droop: 0.02, arb: 20000, roll: 0.3, brake: 1200 },
+  ],
+  hand: 2600,
+  steer: { max: 1.05, ratio: 10 },
+  rearSteer: true,
+  engine: {
+    idle: 700,
+    limit: 2600,
+    redline: 2400,
+    inertia: 0.4,
+    curve: [
+      [0, 150],
+      [700, 190],
+      [1300, 210],
+      [2000, 190],
+      [2400, 150],
+      [2700, 50],
+    ],
+    drag: [20, 0.012],
+  },
+  // (one gear each way, as its torque converter has it: 18 km/h ahead at 2400 rpm, 11 back — a second gear lugged it
+  // to a stop pulling away on full lock)
+  gears: [-4, 0, 2.5],
+  final: 6,
+  efficiency: 0.85,
+  shift: 0.35,
+  clutch: 700,
+  shiftAt: 1900,
+  drive: "front",
+  feet: ["tyre", "tyre"],
+  aero: { cda: 1.6 },
+  fuel: { litres: 40, perKm: 0.25 },
+};
+
 /** The toboggan (wave 3): a wooden sled for three, no engine — it runs downhill on its runners,
  *  steered by leaning (a little); W pushes it on with the riders' feet, at a walk. */
 export const TOBOGGAN: CarSpec = {
@@ -710,6 +764,7 @@ export const SPECS: Record<CarKind, CarSpec> = {
   boxtruck: BOXTRUCK,
   lorry: LORRY,
   tractor: TRACTOR,
+  forklift: FORKLIFT,
   toboggan: TOBOGGAN,
   ...BIKE_SPECS,
 };
@@ -913,6 +968,18 @@ export const SEATS_OF: Record<CarKind, { at: [number, number][]; hip: number[]; 
           [-0.2, -1.6],
           [-0.2, 1.6],
           [-2.4, 0],
+        ],
+      ],
+    },
+    // (plan 168) the forklift: its one seat under the guard; off to either side
+    forklift: {
+      at: [[-0.28, 0]],
+      hip: [1.04],
+      out: [
+        [
+          [-0.1, -1.2],
+          [-0.1, 1.2],
+          [-2.0, 0],
         ],
       ],
     },

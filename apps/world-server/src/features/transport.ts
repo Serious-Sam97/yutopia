@@ -2,7 +2,7 @@ import { isLoadHeld } from "@yutopia/shared";
 import { type CarKind, carKindOf, lookFor, parkedPose, parseDamage } from "@yutopia/shared/car";
 import { modelHolds } from "@yutopia/shared/car/beds";
 import { buildLanes, nearestLane, pointOn } from "@yutopia/shared/car/lanes";
-import { bayFor } from "@yutopia/shared/dock-sites";
+import { bayFor, yardOf } from "@yutopia/shared/dock-sites";
 import { BAY_ANGLE, BAY_GAP, BAY_STOP, bayGrade, bayPoint, inBay } from "@yutopia/shared/docks";
 import { BUILDINGS, type Building, busKerbAt, DEPOTS, WAYS } from "@yutopia/shared/grounds";
 import { JOBS, payAt, rankOf } from "@yutopia/shared/jobs";
@@ -33,7 +33,9 @@ import {
   dockLetter,
   dockPose,
   EXPRESS,
+  FORK,
   fitsIn,
+  forkPoint,
   GIVE_UP_AFTER,
   HARD_BRAKE,
   heldOfCargo,
@@ -53,6 +55,8 @@ import {
   MAT_PAY,
   meter as meterPay,
   type Orderer,
+  offBody,
+  palletCode,
   palletOf,
   payFor,
   placesOf,
@@ -151,6 +155,8 @@ interface Run {
   docks: number[];
   pulls: number;
   pullDir: number;
+  /** (plan 168 phase 3) a pallet of this load on the forks of the forklift I drive: how many units */
+  fork: { vid: string; n: number } | null;
   /** (plan 168 phase 3) the dock hand at work on a truck of mine in a bay: which, loading or unloading, at which
    *  stop, the next pallet at (ms) */
   job: { car: string; dir: "in" | "out"; stop: Stop; at: number } | null;
@@ -267,6 +273,7 @@ const dockAt = (b: Building): Stop => {
     tag: "dock",
     door: [bay.x, bay.z],
     bay: { x: bay.x, z: bay.z, a: bay.a },
+    stack: yardOf(b, bay).stack,
   };
 };
 /** (plan 151) a cargo's name (en, pt), lower case */
@@ -669,6 +676,12 @@ registerFeature((room: WorldRoom) => {
     say(p, `Docking: ${g}.`, `Encostada: ${g}.`);
   };
   const driving = (p: Player, car: Car) => !!car.vid && p.busy === `drive:${car.vid}`;
+  /** (plan 168 phase 3) the forklift this player drives, if they're on one */
+  const forkOf = (uid: number): Vehicle | null => {
+    const q = [...room.state.players.values()].find((x) => x.uid === uid);
+    const v = q?.busy.startsWith("drive:") ? room.state.vehicles.get(q.busy.slice(6)) : undefined;
+    return v && v.kind === "forklift" ? v : null;
+  };
   const carOf = (id: string): Car | null => {
     const v: Vehicle | undefined =
       room.state.vehicles.get(id) ?? [...room.state.vehicles.values()].find((q) => q.obj === id);
@@ -858,6 +871,8 @@ registerFeature((room: WorldRoom) => {
               (r.job.dir === "in" ? r.left : (r.aboard.get(r.job.car) ?? 0)) / (palletOf(l.cargo, l.n) || 1),
             ),
             next: Math.max(0, r.job.at - now),
+            ...(r.fork ? { fork: r.fork.n } : {}),
+            ...(forkOf(r.uid) ? { self: true } : {}),
           }
         : undefined,
     };
@@ -1195,6 +1210,7 @@ registerFeature((room: WorldRoom) => {
       pulls: 0,
       pullDir: 0,
       job: null,
+      fork: null,
     };
     if (l.kind === "taxi") {
       if ("npc" in l.who) {
@@ -1872,50 +1888,145 @@ registerFeature((room: WorldRoom) => {
           setHands(p, null, 0);
           dirty = true;
         }
-        // (plan 168 phase 3) the dock hand's job: a pallet each HAND_MS while the truck stands in the bay
+        // (plan 168 phase 3) the dock hand's job: a pallet each HAND_MS while the truck stands in the bay — or mine,
+        // on the forklift (he leaves it to me while I'm on one)
+        if (r.fork && (!r.job || forkOf(r.uid)?.id !== r.fork.vid)) {
+          // (off the forklift, or the truck out of the bay, a pallet on the forks: back where it came from)
+          const back = r.fork;
+          r.fork = null;
+          const fv = room.state.vehicles.get(back.vid);
+          if (fv) fv.pal = 0;
+          const tk = r.job ? carOf(r.job.car) : null;
+          if (r.job?.dir === "out" && tk) r.aboard.set(tk.key, (r.aboard.get(tk.key) ?? 0) + back.n);
+          else if (r.left + back.n + r.given + r.lost <= l.n) r.left += back.n;
+          else r.given += back.n;
+          dirty = true;
+          sendTo(p);
+        }
         if (r.job && l.cargo) {
           const j = r.job;
           const car = carOf(j.car);
           const per = palletOf(l.cargo, l.n) || 1;
           const size = CARGO[l.cargo].size;
+          const cargo = l.cargo;
+          const fits = (c: Car) => Math.min(r.left, Math.floor(roomIn(c) / size), roomFor(c, cargo));
+          /** a pallet into the truck; true: that was the last (nothing left, or no room) */
+          const palletIn = (c: Car, n: number): boolean => {
+            if (n > 0) {
+              r.aboard.set(c.key, (r.aboard.get(c.key) ?? 0) + n);
+              if (!r.hotAt) r.hotAt = now;
+              if (c.own(p.uid)) r.own = true;
+            }
+            if (n > 0 && fits(c) > 0) return false;
+            r.job = null;
+            const [cen, cpt] = cargoNames(cargo);
+            const on = r.aboard.get(c.key) ?? 0;
+            say(p, `Loaded: ${on} × ${cen}. Shut the back.`, `Carregado: ${on} × ${cpt}. Feche a traseira.`);
+            return true;
+          };
+          /** a pallet out of the truck and down at the dock; true: the run's done with it */
+          const palletOut = (c: Car, n: number): boolean => {
+            r.given += n;
+            if ((r.aboard.get(c.key) ?? 0) > 0) return false;
+            r.job = null;
+            say(p, `Unloaded at ${stopName(j.stop)}.`, `Descarregado em ${stopName(j.stop, true)}.`);
+            if (r.given + r.lost < l.n) return false;
+            finish(r);
+            return true;
+          };
+          const fv = forkOf(r.uid);
           if (!car || !car.stopped || !dockedAt(car, j.stop, 0).ok) {
             r.job = null;
             dirty = true;
             say(p, "Out of the bay: the dock hand's stopped.", "Saiu da vaga: o ajudante parou.", "warn");
-          } else if (now >= j.at) {
-            j.at = now + HAND_MS;
-            dirty = true;
-            if (j.dir === "in") {
-              const n = Math.min(per, r.left, Math.floor(roomIn(car) / size), roomFor(car, l.cargo));
+          } else if (fv) {
+            // (F1a) on the forklift: the pallets are mine to move — from their place by the bay to the truck (forks
+            // down under one, up at its bed), or the other way
+            j.at = Math.max(j.at, now + HAND_MS / 2);
+            const pt = forkPoint(fv.x, fv.z, fv.a);
+            const h = fv.fork / 100;
+            const sp = Math.abs(fv.v);
+            const stack = j.stop.stack ?? j.stop;
+            const atStack = Math.hypot(pt.x - stack.x, pt.z - stack.z) <= FORK.stack;
+            const atTruck = offBody(pt, car.back, car) <= FORK.reach;
+            const pallets = (n: number) => `${n} pallet${n === 1 ? "" : "s"}`;
+            const paletes = (n: number) => `${n} palete${n === 1 ? "" : "s"}`;
+            if (r.fork && h > FORK.tipH && sp > FORK.tipV) {
+              // (carried high and fast: off the forks)
+              const n = r.fork.n;
+              r.fork = null;
+              fv.pal = 0;
+              r.lost += n;
+              dirty = true;
+              say(
+                p,
+                `The pallet's off the forks: ${n} lost. Carry it low.`,
+                `O palete caiu do garfo: ${n} perdidos. Leve baixo.`,
+                "warn",
+              );
+              if (r.given + r.lost >= l.n && !r.left && ![...r.aboard.values()].some((k) => k > 0)) {
+                finish(r, true, "lost");
+                continue;
+              }
+              if (j.dir === "in" && fits(car) <= 0) palletIn(car, 0);
+              sendTo(p);
+            } else if (j.dir === "in" && !r.fork && atStack && h <= FORK.low && sp < FORK.still) {
+              const n = Math.min(per, fits(car));
               if (n > 0) {
                 r.left -= n;
-                r.aboard.set(car.key, (r.aboard.get(car.key) ?? 0) + n);
-                if (!r.hotAt) r.hotAt = now;
-                if (car.own(p.uid)) r.own = true;
+                r.fork = { vid: fv.id, n };
+                fv.pal = palletCode(cargo);
+                dirty = true;
+                say(p, "On the forks. Up, and to the truck.", "No garfo. Suba e leve ao caminhão.");
+                sendTo(p);
               }
-              const more = Math.min(r.left, Math.floor(roomIn(car) / size), roomFor(car, l.cargo));
-              if (n <= 0 || more <= 0) {
-                r.job = null;
-                const [cen, cpt] = cargoNames(l.cargo);
-                const on = r.aboard.get(car.key) ?? 0;
-                say(p, `Loaded: ${on} × ${cen}. Shut the back.`, `Carregado: ${on} × ${cpt}. Feche a traseira.`);
+            } else if (j.dir === "in" && r.fork && atTruck && h >= FORK.up && sp < FORK.still) {
+              const n = r.fork.n;
+              r.fork = null;
+              fv.pal = 0;
+              dirty = true;
+              if (!palletIn(car, n)) {
+                const more = Math.ceil(fits(car) / per);
+                say(p, `In. ${pallets(more)} to go.`, `Dentro. Falta${more === 1 ? "" : "m"} ${paletes(more)}.`);
               }
-            } else {
+              sendTo(p);
+            } else if (j.dir === "out" && !r.fork && atTruck && h >= FORK.up && sp < FORK.still) {
               const mine = r.aboard.get(car.key) ?? 0;
               const n = Math.min(per, mine);
               if (n > 0) {
                 if (mine - n > 0) r.aboard.set(car.key, mine - n);
                 else r.aboard.delete(car.key);
-                r.given += n;
+                r.fork = { vid: fv.id, n };
+                fv.pal = palletCode(cargo);
+                dirty = true;
+                say(p, "On the forks. Down by the dock.", "No garfo. Desça ao lado da doca.");
+                sendTo(p);
               }
-              if (mine - n <= 0) {
-                r.job = null;
-                say(p, `Unloaded at ${stopName(j.stop)}.`, `Descarregado em ${stopName(j.stop, true)}.`);
-                if (r.given + r.lost >= l.n) {
-                  finish(r);
-                  continue;
-                }
-              }
+            } else if (j.dir === "out" && r.fork && atStack && h <= FORK.low) {
+              // (set down still moving: rough — one of its boxes hurt)
+              const rough = sp >= FORK.still ? 1 : 0;
+              const n = r.fork.n - rough;
+              r.fork = null;
+              fv.pal = 0;
+              r.lost += rough;
+              dirty = true;
+              if (rough) say(p, "Set down rough: one hurt.", "Baixou com tudo: um estragado.", "warn");
+              if (palletOut(car, n)) continue;
+              sendTo(p);
+            }
+          } else if (now >= j.at) {
+            j.at = now + HAND_MS;
+            dirty = true;
+            if (j.dir === "in") {
+              const n = Math.min(per, fits(car));
+              r.left -= n;
+              palletIn(car, n);
+            } else {
+              const mine = r.aboard.get(car.key) ?? 0;
+              const n = Math.min(per, mine);
+              if (mine - n > 0) r.aboard.set(car.key, mine - n);
+              else r.aboard.delete(car.key);
+              if (palletOut(car, n)) continue;
             }
             sendTo(p);
           }

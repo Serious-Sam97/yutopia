@@ -353,3 +353,34 @@ the phone from anywhere; the vehicle it names stays advice).
   "Dock hand loading · 3 pallets · 9 s". Loose loads (under 8 places, parcels) as before: at once.
 - Not yet: the forklift itself, the dock hand seen (he's a rule so far), pallets drawn in the back and on the
   dock, a rough set-down, no hand at night.
+
+
+### Phase 3 — the forklift (2026-12-05, part b)
+
+- **The vehicle**: `forklift` a `CarKind` (specs.ts `FORKLIFT`: 3.2 t, 18 km/h, front drive, `rearSteer` — drive.ts
+  steers the rear axle the other way; no other spec has it), its model `work.py forklift()` (a counterweight, an
+  overhead guard, a beacon; `mast` and `forks` groups on pivots, `forks` hung on `mast`), 415 KB + mid + far, in the
+  budgets as it is. A small diesel's voice, the small horn.
+- **Where they live**: one in every depot's fleet (`depot-7`, past the scooters — `DEPOT_FLEET`, `DEPOT_BAYS_LOCAL`
+  appended) and one beside every dock's bay with room for it (`dock-sites.ts yardOf`: the pallets' place 3.5 m off the
+  bay's middle line and 3.4 m out, the forklift past them 5.6 m out — clear of the bins and steps a building's kit
+  stands along its back wall —, the side with clear ground: 11 of the 12 docks have room, the gas station none) —
+  `dock-fork-<building>`, Transport's as the depot's are (role `depot`). Not moved with a building God mode moves
+  (HOME_CARS is the code's).
+- **The forks**: I up, K down, held (no diff to lock on it; M mutes) (`CarInput.mast`); `Vehicle.fork` (×100, the driver's word ten times a second,
+  `car:fork`) and `Vehicle.pal` (what's on them, the server's) — Vehicle at 55 of 64. Seen by everyone (glb.ts
+  `setFork`: the carriage up the mast, the mast tipped back with a pallet on, the pallet itself — `tp/pallet.ts`, a
+  few boxes by cargo).
+- **Yours to do** (F1a): on a forklift with the truck in the bay, the dock hand leaves the pallets to you
+  (`dockHand.self`). Loading: forks down and stopped at the pallets' place (`Stop.stack`) takes one; forks up and
+  stopped at the truck puts it in. Unloading the other way: up at the truck, down at the dock. No key: where the forks
+  are says it. Carried higher than 0.55 faster than 3.2 m/s it's off the forks, its boxes lost; set down still moving,
+  one's hurt. Off the forklift (or the truck out of the bay) with one on the forks: it's back where it came from.
+  The run card: "On the forklift · 3 pallets · forks down, at the stack · I up K down".
+- **Seen**: my run's pallets stand in two rows by its dock (those still to load at the pick-up, those set down at the
+  drop).
+- Tests: shared 150 green (depots: the fleet's eighth bay; the docks' forklifts not counted as a depot's fleet);
+  the server's "the forklift: on one, the pallets are mine…" (a box truck in the bay, loaded and unloaded pallet by
+  pallet). `lorry-trailer-far.glb` is over its triangle budget in life-budget.test.ts — as it was before this.
+- Not yet (3c): the dock hand seen at work, pallets drawn in the truck's back, no hand at night, the forklift's own
+  sounds (phase 17), a pallet as a Jolt body (it rides the forks as a model).

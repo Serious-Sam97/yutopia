@@ -48,6 +48,7 @@ const MODELS = [
   "bike_road",
   "scooter",
   "boxtruck",
+  "forklift",
   "lorry",
 ];
 const ITEMS = [

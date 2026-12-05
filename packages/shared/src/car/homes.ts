@@ -1,8 +1,10 @@
 import { RACKS, rackSpots } from "../bike/racks.ts";
 import { type DepotKit, depotDefsFor, depotFleetId, depotKit } from "../depots.ts";
-import { BUILDINGS, DEPOT, MOTORS, STATION, TOWN_CARS, TRACTOR } from "../grounds.ts";
+import { bayFor, yardOf } from "../dock-sites.ts";
+import { BUILDINGS, DEPOT, DEPOTS, MOTORS, STATION, TOWN_CARS, TRACTOR } from "../grounds.ts";
 import type { GroundsEdits, VehicleDef } from "../grounds-edits.ts";
 import { CAR_COLOURS } from "../lot.ts";
+import { DOCKS } from "../transport.ts";
 import { twoToneOf } from "./look.ts";
 import type { CarKind } from "./specs.ts";
 
@@ -33,7 +35,7 @@ export interface HomeCar {
 }
 
 /** (plan 145) The depot's vehicles (`depot-<i>`), and their livery's paint (building.ts CAR_COLOURS). */
-export const DEPOT_FLEET: CarKind[] = ["van", "van", "pickup", "boxtruck", "lorry", "scooter", "scooter"];
+export const DEPOT_FLEET: CarKind[] = ["van", "van", "pickup", "boxtruck", "lorry", "scooter", "scooter", "forklift"];
 export const DEPOT_COLOUR = 8;
 /** (plan 145) Where each of the town depot's fleet lives in its yard (as the generator lays it), by DEPOT_FLEET's
  *  order — (plan 156) a depot's kit lays them (depots.ts DEPOT_BAYS_LOCAL), wherever it is and whichever way. */
@@ -114,6 +116,15 @@ export const HOME_CARS: HomeCar[] = (() => {
   // (plan 145) the depot's yard: its vehicles in their bays, in its livery — lent to Transport on duty (the scooters'
   // paint the same orange, as a bike's look)
   out.push(...fleetOf(DEPOT));
+  // (plan 168 phase 3, F1a) a forklift a dock that makes or takes pallets, beside its bay where there's room (the
+  // depot's is in its fleet) — Transport's, as the depot's are
+  for (const d of DOCKS) {
+    const b = BUILDINGS.find((q) => q.key === d.building);
+    const bay = b && !DEPOTS.some((k) => k.key === b.key) ? bayFor(b) : null;
+    const fork = b && bay ? yardOf(b, bay).fork : null;
+    if (fork)
+      out.push({ id: `dock-fork-${d.building}`, ...fork, model: "forklift", colour: DEPOT_COLOUR, role: "depot" });
+  }
   // (plan 146) the police station's lot: its patrol cars in their bays — lent to Police on duty
   for (const [i, model] of STATION_FLEET.entries())
     out.push({ id: `police-${i}`, ...STATION_BAYS[i], model, colour: STATION_COLOUR, role: "police" });

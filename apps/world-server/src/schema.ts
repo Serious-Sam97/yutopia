@@ -576,6 +576,9 @@ export class Vehicle extends Schema {
   @type("float32") tr = 0;
   @type("uint8") rig = 0;
   @type("string") drop = "";
+  // (plan 168 phase 3) a forklift's forks: how high (×100), what's on them (shared transport.ts palletCode; 0: bare)
+  @type("uint8") fork = 0;
+  @type("uint8") pal = 0;
   /** (plan 158 phase 8) its trailer's own damage and where it's been shot (shared car/trailer-hit.ts): a lorry's */
   @type("string") tdmg = "";
   @type("string") tholes = "";

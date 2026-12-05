@@ -45,6 +45,8 @@ export interface Stop {
   skipped?: boolean;
   /** the building it's at (grounds.ts BUILDINGS' key), if any */
   building?: string;
+  /** (plan 168 phase 3) a dock's pallets' place, beside its bay */
+  stack?: { x: number; z: number };
   /** the NPC it's for (their cast key) */
   npc?: string;
   /** the player it's for */
@@ -111,6 +113,41 @@ export const palletsOf = (c: CargoKind | null, n: number): number => {
 };
 /** The dock hand brings a pallet this often (ms), the truck in the bay. */
 export const DOCK_HAND_MS = 12_000;
+
+// ── (plan 168 phase 3, F1a) the forklift ──
+/** Its forks: how high they go (m, at 1), how fast (of that a second); set down at or under `low`, at a truck's bed at
+ *  or over `up`; their point this far ahead of its middle, within `reach` of the pallets' place (`stack`) or of the
+ *  truck; `still`: stopped enough to take or leave one (m/s). Carried higher than `tipH` faster than `tipV` (m/s): off
+ *  the forks, its boxes lost. */
+export const FORK = {
+  lift: 1.6,
+  rate: 0.6,
+  low: 0.12,
+  up: 0.35,
+  point: 1.75,
+  stack: 1.7,
+  reach: 2.7,
+  still: 0.8,
+  tipH: 0.55,
+  tipV: 3.2,
+} as const;
+/** What rides a pallet, in order: a Vehicle's `pal` is 1 + its place here (0: its forks bare). */
+export const PALLET_KINDS = Object.keys(PALLET) as CargoKind[];
+export const palletCode = (c: CargoKind | null): number => (c ? PALLET_KINDS.indexOf(c) + 1 : 0);
+export const cargoOfPallet = (code: number): CargoKind | null => PALLET_KINDS[code - 1] ?? null;
+/** The forks' point of a forklift at (x, z) heading `a`. */
+export const forkPoint = (x: number, z: number, a: number) => ({
+  x: x + Math.cos(a) * FORK.point,
+  z: z + Math.sin(a) * FORK.point,
+});
+/** How far a point is from a vehicle's body's middle line (its back's point to its middle, a little past). */
+export function offBody(p: { x: number; z: number }, back: { x: number; z: number }, mid: { x: number; z: number }) {
+  const dx = mid.x - back.x;
+  const dz = mid.z - back.z;
+  const l2 = dx * dx + dz * dz || 1;
+  const t = Math.max(0, Math.min(1.3, ((p.x - back.x) * dx + (p.z - back.z) * dz) / l2));
+  return Math.hypot(p.x - (back.x + dx * t), p.z - (back.z + dz * t));
+}
 
 /** (held.ts) what a cargo's held as in the hands; and back */
 export const heldOfCargo = (c: CargoKind): `load_${CargoKind}` => `load_${c}`;
@@ -646,7 +683,14 @@ export interface RunView {
   /** (plan 168 F2a) cargo: each back-in's grade so far (0–1) */
   docks?: number[];
   /** (plan 168 phase 3) the dock hand at work on my truck: loading or unloading, the pallets left, ms to the next */
-  dockHand?: { dir: "in" | "out"; left: number; next: number };
+  dockHand?: {
+    dir: "in" | "out";
+    left: number;
+    next: number;
+    /** (the forklift) units on my forks; I'm on one: the hand's left it to me */
+    fork?: number;
+    self?: boolean;
+  };
   /** ms since taken, since picked up (food's warmth), its time */
   ms: number;
   hotMs: number;

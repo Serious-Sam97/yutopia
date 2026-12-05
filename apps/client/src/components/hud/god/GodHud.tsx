@@ -393,6 +393,7 @@ const W = {
   kind_bike_road: ["Road bike", "Bike de estrada"],
   kind_scooter: ["Scooter", "Scooter"],
   kind_boxtruck: ["Box truck", "Caminhão baú"],
+  kind_forklift: ["Forklift", "Empilhadeira"],
   kind_lorry: ["Lorry", "Carreta"],
   // (the bridges: docs/plan/109)
   bridgeAdd: ["Add", "Adicionar"],

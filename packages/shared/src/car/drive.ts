@@ -84,7 +84,8 @@ export function defOf(spec: CarSpec): CarDef {
         hz,
         damp: FEEL.damp,
         preload,
-        steer: front ? spec.steer.max : 0,
+        // (plan 168: a forklift steers by its rear wheels — turned the other way, the same hand turns it the same way)
+        steer: spec.rearSteer ? (front ? 0 : -spec.steer.max) : front ? spec.steer.max : 0,
         brake: ax.brake * FEEL.brakes,
         hand: front ? 0 : spec.hand * FEEL.hand,
         inertia: spec.wheel.inertia,
@@ -120,7 +121,8 @@ export function defOf(spec: CarSpec): CarDef {
           { l: 2, r: 3, ratio: spec.final, share: 0.58, lsd: FEEL.lsd },
         ]
       : spec.drive === "front"
-        ? [{ l: 0, r: 1, ratio: spec.final, share: 1, lsd: FEEL.lsd }]
+        ? // (plan 168: a forklift's diff open — it turns about its inside front wheel, that one all but stopped)
+          [{ l: 0, r: 1, ratio: spec.final, share: 1, lsd: spec.rearSteer ? 1e6 : FEEL.lsd }]
         : [{ l: 2, r: 3, ratio: spec.final, share: 1, lsd: FEEL.lsd }],
     centre: 1.6,
   };

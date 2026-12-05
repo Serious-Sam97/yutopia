@@ -660,6 +660,85 @@ def tractor(car):
     ap(wheel_at(car, "rr", rx, -0.8, 0.6, 0.4, "offroad", aggressive=True))
 
 
+# ── the forklift (docs/plan/168-transport-in-depth.md phase 3) ────────────────────────────────────────────────
+# A counterbalance truck: drive wheels under the mast in front, small steering wheels under the counterweight
+# behind (it steers by its rear), an overhead guard over the seat. Its mast tilts (the "mast" pivot, about y at its
+# foot) and its carriage — backrest and two forks — slides up it (the "forks" group, moved along z by the client).
+
+
+def forklift(car):
+    ap = car.objs.extend
+    fx, rx = 0.72, -0.7
+    # the chassis and the counterweight: a cast lump rounded behind
+    ap([kit.box("chassis", (0.0, 0, 0.42), (1.7, 0.95, 0.36), "paint", r=0.05)])
+    ap([lofted("cweight", [(-1.28, 0.36, 0.3, 1.0, 0.12), (-1.05, 0.5, 0.25, 1.12, 0.1), (-0.72, 0.52, 0.25, 1.15, 0.06)], "cast", n=5)])
+    ap([kit.box("cweight.pin", (-1.3, 0, 0.45), (0.06, 0.14, 0.1), "steel", r=0.01)])
+    # the bonnet under the seat (the battery or the engine), its side grilles
+    ap([kit.box("bonnet", (-0.3, 0, 0.82), (0.9, 0.86, 0.44), "paint", r=0.06)])
+    for s_ in (1, -1):
+        for k in range(5):
+            ap([kit.box(f"vent{s_}{k}", (-0.55 + k * 0.1, s_ * 0.435, 0.85), (0.04, 0.012, 0.22), "grille_mesh")])
+        ap([kit.box(f"step{s_}", (0.3, s_ * 0.5, 0.38), (0.36, 0.16, 0.03), "steel", r=0.005)])
+        ap([kit.box(f"fender{s_}", (fx, s_ * 0.5, 0.68), (0.72, 0.26, 0.05), "paint", r=0.02)])
+    # the floor, the cowl and its dash, the levers (lift, tilt, side-shift)
+    ap([kit.box("floor", (0.4, 0, 0.6), (0.7, 0.86, 0.04), "under", r=0.01)])
+    ap([kit.box("cowl", (0.78, 0, 0.95), (0.16, 0.86, 0.66), "paint", r=0.04)])
+    ap([kit.plate("f.cluster", (0.69, -0.12, 1.2), 0.22, 0.09, "cluster", normal="-x", t=0.003)])
+    for k in range(3):
+        y = 0.18 + k * 0.08
+        ap([kit.tube(f"flever{k}", [(0.7, y, 1.18), (0.6, y, 1.34)], 0.008, "chrome", n=6)])
+        ap([kit.cyl(f"fknob{k}", (0.6, y, 1.36), 0.018, 0.03, "lens_red" if k == 0 else "trim", axis="z", n=10)])
+    ap(seat_simple(car, 0, -0.28, 0.0, 1.04, 0.48, "vinyl"))
+    car.pt("eye", (-0.2, 0, 1.78))
+    hub = Vector((0.42, 0.0, 1.3))
+    ap(parts.steering_wheel(tuple(hub), math.radians(55), r=0.17))
+    car.pivot("steering", tuple(hub), (math.cos(0.96), 0, -math.sin(0.96)), ratio=14)
+    ap([kit.tube("column", [hub, hub + Vector((0.28, 0, -0.3))], 0.03, "trim", n=8)])
+    # the overhead guard: four posts, a frame, bars across
+    for s_ in (1, -1):
+        ap([kit.tube(f"gpostf{s_}", [(0.82, s_ * 0.42, 1.25), (0.62, s_ * 0.42, 2.12)], 0.03, "trim", n=8)])
+        ap([kit.tube(f"gpostr{s_}", [(-0.72, s_ * 0.44, 1.04), (-0.62, s_ * 0.42, 2.12)], 0.03, "trim", n=8)])
+        ap([kit.tube(f"grail{s_}", [(0.62, s_ * 0.42, 2.12), (-0.62, s_ * 0.42, 2.12)], 0.03, "trim", n=8)])
+    for k in range(7):
+        x = -0.6 + k * 0.2
+        ap([kit.box(f"gbar{k}", (x, 0, 2.12), (0.03, 0.84, 0.03), "trim")])
+    ap([kit.box("beacon", (-0.5, 0.3, 2.2), (0.11, 0.11, 0.1), "lens_amber", r=0.04)])
+    ap([kit.box("beacon.e", (-0.5, 0.3, 2.2), (0.07, 0.07, 0.07), "emit_ind", "beacon")])
+    for s in (1, -1):
+        ap(lamps_round(car, 0.7, s * 0.4, 2.02, 0.05))
+        car.pt(f"headlight_{'l' if s > 0 else 'r'}", (0.74, s * 0.4, 2.02))
+        ap(tail_lamp(car, -1.27, s * 0.34, 0.95, 0.07, 0.05))
+    car.pt("exhaust_0", (-1.2, -0.3, 0.3))
+    # the mast: two channels, cross ties, the lift chains and the ram between them, the tilt rams to the chassis
+    for s_ in (1, -1):
+        ap([kit.box(f"mast{s_}", (1.06, s_ * 0.34, 1.16), (0.1, 0.07, 2.08), "steel_paint", "mast", r=0.008)])
+        ap([kit.box(f"mastin{s_}", (1.06, s_ * 0.27, 1.16), (0.07, 0.05, 2.0), "steel", "mast")])
+        ap([kit.tube(f"chain{s_}", [(1.1, s_ * 0.16, 0.2), (1.1, s_ * 0.16, 2.1)], 0.012, "steel", "mast", n=6)])
+        ap(ram(f"tilt{s_}", (0.72, s_ * 0.36, 0.62), (1.02, s_ * 0.36, 0.95), 0.03))
+    for z in (0.16, 1.2, 2.18):
+        ap([kit.box(f"mtie{z}", (1.06, 0, z), (0.08, 0.72, 0.07), "steel_paint", "mast", r=0.008)])
+    ap([kit.cyl("liftram", (1.04, 0, 1.0), 0.04, 1.7, "chrome", "mast", axis="z", n=12)])
+    car.pivot("mast", (1.0, 0, 0.3), (0, 1, 0))
+    # the carriage: its plate and backrest, the two forks — heel down the plate, blade out ahead, thinning to the tip
+    ap([kit.box("carriage", (1.15, 0, 0.42), (0.05, 0.92, 0.4), "steel", "forks", r=0.006)])
+    for k in range(2):
+        ap([kit.box(f"cbar{k}", (1.16, 0, 0.28 + k * 0.3), (0.07, 1.0, 0.06), "steel", "forks", r=0.006)])
+    for k in range(5):
+        y = -0.4 + k * 0.2
+        ap([kit.box(f"backrest{k}", (1.15, y, 0.98), (0.03, 0.03, 0.8), "steel", "forks")])
+    ap([kit.box("backrest.top", (1.15, 0, 1.38), (0.03, 0.86, 0.03), "steel", "forks")])
+    for s_ in (1, -1):
+        ap([kit.box(f"fork.heel{s_}", (1.2, s_ * 0.27, 0.3), (0.05, 0.11, 0.52), "under", "forks", r=0.006)])
+        ap([lofted_y(f"fork{s_}", [(1.2, s_ * 0.27, 0.055, 0.06, 0.11, 0.008), (1.9, s_ * 0.27, 0.05, 0.06, 0.1, 0.006), (2.28, s_ * 0.27, 0.04, 0.06, 0.08, 0.004)], "under", "forks")])
+    car.pivot("forks", (1.15, 0, 0.0), (0, 1, 0), parent="mast")
+    car.pt("forks", (1.75, 0, 0.09))
+    # the wheels: the drive pair in front, the small steering pair behind (solid tyres)
+    ap(wheel_at(car, "fl", fx, 0.5, 0.3, 0.2, "steel"))
+    ap(wheel_at(car, "fr", fx, -0.5, 0.3, 0.2, "steel"))
+    ap(wheel_at(car, "rl", rx, 0.42, 0.24, 0.16, "steel"))
+    ap(wheel_at(car, "rr", rx, -0.42, 0.24, 0.16, "steel"))
+
+
 # ── the toboggan ───────────────────────────────────────────────────────────────────────────────────────────
 
 
@@ -1334,6 +1413,7 @@ BUILD = {
     "snowcat": (snowcat, Spec(id="snowcat", kind="snowcat", L=4.6, W=2.4, roof=2.7, ahead=2.2, cog=0.95, axle_f=0.95, axle_r=3.55, wheel_r=0.45, wheel_w=0.6, track=1.0, doors=["door_fl", "door_fr"])),
     "ploughtruck": (ploughtruck, Spec(id="ploughtruck", kind="ploughtruck", L=6.6, W=2.5, roof=3.0, ahead=3.6, cog=1.1, axle_f=1.8, axle_r=6.0, wheel_r=0.5, wheel_w=0.3, track=0.95, doors=["door_fl", "door_fr"])),
     "tractor": (tractor, Spec(id="tractor", kind="tractor", L=3.3, W=1.9, roof=2.4, ahead=1.75, cog=0.9, axle_f=0.4, axle_r=2.7, wheel_r=0.6, wheel_w=0.4, track=0.8, doors=["door_fl", "door_fr"])),
+    "forklift": (forklift, Spec(id="forklift", kind="forklift", L=2.36, W=1.2, roof=2.2, ahead=1.08, cog=0.55, axle_f=0.36, axle_r=1.78, wheel_r=0.3, wheel_w=0.2, track=0.5)),
     "toboggan": (toboggan, Spec(id="toboggan", kind="toboggan", L=1.8, W=0.6, roof=0.35, ahead=0.75, cog=0.2, axle_f=0.2, axle_r=1.4, wheel_r=0.1, wheel_w=0.08, track=0.22)),
     # (plan 158) the depot's: the box truck on the conventional cab (shared car/specs.ts BOXTRUCK: its axles 3.3 ahead of
     # and 2.1 behind its centre), the lorry's conventional tractor (LORRY: 3.0 / 2.0, the fifth wheel 1.7 behind) and

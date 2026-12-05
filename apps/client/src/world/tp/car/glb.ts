@@ -14,6 +14,7 @@ import {
   type ZoneInfo,
 } from "@yutopia/shared/car";
 import { type ModelBed, modelBedOf } from "@yutopia/shared/car/beds";
+import { FORK } from "@yutopia/shared/transport";
 import {
   AdditiveBlending,
   Box3,
@@ -64,6 +65,7 @@ import { LIBRARY, type MatId } from "../../look/life-matlib-list";
 import { litMaterial } from "../../look/lit";
 import { BikeModel, isBikeVariant, loadBikeManifest } from "../bike/model";
 import { mergeWith } from "../merge-static";
+import { dropPallet, palletModel } from "../pallet";
 import { lampPatch, tailPatch } from "../tail-glow";
 import { layerShader } from "../wx3d";
 import { type FarExtra, type FarLook, farMaterial } from "./far-fleet";
@@ -3404,6 +3406,46 @@ class GlbCar implements Sedan {
     }
   }
   private lidSign = new Map<string, number>();
+  // ── (plan 168 phase 3) a forklift's forks ──
+  private forkH = -1;
+  private forkLoad: string | null = null;
+  private forkPallet: Group | null = null;
+  private forkRest: number | null = null;
+  setFork(h: number, cargo: string | null) {
+    const forks = this.parts.get("forks");
+    const mast = this.parts.get("mast");
+    const pv = this.e.pivots.forks;
+    if (!forks || !pv || !this.ready) return;
+    if (Math.abs(h - this.forkH) < 0.002 && cargo === this.forkLoad) return;
+    this.forkRest ??= forks.outer.position.y;
+    this.forkH = h;
+    forks.outer.position.y = this.forkRest + h * FORK.lift;
+    // (the mast tipped back a little with a pallet on: it rides against the carriage)
+    if (mast) mast.anim.rotation.z = cargo ? 0.05 : 0;
+    if (cargo !== this.forkLoad) {
+      this.forkLoad = cargo;
+      if (this.forkPallet) {
+        this.forkPallet.removeFromParent();
+        dropPallet(this.forkPallet);
+        this.forkPallet = null;
+      }
+      if (cargo) {
+        const at = this.e.points.forks ?? [pv.at[0] + 0.6, pv.at[1] + 0.09, 0];
+        this.forkPallet = palletModel(cargo);
+        // (its middle over the forks' — the model's frame: x ahead)
+        this.forkPallet.position.set(at[0] - pv.at[0], at[1] - pv.at[1] + 0.03, at[2] - pv.at[2]);
+        this.forkPallet.rotation.y = Math.PI / 2;
+        forks.holder.add(this.forkPallet);
+      }
+    }
+    for (const g of mast ? [mast.anim] : [forks.outer]) {
+      if (!g.matrixAutoUpdate) {
+        g.updateMatrix();
+        for (const c of [forks.outer, this.forkPallet]) c?.updateMatrix();
+        g.updateMatrixWorld(true);
+      }
+    }
+  }
   /** Which door a seat's person gets in by: on their side, the one hinged nearest ahead of the seat
    *  (a hinge is a door's front edge: the front seat's nearest hinge is the back door's, just
    *  behind it); the van's slide for its back, the 4x4's front doors for its back seats. */

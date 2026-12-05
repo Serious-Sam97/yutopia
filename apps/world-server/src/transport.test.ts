@@ -376,6 +376,137 @@ test("the back-in: a van out of line in the bay isn't loaded; straight in it, lo
   assert.ok((a.done[0].dockG ?? 0) > 0.5 && (a.done[0].dockG ?? 1) < 0.99);
 });
 
+test("the forklift: on one, the pallets are mine — forks down at the dock's stack, up at the truck; out again at the drop", async () => {
+  const a = await person(1472, 80);
+  await hired(a);
+  const room = await roomOf(a);
+  const p = room.state.players.get(a.room.sessionId);
+  assert.ok(p && room.jobs);
+  await room.jobs.done(p, "transport", 0, 120);
+  const { palletsOf, forkPoint, FORK } = await import("@yutopia/shared/transport");
+  const onPallets = () =>
+    a.view?.board.find((l) => l.kind === "cargo" && !l.held && l.needs !== "lorry" && palletsOf(l.cargo, l.n) >= 2);
+  a.room.send("transport:board", {});
+  for (let i = 0; i < 60 && !onPallets(); i++) {
+    await sleep(1000);
+    a.room.send("transport:board", {});
+  }
+  const cargo = onPallets();
+  assert.ok(
+    cargo?.cargo && cargo.from.bay && cargo.from.stack && cargo.to[0].bay && cargo.to[0].stack,
+    "a load on pallets",
+  );
+  a.room.send("transport:take", { id: cargo.id });
+  await waitFor(() => a.view?.run?.id === cargo.id);
+  const objs = () => [...room.state.objects.values()].filter((o) => o.kind === "car");
+  const truck = objs().find(
+    (o) => String(o.props).includes('"role":"depot"') && String(o.props).includes('"boxtruck"'),
+  );
+  const lift = objs().find((o) => String(o.props).includes('"forklift"'));
+  assert.ok(truck && lift, "a depot box truck, a forklift");
+  const { carKindOf, parkedPose, SPECS, headingQuat } = await import("@yutopia/shared/car");
+  const { BAY_BUMP, bayPoint } = await import("@yutopia/shared/docks");
+  const { fromSchema } = await import("./WorldRoom.ts");
+  const behind = SPECS[carKindOf(fromSchema(truck).props?.model)].body.behind;
+  const park = (bay: { x: number; z: number; a: number }) => {
+    const at = bayPoint(bay, BAY_BUMP + 0.3 + behind);
+    const was = parkedPose(fromSchema(truck));
+    const pr = JSON.parse(String(truck.props));
+    pr.a = bay.a;
+    pr.dx = (Number(pr.dx) || 0) + at.x - was.x;
+    pr.dz = (Number(pr.dz) || 0) + at.z - was.y;
+    truck.props = JSON.stringify(pr);
+    return at;
+  };
+  // onto the forklift
+  const lp = parkedPose(fromSchema(lift));
+  await standAt(a, lp.x + 1.6, lp.y + 1.6);
+  a.room.send("car:enter", { id: lift.id, seat: 0 });
+  const vid = `car:${lift.id}`;
+  await waitFor(() => me(a.room).busy === `drive:${vid}`);
+  let seq = (room.state.vehicles.get(vid)?.seq as number) || 0;
+  /** the forklift stopped with its forks' point at (x, z), heading `h` */
+  const forksAt = async (x: number, z: number, h: number) => {
+    const q = headingQuat(h);
+    const cx = x - Math.cos(h) * FORK.point;
+    const cz = z - Math.sin(h) * FORK.point;
+    for (let i = 0; i < 3; i++) {
+      a.room.send("car:state", {
+        seq: ++seq,
+        x: cx,
+        y: heightAt(cx, cz) + 0.52,
+        z: cz,
+        qx: q.x,
+        qy: q.y,
+        qz: q.z,
+        qw: q.w,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        wy: 0,
+        steer: 0,
+        rpm: 900,
+        gear: 1,
+        fl: 1024,
+        slip: 0,
+        fuel: 20,
+        st: seq * 50 + 1,
+      });
+      await sleep(70);
+    }
+    const v = room.state.vehicles.get(vid);
+    assert.ok(v && Math.hypot(forkPoint(v.x, v.z, v.a).x - x, forkPoint(v.x, v.z, v.a).z - z) < 0.3, "the forks there");
+  };
+  // the truck in the bay; from the forklift by its side, the load asked for: the hand leaves it to me
+  const from = cargo.from;
+  assert.ok(from.bay && from.stack);
+  const mid = park(from.bay);
+  const side = { x: mid.x + (from.stack.x - from.bay.x) * 0.5, z: mid.z + (from.stack.z - from.bay.z) * 0.5 };
+  await forksAt(side.x, side.z, from.bay.a);
+  a.room.send("transport:load", { car: truck.id });
+  await waitFor(() => !!a.view?.run?.dockHand?.self, 4000);
+  await sleep(700);
+  assert.equal(a.view?.run?.aboard.length ?? 0, 0, "nothing loaded by the hand while I'm on the forklift");
+  const all = cargo.n;
+  for (let i = 0; i < 12 && a.view?.run?.dockHand; i++) {
+    a.room.send("car:fork", { h: 0 });
+    await forksAt(from.stack.x, from.stack.z, from.bay.a + Math.PI);
+    await waitFor(() => (a.view?.run?.dockHand?.fork ?? 0) > 0, 4000);
+    assert.equal(room.state.vehicles.get(vid)?.pal ? 1 : 0, 1, "seen on its forks");
+    a.room.send("car:fork", { h: 60 });
+    await forksAt(side.x, side.z, from.bay.a);
+    await waitFor(() => !a.view?.run?.dockHand?.fork, 4000);
+  }
+  assert.ok(!a.view?.run?.dockHand, "the loading's done");
+  const on = a.view?.run?.aboard.find((x) => x.car === truck.id)?.n ?? 0;
+  assert.ok(on > 0 && on + (a.view?.run?.left ?? 0) === all, `aboard ${on} of ${all}`);
+  assert.equal(room.state.vehicles.get(vid)?.pal, 0);
+  // the drop: the truck in its bay, the pallets out by forklift — forks up at the truck, down at the dock's stack
+  const to = cargo.to[0];
+  assert.ok(to.bay && to.stack);
+  const mid2 = park(to.bay);
+  const side2 = { x: mid2.x + (to.stack.x - to.bay.x) * 0.5, z: mid2.z + (to.stack.z - to.bay.z) * 0.5 };
+  a.room.send("car:fork", { h: 60 });
+  await forksAt(side2.x, side2.z, to.bay.a);
+  a.room.send("transport:unload", { car: truck.id });
+  await waitFor(() => !!a.view?.run?.dockHand?.self || a.done.length === 1, 4000);
+  for (let i = 0; i < 12 && !a.done.length && a.view?.run?.dockHand; i++) {
+    a.room.send("car:fork", { h: 60 });
+    await forksAt(side2.x, side2.z, to.bay.a);
+    await waitFor(() => (a.view?.run?.dockHand?.fork ?? 0) > 0, 4000);
+    a.room.send("car:fork", { h: 0 });
+    await forksAt(to.stack.x, to.stack.z, to.bay.a + Math.PI);
+    await waitFor(() => !a.view?.run?.dockHand?.fork || a.done.length === 1, 4000);
+  }
+  if (!a.done.length) {
+    a.room.send("transport:quit", {});
+    await waitFor(() => a.done.length === 1);
+  }
+  assert.equal(a.done[0].given, on, "all of it out by forklift");
+  assert.ok(a.done[0].pay > 0);
+  a.room.send("car:leave", {});
+});
+
 test("a player's food order: on the board first for whoever's on duty; nobody on duty — a courier", async () => {
   const a = await person(1456, 75);
   const b = await person(1457, 75);

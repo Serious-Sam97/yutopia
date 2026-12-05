@@ -8,7 +8,7 @@ import { BUYABLE, CAR_COLOURS, PLATE_MAX } from "./cars";
 import { Card, Note, Seg, useWords } from "./ui";
 
 // (plan 145) what MOTORS sells and the depot's box truck and lorry (an admin's to spawn, nobody's to buy)
-const SPAWNABLE = [...BUYABLE, "boxtruck", "lorry"];
+const SPAWNABLE = [...BUYABLE, "boxtruck", "lorry", "forklift"];
 
 // Spawn (docs/plan/48-the-admin.md): something into the world near me — a vehicle in front of
 // me (anyone's to drive, gone when I clear what I spawned or at the day's end), a thing in my
@@ -69,6 +69,7 @@ const W = {
   bike_road: ["Road bike", "Bicicleta de estrada"],
   scooter: ["Scooter", "Scooter"],
   boxtruck: ["Box truck", "Caminhão baú"],
+  forklift: ["Forklift", "Empilhadeira"],
   lorry: ["Lorry", "Carreta"],
   mug: ["Coffee", "Café"],
   cup: ["Water", "Água"],

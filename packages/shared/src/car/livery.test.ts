@@ -39,7 +39,7 @@ const all: Livery[] = [
 
 test("every model has its zones, on every level: a car's sides, a van's cargo side, the box truck's box and cab", () => {
   for (const [v, e] of Object.entries(man.cars)) {
-    if (["snowmobile", "snowcat", "ploughtruck", "tractor", "toboggan"].includes(v)) continue;
+    if (["snowmobile", "snowcat", "ploughtruck", "tractor", "toboggan", "forklift"].includes(v)) continue;
     assert.ok(Object.keys(e.zones ?? {}).length > 0, `${v} has zones`);
     for (const [z, d] of Object.entries(e.zones ?? {})) {
       assert.ok(d.w > 0.3 && d.h > 0.08, `${v} ${z} sized ${d.w} × ${d.h}`);

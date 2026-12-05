@@ -635,6 +635,14 @@ registerFeature((room: WorldRoom) => {
     }
   });
 
+  // (plan 168 phase 3) a forklift's forks, as its driver has them (0…100)
+  room.on("car:fork", (client, m) => {
+    const l = driven(client.sessionId);
+    if (!l || l.veh.kind !== "forklift") return;
+    const h = Number(m?.h);
+    if (Number.isFinite(h)) l.veh.fork = Math.max(0, Math.min(100, Math.round(h)));
+  });
+
   // the dirt and dents the driver's client counted: only ever more, and not too much at once
   room.on("car:wear", (client, m) => {
     const l = driven(client.sessionId);
