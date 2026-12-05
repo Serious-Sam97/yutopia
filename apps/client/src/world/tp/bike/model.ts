@@ -1,18 +1,24 @@
 import { BIKE_SPECS, BIKE_VARIANTS } from "@yutopia/shared/bike";
 import {
+  BufferAttribute,
+  BufferGeometry,
+  DoubleSide,
   Group,
   type Material,
+  Matrix3,
   Matrix4,
   Mesh,
   type MeshStandardMaterial,
   type Object3D,
   Quaternion,
+  type Side,
   type Texture,
   Vector3,
   type WebGLRenderer,
 } from "three";
 import { asset } from "@/lib/asset";
 import { AssetQueue, loadLifeGLTF } from "../../look/life-assets";
+import { farMaterial } from "../car/far-fleet";
 import type { BuildCar } from "../car/glb";
 import { type Lights, type Sedan, skyLit, type Wheel } from "../car/model";
 import { mergeWith } from "../merge-static";
@@ -192,6 +198,74 @@ const v1 = new Vector3();
 const qy = new Quaternion();
 const UP = new Vector3(0, 1, 0);
 
+/** (plan 164 phase 9) A material whose look is its numbers alone: lit, opaque, no picture of any kind, nothing lit
+ *  (the cars' `plainLook`, car/glb.ts) */
+function plainLook(m: MeshStandardMaterial): boolean {
+  if (!m.isMeshStandardMaterial || (m as { isMeshPhysicalMaterial?: boolean }).isMeshPhysicalMaterial) return false;
+  if (!m.visible || m.transparent || m.opacity < 1 || m.alphaTest > 0 || m.alphaToCoverage || m.vertexColors)
+    return false;
+  if (m.map || m.normalMap || m.roughnessMap || m.metalnessMap || m.emissiveMap || m.aoMap || m.alphaMap) return false;
+  if (m.bumpMap || m.displacementMap || m.lightMap || m.flatShading || m.wireframe) return false;
+  return !(m.emissive.getHex() !== 0 && m.emissiveIntensity > 0);
+}
+/** (far, a picture's colour can't be read off a compressed texture: what each is, about) */
+const PICTURED: Record<string, number> = { vinyl: 0x1b1b1d, tyre: 0x141414, leather: 0x3a2a1e, wicker: 0x8a6a3c };
+type Piece = { m: Mesh; xf: Matrix4 };
+/** Pieces' triangles as one geometry in the frame `xf` takes each into: every point its piece's colour, roughness
+ *  and metalness (car/far-fleet.ts' attributes — its material draws them), no paint's mark. */
+function onPoints(list: Piece[], far: boolean): BufferGeometry {
+  let count = 0;
+  for (const { m } of list) count += m.geometry.index?.count ?? m.geometry.getAttribute("position").count;
+  const P = new Float32Array(count * 3);
+  const N = new Float32Array(count * 3);
+  const col = new Float32Array(count * 3);
+  const rm = new Float32Array(count * 2);
+  const p = new Vector3();
+  const nm = new Matrix3();
+  let at = 0;
+  for (const { m, xf } of list) {
+    const g = m.geometry;
+    const pos = g.getAttribute("position");
+    const nor = g.getAttribute("normal");
+    const idx = g.index;
+    const c = idx?.count ?? pos.count;
+    nm.getNormalMatrix(xf);
+    // (mirrored where it stands: its triangles turned round, so they face out still)
+    const flip = xf.determinant() < 0;
+    const mat = m.material as MeshStandardMaterial;
+    const pic = far && mat.map ? PICTURED[mat.name ?? ""] : undefined;
+    const r = pic === undefined ? mat.color.r : ((pic >> 16) & 255) / 255;
+    const gg = pic === undefined ? mat.color.g : ((pic >> 8) & 255) / 255;
+    const b = pic === undefined ? mat.color.b : (pic & 255) / 255;
+    for (let i = 0; i < c; i++) {
+      const k = flip ? i - (i % 3) + [0, 2, 1][i % 3] : i;
+      const j = idx ? idx.getX(k) : k;
+      p.fromBufferAttribute(pos, j).applyMatrix4(xf);
+      P[at * 3] = p.x;
+      P[at * 3 + 1] = p.y;
+      P[at * 3 + 2] = p.z;
+      p.fromBufferAttribute(nor, j).applyMatrix3(nm).normalize();
+      N[at * 3] = p.x;
+      N[at * 3 + 1] = p.y;
+      N[at * 3 + 2] = p.z;
+      col[at * 3] = r;
+      col[at * 3 + 1] = gg;
+      col[at * 3 + 2] = b;
+      rm[at * 2] = mat.roughness;
+      rm[at * 2 + 1] = mat.metalness;
+      at++;
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new BufferAttribute(P, 3));
+  geo.setAttribute("normal", new BufferAttribute(N, 3));
+  geo.setAttribute("color", new BufferAttribute(col, 3));
+  geo.setAttribute("farRM", new BufferAttribute(rm, 2));
+  geo.setAttribute("farPaint", new BufferAttribute(new Float32Array(count), 1));
+  geo.computeBoundingSphere();
+  return geo;
+}
+
 /** A bicycle's model from its Blender file: made now, its geometry in when the file is (`ready`). */
 export class BikeModel implements Sedan {
   readonly root = new Group();
@@ -229,9 +303,81 @@ export class BikeModel implements Sedan {
       }
     };
     walk(this.glb);
+    // (plan 164 phase 9: from afar the whole of it one mesh — every lit piece as it stands, its colour, roughness
+    // and metalness on its points; its clear lens and its spokes' cut-out disc left out, the coloured lenses solid. A parked bike was a draw a
+    // material, 23 of a scooter's, to 140 m)
+    const whole: Piece[] = [];
+    for (const [m, xf] of into) {
+      const mat = m.material as MeshStandardMaterial;
+      if (Array.isArray(mat) || !mat?.isMeshStandardMaterial || !m.geometry.getAttribute("normal")) continue;
+      if ((m as { isSkinnedMesh?: boolean }).isSkinnedMesh || (m as { isInstancedMesh?: boolean }).isInstancedMesh)
+        continue;
+      if (mat.transparent && (mat.name === "lens" || mat.opacity < 0.3)) continue;
+      // (a cut-out — the spokes' disc — would be drawn whole, a grey plate in each wheel: left out, as fine as they are)
+      if (mat.alphaTest > 0 || mat.alphaMap) continue;
+      whole.push({ m, xf });
+    }
+    const one = (list: Piece[], side: Side, far: boolean) => {
+      const mat = farMaterial();
+      mat.side = side;
+      mat.envMap = this.env;
+      mat.envMapIntensity = 0.6;
+      this.mine.push(mat);
+      this.envMats.add(mat);
+      const mesh = new Mesh(onPoints(list, far), mat);
+      mesh.name = "still";
+      mesh.castShadow = list.some((x) => x.m.castShadow);
+      mesh.receiveShadow = true;
+      this.body.add(mesh);
+      return mesh;
+    };
+    if (whole.length > 1) {
+      this.farOne = one(whole, DoubleSide, true);
+      this.farOne.visible = false;
+    }
     const { used } = mergeWith([...into.keys()], this.body, (m) => into.get(m) as Matrix4, true);
     for (const m of used) m.removeFromParent();
-    return used.length;
+    let n = used.length;
+    // (and near: its plain pieces — the alloy, the chrome, the steel, the rubber: opaque, no picture, not its paint
+    // or lamps — one mesh a side, as a parked car's are (car/glb.ts collapse))
+    const gone = new Set(used);
+    const special = new Set<Material>([...this.paint, ...this.lampMats, ...this.tailMats]);
+    const I = new Matrix4();
+    const left: Piece[] = [];
+    for (const c of this.body.children) if (c.name === "still" && c !== this.farOne) left.push({ m: c as Mesh, xf: I });
+    for (const [m, xf] of into) if (!gone.has(m) && m.parent) left.push({ m, xf });
+    const sides = new Map<Side, Piece[]>();
+    for (const x of left) {
+      const mat = x.m.material as MeshStandardMaterial;
+      if (Array.isArray(mat) || !plainLook(mat) || special.has(mat) || x.m.children.length) continue;
+      if (!x.m.geometry.getAttribute("normal") || x.m.morphTargetInfluences || x.m.renderOrder !== 0) continue;
+      if ((x.m as { isSkinnedMesh?: boolean }).isSkinnedMesh || (x.m as { isInstancedMesh?: boolean }).isInstancedMesh)
+        continue;
+      const l = sides.get(mat.side);
+      if (l) l.push(x);
+      else sides.set(mat.side, [x]);
+    }
+    for (const [side, list] of sides) {
+      if (list.length < 2) continue;
+      one(list, side, false);
+      for (const { m } of list) {
+        m.removeFromParent();
+        if (m.name === "still") m.geometry.dispose();
+      }
+      n += list.length;
+    }
+    return n;
+  }
+  /** (plan 164 phase 9) its one far mesh, once it's baked still */
+  private farOne: Mesh | null = null;
+  private farShown = false;
+  /** Parked and far off (cars.ts: past BIKE_FAR): the one mesh drawn, its pieces not — or back. */
+  stillFar(on: boolean) {
+    if (!this.farOne || on === this.farShown) return;
+    this.farShown = on;
+    this.farOne.visible = on;
+    this.glb.visible = !on;
+    for (const c of this.body.children) if (c.name === "still" && c !== this.farOne) c.visible = !on;
   }
   screen = { u0: 0, y0: 0, u1: 0, y1: 0, hw0: 0, hw1: 0, len: 0 };
   ready = false;

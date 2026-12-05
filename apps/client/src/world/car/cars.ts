@@ -747,6 +747,8 @@ interface ParkedView {
   /** (plan 164) its dents and holes as last seen, and till when one just hit is whole from farther off */
   wkSeen?: string;
   hot?: number;
+  /** (plan 164 phase 9) a bike's, far off: drawn as its one mesh */
+  bikeFar?: boolean;
   pose: { x: number; z: number; a: number; y: number };
 }
 // a parked car I knocked: sliding on its locked wheels till it stops, then told to the server
@@ -3140,6 +3142,11 @@ export class Cars {
       // (plan 101: a bike has no far outline — past a hundred and forty metres, not drawn, nor made)
       const bikeK = !!p.spec.bike;
       if (bikeK && p.full) p.full.root.visible = camD < BIKE_SHOWN;
+      // (plan 164 phase 9: one baked still, past BIKE_FAR its one mesh — in again a few metres nearer)
+      if (bikeK && p.full && p.stillDone && p.baked !== undefined) {
+        p.bikeFar = camD > (p.bikeFar ? BIKE_FAR - 4 : BIKE_FAR);
+        p.full.stillFar?.(p.bikeFar);
+      }
       if (bikeK && camD > BIKE_SHOWN && !p.full) continue;
       // (nothing built till the cars' manifest is in: a moment after the chunk)
       const r = carManifest() ? tp?.renderer : undefined;
@@ -8190,6 +8197,10 @@ const he = new Euler();
 const FAR_OWN = typeof location !== "undefined" && new URLSearchParams(location.search).get("far") === "own";
 /** (plan 101) A parked bike's drawn within this of the camera (m): it has no far outline. */
 const BIKE_SHOWN = 140;
+/** (plan 164 phase 9) a parked bike past this is drawn as one mesh (a bike 1.8 m long is ~50 px there at 900 p):
+ *  its paint's and trim's fine grain, its seat's picture and its lenses' glass aren't seen from it; `?bikefar=off` */
+const BIKE_FAR =
+  typeof location !== "undefined" && new URLSearchParams(location.search).get("bikefar") === "off" ? Infinity : 30;
 function placeModel(root: TGroup | Mesh, x: number, y: number, z: number, a: number) {
   root.position.set(x, y, z);
   root.rotation.set(0, Math.PI - a, 0);
