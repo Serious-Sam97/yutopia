@@ -251,6 +251,7 @@ addStrings(
     carNo_trailerLoaded: ["Unload it first", "Descarregue antes"],
     lorryHitch: ["Hitch the trailer", "Engatar a carreta"],
     lorryUnhitch: ["Drop the trailer", "Soltar a carreta"],
+    busDoors: ["Someone's in the door: wait, then shut them (1, 2)", "Tem gente na porta: espere e feche (1, 2)"],
     lorryNear: ["A trailer: back under it", "Uma carreta: dê ré por baixo dela"],
     carNo_busy: ["Someone's driving it", "Alguém está dirigindo"],
     carNo_gone: ["It's gone", "Ele sumiu"],
@@ -1163,6 +1164,8 @@ export class Cars {
   private screen: { vid: string; s: ScreenSnow } | null = null;
   private radio = new Radio();
   private station = 0; // 0 off, 1..3
+  /** (plan 168 phase 12) when the bus last said it won't pull away with its doors full */
+  private busDoorSaid = -99;
 
   constructor(
     private host: CarsHost,
@@ -1659,6 +1662,24 @@ export class Cars {
           this.sirenTone = this.siren ? (this.sirenTone + 1) % 4 : 1;
           this.siren = true;
         }
+      }
+      return true;
+    }
+    // (plan 168 phase 12, F10a) at a bus's wheel on a shift: 1 its front door, 2 its back door, 3 kneels
+    if (
+      (e.code === "Digit1" || e.code === "Digit2" || e.code === "Digit3") &&
+      this.mine.seat === 0 &&
+      this.live.get(this.mine.vid)?.kind === "bus" &&
+      hud.get().transport?.run?.kind === "bus"
+    ) {
+      if (down && !e.repeat) {
+        const run = hud.get().transport?.run;
+        this.host
+          .room()
+          ?.send(
+            "transport:bus",
+            e.code === "Digit3" ? { kneel: !run?.kneel } : { door: e.code === "Digit1" ? "front" : "back" },
+          );
       }
       return true;
     }
@@ -6162,6 +6183,20 @@ export class Cars {
     if (!l) return;
     const pad = activePad();
     const { c, switches } = this.input.read(pad);
+    // (plan 168 phase 12, F10a) a bus with riders in its doors (a stop's being served): it won't pull away — held on
+    // its brake, said once a try
+    if (l.kind === "bus" && (c.up > 0.2 || c.down > 0.2)) {
+      const br = hud.get().transport?.run;
+      if (br?.kind === "bus" && (br.doors ?? 0) > 0 && br.hold > 0) {
+        c.up = 0;
+        c.down = 0;
+        c.hand = 1;
+        if (this.time - this.busDoorSaid > 3) {
+          this.busDoorSaid = this.time;
+          this.host.toast(t("busDoors"));
+        }
+      }
+    }
     // (plan 101) a bike's keys: Space the hop (held, its charge; let go, it hops), Shift stood on the pedals, Q the
     // weight back, Z forward, E the trick; a pad's A, L3, LB, RB, B
     const bike = !!l.spec.bike;

@@ -28,12 +28,17 @@ import {
   BOOT_REACH,
   BOX,
   type BoardLoad,
+  BUS,
+  BUS_DOOR,
   BUS_HOLD_MS,
   backOf,
   backPoint,
   backSecure,
   boxAfter,
+  busDue,
+  busRide,
   busStopPay,
+  busWhen,
   CARGO,
   type CargoKind,
   CHAIN_MAX,
@@ -80,6 +85,7 @@ import {
   KITCHENS,
   KNOCK,
   KNOCK_J,
+  kerbGrade,
   kindsAt,
   LORRY_RANK,
   type Load,
@@ -238,6 +244,16 @@ interface Run {
   chatAt?: number;
   fastAt?: number;
   radioAt?: number;
+  /** (plan 168 phase 12, F10a) the bus: its doors open (BUS_DOOR's bits), knelt; stopped at this stop since, told to
+   *  open them; how near the kerb there; the stop the bell's rung for; the rough ride counted at the last stop */
+  doors?: number;
+  kneel?: boolean;
+  askAt?: number;
+  asked?: boolean;
+  kerb?: number;
+  bell?: number;
+  roughAtStop?: number;
+  doorSaid?: number;
   packAt?: number;
   packJolt?: number;
   viewAt?: number;
@@ -1090,7 +1106,11 @@ registerFeature((room: WorldRoom) => {
       pay: payAt(l.pay, rank, room.economy.pay.transport),
       own: r.own,
       chain: chainOf(r.uid, now),
-      hold: r.holdAt ? Math.max(0, BUS_HOLD_MS - (now - r.holdAt)) : 0,
+      hold: r.holdAt ? Math.max(0, busHold(r) - (now - r.holdAt)) : 0,
+      doors: l.kind === "bus" ? (r.doors ?? 0) : undefined,
+      kneel: r.kneel || undefined,
+      bell: (l.kind === "bus" && r.bell !== undefined && !l.to[r.bell]?.done) || undefined,
+      kerb: l.kind === "bus" && r.holdStop >= 0 ? r.kerb : undefined,
       rough: r.brakes + r.hits,
       docks: r.docks,
       dockHand: r.job
@@ -1538,6 +1558,7 @@ registerFeature((room: WorldRoom) => {
         r.luggage = Math.random() < MOODS[r.mood].luggage;
       } else if ("uid" in l.who) r.fareUid = l.who.uid;
     }
+    if (l.kind === "bus") l.to.forEach((q, k) => (q.due = Math.round(busDue(l, k))));
     if (l.kind === "bus" && !room.busTake?.(p))
       // (plan 151: busTake says no only with no line running, or a shift of mine already on one)
       return say(p, "No bus line is running just now.", "Nenhuma linha de ônibus está rodando agora.", "warn");
@@ -2037,6 +2058,53 @@ registerFeature((room: WorldRoom) => {
       loose.delete(p.uid);
       setHands(p, null, 0);
     }
+  });
+  // (plan 168 phase 12, F10a) the bus's doors — a key each — and its kneel: the driver's, stopped
+  room.on("transport:bus", (client, m) => {
+    const p = ready(client);
+    const r = p ? runs.get(p.uid) : undefined;
+    const car = p ? drivingOf(p) : null;
+    if (!p || !r || r.load.kind !== "bus" || !car || car.kind !== "bus") return;
+    const now = Date.now();
+    const moving = () => {
+      if (now - (r.doorSaid ?? 0) > 3000) {
+        r.doorSaid = now;
+        say(
+          p,
+          "Stop first: the doors stay shut on the move.",
+          "Pare antes: as portas ficam fechadas em movimento.",
+          "warn",
+        );
+      }
+    };
+    if (m?.kneel !== undefined) {
+      if (!car.stopped) return moving();
+      r.kneel = !!m.kneel;
+      dirty = true;
+      return sendTo(p);
+    }
+    const bit = m?.door === "back" ? BUS_DOOR.back : m?.door === "front" ? BUS_DOOR.front : 0;
+    if (!bit) return;
+    const was = r.doors ?? 0;
+    const open = m?.open === undefined ? !(was & bit) : !!m.open;
+    if (open === !!(was & bit)) return;
+    if (open && !car.stopped) return moving();
+    r.doors = open ? was | bit : was & ~bit;
+    const i =
+      r.holdStop >= 0
+        ? r.holdStop
+        : Math.max(
+            0,
+            r.load.to.findIndex((q) => !q.done),
+          );
+    busDoors(r, r.doors !== 0, i);
+    if (!r.doors) {
+      // (shut before everyone's on: they wait — the hold starts again when they open)
+      r.holdAt = 0;
+      r.kneel = false;
+    }
+    dirty = true;
+    sendTo(p);
   });
   // (plan 168 phase 11) the cab's radio switched on, a fare aboard: a word about it, by their mood
   room.on("transport:radio", (client) => {
@@ -2917,7 +2985,30 @@ registerFeature((room: WorldRoom) => {
     dirty = true;
     const line = r.mood ? fareLine(r.mood, what, Math.random()) : pick1(FARE[what]);
     if (r.fareKey) npcSay(r.fareKey, line[0], line[1]);
-    else if (r.fareUid) {
+    else if (r.load.kind === "bus") {
+      // (plan 168 phase 12: someone standing goes over — and says so)
+      const riders = room.busRiders?.() ?? [];
+      if (!riders.length) return;
+      const who = pick1(riders).key;
+      const [en, pt] =
+        what === "brake"
+          ? pick1<[string, string]>([
+              ["Ow! I was standing!", "Ai! Eu estava em pé!"],
+              ["Hold on, will you? Some of us are on our feet!", "Calma aí! Tem gente em pé!"],
+              ["My shopping!", "Minhas compras!"],
+            ])
+          : pick1<[string, string]>([
+              ["What was that?!", "O que foi isso?!"],
+              ["Driver! Look where you're going!", "Motorista! Olha por onde anda!"],
+            ]);
+      npcSay(who, en, pt);
+      say(
+        p,
+        what === "brake" ? "Hard brake — a rider's gone over." : "A hit — the riders are shaken.",
+        what === "brake" ? "Freada brusca — um passageiro caiu." : "Batida — os passageiros se assustaram.",
+        "warn",
+      );
+    } else if (r.fareUid) {
       // (a player riding: the driver's told — the rider felt it)
       say(
         p,
@@ -3092,12 +3183,25 @@ registerFeature((room: WorldRoom) => {
   function busPay(r: Run, p: Player, i: number) {
     const l = r.load;
     const ms = Date.now() - (l.taken?.at ?? Date.now());
-    const sum = busStopPay(l, i, ms);
+    const base = busStopPay(l, i, ms);
+    // (plan 168 phase 12: by timekeeping and by the ride — the rough since the last stop, the kerb, running early)
+    const when = busWhen(l, i, ms);
+    const rough = r.brakes + r.hits - (r.roughAtStop ?? 0);
+    r.roughAtStop = r.brakes + r.hits;
+    const st = l.to[i];
+    if (st) st.when = when;
+    const k = st?.skipped ? 1 : busRide({ rough, kerb: r.kerb ?? 0, when });
+    const sum = { pay: Math.round(base.pay * k), late: base.late };
     const xp = Math.round(l.xp / Math.max(1, l.to.length));
     void room.jobs?.done(p, "transport", sum.pay, xp, `${loadLine(l)} · ${l.to[i]?.name ?? ""}`).then((paid) => {
       r.paid += paid;
       r.late += sum.pay > 0 ? Math.round((sum.late * paid) / sum.pay) : 0;
     });
+  }
+  /** (plan 168 phase 12) how long a stop's held, doors open: longer by one door, shorter knelt */
+  function busHold(r: Run) {
+    const both = (r.doors ?? 0) === (BUS_DOOR.front | BUS_DOOR.back);
+    return BUS_HOLD_MS * (both ? 1 : BUS.one) * (r.kneel ? BUS.kneel : 1);
   }
   function busStep(r: Run, p: Player) {
     const car = drivingOf(p);
@@ -3109,6 +3213,18 @@ registerFeature((room: WorldRoom) => {
       return;
     }
     const next = l.to[i];
+    roughRide(r, car, p);
+    // (plan 168 phase 12) the bell: a rider aboard for the stop ahead rings it before theirs
+    if (r.bell !== i && Math.hypot(car.x - next.x, car.z - next.z) <= BUS.bell) {
+      const off = (room.busRiders?.() ?? []).filter((q) => q.to === i);
+      if (off.length) {
+        r.bell = i;
+        dirty = true;
+        const c = clientOf(p);
+        if (c) room.send(c, "transport:bell", { stop: i });
+        npcSay(pick1(off).key, "Next stop, please!", "Próxima parada, por favor!");
+      }
+    }
     // (an empty stop ahead — nobody to get on or off — passed by: done, paid as served, F5a)
     const need = room.busNeed?.(i) ?? 1;
     if (need === 0 && Math.hypot(car.x - next.x, car.z - next.z) <= STOP_REACH * 2.5 && !car.stopped) {
@@ -3122,24 +3238,59 @@ registerFeature((room: WorldRoom) => {
     // (stopped at a stop further on: the ones before it are behind me — empty ones paid, missed ones not)
     const at = l.to.findIndex((s, k) => k >= i && !s.done && Math.hypot(car.x - s.x, car.z - s.z) <= STOP_REACH);
     if (at < 0 || !car.stopped) {
-      if (r.holdAt) {
+      // (plan 168 phase 12) pulled away with the doors open: someone in the door — a fright, as a hard brake's —,
+      // shut on the move; after the stop's served they just shut
+      if (r.doors && !car.stopped) {
+        if (r.holdAt) {
+          r.brakes += 1;
+          const riders = room.busRiders?.() ?? [];
+          if (riders.length) npcSay(pick1(riders).key, "Hey — the doors!", "Ei — as portas!");
+          say(p, "Pulled away with someone in the door.", "Arrancou com gente na porta.", "warn");
+        }
+        r.doors = 0;
+        r.kneel = false;
+        busDoors(r, false);
+        dirty = true;
+      }
+      if (r.holdAt || r.holdStop >= 0) {
         r.holdAt = 0;
         r.holdStop = -1;
-        busDoors(r, false);
+        if (!r.doors) busDoors(r, false);
         dirty = true;
       }
       return;
     }
-    // (plan 151 F5a: held there, doors open, BUS_HOLD_MS — then served: riders off and on)
+    // (plan 168 phase 12: stopped at it — how near the kerb; its doors are the driver's keys)
+    const nowB = Date.now();
     if (r.holdStop !== at) {
       r.holdStop = at;
-      r.holdAt = Date.now();
+      r.holdAt = 0;
+      r.askAt = nowB;
+      r.asked = false;
+      r.kerb = kerbGrade(Math.hypot(car.x - l.to[at].x, car.z - l.to[at].z));
+      dirty = true;
+    }
+    if (!r.doors) {
+      r.holdAt = 0;
+      if (!r.asked && nowB - (r.askAt ?? nowB) > BUS.ask) {
+        r.asked = true;
+        say(
+          p,
+          "Open the doors: 1 the front, 2 the back — 3 kneels.",
+          "Abra as portas: 1 a da frente, 2 a de trás — 3 ajoelha.",
+        );
+      }
+      return;
+    }
+    // (plan 151 F5a: held there, doors open — then served: riders off and on)
+    if (!r.holdAt) {
+      r.holdAt = nowB;
       busDoors(r, true, at);
       room.busServe?.(car.vid, at);
       dirty = true;
       return;
     }
-    if (Date.now() - r.holdAt < BUS_HOLD_MS) return;
+    if (nowB - r.holdAt < busHold(r)) return;
     for (let k = i; k < at; k++) {
       const s = l.to[k];
       if (s.done) continue;
@@ -3156,8 +3307,6 @@ registerFeature((room: WorldRoom) => {
     busPay(r, p, at);
     room.busServe?.(car.vid, at);
     r.holdAt = 0;
-    r.holdStop = -1;
-    busDoors(r, false);
     dirty = true;
     const rest = l.to.find((s) => !s.done);
     if (!rest) {
@@ -3168,8 +3317,8 @@ registerFeature((room: WorldRoom) => {
     } else
       say(
         p,
-        `${stopName(st)} served — on to ${stopName(rest)}.`,
-        `${stopName(st, true)} atendida — agora ${stopName(rest, true)}.`,
+        `${stopName(st)} served${st.when === "late" ? " late" : st.when === "early" ? " early" : ""} — doors, then on to ${stopName(rest)}.`,
+        `${stopName(st, true)} atendida${st.when === "late" ? " com atraso" : st.when === "early" ? " adiantado" : ""} — portas, e agora ${stopName(rest, true)}.`,
       );
   }
 });

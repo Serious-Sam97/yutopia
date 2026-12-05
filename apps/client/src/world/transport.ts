@@ -81,6 +81,11 @@ export function transportMessages(room: NonNullable<WorldController["room"]>) {
       return wp && wp.name === legName ? { lamp: { ...s.lamp, waypoint: null } } : {};
     });
   });
+  // (plan 168 phase 12) the bus's bell: a rider for the stop ahead
+  room.onMessage("transport:bell", () => {
+    sound("beep", 0.5);
+    lampFeed(pt() ? "Campainha: parada solicitada." : "The bell: stop requested.", "info");
+  });
   // (plan 159 F4b) one hand-over at a stop: its stamp, the register's sound, the stop ticked on the card
   room.onMessage("transport:handed", (m: ServerMessages["transport:handed"]) => {
     const at = performance.now();

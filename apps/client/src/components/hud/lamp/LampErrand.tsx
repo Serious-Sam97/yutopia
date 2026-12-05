@@ -388,11 +388,56 @@ export function LampErrand() {
           {run.rough > 0 ? ` · ${run.rough} × ${pt ? "solavanco" : "rough"}` : ""}
         </div>
       )}
-      {run.kind === "bus" && run.hold > 0 && (
-        <div className="l-errand-count" data-errand-hold="">
-          {pt ? "portas abertas" : "doors open"} · {Math.ceil(Math.max(0, run.hold - since) / 1000)} s
-        </div>
-      )}
+      {run.kind === "bus" &&
+        (() => {
+          // (plan 168 phase 12: the timetable on the dash — the stop ahead against its time —, the doors, the bell)
+          const i = run.to.findIndex((s) => !s.done);
+          const st = i >= 0 ? run.to[i] : null;
+          const off = st?.due ? st.due - (run.ms + since) : 0;
+          const d = run.doors ?? 0;
+          const doors =
+            d === 3
+              ? pt
+                ? "portas abertas"
+                : "doors open"
+              : d === 1
+                ? pt
+                  ? "porta da frente aberta"
+                  : "front door open"
+                : d === 2
+                  ? pt
+                    ? "porta de trás aberta"
+                    : "back door open"
+                  : pt
+                    ? "portas fechadas"
+                    : "doors shut";
+          return (
+            <>
+              {st && (
+                <div className="l-errand-count" data-errand-table="">
+                  {pt ? "horário" : "timetable"} ·{" "}
+                  <b className={off < 0 ? "late" : ""}>
+                    {off < 0
+                      ? `${pt ? "atrasado" : "late"} ${mmss(-off)}`
+                      : off > 45_000
+                        ? `${pt ? "adiantado" : "early"} ${mmss(off)}`
+                        : `${pt ? "no horário" : "on time"} ${mmss(off)}`}
+                  </b>
+                  {run.bell ? (pt ? " · 🔔 parada solicitada" : " · 🔔 stop requested") : ""}
+                </div>
+              )}
+              <div className="l-errand-count" data-errand-hold="">
+                {doors}
+                {run.kneel ? (pt ? " · ajoelhado" : " · knelt") : ""}
+                {run.hold > 0 ? ` · ${Math.ceil(Math.max(0, run.hold - since) / 1000)} s` : ""}
+                {run.kerb !== undefined && d > 0 ? ` · ${pt ? "meio-fio" : "kerb"} ${Math.round(run.kerb * 100)}%` : ""}
+              </div>
+              <div className="l-cap" style={{ marginTop: 4 }}>
+                {pt ? "1 porta da frente · 2 porta de trás · 3 ajoelhar" : "1 front door · 2 back door · 3 kneel"}
+              </div>
+            </>
+          );
+        })()}
       {done && <DoneCard d={done} pt={pt} />}
       {held.startsWith("load_") || held === "trolley" ? (
         <div className="l-cap" style={{ marginTop: 6 }}>

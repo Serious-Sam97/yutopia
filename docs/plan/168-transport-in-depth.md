@@ -573,3 +573,28 @@ the phone from anywhere; the vehicle it names stays advice).
 - Left: the driver opening the boot himself (it opens by itself: the lid's act), the case drawn in the hand and
   in the boot, the belt's click, a red light run (no lights in town) — the clips and props are phase 18's; a
   player fare has no mood.
+
+### Phase 12 — the bus (F10a) — done
+
+- **The timetable on the dash**: each stop due at its share of the line's time (`busDue`, `Stop.due`); the card
+  says the stop ahead against it — "on time 0:42", "late 0:15", "early 1:10" —, and each stop's served early, on
+  time or late (`busWhen`, `Stop.when`; early is 45 s and more before it's due).
+- **Its doors are the driver's**: 1 the front, 2 the back (`transport:bus`, `Run.doors`, `BUS_DOOR`), stopped
+  only ("Stop first: the doors stay shut on the move."); nothing's served with them shut — told after 2.5 s at a
+  stop ("Open the doors: 1 the front, 2 the back — 3 kneels."). One door only: getting on and off takes 1.4× as
+  long; **knelt** (3): 0.75×. Shut before everyone's on: they wait, the hold starts again.
+- **Pulling away with someone in the door**: the driver's client holds the bus on its brake while a stop's being
+  served with a door open ("Someone's in the door"); got round, the server counts it as a hard brake ("Hey — the
+  doors!"). After the stop's served the doors just shut as it moves off.
+- **The bell**: a rider aboard for the stop ahead rings it 140 m before (`room.busRiders`, `transport:bell`):
+  "Next stop, please!", 🔔 on the card.
+- **Standing riders**: a hard brake or a hit with riders aboard — one goes over and says so ("Ow! I was
+  standing!"), the driver told.
+- **Paid a stop by timekeeping and ride** (`busRide`): the stop's share by its time as before, × the ride — a
+  tenth off each hard brake or hit since the last stop (three at most), a tenth on at the kerb (`kerbGrade`: the
+  bus within 2.5 m of the stop's point; on the card "kerb 80%"), a tenth off for running early.
+- Tests: shared "the bus: a timetable by stop, the kerb's grade, what the ride does to a stop's pay"; the
+  server's bus shift opens its doors itself now.
+- Left: each door drawn on its own (the two open and shut together: `Vehicle.stop`), the kneel drawn, the
+  bell's own sound (phase 17 — a beep for now), riders drawn standing and falling (they sit; phase 18's clips),
+  the bay's lines at a stop.

@@ -422,6 +422,8 @@ export class WorldRoom extends Room<WorldState> {
   busStops: (() => { x: number; z: number; name: string; building?: string }[]) | null = null;
   /** (plan 151 F5a) who's at the shift's stop `i`: waiting to get on, aboard to get off there */
   busNeed: ((i: number) => number) | null = null;
+  /** (plan 168 phase 12) the riders aboard the shift's bus (their NPCs' keys), the stop each gets off at */
+  busRiders: (() => { key: string; to: number }[]) | null = null;
   busTake: ((p: Player) => boolean) | null = null;
   busGive: ((uid: number) => void) | null = null;
   busServe: ((vid: string, i: number) => void) | null = null;

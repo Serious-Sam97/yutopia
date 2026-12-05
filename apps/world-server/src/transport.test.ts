@@ -1073,7 +1073,7 @@ test("an NPC's taxi: they walk to the kerb and wave, get in when I stop by them,
   a.room.send("car:leave", {});
 });
 
-test("the bus shift at rank 4: the line's driver gives way, I drive it stop to stop — paid", async () => {
+test("the bus shift at rank 4: the line's driver gives way, I drive it stop to stop — its doors mine — paid", async (t) => {
   const a = await person(1461, 78);
   a.room.send("mod:hour", { h: 15 });
   // a line: two stops 120 m apart on the lane nearest the church; Bea its driver, the bus by stop A
@@ -1139,6 +1139,19 @@ test("the bus shift at rank 4: the line's driver gives way, I drive it stop to s
   await standAt(a, spot.x, spot.y);
   a.room.send("car:enter", { id: v ? vid : "god-car-1", seat: 0 });
   await waitFor(() => me(a.room).busy === `drive:${vid}`, 10_000);
+  // (plan 168 phase 12, F10a: its doors are mine — nothing's served with them shut; on the move they stay shut)
+  assert.ok(
+    a.view?.run?.to.every((q) => (q.due ?? 0) > 0),
+    "a timetable",
+  );
+  a.room.send("transport:bus", { door: "front", open: true });
+  await waitFor(() => a.view?.run?.doors === 1);
+  a.room.send("transport:bus", { door: "front", open: false });
+  await waitFor(() => a.view?.run?.doors === 0);
+  const opener = setInterval(() => {
+    if ((a.view?.run?.doors ?? 0) === 0) a.room.send("transport:bus", { door: "front", open: true });
+  }, 400);
+  t.after(() => clearInterval(opener));
   // stop to stop; the leg's the next stop
   for (const st of shift.to) {
     await driveTo(
@@ -1150,7 +1163,12 @@ test("the bus shift at rank 4: the line's driver gives way, I drive it stop to s
     await waitFor(() => a.done.length > 0 || !!a.view?.run?.to.find((q) => q.x === st.x && q.z === st.z)?.done);
   }
   await waitFor(() => a.done.length === 1);
+  clearInterval(opener);
   assert.ok(!a.done[0].failed && a.done[0].pay > 0, "paid");
+  assert.ok(
+    a.toasts.some((x) => x.includes("served")),
+    "its stops served with the doors open",
+  );
   a.room.send("car:leave", {});
 });
 

@@ -262,6 +262,8 @@ export interface ClientMessages {
   "transport:put": { drop?: boolean };
   /** (plan 168 phase 4) the trolley I push took a kerb wrong: its stack on the ground */
   "transport:tip": Record<string, never>;
+  /** (plan 168 phase 12) the bus I drive: a door opened or shut (`open` unsaid: the other way), knelt or raised */
+  "transport:bus": { door?: "front" | "back"; open?: boolean; kneel?: boolean };
   /** (plan 168 phase 11) the cab's radio switched on with a fare aboard: they've a word about it */
   "transport:radio": Record<string, never>;
   /** (plan 168 phase 5) its back opened or shut (at its back), its load strapped down (beside it) */
@@ -1119,6 +1121,8 @@ export interface ServerMessages {
   transport: TransportView;
   "transport:done": LoadDone;
   "transport:handed": TransportHanded;
+  /** (plan 168 phase 12) the bus I drive: a rider's rung the bell for the stop ahead (its index on the line) */
+  "transport:bell": { stop: number };
   /** (plan 151 F1a) every load aboard every vehicle (on change); a back opened as a load goes in or out */
   "transport:seen": TransportSeen;
   "transport:lid": { car: string };

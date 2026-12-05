@@ -2562,6 +2562,13 @@ registerFeature((room: WorldRoom) => {
         n++;
     return n;
   };
+  room.busRiders = () => {
+    const d = firstLine();
+    if (!d) return [];
+    return [...lives.values()]
+      .filter((l) => l.bus?.line === d.key && l.bus.phase === "on")
+      .map((l) => ({ key: l.key, to: l.bus?.to ?? -1 }));
+  };
   room.busTake = (p) => {
     const d = firstLine();
     if (!d || [...shifts.values()].includes(p.uid)) return false;
@@ -2969,6 +2976,7 @@ registerFeature((room: WorldRoom) => {
     },
     dispose() {
       room.busStops = room.busTake = room.busGive = room.busServe = room.busWhere = room.busNeed = null;
+      room.busRiders = null;
       offLaid();
       drivers.dispose();
       clearInterval(keeping);

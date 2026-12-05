@@ -43,6 +43,9 @@ export interface Stop {
   out?: boolean;
   /** (plan 151 F5a) a bus stop with nobody to get on or off when it was reached: passed, paid as served */
   skipped?: boolean;
+  /** (plan 168 phase 12) a bus stop: when it's due (ms from the shift's start); served early, on time, late */
+  due?: number;
+  when?: BusWhen;
   /** the building it's at (grounds.ts BUILDINGS' key), if any */
   building?: string;
   /** (plan 168 phase 8) a pick-up inside: at the kitchen's pass, the post office's counter (x/z are there) */
@@ -450,6 +453,46 @@ export function busStopPay(l: Pick<Load, "pay" | "time" | "to">, i: number, ms: 
   const onTime = ms <= due ? 1 : Math.max(0.5, 1 - 0.5 * ((ms - due) / (l.time / n)));
   return { pay: Math.round(each * onTime), late: Math.round(each * (1 - onTime)) };
 }
+
+// ── (plan 168 phase 12, F10a) the bus: a timetable, doors by the driver's keys, the kerb, the ride ──
+export const BUS = {
+  /** at a stop this long before it's due: early (riders not there yet) — a tenth off its pay */
+  early: 45_000,
+  /** its side this near the stop's point: at the kerb (m) — full marks; none at STOP_REACH */
+  kerb: 2.5,
+  /** a rider aboard for the stop ahead rings the bell this far before it (m) */
+  bell: 140,
+  /** one door only: getting on and off takes this much longer; knelt: this much less */
+  one: 1.4,
+  kneel: 0.75,
+  /** told to open the doors after this long stopped at a stop with them shut (ms) */
+  ask: 2500,
+} as const;
+export const BUS_DOOR = { front: 1, back: 2 } as const;
+export type BusWhen = "early" | "on" | "late";
+/** When stop `i` is due (ms from the shift's start): its share of the line's time. */
+export const busDue = (l: Pick<Load, "time" | "to">, i: number): number =>
+  (l.time * (i + 1)) / Math.max(1, l.to.length);
+/** Served `ms` into the shift: early, on time, late. */
+export const busWhen = (l: Pick<Load, "time" | "to">, i: number, ms: number): BusWhen => {
+  const due = busDue(l, i);
+  return ms > due ? "late" : ms < due - BUS.early ? "early" : "on";
+};
+/** How near the kerb, 0–1: 1 within BUS.kerb of the stop's point, 0 at STOP_REACH. */
+export const kerbGrade = (d: number): number => Math.max(0, Math.min(1, 1 - (d - BUS.kerb) / (STOP_REACH - BUS.kerb)));
+/** What the ride does to a stop's pay (×): a tenth off a hard brake or a hit since the last stop (three at most), a
+ *  tenth on at the kerb, a tenth off for running early. */
+export const busRide = (o: { rough: number; kerb: number; when: BusWhen }): number =>
+  Math.max(
+    0.6,
+    Math.min(
+      1.1,
+      1 -
+        0.1 * Math.min(3, Math.max(0, o.rough)) +
+        0.1 * Math.max(0, Math.min(1, o.kerb)) -
+        (o.when === "early" ? 0.1 : 0),
+    ),
+  );
 
 /** A load's pay and XP from its kind and length: longer, bigger, later kinds pay more. */
 export function priceOf(kind: LoadKind, dist: number, n = 1): { pay: number; xp: number; time: number } {
@@ -943,6 +986,12 @@ export interface RunView {
    *  down somewhere on the way (the lorry it's of: `hookCar`) */
   hook?: "yard" | "on" | "off";
   hookCar?: string;
+  /** (plan 168 phase 12) the bus: its doors open (BUS_DOOR's bits), knelt, the bell rung for the stop ahead, how
+   *  near the kerb it stands at this stop (0–1) */
+  doors?: number;
+  kneel?: boolean;
+  bell?: boolean;
+  kerb?: number;
   /** (plan 168 phase 11) taxi: the fare's mood, a case in the boot */
   mood?: FareMood;
   luggage?: boolean;

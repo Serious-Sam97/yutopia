@@ -398,3 +398,21 @@ test("(plan 168 phase 11, F10a) the fare's mood: what weighs on the tip; the met
   }
   assert.ok(n >= 40, `${n} lines`);
 });
+
+test("(plan 168 phase 12, F10a) the bus: a timetable by stop, the kerb's grade, what the ride does to a stop's pay", async () => {
+  const { BUS, busDue, busWhen, busRide, kerbGrade, STOP_REACH } = await import("./transport");
+  const l = { time: 400_000, to: [{}, {}, {}, {}] as never[] };
+  assert.equal(busDue(l, 0), 100_000);
+  assert.equal(busDue(l, 3), 400_000);
+  assert.equal(busWhen(l, 1, 200_001), "late");
+  assert.equal(busWhen(l, 1, 180_000), "on");
+  assert.equal(busWhen(l, 1, 200_000 - BUS.early - 1), "early");
+  assert.equal(kerbGrade(1), 1);
+  assert.equal(kerbGrade(STOP_REACH), 0);
+  assert.ok(kerbGrade(5) > 0 && kerbGrade(5) < 1);
+  assert.ok(Math.abs(busRide({ rough: 0, kerb: 1, when: "on" }) - 1.1) < 1e-9);
+  assert.ok(Math.abs(busRide({ rough: 0, kerb: 0, when: "on" }) - 1) < 1e-9);
+  assert.ok(Math.abs(busRide({ rough: 2, kerb: 0, when: "on" }) - 0.8) < 1e-9);
+  assert.ok(busRide({ rough: 0, kerb: 1, when: "early" }) < busRide({ rough: 0, kerb: 1, when: "on" }));
+  assert.equal(busRide({ rough: 9, kerb: 0, when: "early" }), 0.6);
+});
