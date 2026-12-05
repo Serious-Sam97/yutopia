@@ -1,0 +1,272 @@
+# Plan 172 — Detetive, in depth
+
+Asked 2026-12-05:
+
+> De uma olhada nos jobs que temos, acredito que sao 4 ou 5. Vamos criar um plano para cada um melhorando, otimizando
+> TUDO, dando mais detalhes, melhorando as mecanicas! O goal here é melhorar e detalhar a experiencia que temos, todos
+> estao muito rasos. Quando digo razo falo nos detalhes das coisas, jogabilidade das mecanicas etc... o que temos hoje
+> deve ficar BOM
+
+One plan a job: 168 Transport, 169 Polícia, 170 Criminoso, 171 Construtor, **172 Detetive** (167: the jobs' places in
+God mode, apart). Decided for all five (2026-12-05): **what's shallow is remade** (a mechanic redesigned whole, with
+its art, sound and motion — no systems around the jobs); **sounds are CC0 recordings** listed in `sources.json` (plan
+75); **each act gets its own clip** (CC0 mocap where there is one, Blender where there isn't, hands on the tools);
+**five ranks stay**, each opening something; nothing costs; **the five are built straight through, 168 → 172**, a
+commit a phase, stills at the end. This one is built last.
+
+Status: **planned 2026-12-05; forks decided 2026-12-05, one by one** — recommended but one: **F10b** (helpers stay
+as they are: the War Room wall, a quarter of the pay).
+
+## Where we are, from the code (audit 2026-12-05)
+
+`S` = shared `cases.ts`, `D` = world-server `features/detective.ts`, `C` = client `world/detective.ts`, `CM` =
+`world/case-math.ts`, `C3` = `tp/case3d.ts`, `CR` = `world/creatures.ts`, `SND` = `world/case-sound.ts`, `MP` =
+`MindPlace.tsx`, `ED` = `CaseEditor.tsx`, `LD` = `lamp/LampDetective.tsx`.
+
+- **Nothing is searched for.** The client is sent every clue's place, kind and tool before it's found
+  (S:1809–1821); a glint at 8 m (CM:139), a chime at 5 m (CM:88–91), and the prompt names the tool (C:389–394). The
+  magnifier and the print kit are "hold it, press E" (a 1.3 s timer: C:529–549). The found thing turns by itself in
+  a small window (LD:17–35). Sweeping the UV beam is the one real search act.
+- **Any one clue names the creature.** Four creatures, each with its own mark, trail, handprint text and "seen" /
+  "heard" line (S:79–238, 1088–1105): nothing overlaps. **The weakness is 1:1** with the creature and the found
+  page's rhyme says it outright (S:244–261).
+- **A statement's truth is read off its question**: "Did you hear anything?" is always Doubt (S:1219), three
+  others always Truth, the lie one of two templates (S:1220–1245). The tell is 1:1 with the verdict (D:708) and the
+  notebook says right or wrong at once (MP:294–299). No witness contradicts another. "Who" is three options whose
+  decoys are the witnesses you've met (S:1071, 1294); "where" is three options with the bearing printed on each
+  (S:1295–1321).
+- **The Mind Place is a checklist**: drag facts to four questions (NEEDS, S:301–306), click an answer. A wrong
+  answer is −12 and tried again at once, without limit (S:537–540); one wrong still grades A; D pays 55%. Pins
+  never combine; photos never reach the board; the weakness checklist is a checkbox toy (MP:426–461).
+- **Photos need no framing**: any shot marks every found clue within 11.5 m (C:351–370); `inFrame()` (CM:157) is
+  used nowhere.
+- **The fight can't be lost.** One brain for all four (S:1915–2039): lurk, emerge, walk at you at 2.0–3.2 m/s
+  (you run at 7), a 0.5 s wind-up, a blow. With the weakness on it, it can't strike at all (S:1975–1989). At half
+  health it flees 6 s once. 100–160 hp is 2–4 revolver rounds. It never heals, never moves lair; going down costs
+  a few points of grade. No readout of its shroud.
+- **No gun from the agency**: the kill needs one; it hands out flares or a torch (D:806–857).
+- **The lair is a waypoint**: a few props within 2.6 m (C3:384–466); no approach, no hour.
+- **No time**: a case lapses after 24 real hours (S:618); nothing happens meanwhile.
+- **Nobody else sees a case**: scene, tape and props are drawn only for its members (plan 149's "clues are server
+  objects" was never done).
+- **The client says one line**; the offer is a walk-up and a paragraph. The agency's reception has no one at it;
+  the Tracking Room is gated and does nothing.
+- **Helpers**: opening the War Room wall makes you one for good — a quarter of the pay (D:192–203).
+- **The editor** is a fixed form (ED) that gives answers away: only the true lair option carries a bearing
+  (S:1711–1722), the default text names the taken (S:1592, 1644), "heard" is labelled true and built a Doubt
+  (ED:322 against S:1667).
+- **Ranks 2–5 open nothing** (jobs.ts:186–192).
+- **Breaks and stand-ins**: the won card's "still held — go and free them" is inverted (LD:148 against D:1048);
+  the omen hums a motif picked by `id.length % 4` (C:213) — wrong evidence; the Shadowed as a case creature has no
+  states of its own (everything draws as "stalk": CR:614–623) and no voice; magnifier and kit are held like a
+  hammer; chime, sting and ring are oscillators, the creatures' voices pitched animals; no music. Unused: stage
+  "lapsed", `CASE.max`, clue kinds "torn" and "scratch". Server tests: two. No e2e, no memcheck of the props.
+
+## What we take from the games
+
+- **Phasmophobia**: evidence types that overlap between the candidates — only the combination names one; tools
+  that take skill; the wrong call costs you in the field.
+- **The Witcher 3's contracts**: tracks followed on foot; the right preparation proven first; a fight that turns
+  on it.
+- **Alan Wake 2**: the case board where cards are joined into conclusions.
+- **L.A. Noire**: the scene searched by hand and ear; a witness read by their manner, not told.
+- **Return of the Obra Dinn**: you commit, and only then learn.
+
+## The idea
+
+1. **The scene is searched** (F3a): nothing glints, nothing says which tool; the torch and the eye find, the glass
+   and the powder are worked by hand, a found thing is turned over for its detail; the trail runs on past the tape.
+2. **Evidence overlaps** (F1a): six kinds, each shared by two creatures; a creature shows three. One clue never
+   names it; a planted one makes an impossible set.
+3. **People have to be read** (F1a): who lies isn't in the question; alibis are checked against where the person
+   really was; two accounts cross.
+4. **The weakness is proven** (F5a): two possible a creature; the scene shows what this one shied from.
+5. **You commit** (F2a): the board is closed on a theory, unmarked. What's wrong in it happens to you.
+6. **The agency arms you** (F6a) for what you said it was.
+7. **Four creatures, four fights** (F4a, F7a): each its own brain, attacks, phases, voice and signs — and a fight
+   you can lose: it moves, heals, and the one it took has less time.
+8. **Night, and a world that sees it** (F8a): it hunts by night and strikes again each night unsolved; the tape is
+   there for everyone.
+
+## Forks (decided 2026-12-05)
+
+| # | Question | Pick |
+|---|---|---|
+| F1 | The deduction | **a** an evidence matrix (six kinds, three a creature, shared in pairs) + interviews that must be read |
+| F2 | Being wrong | **a** close the board on a theory; the wrong parts play out in the world; the write-up shows what was right |
+| F3 | The search | **a** a true search: no glint, no tool named; the glass a view, the powder brushed, the thing turned in the hand; trails followed past the tape |
+| F4 | The fight | **a** dangerous and losable: attacks that reach, phases, the weakness a skill; lose and it moves lair, healed |
+| F5 | The weakness | **a** two possible a creature, proven by the scene |
+| F6 | The gun | **a** the agency's armoury issues a revolver, counted rounds and the theory's preparation; returned after |
+| F7 | Creatures | **a** deepen the four; none new |
+| F8 | Time and the world | **a** out by night, another strike a night unsolved; the scene seen by all; the lair an approach |
+| F9 | The editor | **a** a God mode tool: clues set in the world, each its tool, N witnesses, who lies and the proof, the evidence, the lair, test-play |
+| F10 | More than one detective | **b** as now: the wall's helpers, a quarter of the pay |
+| F11 | Ranks | **a** tools and kinds of case (below) |
+
+## Guardrails
+
+- **The world's hour is São Paulo's real clock** (`clock.ts`): "night" is the real night. So a case must be
+  finishable at any hour: by day the creature is *in* its lair's dark (a cellar, a culvert, a cave, a shut barn —
+  where it's always night) and you go in to it; by night it's out and comes to you. "A night unsolved" is a real
+  night; a case lasts three.
+- **The client doesn't know the answers**: an unfound clue's place, kind and tool stay on the server (S:1809); the
+  client gets "something here" only from its own eyes — the server answers a look (a ray and a cone it checks),
+  never a list. Verdicts and the theory's truth aren't sent before the write-up.
+- **Player is at 64/64 fields**; a case's things are its own schema (`@view() creatures` as now), the scene's tape
+  and tents `objects` everyone gets.
+- **The Detective stays outside the law** (plan 149 F2): its gun and its shots are the agency's, at a creature —
+  no stars for them.
+- **The dark is its own feature**: a case's Shadowed isn't a nest's shadowed; lairs keep clear of the dark's nests
+  (`dark/nests.ts`), farm pens and home lots.
+- **New items** (revolver issue, rounds, UV cells, the meter, recorder, salt/flare preparations as picked) go into
+  `apps/api` `Survivor::STACKS` and `HELD`.
+- **Creatures are Blender by script** (`tools/art/creatures/build_creatures.py`): new clips there; check the
+  "wrote" line (`blender-build-silent-stop`); three strips dots from GLB names.
+- **Tests are localized**; streets at night down a prober (the dark): live checks on an offline world with
+  `mod:hour`.
+
+## The matrix (first cut — tuned in phase 2)
+
+Six kinds of evidence, each read by its tool; each is shared by exactly two creatures, so two true kinds name one.
+
+| Evidence | Read with | Shadowed | Hollow | Moth | Drowned |
+|---|---|---|---|---|---|
+| **Cold** (a place that stays cold) | the meter | ● | ● | | |
+| **Dead lamps** (burnt out, not broken) | the eye, a lamp opened | ● | | ● | |
+| **Prints** (a hand in dust, on glass) | the powder | ● | | | ● |
+| **Residue** (glows) | UV | | ● | ● | |
+| **Voice** (on the recorder, in a witness's account) | the recorder | | ● | | ● |
+| **Insects** (gathered, dead in a ring) | the glass | | | ● | ● |
+
+A case lays its creature's three (one of them faint: easy to miss), and one **planted** kind (a red herring with
+an innocent cause, findable: the cold by a cellar vent, residue from spilled tonic) — the set of four is
+impossible, and finding which is false is the case.
+
+Weakness, two a creature, one a case: Shadowed — the beam or fire; Hollow — the rhyme or UV; Moth — fire or the
+rhyme; Drowned — UV or the beam. Proven by **what it shied from** at the scene: its trail swerves round a lamp that
+was lit (the beam), round a burnt patch or a stove (fire), stops at a window's daylight line where the residue is
+bleached (UV), or a verse is scratched out on a wall, a child's rhyme book torn (the rhyme).
+
+## The phases
+
+0. **What breaks.** The won card's hint (LD:148); the omen hums nothing till "what" is known, then the true motif
+   (C:213); the three giveaways of written cases (S:1711, 1592, ED:322); "lapsed" set; off duty at the kill says
+   why nothing's paid; the client's statement isn't judged (no facts in it: S:1250); a receptionist at the agency's
+   desk (job-folk has none).
+1. **The search** (F3a). The server keeps the clues; the client asks "what do I see" with its eye's ray and cone
+   (and the torch's, the UV's): a thing within the cone and in light (the torch, a lamp, day) is *noticed* — a
+   small catch of the eye (the head turns, a soft sound), no icon. Then worked:
+   - **the eye**: crouch to it (a clip), E — the card;
+   - **the magnifier**: a view through the glass (zoomed, a shallow focus you pull by leaning in) swept over a
+     surface — the detail (a thread, a scale, initials) found by putting it under the glass;
+   - **the print kit**: powder shaken on (too much clogs it, too little shows nothing), brushed with the mouse in
+     strokes the way of the ridges, lifted on tape — a partial lift is a weaker card;
+   - **UV**: swept as now, on cells that run down (10 min; spares at the agency);
+   - **the meter** (rank 4) and **the recorder**: held, read — a needle that falls near cold; a tape played back
+     for a voice under the hiss (the tape scrubbed to find it).
+   A found thing is **held and turned** with the mouse (`clue-peek`): its detail is on a side (inside the cuff,
+   under the sole). Tents and tape are objects all see. The scene's ring isn't the edge of the evidence.
+2. **The matrix** (F1a). `cases.ts`: evidence kinds as above in place of unique marks; the generator lays three
+   true (one faint) and one planted with its innocent cause findable; "what" is answered by the kinds you've pinned
+   — the notebook's matrix page (the old checklist: MP:426) shows what each creature leaves, filled by profiles
+   read at the agency's shelf, not given. Unused kinds "torn" and "scratch" become the weakness's proof.
+3. **Trails** (F3a). The trail leaves the tape: prints, drag marks, drops, broken stems, in stretches 20–40 m
+   apart that fade — picked up again by the tool that fits its creature (UV, the glass, the meter); it crosses
+   roads, a fence, water (lost: cast about on the far bank); it leads toward the lair and stops short of it
+   (300–600 m). Followed, it gives "where" without a list of three.
+4. **People** (F1a). **Canvass**: witnesses aren't listed — people near the scene at the hour are asked (most saw
+   nothing, and say so their way); two or three know something. **Accounts** are made of claims (where I was,
+   what I saw, heard, who I was with) — any of them may be the false one; **alibis are checked** against the NPC's
+   real routine and against each other ("with Ana at the bar" — Ana says she closed early); a lie's reason is
+   human (hiding a debt, a lover), or the creature's (the Hollow's victims repeat a phrase). **Manner** is a
+   leaning, not a code: nerves, a look away, too much detail — in truth-tellers too. No "right / wrong" in the
+   notebook: you mark a claim and what contradicts it. **The client** is talked to (what they wore, when, where
+   they'd go), and again when it's over. "Who" (when someone's taken) is from what they wore and carried against
+   what's found — not from a list of your witnesses.
+5. **The board** (F2a). Pins are cards: clues (with their photo if taken), claims, places on a map card.
+   **Joining two makes a conclusion** card you word from two or three readings ("the cold is the cellar's" /
+   "something cold passed here") — conclusions join on. The four questions take conclusions, not raw facts.
+   **Close the board**: the theory — what, its weakness, where, who — committed, unmarked. Reopened only by new
+   evidence (a new night's scene), at a cost to the grade. **Photos** need the thing in frame, near and sharp
+   (`inFrame`), one clue a shot; a photo is what's pinned; the creature's own photo is the write-up's bonus.
+6. **The Tracking Room** (F11a, rank 3). The map table: the trail's stretches drawn as you found them, a ruler
+   from the last along its bearing, a witness's "toward the mill" as a second line — where they cross is where to
+   look; the lair's kind narrows it (water for the Drowned, a dark hollow for the Hollow).
+7. **The armoury** (F6a). On a closed theory the agency's cage issues: a revolver, 12 rounds, and the theory's
+   preparation — a focusing lens for the torch (the beam), flares and a fire bottle (fire), UV cells and a
+   floodlamp to set down (UV), the verse on a card to be read aloud (the rhyme). All returned after. A wrong
+   theory is a wrong kit.
+8. **The lair** (F8a, F4a). A place, not a point: a cellar, a culvert, a boathouse, a cave in the woods, a shut
+   barn (Grounds spots by creature; Silver Lake's shore for the Drowned). **The approach** from 60 m: its signs
+   thicken (lamps dead, insects, cold, wet), animals gone quiet, the radio's hiss; the taken heard inside. By
+   night it's out, ranging 80 m, and may find you first; by day it's within, in its dark, and you go in. The taken
+   is freed by a held act (6 s, cutting or unpicking) the creature will interrupt.
+9. **Four creatures** (F7a). A brain each (`cases.ts` → `creatures/*.ts`), a tell before each attack, a readable
+   shroud (its outline's density, a sound when it's bare):
+   - **The Shadowed** (its own model and states at last, a voice): keeps to dark, **lunges** 8 m from it (a crouch,
+     a hiss: 0.7 s), puts out lamps near you; in light it circles. Half health: splits in two, one false.
+   - **The Hollow**: slow, speaks in the taken's voice from where it isn't; **the grasp** (a reach of 4 m that
+     drags you in: break it by a shot or the weakness); its stare stops your sprint. Half: it stops walking and is
+     suddenly behind you (a blink, a tell in the sound).
+   - **The Moth**: flies — **swoops** (a dive along a line, 14 m/s, dodged sideways), drawn to any light you carry
+     (torch off to lose it; a flare thrown is a lure); dust that blinds 2 s. Half: it takes the light out of the
+     place and hunts by your sound.
+   - **The Drowned**: fast in water, slow on dry ground; **the pull** (from any water within 3 m of you: under,
+     held — mash free); a wave of wet that slicks the floor. Half: it floods the low ground of its lair.
+   **The weakness is worked**: the beam held on it 3 s unbroken while it comes (its shroud burns; lose the line and
+   it's back); UV drains cells and it circles out of the cone; the rhyme read aloud for 4 s without being hit (hold
+   the key; each blow starts it over); fire must land (a thrown arc) and burns out. The wrong one does a third as
+   much. Bare, rounds bite: 160–260 hp, a hit-stop when one does.
+10. **Losing** (F4a). Down, or 120 m from it for a minute: it **moves** to its second lair (the trail starts
+    again from the first), healed, and the taken's share of the pay falls; a second loss and the taken is gone —
+    the case closes at grade D. A wrong theory's world: the lair of the theory is empty (a sign of what was there:
+    a clue toward the truth); the wrong kit in the right lair is the fight above at a third; the wrong "who" —
+    the rescue finds someone else's things.
+11. **Nights** (F8a). A case lasts three nights (real ones: the world's clock). Each night unsolved the creature
+    **strikes again**: a new scene by morning (fresher, more evidence, closer to its lair: the case gets easier
+    and the grade lower), someone new shaken or taken; the town talks (NPC lines; the client at the desk). After
+    the third it's gone till it's another case.
+12. **Offers and kinds.** The six kinds (missing, lights, prints, nest, herd, lake) each get a scene of their own
+    and a clue or two only they have (lamps truly out along a street, a herd that won't leave a corner — plan
+    126's animals, an ice hole, a nest); any creature its matrix allows. The offer is a talk at your desk (the
+    client sits, or Vortex comes on the desk's screen): three things you may ask before you take it. Declined
+    twice, the agency notes it.
+13. **The write-up.** Filed at the desk: your theory against what was true, line by line; the evidence found and
+    missed (the faint one, the plant); claims you called; the photo; nights taken; the fight. Grade → pay
+    (D 55% … A 100%, S +15% for a first-night close with the plant called); **XP by grade** (not a flat 90).
+    Helpers as now (F10b).
+14. **The editor** (F9a). God mode's Cases tool: the scene's ring drawn; clues placed in the world by gizmo, each
+    its kind, tool, card text and detail side; evidence kinds ticked against the matrix (it warns of an impossible
+    or a one-clue case); witnesses picked from the cast with their claims, which is false, what contradicts it;
+    trail stretches clicked along the ground; the lairs (first, second); the weakness and its proof; **test-play**
+    (the case run for the admin alone, unrecorded); published like the rest of God mode's drafts.
+15. **Ranks** (F11a). **Trainee**: the glass, the powder, the camera; lights and prints cases. **Investigator**:
+    UV; missing people. **Tracker**: the Tracking Room; herd and lake cases. **Senior**: the meter and the
+    recorder; Vortex's cases. **Chief**: the pick of the open cases, and the written ones. No `""`. (Kinds below
+    rank 4 are laid so their creature can be named without the meter.)
+16. **Things** (Blender): the Shadowed's case model and clips; a lunge, a grasp, a swoop, a pull, and each second
+    phase for the four (`build_creatures.py`); clue props redone (the scarf, the glove: plan 155 Left) with a
+    detail side each; lamp guts, insect rings, residue decals, print lifts; the meter, the recorder, the lens,
+    floodlamp, fire bottle, verse card; five lairs' dressing; the map table; the armoury's cage.
+17. **Sound** (CC0, `sources.json`): the catch of the eye; the brush, the tape; the meter's tick; tape hiss and a
+    voice under it; UV's hum; each creature's voice from real sources (not pitched bears), its tell, its bare
+    sound; water pulled, wings, a lamp popping; the lair's bed (a drone by creature) and the Mind Place's; the
+    theory's commit; the revolver's issue (a cylinder, a cage door).
+18. **Motion** (clips): the crouch at a clue, the glass held to the eye, the shake and the brush, the lift, the
+    thing turned in the hands, the meter held out, the recorder to the ear, kneeling at a trail; reading the verse
+    aloud; the fire bottle's throw; cutting the taken free; dragged, pulled under, dodging; the client's sit and
+    tell.
+19. **What you're told.** Less: no glint, no chime, no tool in the prompt, no right or wrong. The notebook: what
+    you've found and what you've made of it; the matrix; the nights left. In the fight: the shroud by sight and
+    sound, the tell, what your kit is doing.
+20. **Checks.** Shared (every generated case: its three kinds name one creature, the plant makes the set
+    impossible and has a findable cause; never solvable from one clue; a weakness proof for each of the eight; the
+    theory's judging; every case finishable by day and by night; kinds under rank 4 need no meter). World-server
+    (an unfound clue never in the view; a look that notices; a partial lift; a trail's stretches in order; an alibi
+    crossed with the routine; a board closed and not marked; a wrong theory: the empty lair, the wrong kit at a
+    third; each creature's attack and second phase; a loss → the second lair, healed; a second night's scene; the
+    armoury's issue and return; a written case from the tool, test-played). A localized e2e of one case, scene to
+    write-up; memcheck over a case's props and creature (plan 155 Left). Live on the offline world with `mod:hour`;
+    stills: the glass's view, a print lifted, a trail under UV, the board with conclusions, the map table, each
+    creature's attack, a lair's approach, the write-up.

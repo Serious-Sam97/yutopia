@@ -1,0 +1,251 @@
+# Plan 168 — Transport, in depth
+
+Asked 2026-12-05:
+
+> De uma olhada nos jobs que temos, acredito que sao 4 ou 5. Vamos criar um plano para cada um melhorando, otimizando
+> TUDO, dando mais detalhes, melhorando as mecanicas! O goal here é melhorar e detalhar a experiencia que temos, todos
+> estao muito rasos. Quando digo razo falo nos detalhes das coisas, jogabilidade das mecanicas etc... o que temos hoje
+> deve ficar BOM
+
+One plan a job: **168 Transport**, 169 Polícia, 170 Criminoso, 171 Construtor, 172 Detetive (167: the jobs' places in
+God mode, apart). Decided for all five (2026-12-05): **what's shallow is remade** (a mechanic redesigned whole, with
+its art, sound and motion — no systems around the jobs: no goals, parties, career pages); **sounds are CC0 recordings**
+listed in `sources.json` (plan 75); **each act gets its own clip** (CC0 mocap where there is one — plan 137's library —
+Blender where there isn't, hands on the things: plan 78); **five ranks stay**, each opening something; nothing costs
+(every fee and price an Economy setting, off); **the five are built straight through, 168 → 172**, a commit a phase,
+stills at the end of each. This one is built first.
+
+Status: **planned 2026-12-05; forks decided 2026-12-05, one by one** — recommended but two: **F6b** (a receiver at
+every door who reacts, the hand-over still a quick E: no knock, no signature) and **F9c** (a load is still taken on
+the phone from anywhere; the vehicle it names stays advice).
+
+## Where we are, from the code (audit 2026-12-05)
+
+`S` = world-server `features/transport.ts`, `SH` = shared `transport.ts`, `C` = client `world/transport.ts`, `BED` =
+`world/transport-bed.ts`, `T3` = `tp/transport3d.ts`, `SND` = `world/transport-sound.ts`, `LIFE` = `npc-life.ts`.
+
+- **Loading is a teleport.** Stopped 1.2 s with the tail within 5 m of a point (C:339–353): the server moves
+  min(left, places, fit) boxes aboard at once (S:1106–1116). No dock hand, no pallet, no time; what doesn't fit
+  waits in silence for another trip.
+- **Backing in checks nothing.** A 5 m disc, any angle, any offset (S:1099–1103, 1138–1147); the guide post and
+  beeper promise a precision nothing measures. A "dock" is the building's door + 4 m (S:196).
+- **Nothing is secured.** No straps, no tailgate, no doors to shut — the lid is a 1.8 s pulse. Only an open pickup
+  can lose boxes, as one pile (S:1339).
+- **Damage is one silent number** a run (S:750): a knock (a box's Δv > 2.2 m/s, BED:369–375) adds to it with no
+  sound, no shake; boxes never look hurt; the customer never reacts; a wreck or a fire doesn't touch the load.
+  Every cargo is one `frail` number (SH:67–76).
+- **The hand-over is 600 ms.** One E. Food to an NPC's home pops them onto the step (LIFE:2187); **parcels never
+  have a receiver** — their stops are built without `npc` (S:390–393), the arms go out to nobody. "Nobody in" is
+  rolled when the load is made, not on arrival.
+- **Pick-ups happen outside.** The bag appears in the hand 2 m from the door while a cook "gives" through the wall
+  (LIFE:2195–2207, S:1045).
+- **On foot, carrying is a pose.** Sprint and jump with a pizza free (neither bag nor pizza is `carry`); G sets
+  anything down with no harm; the trolley appears in the hands from nowhere and can't be parked; taking out at a
+  stop is one at a time (the client always sends `trolley:false`, C:201 — the server's branch, S:1163, is dead).
+- **The lorry's physics is ignored** (plan 158): a loaded trailer can't be dropped ("Unload it first",
+  cars.ts:798); no drop-and-hook, no trailers waiting loaded, no camera for the back.
+- **A bicycle can't carry food**: mounted, the bag is set on the ground (PLACES has no `bike_*`, SH:432;
+  S:1609–1624). The scooter's box takes one bag.
+- **Taxi and bus**: the fare boards by itself within 9 m, 8 lines, a tip docked for a hard brake or a hit; the bus
+  holds a stop 4 s with its doors open and is paid a stop.
+- **Failing weighs nothing**: a banner and a toast. Off duty mid-run delivers for §0 in silence.
+- **The people**: one dispatcher a depot, three lines, static all day; a cook's one line; 4 thanks.
+- **Rank 5 opens nothing** (jobs.ts:84); lorry loads show at rank 2 though "Hauler" is rank 3.
+- **Stand-ins and dead ends**: `knock` and `bell` defined and never played (SND:90–101); the scooter's engine is the
+  snowmobile's; most of the 12 sounds synthesized; one pose a cargo, no lift from the knees, no boot act; the
+  depot's dock lamps static; giving back a player's order orphans boxes (S:1026–1035); a shared test red at HEAD
+  (transport.test.ts:30). No server test of spill, knock, a dock load, a lorry load, theft from a back.
+
+## What we take from the games
+
+- **Euro Truck Simulator / SnowRunner**: the bay you must fit, graded; trailers taken and dropped; a load that can
+  be lost by how you drive.
+- **Death Stranding**: cargo with weight and a condition of its own, carried with care on foot; the stack on the
+  back.
+- **Mafia**: crates loaded one by one at the dock.
+- **GTA V / Crazy Taxi**: the fare with a mood; the meter.
+
+## The idea
+
+1. **Loading is seen and done** (F1a): cargo comes on pallets; a dock hand brings them with a forklift, one at a
+   time, the back open — or you take the forklift and do it faster. Loose boxes and parcels go by hand or trolley.
+2. **The bay is real and graded** (F2a): a painted bay at a real dock a building; only a truck straight in it
+   counts; how straight is a line on the pay. A camera for the back.
+3. **The load is yours to keep** (F3a, F4a): doors shut, straps on — or it goes out of the back, box by box, onto
+   the road. Each box has a state you can see; each cargo its own rule; the receiver looks them over.
+4. **The trailer works** (F5a): trailers wait loaded in the yard; taken, hauled, backed into a bay and dropped; an
+   empty one brought back.
+5. **Somebody's at the door** (F6b): a receiver at every stop, who comes out, takes it and says what they think of
+   its state and its time. The hand-over itself stays quick.
+6. **You go in for it** (F7a): the order comes out of the kitchen to the pass; the parcels out of the post
+   office's cage.
+7. **Carried with care** (F8a, F12a): running shakes it, a stack can fall, weight tires; a thermal backpack for the
+   courier; a trolley that's a thing in the world.
+8. **Taxi and bus too** (F10a): a fare with somewhere to be and a mood; a bus people get on and off.
+9. **A failed run is felt** (F11a) — without costing.
+
+## Forks (decided 2026-12-05)
+
+| # | Question | Pick |
+|---|---|---|
+| F1 | Loading | **a** pallets by a dock hand's forklift — or yours; loose boxes and parcels by hand or trolley |
+| F2 | The back-in | **a** a real bay a building, only aligned counts, graded ("Docking" on the pay); a rear camera |
+| F3 | Securing | **a** required and physical: doors, tailgate, straps; an open or unstrapped back spills |
+| F4 | Damage | **a** a state a box, seen; a rule a cargo; the receiver checks and refuses the ruined |
+| F5 | The lorry | **a** both: drop-and-hook trailers, and dock loads backed in |
+| F6 | The hand-over | **b** a receiver always, who reacts; a quick E — no knock, no signature |
+| F7 | Pick-ups | **a** inside, at the counter |
+| F8 | On foot | **a** everything carried takes care: shake, stacks, weight, set down or dropped; the trolley a thing |
+| F9 | Taking a load | **c** as now: the phone, from anywhere; the vehicle named is advice |
+| F10 | Taxi and bus | **a** both, in this plan |
+| F11 | Failing | **a** weight, no cost: the dispatcher's word, the run of good ones reset, that kind held back a few minutes, the spill left on the road |
+| F12 | The courier | **a** a thermal backpack (on foot, bicycle, scooter): 2–3 orders, batched; a fall shakes them |
+
+## Guardrails
+
+- **Player is at 64/64 fields**; what's carried stays in `held` / `heldAt` codes (as `trolleyCode`). Vehicle has
+  about ten fields free: one for the back (open, shut, strapped — bits).
+- **The server pays and judges**: the bay's grade, a box's state, a spill — the driver's client reports its Jolt
+  boxes (as now), the server bounds what it takes (a state only worsens; a spill only of what's aboard).
+- **Others see the truth**: a box's state and a spilled box are the server's, drawn for everyone.
+- **The private bed world stays the driver's** (plan 159); the forklift is one more car on Jolt (plan 92), not a new
+  physics.
+- **Costs off**: charging for a lost load is an Economy setting, off.
+- **Hashes**: real docks move Grounds (`grounds-town` chunks): re-pinned once.
+- **Frame**: boxes are instanced (plan 164); states are instance attributes, not materials.
+- **Tests are localized**; live probes on an offline world (:2667) — the dev world's depot-4 is wrecked in the
+  woods.
+
+## The phases
+
+0. **What breaks.** Parcels' stops get their `npc` (S:390); "nobody in" out (F6b: always answered); the trolley's
+   unload asked for (C:201); giving back an order clears its boxes (S:1026); off duty mid-run says so and holds the
+   run instead of paying §0; lorry loads from rank 3; the red shared test; `dockNear()`'s comment; the taxi's and the
+   bus's code read whole (the audit only skimmed them) and their thin points listed here.
+1. **Docks.** A dock a building in Grounds (`DOCKS`: the 13 receivers, the 6 makers, each depot's three doors):
+   where it is (a side or the back, off the street), its heading, a bay 3.4 × 9 m painted (12 m with an apron for
+   the trailer), rubber bumpers, a wheel stop, a lamp. The depot's dock lamps live (the door given to your load:
+   green; busy: red).
+2. **The back-in, graded** (F2a). Counts only stopped in the bay: every wheel inside, within 12° of its heading,
+   the tail within 1.2 m of the bumpers. Grade from angle, offset and gap (A: 3°, 0.25 m, 0.5 m) and from how many
+   pulls forward it took: "Docking" 0–15% of the pay. The bay's ghost on the ground while reversing, the lines
+   turning green side by side; the post's metres measured to the bumpers; **the rear camera** on van, box truck and
+   lorry (a key; guide lines that bend with the wheel).
+3. **Pallets and the forklift** (F1a). Cargo of 8 places and up comes on pallets (4 crates, 6 churns, a hay
+   stack, a timber bundle: `cargo.py`). **The forklift** (Blender, plan 92's rig: rear steer, a mast — raise,
+   lower, tilt — forks that carry a pallet as a Jolt body): one a dock that makes or takes pallets. **The dock
+   hand** (an NPC a dock, at work by the hour): with the back open and the truck in the bay, brings a pallet every
+   12 s; E on the forklift takes it from him (he guides with his arms) — yourself, about 6 s a pallet if you're
+   good. A pallet set down rough hurts its boxes. Unloading the same, the other way. No dock hand at night: yours
+   to do.
+4. **By hand and by trolley** (F8a). Loose boxes: lifted from the knees (a clip), carried by weight (the gait,
+   the lean, breath after 30 s of a heavy one — slower, not stopped), **set down** (hold: slow, safe) or
+   **dropped** (tap: a knock). Parcels stack to three in the arms (the view blocked a little; a sprint, a jump or a
+   bump tips the top one off). Into the back is an act (the boot or door opened, the box slid in — where it lands
+   is where it rides). **The trolley is a thing**: one in every van and at every dock; taken out, pushed, parked,
+   tipped by a kerb taken wrong; six parcels or three crates; taken out at each stop.
+5. **Securing** (F3a). The back's state on the Vehicle (open / shut / strapped): van and box truck — the doors,
+   by hand (E at the back; a clip, a real swing and slam); pickup — the tailgate, and a strap across the bed (an
+   act at each side: thrown over, ratcheted); trailer — the curtain or doors, a strap a row of pallets. Driving
+   off open or unstrapped: the HUD says so once; boxes leave by Jolt — out of the back under hard throttle or a
+   hill, over the side in a corner — and lie on the road **each its own** (S:1339: no pile), to be picked up again
+   (yours for 4 min).
+6. **A state a box, a rule a cargo** (F4a). A box: whole → dented → ruined, by its own knocks (BED knows which);
+   models for each in `cargo.py`; drawn for all (an instance attribute). Rules in place of `frail`:
+   - **crates** stack three high, the bottom takes the weight;
+   - **milk** churns slosh — sideways g tips them, a tipped churn spills (a white trail);
+   - **glass and tools** break at a small knock; "this way up";
+   - **hay** is light and wide, catches the wind on an open bed over 60 km/h;
+   - **timber** is long: tailgate down, a red flag, overhang that swings in a turn;
+   - **food** cools (as now) and shakes (a tipped pizza, a spilled cup).
+   A knock is heard and felt (a thud by weight and material, a scrape for a slide, a nudge of the camera);
+   suspension sags and the body leans by the load's height (`setPayload`) on vans and pickups too; a crash, a
+   roll, a fire reach the load.
+7. **The receiver** (F6b). Someone at every stop: the resident, or who's there (a neighbour, a clerk, a dock's
+   foreman for cargo) — walked out of the door (not popped), waiting on the step. E hands over as now. They look:
+   a line by state (whole, dented, ruined), by time (early, on time, late), by warmth; **the ruined refused** (they
+   push it back: it stays yours, unpaid); a foreman counts pallets off against the number. 30 lines in place of 4.
+   The stamp says what counted: delivered, refused, docking, care, time.
+8. **Pick-ups inside** (F7a). Diner, bakery, bar: in through the door to the pass — the cook cooks it (a wait to
+   40 s if you're early: the order's clock starts when it's up), slides it over, says the door. The post office:
+   the clerk brings the round's parcels from the cage to the counter, one by one, read off the list; the trolley by
+   the door. Kitchens and the post office shut by the hour (no loads from them then).
+9. **The courier** (F12a). **The thermal backpack** (an item from the dispatcher; worn on foot, bicycle, scooter):
+   three orders, cooling at half speed; orders batched by the board (two or three doors, one kitchen or two);
+   taking one out is an act (swung round, unzipped). Bicycles carry food (PLACES `bike_*`). The scooter's box four
+   bags. A fall or a crash shakes what's in it.
+10. **The lorry** (F5a). **Drop-and-hook**: the board's lorry loads are a trailer standing loaded in a yard (the
+    depot's, a maker's); hitch (as plan 158: under 50°, 1.5 m/s), the legs wound up (a 2 s act), lines on; haul;
+    back it into the receiver's bay (graded as phase 2, the trailer's wheels in the box) and drop it — legs down,
+    unhitch; an empty one to take back for a bonus. A loaded trailer may be dropped anywhere (cars.ts:798 lifted) —
+    it's still yours to deliver. **Dock loads** as phases 2–5, the curtain side open for the forklift. A shot
+    trailer tyre mended at the depot's yard.
+11. **Taxi** (F10a). The fare hails (an arm out, seen from 40 m); stop by them — they walk to the door they
+    choose, luggage to the boot when they have it (you open it), belt, "where to". A mood a fare (in a hurry,
+    nervous, chatty, sleepy, a tourist who wants the long way): what they say on the way (40 lines by mood, by
+    what you do — a red light run, a jolt, the radio), what they tip for. The meter on the dash, ticking by metre
+    and by second. Comfort (g, jolts, kerbs) and time weigh by the mood. They pay at the kerb, get out, luggage
+    out; a second fare may hail on the way back.
+12. **The bus** (F10a). The line's timetable on the dash (early, on time, late by stop); at a stop — in the bay,
+    close to the kerb (graded light), doors (a key each: front, back), kneel; people get off and on one by one
+    (real NPCs with somewhere to go: plan 143's riders), a stop bell from inside before theirs; pulling away with
+    someone in the door refused; standing riders fall over under a hard brake (and say so). Paid a stop by
+    timekeeping and ride.
+13. **The board and what you're told.** The board's rows say what a load is: kg, pallets or boxes, fragile, the
+    vehicle advised, the dock, the time (F9c: taken from anywhere as now). The run's card: the stops numbered (and
+    on the radar), the back's state, each box's state as pips, docking, time. The done card's lines: base,
+    distance, docking, care, time, tip. Off duty and why.
+14. **Failing** (F11a). The dispatcher's word by cause (late, ruined, lost, stolen — 12 lines, at the window and
+    on the phone); the run of clean deliveries (a small pay step each, to +10%) reset; that kind held back from
+    you 5 min; the spill stays on the road till picked up or 10 min. `costs.loads` (pay for what's lost) on the
+    Economy page, off.
+15. **The people.** The dispatcher by the hour (two of them: day and night), with lines for the first load, a
+    good run, a bad one; she hands over the backpack and the fleet's keys. Dock hands with a line or two each.
+    Cooks, the post clerk, receivers by state.
+16. **Ranks.** Courier: food, parcels, the backpack, scooter and van. Driver: cargo — pickup, box truck, the
+    forklift. Hauler: the lorry (drop-and-hook), taxi. Senior driver: the bus, fragile loads (glass). **Fleet
+    boss: express loads (a short clock, the best pay) and first call on the fleet.** No `""`.
+17. **Sound** (CC0, `sources.json`): a scooter's engine; box thuds by material; a churn's clank and slosh; the
+    roll-up door, a van's doors slammed; ratchet strap; pallet on forks, the forklift's motor and beeper; air
+    brakes, the legs' winch, the kingpin's clunk; a trolley on paving; the kitchen's bell; the taxi's meter; the
+    bus's doors, bell and kneel.
+18. **Motion** (clips, hands on the things): the lift from the knees and the set-down, the stack in the arms,
+    into the boot, the doors and the tailgate, throwing and ratcheting a strap, the legs' handle, the backpack
+    swung round, the receiver's walk-out, look and refusal, the cook's slide over the pass, the dock hand's
+    guiding arms, the fare's hail and getting in, riders boarding.
+19. **Checks.** Shared (the bay's grade from pose; each cargo's rule; a state only worsens). World-server (a parcel
+    stop answered; a back-in out of line refused, in line graded; pallets loaded one by one, the count right;
+    driving off open spills each box, picked up again; a ruined box refused and unpaid; a trailer taken loaded and
+    dropped in a bay; a batched food run from the backpack; a taxi fare by mood; a bus stop's on and off; a failed
+    run holds that kind back). The 20-box browser run and the depot's frame time on a prod build (plans 151, 157
+    Left). Live on the offline world; stills: the forklift at a dock, a strapped pickup, a spill on Main Street, the
+    trailer dropped in its bay, the pass, the backpack, a fare, a bus stop.
+
+## Progress
+
+**Phase 0 — built 2026-12-05.**
+- Parcels' stops carry their door's NPC (`npc`, `who`, tag `home`): the one who lives there takes it at the door
+  (`takeFrom` / `answerDoor`). "Nobody in" is no longer rolled when the load is made (the one-door-in-four is gone):
+  it's only a home whose NPC is out when you get there — the mat stays for that till phase 7 puts a receiver at every
+  door.
+- A lorry's load (`needs: "lorry"`) is the Hauler's: hidden from the board and refused under rank 3 (shared
+  `LORRY_RANK`).
+- A run in hand keeps its runner on duty: going off duty is refused till it's delivered or given back, and coming
+  back into the game with a run still held is on duty again (`TransportHooks.has`, `jobs.loaded`) — a run finished
+  off duty paid §0 in silence.
+- Giving back a player's order clears its Drops' owners and what was aboard.
+- Taking out at a stop: a cargo load of more than one comes out on the trolley (the client sent `trolley:false`
+  always; parcels stay one a door).
+- The shared test "Transport hires at the depot's window" fixed (plan 157's annex puts the hatch 2.75 m out).
+- **Taxi and bus, read whole** (`taxiStep`, `roughRide`, `meter`, `busStep`, `busPay`, `busDoors`) — what's thin, for
+  phases 11–12:
+  - the fare boards by itself the moment the cab is stopped within `STOP_REACH`; no door chosen, no luggage, no belt;
+  - one line getting in (`FARE.in`), three for a brake, two for a hit, two getting out — nothing on the way, no mood;
+  - rough is only a brake over `HARD_BRAKE` or new dents; cornering, kerbs, speed and red lights don't count;
+  - the meter is metres only (no waiting time), shown on the card, not on a dash;
+  - getting out is at once at the stop — no paying, no second fare;
+  - the bus: stopped within `STOP_REACH` of a stop for `BUS_HOLD_MS` with doors open by itself (`Vehicle.stop`),
+    `busServe` moves riders; no kerb distance, no doors of the driver's, no bell, no timetable but each stop's "late".
+- Checks: shared transport 17/17 (the red one green); world-server transport 9 + care 1 (the mat test skips: no
+  home's NPC out in its cast — phase 7 rewrites it); server and client typecheck clean. The cargo test failed once
+  in the full file and passed alone four times, with and without these changes (its random cargo).
