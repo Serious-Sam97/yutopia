@@ -1,6 +1,8 @@
 # Plan 164 — the draws: a crowd and the town at the frame rate
 
-**Status:** planned 2026-12-05. Forks decided one by one 2026-12-05: F1 a (**dropped 12-05 after phase 1's bench: see
+**Status:** built 2026-12-05 — phases 0, 1, 2, 6 and 7; 3 dropped, 4 and 5 not built (the reasons under Built); the
+checks and the cost section at the end. **F5's numbers on the M1's proxy aren't met**: the crowd 18 → 23.5 fps
+(wanted ≥ 35), Main Street 32 → 35 (wanted ≥ 55). Planned 2026-12-05. Forks decided one by one 2026-12-05: F1 a (**dropped 12-05 after phase 1's bench: see
 Built**), F2 a, F3 a, F5 a, F6 b (no sign-offs: every
 phase straight through, the stills at the end); F4 by phase 0's census.
 
@@ -202,7 +204,94 @@ starts to move where nothing did shows it up to three frames late, once. Main St
 ms** (walking 1.8 → 1.4), the M1's proxy **4.0 → 2.9** (walking 4.3 → 3.3). Not the ≤ 2 ms written above: what's
 left is the people's bones and the cars, which do move.
 
+**Phase 6 (2026-12-05): the town's looks — where the draws were, and three of them.** The census by owner said
+what Main Street's ~480 draws under `tp.around` are: the **Kart Park, 317 m off, 169** of them (a material a
+colour and a finish: 33 a cell merged, and 50 pieces alone with theirs not merged at all; 20 signs each with its
+own canvas); the far blocks' **trees 69** (a draw a kind a block, three kinds); the land's blocks 47; the kit
+buildings ~74 (12 a near one, 6 a far one); the props ~45. Built:
+
+- **Paint** (`tp/merge-static.ts`, `Paints`; the Kart Park's merge in `tp/grounds3d.ts`; `?paint=off`): a plain
+  piece — a standard material with a colour, a roughness and a metalness and nothing else — drawn by one material
+  whatever its colour and finish: the colour on its points (16 bits a channel), the roughness and metalness a texel
+  of a 256-entry palette picture read by three's own `roughnessMap`/`metalnessMap` (no shader of ours; the finish to
+  1/255). And what a cell's merge leaves alone (a mast's lamp with its own glow) merged across the park. At the park
+  **440 → ~300 draws**, from Main Street **169 → 98**; the stills the same. Only where the materials aren't yet
+  patched when they're merged — the park's are; a district's are patched first, so its plain pieces stay a
+  material each (few: the town's are vertex-coloured kit pieces and pictures).
+- **The far trees by squares** (`tp/grounds-stream.ts` `fillFar`, `FAR_TREE_CELL` 256 m; `?fartrees=block`): the far
+  blocks' birches, bare trees and spruce cards a draw a kind a square, a square made again whole when its blocks
+  change. Main Street **69 → 24 draws**; the tree line the same.
+- **A parked car's plain parts** (`tp/car/glb.ts` `baked`): the mid file's baked `plain` mesh a part each got its
+  own material as it was read, so the parked car's merge left them a draw each — one material again, as the file's
+  was: a parked mid car **27 → ~12 draws** (the lot's four: 105 → 52).
+
+Left of F4: the 20–30 signs each with its own canvas (an atlas), the kit buildings' far levels (6 draws for ~900
+triangles: their library textures), the land's blocks.
+
+**Phase 5: not built as written.** The parked cars' draws were the mid model's unmerged parts (above), not the
+whole model's: with phase 1 a whole car is the one I'm at. Its ~100 draws in Blender (`build_cars.py`: engine,
+cabin and trim merged) and the bikes' are left — plan 162's phases 7–8 still.
+
+**Phase 4: not built.** A 30 Hz cap on the poses of the people past the nearest few saves nothing where the frame
+is short of its rate: at 35 fps a frame is 28 ms, every frame is already under 30 Hz, and half of that — 17 Hz at
+3 m — shows. It would only take load off frames that already hold 60.
+
+**Phase 8 (2026-12-05): the checks.** One bench run a side (`e2e/frame-budget.mts`, `TRY=census`, lot, town and
+crowd on High, the M1's proxy and Medium 120; the build of ddf1c214): the cost section. Live, as Bia on that build
+(`e2e/zz-p161-eval.mts`): the Kart Park's four paint materials carry the Grounds' program key (patched as every
+other thing of the Grounds is: the snow, the fog); a thing added deep under the town has its matrix the next frame;
+a thing moved there with no one told shows within four passes — and that check found phase 7 late a **second**
+time on a thing that keeps moving, where a group of many sits under a child of few (the child's turn took the whole
+group in one go, so the group never learnt which of its own children had moved): fixed in 215c27a9 with its test
+(`lazy-matrices.test.ts`, red on the code before), 24 things moved twice each live: late once (≤ 3 frames), then
+the next pass. Stills side by side, phase 1's build against the last: a person's shadow, the Kart Park, the lot's
+parked cars from two sides, the far tree line, the woods — the same. The memcheck: see the cost section.
+
+**Not run:** the localized Playwright specs this phase lists (people-3d, wardrobe, cloth, the cars', bikes, damage,
+godmode-vehicles): every one of them swaps the shared dev world for its fixture and most log in as Ana. What they
+would cover was checked by the unit tests (`life-shadow`, `merge-static`, `lazy-matrices`), the probes above and
+the stills; **God mode moving a town piece with the quiet pass on wasn't exercised by hand**.
+
 ## Cost section
 
-To be written with phase 8 (plan 161's rule): draws, objects, main ms, GPU ms and heap at the town and the crowd,
-against 0dd471c6.
+One run a side, the same machine and settings, 2026-12-05: phase 1's build (720c5c95 — the parked cars already at
+their mid model) against the last (ddf1c214; 215c27a9's fix changes no number). "12-05" is the bench at the top of
+this plan (6ab4b710), fps only.
+
+| | 12-05 fps | fps | main ms | GPU process ms | matrices ms | shadow ms | objects |
+|---|---|---|---|---|---|---|---|
+| **High 2×** town still | 53 | 59.9 → 59.9 | 11.9 → **10.4** | 16.8 → 16.7 | 1.7 → 1.1 | 0.8 → 0.6 | 9,694 → 8,973 |
+| town walk | 54 | 56.0 → 52.2 | 16.7 → **11.3** | 18.0 → 17.7 | 1.8 → 1.3 | 0.7 → 0.6 | 10,075 → 9,538 |
+| crowd (20 within 6 m) | 35 | 33.1 → **38.8** | 27.9 → **24.0** | 30.4 → 26.9 | 2.0 → 1.5 | 2.8 → 1.3 | 11,158 → 11,417 |
+| **The M1's proxy, Low** town still | 34 | 31.7 → **35.1** | 29.4 → **22.3** | 16.4 → 10.7 | 4.0 → 2.9 | — | 9,834 → 9,317 |
+| town walk | 28 | 28.0 → 29.2 | 31.0 → **23.5** | 12.1 → 11.3 | 4.3 → 3.0 | — | 10,017 → 9,384 |
+| crowd | 20 | 18.1 → **23.5** | 51.9 → **40.1** | 21.8 → 18.1 | 4.6 → 4.0 | — | 10,688 → 11,185 |
+| **Medium 120** town still / walk | 84 / 74 | 89.8 / 83.3 | 10.4 / 9.7 | 11.0 / 11.4 | 1.4 | 0.7 | 9,678 |
+| crowd | 48 | 48.8 | 19.8 | 20.5 | 1.5 | 1.1 | 11,438 |
+
+- **Draws**, counted by owner over a second of frames (the bench's own column reads one frame, shadow refreshes and
+  all: 1,333 and 869 for the same still town on phase 1's build, 692 and 697 on the last): the lot's four parked
+  cars 213 → 84 → 52; Main Street's Kart Park 169 → 98 and far trees 69 → 24; a crowd's shadows 257 → 65. A whole
+  person is still 22 draws (13 opaque, 9 see-through).
+- **The lot** (nothing here was aimed at it): High 60.1 fps at 8.4 ms, the M1's proxy 57.0 at 16.0 ms, Medium 97–108.
+- **What F5 asked and what's there.** The crowd on the M1's proxy: wanted ≥ 35 fps, **23.5** (40 ms of main thread;
+  the frames over 50 ms 53 → 3). Main Street there: wanted ≥ 55, **35 standing, 29 walking**. On High the town
+  holds 60 standing; walking it reads 52–56 run to run with the main thread at 11 ms — the frames it drops are the
+  walk's own (the storey lap, the blocks coming in), not the draws. The crowd on High is the GPU's as much as the
+  main thread's now (26.9 ms of GPU process a frame).
+- **Heap**: the bench's reading at each stop depends on the stops before it (1,392 → 1,530 MB at the still town
+  with the lot run first this time; 1,291 on phase 7's run of the town alone): not a figure to compare. The
+  memcheck is: three cycles on the last build (the short car's life,
+  no long road; `e2e/memcheck.mts`), every line ok — the page's heap 1,526 → 1,547 MB against the warm cycle
+  (allowed +153), geometries 4,164 → 4,212, textures 618 → 615, programs 367 → 364; the world-server's heap
+  236.1 → 236.5 MB.
+- **What it cost in code**: `chars/life-shadow.ts` (one geometry a person a side), `tp/lazy-matrices.ts`'s turns,
+  `tp/merge-static.ts`'s paint, `tp/grounds-stream.ts`'s `fillFar`; three flags to see the old way
+  (`?paint=off`, `?fartrees=block`, phase 1's car range in `car/cars.ts`).
+
+**Left, by what the numbers say:** the crowd is people — 22 draws each and their poses (people 6.1 ms + matrices 4.0
+of the M1's 40); F1's merged person was dropped on phase 1's bench (the 6–11 m ring, where it would apply, already
+holds), so the next step there is fewer draws on the *near* person (the 9 see-through ones: brows 5, lashes 3
+could be one card set) rather than a far stand-in. The town on the M1 is `main` — three's own render list and
+draw calls for ~650 draws: the signs' atlas, the kit buildings' far levels and the land's blocks (phase 6's
+leftovers), and phase 5's cars in Blender.
