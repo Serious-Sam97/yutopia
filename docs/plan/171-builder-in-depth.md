@@ -443,3 +443,20 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   words, "Buck · log 2/4", "Roll the log", the feed gauge with its bind line, the stage and its nails, the nail's
   place on the wall, "on the beat / bent", the pile and the rubble on the card, the grade and what was docked, each
   hand's share, the yard's stock on the phone.
+
+### Phase 23 — checks (2026-12-06)
+
+- Suites: shared builder/jobs/felling/mill/site 28 green (avatar's "one style" red at HEAD, not this); client
+  `builder-math.test.ts` 9; world-server `builder.test.ts` 8 (felling by the cuts, Timber! and the barber chair,
+  trunk → buck → roll → plant → saw by hand → bundle → the yard's stock; the house: order, join, stages, a bent
+  nail, the grade; the demolition: rubble and salvage; costs on; two on a tree; the crew). Typecheck clean.
+- Live, the offline world (:2667) and a prod build (:3114), `e2e/zz-builder171.mts`: hired, the hard hat on; a
+  birch notched (the bar: "51% · in time! · leans left"), felled by a back cut, lying, limbed, bucked into three
+  logs; one to the saw — the feed gauge, a bind ("Bound — clearing the blade…"), sawn through, a bundle on the
+  outfeed. No page errors. Stills: `apps/client/design/plan171/`.
+- Not checked live: the hammer's nail place and beat, the order, joining, the rubble, planting (server tests only);
+  the saw's lever on the mouse button itself (the probe sends the lever); frame time and memcheck weren't run.
+- What the plan asked that isn't there (each said under its phase): the fall and the logs on Jolt, the cart, cant
+  hook and bucksaw, three woods, the footing dug, material carried to the piece, the scaffold (phase 10), the work
+  library and small jobs (14), staged building on your own lot (16), stands and their board, the crew at your
+  side, new models (19) beyond the hat, new recordings (20), clips (21).

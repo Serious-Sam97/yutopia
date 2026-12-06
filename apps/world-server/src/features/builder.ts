@@ -71,7 +71,6 @@ import {
   refundFor,
   SAPLING_MAX,
   SAW,
-  SAW_MS,
   type SawRun,
   type Site,
   SMASH_BACK,

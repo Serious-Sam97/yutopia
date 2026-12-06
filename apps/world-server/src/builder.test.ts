@@ -9,7 +9,6 @@ import {
   FOREMAN,
   FOREMAN_ID,
   hitsFor,
-  PLANKS_PER_LOG,
   pileAt,
   SAW,
   type SawRun,
