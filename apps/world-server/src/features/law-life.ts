@@ -19,6 +19,7 @@ import {
   type CrimeKind,
   CUFF_MS,
   CUFF_REACH,
+  type ForceOn,
   type Found,
   type LawCall,
   LIFE,
@@ -29,6 +30,7 @@ import {
   SEAT_REACH,
   type Temper,
   temperBy,
+  WARNING_REACH,
 } from "@yutopia/shared/law";
 import { Npc, type Player } from "../schema.ts";
 import type { WorldClient, WorldRoom } from "../WorldRoom.ts";
@@ -42,7 +44,8 @@ export interface LifeDeps {
   whereIs(x: number, y: number): string;
   call(o: Omit<LawCall, "id" | "at" | "where" | "state" | "takers" | "priority">): LawCall;
   endCall(id: string, end: CallEnd): void;
-  booked(name: string, charges: CrimeKind[], stars: number, officer: Player): void;
+  /** `since`: wanted from then; `shot`: an officer's bullet in them on the way */
+  booked(name: string, charges: CrimeKind[], stars: number, officer: Player, since: number, shot: boolean): void;
   act(p: Player, what: string, withSid: string, ms: number): void;
   say(sid: string, en: string, pt: string, tone?: "info" | "warn"): void;
   night(): boolean;
@@ -79,6 +82,9 @@ export interface Suspect {
   shoveAt: number;
   /** tased or shot down by an officer at some point (phase 6's clean arrest) */
   forced: boolean;
+  /** (phase 6) an officer's bullet in them (no clean arrest); a warning shot heard already */
+  shot: boolean;
+  warned: boolean;
   /** (phase 5) searched: what was on them; being searched (by whom, done at) */
   found: Found[] | null;
   searching: { by: string; until: number } | null;
@@ -100,6 +106,9 @@ export interface LawLife {
    *  stiff `ms` */
   order(officer: Player): void;
   tackled(id: string, ms: number): void;
+  /** (phase 6) one of ours as force meets them (null: not ours); a warning shot of `officer`'s heard */
+  force(id: string): ForceOn | null;
+  warned(officer: Player): void;
   dispose(): void;
 }
 
@@ -243,6 +252,8 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
       shoves: 0,
       shoveAt: 0,
       forced: false,
+      shot: false,
+      warned: false,
       found: null,
       searching: null,
     };
@@ -277,6 +288,7 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
       const s = all.get(id);
       if (!s) return;
       s.forced = true;
+      s.shot = true;
       fall(s, 20_000);
     },
     stun: (id, ms) => {
@@ -409,7 +421,14 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
         s.booking = null;
         if (!by || !D.onDuty(by)) continue;
         D.act(by, "", "", 0);
-        D.booked(n.name, [s.crime], s.stars, by);
+        D.booked(
+          n.name,
+          s.found?.includes("gun") && s.crime !== "holdup" ? [s.crime, "armed"] : [s.crime],
+          s.stars,
+          by,
+          s.bornAt,
+          s.shot,
+        );
         D.endCall(s.call, "arrest");
         s.state = "cell";
         s.led = "";
@@ -681,6 +700,31 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
       for (const s of all.values()) {
         if (s.state !== "at" || s.npc.level !== officer.level) continue;
         if (Math.hypot(s.npc.x - officer.x, s.npc.y - officer.y) <= ARREST.order) answer(s, officer, now);
+      }
+    },
+    force(id) {
+      const s = all.get(id);
+      if (!s) return null;
+      return {
+        stars: s.stars,
+        armed: OFFENCES[s.kind].armed && !s.found,
+        hands: s.state === "up",
+        cuffed: s.state === "cuffed" || s.state === "cell",
+      };
+    },
+    warned(officer) {
+      for (const s of all.values()) {
+        if (s.state !== "run" || s.warned || s.npc.level !== officer.level) continue;
+        if (Math.hypot(s.npc.x - officer.x, s.npc.y - officer.y) > WARNING_REACH) continue;
+        // (L.A. Noire's: a runner thinks again, once — with a gun plainly out)
+        s.warned = true;
+        if (temperBy(Math.random(), s.kind, true, 2) === "comply") {
+          s.state = "up";
+          s.pts = [];
+          s.npc.a = ANIM.idle;
+          s.npc.mood = "";
+          setAct(s.npc, "hands");
+        }
       }
     },
     tackled(id, ms) {

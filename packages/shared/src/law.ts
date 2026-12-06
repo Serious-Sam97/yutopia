@@ -576,3 +576,34 @@ export const FOUND = {
   can: ["a spray can", "uma lata de spray"],
 } as const;
 export type Found = keyof typeof FOUND;
+
+// ── (plan 169 phase 6, F3a) force, a ladder: presence → order → taser → gun ──
+/** What the suspect is, as the officer's force meets them. */
+export interface ForceOn {
+  stars: number;
+  /** a gun in their hand, or one used in what they're wanted for */
+  armed: boolean;
+  /** hands up; in cuffs */
+  hands: boolean;
+  cuffed: boolean;
+}
+/** Off the ladder — what the badge's rules call it (EN, PT), or null when it's on it: any force on the cuffed; a shot
+ *  at the surrendered; lethal force on an unarmed suspect of one or two stars. (The taser on a wanted suspect is on
+ *  it; on the unwanted it was a strike already.) */
+export function offLadder(use: "taser" | "gun", s: ForceOn): [string, string] | null {
+  if (s.cuffed)
+    return use === "gun"
+      ? ["shot someone in cuffs", "atirou em alguém algemado"]
+      : ["tased someone in cuffs", "deu choque em alguém algemado"];
+  if (use === "taser") return null;
+  if (s.hands) return ["shot someone who'd surrendered", "atirou em alguém que se rendeu"];
+  if (!s.armed && s.stars <= 2)
+    return ["used lethal force on an unarmed suspect", "usou força letal contra um suspeito desarmado"];
+  return null;
+}
+/** The charges that mean a weapon was used. */
+export const ARMED_CHARGES: readonly CrimeKind[] = ["shots", "holdup", "robbery", "down", "armed"];
+/** A clean arrest (no shot into them, no strike over it): this much more. */
+export const CLEAN_BONUS = 0.25;
+/** A warning shot: runners this near (m) think again, once. */
+export const WARNING_REACH = 30;

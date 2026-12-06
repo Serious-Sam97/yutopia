@@ -6,6 +6,7 @@ import { nightness } from "@yutopia/shared/dark";
 import { BUILDINGS, STATION, wayAt } from "@yutopia/shared/grounds";
 import { CITY_ARRIVAL } from "@yutopia/shared/jobs";
 import {
+  ARMED_CHARGES,
   ARREST,
   BOOK_ACT_MS,
   BOOK_REACH,
@@ -15,6 +16,7 @@ import {
   CALLERS,
   type CallEnd,
   CIRCLE_SHIFT_MS,
+  CLEAN_BONUS,
   CRIMES,
   type CrimeKind,
   CUFF_MAX_MS,
@@ -32,6 +34,7 @@ import {
   DRIFT,
   dispatchLine,
   FIRED_MS,
+  type ForceOn,
   type Found,
   HANDS_MIN_MS,
   inSight,
@@ -51,6 +54,7 @@ import {
   OFFICER_RUN,
   OFFICER_SEES,
   OFFICER_WALK,
+  offLadder,
   PAY_A_STAR,
   packLaw,
   plateFor,
@@ -147,6 +151,9 @@ interface Rec {
   /** (plan 169 phase 5) broke out of the cuffing: not to be cuffed till then; tore loose of the grip (cuffed, not
    *  led); the next window to tear loose in, its end, the presses in it, the officer holding through it; a gun was
    *  on them when taken; searched, and what was found */
+  /** (plan 169 phase 6) wanted since; shot by an officer since (no clean arrest) */
+  since?: number;
+  unclean?: boolean;
   freeUntil?: number;
   told?: number;
   loose?: boolean;
@@ -466,6 +473,10 @@ registerFeature((room: WorldRoom) => {
     const lastAt = r.last.get(pd.kind) ?? 0;
     r.last.set(pd.kind, now);
     if (now - lastAt < REPEAT_MS * T && r.stars > 0) return;
+    if (r.stars <= 0) {
+      r.since = now;
+      r.unclean = false;
+    }
     r.stars = starsAfter(r.stars, pd.kind);
     r.charges = [...r.charges.filter((k) => k !== pd.kind), pd.kind].slice(-6);
     // (the circle where it was done — an officer seeing them moves it; plan 152: never centred on them)
@@ -583,10 +594,32 @@ registerFeature((room: WorldRoom) => {
       // a wanted suspect hurt by an officer is the job)
       const victim = o.sid ? room.state.players.get(o.sid) : undefined;
       if (onDuty(by) && (kind === "hurt" || kind === "down" || kind === "shots" || kind === "officer")) {
-        if (victim && (recs.get(victim.uid)?.stars ?? 0) > 0) return;
-        if (kind === "shots") return;
-        // (plan 169 phase 4: an NPC suspect hurt by an officer is the job too — the ladder's rules are phase 6's)
-        if (o.npc && hooks.life?.on(o.npc)) return;
+        // (plan 169 phase 6, F3a: a wanted suspect hurt by an officer is the job — on the ladder; off it — the
+        // cuffed, the surrendered, an unarmed one of 1–2★ — a strike; either way the arrest's no longer clean)
+        const vr = victim ? recs.get(victim.uid) : undefined;
+        if (victim && vr && vr.stars > 0) {
+          vr.unclean = true;
+          const off = offLadder("gun", forceOn(vr, victim));
+          if (off && now - r.strikeAt > REPEAT_MS * T) {
+            r.strikeAt = now;
+            strike(by, off);
+          }
+          return;
+        }
+        // (a shot that hit nobody: a warning — runners near think again, once)
+        if (kind === "shots") {
+          hooks.life?.warned(by);
+          return;
+        }
+        const sus = o.npc ? hooks.life?.force(o.npc) : null;
+        if (sus) {
+          const off = offLadder("gun", sus);
+          if (off && now - r.strikeAt > REPEAT_MS * T) {
+            r.strikeAt = now;
+            strike(by, off);
+          }
+          return;
+        }
         // (once for a burst: a strike for downing someone with no stars, or for any NPC hurt)
         if ((kind === "down" || o.npc) && now - r.strikeAt > REPEAT_MS * T) {
           r.strikeAt = now;
@@ -1046,12 +1079,16 @@ registerFeature((room: WorldRoom) => {
       const key = `${officer.uid}|${r.uid}`;
       const again = now - (bookedAt.get(key) ?? 0) < BOOK_AGAIN_MS;
       bookedAt.set(key, now);
-      if (!again) void room.jobs?.done(officer, "police", PAY_A_STAR * n, XP_A_STAR * n, `arrest:${p.name}`);
+      // (plan 169 phase 6: a clean arrest — no shot into them, no strike of the officer's since they were wanted)
+      const clean = !r.unclean && rec(officer.uid).strikeAt < (r.since ?? 0);
+      const pay = Math.round(PAY_A_STAR * n * (clean ? 1 + CLEAN_BONUS : 1));
+      if (!again) void room.jobs?.done(officer, "police", pay, XP_A_STAR * n, `arrest:${p.name}`);
       say(
         officer.sid,
-        `${p.name} booked: ${n} ★.${again ? " (Booked by you within the hour: no pay.)" : ""}`,
-        `${p.name} fichado: ${n} ★.${again ? " (Fichado por você há menos de uma hora: sem pagamento.)" : ""}`,
+        `${p.name} booked: ${n} ★.${clean && !again ? " A clean arrest: +25%." : ""}${again ? " (Booked by you within the hour: no pay.)" : ""}`,
+        `${p.name} fichado: ${n} ★.${clean && !again ? " Prisão limpa: +25%." : ""}${again ? " (Fichado por você há menos de uma hora: sem pagamento.)" : ""}`,
       );
+      r.unclean = false;
     }
     sync(r.uid, true);
     pushBoard(true);
@@ -1133,12 +1170,18 @@ registerFeature((room: WorldRoom) => {
       const call = calls.find((c) => c.id === id);
       if (call) closeCall(call, end, Date.now());
     },
-    booked(name, charges, stars, officer) {
+    booked(name, charges, stars, officer, since, shot) {
       const now = Date.now();
       records.push({ uid: 0, name, charges, stars, by: officer.name, at: now });
       if (records.length > 60) records.splice(0, records.length - 60);
-      void room.jobs?.done(officer, "police", PAY_A_STAR * stars, XP_A_STAR * stars, `arrest:${name}`);
-      say(officer.sid, `${name} booked: ${stars} ★.`, `${name} fichado: ${stars} ★.`);
+      const clean = !shot && rec(officer.uid).strikeAt < since;
+      const pay = Math.round(PAY_A_STAR * stars * (clean ? 1 + CLEAN_BONUS : 1));
+      void room.jobs?.done(officer, "police", pay, XP_A_STAR * stars, `arrest:${name}`);
+      say(
+        officer.sid,
+        `${name} booked: ${stars} ★.${clean ? " A clean arrest: +25%." : ""}`,
+        `${name} fichado: ${stars} ★.${clean ? " Prisão limpa: +25%." : ""}`,
+      );
       pushBoard(true);
     },
     act,
@@ -1148,6 +1191,13 @@ registerFeature((room: WorldRoom) => {
     cellAt: (i) => CELL_SPOTS[i % CELL_SPOTS.length],
   });
   hooks.life = life;
+  /** (plan 169 phase 6) a player suspect as force meets them */
+  const forceOn = (r: Rec, q: Player): ForceOn => ({
+    stars: r.stars,
+    armed: !!q.gun || !!r.armed || r.charges.some((c) => ARMED_CHARGES.includes(c)),
+    hands: r.hands,
+    cuffed: !!r.cuffedBy,
+  });
   const suspectFor = (client: WorldClient, sid: unknown, reach: number) => {
     const me = room.state.players.get(client.sessionId);
     const q = room.state.players.get(String(sid ?? ""));
@@ -1603,23 +1653,26 @@ registerFeature((room: WorldRoom) => {
           who = q.sid;
           room.fightAt.set(q.sid, now);
           // (F7a: tasing someone with no stars is a strike)
-          if (officer && r.stars <= 0 && now - rec(officer.uid).strikeAt > REPEAT_MS * T) {
+          const cuffedOff = officer && r.stars > 0 ? offLadder("taser", forceOn(r, q)) : null;
+          if (officer && (r.stars <= 0 || cuffedOff) && now - rec(officer.uid).strikeAt > REPEAT_MS * T) {
             rec(officer.uid).strikeAt = now;
-            strike(officer, ["tased someone with no warrant", "deu choque em alguém sem mandado"]);
+            strike(officer, cuffedOff ?? ["tased someone with no warrant", "deu choque em alguém sem mandado"]);
           }
           sync(q.uid, true);
         }
       } else if (hit.npc) {
         for (const s of room.npcShots) if (s.hittable(hit.npc)) s.stun?.(hit.npc, TASER.drop, by.x, by.y);
         who = hit.npc;
+        const sus = life.force(hit.npc);
+        const off = sus ? offLadder("taser", sus) : null;
         if (
           officer &&
           !hit.npc.startsWith("cop:") &&
-          !life.on(hit.npc) &&
+          (!sus || off) &&
           now - rec(officer.uid).strikeAt > REPEAT_MS * T
         ) {
           rec(officer.uid).strikeAt = now;
-          strike(officer, ["tased someone in town", "deu choque em alguém na cidade"]);
+          strike(officer, off ?? ["tased someone in town", "deu choque em alguém na cidade"]);
         }
       }
     }

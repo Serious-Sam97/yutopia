@@ -13,6 +13,7 @@ import {
   OFFENCE_KINDS,
   OFFENCES,
   offenceBy,
+  offLadder,
   responsePay,
   SIGHT,
   tackles,
@@ -102,4 +103,14 @@ test("(169 phase 5) a tackle: a sprint into a runner's back, near — not head o
   assert.equal(tackles(o, { x: 5, y: 0 }, s, { x: 1, y: 0 }), false, "they're walking");
   assert.equal(tackles(o, { x: 5, y: 0 }, { x: 3, y: 0 }, { x: 4, y: 0 }), false, "too far");
   assert.equal(CUFF_MS, ARREST.ratchet * 3);
+});
+test("(169 phase 6) the ladder: what's off it", () => {
+  const sus = { stars: 2, armed: false, hands: false, cuffed: false };
+  assert.equal(offLadder("taser", sus), null);
+  assert.match(offLadder("gun", sus)?.[0] ?? "", /unarmed/);
+  assert.equal(offLadder("gun", { ...sus, stars: 3 }), null);
+  assert.equal(offLadder("gun", { ...sus, armed: true }), null);
+  assert.match(offLadder("gun", { ...sus, armed: true, hands: true })?.[0] ?? "", /surrendered/);
+  assert.match(offLadder("taser", { ...sus, cuffed: true })?.[1] ?? "", /algemado/);
+  assert.equal(offLadder("taser", { ...sus, hands: true }), null);
 });

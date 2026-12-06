@@ -333,3 +333,20 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   phase 9's units, who need it too); the officer sets no pace on the lead and the loose run isn't capped at 80%;
   a missed tackle doesn't stumble (no key to miss with); the order's, the search's and the tackle's bodies are
   phase 15's; NPC suspects don't struggle or tear loose.
+
+### Phase 6 — force, a ladder (done)
+
+- Shared `offLadder(use, suspect)` (the suspect as force meets them: stars, armed, hands up, cuffed) → what the
+  badge's rules call it, or null: any force on the cuffed; a shot at the surrendered; lethal force on an unarmed
+  suspect of 1–2★. Armed: a gun in hand, one found, or a charge that used one (`ARMED_CHARGES`). `CLEAN_BONUS`
+  0.25, `WARNING_REACH` 30 m.
+- law.ts `crime()`: an officer's bullet in a wanted player is the job — unless it's off the ladder: a strike (a
+  rank; three in a day fired, kept by phase 1), once a burst; the same for an NPC suspect (`life.force`). The taser
+  on the cuffed is a strike (player or NPC); on a wanted suspect otherwise it's on the ladder.
+- The warning shot: an officer's shot that hits nobody — NPC runners within 30 m think again, once (their temper
+  re-rolled as with a gun shown and two officers).
+- A clean arrest (no officer's bullet in them since they were wanted, no strike of the booking officer's since):
+  +25% on the arrest's pay, said on the booking ("A clean arrest: +25%"); NPC suspects the same.
+- Tests: shared "(169 phase 6)"; law.test.ts "(169 phase 6, F3a)" — the suite 16.
+- Left: tyres as a step (phase 8); the taser before any order isn't held against the officer; the ladder's step
+  on the HUD is phase 16's.

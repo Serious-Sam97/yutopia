@@ -694,6 +694,8 @@ test("(169 phase 4, F1a) a townsperson offends: a call with no player suspect; t
   assert.equal(call().end, "arrest");
   await waitFor(() => (o.money?.bank ?? 0) > before, 3000);
   await waitFor(() => !!o.board?.records.some((x) => x.name === s.npc.name && x.uid === 0));
+  // (phase 6: nobody shot, no strike: clean)
+  assert.ok(o.toasts.some((t) => /clean arrest/.test(t)));
   // their time sat: gone
   await waitFor(() => !r.state.npcs.has(s.id), 6000);
 });
@@ -779,4 +781,37 @@ test("(169 phase 5) 'Stop! Police!' from 15 m: a townsperson at something answer
   assert.ok(q.fellAt > 0);
   await waitFor(() => q.fellAt === 0, 3000);
   await waitFor(() => s.state === "up", 4000);
+});
+test("(169 phase 6, F3a) off the ladder: a shot into the surrendered, lethal force on an unarmed 1★, a taser on the cuffed — a strike each; an armed one not given up is the job", async () => {
+  const o = await person(14741, 14741);
+  const s = await person(14742, 14741);
+  await onPoliceDuty(o);
+  const b = STATION.booking;
+  await standAt(s, b.x - 1.5, b.z, inside());
+  await standAt(o, b.x, b.z, inside());
+  const { r, q } = await schemaOf(s);
+  const oq = (await schemaOf(o)).q;
+  const life = r.law?.life;
+  assert.ok(life);
+  r.law?.crime("theft", q);
+  await waitFor(() => (s.law?.stars ?? 0) === 2);
+  s.room.send("law:hands", { up: true });
+  await waitFor(() => (me(s.room).law & LAW.hands) !== 0);
+  r.law?.crime("hurt", oq, { sid: s.room.sessionId });
+  await waitFor(() => o.toasts.some((t) => /shot someone who'd surrendered/.test(t)));
+  await waitFor(() => (o.law?.strikes ?? 0) === 1);
+  // (the officer's no suspect of their own force)
+  assert.equal(o.law?.stars ?? 0, 0);
+  // an armed townsperson, not given up: the job — unarmed and 1★: a strike
+  const armed = life.spawn("holdup", oq, { x: b.x + 30, y: b.z });
+  const meek = life.spawn("vandal", oq, { x: b.x + 34, y: b.z });
+  assert.ok(armed && meek);
+  await sleep(2200);
+  r.law?.crime("hurt", oq, { npc: armed.id });
+  await sleep(300);
+  assert.equal(o.law?.strikes ?? 0, 1);
+  r.law?.crime("hurt", oq, { npc: meek.id });
+  await waitFor(() => o.toasts.some((t) => /lethal force on an unarmed/.test(t)));
+  await waitFor(() => (o.law?.strikes ?? 0) === 2);
+  assert.deepEqual(life.force(armed.id), { stars: 3, armed: true, hands: false, cuffed: false });
 });
