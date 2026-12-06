@@ -400,7 +400,7 @@ export interface ClientMessages {
   "case:ask": { id: string };
   /** (plan 172 phase 4) someone of the town asked about last night (beside them) */
   "case:canvass": { npc: string };
-  "case:judge": { id: string; v: Verdict; proof?: string };
+  "case:judge": { id: string; v: Verdict; proof?: string; claim?: number };
   "case:pin": { id: string; on: boolean };
   /** (plan 172 phase 5) two pinned cards joined into a conclusion, read `r` (READINGS); the creature photographed */
   "case:conclude": { a: string; b: string; r: number };

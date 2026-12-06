@@ -87,6 +87,8 @@ export function MindPlace({ objectId }: { objectId: string }) {
   const [inHand, setInHand] = useState<{ id: string; lens: boolean } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [proofFor, setProofFor] = useState<string | null>(null);
+  // (plan 172, what was left) an account told claim by claim: which one the lie called points at
+  const [claim, setClaim] = useState(0);
   const [ruled, setRuled] = useState<Set<Weakness>>(() => new Set());
   const pt = lang() === "pt";
   const L = pt ? 1 : 0;
@@ -435,6 +437,24 @@ export function MindPlace({ objectId }: { objectId: string }) {
                           ))}
                         </div>
                       )}
+                      {proofFor === q.id && (!q.judged || q.retry) && q.claims && (
+                        <div className={s.row} style={{ marginTop: 4 }} data-mind-claims="">
+                          <span style={{ fontSize: 11, opacity: 0.75 }}>
+                            {pt ? "Qual parte é mentira:" : "Which part is the lie:"}
+                          </span>
+                          {q.claims.map((c, i) => (
+                            <button
+                              key={c[0]}
+                              type="button"
+                              className={`${s.string} ${claim === i ? s.gold : ""}`}
+                              onClick={() => setClaim(i)}
+                              data-mind-claim={i}
+                            >
+                              {c[L]}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       {proofFor === q.id && (!q.judged || q.retry) && (
                         <div className={s.row} style={{ marginTop: 4 }}>
                           <span style={{ fontSize: 11, opacity: 0.75 }}>{pt ? "Prova:" : "Proof:"}</span>
@@ -447,7 +467,12 @@ export function MindPlace({ objectId }: { objectId: string }) {
                               type="button"
                               className={s.string}
                               onClick={() => {
-                                send?.("case:judge", { id: q.id, v: "lie", proof: c.id });
+                                send?.("case:judge", {
+                                  id: q.id,
+                                  v: "lie",
+                                  proof: c.id,
+                                  ...(q.claims ? { claim } : {}),
+                                });
                                 setProofFor(null);
                               }}
                               data-mind-proof={c.id}
@@ -455,6 +480,26 @@ export function MindPlace({ objectId }: { objectId: string }) {
                               {c.name?.[L]}
                             </button>
                           ))}
+                          {/* (plan 172, what was left) or their own routine: where they usually are, till when */}
+                          {p.at?.usual && (
+                            <button
+                              type="button"
+                              className={s.string}
+                              onClick={() => {
+                                send?.("case:judge", {
+                                  id: q.id,
+                                  v: "lie",
+                                  proof: `routine:${p.npc}`,
+                                  ...(q.claims ? { claim } : {}),
+                                });
+                                setProofFor(null);
+                              }}
+                              data-mind-proof="routine"
+                              title={p.at.usual[L]}
+                            >
+                              {pt ? "A rotina dela(e)" : "Their routine"}: {p.at.usual[L]}
+                            </button>
+                          )}
                           {/* (plan 172 phase 4) or what someone else told you */}
                           {v.people
                             .filter((o) => o.npc !== p.npc)
@@ -465,7 +510,12 @@ export function MindPlace({ objectId }: { objectId: string }) {
                                 type="button"
                                 className={s.string}
                                 onClick={() => {
-                                  send?.("case:judge", { id: q.id, v: "lie", proof: x.id });
+                                  send?.("case:judge", {
+                                    id: q.id,
+                                    v: "lie",
+                                    proof: x.id,
+                                    ...(q.claims ? { claim } : {}),
+                                  });
                                   setProofFor(null);
                                 }}
                                 data-mind-proof={x.id}

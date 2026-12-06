@@ -56,6 +56,7 @@ import {
   readingText,
   reopen,
   rng,
+  routineProof,
   type Statement,
   strikeAgain,
   TRAIL,
@@ -1114,4 +1115,38 @@ test("plan 172, the rest: a night of it shakes someone new — a bystander not y
     w.links.where = [...w.pins];
     assert.equal(answer(w, "where", q.answer), null);
   }
+});
+
+test("the alibi against the routine: a liar whose shift ends in the evening 'worked late'; their own routine proves it", () => {
+  let seen = 0;
+  for (let seed = 1; seed < 60 && seen < 3; seed++) {
+    const w = {
+      ...world,
+      people: world.people.map((p) => ({ ...p, work: p.work ?? "diner", shift: { from: 9, to: 18 } })),
+    };
+    const d = generateCase(`r${seed}`, seed, kindsFor(world)[seed % 6], w);
+    if (!d) continue;
+    const liar = d.people.find((p) => p.says.some((x) => x.proof === routineProof(p.npc)));
+    if (!liar) continue;
+    seen++;
+    assert.equal(checkCase(d), null);
+    const lie = liar.says.find((x) => x.proof === routineProof(liar.npc));
+    assert.ok(lie && lie.is === "lie" && lie.confess);
+    assert.equal(liar.says.filter((x) => x.q[0] === lie.q[0]).length, 1, "asked once where they were");
+    const run = newRun(d, 1, "A", 0);
+    run.heard.push(lie.id);
+    // (told claim by claim: the false one is the hours — the wrong claim called isn't right)
+    assert.equal(lie.claims?.length, 3);
+    assert.equal(
+      viewOf(run)
+        .people.flatMap((p) => p.says)
+        .find((x) => x.id === lie.id)?.claims?.length,
+      3,
+    );
+    assert.equal(judge(run, lie.id, "lie", routineProof(liar.npc), 0), false);
+    const again = newRun(d, 1, "A", 0);
+    again.heard.push(lie.id);
+    assert.equal(judge(again, lie.id, "lie", routineProof(liar.npc), lie.false), true);
+  }
+  assert.ok(seen > 0, "some case takes the shape");
 });

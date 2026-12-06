@@ -407,6 +407,11 @@ registerFeature((room: WorldRoom) => {
         name: q.name,
         ...(q.home ? { home: doorOf(q.home) ?? undefined } : {}),
         ...(q.work ? { work: nameOf(q.work) || undefined } : {}),
+        // (plan 172: their real shift — an alibi can be held against it)
+        ...(() => {
+          const b = room.cast.get(q.key)?.behaviour;
+          return q.work && b && b.hours === "shift" ? { shift: { from: b.from, to: b.to } } : {};
+        })(),
       }));
     const office = all.filter((q) => !q.taken && q.level === room.home).map((q) => ({ npc: q.key, name: q.name }));
     fixed ??= fixedSpots();
@@ -968,7 +973,13 @@ registerFeature((room: WorldRoom) => {
     const st = statement(run, id);
     if (!st) return;
     const second = !!run.judged[id];
-    const r = judge(run, id, v as Verdict, m?.proof ? String(m.proof) : undefined);
+    const r = judge(
+      run,
+      id,
+      v as Verdict,
+      m?.proof ? String(m.proof) : undefined,
+      typeof m?.claim === "number" ? Math.round(m.claim) : undefined,
+    );
     if (r === "unheard") return;
     if (r === "judged")
       return say(p, bi("You've made up your mind on that one.", "Você já decidiu sobre essa."), "warn");

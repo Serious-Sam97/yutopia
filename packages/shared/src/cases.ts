@@ -663,6 +663,10 @@ export interface Statement {
   /** (plan 155) a lie pressed right: what they own up to */
   confess?: L;
   facts: string[];
+  /** (plan 172, what was left) the account claim by claim (`a` is them run together); a lie's false one — what the
+   *  detective must point at, with the proof */
+  claims?: L[];
+  false?: number;
 }
 export interface Person {
   /** the cast NPC's key ("vortex": Vortex) */
@@ -671,7 +675,11 @@ export interface Person {
   /** (plan 172 phase 4) a bystander: asked on the canvass, saw nothing, says so */
   role: "client" | "witness" | "bystander";
   says: Statement[];
+  /** (plan 172, what was left) their real working hours — what an alibi can be held against */
+  shift?: { from: number; to: number };
 }
+/** A lie's proof that is the speaker's own routine (the profile's "usually at … till …") */
+export const routineProof = (npc: string) => `routine:${npc}`;
 export interface Question {
   id: QuestionId;
   q: L;
@@ -996,15 +1004,20 @@ export function judge(
   id: string,
   v: Verdict,
   proof?: string,
+  claim?: number,
 ): "unheard" | "judged" | "proof" | "same" | boolean {
   const st = statementOf(run.def, id);
   if (!st || !run.heard.includes(id)) return "unheard";
   const was = run.judged[id];
   if (was && !canPress(was, st.s)) return "judged";
-  if (v === "lie" && (!proof || proof === id || !(run.found.includes(proof) || run.heard.includes(proof))))
+  // (a proof: a clue found, what someone else said — or the speaker's own routine, plan 172)
+  const own = proof === routineProof(st.person.npc);
+  if (v === "lie" && (!proof || proof === id || !(own || run.found.includes(proof) || run.heard.includes(proof))))
     return "proof";
   if (was && was.v === v && (v !== "lie" || was.proof === proof)) return "same";
-  const right = v === st.s.is && (v !== "lie" || proof === st.s.proof);
+  // (an account told claim by claim: the lie called is one of them — the false one)
+  const right =
+    v === st.s.is && (v !== "lie" || (proof === st.s.proof && (st.s.false === undefined || claim === st.s.false)));
   if (was && !was.right) run.wrong++;
   run.judged[id] = { v, right, n: (was?.n ?? 0) + 1, ...(v === "lie" && proof ? { proof } : {}) };
   return right;
@@ -1371,7 +1384,15 @@ export function checkCase(def: CaseDef): string | null {
     for (const s of p.says) {
       if (ids.has(s.id)) return `two of ${s.id}`;
       ids.add(s.id);
-      if (s.is === "lie" && (!s.proof || !(clueOf(def, s.proof) || (s.proof !== s.id && statementOf(def, s.proof)))))
+      if (
+        s.is === "lie" &&
+        (!s.proof ||
+          !(
+            clueOf(def, s.proof) ||
+            (s.proof !== s.id && statementOf(def, s.proof)) ||
+            (s.proof === routineProof(p.npc) && !!p.shift)
+          ))
+      )
         return `lie ${s.id} with no proof`;
     }
   const sources = new Set<string>();
@@ -1528,7 +1549,7 @@ export interface Spot {
 export interface CaseWorld {
   /** the town's people (cast NPCs with a home or work) — the taken and the witnesses (home: its door, named; work:
    *  the building's English name) */
-  people: { npc: string; name: string; home?: Spot; work?: string }[];
+  people: { npc: string; name: string; home?: Spot; work?: string; shift?: { from: number; to: number } }[];
   /** the office's NPCs (placed in the HQ): the clients */
   office: { npc: string; name: string }[];
   /** places a case can happen and a creature lair, by kind (all on the land, ground floor) */
@@ -2010,6 +2031,11 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
   const other = witnesses.find((q) => q !== liar);
   const shapeC = !!other && r() < 0.4;
   const shapeB = !shapeC && r() < 0.5;
+  // (plan 172, what was left) shape D — the alibi against the routine: the liar "worked late" at a place whose
+  // shift ends in the evening; what proves it is their own routine (the profile's). No dice thrown for it: a liar
+  // with such a shift, in neither of the other shapes.
+  const shapeD =
+    !shapeB && !shapeC && !!liar.work && !!liar.shift && liar.shift.from < liar.shift.to && liar.shift.to <= 22;
   let proofId = trail.id;
   if (shapeB) {
     const uvProof = r() < 0.5 && uvOk;
@@ -2099,8 +2125,32 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
           ),
           facts: ["where-b"],
         },
-    ...(shapeB || shapeC ? [] : [alibi(liar)]),
+    ...(shapeB || shapeC || shapeD ? [] : [alibi(liar)]),
   ];
+  if (shapeD && liar.shift) {
+    const wk = workName(liar) ?? ln("work", "o trabalho");
+    const to = Math.round(liar.shift.to) % 24;
+    liarSays[1] = {
+      q: ln("Where were you last night?", "Onde você estava ontem à noite?"),
+      a: ln(
+        `I was at ${wk[0]}, working. We shut late — past midnight. Then straight home.`,
+        `Eu estava no trabalho, ${em(wk[1])}. Fechamos tarde — depois da meia-noite. Depois, direto para casa.`,
+      ),
+      claims: [
+        ln(`I was at ${wk[0]}, working.`, `Eu estava no trabalho, ${em(wk[1])}.`),
+        ln("We shut late — past midnight.", "Fechamos tarde — depois da meia-noite."),
+        ln("Then straight home.", "Depois, direto para casa."),
+      ],
+      false: 1,
+      is: "lie",
+      proof: routineProof(liar.npc),
+      confess: ln(
+        `…No. ${cap(wk[0])} shuts at ${to}:00, you know that already. I was out by ${S[0]} — and I saw it go ${zoneWay[0]}, carrying someone.`,
+        `…Não. Lá fecha às ${to}h, você já sabe. Eu estava perto ${de(S[1])} — e vi aquilo ir ${zoneWay[1]}, carregando alguém.`,
+      ),
+      facts: ["where-b"],
+    };
+  }
   const ALONE_Q = ln("Who were you with last night?", "Com quem você estava ontem à noite?");
   if (shapeC && other) {
     const wk = workName(other);
@@ -2180,7 +2230,13 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
                   facts: ["who"],
                 },
           ]);
-    people.push({ npc: wp.npc, name: wp.name, role: "witness", says: says.map((s) => ({ ...s, id: sid() })) });
+    people.push({
+      npc: wp.npc,
+      name: wp.name,
+      role: "witness",
+      says: says.map((s) => ({ ...s, id: sid() })),
+      ...(wp.shift ? { shift: wp.shift } : {}),
+    });
   }
   if (shapeC) {
     const cross = people.flatMap((q) => q.says).find((x) => x.q === ALONE_Q);
@@ -2841,6 +2897,8 @@ export interface CaseView {
       id: string;
       q: L;
       a?: L;
+      /** (plan 172, what was left) the account claim by claim: a lie called points at one */
+      claims?: L[];
       /** (plan 172 phase 4) `right`: only once it's over, or a lie owned up to */
       judged?: { v: Verdict; right?: boolean };
       /** (plan 155 F2a) judged wrong, and may be pressed again once */
@@ -2953,7 +3011,7 @@ export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = [], tab
           return {
             id: s.id,
             q: s.q,
-            ...(run.heard.includes(s.id) ? { a: s.a } : {}),
+            ...(run.heard.includes(s.id) ? { a: s.a, ...(s.claims ? { claims: s.claims } : {}) } : {}),
             ...(j ? { judged: { v: j.v, ...(won || owned ? { right: j.right } : {}) } } : {}),
             ...(!won && canPress(j, s) ? { retry: true } : {}),
             ...(owned ? { confess: s.confess } : {}),
