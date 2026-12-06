@@ -112,6 +112,9 @@ export function builderMessages(room: Room, c: BuilderHost) {
   });
   room.onMessage("builder:aboard", (m: ServerMessages["builder:aboard"]) => hud.set({ builderAboard: m }));
   room.onMessage("builder:costs", (m: ServerMessages["builder:costs"]) => hud.set({ builderCosts: m }));
+  room.onMessage("builder:mill", (m: ServerMessages["builder:mill"]) => {
+    b3?.mill(m);
+  });
   room.onMessage("builder:stock", (m: ServerMessages["builder:stock"]) => hud.set({ builderStock: m }));
 }
 

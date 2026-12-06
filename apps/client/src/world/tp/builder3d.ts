@@ -21,6 +21,7 @@ import {
 } from "@yutopia/shared/builder";
 import type { TrunkSeen } from "@yutopia/shared/felling";
 import type * as GroundsModule from "@yutopia/shared/grounds";
+import type { MillSeen } from "@yutopia/shared/mill";
 import type { PhysicsWorld } from "@yutopia/shared/physics";
 import { box3 } from "@yutopia/shared/shapes";
 import { roofFaces } from "@yutopia/shared/structure";
@@ -760,10 +761,27 @@ export class Builder3 {
     this.sound("crack", f.pivot.position.x, f.pivot.position.z);
   }
 
+  private trunkWas = new Map<string, { limbs: number; freed: number }>();
+  private millWas = { bound: false, planks: 0 };
+  /** (plan 171 phases 5, 20) the saw under someone's hand: a bind's crack and stall, a plank dropped on the outfeed */
+  mill(m: MillSeen) {
+    if (m.bound && !this.millWas.bound && m.logs > 0) {
+      this.sound("crack", SAW.x, SAW.y);
+      this.sound("crash", SAW.x, SAW.y);
+    }
+    if (m.planks > this.millWas.planks) this.sound("planks", OUTFEED.x, OUTFEED.y);
+    this.millWas = { bound: m.bound, planks: m.logs > 0 ? m.planks : 0 };
+  }
   /** (plan 171 phase 3) a lying trunk as it's worked: its limbs off (the crown thinned), a log a cut (shorter from
    *  the top), the last one and it's gone */
   trunk(m: TrunkSeen) {
     const f = this.falls.find((x) => x.cell === m.cell);
+    // (phase 20: a cluster of limbs cracks off; a log freed thuds down where it lay)
+    const was = this.trunkWas.get(m.cell);
+    if (was && m.limbs < was.limbs) this.sound("crack", m.x + Math.cos(m.yaw) * 3, m.z + Math.sin(m.yaw) * 3);
+    if (was && m.freed > was.freed) this.sound("thud", m.x + Math.cos(m.yaw) * 2, m.z + Math.sin(m.yaw) * 2);
+    if (m.freed >= m.n) this.trunkWas.delete(m.cell);
+    else this.trunkWas.set(m.cell, { limbs: m.limbs, freed: m.freed });
     if (!f) return;
     if (m.freed >= m.n) {
       f.lying = false;

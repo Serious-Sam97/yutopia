@@ -429,3 +429,17 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: no marked stands (blaze, sign), no stand closed when cut bare, no board of stands; young-tree stage is the
   sapling grown, not its own look; stumps aren't grubbed; a Contractor can't hold two sites; the big blueprints
   don't exist (phase 14); the rank gates themselves aren't tested (the tests switch them off).
+
+### Phases 19–22 — things, sound, motion, what you're told
+
+- **Things (19)**: the hard hat (phase 0). Nothing else modelled: no cart, cant hook, bucksaw, mill carriage,
+  bundles' own look, stakes, scaffold frames, hod, pry bar, barrow, skip or site board. NOT BUILT beyond the hat.
+- **Sound (20)**: from the recordings the game has — a limb cluster's crack, a freed log's thud, the saw's bind (a
+  crack and a stall), a plank dropped on the outfeed. No new CC0 recordings fetched: no motor, blade, nail-set,
+  brick, trowel, spade or pulley.
+- **Motion (21)**: NOT BUILT — bucking, rolling a log and shovelling rubble play the tool's swing; the saw's lever
+  has no pose; no crouch or overhead nailing, no carry clips beyond plan 168's.
+- **Told (22)**, as each phase went in: the draw meter, the notch's depth and how the blow landed, the lean in
+  words, "Buck · log 2/4", "Roll the log", the feed gauge with its bind line, the stage and its nails, the nail's
+  place on the wall, "on the beat / bent", the pile and the rubble on the card, the grade and what was docked, each
+  hand's share, the yard's stock on the phone.
