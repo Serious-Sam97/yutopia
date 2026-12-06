@@ -23,7 +23,7 @@ import { Camera } from "./camera";
 import { liveOf, phoneApi } from "./data";
 import { Gps } from "./gps";
 import { Ringer, textTone, ui } from "./sounds";
-import { type AppId, type Msg, type PhotoRef, phone, type Screen, type Thread, top } from "./store";
+import { type AppId, type Msg, type MsgPin, type PhotoRef, phone, type Screen, type Thread, top } from "./store";
 import { VortexLine } from "./vortex";
 
 // The phone's chunk (docs/plan/21-cellphone.md): Vortex Mobile. It loads soon
@@ -522,9 +522,9 @@ export class Phone {
     return v.id;
   }
 
-  async send(thread: number, body: string, opts: { photoId?: number; replyTo?: number | null } = {}) {
+  async send(thread: number, body: string, opts: { photoId?: number; replyTo?: number | null; pin?: MsgPin } = {}) {
     const text = body.trim();
-    if (!text && !opts.photoId) return;
+    if (!text && !opts.photoId && !opts.pin) return;
     const t = this.thread(thread);
     if (t?.kind === "vortex") return this.vortex.text(thread, text);
     const local: Msg = {
@@ -535,6 +535,7 @@ export class Phone {
       body: text,
       photo: opts.photoId ? (phone.get().photos.find((p) => p.id === opts.photoId) ?? null) : null,
       call: null,
+      pin: opts.pin ?? null,
       reactions: {},
       replyTo: opts.replyTo ?? null,
       at: Date.now(),
@@ -547,6 +548,7 @@ export class Phone {
         body: text || undefined,
         photo_id: opts.photoId,
         reply_to: opts.replyTo,
+        pin: opts.pin,
       });
       this.replaceMsg(thread, local.id, m);
     } catch {
@@ -793,6 +795,35 @@ export class Phone {
     const me = phone.get().me.uid;
     for (const t of phone.get().threads)
       if (t.unread > 0 && t.last?.kind === "call" && t.last.from !== me && t.unread === 1) this.markRead(t.id);
+  }
+
+  // (plan 173) where I am, as a place to send: the Grounds' coords and the area's name
+  pinHere(): MsgPin {
+    const at = this.ctl.gpsWhere();
+    return { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10, name: hud.get().me?.areaName || "Yutopia" };
+  }
+  /** a place from a text: the route there (the one waypoint) */
+  goPin(p: MsgPin) {
+    this.gps.go({ key: `pin:${p.x},${p.z}`, name: p.name || tr("phPin"), p: [p.x, p.z] });
+    this.note(tr("phRouteSet").replace("{place}", p.name || tr("phPin")));
+  }
+  async rename(thread: number, name: string) {
+    const v = name.trim().slice(0, 60);
+    if (!v) return;
+    phone.set((s) => ({ threads: s.threads.map((t) => (t.id === thread ? { ...t, name: v } : t)) }));
+    phoneApi.editThread(thread, { name: v }).catch(() => this.note(tr("phOffline")));
+  }
+  async leave(thread: number) {
+    try {
+      await phoneApi.leaveThread(thread);
+      phone.set((s) => ({
+        threads: s.threads.filter((t) => t.id !== thread),
+        stack: s.stack.filter((x) => !(x.app === "messages" && x.view && x.arg === String(thread))),
+        sel: 0,
+      }));
+    } catch {
+      this.note(tr("phOffline"));
+    }
   }
 
   async setMuted(thread: number, muted: boolean) {

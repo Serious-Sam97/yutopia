@@ -3060,6 +3060,112 @@
 .srowBad {
   color: #ff6b81;
 }
+/* (plan 173 phase 6.2) Messages: a caption, a place, a link, search in a chat */
+.caption {
+  display: block;
+  padding: 7px 10px;
+  font: calc(12.5px * var(--ts, 1)) / 1.35 var(--font-body);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pinBub {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 10px;
+  max-width: 80%;
+  min-width: 170px;
+  padding: 9px 12px 9px 9px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pinT {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.pinBub b {
+  font: 600 calc(13px * var(--ts, 1)) var(--font-body);
+}
+.pinBub small {
+  font: calc(11px * var(--ts, 1)) var(--font-body);
+  color: var(--cya);
+}
+.pinBub .caption {
+  grid-column: 1 / -1;
+  padding: 4px 0 0;
+}
+.pinMine {
+  background: linear-gradient(135deg, rgba(255, 45, 149, 0.85), rgba(162, 60, 240, 0.85));
+  color: #fff;
+}
+.pinMine small {
+  color: #fff;
+  opacity: 0.85;
+}
+.pinMap {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.12) 1px, transparent 1px) 0 0 / 10px 10px,
+    linear-gradient(rgba(255, 255, 255, 0.12) 1px, transparent 1px) 0 0 / 10px 10px,
+    linear-gradient(150deg, #2fe0d0, #00766e);
+}
+.link {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+/* (the chat's head: three buttons and a name — a little tighter) */
+.thHead .round {
+  width: 28px;
+  height: 28px;
+}
+.thHead {
+  gap: 7px;
+}
+.findBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  border-radius: 12px;
+  padding: 0 10px;
+  margin: 0 0 6px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.findBar input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: inherit;
+  font: calc(12.5px * var(--ts, 1)) var(--font-body);
+}
+.findBar span {
+  flex: none;
+  font: calc(11px * var(--ts, 1)) var(--font-body);
+  color: var(--dim);
+}
+.match {
+  outline: 1px solid rgba(255, 211, 107, 0.55);
+}
+.hit {
+  outline: 2px solid #ffd36b;
+  outline-offset: 1px;
+}
 
 /* ── the light theme's exceptions, last so they win ───────────────────── */
 /* (plan 173) light: ink where the page is light — the status bar on an app, a picked tab, figures */
@@ -3078,6 +3184,9 @@
 }
 .light .moneyRow b {
   color: var(--txt);
+}
+.light .tog {
+  background: rgba(29, 11, 51, 0.18);
 }
 .light .favMark {
   color: #d08a00;

@@ -3,7 +3,7 @@
 import type { PhoneSettings } from "@yutopia/shared/phone";
 import { API, api, getToken } from "@/lib/api";
 import { lang } from "@/lib/i18n";
-import type { Contact, Msg, PhotoRef, Thread } from "./store";
+import type { Contact, Msg, MsgPin, PhotoRef, Thread } from "./store";
 
 // Yutopia's API keeps everything the phone remembers (apps/api PhoneController):
 // the settings, contacts, threads and texts, photos. Live changes come through
@@ -19,7 +19,16 @@ interface MsgIn {
   kind: Msg["kind"];
   body: string | null;
   photo: PhotoIn | null;
-  meta: { end?: string; secs?: number; video?: boolean; from?: number; pt?: string; who?: string; app?: string } | null;
+  meta: {
+    end?: string;
+    secs?: number;
+    video?: boolean;
+    from?: number;
+    pt?: string;
+    who?: string;
+    app?: string;
+    pin?: MsgPin;
+  } | null;
   reactions: Record<string, number[]> | null;
   reply_to: number | null;
   at: number;
@@ -73,6 +82,7 @@ export function msgOf(m: MsgIn): Msg {
       m.kind === "call" && m.meta
         ? { end: m.meta.end ?? "answered", secs: m.meta.secs ?? 0, video: !!m.meta.video, from: m.meta.from ?? 0 }
         : null,
+    pin: m.meta?.pin ?? null,
     reactions: m.reactions ?? {},
     replyTo: m.reply_to,
     at: m.at,
@@ -116,7 +126,7 @@ export const phoneApi = {
     api<{ messages: MsgIn[]; more: boolean }>(
       `${P}/threads/${thread}/messages${before ? `?before=${before}` : ""}`,
     ).then((r) => ({ messages: r.messages.map(msgOf), more: r.more })),
-  send: (thread: number, m: { body?: string; photo_id?: number; reply_to?: number | null }) =>
+  send: (thread: number, m: { body?: string; photo_id?: number; reply_to?: number | null; pin?: MsgPin }) =>
     api<{ message: MsgIn }>(`${P}/threads/${thread}/messages`, { method: "POST", body: JSON.stringify(m) }).then((r) =>
       msgOf(r.message),
     ),

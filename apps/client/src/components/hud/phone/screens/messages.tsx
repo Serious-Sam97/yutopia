@@ -2,7 +2,7 @@
 
 import { EMOTES } from "@yutopia/shared";
 import { GROUP_MAX, MAX_TEXT, preview } from "@yutopia/shared/phone";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Key, useTr } from "@/lib/i18n";
 import { emoteUrl } from "@/world/art/emotes";
 import type { Msg, Thread as ThreadT } from "@/world/phone/store";
@@ -10,7 +10,7 @@ import { usePhone } from "@/world/phone/store";
 import { useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
-import { cx, dayLabel, Head, hhmm, Ic, NpcFace, PFace, secs, Thumb, VxFace, Wallpaper, when } from "../ui";
+import { cx, dayLabel, Head, hhmm, Ic, NpcFace, PFace, secs, Thumb, Toggle, VxFace, Wallpaper, when } from "../ui";
 
 // Messages: threads (1:1, groups, the space's #thread, Vortex), a thread with
 // its bubbles, and starting a new one. The API keeps them (world/phone/data.ts).
@@ -171,19 +171,46 @@ export function Thread({ id }: { id: number }) {
   const [reply, setReply] = useState<Msg | null>(null);
   const [reacting, setReacting] = useState<number | null>(null);
   const [tray, setTray] = useState(false);
+  // (plan 173) search in this chat: null closed; the match on screen
+  const [find, setFind] = useState<string | null>(null);
+  const [hit, setHit] = useState(0);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const findIn = useRef<HTMLInputElement>(null);
+  const older = useRef<{ h: number; first: number | undefined } | null>(null);
   const label = useThreadLabel();
 
   useEffect(() => {
     if (ph && !msgs) void ph.loadMessages(id);
   }, [ph, id, msgs]);
-  // read what's on screen
-  // biome-ignore lint/correctness/useExhaustiveDependencies: when new ones arrive
-  useEffect(() => {
+  // read what's on screen; a new one at the foot: down to it — the earlier ones come in above: stay where you were
+  // (plan 173: "Older" jumped to the foot)
+  const firstId = msgs?.[0]?.id;
+  const lastId = msgs?.[msgs.length - 1]?.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when the ends move
+  useLayoutEffect(() => {
+    const el = list.current;
     ph?.markRead(id);
-    list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [msgs?.length, ph, id]);
+    if (!el) return;
+    const o = older.current;
+    if (o && o.first !== firstId) {
+      el.scrollTop += el.scrollHeight - o.h;
+      older.current = null;
+      return;
+    }
+    el.scrollTo({ top: el.scrollHeight });
+  }, [lastId, firstId, ph, id]);
+  // Back closes the bubble's bar, then the search, then the chat
+  useEffect(
+    () =>
+      ph?.interceptBack(() => {
+        if (reacting !== null) setReacting(null);
+        else if (find !== null) setFind(null);
+        else return false;
+        return true;
+      }),
+    [ph, reacting, find],
+  );
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const i = setInterval(() => setNow(Date.now()), 1500);
@@ -220,6 +247,23 @@ export function Thread({ id }: { id: number }) {
     void ph.send(id, v, { replyTo: reply?.id ?? null });
     setText("");
     setReply(null);
+  };
+  const q = find?.trim().toLowerCase() ?? "";
+  const found = q
+    ? (msgs ?? []).filter((m) => m.body.toLowerCase().includes(q) || m.pin?.name.toLowerCase().includes(q))
+    : [];
+  const on = found.length ? found[Math.min(hit, found.length - 1)]?.id : null;
+  const jump = (i: number) => {
+    if (!found.length) return;
+    const n = (i + found.length) % found.length;
+    setHit(n);
+    list.current
+      ?.querySelector(`[data-mid="${found[n]?.id}"]`)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+  const bar = (m: Msg) => (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    if (!m.pending) setReacting(m.id);
   };
   let lastDay = "";
   return (
@@ -274,7 +318,36 @@ export function Thread({ id }: { id: number }) {
               <Ic n="video" size={16} />
             </button>
           )}
-          {(th.kind === "group" || th.kind === "everyone") && (
+          {!npc && (
+            <button
+              type="button"
+              className={s.round}
+              data-nav
+              data-thread-find
+              aria-label={t("phSearchThread")}
+              aria-pressed={find !== null}
+              onClick={() => {
+                setFind(find === null ? "" : null);
+                setHit(0);
+                setTimeout(() => findIn.current?.focus(), 0);
+              }}
+            >
+              <Ic n="search" size={16} />
+            </button>
+          )}
+          {th.kind === "group" && (
+            <button
+              type="button"
+              className={s.round}
+              data-nav
+              data-group-info
+              aria-label={t("phGroupInfo")}
+              onClick={() => ph.go({ app: "messages", view: "group", arg: String(id) })}
+            >
+              <Ic n="info" size={16} />
+            </button>
+          )}
+          {th.kind === "everyone" && (
             <button
               type="button"
               className={s.round}
@@ -288,9 +361,54 @@ export function Thread({ id }: { id: number }) {
             </button>
           )}
         </div>
+        {find !== null && (
+          <div className={s.findBar} data-find-bar>
+            <Ic n="search" size={14} />
+            <input
+              ref={findIn}
+              value={find}
+              placeholder={t("phSearchThread")}
+              aria-label={t("phSearchThread")}
+              data-nav
+              data-search
+              onChange={(e) => {
+                setFind(e.target.value);
+                setHit(0);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  jump(hit + (e.shiftKey ? -1 : 1));
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  setFind(null);
+                }
+                e.stopPropagation();
+              }}
+            />
+            <span data-find-count>
+              {q
+                ? found.length
+                  ? t("phFoundOf")
+                      .replace("{i}", String(Math.min(hit, found.length - 1) + 1))
+                      .replace("{n}", String(found.length))
+                  : t("phFoundNone")
+                : ""}
+            </span>
+          </div>
+        )}
         <div className={s.msgs} ref={list} data-msgs>
           {more && (
-            <button type="button" className={s.callLine} onClick={() => void ph.loadMessages(id, true)} data-nav>
+            <button
+              type="button"
+              className={s.callLine}
+              onClick={() => {
+                older.current = { h: list.current?.scrollHeight ?? 0, first: firstId };
+                void ph.loadMessages(id, true);
+              }}
+              data-nav
+              data-older
+            >
               {t("phOlder")}
             </button>
           )}
@@ -324,15 +442,37 @@ export function Thread({ id }: { id: number }) {
                         className={s.photoBub}
                         style={{ alignSelf: mine ? "flex-end" : "flex-start" }}
                         onClick={() => m.photo && ph.viewPhoto(m.photo)}
+                        onContextMenu={bar(m)}
                         data-nav
+                        data-opt={t("phSoftMore")}
                         data-photo-msg={m.id}
+                        data-mid={m.id}
                       >
                         <Thumb p={m.photo} />
-                        {m.body && (
-                          <div style={{ padding: "7px 10px", font: "12.5px var(--font-body)", textAlign: "left" }}>
-                            {m.body}
-                          </div>
-                        )}
+                        {m.body && <div className={s.caption}>{linked(m.body)}</div>}
+                      </button>
+                    ) : m.pin ? (
+                      // (plan 173) a place: Enter sets the route there
+                      <button
+                        type="button"
+                        className={cx(s.pinBub, mine && s.pinMine, on === m.id && s.hit)}
+                        style={{ alignSelf: mine ? "flex-end" : "flex-start" }}
+                        onClick={() => m.pin && ph.goPin(m.pin)}
+                        onContextMenu={bar(m)}
+                        data-nav
+                        data-soft={t("phPinGo")}
+                        data-opt={t("phSoftMore")}
+                        data-pin-msg={m.id}
+                        data-mid={m.id}
+                      >
+                        <span className={s.pinMap}>
+                          <Ic n="maps" size={22} />
+                        </span>
+                        <span className={s.pinT}>
+                          <b>{m.pin.name || t("phPin")}</b>
+                          <small>{t("phPinGo")}</small>
+                        </span>
+                        {m.body && <span className={s.caption}>{linked(m.body)}</span>}
                       </button>
                     ) : (
                       // biome-ignore lint/a11y/useSemanticElements: a bubble of text (tap: react, or retry)
@@ -342,12 +482,18 @@ export function Thread({ id }: { id: number }) {
                           vortex && !mine ? s.vx : mine ? s.out : s.in,
                           m.pending && s.pending,
                           m.failed && s.failed,
+                          q && found.some((f) => f.id === m.id) && s.match,
+                          on === m.id && s.hit,
                         )}
                         onClick={() => (m.failed ? ph.retry(m) : setReacting(reacting === m.id ? null : m.id))}
+                        onContextMenu={bar(m)}
                         onKeyDown={() => {}}
                         role="button"
                         tabIndex={-1}
                         data-msg={m.id}
+                        data-mid={m.id}
+                        data-soft={m.failed ? t("phRetry") : undefined}
+                        data-opt={t("phSoftMore")}
                       >
                         {quoted && (
                           <div
@@ -362,7 +508,7 @@ export function Thread({ id }: { id: number }) {
                             {ph.nameOf(quoted.from)}: {preview(quoted.body || t("phPhoto"), 40)}
                           </div>
                         )}
-                        {m.body}
+                        {linked(m.body)}
                       </div>
                     )}
                     {m.failed && (
@@ -388,34 +534,78 @@ export function Thread({ id }: { id: number }) {
                           ))}
                       </div>
                     )}
-                    {reacting === m.id && !m.pending && !vortex && !npc && (
-                      <div className={s.reactBar} style={{ alignSelf: mine ? "flex-end" : "flex-start" }}>
-                        {EMOTES.map((e) => (
+                    {reacting === m.id && !m.pending && (
+                      <div
+                        className={s.reactBar}
+                        style={{ alignSelf: mine ? "flex-end" : "flex-start" }}
+                        data-msg-bar={m.id}
+                      >
+                        {!vortex &&
+                          !npc &&
+                          !m.failed &&
+                          EMOTES.map((e) => (
+                            <button
+                              key={e}
+                              type="button"
+                              aria-label={e}
+                              onClick={() => {
+                                void ph.react(m, e);
+                                setReacting(null);
+                              }}
+                            >
+                              {/* biome-ignore lint/performance/noImgElement: drawn emote */}
+                              <img alt="" src={emoteUrl(e)} />
+                            </button>
+                          ))}
+                        {!vortex && !npc && !m.failed && (
                           <button
-                            key={e}
                             type="button"
-                            aria-label={e}
+                            aria-label={t("phReply")}
+                            title={t("phReply")}
+                            data-bar="reply"
                             onClick={() => {
-                              void ph.react(m, e);
+                              setReply(m);
+                              setReacting(null);
+                              input.current?.focus();
+                            }}
+                            className={s.reactReply}
+                          >
+                            <Ic n="reply" size={18} />
+                          </button>
+                        )}
+                        {m.body && (
+                          <button
+                            type="button"
+                            aria-label={t("phCopyText")}
+                            title={t("phCopyText")}
+                            data-bar="copy"
+                            className={s.reactReply}
+                            onClick={() => {
+                              void navigator.clipboard?.writeText(m.body).then(
+                                () => ph.note(t("phCopied")),
+                                () => {},
+                              );
                               setReacting(null);
                             }}
                           >
-                            {/* biome-ignore lint/performance/noImgElement: drawn emote */}
-                            <img alt="" src={emoteUrl(e)} />
+                            <Ic n="copy" size={17} />
                           </button>
-                        ))}
-                        <button
-                          type="button"
-                          aria-label={t("phReply")}
-                          onClick={() => {
-                            setReply(m);
-                            setReacting(null);
-                            input.current?.focus();
-                          }}
-                          className={s.reactReply}
-                        >
-                          <Ic n="reply" size={18} />
-                        </button>
+                        )}
+                        {m.failed && (
+                          <button
+                            type="button"
+                            aria-label={t("phRetry")}
+                            title={t("phRetry")}
+                            data-bar="retry"
+                            className={s.reactReply}
+                            onClick={() => {
+                              ph.retry(m);
+                              setReacting(null);
+                            }}
+                          >
+                            <Ic n="send" size={17} />
+                          </button>
+                        )}
                       </div>
                     )}
                   </>
@@ -453,7 +643,17 @@ export function Thread({ id }: { id: number }) {
             </button>
           </div>
         )}
-        {tray && !vortex && <PhotoTray thread={id} onClose={() => setTray(false)} />}
+        {tray && !vortex && (
+          <PhotoTray
+            thread={id}
+            caption={text}
+            onSent={() => {
+              setText("");
+              setReply(null);
+            }}
+            onClose={() => setTray(false)}
+          />
+        )}
         {npc && (
           <div className={s.noReply} data-no-reply>
             {t("phNpcNoReply")}
@@ -488,7 +688,7 @@ export function Thread({ id }: { id: number }) {
             ref={input}
             value={text}
             maxLength={MAX_TEXT}
-            placeholder={t("phMessage")}
+            placeholder={t(tray ? "phCaption" : "phMessage")}
             aria-label={t("phMessage")}
             data-nav
             data-composer
@@ -517,7 +717,17 @@ export function Thread({ id }: { id: number }) {
 
 // ── the photo tray: the latest photos over the composer, one tap sends ─────
 // (docs/plan/37-the-gps.md § 2) — the chat stays where it is.
-function PhotoTray({ thread, onClose }: { thread: number; onClose: () => void }) {
+function PhotoTray({
+  thread,
+  caption,
+  onSent,
+  onClose,
+}: {
+  thread: number;
+  caption: string;
+  onSent: () => void;
+  onClose: () => void;
+}) {
   const t = useTr();
   const w = useWorld();
   const ph = w?.phone;
@@ -543,6 +753,20 @@ function PhotoTray({ thread, onClose }: { thread: number; onClose: () => void })
         <Ic n="camera" size={18} />
         {t("app_camera")}
       </button>
+      <button
+        type="button"
+        className={s.trayEnd}
+        data-nav
+        data-tray-pin
+        onClick={() => {
+          void ph.send(thread, caption, { pin: ph.pinHere() });
+          onSent();
+          onClose();
+        }}
+      >
+        <Ic n="maps" size={18} />
+        {t("phSendPlace")}
+      </button>
       {photos.map((p) => (
         <button
           key={p.id}
@@ -551,8 +775,9 @@ function PhotoTray({ thread, onClose }: { thread: number; onClose: () => void })
           data-nav
           data-tray-photo={p.id}
           onClick={() => {
-            void ph.send(thread, "", { photoId: p.id });
+            void ph.send(thread, caption, { photoId: p.id });
             ph.markSent(p.id);
+            onSent();
             onClose();
           }}
         >
@@ -575,6 +800,138 @@ function PhotoTray({ thread, onClose }: { thread: number; onClose: () => void })
         </button>
       )}
     </div>
+  );
+}
+
+// (plan 173) a text's web links, live (a new tab); the rest as typed
+const URL_RE = /(https?:\/\/[^\s<>"]+[^\s<>".,;:!?)\]])/g;
+function linked(body: string): ReactNode {
+  if (!body.includes("http")) return body;
+  return body.split(URL_RE).map((part, i) =>
+    i % 2 ? (
+      <a
+        // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one text, in order
+        key={i}
+        href={part}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={s.link}
+        data-link
+        onClick={(e) => e.stopPropagation()}
+      >
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}
+
+// ── a group's page (plan 173): who's in it, its name, mute, leave ──────────
+export function GroupInfo({ id }: { id: number }) {
+  const t = useTr();
+  const w = useWorld();
+  const ph = w?.phone;
+  const th = usePhone((p) => p.threads.find((x) => x.id === id) ?? null);
+  const me = usePhone((p) => p.me.uid);
+  const wp = usePhone((p) => p.settings.wallpaper);
+  const [name, setName] = useState(th?.name ?? "");
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const k = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(k);
+  }, [sure]);
+  if (!ph || !th) return null;
+  return (
+    <>
+      <Wallpaper id={wp} dim />
+      <div className={s.content} data-group-page={id}>
+        <Head title={t("phGroupInfo")} ph={ph} />
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, margin: "4px 0 12px" }}>
+          <ThreadIcon th={th} size={72} />
+          <div className={s.callNm} style={{ fontSize: "calc(20px * var(--ts, 1))" }}>
+            {th.name}
+          </div>
+          <div className={s.sub}>{t("phMembers").replace("{n}", String(th.members.length + 1))}</div>
+        </div>
+        <form
+          className={s.srch}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void ph.rename(id, name);
+            (document.activeElement as HTMLElement | null)?.blur();
+          }}
+        >
+          <Ic n="edit" size={14} />
+          <input
+            value={name}
+            maxLength={60}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+            placeholder={t("phGroupName")}
+            aria-label={t("phRename")}
+            data-nav
+            data-group-name
+          />
+        </form>
+        <div className={s.scroll}>
+          <div className={s.sec}>{t("phGroupMembers")}</div>
+          <div className={cx(s.list, s.glass)}>
+            <div className={s.row}>
+              <PFace avatar={ph.avatarOf(me)} name={ph.nameOf(me)} size={30} />
+              <div className={s.col}>
+                <div className={s.nm}>{t("phYou")}</div>
+              </div>
+            </div>
+            {th.members.map((u) => (
+              <button
+                key={u}
+                type="button"
+                className={s.row}
+                data-nav
+                data-member={u}
+                onClick={() => ph.go({ app: "contacts", view: "card", arg: String(u) })}
+              >
+                <PFace avatar={ph.avatarOf(u)} name={ph.nameOf(u)} size={30} />
+                <div className={s.col}>
+                  <div className={s.nm}>{ph.nameOf(u)}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+          <div className={cx(s.list, s.glass)} style={{ marginTop: 10 }}>
+            <button
+              type="button"
+              className={s.srow}
+              data-nav
+              data-group-mute
+              onClick={() => void ph.setMuted(id, !th.muted)}
+            >
+              <span className={s.si} style={{ background: "#3b2a66" }}>
+                <Ic n={th.muted ? "bellOff" : "bell"} />
+              </span>
+              {t("phMute")}
+              <span className={s.sv}>
+                <Toggle on={th.muted} />
+              </span>
+            </button>
+            <button
+              type="button"
+              className={cx(s.srow, sure && s.srowBad)}
+              data-nav
+              data-group-leave={sure ? "sure" : ""}
+              onClick={() => (sure ? void ph.leave(id) : setSure(true))}
+            >
+              <span className={s.si} style={{ background: "#5a2433" }}>
+                <Ic n="leave" />
+              </span>
+              {t(sure ? "phLeaveSure" : "phLeaveGroup")}
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
 

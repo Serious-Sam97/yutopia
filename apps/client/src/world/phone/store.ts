@@ -56,6 +56,12 @@ export interface PhotoRef {
   sent?: boolean;
 }
 
+/** (plan 173) a place sent in a text: the Grounds' coords and its area's name */
+export interface MsgPin {
+  x: number;
+  z: number;
+  name: string;
+}
 export interface Msg {
   id: number; // negative while it's on its way
   thread: number;
@@ -64,6 +70,8 @@ export interface Msg {
   body: string;
   photo: PhotoRef | null;
   call: { end: string; secs: number; video: boolean; from: number } | null;
+  /** (plan 173) a place on the map: Enter on it sets the route */
+  pin?: MsgPin | null;
   reactions: Record<string, number[]>; // emote → who
   replyTo: number | null;
   at: number; // ms

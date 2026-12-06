@@ -11,7 +11,7 @@ import s from "./phone.module.css";
 import { CallScreen } from "./screens/call";
 import { Gps, GpsHud } from "./screens/gps";
 import { Boot, Home } from "./screens/home";
-import { Messages, NewThread, Thread } from "./screens/messages";
+import { GroupInfo, Messages, NewThread, Thread } from "./screens/messages";
 import { Bank, Jobs } from "./screens/money";
 import { AddContact, ContactCard, PhoneApp, VortexCard } from "./screens/people";
 import { Gallery, PhotoView, SendTo, Viewfinder } from "./screens/photos";
@@ -185,6 +185,7 @@ function Route() {
     case "messages":
       if (sc.view === "thread") return <Thread id={Number(arg)} key={arg} />;
       if (sc.view === "new") return <NewThread group={arg === "group"} />;
+      if (sc.view === "group") return <GroupInfo id={Number(arg)} key={arg} />;
       return <Messages />;
     case "contacts":
       if (sc.view === "card") return <ContactCard uid={Number(arg)} key={arg} />;

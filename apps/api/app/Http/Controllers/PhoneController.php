@@ -132,10 +132,20 @@ class PhoneController extends Controller
             'body' => ['nullable', 'string', 'max:'.Message::MAX_TEXT],
             'photo_id' => ['nullable', 'integer'],
             'reply_to' => ['nullable', 'integer'],
+            // (plan 173) a place on the map: where I am, its area's name — Enter on it sets the route
+            'pin' => ['nullable', 'array'],
+            'pin.x' => ['required_with:pin', 'numeric', 'between:-100000,100000'],
+            'pin.z' => ['required_with:pin', 'numeric', 'between:-100000,100000'],
+            'pin.name' => ['nullable', 'string', 'max:60'],
         ]);
         $body = trim((string) ($data['body'] ?? ''));
         $photo = isset($data['photo_id']) ? Photo::where('id', $data['photo_id'])->where('user_id', $user->id)->first() : null;
-        abort_if($body === '' && ! $photo, 422, 'Empty message.');
+        $pin = isset($data['pin']) ? [
+            'x' => round((float) $data['pin']['x'], 1),
+            'z' => round((float) $data['pin']['z'], 1),
+            'name' => trim((string) ($data['pin']['name'] ?? '')),
+        ] : null;
+        abort_if($body === '' && ! $photo && ! $pin, 422, 'Empty message.');
         $reply = isset($data['reply_to']) && $t->messages()->where('id', $data['reply_to'])->exists() ? (int) $data['reply_to'] : null;
         if ($t->kind === 'everyone') {
             $this->phone->member($t, $user->id);
@@ -145,6 +155,7 @@ class PhoneController extends Controller
             'body' => $body !== '' ? $body : null,
             'photo_id' => $photo?->id,
             'reply_to' => $reply,
+            'meta' => $pin && ! $photo ? ['pin' => $pin] : null,
         ]);
         if ($photo && ! $photo->sent) {
             $photo->update(['sent' => true]);

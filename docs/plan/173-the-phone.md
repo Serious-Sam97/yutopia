@@ -349,3 +349,11 @@ happens if you get out early or the car is wrecked.
   second press within 4 s). **A person in the world** — their card and the people list — gets Text · Call · Add
   contact (`PersonPhone.tsx`; the phone's chunk loads on the first press; `loadContacts` shares a load under way).
   The keypad took its digits since phase 0.
+- **Phase 6.2 (Messages) — 2026-12-06.** "Earlier messages" keeps your place (it jumped to the foot: only a new
+  last message scrolls down now). **The option key on a bubble** opens its bar — react, reply, copy, retry (a
+  failed one: Enter retries too) — on photos and places as well (**reactions on photos**). **Captions**: what's
+  typed in the composer goes with the photo (the tray says so). **Links** live (a new tab). **A place**: the tray's
+  "Where I am" sends a pin (API `pin` → `meta.pin`, cleaned, Pest); Enter on it sets the route there (`goPin`, the
+  GPS's one target). **A group's page** (ⓘ in its head): members (Enter: their card), rename (for everyone),
+  mute, leave (asks; API's own PATCH/DELETE, now in Pest). **Search in a chat** (🔍 in the head): matches marked,
+  Enter the next, Shift+Enter the one before, "2 of 5".

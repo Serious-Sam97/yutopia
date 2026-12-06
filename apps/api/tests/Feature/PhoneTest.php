@@ -193,6 +193,22 @@ it('reacts with the drawn emotes, toggling', function () {
     $this->actingAs($bia)->postJson("/api/phone/messages/{$m['id']}/react", ['e' => 'poop'])->assertStatus(422);
 });
 
+it('sends a place on the map, cleaned, and renames and leaves a group (plan 173)', function () {
+    [$ana, $bia, $caio] = phonePeople();
+    $t = $this->actingAs($ana)->postJson('/api/phone/threads', ['members' => [$bia->id]])->json('thread');
+    $m = $this->actingAs($ana)->postJson("/api/phone/threads/{$t['id']}/messages", ['pin' => ['x' => 12.345, 'z' => -40.06, 'name' => 'The pond']])
+        ->assertCreated()->json('message');
+    expect($m['meta']['pin'])->toBe(['x' => 12.3, 'z' => -40.1, 'name' => 'The pond'])->and($m['body'])->toBeNull();
+    expect(pushed($bia->id, 'message'))->toHaveCount(1);
+    $this->actingAs($ana)->postJson("/api/phone/threads/{$t['id']}/messages", ['pin' => ['x' => 1e9, 'z' => 0]])->assertStatus(422);
+    $this->actingAs($ana)->postJson("/api/phone/threads/{$t['id']}/messages", ['pin' => ['name' => 'nowhere']])->assertStatus(422);
+    // a group: renamed for everyone in it, left by one
+    $g = $this->actingAs($ana)->postJson('/api/phone/threads', ['members' => [$bia->id, $caio->id], 'name' => 'Crew'])->json('thread');
+    $this->actingAs($ana)->patchJson("/api/phone/threads/{$g['id']}", ['name' => 'The crew'])->assertJsonPath('thread.name', 'The crew');
+    $this->actingAs($bia)->deleteJson("/api/phone/threads/{$g['id']}/members/me")->assertOk();
+    expect(collect($this->actingAs($bia)->getJson('/api/phone/threads')->json('threads'))->pluck('id'))->not->toContain($g['id']);
+});
+
 it('makes groups and logs calls from the world-server', function () {
     [$ana, $bia, $caio] = phonePeople();
     $g = $this->actingAs($ana)->postJson('/api/phone/threads', ['members' => [$bia->id, $caio->id], 'name' => 'Board walls crew'])->json('thread');

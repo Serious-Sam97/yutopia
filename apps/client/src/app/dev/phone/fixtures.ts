@@ -115,6 +115,32 @@ export const MSGS: Record<number, Msg[]> = {
     msg({ id: 21, thread: 102, from: 3, body: "Alguém para o turno da noite?", at: NOW - 3 * 60 * MIN }),
     msg({ id: 22, thread: 102, from: 4, body: "Eu fico até às dez", at: NOW - 2.8 * 60 * MIN }),
     msg({ id: 23, thread: 102, from: 1, body: "Eu levo o camião", at: NOW - 2.5 * 60 * MIN }),
+    // (plan 173 phase 6.2) a place, a link, a captioned photo
+    msg({
+      id: 24,
+      thread: 102,
+      from: 3,
+      body: "aqui, atrás da bomba",
+      pin: { x: 120.5, z: -42, name: "Posto Norte" },
+      at: NOW - 2.4 * 60 * MIN,
+    }),
+    msg({
+      id: 25,
+      thread: 102,
+      from: 4,
+      body: "o mapa: https://yutopia.test/map?at=norte ok?",
+      at: NOW - 2.3 * 60 * MIN,
+    }),
+    msg({
+      id: 26,
+      thread: 102,
+      from: 1,
+      body: "o camião, carregado",
+      kind: "photo",
+      photo: PHOTOS[1] ?? null,
+      at: NOW - 2.2 * 60 * MIN,
+      reactions: { clap: [3, 4] },
+    }),
   ],
   103: [
     msg({ id: 31, thread: 103, from: null, body: "you walk like a cursor that learned to feel", at: NOW - 30 * MIN }),
@@ -246,6 +272,16 @@ export const SHOTS: Shot[] = [
     id: "group",
     label: "Messages · group",
     stack: [H, { app: "messages" }, { app: "messages", view: "thread", arg: "102" }],
+  },
+  {
+    id: "group-info",
+    label: "Messages · group's page",
+    stack: [
+      H,
+      { app: "messages" },
+      { app: "messages", view: "thread", arg: "102" },
+      { app: "messages", view: "group", arg: "102" },
+    ],
   },
   {
     id: "vortex-thread",
