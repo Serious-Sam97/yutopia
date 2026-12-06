@@ -3,7 +3,7 @@
 import { REPORT_MS, STAR_BLINK_MS, STRIKES_A_DAY, TASER } from "@yutopia/shared/law";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
-import { clock, crimeName } from "@/world/law-math";
+import { clock, crimeName, pick } from "@/world/law-math";
 import { useHud } from "@/world/store";
 import { useWorld } from "../ctx";
 import { CrimeCards } from "./LampCrime";
@@ -76,6 +76,7 @@ export function LampLaw() {
   const fired = useHud((s) => s.law?.fired ?? 0);
   const onDuty = useHud((s) => s.jobs.some((j) => j.job === "police" && j.onDuty));
   const cuffing = useHud((s) => s.lawCuffing);
+  const call = useHud((s) => s.lawCall);
   const taser = useHud((s) => s.held?.kind === "taser");
   const darts = useHud((s) => s.law?.darts ?? 0);
   const w = useWorld();
@@ -110,6 +111,18 @@ export function LampLaw() {
           <div className="l-feed warn l-law-card" data-law-cell="">
             <span className="l-cap">{pt ? "Na cela" : "In the cell"}</span>
             <span className="l-law-clock">{clock(cellLeft)}</span>
+          </div>
+        )}
+        {/* (plan 169 phase 3) the call I took: what, where, how it stands */}
+        {onDuty && call && (
+          <div className="l-feed info l-law-card" data-law-call={call.state ?? "open"}>
+            <span className="l-cap">
+              P{call.priority ?? 1} · {crimeName(call.kind, pt)}
+            </span>
+            <span>
+              {pick(call.where, pt)} ·{" "}
+              {call.state === "scene" ? (pt ? "no local" : "on scene") : pt ? "a caminho" : "en route"}
+            </span>
           </div>
         )}
         {stars > 0 && !hands && !bound && (

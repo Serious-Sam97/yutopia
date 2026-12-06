@@ -1,5 +1,6 @@
 "use client";
 
+import { callUnits, type LawCall } from "@yutopia/shared/law";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { ago, crimeName, pick, starsText } from "@/world/law-math";
@@ -12,6 +13,18 @@ import { cx } from "../ui";
 // many officers are out); on duty, the stolen cars' plates too, and a waypoint to each. The server sends the board as
 // it changes; asked once when shown.
 
+const STATE: Record<string, [string, string]> = {
+  open: ["open", "aberta"],
+  taken: ["en route", "a caminho"],
+  scene: ["on scene", "no local"],
+  arrest: ["closed: arrest", "encerrada: prisão"],
+  ticket: ["closed: cited", "encerrada: autuado"],
+  warned: ["closed: warned", "encerrada: advertido"],
+  gone: ["closed: gone", "encerrada: evadiu-se"],
+  false: ["closed: unfounded", "encerrada: improcedente"],
+};
+const callState = (c: LawCall, pt: boolean) =>
+  STATE[c.state === "closed" ? (c.end ?? "gone") : (c.state ?? "open")][pt ? 1 : 0];
 const waypoint = (x: number, y: number, name: string) =>
   hud.set((h) => ({ lamp: { ...h.lamp, waypoint: { x, y, name } } }));
 
@@ -19,6 +32,7 @@ export function PoliceBoard() {
   const w = useWorld();
   const board = useHud((h) => h.lawBoard);
   const duty = useHud((h) => h.jobs.some((j) => j.job === "police" && j.hired && j.onDuty));
+  const mine = useHud((h) => h.lawCall);
   const [, tick] = useState(0);
   useEffect(() => {
     w?.send("law:board", {});
@@ -51,17 +65,31 @@ export function PoliceBoard() {
           <div key={c.id} className={s.row} style={{ cursor: "default", flexWrap: "wrap" }} data-police-call={c.id}>
             <div className={s.col}>
               <div className={s.nm}>
-                {crimeName(c.kind, pt)} <small style={{ color: "#e0b040" }}>{starsText(c.stars)}</small>
+                {crimeName(c.kind, pt)} <small style={{ color: "#e0b040" }}>{starsText(c.stars)}</small>{" "}
+                <small data-call-state={c.state ?? "open"} style={{ opacity: 0.7 }}>
+                  P{c.priority ?? 1} · {callState(c, pt)}
+                </small>
               </div>
               <div className={s.sub} style={{ whiteSpace: "normal" }}>
                 {/* (plan 152: where — a place's name — and by whom come in both languages, "en\x1fpt") */}
                 {pick(c.where, pt)} · {c.name} · {ago(now - c.at, pt)}
                 {/* (plan 153: a shop's alarm comes in both languages, "en\x1fpt") */}
                 {c.by ? ` · ${pt ? "por" : "by"} ${pick(c.by, pt)}` : ""}
+                {c.takers?.length ? ` · ${c.takers.map((t) => t.name).join(", ")}` : ""}
               </div>
             </div>
-            {duty && (
+            {duty && c.state !== "closed" && (
               <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
+                {(mine?.id === c.id || (c.takers?.length ?? 0) < callUnits(c.priority ?? 1)) && (
+                  <button
+                    type="button"
+                    className={s.get}
+                    data-call-take={c.id}
+                    onClick={() => w.send("law:take", { id: c.id })}
+                  >
+                    {mine?.id === c.id ? (pt ? "Largar" : "Drop") : pt ? "Assumir" : "Take"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={cx(s.get, s.later)}

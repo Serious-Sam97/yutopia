@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { inSight, SIGHT } from "./law.ts";
+import { CALL, callLine, callPriority, callUnits, inSight, type LawCall, responsePay, SIGHT } from "./law.ts";
 
 test("(plan 169 phase 2) sight: a cone ahead by the hour, a beam's reach at night, heard all round up close", () => {
   const o = { x: 0, y: 0, yaw: 0 };
@@ -24,4 +24,40 @@ test("(plan 169 phase 2) sight: a cone ahead by the hour, a beam's reach at nigh
   assert.equal(inSight(o, { x: -(SIGHT.near - 1), y: 0 }, 1), true);
   // (turned round, they're ahead)
   assert.equal(inSight({ ...o, yaw: Math.PI }, { x: -30, y: 0 }, 0), true);
+});
+test("(169 phase 3) a call's priority, its units, the response's pay, the radio's lines by state", () => {
+  assert.equal(callPriority("hurt", 1), 1);
+  assert.equal(callPriority("theft", 2), 2);
+  assert.equal(callPriority("officer", 1), 3);
+  assert.equal(callPriority("hurt", 4), 3);
+  assert.equal(callUnits(3), 2);
+  assert.equal(callUnits(1), 1);
+  assert.equal(responsePay(30_000, "arrest"), CALL.top);
+  assert.equal(responsePay(3 * 60_000, "arrest"), CALL.top - 2 * CALL.aMinute);
+  assert.equal(responsePay(60 * 60_000, "ticket"), CALL.least);
+  assert.equal(responsePay(10_000, "gone"), 0);
+  const call: LawCall = {
+    id: "c1",
+    kind: "theft",
+    uid: 1,
+    name: "Bo",
+    stars: 2,
+    x: 0,
+    y: 0,
+    level: 0,
+    where: "Main Street\x1fRua Principal",
+    at: 0,
+    by: "",
+    priority: 2,
+    state: "open",
+    takers: [],
+  };
+  for (const st of ["open", "taken", "scene", "closed"] as const)
+    for (const seed of [0, 0.34, 0.67, 0.999]) {
+      const [en, pt] = callLine({ ...call, state: st, end: "arrest" }, "Unit 7", seed);
+      assert.ok(en.length > 5 && pt.length > 5);
+      assert.ok(!/[{}]/.test(en + pt), en + pt);
+    }
+  assert.match(callLine({ ...call, state: "taken" }, "Unit 7", 0)[0], /10-4, Unit 7 en route/);
+  assert.match(callLine({ ...call, state: "closed", end: "gone" }, "", 0.9)[1], /Rua Principal/);
 });

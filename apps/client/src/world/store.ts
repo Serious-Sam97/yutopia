@@ -734,6 +734,8 @@ export interface HudState {
   /** (plan 169 phase 2) when it came (performance.now): its clocks (a star's fall) run from then */
   lawAt?: number;
   lawBoard: import("@yutopia/shared/law").LawBoard | null;
+  /** (plan 169 phase 3) the call I took, as it stands (null: none) */
+  lawCall: import("@yutopia/shared/law").LawCall | null;
   lawSaw: import("@yutopia/shared/law").LawSaw | null;
   /** (plan 152: `what` — the cuffs, a drag out of a car, a booking) */
   lawCuffing: { sid: string; name: string; at: number; until: number; what?: "cuff" | "drag" | "book" } | null;
@@ -979,6 +981,7 @@ const initial: HudState = {
   transportBacks: {},
   law: null,
   lawBoard: null,
+  lawCall: null,
   lawSaw: null,
   lawCuffing: null,
   crime: null,

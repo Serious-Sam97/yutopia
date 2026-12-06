@@ -8,15 +8,20 @@ import { CITY_ARRIVAL } from "@yutopia/shared/jobs";
 import {
   BOOK_ACT_MS,
   BOOK_REACH,
+  CALL,
   CALL_MS,
   CALL_STOPPED,
   CALLERS,
+  type CallEnd,
   CIRCLE_SHIFT_MS,
   CRIMES,
   type CrimeKind,
   CUFF_MAX_MS,
   CUFF_MS,
   CUFF_REACH,
+  callLine,
+  callPriority,
+  callUnits,
   circleR,
   circleShift,
   DESC_CLOSE,
@@ -49,6 +54,7 @@ import {
   REPEAT_MS,
   REPORT_MS,
   RUN_SPEED,
+  responsePay,
   SEARCH,
   SEAT_REACH,
   SHOTS_HEARD,
@@ -454,6 +460,9 @@ registerFeature((room: WorldRoom) => {
       where: whereIs(pd.x, pd.y),
       at: now,
       by,
+      priority: callPriority(pd.kind, r.stars),
+      state: "open",
+      takers: [],
     };
     calls.push(call);
     if (calls.length > 40) calls.splice(0, calls.length - 40);
@@ -467,8 +476,11 @@ registerFeature((room: WorldRoom) => {
   };
   /** (plan 152 F6a) the dispatcher on the radio of every police car — heard by whoever's near one (officers on duty
    *  hear it as their call already) */
-  const radio = (call: LawCall) => {
-    const [en, pt] = dispatchLine(call.kind, call.where, call.stars, call.name);
+  const radio = (call: LawCall, unit = "") => {
+    const [en, pt] =
+      (call.state ?? "open") === "open"
+        ? dispatchLine(call.kind, call.where, call.stars, call.name)
+        : callLine(call, unit, Math.random());
     const cars: { x: number; y: number }[] = [];
     for (const v of room.state.vehicles.values()) if (v.role === "police") cars.push({ x: v.x, y: v.z });
     for (const c of cops) if (c.level === 0) cars.push({ x: c.npc.x, y: c.npc.y });
@@ -685,6 +697,112 @@ registerFeature((room: WorldRoom) => {
       if (p) hooks.crime("stolen", p);
     };
 
+  // ── (plan 169 phase 3) a call's life: taken (one an officer; two on a priority 3), on scene within CALL.scene of
+  // its place, closed by what happened — an arrest (the booking), the suspect gone (their stars out, or nobody on
+  // scene in its time). The response paid at the close, by how long each took to get there; "gone" pays nothing. ──
+  /** who was on scene of a call, and when (ms) — by the call's id */
+  const onScene = new Map<string, Map<number, number>>();
+  const tellCall = (call: LawCall, unit = "") => {
+    for (const o of officers()) {
+      const c = clientOf(o.sid);
+      if (c) room.send(c, "law:call", call);
+    }
+    radio(call, unit);
+    pushBoard(true);
+  };
+  const untake = (call: LawCall, uid: number) => {
+    const n = call.takers?.length ?? 0;
+    call.takers = (call.takers ?? []).filter((t) => t.uid !== uid);
+    if (call.takers.length === n) return false;
+    // (nobody's: open again — whoever takes it next is paid from their own taking of it)
+    if (!call.takers.length) {
+      call.state = "open";
+      call.takenAt = call.sceneAt = undefined;
+    }
+    return true;
+  };
+  const closeCall = (call: LawCall, end: CallEnd, now: number) => {
+    if (call.state === "closed") return;
+    const there = onScene.get(call.id);
+    call.state = "closed";
+    call.end = end;
+    call.closedAt = now;
+    let unit = "";
+    for (const t of call.takers ?? []) {
+      const at = there?.get(t.uid);
+      const o = playerOf(t.uid);
+      if (at === undefined || !o) continue;
+      unit ||= t.name;
+      const pay = responsePay((at - (call.takenAt ?? call.at)) / T, end);
+      if (pay <= 0) continue;
+      call.pay = Math.max(call.pay ?? 0, pay);
+      void room.jobs?.done(o, "police", pay, CALL.xp, `call:${call.id}`);
+    }
+    onScene.delete(call.id);
+    tellCall(call, unit || call.takers?.[0]?.name || "Dispatch");
+  };
+  const closeCallsOf = (uid: number, end: CallEnd) => {
+    const now = Date.now();
+    for (const c of calls) if (c.uid === uid && c.state !== "closed") closeCall(c, end, now);
+  };
+  room.on("law:take", (client, m) => {
+    const me = room.state.players.get(client.sessionId);
+    const call = calls.find((c) => c.id === m?.id);
+    if (!me || !onDuty(me) || !call || call.state === "closed") return;
+    // (taken already by me: let go of)
+    if (untake(call, me.uid)) {
+      onScene.get(call.id)?.delete(me.uid);
+      return tellCall(call, me.name);
+    }
+    if ((call.takers?.length ?? 0) >= callUnits(call.priority ?? 1))
+      return say(client.sessionId, "That call has its units.", "Essa chamada já tem viaturas.", "warn");
+    // (one call an officer: the one they had let go of)
+    for (const c of calls)
+      if (c !== call && c.state !== "closed" && untake(c, me.uid)) {
+        onScene.get(c.id)?.delete(me.uid);
+        tellCall(c, me.name);
+      }
+    call.takers = [...(call.takers ?? []), { uid: me.uid, name: me.name }];
+    if (call.state === "open" || !call.state) {
+      call.state = "taken";
+      call.takenAt = Date.now();
+    }
+    tellCall(call, me.name);
+  });
+  const callsTick = (now: number) => {
+    for (const call of calls) {
+      if (call.state === "closed") continue;
+      // (a taker gone, or off duty: theirs no more)
+      for (const t of [...(call.takers ?? [])]) {
+        const o = playerOf(t.uid);
+        if (o && onDuty(o)) continue;
+        untake(call, t.uid);
+        onScene.get(call.id)?.delete(t.uid);
+        tellCall(call, t.name);
+      }
+      const r = recs.get(call.uid);
+      if (!r || (r.stars <= 0 && !r.jail)) {
+        closeCall(call, "gone", now);
+        continue;
+      }
+      for (const t of call.takers ?? []) {
+        const o = playerOf(t.uid);
+        if (!o || !sameStreet(o.level, call.level) || Math.hypot(o.x - call.x, o.y - call.y) > CALL.scene) continue;
+        const there = onScene.get(call.id) ?? new Map<number, number>();
+        onScene.set(call.id, there);
+        if (there.has(t.uid)) continue;
+        there.set(t.uid, now);
+        if (call.state !== "scene") {
+          call.state = "scene";
+          call.sceneAt = now;
+          tellCall(call, t.name);
+        }
+      }
+      // (nobody on scene in its time: gone)
+      if (call.state !== "scene" && now - call.at > CALL.life * T) closeCall(call, "gone", now);
+    }
+  };
+
   const clear = (r: Rec) => {
     r.stars = 0;
     r.last.clear();
@@ -866,6 +984,7 @@ registerFeature((room: WorldRoom) => {
     const charges = r.charges.length ? [...r.charges] : (["hurt"] as CrimeKind[]);
     r.booked = { by, charges, stars: n };
     records.push({ uid: r.uid, name: r.name, charges, stars: n, by, at: now });
+    closeCallsOf(r.uid, "arrest");
     if (records.length > 60) records.splice(0, records.length - 60);
     // (plan 169 phase 1: on the record for good — once, by its op; a prior from now on)
     r.priors++;
@@ -2078,6 +2197,7 @@ registerFeature((room: WorldRoom) => {
       if (now - thinkAt >= 500) {
         thinkAt = now;
         lawTick(now);
+        callsTick(now);
       }
     },
     join(client, p) {

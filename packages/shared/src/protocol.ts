@@ -288,6 +288,7 @@ export interface ClientMessages {
   "law:reload": Record<string, never>;
   "law:kit": Record<string, never>;
   "law:board": Record<string, never>;
+  "law:take": { id: string };
   // (plan 152) an officer's: a stopped driver with hands on the wheel dragged out (E held at the door); a suspect with
   // their hands up ordered to their knees
   "law:drag": { sid: string };

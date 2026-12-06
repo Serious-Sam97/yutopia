@@ -240,6 +240,131 @@ export interface LawCall {
   at: number;
   /** who called it in (an NPC's name, a player's, "an officer") */
   by: string;
+  /** (plan 169 phase 3) its life: how urgent (3 the most), where it stands, how it ended; who took it; when it was
+   *  taken, when its first unit was on scene, when it closed; what answering it paid each of them (§) */
+  priority?: 1 | 2 | 3;
+  state?: CallState;
+  end?: CallEnd;
+  takers?: { uid: number; name: string }[];
+  takenAt?: number;
+  sceneAt?: number;
+  closedAt?: number;
+  pay?: number;
+}
+/** (plan 169 phase 3) A call's life: open → taken (en route) → on scene → closed — by an arrest, a ticket, a warning,
+ *  the suspect gone, or nothing to it. */
+export type CallState = "open" | "taken" | "scene" | "closed";
+export type CallEnd = "arrest" | "ticket" | "warned" | "gone" | "false";
+export const CALL = {
+  /** on scene: this near its place (m) */
+  scene: 40,
+  /** nobody on scene this long after it opened (ms): closed, gone */
+  life: 6 * 60_000,
+  /** the response's pay: the most (on scene within a minute), a minute's cost, the least (§) */
+  top: 40,
+  aMinute: 8,
+  least: 8,
+  xp: 10,
+} as const;
+/** How urgent: an officer hurt, an armed job or 3★ and over the most; 2★ next; the rest a patrol's. */
+export const callPriority = (kind: CrimeKind, stars: number): 1 | 2 | 3 =>
+  stars >= 3 || kind === "officer" || kind === "holdup" || kind === "robbery" || kind === "down"
+    ? 3
+    : stars === 2
+      ? 2
+      : 1;
+/** How many may take one: two on the most urgent, one else. */
+export const callUnits = (priority: number) => (priority >= 3 ? 2 : 1);
+/** What answering paid: by how long from the call to being on scene (ms) — nothing for one that ended "gone". */
+export const responsePay = (ms: number, end: CallEnd): number =>
+  end === "gone" ? 0 : Math.max(CALL.least, Math.round(CALL.top - CALL.aMinute * Math.max(0, ms / 60_000 - 1)));
+const CALL_OPEN: Record<1 | 2 | 3, [string, string][]> = {
+  1: [
+    ["Any unit: {crime} {where}. Suspect {name}.", "Qualquer viatura: {crimept} {wherept}. Suspeito {name}."],
+    ["Report of {crime} {where}. {name}. Who's near?", "Registro de {crimept} {wherept}. {name}. Quem está perto?"],
+    [
+      "{crime} {where}, caller on the line. Suspect {name}.",
+      "{crimept} {wherept}, denunciante na linha. Suspeito {name}.",
+    ],
+    ["A unit for {crime} {where}, when one's free.", "Uma viatura para {crimept} {wherept}, quando liberar."],
+  ],
+  2: [
+    [
+      "Units: {crime} {where}. Suspect {name}, {stars} stars.",
+      "Viaturas: {crimept} {wherept}. Suspeito {name}, {stars} estrelas.",
+    ],
+    ["{crime} in progress {where}. {name}. Respond.", "{crimept} em andamento {wherept}. {name}. Respondam."],
+    [
+      "I need a unit {where}: {crime}. Suspect {name}.",
+      "Preciso de uma viatura {wherept}: {crimept}. Suspeito {name}.",
+    ],
+  ],
+  3: [
+    [
+      "All units, priority: {crime} {where}. Suspect {name}, {stars} stars.",
+      "Todas as viaturas, prioridade: {crimept} {wherept}. Suspeito {name}, {stars} estrelas.",
+    ],
+    ["Code 3: {crime} {where}. {name}. Two units.", "Código 3: {crimept} {wherept}. {name}. Duas viaturas."],
+    [
+      "All units, all units: {crime} {where}. Approach with care.",
+      "Atenção todas as viaturas: {crimept} {wherept}. Aproximem com cuidado.",
+    ],
+  ],
+};
+const CALL_STATE: Record<"taken" | "scene", [string, string][]> = {
+  taken: [
+    ["10-4, {unit} en route.", "10-4, {unit} a caminho."],
+    ["Copy, {unit}. Show you responding.", "Copiado, {unit}. Registrada em deslocamento."],
+    ["{unit}, received. En route {where}.", "{unit}, recebido. A caminho {wherept}."],
+  ],
+  scene: [
+    ["{unit} on scene.", "{unit} no local."],
+    ["Dispatch, {unit}: 10-23, on scene {where}.", "Central, {unit}: 10-23, no local {wherept}."],
+    ["Show {unit} on scene.", "Registre {unit} no local."],
+  ],
+};
+const CALL_END: Record<CallEnd, [string, string][]> = {
+  arrest: [
+    ["Code 4. One in custody.", "Código 4. Um detido."],
+    ["{unit}: code 4, suspect in custody.", "{unit}: código 4, suspeito detido."],
+  ],
+  ticket: [
+    ["Code 4, cited and released.", "Código 4, autuado e liberado."],
+    ["{unit}: citation issued. Clear.", "{unit}: autuação feita. Livre."],
+  ],
+  warned: [
+    ["Code 4, warned and advised.", "Código 4, advertido."],
+    ["{unit}: verbal warning. Clear.", "{unit}: advertência verbal. Livre."],
+  ],
+  gone: [
+    ["Suspect gone on arrival. Closing it.", "Suspeito evadiu-se. Encerrando."],
+    ["No contact {where}. Call closed.", "Sem contato {wherept}. Chamada encerrada."],
+  ],
+  false: [
+    ["Nothing to it. Unfounded.", "Nada constatado. Improcedente."],
+    ["{unit}: unfounded. Clear.", "{unit}: improcedente. Livre."],
+  ],
+};
+/** The radio's line for a call as it stands (EN, PT) — one of its kind's by `seed` (0…1): the call out by its
+ *  priority, a unit taking it, on scene, its end. `where` "en\x1fpt"; `unit` whoever's speaking of themselves. */
+export function callLine(call: LawCall, unit: string, seed: number): [string, string] {
+  const [wen, wpt = wen] = call.where.split("\x1f");
+  const [cen, cpt] = CRIMES[call.kind].name;
+  const st = call.state ?? "open";
+  const list =
+    st === "closed" ? CALL_END[call.end ?? "gone"] : st === "open" ? CALL_OPEN[call.priority ?? 1] : CALL_STATE[st];
+  const [en, pt] = list[Math.min(list.length - 1, Math.floor(Math.max(0, Math.min(0.999, seed)) * list.length))];
+  const fill = (t: string) =>
+    t
+      .replace("{crimept}", cpt.toLowerCase())
+      .replace("{crime}", cen.toLowerCase())
+      .replace("{wherept}", wpt)
+      .replace("{where}", wen)
+      .replace("{name}", call.name)
+      .replace("{stars}", String(call.stars))
+      .replace("{unit}", unit);
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+  return [cap(fill(en)), cap(fill(pt))];
 }
 /** Someone wanted, as the board shows them: their circle (an officer seeing them moves it) */
 export interface Wanted {

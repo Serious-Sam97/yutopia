@@ -263,3 +263,22 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Tests: shared `law.test.ts` (the cone), law.test.ts "(169 phase 2)" — 11 green.
 - Left: the plates' sight is still the 55 m circle; the spotlight is phase 12's; units don't yet look into
   buildings (phase 9).
+
+### Phase 3 — calls with a life (done)
+
+- `LawCall` grew its life: `priority` (1–3: an officer hurt, an armed job or 3★+ the most; 2★ next), `state`
+  (open → taken → scene → closed), `end` (arrest, ticket, warned, gone, false), `takers`, `takenAt`, `sceneAt`,
+  `closedAt`, `pay`. Shared: `CALL`, `callPriority`, `callUnits` (two on a priority 3, one else), `responsePay`
+  (§40 on scene within a minute, §8 less a minute, never under §8; "gone" nothing), `callLine` (the radio's lines
+  by priority and state, codes and all, EN/PT).
+- Server: `law:take {id}` on duty — one call an officer (the one they had let go of), taken again drops it (nobody's:
+  open again); `callsTick` marks on scene within 40 m of its place, drops a taker gone or off duty, closes "gone"
+  when the suspect's stars are out or nobody was on scene in 6 min; the booking closes the suspect's calls "arrest".
+  At the close each taker who was on scene is paid the response (`call:<id>`), beside the arrest's own.
+  Every change goes to officers as `law:call`, to the board, and over the police cars' radios.
+- Client: the MDT's rows show P1–3 and the state, who has it, Take/Drop on duty; the call I took is a card top
+  middle (what, where, en route / on scene) and my waypoint till it closes; the dispatcher's line by state, the pay
+  on the closing one.
+- Tests: shared "(169 phase 3)" (priority, units, pay, lines); law.test.ts "(169 phase 3)" — 12 green.
+- Left: ticket, warned and false as ends wait for the stop (phase 7) and NPC offenders (phase 4); the terminal's E
+  (phase 10); the GPS line is the waypoint's own.

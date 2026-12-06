@@ -4,6 +4,7 @@ import {
   BOOK_REACH,
   CUFF_MS,
   CUFF_REACH,
+  callLine,
   DRAG_MS,
   DRAG_REACH,
   dispatchLine,
@@ -44,7 +45,7 @@ import { hud, lampBig, lampFeed } from "./store";
 
 type Prompt = { objectId: string; kind: string; label: string };
 /** what the law needs of the controller */
-export type LawHost = Pick<WorldController, "room" | "me" | "level" | "walker" | "tp" | "cars" | "send">;
+export type LawHost = Pick<WorldController, "room" | "me" | "level" | "walker" | "tp" | "cars" | "send" | "myUid">;
 type Room = NonNullable<WorldController["room"]>;
 type PlayerOf = NonNullable<ReturnType<Room["state"]["players"]["get"]>>;
 
@@ -57,6 +58,12 @@ const mine = (room: Room | null | undefined) => (room ? room.state.players.get(r
 
 // ── the server's word ──
 /** The law's messages: my own law, the board, a crime I saw, a call (on duty), a taser's darts. `c` for the view. */
+/** a line's pick from a call's id and state: the same one for everyone (0…1) */
+const seedOf = (s: string) => {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return (h % 997) / 997;
+};
 export function lawMessages(room: Room, c: LawHost) {
   room.onMessage("law", (m: ServerMessages["law"]) => {
     const was = hud.get().law;
@@ -74,9 +81,36 @@ export function lawMessages(room: Room, c: LawHost) {
   room.onMessage("law:call", (m: ServerMessages["law:call"]) => {
     const P = pt();
     // (plan 152 F6a: the dispatcher's line, in my language — the radio's squelch before it)
-    const [en, ptLine] = dispatchLine(m.kind, m.where, m.stars, m.name);
-    lampFeed(`${P ? "Central" : "Dispatch"}: ${P ? ptLine : en}`, "warn", undefined, 8000);
-    radioBlip();
+    // (plan 169 phase 3: by where the call stands — out, a unit en route, on scene, its end; the one I took kept
+    // as my card, its place my waypoint till it closes)
+    const st = m.state ?? "open";
+    const mine = !!m.takers?.some((t) => t.uid === c.myUid());
+    const had = hud.get().lawCall;
+    const unit = mine ? (P ? "Eu" : "Me") : (m.takers?.[0]?.name ?? "");
+    const [en, ptLine] =
+      st === "open" && !had?.takers?.length
+        ? dispatchLine(m.kind, m.where, m.stars, m.name)
+        : callLine(m, m.takers?.[m.takers.length - 1]?.name ?? unit, seedOf(m.id + st));
+    const closedMine = st === "closed" && had?.id === m.id;
+    lampFeed(
+      `${P ? "Central" : "Dispatch"}: ${P ? ptLine : en}${closedMine && m.pay ? ` · +§${m.pay}` : ""}`,
+      st === "open" ? "warn" : "info",
+      undefined,
+      st === "open" ? 8000 : 5000,
+    );
+    radioBlip(st === "open" ? 1 : 0.6);
+    if (mine && st !== "closed") {
+      const name = crimeName(m.kind, P);
+      hud.set((h) => ({ lawCall: m, lamp: { ...h.lamp, waypoint: { x: m.x, y: m.y, name } } }));
+    } else if (had?.id === m.id) {
+      hud.set((h) => ({
+        lawCall: null,
+        lamp: {
+          ...h.lamp,
+          waypoint: h.lamp.waypoint?.x === m.x && h.lamp.waypoint?.y === m.y ? null : h.lamp.waypoint,
+        },
+      }));
+    }
   });
   // (plan 152) a police car's radio near me: the dispatcher, faintly
   room.onMessage("law:radio", (m: ServerMessages["law:radio"]) => {

@@ -5,7 +5,16 @@ import { ROOM_NAME, spaceGroundOf, spaceStoreyOf } from "@yutopia/shared";
 import { parkedPose } from "@yutopia/shared/car";
 import { BUILDINGS, heightAt, STATION } from "@yutopia/shared/grounds";
 import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
-import { LAW, type LawBoard, type LawSaw, type LawSelf, lawStars, plateFor } from "@yutopia/shared/law";
+import {
+  CALL,
+  LAW,
+  type LawBoard,
+  type LawCall,
+  type LawSaw,
+  type LawSelf,
+  lawStars,
+  plateFor,
+} from "@yutopia/shared/law";
 import { MV_AIM, packMv, yawToByte } from "@yutopia/shared/move";
 import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
 import { townCast } from "@yutopia/shared/npc/town";
@@ -592,4 +601,52 @@ test("(169 phase 2) sight is a cone and a memory: behind an officer unseen, ahea
   }
   assert.deepEqual(seen, [2, 1], `one at a time: ${seen}`);
   assert.equal(s.law?.stars, 0);
+});
+test("(169 phase 3) a call's life: open, taken by one (a second refused, a drop reopens it), on scene, closed by the arrest — the response paid", async () => {
+  const o = await person(14701, 14701);
+  const o2 = await person(14702, 14701);
+  const s = await person(14703, 14701);
+  const got: LawCall[] = [];
+  o.room.onMessage("law:call", (m: LawCall) => got.push(m));
+  await onPoliceDuty(o);
+  await onPoliceDuty(o2);
+  const b = STATION.booking;
+  await standAt(s, b.x - 1.5, b.z, inside());
+  await standAt(o, b.x, b.z, inside());
+  const { r, q } = await schemaOf(s);
+  r.law?.crime("theft", q);
+  await waitFor(() => got.length > 0);
+  const id = got[0].id;
+  const last = () => got.filter((c) => c.id === id).at(-1) as LawCall;
+  assert.equal(last().state, "open");
+  assert.equal(last().priority, 2);
+  o.room.send("law:take", { id });
+  await waitFor(() => last().state === "taken" || last().state === "scene");
+  assert.deepEqual(
+    last().takers?.map((t) => t.uid),
+    [14701],
+  );
+  // (a priority 2: one unit)
+  o2.room.send("law:take", { id });
+  await waitFor(() => o2.toasts.some((t) => /has its units/.test(t)));
+  // dropped: open again, the other may have it; then back to the first
+  o.room.send("law:take", { id });
+  await waitFor(() => last().state === "open" && !last().takers?.length);
+  o.room.send("law:take", { id });
+  // (standing on it: on scene)
+  await waitFor(() => last().state === "scene", 4000);
+  const before = o.money?.bank ?? 0;
+  s.room.send("law:hands", { up: true });
+  await waitFor(() => (me(s.room).law & LAW.hands) !== 0);
+  o.room.send("law:cuff", { sid: s.room.sessionId });
+  await waitFor(() => !!s.law?.cuffed, 3000);
+  o.room.send("law:lead", { sid: s.room.sessionId });
+  await waitFor(() => s.law?.led === o.room.sessionId);
+  o.room.send("law:book", { sid: s.room.sessionId });
+  await waitFor(() => last().state === "closed", 4000);
+  assert.equal(last().end, "arrest");
+  assert.ok((last().pay ?? 0) >= CALL.least && (last().pay ?? 0) <= CALL.top);
+  // (the arrest's own and the response's, both)
+  await waitFor(() => (o.money?.bank ?? 0) >= before + (last().pay ?? 0) + 1, 3000);
+  await waitFor(() => o.board?.calls.find((c) => c.id === id)?.state === "closed");
 });
