@@ -607,6 +607,8 @@ interface LiveView {
       drv?: DriverBody;
       /** (plan 93 S5) the arm out on the window's sill (0..1, eased): their window down, at a cruise */
       sill?: number;
+      /** (plan 173) the phone out in the seat: the right hand off the wheel, holding it at the chest (0–1, eased) */
+      phoneK?: number;
       /** (plan 93 S8) eased 0..1: the driver turned round backing up; a hand on the thigh at a stop (and how long
        *  stopped, s); a passenger's hand on the grab handle in a hard turn */
       rev?: number;
@@ -4267,6 +4269,7 @@ export class Cars {
       if (rider) continue;
       this.seatGun(l, sid, e, aimDir, across);
       this.armOut(l, e, across, going, dtSeat);
+      this.phoneArm(l, e, sid, across, dtSeat);
       this.bodyLife(l, e, driver, across, going, latG, dtSeat);
     }
     // (plan 101: the bike's own parts as its rider rides it — or nobody's, rolling on)
@@ -4510,6 +4513,28 @@ export class Cars {
     const kk = k * k * (3 - 2 * k);
     // (the elbow out and a little back: past the glass's line)
     e.m.reachTo(S, at, kk, [-1, -0.25, -0.5], false);
+  }
+
+  /** (plan 173 phase 3) The phone out in a seat — the driver's right hand off the wheel — held in front of the chest,
+   *  the screen to the eyes (a call: the body's own pose has it at the ear, the hand stays on the wheel). */
+  private phoneArm(
+    l: LiveView,
+    e: LiveView["people"] extends Map<string, infer P> ? P : never,
+    sid: string,
+    across: number,
+    dt: number,
+  ) {
+    const seat = l.model.seats[e.seat];
+    const st = (this.host.room()?.state.players.get(sid) as { phone?: string } | undefined)?.phone ?? "";
+    const want = !!seat && across <= 0 && !e.gun && (st === "text" || st === "photo" || st === "video");
+    e.phoneK = Math.max(0, Math.min(1, (e.phoneK ?? 0) + (want ? dt / 0.3 : -dt / 0.25)));
+    const k = e.phoneK;
+    if (k <= 0 || !seat) return;
+    const hip = seat.hip;
+    // (ahead of the chest, toward the car's middle a little: the right hand's, whichever side the seat)
+    const at = l.model.body.localToWorld(hA.set(hip.x - 0.3, hip.y + 0.42, hip.z - 0.08));
+    const kk = k * k * (3 - 2 * k);
+    e.m.reachTo("R", at, kk, [-0.4, -1, -0.6], false);
   }
 
   /** (plan 98 phases 1–3) Someone getting into a car or out of it, by hand (car/getin.ts): in by the door of the

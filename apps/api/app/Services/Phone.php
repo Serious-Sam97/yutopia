@@ -78,6 +78,8 @@ class Phone
             'tones' => (object) $tones,
             'theme' => ($in['theme'] ?? null) === 'light' ? 'light' : 'dark',
             'textSize' => in_array($in['textSize'] ?? null, ['small', 'large'], true) ? $in['textSize'] : 'normal',
+            // (plan 173) the phone's size on screen
+            'size' => in_array($in['size'] ?? null, ['small', 'large'], true) ? $in['size'] : 'normal',
             'vibrate' => is_bool($in['vibrate'] ?? null) ? $in['vibrate'] : $d['vibrate'],
             'favourites' => $ids($in['favourites'] ?? [], 12),
             'installed' => array_slice(array_values(array_filter((array) ($in['installed'] ?? []), fn ($s) => is_string($s) && preg_match('/^[a-z0-9-]{1,32}$/', $s))), 0, 40),

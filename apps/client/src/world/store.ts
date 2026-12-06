@@ -43,6 +43,7 @@ export interface PhoneHud {
   ringing: boolean; // a call coming in
   onCall: boolean; // a call going on
   camera: boolean; // the viewfinder is up (the HUD steps aside)
+  car?: boolean; // (plan 173) I'm in a vehicle: the phone smaller, lower in the corner
 }
 
 export type PanelKind =

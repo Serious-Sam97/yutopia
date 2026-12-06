@@ -58,7 +58,8 @@ function PhoneLayerInner() {
   return (
     <div
       className={cx(s.layer, theme === "light" && s.light)}
-      style={{ fontSize: textSize === "small" ? 13 : textSize === "large" ? 16 : 14 }}
+      // (plan 173: every font of the sheet is calc(px × --ts): Text size moves them all)
+      style={{ fontSize: 14, ["--ts" as never]: textSize === "small" ? 0.9 : textSize === "large" ? 1.16 : 1 }}
       data-phone
     >
       {camera ? <Viewfinder /> : open ? <PhoneDock /> : <Peek />}
@@ -81,16 +82,25 @@ function PhoneDock() {
   const root = useRef<HTMLDivElement>(null);
   const key = `${screen.app}|${screen.view ?? ""}|${screen.arg ?? ""}|${depth}`;
   useNav(root, ph, key);
+  const car = useHud((h) => !!h.phone.car);
+  const place = useDockPlace(car, settings.size);
   const mobile = typeof window !== "undefined" && window.matchMedia?.("(max-width: 640px)").matches;
   if (!ph) return null;
   return (
-    <section className={s.dock} aria-label={t("phMobile")} data-phone-open>
+    <section
+      className={cx(s.dock, car && s.dockCar)}
+      style={place}
+      aria-label={t("phMobile")}
+      data-phone-open
+      data-phone-size={settings.size}
+    >
       <div className={cx(s.phone, settings.case === "vortex" && s.vortexCase)} style={caseVars(settings.case) as never}>
         <span className={s.vol} />
         <div className={s.screen} ref={root} data-screen={key}>
           <span className={s.punch} />
           {screen.app !== "boot" && <StatusBar />}
           <Route />
+          <BootVeil />
           {note && <div className={s.note}>{note}</div>}
           {!mobile && screen.app !== "boot" && <SoftKeys home={depth <= 1} />}
           <button
@@ -103,6 +113,49 @@ function PhoneDock() {
         </div>
       </div>
     </section>
+  );
+}
+
+// (plan 173: the object on screen) the drawn phone is 300 × 620; on foot it stands 52 % of the view's height (Small
+// 44 %, Large 62 %; 460–680 px), in a vehicle 40 % (340–520 px) and lower in the corner, so the road stays in view.
+const DOCK_H = 620;
+export function dockHeight(viewH: number, car: boolean, size: "small" | "normal" | "large"): number {
+  const frac = car ? 0.4 : size === "small" ? 0.44 : size === "large" ? 0.62 : 0.52;
+  const [lo, hi] = car ? [340, 520] : [460, 680];
+  // (never taller than the window leaves room for: a short window shrinks it below the minimum)
+  return Math.min(Math.max(lo, Math.min(hi, viewH * frac)), viewH - 120);
+}
+function useDockPlace(car: boolean, size: "small" | "normal" | "large") {
+  const [vh, setVh] = useState(() => (typeof window === "undefined" ? 900 : window.innerHeight));
+  useEffect(() => {
+    const on = () => setVh(window.innerHeight);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  // (F11c: a narrow screen keeps its bottom sheet — the sheet's own rules)
+  if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 640px)").matches) return undefined;
+  const h = dockHeight(vh, car, size);
+  const bottom = car ? 18 : Math.round(Math.max(24, (vh - h) * 0.3));
+  return { scale: String(h / DOCK_H), bottom: `${bottom}px` };
+}
+
+// (plan 173) the first open's portal, over the screen for its 1.9 s — the keys already the screen's under it
+const BOOT_MS = 1900;
+function BootVeil() {
+  const at = usePhone((p) => p.bootAt);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!at) return;
+    const left = at + BOOT_MS - Date.now();
+    if (left <= 0) return;
+    const t = setTimeout(() => tick((n) => n + 1), left);
+    return () => clearTimeout(t);
+  }, [at]);
+  if (!at || Date.now() - at >= BOOT_MS) return null;
+  return (
+    <div className={s.bootVeil} data-nav-skip aria-hidden="true">
+      <Boot />
+    </div>
   );
 }
 

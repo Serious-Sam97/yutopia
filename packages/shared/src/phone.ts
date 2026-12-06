@@ -94,6 +94,8 @@ export interface PhoneSettings {
   tones: Record<string, Ringtone>; // per contact (user id → ringtone)
   theme: "dark" | "light";
   textSize: "small" | "normal" | "large";
+  /** (plan 173) the phone on screen: 44 · 52 · 62 % of the view's height on foot */
+  size: "small" | "normal" | "large";
   vibrate: boolean;
   favourites: number[]; // user ids (0: Vortex)
   installed: string[]; // apps from the Store (built-ins aren't listed)
@@ -109,6 +111,7 @@ export const DEFAULT_PHONE: PhoneSettings = {
   tones: {},
   theme: "dark",
   textSize: "normal",
+  size: "normal",
   vibrate: true,
   favourites: [],
   installed: [],
@@ -134,6 +137,7 @@ export function parsePhoneSettings(x: unknown): PhoneSettings {
     tones,
     theme: o.theme === "light" ? "light" : "dark",
     textSize: o.textSize === "small" || o.textSize === "large" ? o.textSize : "normal",
+    size: o.size === "small" || o.size === "large" ? o.size : "normal",
     vibrate: typeof o.vibrate === "boolean" ? o.vibrate : d.vibrate,
     favourites: ids(o.favourites, 12),
     installed: Array.isArray(o.installed)

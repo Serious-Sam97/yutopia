@@ -49,10 +49,26 @@
   pointer-events: auto;
   animation: slideUp 0.34s cubic-bezier(0.2, 1.3, 0.4, 1);
 }
-/* (short windows: it shrinks to fit between the top bar and the dock) */
-.dock {
-  /* 70% of the drawn phone (the size picked 2026-10-16), less on short windows */
-  scale: calc(min(1, (100vh - 180px) / 620px) * 0.7);
+/* (plan 173: its scale and bottom are set inline — PhoneLayer useDockPlace) */
+.dockCar {
+  right: 16px;
+}
+/* (plan 173) the first open's portal, over the live screen: it fades as the bar fills */
+.bootVeil {
+  position: absolute;
+  inset: 0;
+  z-index: 23;
+  pointer-events: none;
+  animation: bootVeil 1.9s ease-in forwards;
+}
+@keyframes bootVeil {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
 }
 @keyframes slideUp {
   from {
@@ -284,7 +300,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  font: 600 13px var(--font-body);
+  font: 600 calc(13px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.02em;
   z-index: 19;
   color: #fff;
@@ -293,7 +309,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: calc(10.5px * var(--ts, 1));
 }
 .bars {
   display: flex;
@@ -367,7 +383,7 @@
   min-height: 30px;
 }
 .head h1 {
-  font: 600 21px var(--font-body);
+  font: 600 calc(21px * var(--ts, 1)) var(--font-body);
   letter-spacing: -0.01em;
   flex: 1;
   min-width: 0;
@@ -412,14 +428,14 @@
   display: none;
 }
 .sec {
-  font: 600 9.5px var(--font-body);
+  font: 600 calc(9.5px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--mute);
   margin: 10px 4px 5px;
 }
 .empty {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ts, 1));
   color: var(--dim);
   text-align: center;
   padding: 28px 12px;
@@ -435,7 +451,7 @@
   border-radius: 14px;
   background: rgba(20, 4, 40, 0.88);
   border: 1px solid rgba(0, 229, 208, 0.45);
-  font: 500 11.5px var(--font-body);
+  font: 500 calc(11.5px * var(--ts, 1)) var(--font-body);
   white-space: nowrap;
   max-width: 250px;
   overflow: hidden;
@@ -456,7 +472,7 @@
   border-radius: 12px;
   background: rgba(12, 3, 26, 0.82);
   backdrop-filter: blur(6px);
-  font: 600 10.5px / 1.3 var(--font-body);
+  font: 600 calc(10.5px * var(--ts, 1)) / 1.3 var(--font-body);
   color: rgba(255, 255, 255, 0.86);
   white-space: nowrap;
   pointer-events: none;
@@ -472,7 +488,7 @@
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.16);
   border: 1px solid rgba(255, 255, 255, 0.28);
-  font: 700 9.5px / 14px var(--font-body);
+  font: 700 calc(9.5px * var(--ts, 1)) / 14px var(--font-body);
   text-align: center;
 }
 .light .soft {
@@ -498,11 +514,11 @@
   margin: 4px 0 18px;
 }
 .widget .t {
-  font: 600 50px / 1 var(--font-body);
+  font: 600 calc(50px * var(--ts, 1)) / 1 var(--font-body);
   letter-spacing: -0.03em;
 }
 .widget .d {
-  font: 500 12.5px var(--font-body);
+  font: 500 calc(12.5px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   margin-top: 4px;
 }
@@ -511,7 +527,7 @@
   align-items: center;
   gap: 6px;
   margin-top: 10px;
-  font: 500 11.5px var(--font-body);
+  font: 500 calc(11.5px * var(--ts, 1)) var(--font-body);
 }
 /* the flashlight: a pill under the clock, lit when it's on */
 .grid {
@@ -525,7 +541,7 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  font: 500 10.5px var(--font-body);
+  font: 500 calc(10.5px * var(--ts, 1)) var(--font-body);
   color: #f1ecff;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
   position: relative;
@@ -615,7 +631,7 @@
   border-radius: 10px;
   background: #ff3b5c;
   color: #fff;
-  font: 700 11px / 20px var(--font-body);
+  font: 700 calc(11px * var(--ts, 1)) / 20px var(--font-body);
   text-align: center;
   box-shadow: 0 0 0 2px rgba(20, 0, 40, 0.9);
   z-index: 2;
@@ -624,7 +640,7 @@
   position: absolute;
   top: -5px;
   right: 10px;
-  font: 700 7.5px var(--font-body);
+  font: 700 calc(7.5px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.12em;
   padding: 2px 5px;
   border-radius: 5px;
@@ -705,13 +721,13 @@
 }
 .wm {
   margin-top: 44px;
-  font: 700 30px var(--font-body);
+  font: 700 calc(30px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.32em;
   padding-left: 0.32em;
   animation: fadeIn 0.6s 0.5s both;
 }
 .ed {
-  font: 500 9.5px var(--font-body);
+  font: 500 calc(9.5px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.3em;
   color: var(--dim);
   margin-top: 6px;
@@ -749,7 +765,7 @@
 .by {
   position: absolute;
   bottom: 34px;
-  font: 10px var(--font-mono);
+  font: calc(10px * var(--ts, 1)) var(--font-mono);
   color: var(--mute);
   letter-spacing: 0.06em;
 }
@@ -783,13 +799,13 @@
   flex: 1;
 }
 .nm {
-  font: 600 13px var(--font-body);
+  font: 600 calc(13px * var(--ts, 1)) var(--font-body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .sub {
-  font: 12px var(--font-body);
+  font: calc(12px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -806,7 +822,7 @@
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
-  font: 10.5px var(--font-body);
+  font: calc(10.5px * var(--ts, 1)) var(--font-body);
   color: var(--mute);
   align-self: stretch;
   padding-top: 2px;
@@ -819,7 +835,7 @@
   border-radius: 9px;
   background: var(--mag);
   color: #fff;
-  font: 700 10px / 18px var(--font-body);
+  font: 700 calc(10px * var(--ts, 1)) / 18px var(--font-body);
   text-align: center;
   box-shadow: 0 0 8px rgba(255, 45, 149, 0.6);
 }
@@ -848,7 +864,7 @@
   border: 0;
   outline: none;
   color: inherit;
-  font: 12.5px var(--font-body);
+  font: calc(12.5px * var(--ts, 1)) var(--font-body);
 }
 .srch input::placeholder {
   color: var(--mute);
@@ -861,7 +877,7 @@
   place-items: center;
   flex: none;
   background: linear-gradient(150deg, #ffb35c, #b5562f);
-  font: 20px var(--font-lcd);
+  font: calc(20px * var(--ts, 1)) var(--font-lcd);
   color: #2a1a12;
 }
 .stack {
@@ -900,7 +916,7 @@
   text-align: center;
   padding: 6px 0;
   border-radius: 9px;
-  font: 600 11px var(--font-body);
+  font: 600 calc(11px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   background: none;
   border: 0;
@@ -921,7 +937,7 @@
 .chips button {
   padding: 5px 11px;
   border-radius: 14px;
-  font: 600 11px var(--font-body);
+  font: 600 calc(11px * var(--ts, 1)) var(--font-body);
   background: rgba(255, 255, 255, 0.08);
   color: var(--dim);
   border: 0;
@@ -953,7 +969,7 @@
   padding: 10px 2px 6px;
 }
 .day {
-  font: 600 10px var(--font-body);
+  font: 600 calc(10px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.1em;
   color: var(--mute);
   text-align: center;
@@ -964,7 +980,7 @@
   max-width: 80%;
   padding: 8px 11px;
   border-radius: 18px;
-  font: 13px / 1.35 var(--font-body);
+  font: calc(13px * var(--ts, 1)) / 1.35 var(--font-body);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   position: relative;
@@ -994,18 +1010,18 @@
   background: rgba(20, 0, 43, 0.85);
   border: 1px solid rgba(0, 229, 208, 0.45);
   box-shadow: 0 0 14px rgba(0, 229, 208, 0.18);
-  font: 12px / 1.45 var(--font-mono);
+  font: calc(12px * var(--ts, 1)) / 1.45 var(--font-mono);
   color: #e6fffb;
   align-self: flex-start;
   border-bottom-left-radius: 6px;
 }
 .who {
-  font: 600 10.5px var(--font-body);
+  font: 600 calc(10.5px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   margin: 4px 0 -3px 8px;
 }
 .meta {
-  font: 10px var(--font-body);
+  font: calc(10px * var(--ts, 1)) var(--font-body);
   color: var(--mute);
   align-self: flex-end;
   margin-top: -2px;
@@ -1031,7 +1047,7 @@
   border-radius: 12px;
   background: #24123c;
   border: 1px solid var(--hair);
-  font: 600 10px var(--font-body);
+  font: 600 calc(10px * var(--ts, 1)) var(--font-body);
   color: #fff;
   cursor: pointer;
 }
@@ -1093,7 +1109,7 @@
   padding: 6px 12px;
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.07);
-  font: 500 11.5px var(--font-body);
+  font: 500 calc(11.5px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
 }
 .typing {
@@ -1134,7 +1150,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font: 11px var(--font-body);
+  font: calc(11px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   padding: 6px 8px 0;
 }
@@ -1191,12 +1207,12 @@
   gap: 5px;
   background: rgba(255, 255, 255, 0.08);
   color: inherit;
-  font: 10.5px var(--font-body);
+  font: calc(10.5px * var(--ts, 1)) var(--font-body);
   text-align: center;
 }
 .trayNone {
   align-self: center;
-  font: 12px var(--font-body);
+  font: calc(12px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   padding: 0 8px;
   white-space: nowrap;
@@ -1215,7 +1231,7 @@
   border-radius: 17px;
   border: 1px solid var(--hair);
   background: rgba(255, 255, 255, 0.06);
-  font: 13px var(--font-body);
+  font: calc(13px * var(--ts, 1)) var(--font-body);
   color: inherit;
   padding: 0 12px;
   outline: none;
@@ -1261,7 +1277,7 @@
   z-index: 2;
 }
 .callK {
-  font: 600 10.5px var(--font-body);
+  font: 600 calc(10.5px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--cya);
@@ -1295,11 +1311,11 @@
   }
 }
 .callNm {
-  font: 600 27px var(--font-body);
+  font: 600 calc(27px * var(--ts, 1)) var(--font-body);
   letter-spacing: -0.01em;
 }
 .callWh {
-  font: 12.5px var(--font-body);
+  font: calc(12.5px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   margin-top: 4px;
 }
@@ -1316,7 +1332,7 @@
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  font: 11px var(--font-body);
+  font: calc(11px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
 }
 .callP > :first-child {
@@ -1346,7 +1362,7 @@
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  font: 500 10.5px var(--font-body);
+  font: 500 calc(10.5px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   background: none;
   border: 0;
@@ -1384,7 +1400,7 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  font: 500 10.5px var(--font-body);
+  font: 500 calc(10.5px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   background: none;
   border: 0;
@@ -1448,7 +1464,7 @@
   margin-top: 14px;
   padding: 10px 12px;
   border-radius: 14px;
-  font: 11.5px / 1.45 var(--font-mono);
+  font: calc(11.5px * var(--ts, 1)) / 1.45 var(--font-mono);
   color: #ffe0f0;
   background: rgba(255, 45, 149, 0.1);
   border: 1px solid rgba(255, 45, 149, 0.35);
@@ -1536,7 +1552,7 @@
   box-shadow:
     0 0 20px rgba(0, 229, 208, 0.25),
     0 10px 24px rgba(0, 0, 0, 0.4);
-  font: 500 12.5px var(--font-body);
+  font: 500 calc(12.5px * var(--ts, 1)) var(--font-body);
   cursor: pointer;
   animation: dropIn 0.3s ease-out;
 }
@@ -1547,7 +1563,7 @@
   }
 }
 .pillT {
-  font: 600 13px var(--font-body);
+  font: 600 calc(13px * var(--ts, 1)) var(--font-body);
   color: var(--cya);
   font-variant-numeric: tabular-nums;
 }
@@ -1567,13 +1583,13 @@
 .kd {
   text-align: center;
   margin: 10px 0 4px;
-  font: 500 32px var(--font-body);
+  font: 500 calc(32px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.08em;
   min-height: 40px;
 }
 .kdHint {
   text-align: center;
-  font: 11px var(--font-body);
+  font: calc(11px * var(--ts, 1)) var(--font-body);
   color: var(--cya);
 }
 .keys {
@@ -1600,10 +1616,10 @@
   background: rgba(255, 255, 255, 0.25);
 }
 .key b {
-  font: 500 24px / 1 var(--font-body);
+  font: 500 calc(24px * var(--ts, 1)) / 1 var(--font-body);
 }
 .key i {
-  font: 600 8px var(--font-body);
+  font: 600 calc(8px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.18em;
   color: var(--dim);
   font-style: normal;
@@ -1653,7 +1669,7 @@
   border-radius: 8px;
   background: rgba(10, 1, 24, 0.7);
   color: #fff;
-  font: 600 9.5px var(--font-body);
+  font: 600 calc(9.5px * var(--ts, 1)) var(--font-body);
 }
 .photoBub {
   position: relative;
@@ -1675,7 +1691,7 @@
   padding: 6px 14px;
   border-radius: 16px;
   background: rgba(20, 4, 40, 0.75);
-  font: 600 14px var(--font-body);
+  font: 600 calc(14px * var(--ts, 1)) var(--font-body);
   font-variant-numeric: tabular-nums;
   color: #fff;
   pointer-events: none;
@@ -1711,7 +1727,7 @@
   margin-bottom: 10px;
 }
 .idNum {
-  font: 700 22px var(--font-body);
+  font: 700 calc(22px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.06em;
 }
 .idIn {
@@ -1722,7 +1738,7 @@
   border: 1px solid var(--hair);
   background: rgba(255, 255, 255, 0.06);
   color: inherit;
-  font: 600 20px var(--font-body);
+  font: 600 calc(20px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.08em;
   padding: 0 14px;
   outline: none;
@@ -1763,7 +1779,7 @@
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  font: 500 10px var(--font-body);
+  font: 500 calc(10px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   background: none;
   border: 0;
@@ -1791,7 +1807,7 @@
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
-  font: 500 13px var(--font-body);
+  font: 500 calc(13px * var(--ts, 1)) var(--font-body);
   width: 100%;
   background: none;
   border: 0;
@@ -1817,7 +1833,7 @@
 }
 .sv {
   margin-left: auto;
-  font: 12px var(--font-body);
+  font: calc(12px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   display: flex;
   align-items: center;
@@ -1879,7 +1895,7 @@
   position: absolute;
   left: 6px;
   bottom: 5px;
-  font: 600 9.5px var(--font-body);
+  font: 600 calc(9.5px * var(--ts, 1)) var(--font-body);
   font-style: normal;
   color: #fff;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
@@ -1895,7 +1911,7 @@
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  font: 500 10px var(--font-body);
+  font: 500 calc(10px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   background: none;
   border: 0;
@@ -1965,12 +1981,12 @@
   animation: spin 9s linear infinite;
 }
 .feat small {
-  font: 700 9.5px var(--font-body);
+  font: 700 calc(9.5px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.16em;
 }
 .feat b {
   display: block;
-  font: 700 21px / 1.15 var(--font-body);
+  font: 700 calc(21px * var(--ts, 1)) / 1.15 var(--font-body);
   margin-top: 6px;
   max-width: 150px;
 }
@@ -1978,7 +1994,7 @@
   position: absolute;
   left: 14px;
   bottom: 12px;
-  font: 500 11px var(--font-body);
+  font: 500 calc(11px * var(--ts, 1)) var(--font-body);
   opacity: 0.9;
 }
 .sapp {
@@ -2004,7 +2020,7 @@
   margin-left: auto;
   padding: 6px 12px;
   border-radius: 14px;
-  font: 700 10.5px var(--font-body);
+  font: 700 calc(10.5px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.06em;
   background: rgba(255, 255, 255, 0.12);
   color: #fff;
@@ -2054,7 +2070,7 @@
   backdrop-filter: blur(12px);
 }
 .bannerAp {
-  font: 600 9.5px var(--font-body);
+  font: 600 calc(9.5px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.08em;
   color: var(--mute);
   text-transform: uppercase;
@@ -2146,7 +2162,7 @@
 .vfTop button {
   padding: 7px 16px;
   border-radius: 18px;
-  font: 600 11.5px var(--font-body);
+  font: 600 calc(11.5px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.12em;
   color: #e8e2ff;
   background: none;
@@ -2176,7 +2192,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font: 600 11.5px var(--font-body);
+  font: 600 calc(11.5px * var(--ts, 1)) var(--font-body);
   color: #fff;
   cursor: pointer;
 }
@@ -2262,7 +2278,7 @@
   width: 330px;
 }
 .vfH {
-  font: 600 10px var(--font-body);
+  font: 600 calc(10px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--dim);
@@ -2280,7 +2296,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font: 500 12px var(--font-body);
+  font: 500 calc(12px * var(--ts, 1)) var(--font-body);
   background: rgba(255, 255, 255, 0.1);
   border: 1px solid var(--hair);
   color: #fff;
@@ -2312,7 +2328,7 @@
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  font: 500 11px var(--font-body);
+  font: 500 calc(11px * var(--ts, 1)) var(--font-body);
   color: #eee8ff;
   background: none;
   border: 0;
@@ -2337,7 +2353,7 @@
   bottom: 30px;
   padding: 9px 12px;
   border-radius: 14px;
-  font: 500 11.5px var(--font-body);
+  font: 500 calc(11.5px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   line-height: 1.9;
 }
@@ -2350,7 +2366,7 @@
   border-radius: 5px;
   background: #e3d6b8;
   color: #2a1a12;
-  font: 11px var(--font-mono);
+  font: calc(11px * var(--ts, 1)) var(--font-mono);
   box-shadow: 0 2px 0 #8f8166;
   margin-right: 4px;
 }
@@ -2359,7 +2375,7 @@
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  font: 700 120px var(--font-body);
+  font: 700 calc(120px * var(--ts, 1)) var(--font-body);
   color: #fff;
   text-shadow:
     0 0 30px rgba(255, 45, 149, 0.8),
@@ -2520,7 +2536,7 @@
   border: 0;
   outline: none;
   color: inherit;
-  font: 13px var(--font-body);
+  font: calc(13px * var(--ts, 1)) var(--font-body);
 }
 .gpsList {
   position: absolute;
@@ -2536,7 +2552,7 @@
   scrollbar-width: none;
 }
 .gpsList h3 {
-  font: 600 10.5px var(--font-body);
+  font: 600 calc(10.5px * var(--ts, 1)) var(--font-body);
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--mute);
@@ -2552,7 +2568,7 @@
   border-radius: 10px;
   background: none;
   color: inherit;
-  font: 13px var(--font-body);
+  font: calc(13px * var(--ts, 1)) var(--font-body);
   text-align: left;
   cursor: pointer;
 }
@@ -2572,11 +2588,11 @@
 }
 .gpsRow i {
   font-style: normal;
-  font-size: 11px;
+  font-size: calc(11px * var(--ts, 1));
   color: var(--dim);
 }
 .gpsHint {
-  font-size: 11px;
+  font-size: calc(11px * var(--ts, 1));
   color: var(--mute);
   margin: 14px 6px;
   line-height: 1.4;
@@ -2594,7 +2610,7 @@
   width: 34px;
   height: 34px;
   background: rgba(10, 1, 24, 0.78);
-  font-size: 15px;
+  font-size: calc(15px * var(--ts, 1));
 }
 .gpsTools .round.on {
   color: var(--cya);
@@ -2612,7 +2628,7 @@
   padding: 6px 12px;
   border-radius: 14px;
   background: rgba(10, 1, 24, 0.78);
-  font: 11.5px var(--font-body);
+  font: calc(11.5px * var(--ts, 1)) var(--font-body);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2644,12 +2660,12 @@
 .gpsNext b,
 .gpsBanner b {
   display: block;
-  font: 600 13.5px / 1.25 var(--font-body);
+  font: 600 calc(13.5px * var(--ts, 1)) / 1.25 var(--font-body);
 }
 .gpsNext span:not(.gpsTurn),
 .gpsBanner span:not(.gpsTurn) {
   display: block;
-  font: 11.5px var(--font-body);
+  font: calc(11.5px * var(--ts, 1)) var(--font-body);
   opacity: 0.85;
   margin-top: 2px;
 }
@@ -2659,7 +2675,7 @@
   height: 34px;
   display: grid;
   place-items: center;
-  font-size: 22px;
+  font-size: calc(22px * var(--ts, 1));
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.16);
 }
@@ -2684,10 +2700,10 @@
 }
 .gpsCardHead b {
   display: block;
-  font: 600 15px var(--font-body);
+  font: 600 calc(15px * var(--ts, 1)) var(--font-body);
 }
 .gpsCardHead span {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ts, 1));
   color: var(--dim);
 }
 .gpsGo,
@@ -2695,7 +2711,7 @@
   border: 0;
   border-radius: 12px;
   color: #fff;
-  font: 600 13px var(--font-body);
+  font: 600 calc(13px * var(--ts, 1)) var(--font-body);
   cursor: pointer;
 }
 .gpsGo {
@@ -2722,11 +2738,11 @@
 }
 .gpsBar b {
   display: block;
-  font: 600 16px var(--font-body);
+  font: 600 calc(16px * var(--ts, 1)) var(--font-body);
   color: var(--cya);
 }
 .gpsBar span {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ts, 1));
   color: var(--dim);
   white-space: nowrap;
   overflow: hidden;
@@ -2762,12 +2778,12 @@
   padding: 12px 18px 12px 12px;
 }
 .gpsBanner.big b {
-  font-size: 17px;
+  font-size: calc(17px * var(--ts, 1));
 }
 .gpsBanner.big .gpsTurn {
   width: 44px;
   height: 44px;
-  font-size: 28px;
+  font-size: calc(28px * var(--ts, 1));
 }
 .gpsCorner {
   position: absolute;
@@ -2788,14 +2804,14 @@
   margin-bottom: 10px;
 }
 .cashBig {
-  font: 700 30px var(--font-body);
+  font: 700 calc(30px * var(--ts, 1)) var(--font-body);
   color: #8fd28a;
   letter-spacing: 0.01em;
 }
 .moneyRow {
   display: flex;
   justify-content: space-between;
-  font: 13px var(--font-body);
+  font: calc(13px * var(--ts, 1)) var(--font-body);
   color: var(--dim);
   margin-top: 6px;
 }

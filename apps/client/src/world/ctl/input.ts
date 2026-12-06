@@ -384,7 +384,8 @@ export class Input {
       if (!h.phone.camera && (e.key === "ArrowUp" || e.key === "ArrowDown") && t.closest("[data-phone]")) t.blur();
       else return;
     }
-    if (!h.phone.camera && !e.repeat && !e.metaKey && !e.ctrlKey) {
+    // (on foot: in a seat E and Q are the gears, Tab nothing — the phone stays)
+    if (!h.phone.camera && !e.repeat && !e.metaKey && !e.ctrlKey && !this.c.cars?.inCar()) {
       const b = this.c.walker?.controls.b;
       const act = b ? actionOf(b, e.code) : null;
       if (e.code === "Tab" || act === "use" || act === "inventory" || e.code === "KeyB" || e.code === "KeyO") {

@@ -109,14 +109,10 @@ export class Phone {
           : p.stack;
       if (peek?.thread) void this.loadMessages(peek.thread);
       if (!p.booted) {
-        // the first time this session: the portal opens first
-        phone.set({ open: true, booted: true, stack: [{ app: "boot" }], sel: 0, peek: null });
+        // the first time this session: the portal plays over the screen — Home is there under it, keys and all
+        // (plan 173: no boot in the way)
+        phone.set({ open: true, booted: true, bootAt: Date.now(), stack, sel: 0, peek: null });
         ui("boot", 0.8);
-        setTimeout(() => {
-          const now = phone.get();
-          if (top(now).app === "boot")
-            phone.set({ stack: now.call ? [{ app: "home" }, { app: "call" }] : stack, sel: 0 });
-        }, 1900);
       } else {
         phone.set({ open: true, stack, sel: 0, peek: null });
         ui("open", 0.7);
@@ -701,6 +697,11 @@ export class Phone {
   private frame() {
     // (plan 173: what puts it away by itself — swimming, a Strike Park match)
     if (phone.get().open && (this.ctl.walker?.swimming() || hud.get().strike?.me)) this.setOpen(false);
+    // (plan 173 F2a: the camera's lean, on foot)
+    const tp = this.ctl.tp;
+    const car = !!this.ctl.cars?.inCar();
+    if (tp) tp.phoneLean = phone.get().open && !phone.get().camera && !car;
+    if (!!hud.get().phone.car !== car) hud.set((s) => ({ phone: { ...s.phone, car } }));
     const room = this.ctl.room;
     const players = room?.state?.players;
     if (!players || !this.ctl.map) return;

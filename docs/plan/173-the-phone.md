@@ -306,3 +306,12 @@ happens if you get out early or the car is wrecked.
   `e2e/phone-reach.spec.ts` walks all 31 screens of `/dev/phone` by the arrows (dev server): every control reached.
   **Dropped:** letters = search — WASD walks with the phone out, so letters stay the world's; search is the field
   at the top (Enter types in it). Karts keep their arrows (their own game).
+- 2026-12-06 — **phase 3 (the object) built.** The dock stands 52 % of the view's height on foot (460–680 px;
+  Settings' new `size`: Small 44 % · Large 62 %, in shared + the API's `clean`), 40 % in a vehicle (340–520 px),
+  lower in the corner (`hud.phone.car`); 562 px at 1080p, today's was 434. Every font of the sheet is
+  `calc(px × --ts)`, so Text size moves them all (90 of them). The camera leans in on foot (`tp.phoneLean`:
+  −15 % distance, me pushed left, eased ~0.3 s; never aiming, in a vehicle, with reduced motion or on Low). The
+  first open's portal plays as a veil over a live Home (no key waits on it). In a seat the right hand leaves the
+  wheel and holds the phone at the chest (`cars.ts phoneArm`, eased; a call keeps the body's own ear pose); on a
+  bike the hands stay on the bars. The away keys (a use, Tab, the pack) act on foot only — in a seat E and Q are
+  the gears.

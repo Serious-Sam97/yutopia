@@ -368,6 +368,8 @@ const VEIL_MS = 150;
 // a few degrees narrower (mostly by distance: big FOV swings make people sick)
 const CAM_READY = { back: 1.5, side: 0.5, up: 0.3 };
 const CAM_AIM = { back: 0.95, side: 0.45, up: 0.42, zoom: 4 };
+// (plan 173 F2a: the phone out — a little closer, the camera to my right: me left of the phone on screen)
+const PHONE_LEAN = { back: 0.15, side: 0.55 };
 // (the scope's camera: what it looks at, its way, the eye — plan 79 phase 6)
 const sv = new Vector3();
 const sd = new Vector3();
@@ -959,6 +961,9 @@ export class ThirdPersonView {
    *  yaw's, y the pitch's), arms' too. The camera goes to the eye, the lens narrows, the mouse slows. */
   scope = 0;
   scopeK = 0;
+  /** (plan 173 F2a) the phone out on foot: the camera leans in a little, me pushed left of the screen's phone */
+  phoneLean = false;
+  private phoneK = 0;
   private scopePow = 4;
   scopeSway = { x: 0, y: 0 };
   /** The mouse's turn, scaled down through a scope. */
@@ -3568,10 +3573,16 @@ void main() {
       const a = this.aimK;
       const r = Math.max(this.armK - a, 0);
       const ready = Math.min(v.dist, CAM_READY.back);
-      const d = v.dist + (ready - v.dist) * r + (Math.min(v.dist, CAM_AIM.back) - v.dist) * a;
+      // (plan 173: the phone's lean — ≈ −15 % distance, eased in 0.3 s; never with reduced motion or on Low)
+      const leanTo =
+        this.phoneLean && !this.reduced && this.quality !== "low" && this.quality !== "lowest" && a < 0.05 ? 1 : 0;
+      this.phoneK += (leanTo - this.phoneK) * (1 - Math.exp(-dt * 10));
+      if (this.phoneK < 0.001) this.phoneK = 0;
+      const pk = this.phoneK;
+      const d = (v.dist + (ready - v.dist) * r + (Math.min(v.dist, CAM_AIM.back) - v.dist) * a) * (1 - PHONE_LEAN.back * pk);
       // (plan 114 F3: the Strike Park's match — the camera on my line of sight, straight behind my head: it sees
       // round no corner my head can't)
-      const side = this.centred ? 0 : (CAM_READY.side * r + CAM_AIM.side * a) * this.shoulder;
+      const side = this.centred ? 0 : (CAM_READY.side * r + CAM_AIM.side * a) * this.shoulder + PHONE_LEAN.side * pk;
       const sx = -Math.sin(this.yaw) * side;
       const sz = Math.cos(this.yaw) * side;
       const up = CAM_READY.up * r + CAM_AIM.up * a;

@@ -158,6 +158,8 @@ export interface PhoneState {
   gps: GpsView;
   /** (plan 173) the soft keys' line: what Enter and the option do on what's pointed at ("" — nothing) */
   soft: { enter: string; opt: string };
+  /** (plan 173) the first open's portal, played over the screen (never in the way of a key): when it began, 0 */
+  bootAt: number;
 }
 
 // The GPS (docs/plan/37-the-gps.md, world/phone/gps.ts): where I'm going, the
@@ -206,6 +208,7 @@ const initial: PhoneState = {
   vortexTyping: false,
   note: "",
   soft: { enter: "", opt: "" },
+  bootAt: 0,
   gps: {
     target: null,
     mode: "foot",
