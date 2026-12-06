@@ -154,6 +154,22 @@ function news(was: CrimeSelf | null, now: CrimeSelf) {
   }
   // (cash going in: a rustle as it grows)
   if (was?.bag && now.bag && now.bag.n > was.bag.n) void import("./crime-sound").then((s) => s.rustle());
+  // (plan 170 phase 17: the sack zipped as the till's done; the drill for as long as it's on the safe; the fence's
+  // notes counted as hot cash comes back clean; the shed's door up for the car, and what's done to it inside)
+  if (was?.bag && !now.bag) void import("./crime-sound").then((s) => s.zip());
+  if (!was?.drill && now.drill) {
+    const ms = now.drill.ms;
+    void import("./crime-sound").then((s) => s.drill(ms));
+  } else if (was?.drill && !now.drill) void import("./crime-sound").then((s) => s.drillOff());
+  if (was && now.hot < was.hot && !now.bag && (now.fence?.left ?? 0) < (was.fence?.left ?? 0))
+    void import("./crime-sound").then((s) => s.notes());
+  if (was?.deliver?.stage === "look" && now.deliver?.stage === "pull")
+    void import("./crime-sound").then((s) => s.rollUp());
+  if (was?.deliver?.stage === "pull" && !now.deliver)
+    void import("./crime-sound").then((s) => {
+      s.stripped();
+      s.notes();
+    });
   if (!was?.take && now.take)
     lampFeed(P ? "Ele está pegando a carteira — fique perto." : "They're reaching for it — stay close.");
   if (!was?.deliver && now.deliver) lampFeed(P ? "Dino dá a volta no carro…" : "Dino walks round the car…");

@@ -440,3 +440,23 @@
   - `strip-*.mp3` — *metal_chain_drop2* by funkysandwich, https://freesound.org/people/funkysandwich/sounds/871034/ (CC0)
   - `tyre-*.mp3` — *Tire Puncture Pop Hit Punch* by JohnsonBrandEditing, https://freesound.org/people/JohnsonBrandEditing/sounds/243375/ (CC0)
   - `pad-*.mp3` — *TearingPaper12* by falcospizaetus, https://freesound.org/people/falcospizaetus/sounds/489969/ (CC0)
+- `crime/*` — the criminal's (docs/plan/170-criminal-in-depth.md, phase 17), found by `tools/sfx-crime-search.mjs`,
+  cut by `tools/sfx-weather.mjs` (`LIST=tools/sfx-crime.json DIR=crime`): each recording's events, peaking at
+  −3 dB, mono 80 kb/s (the alarm and the drill whole, as beds). All CC0, taken by their titles and lengths — not
+  yet picked by ear (the json's `pick` chooses another candidate):
+  - `pin-*.mp3` — *Metallic_Click* by BlondPanda, https://freesound.org/people/BlondPanda/sounds/778444/ (CC0)
+  - `plug-*.mp3` — *Bathroom Door Lock* by swiftoid, https://freesound.org/people/swiftoid/sounds/184308/ (CC0)
+  - `bend-*.mp3` — *Cracking, snapping, and clanging (metal can)* by Ashley12275, https://freesound.org/people/Ashley12275/sounds/518731/ (CC0)
+  - `glass-*.mp3` — *BROKEN CAR WINDOW.wav* by thecommondanger, https://freesound.org/people/thecommondanger/sounds/587928/ (CC0)
+  - `alarm.mp3` — *Car alarm shift* by itinerantmonk108, https://freesound.org/people/itinerantmonk108/sounds/733086/ (CC0)
+  - `spark-*.mp3` — *Spark* by elliott.klein, https://freesound.org/people/elliott.klein/sounds/189630/ (CC0)
+  - `starter-*.mp3` — *car_engine_won't start.wav* by KRAFTWERK2K1, https://freesound.org/people/KRAFTWERK2K1/sounds/32416/ (CC0)
+  - `drawer-*.mp3` — *cash drawer and receipt.wav* by kalisemorrison, https://freesound.org/people/kalisemorrison/sounds/202531/ (CC0)
+  - `notes-*.mp3` — *Money Counter.wav* by aidansamuel, https://freesound.org/people/aidansamuel/sounds/540135/ (CC0)
+  - `coins-*.mp3` — *Coin dropped on table 5* by HoseNoseSounds, https://freesound.org/people/HoseNoseSounds/sounds/510735/ (CC0)
+  - `zip-*.mp3` — *Zip from a bag* by romsandrious, https://freesound.org/people/romsandrious/sounds/182753/ (CC0)
+  - `drill.mp3` — *Electric_Drill.wav* by uniuniversal, https://freesound.org/people/uniuniversal/sounds/634322/ (CC0)
+  - `rollup-*.mp3` — *sliding large metal garage door - 3* by FOSSarts, https://freesound.org/people/FOSSarts/sounds/761945/ (CC0)
+  - `wrench-*.mp3` — *Air Impact Wrench* by sevenbsb, https://freesound.org/people/sevenbsb/sounds/349398/ (CC0)
+  - `doordrop-*.mp3` — *Dropping sheet metal* by SamsterBirdies, https://freesound.org/people/SamsterBirdies/sounds/587442/ (CC0)
+  - `heart-*.mp3` — *Single Heartbeat Clean HQ_BeatSmith.wav* by Lunardrive, https://freesound.org/people/Lunardrive/sounds/22440/ (CC0)

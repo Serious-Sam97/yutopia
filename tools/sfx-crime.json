@@ -1,0 +1,409 @@
+{
+  "_": "The criminal's sound candidates (plan 170 phase 17): node tools/sfx-crime-search.mjs. All CC0 (Freesound).",
+  "pin": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "778444",
+        "user": "BlondPanda",
+        "title": "Metallic_Click",
+        "preview": "https://cdn.freesound.org/previews/778/778444_8927049-hq.mp3",
+        "url": "https://freesound.org/people/BlondPanda/sounds/778444/",
+        "dur": 0.6,
+        "downloads": 853,
+        "note": "\"small metal click\""
+      },
+      {
+        "id": "822397",
+        "user": "_sinny_",
+        "title": "small metal clasp (open, close, switching)",
+        "preview": "https://cdn.freesound.org/previews/822/822397_14007850-hq.mp3",
+        "url": "https://freesound.org/people/_sinny_/sounds/822397/",
+        "dur": 0.2,
+        "downloads": 216,
+        "note": "\"small metal click\""
+      }
+    ],
+    "pick": 0
+  },
+  "plug": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "381854",
+        "user": "sqeeeek",
+        "title": "suitcase_click_open_sqeeeek.wav",
+        "preview": "https://cdn.freesound.org/previews/381/381854_4277312-hq.mp3",
+        "url": "https://freesound.org/people/sqeeeek/sounds/381854/",
+        "dur": 0.6,
+        "downloads": 1173,
+        "note": "\"lock open click\""
+      },
+      {
+        "id": "184308",
+        "user": "swiftoid",
+        "title": "Bathroom Door Lock",
+        "preview": "https://cdn.freesound.org/previews/184/184308_854782-hq.mp3",
+        "url": "https://freesound.org/people/swiftoid/sounds/184308/",
+        "dur": 5.6,
+        "downloads": 1787,
+        "note": "\"lock open click\""
+      }
+    ],
+    "pick": 1
+  },
+  "bend": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "518731",
+        "user": "Ashley12275",
+        "title": "Cracking, snapping, and clanging (metal can)",
+        "preview": "https://cdn.freesound.org/previews/518/518731_11141750-hq.mp3",
+        "url": "https://freesound.org/people/Ashley12275/sounds/518731/",
+        "dur": 4.8,
+        "downloads": 865,
+        "note": "\"metal snap\""
+      },
+      {
+        "id": "686187",
+        "user": "redpanda69",
+        "title": "Staple release from paper",
+        "preview": "https://cdn.freesound.org/previews/686/686187_11130549-hq.mp3",
+        "url": "https://freesound.org/people/redpanda69/sounds/686187/",
+        "dur": 1.8,
+        "downloads": 138,
+        "note": "\"metal snap\""
+      }
+    ],
+    "pick": 0
+  },
+  "glass": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "587928",
+        "user": "thecommondanger",
+        "title": "BROKEN CAR WINDOW.wav",
+        "preview": "https://cdn.freesound.org/previews/587/587928_8805852-hq.mp3",
+        "url": "https://freesound.org/people/thecommondanger/sounds/587928/",
+        "dur": 1.3,
+        "downloads": 1232,
+        "note": "\"car window smash\""
+      },
+      {
+        "id": "721363",
+        "user": "butt.chiara17",
+        "title": "LargeGlassHobSplashSheildSmashedByHammer01",
+        "preview": "https://cdn.freesound.org/previews/721/721363_13657722-hq.mp3",
+        "url": "https://freesound.org/people/butt.chiara17/sounds/721363/",
+        "dur": 7.8,
+        "downloads": 168,
+        "note": "\"glass smash\""
+      }
+    ],
+    "pick": 0
+  },
+  "alarm": {
+    "kind": "loop",
+    "from": [
+      {
+        "id": "733086",
+        "user": "itinerantmonk108",
+        "title": "Car alarm shift",
+        "preview": "https://cdn.freesound.org/previews/733/733086_2397507-hq.mp3",
+        "url": "https://freesound.org/people/itinerantmonk108/sounds/733086/",
+        "dur": 5.8,
+        "downloads": 228,
+        "note": "\"car alarm siren\""
+      },
+      {
+        "id": "264408",
+        "user": "Felfa",
+        "title": "police_car_siren-esp.wav",
+        "preview": "https://cdn.freesound.org/previews/264/264408_2103589-hq.mp3",
+        "url": "https://freesound.org/people/Felfa/sounds/264408/",
+        "dur": 36,
+        "downloads": 1946,
+        "note": "\"car alarm siren\""
+      }
+    ],
+    "pick": 0
+  },
+  "spark": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "643860",
+        "user": "Kneeling",
+        "title": "spark1.ogg",
+        "preview": "https://cdn.freesound.org/previews/643/643860_7811934-hq.mp3",
+        "url": "https://freesound.org/people/Kneeling/sounds/643860/",
+        "dur": 0.2,
+        "downloads": 84,
+        "note": "\"electric spark\""
+      },
+      {
+        "id": "189630",
+        "user": "elliott.klein",
+        "title": "Spark",
+        "preview": "https://cdn.freesound.org/previews/189/189630_2816253-hq.mp3",
+        "url": "https://freesound.org/people/elliott.klein/sounds/189630/",
+        "dur": 0.2,
+        "downloads": 10215,
+        "note": "\"electric spark\""
+      }
+    ],
+    "pick": 1
+  },
+  "starter": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "520773",
+        "user": "Ika.Komura",
+        "title": "Car not starting.wav",
+        "preview": "https://cdn.freesound.org/previews/520/520773_2313592-hq.mp3",
+        "url": "https://freesound.org/people/Ika.Komura/sounds/520773/",
+        "dur": 10.3,
+        "downloads": 1186,
+        "note": "\"car starter fail\""
+      },
+      {
+        "id": "32416",
+        "user": "KRAFTWERK2K1",
+        "title": "car_engine_won't start.wav",
+        "preview": "https://cdn.freesound.org/previews/32/32416_276701-hq.mp3",
+        "url": "https://freesound.org/people/KRAFTWERK2K1/sounds/32416/",
+        "dur": 9.8,
+        "downloads": 7774,
+        "note": "\"car won't start\""
+      }
+    ],
+    "pick": 1
+  },
+  "drawer": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "202531",
+        "user": "kalisemorrison",
+        "title": "cash drawer and receipt.wav",
+        "preview": "https://cdn.freesound.org/previews/202/202531_3770352-hq.mp3",
+        "url": "https://freesound.org/people/kalisemorrison/sounds/202531/",
+        "dur": 2.3,
+        "downloads": 3105,
+        "note": "\"cash register drawer\""
+      },
+      {
+        "id": "262921",
+        "user": "davebassguy",
+        "title": "Drawer Tabs.wav",
+        "preview": "https://cdn.freesound.org/previews/262/262921_4875148-hq.mp3",
+        "url": "https://freesound.org/people/davebassguy/sounds/262921/",
+        "dur": 4.8,
+        "downloads": 171,
+        "note": "\"cash register drawer\""
+      }
+    ],
+    "pick": 0
+  },
+  "notes": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "540135",
+        "user": "aidansamuel",
+        "title": "Money Counter.wav",
+        "preview": "https://cdn.freesound.org/previews/540/540135_10965608-hq.mp3",
+        "url": "https://freesound.org/people/aidansamuel/sounds/540135/",
+        "dur": 4.9,
+        "downloads": 1190,
+        "note": "\"money counting\""
+      },
+      {
+        "id": "546880",
+        "user": "G_Klapsis21",
+        "title": "counting coins.m4a",
+        "preview": "https://cdn.freesound.org/previews/546/546880_12250087-hq.mp3",
+        "url": "https://freesound.org/people/G_Klapsis21/sounds/546880/",
+        "dur": 9.8,
+        "downloads": 96,
+        "note": "\"money counting\""
+      }
+    ],
+    "pick": 0
+  },
+  "coins": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "510735",
+        "user": "HoseNoseSounds",
+        "title": "Coin dropped on table 5",
+        "preview": "https://cdn.freesound.org/previews/510/510735_11159163-hq.mp3",
+        "url": "https://freesound.org/people/HoseNoseSounds/sounds/510735/",
+        "dur": 2.3,
+        "downloads": 961,
+        "note": "\"coins drop\""
+      },
+      {
+        "id": "469182",
+        "user": "meghannmiller",
+        "title": "Coins Dropping.WAV",
+        "preview": "https://cdn.freesound.org/previews/469/469182_9699126-hq.mp3",
+        "url": "https://freesound.org/people/meghannmiller/sounds/469182/",
+        "dur": 7.1,
+        "downloads": 169,
+        "note": "\"coins drop\""
+      }
+    ],
+    "pick": 0
+  },
+  "zip": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "182753",
+        "user": "romsandrious",
+        "title": "Zip from a bag",
+        "preview": "https://cdn.freesound.org/previews/182/182753_3393566-hq.mp3",
+        "url": "https://freesound.org/people/romsandrious/sounds/182753/",
+        "dur": 1,
+        "downloads": 768,
+        "note": "\"bag zip\""
+      },
+      {
+        "id": "659458",
+        "user": "LilMati",
+        "title": "Zipping A Huge Black Bag, Remastered.wav",
+        "preview": "https://cdn.freesound.org/previews/659/659458_6142149-hq.mp3",
+        "url": "https://freesound.org/people/LilMati/sounds/659458/",
+        "dur": 0.7,
+        "downloads": 472,
+        "note": "\"bag zip\""
+      }
+    ],
+    "pick": 0
+  },
+  "drill": {
+    "kind": "loop",
+    "from": [
+      {
+        "id": "721369",
+        "user": "ShoddyRanger977",
+        "title": "reverse electric drill",
+        "preview": "https://cdn.freesound.org/previews/721/721369_8943771-hq.mp3",
+        "url": "https://freesound.org/people/ShoddyRanger977/sounds/721369/",
+        "dur": 15.5,
+        "downloads": 113,
+        "note": "\"electric drill\""
+      },
+      {
+        "id": "634322",
+        "user": "uniuniversal",
+        "title": "Electric_Drill.wav",
+        "preview": "https://cdn.freesound.org/previews/634/634322_13601611-hq.mp3",
+        "url": "https://freesound.org/people/uniuniversal/sounds/634322/",
+        "dur": 22.4,
+        "downloads": 215,
+        "note": "\"electric drill\""
+      }
+    ],
+    "pick": 1
+  },
+  "rollup": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "761945",
+        "user": "FOSSarts",
+        "title": "sliding large metal garage door - 3",
+        "preview": "https://cdn.freesound.org/previews/761/761945_14631530-hq.mp3",
+        "url": "https://freesound.org/people/FOSSarts/sounds/761945/",
+        "dur": 7.5,
+        "downloads": 58,
+        "note": "\"garage door roll up\""
+      },
+      {
+        "id": "151258",
+        "user": "Bruce Burbank",
+        "title": "electric garage door opens.aif",
+        "preview": "https://cdn.freesound.org/previews/151/151258_2115643-hq.mp3",
+        "url": "https://freesound.org/people/Bruce Burbank/sounds/151258/",
+        "dur": 16.7,
+        "downloads": 1902,
+        "note": "\"garage door roll up\""
+      }
+    ],
+    "pick": 0
+  },
+  "wrench": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "835173",
+        "user": "Mihacappy",
+        "title": "wrench_impact.wav",
+        "preview": "https://cdn.freesound.org/previews/835/835173_10594370-hq.mp3",
+        "url": "https://freesound.org/people/Mihacappy/sounds/835173/",
+        "dur": 0.4,
+        "downloads": 166,
+        "note": "\"impact wrench\""
+      },
+      {
+        "id": "349398",
+        "user": "sevenbsb",
+        "title": "Air Impact Wrench",
+        "preview": "https://cdn.freesound.org/previews/349/349398_6242013-hq.mp3",
+        "url": "https://freesound.org/people/sevenbsb/sounds/349398/",
+        "dur": 7,
+        "downloads": 2866,
+        "note": "\"impact wrench\""
+      }
+    ],
+    "pick": 1
+  },
+  "doordrop": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "587442",
+        "user": "SamsterBirdies",
+        "title": "Dropping sheet metal",
+        "preview": "https://cdn.freesound.org/previews/587/587442_5487341-hq.mp3",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587442/",
+        "dur": 7.6,
+        "downloads": 1158,
+        "note": "\"metal sheet drop\""
+      },
+      {
+        "id": "532874",
+        "user": "FFeller",
+        "title": "CartImpact1.wav",
+        "preview": "https://cdn.freesound.org/previews/532/532874_7451906-hq.mp3",
+        "url": "https://freesound.org/people/FFeller/sounds/532874/",
+        "dur": 1,
+        "downloads": 559,
+        "note": "\"metal sheet drop\""
+      }
+    ],
+    "pick": 0
+  },
+  "heart": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "22440",
+        "user": "Lunardrive",
+        "title": "Single Heartbeat Clean HQ_BeatSmith.wav",
+        "preview": "https://cdn.freesound.org/previews/22/22440_120830-hq.mp3",
+        "url": "https://freesound.org/people/Lunardrive/sounds/22440/",
+        "dur": 0.7,
+        "downloads": 8100,
+        "note": "\"heartbeat single\""
+      }
+    ],
+    "pick": 0
+  }
+}

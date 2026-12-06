@@ -141,6 +141,7 @@ import { lawKeys } from "../law-keys";
 import { litMaterial } from "../look/lit";
 import { biIn, npcLabel } from "../npc-words";
 import { activePad } from "../pads";
+import { sample } from "../sfx";
 import { Radio } from "../sound";
 import { hud, toast } from "../store";
 import { BikeModel } from "../tp/bike/model";
@@ -1862,7 +1863,10 @@ export class Cars {
   /** (plan 93 S9) Locked, unlocked: its indicators flash (twice, once) and it chirps — whoever's near sees and hears
    *  it. Its alarm going (`alarmAt`, 20 s): its lamps flashing, the whoop. */
   private lockSeen = new Map<string, { locked: boolean; flash: number; n: number; lit?: boolean }>();
-  private alarms = new Map<string, { g: GainNode; o: OscillatorNode; lfo: OscillatorNode }>();
+  private alarms = new Map<
+    string,
+    { g: GainNode; o: OscillatorNode; lfo: OscillatorNode; rec?: AudioBufferSourceNode }
+  >();
   private locksFrame() {
     const me = this.host.me();
     const now = Date.now();
@@ -1926,8 +1930,26 @@ export class Cars {
           o.connect(bp).connect(g).connect(mixer.buses.effects);
           o.start();
           lfo.start();
-          a = { g, o, lfo };
+          const made: { g: GainNode; o: OscillatorNode; lfo: OscillatorNode; rec?: AudioBufferSourceNode } = {
+            g,
+            o,
+            lfo,
+          };
+          a = made;
           this.alarms.set(id, a);
+          // (plan 170 phase 17: a recorded alarm — public/sfx/crime, CC0 — in the made whoop's place once it's read)
+          void sample(c, "crime/alarm").then((b) => {
+            if (!b || this.alarms.get(id) !== made) return;
+            bp.disconnect();
+            const src = c.createBufferSource();
+            src.buffer = b;
+            src.loop = true;
+            const up = c.createGain();
+            up.gain.value = 7;
+            src.connect(up).connect(g);
+            src.start();
+            made.rec = src;
+          });
         }
         a.g.gain.setTargetAtTime(0.06 * Math.max(0, 1 - d / 80), c.currentTime, 0.1);
       }
@@ -1937,6 +1959,7 @@ export class Cars {
         a.o.stop();
         a.lfo.stop();
         a.g.disconnect();
+        a.rec?.stop();
         this.alarms.delete(id);
       }
   }

@@ -453,3 +453,15 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Left: no budget test for crime.glb; the slim jim's in the kit but in no hand; the lock's cutaway, the column's
   wires, the button and the shotgun aren't modelled (the panels are drawn); `Crime3.dispose` lets go of geometry
   the kit shares (re-uploaded when next drawn).
+
+### Phase 17 — sound
+
+- CC0 recordings (Freesound, `tools/sfx-crime-search.mjs` → `tools/sfx-crime.json` → `public/sfx/crime`, 25 files,
+  ~600 KB, `CREDITS.md`): the pin's click (a false set the same, lower), the plug's turn, a pick bent, a car's window
+  broken, a car's alarm (in the made whoop's place once read — `car/cars.ts`), the wires' spark, the starter's cough,
+  the till's drawer, coins now and then into the sack, the sack's zip as the till's done, notes counted (the fence,
+  Dino's pay), the drill on the safe for as long as it's on, the shed's door rolled up, the wrench and a door dropped
+  inside, the heart with a gun on me. `crime-sound.ts` `take()`: the recording if it's there, else what was made
+  before.
+- Left: none picked by ear (titles and lengths only); no recorded voices — the shouted lines and the victims' stay
+  as text; the shed's sounds aren't placed (heard by the one delivering, wherever they stand).
