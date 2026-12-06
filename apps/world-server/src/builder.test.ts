@@ -254,7 +254,25 @@ test("hired by the foreman, the rack's tools; a tree felled with the axe falls, 
   // its logs, along its line, once it's lain
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
   const logs = (): any[] => [...a.room.state.drops.values()].filter((d: any) => d.item === "load:log");
-  await waitFor(() => logs().length > 0, 9000);
+  // (plan 171 phase 3: it lies a trunk — limbed in three swings, then a log every two)
+  // biome-ignore lint/suspicious/noExplicitAny: the trunk as sent
+  const seen: any[] = [];
+  // biome-ignore lint/suspicious/noExplicitAny: the trunk as sent
+  a.room.onMessage("builder:trunk", (m: any) => seen.push(m));
+  await waitFor(() => seen.some((m) => m.cell === cell), 6000);
+  assert.equal(logs().length, 0, "no logs till it's bucked");
+  const tr = seen[0];
+  await standAt(
+    a,
+    tr.x + Math.cos(tr.yaw) * 2 + Math.sin(tr.yaw) * 1.2,
+    tr.z + Math.sin(tr.yaw) * 2 - Math.cos(tr.yaw) * 1.2,
+  );
+  for (let k = 0; k < 40 && seen[seen.length - 1].freed < tr.n; k++) {
+    a.room.send("builder:buck", { cell });
+    await sleep(560);
+  }
+  assert.equal(seen[seen.length - 1].freed, tr.n, "bucked through");
+  assert.equal(logs().length, tr.n, "a log a cut");
   const log = logs()[0];
   a.room.send("builder:hold", { tool: null });
   await waitFor(() => me(a.room).held === "");

@@ -113,3 +113,51 @@ export function fallLine(c: Cut, lean: number, r: number): { yaw: number; set: b
   const to = c.face ? turn(lean + turn(c.face.side - lean) * 0.35) : lean;
   return { yaw: turn(to + r * 0.5), set: false };
 }
+
+// ── (phase 3) the lying trunk: limbed, then bucked ──
+/** Swings to clear a lying trunk's limbs; swings a cut to buck a log off it; a trunk left this long rots away (ms);
+ *  how near its line a swing must be struck (m). */
+export const LIMB_BLOWS = 3;
+export const BUCK_BLOWS = 2;
+export const TRUNK_ROTS = 30 * 60_000;
+export const BUCK_REACH = 2.2;
+/** A lying trunk's work: limbs still on (swings), blows into the cut being made, logs freed of `n`. */
+export interface Trunk {
+  limbs: number;
+  blows: number;
+  freed: number;
+  n: number;
+}
+export const newTrunk = (n: number): Trunk => ({ limbs: n > 0 ? LIMB_BLOWS : 0, blows: 0, freed: 0, n });
+/** One swing at a lying trunk: a cluster of limbs off, or a blow into the next cut — `log` when it frees one, `done`
+ *  when that was the last. */
+export function workTrunk(t: Trunk): "limb" | "cut" | "log" | "done" {
+  if (t.freed >= t.n) return "done";
+  if (t.limbs > 0) {
+    t.limbs--;
+    return "limb";
+  }
+  t.blows++;
+  if (t.blows < BUCK_BLOWS) return "cut";
+  t.blows = 0;
+  t.freed++;
+  return t.freed >= t.n ? "done" : "log";
+}
+/** How far (px, pz) is from a trunk lying from (x, z) along `yaw` for `len` m. */
+export function trunkDist(x: number, z: number, yaw: number, len: number, px: number, pz: number): number {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  const along = Math.max(0, Math.min(len, (px - x) * c + (pz - z) * s));
+  return Math.hypot(px - x - c * along, pz - z - s * along);
+}
+/** A lying trunk as everyone's told of it. */
+export interface TrunkSeen {
+  cell: string;
+  x: number;
+  z: number;
+  yaw: number;
+  len: number;
+  limbs: number;
+  freed: number;
+  n: number;
+}

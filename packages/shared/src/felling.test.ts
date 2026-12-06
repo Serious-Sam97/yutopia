@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { barberChair, blow, comesDown, cutDepth, DRAW, drawPower, fallLine, lineSet, newCut } from "./felling.ts";
+import {
+  barberChair,
+  blow,
+  comesDown,
+  cutDepth,
+  DRAW,
+  drawPower,
+  fallLine,
+  lineSet,
+  newCut,
+  newTrunk,
+  trunkDist,
+  workTrunk,
+} from "./felling.ts";
 
 test("a swing's power is its draw: a tap is weak, a full draw the most", () => {
   assert.equal(drawPower(100), 0.35);
@@ -64,4 +77,16 @@ test("a back cut with next to no face barber-chairs", () => {
   let last = blow(c, 10, { side: Math.PI, h: 0.8, power: 1, now: (t += 3000) });
   while (!last.done) last = blow(c, 10, { side: Math.PI, h: 0.8, power: 1, now: (t += 3000) });
   assert.ok(barberChair(c));
+});
+
+test("a lying trunk: limbed in three swings, then two a cut — a log each, the last one ends it", () => {
+  const t = newTrunk(3);
+  assert.deepEqual([workTrunk(t), workTrunk(t), workTrunk(t)], ["limb", "limb", "limb"]);
+  assert.deepEqual([workTrunk(t), workTrunk(t)], ["cut", "log"]);
+  assert.deepEqual([workTrunk(t), workTrunk(t), workTrunk(t), workTrunk(t)], ["cut", "log", "cut", "done"]);
+  assert.equal(workTrunk(t), "done");
+  assert.equal(t.freed, 3);
+  // beside it half way along: near; past its top: far
+  assert.ok(trunkDist(0, 0, 0, 10, 5, 1) < 1.01);
+  assert.ok(trunkDist(0, 0, 0, 10, 14, 0) > 3.9);
 });

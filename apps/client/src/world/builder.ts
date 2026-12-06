@@ -5,6 +5,7 @@ import { lang } from "@/lib/i18n";
 import { mixer } from "./audio";
 import {
   BLOW_AT,
+  BUCK_REACH,
   BUNDLE,
   backBySaw,
   CUT_H,
@@ -86,6 +87,11 @@ export function builderMessages(room: Room, c: BuilderHost) {
   // (plan 171 phase 1) a tree's notches, as they're cut
   room.onMessage("builder:notch", (m: ServerMessages["builder:notch"]) => {
     b3?.notch(m);
+  });
+  room.onMessage("builder:trunk", (m: ServerMessages["builder:trunk"]) => {
+    if (m.freed >= m.n) trunks.delete(m.cell);
+    else trunks.set(m.cell, m);
+    void ensure3d(c).then((b) => b?.trunk(m));
   });
   room.onMessage("builder:lain", (m: ServerMessages["builder:lain"]) => {
     b3?.lain(m.cell);
@@ -218,8 +224,11 @@ function otherBlow(sid: string, held: string) {
 
 /** What a swing of the tool in my hands is at now: a tree (the axe), my contract's piece (the hammer, the sledge's
  *  demolition), a wall or a door/window of a lot I may edit (the sledge), or null. */
+/** (plan 171 phase 3) the trunks lying about, as the server tells them */
+const trunks = new Map<string, ServerMessages["builder:trunk"]>();
 type Aim =
   | { kind: "chop"; cell: string; x: number; y: number; z: number; label: string; h: number }
+  | { kind: "buck"; cell: string; x: number; y: number; z: number; label: string }
   | { kind: "hammer"; piece: ContractPiece }
   | { kind: "smash"; piece: ContractPiece }
   | { kind: "wall"; wall: string; level: number; x: number; y: number; z: number }
@@ -237,7 +246,28 @@ function aimOf(c: BuilderHost, tool: ToolKind): Aim | null {
       for (let dx = -1; dx <= 1; dx++)
         if (G.hasChunk(cx + dx, cz + dz)) near.push(...G.groundsChunk(cx + dx, cz + dz).trees);
     const t = treeAt(near, at.x, at.y, lookYaw(c), TOOL_REACH_AXE);
-    if (!t) return null;
+    if (!t) {
+      // (plan 171 phase 3: no standing tree — a trunk lying by me: its limbs, then its logs)
+      for (const k of trunks.values()) {
+        const cs = Math.cos(k.yaw);
+        const sn = Math.sin(k.yaw);
+        const along = Math.max(0, Math.min(k.len, (at.x - k.x) * cs + (at.y - k.z) * sn));
+        const x = k.x + cs * along;
+        const y = k.z + sn * along;
+        if (Math.hypot(at.x - x, at.y - y) > BUCK_REACH) continue;
+        const P = pt();
+        return {
+          kind: "buck",
+          cell: k.cell,
+          x,
+          y,
+          z: at.z + 0.35,
+          label:
+            k.limbs > 0 ? (P ? "galhos" : "limbs") : P ? `tora ${k.freed + 1}/${k.n}` : `log ${k.freed + 1}/${k.n}`,
+        };
+      }
+      return null;
+    }
     // (plan 171 phase 1: the height the crosshair's at on this trunk — else a level blow; the chips fly from the
     // bark on my side of it)
     const tp = c.tp;
@@ -371,7 +401,8 @@ export function builderSwingNow(c: BuilderHost, draw?: number): boolean {
   if (tool === "hammer" && hud.get().builder?.hammer) rooted.until = now + SWING_MS + 300;
   if (!aim) return true;
   // (plan 171 phase 1: the axe lands where the crosshair is on the trunk, as hard as it was drawn)
-  if (aim.kind === "chop")
+  if (aim.kind === "buck") c.send("builder:buck", { cell: aim.cell });
+  else if (aim.kind === "chop")
     c.send("builder:chop", { cell: aim.cell, h: aim.h, ...(draw === undefined ? {} : { draw: Math.round(draw) }) });
   else if (aim.kind === "hammer") c.send("builder:hammer", { piece: aim.piece.id });
   else if (aim.kind === "smash") c.send("builder:smash", { piece: aim.piece.id });
@@ -638,6 +669,12 @@ export function builderPrompt(c: BuilderHost): Prompt | null {
       label: `${P ? "Cortar" : "Chop"} · ${aim.label}${ch}`,
     };
   }
+  if (aim.kind === "buck")
+    return {
+      objectId: `builder:swing|trunk:${aim.cell}`,
+      kind: "builder:swing",
+      label: `${P ? "Traçar" : "Buck"} · ${aim.label}`,
+    };
   if (aim.kind === "hammer")
     return {
       objectId: `builder:swing|${aim.piece.id}`,

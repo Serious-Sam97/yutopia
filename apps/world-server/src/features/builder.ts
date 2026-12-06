@@ -43,7 +43,6 @@ import {
   hitsFor,
   IDLE_MS,
   isTool,
-  LIE_MS,
   logSpots,
   logsOf,
   lotNamePt,
@@ -96,6 +95,7 @@ import {
 import {
   BACK_COUNTS,
   BARBER_HURT,
+  BUCK_REACH,
   barberChair,
   type Cut,
   cutDepth,
@@ -107,8 +107,14 @@ import {
   leanOf,
   lineSet,
   newCut,
+  newTrunk,
   blow as strike,
   TIMBER_HEARD,
+  TRUNK_ROTS,
+  type Trunk,
+  type TrunkSeen,
+  trunkDist,
+  workTrunk,
 } from "@yutopia/shared/felling";
 import {
   BUILDINGS,
@@ -239,6 +245,16 @@ interface Chop {
   /** (plan 171 phase 1) where it's been cut: the face, the back, the run of clean blows */
   cut: Cut;
 }
+/** (plan 171 phase 3) a felled tree on the ground: worked into logs by the axe */
+interface LyingTrunk {
+  tree: Tree;
+  yaw: number;
+  reach: number;
+  len: number;
+  at: number;
+  by: number;
+  work: Trunk;
+}
 interface Self {
   chop: BuilderSelf["chop"];
   chopAt: number;
@@ -275,6 +291,7 @@ registerFeature((room: WorldRoom) => {
   const contracts = new Map<string, Contract>();
   const plots = new Map<string, number>(); // a town plot's house built at (ms)
   const falls: Fall[] = [];
+  const trunks = new Map<string, LyingTrunk>(); // (plan 171 phase 3) a felled tree lying, till it's bucked
   const chops = new Map<string, Chop>(); // a tree's swings so far (plan 154: the tree's, not the swinger's)
   const selves = new Map<number, Self>();
   const smashes = new Map<string, { hits: number; at: number }>();
@@ -933,13 +950,59 @@ registerFeature((room: WorldRoom) => {
         }
       }
       if (f.hung) continue;
-      if (now - f.at >= FALL_MS + LIE_MS) {
+      // (plan 171 phase 3: down, it lies there a trunk — limbed and bucked by the axe, a log a cut)
+      if (now - f.at >= FALL_MS) {
         falls.splice(i, 1);
         const n = logsOf(f.tree);
-        for (const at of logSpots(f.tree, f.yaw, n, f.reach)) room.transport?.lay("log", 1, at.x, at.z, at.yaw);
+        if (n <= 0) continue;
+        const len = Math.max(1.6, Math.min(treeSize(f.tree).h, f.reach));
+        trunks.set(f.cell, { tree: f.tree, yaw: f.yaw, reach: f.reach, len, at: now, by: f.by, work: newTrunk(n) });
+        room.broadcastMsg("builder:trunk", trunkSeen(f.cell));
       }
     }
+    for (const [cell, t] of trunks)
+      if (now - t.at > TRUNK_ROTS) {
+        t.work.freed = t.work.n;
+        room.broadcastMsg("builder:trunk", trunkSeen(cell));
+        trunks.delete(cell);
+      }
   };
+  const trunkSeen = (cell: string): TrunkSeen => {
+    const t = trunks.get(cell) as LyingTrunk;
+    return {
+      cell,
+      x: t.tree.x,
+      z: t.tree.z,
+      yaw: t.yaw,
+      len: t.len,
+      limbs: t.work.limbs,
+      freed: t.work.freed,
+      n: t.work.n,
+    };
+  };
+  room.on("builder:buck", (client, m) => {
+    const p = ready(client);
+    if (!p || p.held !== "axe" || p.level !== 0 || riding(p)) return;
+    const now = Date.now();
+    const s = selfOf(p.uid);
+    if (now - s.swingAt < SWING_GAP) return;
+    const cell = String(m?.cell ?? "");
+    const t = trunks.get(cell);
+    if (!t || trunkDist(t.tree.x, t.tree.z, t.yaw, t.len, p.x, p.y) > BUCK_REACH) return;
+    s.swingAt = now;
+    swung(p);
+    t.at = now;
+    const was = workTrunk(t.work);
+    if (was === "log" || was === "done") {
+      const at = logSpots(t.tree, t.yaw, t.work.n, t.reach)[t.work.freed - 1];
+      if (at) room.transport?.lay("log", 1, at.x, at.z, at.yaw);
+      if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.buck);
+    }
+    room.broadcastMsg("builder:trunk", trunkSeen(cell));
+    if (was === "limb" && !t.work.limbs)
+      say(p, "Limbed. Now buck it: a cut a log.", "Desgalhada. Agora trace: um corte, uma tora.");
+    if (was === "done") trunks.delete(cell);
+  });
 
   // ── the saw (phase 3; plan 154: one run, seen by everyone) ──
   const planksFor = (p: Player, logs: number, now: number) => {

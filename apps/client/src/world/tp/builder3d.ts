@@ -2,7 +2,9 @@ import {
   type BuilderSelf,
   type ContractPiece,
   type Debris,
+  FALL_MS,
   fallRest,
+  LIE_MS,
   LOG_PILE,
   type Material,
   type NotchSeen,
@@ -17,6 +19,7 @@ import {
   type Tool,
   type TreeFall,
 } from "@yutopia/shared/builder";
+import type { TrunkSeen } from "@yutopia/shared/felling";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import type { PhysicsWorld } from "@yutopia/shared/physics";
 import { box3 } from "@yutopia/shared/shapes";
@@ -85,6 +88,8 @@ interface Fall {
   cell: string;
   /** (plan 171 phase 2) hung up in another's crown: leant there till `lain` */
   hung?: boolean;
+  /** (phase 3) down and lying: there till it's bucked (its last log's cut lets it go) */
+  lying?: boolean;
 }
 interface Chip {
   m: Mesh;
@@ -745,6 +750,21 @@ export class Builder3 {
     this.sound("crack", f.pivot.position.x, f.pivot.position.z);
   }
 
+  /** (plan 171 phase 3) a lying trunk as it's worked: its limbs off (the crown thinned), a log a cut (shorter from
+   *  the top), the last one and it's gone */
+  trunk(m: TrunkSeen) {
+    const f = this.falls.find((x) => x.cell === m.cell);
+    if (!f) return;
+    if (m.freed >= m.n) {
+      f.lying = false;
+      f.at = performance.now() - FALL_MS - LIE_MS;
+      return;
+    }
+    const thin = 1 - 0.5 * (1 - m.limbs / 3);
+    f.tree.scale.set(thin, 1 - 0.75 * (m.freed / Math.max(1, m.n)), thin);
+    f.tree.updateMatrix();
+  }
+
   // ── a felled tree ──
   fall(f: TreeFall) {
     this.dropNotch(f.cell);
@@ -772,6 +792,7 @@ export class Builder3 {
       whoosh: false,
       cell: f.cell,
       hung: !!f.hung,
+      lying: true,
     });
     // (its line: gone once it's down)
     const tm = this.timbers.get(f.cell);
@@ -973,7 +994,7 @@ export class Builder3 {
     for (let i = this.falls.length - 1; i >= 0; i--) {
       const f = this.falls[i];
       // (hung: it stays leant where it stopped — no lying, no limbing — till it's cut again)
-      const ms = f.hung ? Math.min(now - f.at, HUNG_HOLD) : now - f.at;
+      const ms = f.hung ? Math.min(now - f.at, HUNG_HOLD) : f.lying ? Math.min(now - f.at, FALL_MS + 300) : now - f.at;
       const look = fallLook(ms, f.rest);
       f.pivot.quaternion.setFromAxisAngle(f.axis, look.angle);
       // (its crown's shake: a twist across its fall)

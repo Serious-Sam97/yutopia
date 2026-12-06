@@ -291,3 +291,15 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Tests: world-server "(171) Timber! shows its line when called; a back cut with next to no face barber-chairs".
 - Left: the fall isn't a Jolt body (a drawn swing along its line); a car under it only sounds its alarm (no dent);
   no pulling a hung tree with a truck; the plumb is words on the bar, not a held thing.
+
+### Phase 3 — limb and buck
+
+- A felled tree no longer turns into logs by itself: down, it **lies a trunk** (`builder:trunk`, the server's) till
+  it's worked with the axe — three swings along it take the limbs off (the crown thins), then two swings a cut free
+  a log each where it lay (shared `newTrunk`/`workTrunk`/`trunkDist`; `builder:buck {cell}`, struck within 2.2 m of
+  its line). The last cut and the trunk's gone. A trunk left 30 min rots away. XP a log (`XP.buck`).
+- Client: with the axe out and no standing tree before me, the trunk by me is the aim ("Buck · limbs", "log 2/4");
+  chips at the cut.
+- Tests: shared "a lying trunk…"; world-server: no logs till it's bucked, a log a cut.
+- Left: no brush piles (the limbs just go); the cuts aren't marked along the trunk; no bucksaw; someone who arrives
+  after the fall doesn't see the trunk (they can't buck it either: it rots); logs don't roll (phase 4).

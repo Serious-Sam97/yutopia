@@ -203,3 +203,6 @@ export function leanSeen(lean: number, look: number): "away" | "toward" | "left"
   if (Math.abs(d) > (3 * Math.PI) / 4) return "toward";
   return d > 0 ? "right" : "left";
 }
+
+/** (plan 171 phase 3; shared `BUCK_REACH`'s copy) how near a lying trunk's line a swing is struck */
+export const BUCK_REACH = 2.2;

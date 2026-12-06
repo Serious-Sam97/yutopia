@@ -175,7 +175,7 @@ export function cutState(at: number, now: number, scale = 1): TreeCut | null {
 export const SAW_MS = 4000;
 export const PLANKS_PER_LOG = 6;
 /** XP: a tree felled, a log sawn, a piece hammered, a piece knocked down (contracts pay their own on top). */
-export const XP = { fell: 4, saw: 2, piece: 1, smash: 1 } as const;
+export const XP = { fell: 4, saw: 2, piece: 1, smash: 1, buck: 1 } as const;
 
 // ── costs (phase 4, F2: the Economy's `costs.build`) ─────────────────────────
 export type Bill = Record<Material, number>;
