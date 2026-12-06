@@ -6,6 +6,7 @@ import { nightness } from "@yutopia/shared/dark";
 import { BUILDINGS, STATION, wayAt } from "@yutopia/shared/grounds";
 import { CITY_ARRIVAL } from "@yutopia/shared/jobs";
 import {
+  ARREST,
   BOOK_ACT_MS,
   BOOK_REACH,
   CALL,
@@ -31,6 +32,7 @@ import {
   DRIFT,
   dispatchLine,
   FIRED_MS,
+  type Found,
   HANDS_MIN_MS,
   inSight,
   jailMs,
@@ -40,6 +42,7 @@ import {
   type LawRecord,
   type LawSelf,
   LEAD_LOST,
+  LIFE,
   lostAfter,
   MAX_STARS,
   NPC_OFFICERS,
@@ -64,6 +67,7 @@ import {
   searchAfter,
   starsAfter,
   TASER,
+  tackles,
   UNITS_ALWAYS_AT,
   unitsFor,
   type Wanted,
@@ -131,6 +135,8 @@ export interface LawHooks {
   keptOf?: ((uid: number) => LawKept | null) | null;
   /** (plan 169 phase 4) the townspeople's offences (features/law-life.ts) */
   life?: LawLife;
+  /** (plan 169 phase 5; the tests') an officer's tackle of someone, as the tick lands one */
+  tackle?: (officer: Player, to: { sid?: string; npc?: string }) => void;
 }
 
 /** One of us the law knows of — by user, so a reconnect keeps it. */
@@ -138,6 +144,19 @@ interface Rec {
   uid: number;
   name: string;
   stars: number;
+  /** (plan 169 phase 5) broke out of the cuffing: not to be cuffed till then; tore loose of the grip (cuffed, not
+   *  led); the next window to tear loose in, its end, the presses in it, the officer holding through it; a gun was
+   *  on them when taken; searched, and what was found */
+  freeUntil?: number;
+  told?: number;
+  loose?: boolean;
+  tugAt?: number;
+  tugUntil?: number;
+  tugN?: number;
+  tugGrip?: boolean;
+  armed?: boolean;
+  searched?: boolean;
+  found?: Found[];
   /** the circle: its middle and floor, when an officer (or the crime) last put it there */
   cx: number;
   cy: number;
@@ -247,6 +266,8 @@ interface Cop {
 const day = (now: number) => Math.floor(now / 86_400_000);
 /** (tests) the law's clocks scaled — the calls, the cuffs, the circle's patience, the cell; NPC officers off */
 const T = Number(process.env.YUTOPIA_LAW_SCALE) || 1;
+/** (plan 169 phase 5) the arrest's own clocks — its windows are for hands on keys: never under half their length */
+const TA = Math.max(T, 0.5);
 const copsOff = () => process.env.YUTOPIA_LAW_COPS === "0";
 /** (grounds.ts STATION) a spot's floor: "inside" — its ground storey as laid in this world */
 const lv = (l: number | "inside") => (l === "inside" ? (spaceGroundOf(STATION.key)?.index ?? -999) : l);
@@ -268,7 +289,10 @@ registerFeature((room: WorldRoom) => {
   let boardAt = 0;
   let thinkAt = 0;
   /** cuffings under way by player officers: the suspect's uid → who, done at */
-  const cuffing = new Map<number, { by: string; until: number }>();
+  const cuffing = new Map<
+    number,
+    { by: string; until: number; at: number; w: number; n: number; grip?: boolean; winUntil?: number }
+  >();
 
   const rec = (uid: number, name = ""): Rec => {
     let r = recs.get(uid);
@@ -880,6 +904,9 @@ registerFeature((room: WorldRoom) => {
           : 0,
       last: r.stars > 0 && !r.seenNow && r.lastAt ? { x: Math.round(r.lastX), y: Math.round(r.lastY) } : null,
       known: r.stars > 0 ? asDescribed(r, p) : true,
+      // (plan 169 phase 5)
+      loose: !!r.cuffedBy && !!r.loose,
+      searched: !!r.searched,
     };
   };
   // (plan 152: any storey of a building in the circle counts — upstairs is no way out of it)
@@ -1063,6 +1090,7 @@ registerFeature((room: WorldRoom) => {
     r.hands = up;
     r.handsAt = Date.now();
     if (!up) r.ordered = false;
+    if (up && p.gun) r.armed = true;
     if (up) p.gun = "";
     sync(p.uid, true);
   });
@@ -1144,10 +1172,200 @@ registerFeature((room: WorldRoom) => {
         "A pessoa precisa estar no chão, imobilizada pelo taser ou com as mãos ao alto.",
         "warn",
       );
-    cuffing.set(q.uid, { by: client.sessionId, until: Date.now() + CUFF_MS * T });
+    if ((r.freeUntil ?? 0) > Date.now())
+      return say(client.sessionId, "They've just broken free.", "A pessoa acabou de se soltar.", "warn");
+    if (cuffing.has(q.uid)) return;
+    cuffing.set(q.uid, { by: client.sessionId, at: Date.now(), until: Date.now() + CUFF_MS * TA, w: 0, n: 0 });
     // (plan 152: the cuffing act — the officer behind them, their hands taken)
-    act(me, "law-cuff", q.sid, CUFF_MS * T + 600);
+    act(me, "law-cuff", q.sid, CUFF_MS * TA + 600);
   });
+  // ── (plan 169 phase 5, F8a) the arrest, played ──
+  /** a window opened: told to the suspect (struggle in it) and to the officer (hold through it) */
+  const window = (what: "cuff" | "lead", q: Player, officer: string, ms: number) => {
+    const c = clientOf(q.sid);
+    if (c) room.send(c, "law:window", { what, ms, sid: officer, officer: false });
+    const o = clientOf(officer);
+    if (o) room.send(o, "law:window", { what, ms, sid: q.sid, officer: true });
+  };
+  room.on("law:struggle", (client) => {
+    const p = room.state.players.get(client.sessionId);
+    const r = p ? recs.get(p.uid) : undefined;
+    if (!p || !r) return;
+    const now = Date.now();
+    const k = cuffing.get(p.uid);
+    if (k && (k.winUntil ?? 0) > now) k.n++;
+    else if (r.led && (r.tugUntil ?? 0) > now) r.tugN = (r.tugN ?? 0) + 1;
+  });
+  room.on("law:grip", (client, m) => {
+    const q = room.state.players.get(String(m?.sid ?? ""));
+    const r = q ? recs.get(q.uid) : undefined;
+    if (!q || !r) return;
+    const now = Date.now();
+    const k = cuffing.get(q.uid);
+    if (k && k.by === client.sessionId && (k.winUntil ?? 0) > now) k.grip = true;
+    else if (r.led === client.sessionId && (r.tugUntil ?? 0) > now) r.tugGrip = true;
+  });
+  /** led: every so long a window to tear loose — two presses in it, the officer not holding through it: loose
+   *  (cuffed still, nobody's hand on them) */
+  const tugTick = (now: number) => {
+    for (const r of recs.values()) {
+      if (!r.led || !r.cuffedBy) {
+        r.tugAt = 0;
+        r.tugUntil = 0;
+        continue;
+      }
+      if (!r.tugAt) r.tugAt = now + ARREST.tug * TA;
+      const q = playerOf(r.uid);
+      if (!q) continue;
+      if (!r.tugUntil && now >= r.tugAt) {
+        r.tugUntil = now + ARREST.tugWindow * TA;
+        r.tugN = 0;
+        r.tugGrip = false;
+        window("lead", q, r.led, ARREST.tugWindow * TA);
+      }
+      if (r.tugUntil && now >= r.tugUntil) {
+        r.tugUntil = 0;
+        r.tugAt = now + ARREST.tug * TA;
+        if ((r.tugN ?? 0) >= ARREST.presses && !r.tugGrip) {
+          const o = room.state.players.get(r.led);
+          if (o) {
+            act(o, "", "", 0);
+            say(o.sid, `${q.name} tore loose!`, `${q.name} se soltou!`, "warn");
+          }
+          r.led = "";
+          r.loose = true;
+          sync(r.uid, true);
+        }
+      }
+    }
+  };
+  // "Stop! Police!" — heard 25 m: a wanted player is told; a townsperson at something answers (their temper)
+  const orderedAt = new Map<string, number>();
+  room.on("law:order", (client) => {
+    const me = room.state.players.get(client.sessionId);
+    const now = Date.now();
+    if (!me || !onDuty(me) || me.downAt || now - (orderedAt.get(me.sid) ?? 0) < ARREST.orderEvery * TA) return;
+    orderedAt.set(me.sid, now);
+    act(me, "law-order", "", 900);
+    for (const c of room.clients as WorldClient[]) {
+      const q = room.state.players.get(c.sessionId);
+      if (!q || !sameStreet(q.level, me.level) || Math.hypot(q.x - me.x, q.y - me.y) > ARREST.order) continue;
+      const r = recs.get(q.uid);
+      const told = q !== me && !!r && r.stars > 0 && !r.cuffedBy;
+      if (told && r) r.told = now;
+      room.send(c, "law:shout", { name: me.name, x: Math.round(me.x), y: Math.round(me.y), me: told });
+    }
+    life.order(me);
+  });
+  // the search: a cuffed suspect, hands down their sides — what's on them a charge, and for the evidence cage
+  const searching = new Map<number, { by: string; until: number }>();
+  room.on("law:search", (client, m) => {
+    if (life.take("search", client, m ?? {})) return;
+    const s = suspectFor(client, m?.sid, ARREST.searchReach + 0.4);
+    if (!s || !s.r.cuffedBy || s.r.searched || searching.has(s.q.uid) || s.q.busy.startsWith("ride:")) return;
+    searching.set(s.q.uid, { by: client.sessionId, until: Date.now() + ARREST.search * TA });
+    act(s.me, "law-search", s.q.sid, ARREST.search * TA + 300);
+  });
+  const searchTick = (now: number) => {
+    for (const [uid, k] of searching) {
+      const r = recs.get(uid);
+      const q = playerOf(uid);
+      const me = room.state.players.get(k.by);
+      if (!r || !q || !me || !r.cuffedBy || Math.hypot(q.x - me.x, q.y - me.y) > ARREST.searchReach + 1.2) {
+        searching.delete(uid);
+        if (me) act(me, "", "", 0);
+        continue;
+      }
+      if (now < k.until) continue;
+      searching.delete(uid);
+      const found: Found[] = [];
+      if (r.armed) found.push("gun");
+      if ((room.crime?.hotOf(uid) ?? 0) > 0) found.push("cash");
+      r.searched = true;
+      r.found = found;
+      const armed: CrimeKind = "armed";
+      if (r.armed) r.charges = [...r.charges.filter((c) => c !== armed), armed].slice(-6);
+      act(me, "", "", 0);
+      const c = clientOf(me.sid);
+      if (c) room.send(c, "law:found", { sid: q.sid, name: q.name, found });
+      sync(uid, true);
+    }
+  };
+  // the tackle: an officer sprinting into a running suspect's back — both down, the suspect stiff the longer
+  const moves = new Map<string, { x: number; y: number; at: number; vx: number; vy: number }>();
+  const tackledAt = new Map<string, number>();
+  const upAt = new Map<string, number>();
+  let movesAt = 0;
+  const tackle = (o: Player, to: { sid?: string; npc?: string }, now: number) => {
+    tackledAt.set(o.sid, now);
+    const q = to.sid ? room.state.players.get(to.sid) : undefined;
+    const at = q ?? (to.npc ? room.state.npcs.get(to.npc) : undefined);
+    if (!at) return;
+    const yaw = Math.atan2(at.y - o.y, at.x - o.x);
+    o.fellAt = now;
+    o.fellYaw = yaw;
+    upAt.set(o.sid, now + ARREST.tackleDown * TA);
+    if (q) {
+      const r = rec(q.uid, q.name);
+      q.fellAt = now;
+      q.fellYaw = yaw;
+      if (q.gun) r.armed = true;
+      q.gun = "";
+      r.hands = false;
+      r.tased = now + ARREST.tackleStiff * TA;
+      room.fightAt.set(q.sid, now);
+      sync(q.uid, true);
+    } else if (to.npc) life.tackled(to.npc, ARREST.tackleStiff * TA);
+  };
+  hooks.tackle = (officer, to) => tackle(officer, to, Date.now());
+  const tackleTick = (now: number) => {
+    for (const [sid, t] of upAt) {
+      if (now < t) continue;
+      upAt.delete(sid);
+      const p = room.state.players.get(sid);
+      if (p) p.fellAt = 0;
+    }
+    if (now - movesAt < 200) return;
+    const dt = (now - movesAt) / 1000;
+    movesAt = now;
+    const duty = officers();
+    if (!duty.length) {
+      moves.clear();
+      return;
+    }
+    for (const p of room.state.players.values()) {
+      const m = moves.get(p.sid);
+      const jumped = !m || Math.hypot(p.x - m.x, p.y - m.y) > 4;
+      moves.set(p.sid, {
+        x: p.x,
+        y: p.y,
+        at: now,
+        vx: jumped || !m ? 0 : (p.x - m.x) / dt,
+        vy: jumped || !m ? 0 : (p.y - m.y) / dt,
+      });
+    }
+    for (const sid of [...moves.keys()]) if (!room.state.players.has(sid)) moves.delete(sid);
+    for (const o of duty) {
+      const ov = moves.get(o.sid);
+      if (!ov || o.fellAt || o.downAt || o.busy || now - (tackledAt.get(o.sid) ?? 0) < ARREST.tackleEvery * TA)
+        continue;
+      const v = { x: ov.vx, y: ov.vy };
+      let hit: { sid?: string; npc?: string } | null = null;
+      for (const q of room.state.players.values()) {
+        const r = recs.get(q.uid);
+        const qv = moves.get(q.sid);
+        if (q === o || !r || r.stars <= 0 || r.cuffedBy || r.jail || !qv || q.busy || q.level !== o.level) continue;
+        if (tackles(o, v, q, { x: qv.vx, y: qv.vy })) hit = { sid: q.sid };
+      }
+      if (!hit)
+        for (const s of life.all()) {
+          if (s.state !== "run" || s.npc.level !== o.level) continue;
+          const a = byteToYaw(s.npc.yaw);
+          if (tackles(o, v, s.npc, { x: Math.cos(a) * LIFE.run, y: Math.sin(a) * LIFE.run })) hit = { npc: s.id };
+        }
+      if (hit) tackle(o, hit, now);
+    }
+  };
   const cuffDone = (r: Rec, q: Player, by: string) => {
     r.cuffedBy = by;
     r.cuffedAt = Date.now();
@@ -1155,6 +1373,10 @@ registerFeature((room: WorldRoom) => {
     r.ordered = false;
     r.tased = 0;
     q.fellAt = 0;
+    if (q.gun) r.armed = true;
+    r.loose = false;
+    r.searched = false;
+    r.found = [];
     q.gun = "";
     if (q.downAt) room.survival?.lift?.(q.sid, 30);
     sync(q.uid, true);
@@ -1177,6 +1399,7 @@ registerFeature((room: WorldRoom) => {
     if (!s || !s.r.cuffedBy) return;
     s.r.led = s.r.led === client.sessionId ? "" : client.sessionId;
     s.r.into = "";
+    if (s.r.led) s.r.loose = false;
     // (plan 152 F2a: the officer's hand on their arm while led)
     act(s.me, s.r.led ? "law-lead" : "", s.r.led ? s.q.sid : "", 0);
     sync(s.q.uid, true);
@@ -1914,11 +2137,49 @@ registerFeature((room: WorldRoom) => {
       const me = room.state.players.get(k.by);
       if (!r || !q || !me || r.cuffedBy || Math.hypot(q.x - me.x, q.y - me.y) > CUFF_REACH + 0.8) {
         cuffing.delete(uid);
+        // (plan 169 phase 5: why it failed, said)
+        if (me && r && !r.cuffedBy) {
+          act(me, "", "", 0);
+          say(
+            me.sid,
+            "They moved off: the cuffs didn't go on.",
+            "A pessoa se afastou: as algemas não fecharam.",
+            "warn",
+          );
+        }
         continue;
+      }
+      // (plan 169 phase 5: after the first ratchet and the second, the suspect's window — standing with their hands
+      // up, not down or tased; two presses in it and the officer not re-taking the wrist: free, resisting)
+      const able = !q.downAt && r.tased <= now && !q.fellAt;
+      if (able && k.w < 2 && !k.winUntil && now - k.at >= ARREST.ratchet * (k.w + 1) * TA) {
+        k.w++;
+        k.n = 0;
+        k.grip = false;
+        k.winUntil = now + ARREST.window * TA;
+        window("cuff", q, k.by, ARREST.window * TA);
+      }
+      if (k.winUntil && now >= k.winUntil) {
+        k.winUntil = 0;
+        if (k.n >= ARREST.presses && !k.grip) {
+          cuffing.delete(uid);
+          r.hands = false;
+          r.ordered = false;
+          r.freeUntil = now + ARREST.free * TA;
+          act(me, "", "", 0);
+          say(me.sid, `${q.name} broke free!`, `${q.name} se soltou!`, "warn");
+          hooks.crime("resist", q);
+          sync(uid, true);
+          continue;
+        }
       }
       if (now >= k.until) {
         cuffing.delete(uid);
         if (r.stars > 0 && (q.downAt || r.hands || r.tased > now)) cuffDone(r, q, k.by);
+        else {
+          act(me, "", "", 0);
+          say(me.sid, "They got up: the cuffs didn't go on.", "A pessoa se levantou: as algemas não fecharam.", "warn");
+        }
       }
     }
   };
@@ -2240,6 +2501,9 @@ registerFeature((room: WorldRoom) => {
     tick(dt, now) {
       life.tick(dt, now);
       cuffTick(now);
+      tugTick(now);
+      searchTick(now);
+      tackleTick(now);
       dragTick(now);
       bookingTick(now);
       actsTick(now);

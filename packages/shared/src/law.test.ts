@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ARREST,
   CALL,
   CRIMES,
+  CUFF_MS,
   callLine,
   callPriority,
   callUnits,
@@ -13,6 +15,7 @@ import {
   offenceBy,
   responsePay,
   SIGHT,
+  tackles,
   temperBy,
 } from "./law.ts";
 
@@ -89,4 +92,14 @@ test("(169 phase 4) what the townspeople do by the hour; a temper by what they d
   assert.equal(temperBy(0.4, "holdup", false, 1), "run");
   assert.equal(temperBy(0.4, "holdup", true, 2), "comply");
   assert.equal(temperBy(0.75, "holdup", false, 1), "fight");
+});
+test("(169 phase 5) a tackle: a sprint into a runner's back, near — not head on, not at a walk, not from afar", () => {
+  const o = { x: 0, y: 0 };
+  const s = { x: 1, y: 0 };
+  assert.equal(tackles(o, { x: 5, y: 0 }, s, { x: 4, y: 0 }), true);
+  assert.equal(tackles(o, { x: 5, y: 0 }, s, { x: -4, y: 0 }), false, "head on");
+  assert.equal(tackles(o, { x: 2, y: 0 }, s, { x: 4, y: 0 }), false, "a jog");
+  assert.equal(tackles(o, { x: 5, y: 0 }, s, { x: 1, y: 0 }), false, "they're walking");
+  assert.equal(tackles(o, { x: 5, y: 0 }, { x: 3, y: 0 }, { x: 4, y: 0 }), false, "too far");
+  assert.equal(CUFF_MS, ARREST.ratchet * 3);
 });

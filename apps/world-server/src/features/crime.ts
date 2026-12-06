@@ -99,6 +99,8 @@ export interface CrimeHooks {
   lock(objId: string, p: Player): "" | "pick" | "shut";
   /** what's hot on them gone: caught (booked), or down */
   lost(uid: number, why: "caught" | "down"): void;
+  /** (plan 169 phase 5) the hot cash on them, the bag's with it (a search finds it) */
+  hotOf(uid: number): number;
 }
 
 interface Rec {
@@ -1029,6 +1031,10 @@ registerFeature((room: WorldRoom) => {
       if (!o) return "";
       if (o.uid !== p.uid) return "shut";
       return recs.get(p.uid)?.picked.has(objId) ? "" : "pick";
+    },
+    hotOf(uid) {
+      const r = recs.get(uid);
+      return r ? Math.round(r.hot + (r.bag?.n ?? 0)) : 0;
     },
     lost(uid, why) {
       const r = recs.get(uid);

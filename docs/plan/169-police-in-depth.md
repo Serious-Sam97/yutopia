@@ -308,3 +308,28 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: the stolen car and the drunk driver (the stop's and the pursuit's: phases 7–8); the shoplifter isn't laid at
   a till's door nor the trespasser in a yard (any open street spot near the officer); an armed suspect doesn't
   fire; the temper isn't hashed by the day; the description isn't broken by a change (NPCs don't change).
+
+### Phase 5 — the arrest, played (done; the car's act and the taser's clip left)
+
+- Shared `ARREST` (the numbers), `tackles()`, `FOUND`; `CRIMES` + resist (1★), armed (a charge); `CUFF_MS` 2400
+  (three ratchets of 0.8 s); `LIFE.near` 6 m (from further they answer the order). The arrest's clocks never run
+  under half their length (`TA`: a window is for hands on keys, tests included).
+- **The order**: H on duty (not wanted oneself) — `law:order`, heard 25 m (`law:shout`: a wanted player gets the big
+  "STOP! POLICE!", the rest a line); NPC suspects at something answer by their temper; once in 2 s.
+- **The tackle** (the server's own, no key): an officer above 3.4 m/s into the back of a suspect running, within
+  1.3 m — both down, the officer 1.5 s, the suspect stiff 2.5 s (cuffable); NPC runners the same; once in 3 s.
+- **Cuffs**: after the first ratchet and the second a 0.55 s window (`law:window` to both): the suspect's Space
+  twice (`law:struggle`) breaks free — *resisting*, +1★, hands down, not to be cuffed for 4 s — unless the officer's
+  Space (`law:grip`) holds through it. Down or tased: no window. Why a cuffing failed is said (moved off, got up,
+  broke free, just broken free).
+- **Search**: E on the cuffed, first (`law:search`, 3 s): a gun that was in their hand when they gave up or were
+  taken (*carrying a weapon* on the charges), hot cash (crime.ts `hotOf`); an NPC's by what they did (the hold-up's
+  gun, the shoplifter's goods, the vandal's can). `law:found` to the officer; kept on the record for the cage
+  (phase 10).
+- **The lead**: every 20 s a 1.5 s window — Space twice tears loose (cuffed still, `LawSelf.loose`: they may run),
+  unless the officer holds through it.
+- Tests: shared "(169 phase 5)" (the tackle's geometry); law.test.ts two "(169 phase 5…)" — the suite 15 green.
+- Left: into the car is still the suspect's own client walking and getting in (the server's act with it: with
+  phase 9's units, who need it too); the officer sets no pace on the lead and the loose run isn't capped at 80%;
+  a missed tackle doesn't stumble (no key to miss with); the order's, the search's and the tackle's bodies are
+  phase 15's; NPC suspects don't struggle or tear loose.

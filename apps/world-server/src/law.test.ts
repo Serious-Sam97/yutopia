@@ -6,6 +6,7 @@ import { parkedPose } from "@yutopia/shared/car";
 import { BUILDINGS, heightAt, STATION } from "@yutopia/shared/grounds";
 import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
 import {
+  ARREST,
   CALL,
   LAW,
   type LawBoard,
@@ -695,4 +696,87 @@ test("(169 phase 4, F1a) a townsperson offends: a call with no player suspect; t
   await waitFor(() => !!o.board?.records.some((x) => x.name === s.npc.name && x.uid === 0));
   // their time sat: gone
   await waitFor(() => !r.state.npcs.has(s.id), 6000);
+});
+test("(169 phase 5, F8a) the cuffs fought: two presses in the window break free (resisting, +1★, a start); the officer holding through it keeps them; the search finds the gun; led, they tear loose", async () => {
+  const o = await person(14721, 14721);
+  const s = await person(14722, 14721);
+  await onPoliceDuty(o);
+  const b = STATION.booking;
+  await standAt(s, b.x - 1.5, b.z, inside());
+  await standAt(o, b.x, b.z, inside());
+  const { r, q } = await schemaOf(s);
+  let grip = false;
+  let fight = true;
+  const wins: string[] = [];
+  s.room.onMessage("law:window", (m: { what: string }) => {
+    wins.push(m.what);
+    if (!fight) return;
+    s.room.send("law:struggle", {});
+    s.room.send("law:struggle", {});
+  });
+  o.room.onMessage("law:window", (m: { sid: string }) => {
+    if (grip) o.room.send("law:grip", { sid: m.sid });
+  });
+  let found: string[] | null = null;
+  o.room.onMessage("law:found", (m: { found: string[] }) => {
+    found = m.found;
+  });
+  r.law?.crime("theft", q);
+  await waitFor(() => (s.law?.stars ?? 0) === 2);
+  q.gun = "revolver";
+  s.room.send("law:hands", { up: true });
+  await waitFor(() => (me(s.room).law & LAW.hands) !== 0);
+  o.room.send("law:cuff", { sid: s.room.sessionId });
+  await waitFor(() => o.toasts.some((t) => /broke free/.test(t)), 3000);
+  assert.equal(s.law?.cuffed, false);
+  await waitFor(() => (s.law?.stars ?? 0) === 3);
+  assert.ok(s.law?.charges.includes("resist"));
+  // (a start: not at once)
+  s.room.send("law:hands", { up: true });
+  await waitFor(() => (me(s.room).law & LAW.hands) !== 0, 3000);
+  o.room.send("law:cuff", { sid: s.room.sessionId });
+  await waitFor(() => o.toasts.some((t) => /just broken free/.test(t)));
+  // held through: on they go
+  grip = true;
+  await sleep(ARREST.free * 0.5 + 100);
+  o.room.send("law:cuff", { sid: s.room.sessionId });
+  await waitFor(() => !!s.law?.cuffed, 4000);
+  assert.ok(wins.filter((w) => w === "cuff").length >= 2);
+  // the search: the gun that was in their hand
+  o.room.send("law:search", { sid: s.room.sessionId });
+  await waitFor(() => found !== null, 4000);
+  assert.deepEqual(found, ["gun"]);
+  await waitFor(() => !!s.law?.charges.includes("armed") && s.law?.searched === true);
+  // led: a window in time — not held, torn loose (cuffed still)
+  grip = false;
+  o.room.send("law:lead", { sid: s.room.sessionId });
+  await waitFor(() => s.law?.led === o.room.sessionId);
+  await waitFor(() => o.toasts.some((t) => /tore loose/.test(t)), ARREST.tug * 0.5 + 4000);
+  await waitFor(() => s.law?.loose === true && s.law?.led === "" && s.law?.cuffed === true);
+  fight = false;
+});
+test("(169 phase 5) 'Stop! Police!' from 15 m: a townsperson at something answers; a runner tackled is down, the officer too, and up again", async () => {
+  const o = await person(14731, 14731);
+  await onPoliceDuty(o);
+  await standAt(o, FIELD.x, FIELD.z);
+  const { r, q } = await schemaOf(o);
+  const life = r.law?.life;
+  assert.ok(life);
+  const s = life.spawn("vandal", q, { x: FIELD.x + 15, y: FIELD.z });
+  assert.ok(s);
+  await sleep(700);
+  assert.equal(s.state, "at", "not answered from 15 m unasked");
+  let heard = 0;
+  o.room.onMessage("law:shout", () => heard++);
+  o.room.send("law:order", {});
+  await waitFor(() => s.state !== "at" && heard === 1);
+  // (whatever they chose: on the run now — and caught from behind)
+  s.state = "run";
+  s.npc.act = "";
+  Object.assign(s.npc, { x: q.x + 1, y: q.y });
+  r.law?.tackle?.(q, { npc: s.id });
+  assert.equal(s.state, "down");
+  assert.ok(q.fellAt > 0);
+  await waitFor(() => q.fellAt === 0, 3000);
+  await waitFor(() => s.state === "up", 4000);
 });

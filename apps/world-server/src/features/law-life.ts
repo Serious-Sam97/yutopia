@@ -11,6 +11,7 @@
 import { ANIM } from "@yutopia/shared";
 import { STATION } from "@yutopia/shared/grounds";
 import {
+  ARREST,
   BOOK_ACT_MS,
   BOOK_REACH,
   type CallEnd,
@@ -18,6 +19,7 @@ import {
   type CrimeKind,
   CUFF_MS,
   CUFF_REACH,
+  type Found,
   type LawCall,
   LIFE,
   OFFENCES,
@@ -77,13 +79,16 @@ export interface Suspect {
   shoveAt: number;
   /** tased or shot down by an officer at some point (phase 6's clean arrest) */
   forced: boolean;
+  /** (phase 5) searched: what was on them; being searched (by whom, done at) */
+  found: Found[] | null;
+  searching: { by: string; until: number } | null;
 }
 export interface LawLife {
   /** one of ours? */
   on(id: unknown): boolean;
   /** a law message about one of ours: true if taken */
   take(
-    kind: "cuff" | "uncuff" | "lead" | "seat" | "book",
+    kind: "cuff" | "uncuff" | "lead" | "seat" | "book" | "search",
     client: WorldClient,
     m: { sid?: unknown; car?: unknown },
   ): boolean;
@@ -91,6 +96,10 @@ export interface LawLife {
   /** (the timer's; the tests') an offence laid for `officer`, at a spot if given */
   spawn(kind: Offence, officer: Player, at?: { x: number; y: number }): Suspect | null;
   all(): Suspect[];
+  /** (phase 5) "Stop! Police!" from `officer`: those at something within earshot answer; a runner tackled: down,
+   *  stiff `ms` */
+  order(officer: Player): void;
+  tackled(id: string, ms: number): void;
   dispose(): void;
 }
 
@@ -234,6 +243,8 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
       shoves: 0,
       shoveAt: 0,
       forced: false,
+      found: null,
+      searching: null,
     };
     all.set(id, s);
     return s;
@@ -351,6 +362,28 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
     goTo(s, to ?? { x: n.x + ((n.x - from.x) / d) * 40, y: n.y + ((n.y - from.y) / d) * 40 }, now);
   };
 
+  /** an officer's here, or has called out: how they take it — by what's in the officer's hand, how many they are */
+  const answer = (s: Suspect, o: Player, now: number) => {
+    const n = s.npc;
+    const shown = o.held === "taser" || !!o.gun;
+    const many = D.officers().filter((q) => q.level === n.level && Math.hypot(q.x - n.x, q.y - n.y) < 25).length;
+    s.temper = temperBy(Math.random(), s.kind, shown, many);
+    // (a brawl's other one, a hold-up's victim: off, out of it)
+    dropOther(s);
+    if (s.temper === "comply") {
+      s.state = "up";
+      n.yaw = yawByte(o.x - n.x, o.y - n.y, n.yaw);
+      setAct(n, "hands");
+    } else if (s.temper === "run") {
+      s.state = "run";
+      s.ranAt = now;
+      setAct(n, "");
+    } else {
+      s.state = "fight";
+      s.ranAt = now;
+      setAct(n, OFFENCES[s.kind].armed ? "draw" : "", o.sid);
+    }
+  };
   const tick: LawLife["tick"] = (dt, now) => {
     const officers = D.officers();
     // ── one laid, now and then, for someone on duty ──
@@ -402,6 +435,18 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
         continue;
       }
       if (s.state === "cuffed") {
+        if (s.searching && now >= s.searching.until) {
+          const by = room.state.players.get(s.searching.by);
+          s.searching = null;
+          s.found =
+            s.kind === "holdup" ? ["gun"] : s.kind === "shoplift" ? ["goods"] : s.kind === "vandal" ? ["can"] : [];
+          if (by) {
+            D.act(by, "", "", 0);
+            const c = clientOf(by.sid);
+            if (c) room.send(c, "law:found", { sid: s.id, name: n.name, found: s.found });
+          }
+        }
+        if (s.searching) continue;
         cuffedTick(s, dt, now);
         continue;
       }
@@ -419,26 +464,8 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
           gone(s, "gone");
           continue;
         }
-        if (!near || near.d > LIFE.near) continue;
-        // (an officer's here: how they take it — by what's in the officer's hand, how many they are)
-        const shown = near.o.held === "taser" || !!near.o.gun;
-        const many = officers.filter((o) => o.level === n.level && Math.hypot(o.x - n.x, o.y - n.y) < 25).length;
-        s.temper = temperBy(Math.random(), s.kind, shown, many);
-        // (a brawl's other one, a hold-up's victim: off, out of it)
-        dropOther(s);
-        if (s.temper === "comply") {
-          s.state = "up";
-          n.yaw = yawByte(near.o.x - n.x, near.o.y - n.y, n.yaw);
-          setAct(n, "hands");
-        } else if (s.temper === "run") {
-          s.state = "run";
-          s.ranAt = now;
-          setAct(n, "");
-        } else {
-          s.state = "fight";
-          s.ranAt = now;
-          setAct(n, OFFENCES[s.kind].armed ? "draw" : "", near.o.sid);
-        }
+        // (an officer right on them: they answer unasked — else at "Stop! Police!", `order`)
+        if (near && near.d <= LIFE.near) answer(s, near.o, now);
         continue;
       }
       if (s.state === "up") {
@@ -588,6 +615,12 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
       return true;
     }
     if (s.state !== "cuffed") return true;
+    if (kind === "search") {
+      if (s.found || s.searching || s.vid || d > ARREST.searchReach + 0.4) return true;
+      s.searching = { by: me.sid, until: now + ARREST.search * Math.max(T, 0.5) };
+      D.act(me, "law-search", s.id, ARREST.search * Math.max(T, 0.5) + 300);
+      return true;
+    }
     if (kind === "uncuff") {
       if (d > 3) return true;
       // (let go: they walk off — the call closed, warned)
@@ -643,6 +676,17 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
     tick,
     spawn,
     all: () => [...all.values()],
+    order(officer) {
+      const now = Date.now();
+      for (const s of all.values()) {
+        if (s.state !== "at" || s.npc.level !== officer.level) continue;
+        if (Math.hypot(s.npc.x - officer.x, s.npc.y - officer.y) <= ARREST.order) answer(s, officer, now);
+      }
+    },
+    tackled(id, ms) {
+      const s = all.get(id);
+      if (s && s.state === "run") fall(s, ms / T);
+    },
     dispose() {
       for (const s of [...all.values()]) gone(s, null);
       const k = room.npcShots.indexOf(shots);

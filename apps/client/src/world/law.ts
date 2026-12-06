@@ -1,5 +1,6 @@
 import { type ServerMessages, spaceGroundOf } from "@yutopia/shared";
 import {
+  ARREST,
   BOOK_ACT_MS,
   BOOK_REACH,
   CUFF_MS,
@@ -8,6 +9,8 @@ import {
   DRAG_MS,
   DRAG_REACH,
   dispatchLine,
+  FOUND,
+  type Found,
   LAW,
   type LawSelf,
   REPORT_MS,
@@ -111,6 +114,29 @@ export function lawMessages(room: Room, c: LawHost) {
         },
       }));
     }
+  });
+  // (plan 169 phase 5) "Stop! Police!" heard; a window to struggle in / hold through; what a search turned up
+  room.onMessage("law:shout", (m: ServerMessages["law:shout"]) => {
+    const P = pt();
+    if (m.me) lampBig(P ? "PARADO! POLÍCIA!" : "STOP! POLICE!", P ? "H: mãos ao alto" : "H: hands up");
+    else lampFeed(`${m.name}: ${P ? "Parado! Polícia!" : "Stop! Police!"}`, "warn", undefined, 3000);
+    radioBlip(0.8);
+  });
+  room.onMessage("law:window", (m: ServerMessages["law:window"]) => {
+    hud.set({ lawWindow: { what: m.what, until: performance.now() + m.ms, sid: m.sid, officer: m.officer } });
+    ratchet(0.8);
+  });
+  room.onMessage("law:found", (m: ServerMessages["law:found"]) => {
+    const P = pt();
+    const list = m.found.map((f) => FOUND[f as Found]?.[P ? 1 : 0] ?? f).join(", ");
+    lampFeed(
+      list
+        ? `${m.name}: ${P ? "encontrado" : "found"} ${list}`
+        : `${m.name}: ${P ? "nada encontrado" : "nothing on them"}`,
+      list ? "warn" : "info",
+      undefined,
+      6000,
+    );
   });
   // (plan 152) a police car's radio near me: the dispatcher, faintly
   room.onMessage("law:radio", (m: ServerMessages["law:radio"]) => {
@@ -350,7 +376,8 @@ export function lawTick(c: LawHost) {
   cuffOn = cf0?.what !== "drag" && cf0?.what !== "book" && cf0 ? cf0.sid : "";
   // (leading someone: at a walk too)
   const leadingNow = [...leading].some((sid) => lawBits(room?.state.players.get(sid)?.law ?? 0, ob).led);
-  lawKeys.slow = bits.cuffed || bits.hands || leadingNow;
+  // (plan 169 phase 5: cuffed and torn loose of the grip — nobody's hand on me: I may run)
+  lawKeys.slow = (bits.cuffed && !L?.loose) || bits.hands || leadingNow;
   lawKeys.police = onPolice(me);
   const riding = !!me && (me.busy.startsWith("ride:") || me.busy.startsWith("drive:"));
   ledBy = L?.cuffed && L.led && !riding ? L.led : "";
@@ -415,6 +442,11 @@ export function lawHandsKey(c: Pick<LawHost, "room" | "walker" | "cars">): boole
   if (!me || me.downAt || c.cars?.inCar() || !c.walker?.stepping) return false;
   lawBits(me.law, bits);
   if (bits.cuffed || bits.jailed || bits.tased) return false;
+  // (plan 169 phase 5: on duty and not wanted myself, H is the order — "Stop! Police!")
+  if (onPolice(me) && !bits.stars && !bits.hands) {
+    c.room?.send("law:order", {});
+    return true;
+  }
   if (!bits.hands && !bits.stars && (me.hp ?? 100) < 100 && (c.walker?.carried("aid") ?? 0) > 0) return false;
   c.room?.send("law:hands", { up: !bits.hands });
   return true;
@@ -436,6 +468,16 @@ export function lawWheelKey(c: Pick<LawHost, "room">): boolean {
 
 /** R: the taser's fresh cartridge (holding it), or a crime I saw reported (its card up, no gun out). True if taken. */
 export function lawKey(c: Pick<LawHost, "room" | "send">, e: KeyboardEvent): boolean {
+  // (plan 169 phase 5: a window open — Space struggles in it (a suspect's), or holds through it (an officer's))
+  if (e.code === "Space") {
+    const w = hud.get().lawWindow;
+    if (!w || performance.now() > w.until) return false;
+    if (!e.repeat) {
+      if (w.officer) c.send("law:grip", { sid: w.sid });
+      else c.send("law:struggle", {});
+    }
+    return true;
+  }
   if (e.code !== "KeyR" || e.repeat) return false;
   const me = mine(c.room);
   if (!me) return false;
@@ -521,6 +563,8 @@ function carNear(c: LawHost): string | null {
   return best ?? c.cars?.loadBackNear(SEAT_REACH)?.id ?? null;
 }
 
+/** (plan 169 phase 5) whom I've searched (asked once each; the server keeps the truth) */
+const searched = new Set<string>();
 /** (plan 169 phase 4) E on an NPC suspect ("sus:<n>", features/law-life.ts): by how they stand (their `act`) — hands
  *  up or down: cuffed; cuffed: led (again: let go; held: uncuffed), put in a car's back, booked at the desk. */
 function npcPrompt(c: LawHost, me: PlayerOf, ground: number, P: boolean): Prompt | null {
@@ -541,6 +585,8 @@ function npcPrompt(c: LawHost, me: PlayerOf, ground: number, P: boolean): Prompt
     return { objectId: `law:cuff|${id}`, kind: "law:cuff", label: `${P ? "Algemar" : "Cuff"} ${name}` };
   }
   if (act !== "cuffed") return null;
+  if (!searched.has(id) && bd <= ARREST.searchReach)
+    return { objectId: `law:search|${id}`, kind: "law:search", label: `${P ? "Revistar" : "Search"} ${name}` };
   if (c.level === ground && near(c.me, STATION_AT.booking, BOOK_REACH) && bd <= BOOK_REACH)
     return { objectId: `law:book|${id}`, kind: "law:book", label: `${P ? "Fichar" : "Book"} ${name}` };
   const car = carNear(c);
@@ -620,6 +666,9 @@ export function lawPrompt(c: LawHost): Prompt | null {
     };
   }
   if (qb.cuffed) {
+    // (plan 169 phase 5: searched first — once)
+    if (!searched.has(qs) && !p.busy.startsWith("ride:") && qd <= ARREST.searchReach)
+      return { objectId: `law:search|${qs}`, kind: "law:search", label: `${P ? "Revistar" : "Search"} ${name}` };
     if (p.busy.startsWith("ride:")) {
       return c.level === 0 && near(c.me, STATION_AT.door, DOOR_BOOK) && qd <= BOOK_REACH + 1.5
         ? { objectId: `law:book|${qs}`, kind: "law:book", label: `${P ? "Fichar" : "Book"} ${name}` }
@@ -684,6 +733,12 @@ export function lawAct(c: LawHost, kind: string, id: string): boolean {
   } else if (kind === "law:kneel") {
     c.send("law:kneel", { sid });
     lampFeed(pt() ? "De joelhos! Mãos na cabeça!" : "On your knees! Hands on your head!");
+  } else if (kind === "law:search") {
+    searched.add(sid);
+    c.send("law:search", { sid });
+    const q = c.room?.state.players.get(sid) ?? c.room?.state.npcs?.get(sid);
+    const now = performance.now();
+    hud.set({ lawCuffing: { sid, name: q?.name ?? "", at: now, until: now + ARREST.search, what: "search" } });
   } else if (kind === "law:lead") {
     if (leading.has(sid)) leading.delete(sid);
     else leading.add(sid);

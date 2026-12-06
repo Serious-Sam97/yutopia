@@ -57,10 +57,11 @@ export function LawStars() {
 }
 
 /** (plan 152) the cards' words for what I'm doing to someone: the cuffs, a drag out of a car, the booking */
-const DOING: Record<"cuff" | "drag" | "book", [string, string]> = {
+const DOING: Record<"cuff" | "drag" | "book" | "search", [string, string]> = {
   cuff: ["Cuffing", "Algemando"],
   drag: ["Pulling out", "Tirando do carro"],
   book: ["Booking", "Fichando"],
+  search: ["Searching", "Revistando"],
 };
 
 export function LampLaw() {
@@ -77,13 +78,14 @@ export function LampLaw() {
   const onDuty = useHud((s) => s.jobs.some((j) => j.job === "police" && j.onDuty));
   const cuffing = useHud((s) => s.lawCuffing);
   const call = useHud((s) => s.lawCall);
+  const win = useHud((s) => s.lawWindow);
   const taser = useHud((s) => s.held?.kind === "taser");
   const darts = useHud((s) => s.law?.darts ?? 0);
   const w = useWorld();
   const [, tick] = useState(0);
   const [aim, setAim] = useState(false);
   // (the clocks: a cuffing's bar, the cell's seconds, the card's time)
-  const ticking = !!saw || jail > 0 || !!cuffing || fired > 0;
+  const ticking = !!saw || jail > 0 || !!cuffing || fired > 0 || !!win;
   useEffect(() => {
     if (!ticking) return;
     const id = setInterval(() => tick((n) => n + 1), cuffing ? 80 : 500);
@@ -111,6 +113,25 @@ export function LampLaw() {
           <div className="l-feed warn l-law-card" data-law-cell="">
             <span className="l-cap">{pt ? "Na cela" : "In the cell"}</span>
             <span className="l-law-clock">{clock(cellLeft)}</span>
+          </div>
+        )}
+        {/* (plan 169 phase 5) a window: struggle (mine to break), or hold (mine to keep) */}
+        {win && performance.now() < win.until && (
+          <div className="l-feed warn l-law-card" data-law-window={win.officer ? "hold" : "struggle"}>
+            <span>
+              <span className="l-key sm">Space</span>{" "}
+              {win.officer
+                ? pt
+                  ? "segure firme!"
+                  : "hold them!"
+                : win.what === "cuff"
+                  ? pt
+                    ? "×2: escapar das algemas"
+                    : "×2: break out of the cuffs"
+                  : pt
+                    ? "×2: soltar-se"
+                    : "×2: tear loose"}
+            </span>
           </div>
         )}
         {/* (plan 169 phase 3) the call I took: what, where, how it stands */}

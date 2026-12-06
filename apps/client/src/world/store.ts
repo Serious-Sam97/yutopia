@@ -737,8 +737,17 @@ export interface HudState {
   /** (plan 169 phase 3) the call I took, as it stands (null: none) */
   lawCall: import("@yutopia/shared/law").LawCall | null;
   lawSaw: import("@yutopia/shared/law").LawSaw | null;
+  /** (plan 169 phase 5) a window open (performance.now till): to struggle in (a suspect's) or hold through (an
+   *  officer's: `sid` whose) — Space */
+  lawWindow: { what: "cuff" | "lead"; until: number; sid: string; officer: boolean } | null;
   /** (plan 152: `what` — the cuffs, a drag out of a car, a booking) */
-  lawCuffing: { sid: string; name: string; at: number; until: number; what?: "cuff" | "drag" | "book" } | null;
+  lawCuffing: {
+    sid: string;
+    name: string;
+    at: number;
+    until: number;
+    what?: "cuff" | "drag" | "book" | "search";
+  } | null;
   /** (plan 147) my crimes as the server last told them (hot cash, my order, the bag, cars picked and wired); the
    *  burner's list; someone with a gun on me (who, till when — ms); hotwiring at the wheel (0–1, null: not) */
   crime: import("@yutopia/shared/crime").CrimeSelf | null;
@@ -982,6 +991,7 @@ const initial: HudState = {
   law: null,
   lawBoard: null,
   lawCall: null,
+  lawWindow: null,
   lawSaw: null,
   lawCuffing: null,
   crime: null,

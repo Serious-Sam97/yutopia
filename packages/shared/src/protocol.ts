@@ -289,6 +289,10 @@ export interface ClientMessages {
   "law:kit": Record<string, never>;
   "law:board": Record<string, never>;
   "law:take": { id: string };
+  "law:order": Record<string, never>;
+  "law:struggle": Record<string, never>;
+  "law:grip": { sid: string };
+  "law:search": { sid: string };
   // (plan 152) an officer's: a stopped driver with hands on the wheel dragged out (E held at the door); a suspect with
   // their hands up ordered to their knees
   "law:drag": { sid: string };
@@ -1135,6 +1139,11 @@ export interface ServerMessages {
   "law:board": LawBoard;
   "law:saw": LawSaw;
   "law:call": LawCall;
+  /** (plan 169 phase 5) "Stop! Police!" heard (whose, from where); a window to struggle in or to hold through (what,
+   *  how long, the other one's sid); what a search found */
+  "law:shout": { name: string; x: number; y: number; me: boolean };
+  "law:window": { what: "cuff" | "lead"; ms: number; sid: string; officer: boolean };
+  "law:found": { sid: string; name: string; found: string[] };
   // (plan 152) the dispatcher heard on a police car's radio near me (en, pt); a mugshot's flash (booked); the screen
   // fading while an NPC officer takes me in (ms)
   "law:radio": { en: string; pt: string; kind: string };

@@ -33,6 +33,9 @@ export const CRIMES = {
   vandal: { stars: 1, name: ["Vandalism", "Vandalismo"] },
   trespass: { stars: 1, name: ["Trespassing", "Invasão"] },
   face: { stars: 2, name: ["Wanted person", "Procurado"] },
+  /** (plan 169 phase 5) breaking out of the cuffing; a weapon found in the search (a charge, no star of its own) */
+  resist: { stars: 1, name: ["Resisting arrest", "Resistência à prisão"] },
+  armed: { stars: 1, name: ["Carrying a weapon", "Porte de arma"] },
 } as const;
 export type CrimeKind = keyof typeof CRIMES;
 export const MAX_STARS = 5;
@@ -112,7 +115,7 @@ export const searchAfter = (stars: number) => 90_000 + 30_000 * stars;
 // ── the arrest (F4a) ─────────────────────────────────────────────────────────
 /** cuffing: this near, this long (held) */
 export const CUFF_REACH = 1.8;
-export const CUFF_MS = 2000;
+export const CUFF_MS = 2400;
 /** the led walk: further from their officer than this, let go */
 export const LEAD_LOST = 12;
 /** (plan 152 F2a) led: the suspect a step ahead of the officer, the officer's hand on their arm (this far before them,
@@ -424,6 +427,9 @@ export interface LawSelf {
   starIn?: number;
   last?: { x: number; y: number } | null;
   known?: boolean;
+  /** (plan 169 phase 5) cuffed and torn loose of the grip (nobody's hand on me: I may run); searched already */
+  loose?: boolean;
+  searched?: boolean;
 }
 /** (plan 152) A booking on the record (the MDT's records): who, for what, by whom, when */
 export interface LawRecord {
@@ -484,8 +490,8 @@ export const LIFE = {
   alive: 2,
   /** how far from the officer it's laid (m: least, most) */
   far: [70, 150],
-  /** an officer this near, and they answer (their temper rolled) */
-  near: 12,
+  /** an officer this near and they answer unasked (their temper rolled) — from further, at "Stop! Police!" */
+  near: 6,
   /** on the run: how fast (m/s), for how long before they tire (ms), then at a walk; lost this far behind (m) */
   run: 4.2,
   wind: 22_000,
@@ -520,3 +526,53 @@ export function temperBy(roll: number, kind: Offence, shown: boolean, officers: 
   comply = Math.min(0.85, comply);
   return roll < comply ? "comply" : roll > 1 - fight ? "fight" : "run";
 }
+
+// ── (plan 169 phase 5, F8a) the arrest, played by both sides ──
+export const ARREST = {
+  /** "Stop! Police!": heard this far (m), again no sooner (ms) */
+  order: 25,
+  orderEvery: 2000,
+  /** the tackle: a sprint (m/s, at least) into a running suspect's back this near (m); the officer down (ms), the
+   *  suspect stiff (ms), again no sooner (ms) */
+  sprint: 3.4,
+  tackle: 1.3,
+  tackleDown: 1500,
+  tackleStiff: 2500,
+  tackleEvery: 3000,
+  /** the cuffs: three ratchets this far apart (ms: CUFF_MS in all); after the first and the second the suspect's
+   *  window (ms) — `presses` of the key in it break them free, unless the officer re-takes the wrist in it; free,
+   *  they've a start (ms) before the cuffs may be tried again */
+  ratchet: 800,
+  window: 550,
+  presses: 2,
+  free: 4000,
+  /** the search (ms; this near, m) */
+  search: 3000,
+  searchReach: 2.2,
+  /** led: a window to tear loose (ms) every so long (ms) */
+  tug: 20_000,
+  tugWindow: 1500,
+} as const;
+/** A tackle: the officer (at `o`, moving `ov` m/s) sprinting into the back of a suspect (at `s`, moving `sv`) who's
+ *  running — near enough, fast enough, from behind (the suspect moving away from them). */
+export function tackles(
+  o: { x: number; y: number },
+  ov: { x: number; y: number },
+  s: { x: number; y: number },
+  sv: { x: number; y: number },
+): boolean {
+  const dx = s.x - o.x;
+  const dy = s.y - o.y;
+  if (Math.hypot(dx, dy) > ARREST.tackle) return false;
+  if (Math.hypot(ov.x, ov.y) < ARREST.sprint || Math.hypot(sv.x, sv.y) <= RUN_SPEED) return false;
+  // (from behind: they run away from the officer; the officer runs at them)
+  return sv.x * dx + sv.y * dy > 0 && ov.x * dx + ov.y * dy > 0;
+}
+/** What a search turns up, as said to the officer (EN, PT). */
+export const FOUND = {
+  gun: ["a gun", "uma arma"],
+  cash: ["hot cash", "dinheiro sujo"],
+  goods: ["stolen goods", "mercadoria furtada"],
+  can: ["a spray can", "uma lata de spray"],
+} as const;
+export type Found = keyof typeof FOUND;
