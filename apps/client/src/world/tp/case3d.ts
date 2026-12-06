@@ -2,6 +2,7 @@ import { CASE, CAUGHT, type CaseView, type WrittenCase } from "@yutopia/shared/c
 
 const CASE_FLOOD_R = CAUGHT.floodR;
 
+import { denAt } from "@yutopia/shared/case-den";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import type { SolidBox3 } from "@yutopia/shared/shapes";
 import {
@@ -112,44 +113,6 @@ interface Omen {
   t0: number;
 }
 
-/** (plan 172) The lair's own piece by creature: how far beyond the spot it stands, how deep it's sunk in the land */
-// `walls`: what stops a walker there — [x, depth behind the front, half width, half depth, height], the piece's own
-// metres (the barn's walls and its shut door, the cave's flanks and back, the culvert's headwall and bank)
-const DENS: Record<string, { prop: string; back: number; sink: number; walls: number[][] }> = {
-  shadowed: { prop: "hatch", back: 1.4, sink: 0, walls: [] },
-  hollow: {
-    prop: "cave",
-    back: 4.2,
-    sink: 0.12,
-    walls: [
-      [-1.45, 1.3, 0.5, 1.4, 1.5],
-      [1.45, 1.3, 0.5, 1.4, 1.5],
-      [0, 2.7, 1.9, 0.6, 1.7],
-    ],
-  },
-  moth: {
-    prop: "barn",
-    back: 4.6,
-    sink: 0.05,
-    walls: [
-      [-2.14, 2.5, 0.07, 2.5, 3.5],
-      [2.14, 2.5, 0.07, 2.5, 3.5],
-      [0, 5, 2.2, 0.07, 3.5],
-      [-1.9, 0.02, 0.3, 0.07, 3.5],
-      [1.9, 0.02, 0.3, 0.07, 3.5],
-      [-0.72, -0.02, 0.72, 0.06, 3],
-    ],
-  },
-  drowned: {
-    prop: "culvert",
-    back: 3.8,
-    sink: 0.1,
-    walls: [
-      [0, 0.3, 1.5, 0.16, 2.1],
-      [0, 2.8, 3, 2, 1.6],
-    ],
-  },
-};
 const LAIR_KEY = "case:lair";
 
 export class Case3 {
@@ -496,34 +459,18 @@ export class Case3 {
     };
     // (plan 172) the place itself, a little beyond the spot from the scene and facing back at whoever comes:
     // the nest's hatch, the Hollow's cave mouth, the Moth's shut barn, the Drowned's culvert
-    const den = DENS[kind] ?? DENS.shadowed;
-    const dgeo = this.props?.get(den.prop);
-    if (dgeo && v) {
-      const dx = l.x - v.scene.x;
-      const dz = l.y - v.scene.y;
-      const d = Math.hypot(dx, dz) || 1;
-      const x = l.x + (dx / d) * den.back;
-      const z = l.y + (dz / d) * den.back;
+    const den = v ? denAt(kind, v.scene, l, (x, z) => this.ground(x, z)) : null;
+    const dgeo = den ? this.props?.get(den.prop) : null;
+    if (dgeo && den) {
       const m = new Mesh(dgeo, this.propMat);
-      m.position.set(x, this.ground(x, z) - den.sink, z);
-      m.rotation.y = Math.atan2(-dx, -dz);
-      m.castShadow = den.back > 2;
+      m.position.set(den.x, den.y, den.z);
+      m.rotation.y = den.a;
+      m.castShadow = den.tall;
       m.receiveShadow = true;
       m.name = `lair-${den.prop}`;
       grp.add(m);
-      // (what stops a walker: the client's own physics — the server takes moves as sent)
-      const a = m.rotation.y;
-      const gy = m.position.y;
-      this.lairWalls = den.walls.map(([bx, by, hx, hz, h]) => ({
-        t: "box" as const,
-        x: x + bx * Math.cos(a) - by * Math.sin(a),
-        y: gy + h / 2,
-        z: z - bx * Math.sin(a) - by * Math.cos(a),
-        hx,
-        hy: h / 2 + 0.3,
-        hz,
-        a,
-      }));
+      // (what stops a walker: the client's own physics; the server has the same walls — features/detective.ts)
+      this.lairWalls = den.walls;
     }
     if (kind === "hollow") {
       for (let i = 0; i < 5; i++) put("bark", i * 1.26, 1.6 + (i % 2));

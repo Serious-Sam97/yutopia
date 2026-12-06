@@ -1,6 +1,7 @@
 import { StateView } from "@colyseus/schema";
 import type { ServerMessages } from "@yutopia/shared";
 import { ANIMALS, isAnimalKind } from "@yutopia/shared/animals/species";
+import { denAt } from "@yutopia/shared/case-den";
 import {
   agencyLets,
   allAnswered,
@@ -94,6 +95,7 @@ import { Creature, type Player } from "../schema.ts";
 import type { WorldClient, WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
 import { placeOf } from "./jobs.ts";
+import { physicsOf } from "./physics.ts";
 
 // The detective's work (docs/plan/149-detective.md, made fair and finished in plan 155; shared cases.ts the rules):
 // the agency (F5a: the HQ's rooms for detectives on duty; F6a: desks theirs), the clients (the office's NPCs walking
@@ -1393,6 +1395,13 @@ registerFeature((room: WorldRoom) => {
     room.state.creatures.set(wire.id, wire);
     outs.set(run.def.id, { run, body, wire, rhymeAt: 0, awayAt: 0 });
     viewsAt = 0;
+    // (plan 172) the lair's piece — the barn, the cave, the culvert — stops what the server moves too: the same walls
+    // the client's physics has (shared case-den.ts)
+    if (l.level === 0) {
+      const den = denAt(cr.kind, run.def.scene, l, heightAt);
+      const w = physicsOf(room);
+      if (w && den.walls.length && w.setStatic(`case:lair:${run.def.id}`, den.walls, "wall")) w.settle();
+    }
   };
   /** (phase 9, the rest) The Shadowed's false twin undone — by a round, its weakness, its own blow or its time */
   const untwin = (o: Out, by?: string) => {
@@ -1415,6 +1424,7 @@ registerFeature((room: WorldRoom) => {
     for (const c of room.clients as WorldClient[]) if (c.view?.has(o.wire)) c.view.remove(o.wire);
     room.state.creatures.delete(o.wire.id);
     outs.delete(id);
+    physicsOf(room)?.remove(`case:lair:${id}`);
   };
   /** The case ended for good — filed after it was won and read, given up, lapsed: the taken not freed back at their
    *  place on their own */

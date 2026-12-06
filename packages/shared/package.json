@@ -33,6 +33,7 @@
     "./felling": "./src/felling.ts",
     "./mill": "./src/mill.ts",
     "./site": "./src/site.ts",
+    "./case-den": "./src/case-den.ts",
     "./cases": "./src/cases.ts",
     "./glyphs": "./src/glyphs.ts",
     "./christmas": "./src/christmas.ts",

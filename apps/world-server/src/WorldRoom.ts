@@ -251,6 +251,9 @@ metrics.gauge("room_handlers", () => WorldRoom.current?.memoryCounts().handlers 
 for (const k of ["live", "bySid", "knockedAt", "unstuckAt", "shovedAt", "saveSoon", "chainJobs", "heat", "burning"])
   metrics.gauge(`room_cars_${k}`, () => WorldRoom.current?.carMaps?.()[k] ?? 0);
 
+/** (plan 172) Built-in pieces added to the studio after worlds were made: laid into a saved world at boot */
+const LATE_PIECES = ["lobby-cage", "tr-map-table"];
+
 export class WorldRoom extends Room<WorldState> {
   // the most people in at once; past it a join is refused (Colyseus would
   // otherwise open a second copy of the world at maxClients)
@@ -675,6 +678,23 @@ export class WorldRoom extends Room<WorldState> {
     if (saved?.version === STRUCTURE_VERSION) {
       this.structure = saved;
       objects = info?.objects ?? [];
+      // (plan 172) the HQ's pieces that came after this world was made — the agency's cage, the map table: laid
+      // once where the built-in studio has them, if the world has none of the kind and the spot's free
+      const late = LATE_PIECES.filter((id) => !objects.some((o) => o.id === id));
+      if (late.length) {
+        const fresh = finishWorld(base, base.objects, { fresh: true, building: config.building });
+        for (const t of attachAll(
+          this.structure,
+          fresh.objects.filter((o) => late.includes(o.id)),
+          (o) => objLevel(o, fresh.map),
+        ).objects) {
+          if (objects.some((o) => o.kind === t.kind || (Math.abs(o.x - t.x) < 2 && Math.abs(o.y - t.y) < 1))) continue;
+          objects.push(t);
+          console.log(`[world] laid ${t.id} (${t.kind}) at ${t.x}, ${t.y}`);
+          if (!config.offline)
+            void api.putObject(t).catch((e) => console.warn("[world] late piece not saved", e.message));
+        }
+      }
     } else if (info?.seeded && !config.offline) {
       // a world from before structures: refused, loudly — it's made one once, offline
       WorldRoom.current = null;
