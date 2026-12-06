@@ -1,7 +1,7 @@
 {
  "_note": "tools/art/clues/build_clues.py \u2014 one node a prop, resting on y=0, metres; each node offset in the file (zero its x/z)",
  "file": "clues.glb",
- "bytes": 401996,
+ "bytes": 401936,
  "props": {
   "scarf": {
    "tris": 2088,

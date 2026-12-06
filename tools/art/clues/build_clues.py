@@ -451,7 +451,7 @@ def barn():
              cube((T, D, H + 0.5), wood, at=(-W + T / 2, D / 2, (H + 0.5) / 2)), cube((T, D, H + 0.5), wood, at=(W - T / 2, D / 2, (H + 0.5) / 2)),
              cube((2 * W, T, H + 0.5), wood, at=(0, D, (H + 0.5) / 2)),
              # the floor within and the dark at its back
-             cube((2 * W - 0.2, D - 0.1, 0.03), flat("#1a1614"), at=(0, D / 2, 0.02)),
+             cube((2 * W - 0.2, D - 0.1, 0.06), flat("#1a1614"), at=(0, D / 2, 0.1)),
              cube((2 * W - 0.3, 0.04, H + 0.4), DARK, at=(0, D - 0.1, (H + 0.4) / 2))]  # fmt: skip
     # the gables, stepped, and the roof's two leaves
     for y in (0.02, D):

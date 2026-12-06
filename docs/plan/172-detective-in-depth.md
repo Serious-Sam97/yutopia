@@ -763,3 +763,57 @@ phase, with what's still left.
   the detective's own clips; lamps truly put out round the Moth (the view's, another's work in hand); the alibi
   against the real routine, claims one by one; a gizmo in the editor; the matrix and the plant in written cases;
   the offer as a talk at the desk; everything in the earlier passes' "not seen live".
+
+## Progress — what was left (sixth, 2026-12-06)
+
+Built on the user's "do everything that's still left". Commits 81cd5a35 … (not pushed).
+
+- **The lairs as places** — `build_clues.py`: the barn is a barn (plank walls, a tin roof, one door barred, the
+  other swung out: 4.4 × 5 m, a floor within), the cave has a hollow two strides deep behind its mouth, the culvert
+  sits in a heaped bank between wing walls (`clues.glb` 393 KB, 23.4k tris). `case3d.ts` `DENS.walls`: each piece's
+  walls put in the **client's physics** (`tp.physics.carWorld.setStatic("case:lair", …, "wall")`, re-put if Jolt
+  loads late, removed with the lair) — the server takes moves as sent, so nothing of it is there.
+- **Lamps truly out** — `world/lamps-out.ts`: areas with no street lamp lit, read by the lamps' real lights
+  (`tp/parts/sun.ts`) and their glow cards (`grounds3d.ts` `faceCards`): 16 m round each dead-lamp clue of my case
+  (`kind: "lamp"`, the bulb prop, `ev: "lamps"`), and 30 m round the Moth once it's taken the light (`case:fx`
+  `dark` → `hud.caseDark`). The posts' heads are merged geometry: their glass still looks lit by night.
+- **Written cases as the matrix** — `WrittenCase.matrix`, `.plant`; `writtenEvidence(kind)`: clues 2 and 3 become
+  two of the creature's kinds of evidence (those read without the meter or the recorder first), "what" wants them
+  joined; the false trace a kind that isn't its own, its innocent cause 1.8 m off. The editor: a tick box naming the
+  kinds, "False trace here"; a warning for a matrix with nothing to call; the draft shows it (violet).
+- **The editor places with the mouse** — "On the land…" beside every "Here": the panel steps aside, a click on the
+  land (`tp.landUnder`) puts it; the trail's stretches click by click till Esc. No dragged gizmo.
+- **The alibi against the routine** — `CaseWorld.people[].shift` (the server's: the cast's shift hours), `Person.shift`,
+  `routineProof(npc)`: a liar whose shift ends by ten (in neither other shape) "worked late — past midnight"; what
+  proves it is their own routine, offered as a proof in the notebook wherever the profile says "usually at … till …".
+- **Claim by claim** — `Statement.claims` / `.false`: that account is three claims; calling the lie points at one
+  (`case:judge` `claim`) — the right proof on the wrong claim isn't right. Only that shape is told so.
+- **The offer as a talk** — `CaseTalk.tsx` (panel `case-talk`): E at the client opens it — what they say, the three
+  things asked and answered in a log, "I'll take the case" / "I can't take it" / "Let me think". The card and the
+  phone still answer it.
+- **Models** — the agency's **cage** and the **map table** as furniture (`fam/police.ts`, both sides) set in the
+  HQ's map (`maps/studio.ts`: behind the reception; the Tracking Room); the **meter** and the **recorder** in the
+  hand (`art/pets3d.ts` `toyMesh`).
+- **Phase 18, the detective's own acts** — `Player.act` set by the server, posed in `chars/anim/acts.ts` `jobAct`
+  (lengths in shared `JOB_ACT_MS`): `case-look` (bent to a clue as it's read), `case-dust` (the brush's strokes),
+  `case-rhyme` (the page up, the palm out), `case-free` (knelt, sawing at the ropes).
+
+### Checks (sixth)
+
+- shared cases 24 (written matrix cases of all four creatures; the routine's proof, claim by claim), client
+  case-math 8, world-server detective 2, the shared map/catalog suites 17, the client's furniture models 19 —
+  green; `tsc` clean in the client and the world-server; biome on the touched files.
+- **Seen live** (offline world :2667, prod build :3114, `e2e/zz-det172f.mts`, stills in
+  `apps/client/design/plan172/sixth`): the barn at the Moth's lair on a case played through, the Moth before it;
+  its walls in the physics and a walker stopped at them (9 s of walking ends 0.35 m short of its front); the cage in
+  the lobby and the map table in the Tracking Room; the talk's panel on a made-up offer, a question asked and
+  answered; the editor's matrix box and its eight "On the land…" buttons present.
+- **Not seen live:** the cave's and the culvert's new shapes and the barn's inside in the game; lamps out (the
+  probe's scene has no street lamp near); a written matrix case played; a click actually placing a point; the
+  routine lie and its claims in the notebook (needs NPCs with shifts — the probe's have none); the four acts on a
+  body; the meter and the recorder in a hand (they go in as a toy does: no grip pose of their own); nothing by ear.
+- **Left:** an existing world keeps its own HQ objects — the cage and the map table are in the map's defaults, an
+  admin places them in a world already made (both buildable); the kit's two models have no rest pose (that's
+  `person3d.ts`, in another's hands); the lairs' walls aren't on the server; no dragged gizmo; claims only on the
+  routine's lie; the detective's acts are procedural poses, not Blender clips; and the earlier passes' "not seen
+  live" (the flood, the stare, the dust, the hold, the twin, a generated case's write-up and S).
