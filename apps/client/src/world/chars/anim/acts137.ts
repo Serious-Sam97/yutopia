@@ -405,14 +405,14 @@ export function together2(what: string, k: number, contact: number, w: [number, 
 
 // (plan 172, the limits) the detective's acts on captured bodies: bent to a clue and dusting a print on the bend of
 // 26's pick-up (played down to its lowest, held there breathing, played back up), the verse read out over the proud
-// stand, the ropes cut down in 100STYLE's crouch — the trunk, the head and the hips' drop the capture's; the hands
-// still today's targets (the glass, the brush, the page, the knife: the props' contract)
+// stand — the trunk, the head and the hips' drop the capture's; the hands still today's targets (the glass, the
+// brush, the page: the props' contract). The ropes are cut on the knees: the view's kneel (person3d, as the law's
+// and the criminal's knelt work), the hands' targets over it
 type CaseClip = { id: string; w: number; bend?: boolean; secs: number };
 const CASE: Record<string, CaseClip> = {
   "case-look": { id: "pickbend", w: 0.85, bend: true, secs: 1.6 },
   "case-dust": { id: "pickbend", w: 0.7, bend: true, secs: 2.8 },
   "case-rhyme": { id: "idle-proud", w: 1, secs: 4.2 },
-  "case-free": { id: "idle-crouch", w: 0.9, secs: 6.2 },
 };
 /** When a bending clip is lowest (s), found once: its hips' lift's lowest. */
 function lowest(id: string): number {

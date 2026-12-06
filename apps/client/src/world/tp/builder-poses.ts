@@ -24,8 +24,8 @@ export function swingPose(
           ? // (the little case hanging from the right hand at the side)
             { grip: [0.24, -0.6, 0.06], dir: [0.02, -1, 0.04] }
           : tool === "meter"
-            ? // (plan 172: held out at the waist, its probe swept ahead and a little down)
-              { grip: [0.16, -0.36, 0.36], dir: [0, 0.55, 0.83] }
+            ? // (plan 172: read in one hand — up before the chest where its dial's seen, the probe out ahead)
+              { grip: [0.12, -0.2, 0.36], dir: [-0.04, 0.42, 0.9] }
             : tool === "recorder"
               ? // (plan 172: held up before the chest, listening)
                 { grip: [0.12, -0.24, 0.3], dir: [-0.05, 0.95, 0.3] }

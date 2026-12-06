@@ -1587,7 +1587,12 @@ export class Person3D {
     // (plan 152: on their knees for the police — the kneel eased in, the hands on the head by lawFrame)
     // (plan 170 phase 18: and knelt at their work — by someone down, at a safe, at a bumper)
     if (
-      (p.act === "law-kneel" || p.act === "crime-search" || p.act === "crime-drill" || p.act === "crime-plates") &&
+      (p.act === "law-kneel" ||
+        p.act === "crime-search" ||
+        p.act === "crime-drill" ||
+        p.act === "crime-plates" ||
+        // (plan 172: the detective at the taken's ropes)
+        p.act === "case-free") &&
       !p.down &&
       dist < 1e-3
     ) {

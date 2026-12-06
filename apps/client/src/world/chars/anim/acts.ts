@@ -1317,8 +1317,9 @@ function jobAct(what: string, k: number): Act | null {
       const t = k * TAU * 6;
       R = { at: [-0.1 + 0.07 * Math.sin(t), 0.98 + 0.02 * Math.cos(t * 2), 0.46], w: on, pole: ELBOW_OUT };
       L = { at: [0.16, 0.94, 0.36], w: on, pole: ELBOW_DOWN };
-      hr = HANDS.loose;
-      hl = HANDS.grip;
+      // (the brush between the thumb and the first finger, the rest curled under; the jar in the palm)
+      hr = { fingers: 1.25, index: 0.7, thumb: 0.8 };
+      hl = { fingers: 0.95, index: 0.85, thumb: 0.5 };
       Object.assign(c, { sx: 0.34 * on, nx: 0.24 * on, dy: -0.14 * on });
       break;
     }
@@ -1327,8 +1328,9 @@ function jobAct(what: string, k: number): Act | null {
       const sway = Math.sin(k * TAU * 2) * 0.02;
       L = { at: [0.16, 1.34 + sway, 0.34], w: on, pole: ELBOW_DOWN };
       R = { at: [-0.22, 1.42, 0.5], w: on, pole: ELBOW_DOWN, palm: [0, 0, 1], point: [0, 1, 0] };
-      hr = HANDS.open;
-      hl = HANDS.grip;
+      // (the palm out flat, its fingers a little spread by their own weight; the page pinched at its edge)
+      hr = { fingers: 0.12, index: 0.04, thumb: -0.1 };
+      hl = { fingers: 0.9, index: 0.6, thumb: 0.75 };
       Object.assign(c, { sx: -0.06 * on, nx: -0.06 * on, ny: 0.04 * Math.sin(k * TAU * 3) * on });
       break;
     }
