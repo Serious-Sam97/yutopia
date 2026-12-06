@@ -22,6 +22,12 @@ const MOOD: Record<string, readonly [string, string]> = {
   scared: ["scared", "com medo"],
   terrified: ["terrified", "apavorado"],
 };
+const TILL_STAGE: Record<string, readonly [string, string]> = {
+  hands: ["hands up", "mãos ao alto"],
+  open: ["opening the drawer", "abrindo a gaveta"],
+  bag: ["bagging it", "enchendo a sacola"],
+  done: ["that's all there is", "é tudo o que tem"],
+};
 const STANCE: Record<string, readonly [string, string]> = {
   freeze: ["standing", "de pé"],
   hands: ["hands up", "mãos ao alto"],
@@ -37,6 +43,7 @@ export function CrimeCards() {
   const victims = useHud((s) => s.crime?.victims ?? NONE);
   const spray = useHud((s) => s.crimeSpray);
   const search = useHud((s) => s.crime?.search ?? null);
+  const drill = useHud((s) => s.crime?.drill ?? null);
   const w = useWorld();
   const [far, setFar] = useState(0);
   const [, tick] = useState(0);
@@ -48,10 +55,10 @@ export function CrimeCards() {
   }, [bag, w]);
   // (my hands up already: the card's said its piece; the handover's and the police's clocks)
   useEffect(() => {
-    if (!aimed && !take && !bag && spray < Date.now()) return;
-    const id = setInterval(() => tick((n) => n + 1), take || spray > Date.now() ? 100 : 400);
+    if (!aimed && !take && !bag && !drill && spray < Date.now()) return;
+    const id = setInterval(() => tick((n) => n + 1), take || drill || spray > Date.now() ? 100 : 400);
     return () => clearInterval(id);
-  }, [aimed, take, bag, spray]);
+  }, [aimed, take, bag, spray, drill]);
   const pt = lang() === "pt";
   const me = w?.room?.state.players.get(w.room.sessionId);
   const handsUp = !!me && lawBits(me.law ?? 0).hands;
@@ -114,6 +121,20 @@ export function CrimeCards() {
           </span>
         </div>
       )}
+      {drill && (
+        <div className="l-feed gold l-law-card" data-crime-drill>
+          <span className="l-cap">{pt ? "O cofre" : "The safe"}</span>
+          <span className="l-errand-bar" style={{ width: 120 }}>
+            <i
+              style={{
+                width: `${Math.round(Math.max(0, Math.min(1, 1 - (drill.until - Date.now()) / (drill.ms || 1))) * 100)}%`,
+                background: "#e0a53b",
+              }}
+            />
+          </span>
+          <span>{pt ? "fique no cofre" : "stay on it"}</span>
+        </div>
+      )}
       {search && (
         <div className="l-feed gold l-law-card" data-crime-search={search.npc}>
           <span className="l-cap">{pt ? "Revistando" : "Searching"}</span>
@@ -153,6 +174,34 @@ export function CrimeCards() {
                   ? "arma guardada: ele parou"
                   : "gun away: they've stopped"}
           </span>
+          {/* (plan 170 phase 5) the clerk, read: where they are in it, how they seem — and what to watch */}
+          {bag.stage && (
+            <span data-crime-stage={bag.stage} data-crime-mood={bag.mood}>
+              {(TILL_STAGE[bag.stage] ?? TILL_STAGE.hands)[pt ? 1 : 0]} ·{" "}
+              {(MOOD[bag.mood ?? "wary"] ?? MOOD.wary)[pt ? 1 : 0]}
+            </span>
+          )}
+          {bag.button && (
+            <span className="l-crime-far" data-crime-button>
+              {pt ? "A mão dele sumiu sob o balcão — aponte!" : "Their hand's gone under the counter — aim!"}
+            </span>
+          )}
+          {bag.gun && (
+            <span className="l-crime-far" data-crime-gun>
+              {pt ? "Ele está pegando algo — aponte ou atire!" : "They're reaching for something — aim, or fire!"}
+            </span>
+          )}
+          {(bag.phoning?.length ?? 0) > 0 && (
+            <span className="l-crime-far" data-crime-phoning={bag.phoning?.length}>
+              {pt ? "Um cliente está ao telefone — aponte pra ele" : "A customer's on the phone — get the gun on them"}
+            </span>
+          )}
+          {bag.safe === 1 && !drill && (
+            <span data-crime-safe>
+              <span className="l-key sm">B</span>{" "}
+              {pt ? "furar o cofre (25 s, barulhento)" : "drill the safe (25 s, loud)"}
+            </span>
+          )}
           {eta > 0 && (
             <span className="l-crime-left" data-crime-eta={eta}>
               {pt ? `polícia ~${eta}s` : `police ~${eta}s`}

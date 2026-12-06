@@ -327,6 +327,8 @@ export interface ClientMessages {
   "crime:shout": { line: number };
   // (plan 170 phase 4) someone down searched (a townsperson's id): 3 s kneeling by them
   "crime:search": { npc: string };
+  // (plan 170 phase 5) the safe under the counter of the till I'm robbing (rank 4): the drill, 25 s
+  "crime:safe": Record<string, never>;
   // (plan 148) the builder's: a tool from the pack into the hands (null: put away); an axe's swing at a tree (its cell);
   // the log in my hands sawn, or the logs aboard a vehicle stopped by the saw; the tools at the yard's rack; bricks or
   // glass at Hardware; the board asked for, a contract taken or given up; a piece hammered (my build's), a sledge's
@@ -1225,6 +1227,8 @@ export interface ServerMessages {
     y: number;
     z: number;
     hit: boolean;
+    /** (plan 170 phase 5) a clerk's shotgun (none: a revolver) */
+    gun?: string;
   };
   // whom I may listen to (session ids) and who may listen to me (user ids)
   hear: { ids: string[]; heardBy: string[] };

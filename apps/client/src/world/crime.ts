@@ -218,8 +218,14 @@ const HELD_ACTS = ["hands", "law-kneel", "prone"];
 /** (plan 170 phase 2) A gun out, on foot, no badge: G shouts — "Hands up!" till someone I hold has them up, then
  *  "Down!" —, Z "Wallet, now!". True if taken. */
 export function crimeKey(c: Pick<CrimeHost, "room" | "send" | "cars">, e: KeyboardEvent): boolean {
-  if ((e.code !== "KeyG" && e.code !== "KeyZ") || e.repeat) return false;
+  if ((e.code !== "KeyG" && e.code !== "KeyZ" && e.code !== "KeyB") || e.repeat) return false;
   const me = mine(c.room);
+  // (plan 170 phase 5: B at the till I'm robbing — the drill on its safe; else B is whatever it was)
+  if (e.code === "KeyB") {
+    if (hud.get().crime?.bag?.safe !== 1 || hud.get().crime?.drill || !me || me.busy) return false;
+    c.send("crime:safe", {});
+    return true;
+  }
   if (!me || !me.gun || me.busy || me.downAt || c.cars?.inCar()) return false;
   if (String(me.jobs ?? "").includes("police")) return false;
   const vs = hud.get().crime?.victims ?? [];

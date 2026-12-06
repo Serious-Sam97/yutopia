@@ -2496,7 +2496,12 @@ registerFeature((room: WorldRoom) => {
       letGo: (key: string) => {
         const l = lives.get(key);
         if (!l || l.mode !== "duck") return;
-        if (["hands", "fill", "draw", "wad", "freeze", "law-kneel", "prone"].includes(l.npc.act)) setAct(l, "", 0);
+        if (
+          ["hands", "fill", "draw", "draw2", "wad", "freeze", "law-kneel", "prone", "button", "shotgun"].includes(
+            l.npc.act,
+          )
+        )
+          setAct(l, "", 0);
         l.moodUntil = Date.now();
       },
       // (plan 153) turned to whoever holds them up, each think

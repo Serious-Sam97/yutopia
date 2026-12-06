@@ -290,3 +290,19 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Tests: shared (wealth, wad, carried); world-server (a rich mark's wad and watch, the phone after — no call; a
   downed victim searched).
   Left: rich marks aren't placed (no hotel, no cash machine in the Grounds yet): they're whoever dresses so.
+- **Phase 5 — the till** (2026-12-06, F5a). The bag's own file: `features/crime-till.ts` (`crimeTill`), the clerk a
+  victim like any other (phase 2's fear against their nerve) with stages on top — `refuse` (no gun shown: nothing) →
+  `open` (the drawer, 1.2 s) → `fill` (§8–30 a second by how afraid — `tillRate` —, half with the muzzle off them; a
+  fumble every 6 s while only wary) → `done`. **The muzzle off them 2 s**: the hand drifts to the button (1.5 s; aim
+  stops it) — pressed, a **silent alarm** (`LawHooks.filed`, `crime(…, {quiet})`: no shout, no callers, the stars
+  come with the cars) — or, where there's a shotgun under the counter (`hasShotgun`: the bar, one in seven others)
+  and the nerve, it comes up (1.4 s wind-up, two shots, `SHOTGUN`). Walked out on, the clerk's own call (phase 3's
+  `owed`, kind robbery). **Customers** by `customerDoes`: on the floor, out of the door (a call after), a phone under
+  the table (stoppable). **The safe** (rank 4, `SAFE`): `crime:safe`, the drill 25 s (`crime-drill`), loud — a
+  robbery to whoever hears —, §400–1200 by the building and the day, once a day (`tills` `safe:<building>`).
+  `CrimeSelf.bag` (stage, mood, button, gun, phoning, safe), `.drill`. Client: the card's line by stage and mood, the
+  warnings ("their hand's going under the counter", "a shotgun", "someone's phoning"), B at the safe, the drill's
+  card; `shotgun`/`draw2`/`button` poses stand in on old clips.
+  Tests: the till through its stages and the clerk's call after; the button stopped by aim, then pressed — stars with
+  no call seen; the safe drilled.
+  Left: the button, the shotgun and the drill have no thing drawn (16), no sound (17), no clip of their own (18).

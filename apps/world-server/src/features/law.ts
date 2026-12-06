@@ -153,6 +153,8 @@ export interface LawHooks {
       /** (plan 147) the victim's own report, `ms` on (a clerk's alarm, a townsperson's call once their hands are
        *  down): a witness the suspect beside them can't stop */
       alarm?: { name: string; ms: number };
+      /** (plan 170 phase 5) no townsperson phones it in of themselves (their own feature says who does what) */
+      quiet?: boolean;
     },
   ): void;
   /** (plan 170 phase 3, F2a) a victim's or a witness's own call, starting now: the phone at their ear `ms`, stopped
@@ -786,7 +788,7 @@ registerFeature((room: WorldRoom) => {
         return;
       }
       // NPCs who saw (or heard) it: the nearest few pick up a phone
-      const lookers = (room.npcMind?.lookers(at.level, at.x, at.y, reach) ?? [])
+      const lookers = (o.quiet ? [] : (room.npcMind?.lookers(at.level, at.x, at.y, reach) ?? []))
         .filter((n) => n.id !== o.npc)
         .filter((n) => heard || sees(at.level, { x: n.x, y: n.y, z: npcZ(at.level, n.x, n.y, 0) + EYE }, from))
         .sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))

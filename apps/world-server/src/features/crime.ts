@@ -58,6 +58,7 @@ import {
   RUN_CALL,
   SEARCH_ACT,
   SEARCH_MS,
+  SHOTGUN,
   TAKE_REACH,
   TAKE_SLACK,
   TILL_JOBS,
@@ -77,6 +78,7 @@ import { config } from "../config.ts";
 import { Npc, type Player } from "../schema.ts";
 import { fromSchema, seatFacing, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { crimeFear, moodOf, type Victim } from "./crime-fear.ts";
+import { crimeTill } from "./crime-till.ts";
 import { registerFeature } from "./index.ts";
 
 // The criminal's work (docs/plan/147-criminal.md; done well: 153-criminal-quality.md; in depth: 170). Hired by the
@@ -138,7 +140,6 @@ interface Rec {
   order: string;
   picked: Set<string>;
   wired: Set<string>;
-  bag: Bag | null;
   /** (plan 153) the car being picked (its object), since */
   picking: string;
   /** (plan 153) a delivery at the chop shop */
@@ -146,18 +147,6 @@ interface Rec {
   sent: string;
   /** their look last seen (F5a: changed at their wardrobe) */
   look: string;
-}
-interface Bag {
-  npc: string;
-  key: string;
-  building: string;
-  n: number;
-  at: number;
-  level: number;
-  x: number;
-  y: number;
-  rate: number;
-  eta: number;
 }
 interface Deliver {
   order: string;
@@ -200,7 +189,6 @@ registerFeature((room: WorldRoom) => {
         order: "",
         picked: new Set(),
         wired: new Set(),
-        bag: null,
         picking: "",
         deliver: null,
         sent: "",
@@ -212,17 +200,15 @@ registerFeature((room: WorldRoom) => {
   };
   /** who's aiming at whom, since when (and whether it's been answered) */
   const aims = new Map<string, { target: string; since: number; done: boolean }>();
-  /** townspeople held up: by whom, till when (their hands up); the holder's gun away since (0: out) */
-  const holds = new Map<
-    string,
-    { uid: number; sid: string; id: string; until: number; taken: boolean; away: number; bag: boolean }
-  >();
   /** wallets emptied today (an NPC's key → the day) */
   const emptied = new Map<string, number>();
   /** each till's cash left today */
   const tills = new Map<string, { day: number; left: number }>();
   /** townspeople who drew: their shots to come, till when */
-  const draws = new Map<string, { id: string; sid: string; next: number; left: number; until: number }>();
+  const draws = new Map<
+    string,
+    { id: string; sid: string; next: number; left: number; until: number; gun?: typeof SHOTGUN }
+  >();
   /** (plan 170 phase 4) the townspeople whose phone's been taken today (their keys) */
   const phoneless = new Set<string>();
   /** (plan 170 phase 3) the calls owed: a townsperson held up and now free — theirs once clear (`bolt`: out of the
@@ -240,6 +226,7 @@ registerFeature((room: WorldRoom) => {
       level: number;
       x: number;
       y: number;
+      kind?: "robbery";
     }
   >();
   /** a player told someone has a gun on them (their sid → when) */
@@ -253,7 +240,7 @@ registerFeature((room: WorldRoom) => {
 
   // ── (plan 170 phase 1, F11a) kept by the API: someone's hot cash and goods; the day's wallets and tills ──
   const keptOf = (r: Rec): CrimeKept => ({
-    hot: Math.max(0, Math.round(r.hot + (r.bag?.n ?? 0))),
+    hot: Math.max(0, Math.round(r.hot + (till.of(r.uid)?.n ?? 0))),
     hotAt: Math.round(r.hotAt),
     goods: r.goods.slice(0, GOODS_MAX).map((g) => ({ kind: g.kind, n: Math.round(g.n), at: Math.round(g.at) })),
   });
@@ -355,16 +342,8 @@ registerFeature((room: WorldRoom) => {
   const selfOf = (r: Rec): CrimeSelf => ({
     hot: Math.round(r.hot),
     order: r.order,
-    bag: r.bag
-      ? {
-          n: Math.round(r.bag.n),
-          left: Math.round(tillLeft(r.bag.building)),
-          x: r.bag.x,
-          y: r.bag.y,
-          rate: r.bag.rate,
-          eta: r.bag.eta,
-        }
-      : null,
+    bag: till.wire(r.uid),
+    drill: till.drillOf(r.uid),
     take: takeOf(r.uid),
     victims: fear
       .mine(r.uid)
@@ -546,6 +525,10 @@ registerFeature((room: WorldRoom) => {
     }
     return best;
   };
+  room.onMessage("crime:safe", (client: WorldClient) => {
+    const p = room.state.players.get(client.sessionId);
+    if (p && !exempt(p)) till.safe(p, Date.now());
+  });
   /** A clerk at work at a till: theirs the robbery's (the building's key), else null. */
   const tillOf = (h: NonNullable<ReturnType<NonNullable<WorldRoom["npcMind"]>["held"]>>) =>
     h.work && TILL_JOBS.includes(h.work.job) && !NO_TILL.includes(h.work.building) ? h.work.building : null;
@@ -556,11 +539,11 @@ registerFeature((room: WorldRoom) => {
   /** A townsperson at gunpoint, AIM_MS on: by temper — or a robbery, at their till. */
   const npcAimed = (p: Player, id: string, now: number) => {
     const h = room.npcMind?.held(id);
-    if (!h || h.mode === "flee" || h.mode === "down" || holds.has(h.key) || draws.has(h.key)) return;
+    if (!h || h.mode === "flee" || h.mode === "down" || till.holds(h.key) || draws.has(h.key)) return;
     if (fear.has(h.key)) return;
-    const till = tillOf(h);
-    if (till) {
-      startBag(p, id, h.key, till, h, now);
+    const building = tillOf(h);
+    if (building) {
+      till.start(p, id, h, building, now);
       return;
     }
     // (plan 170 phase 2: fear's theirs from here — features/crime-fear.ts; seen by whoever's near)
@@ -593,107 +576,13 @@ registerFeature((room: WorldRoom) => {
     if (c) room.send(c, "crime:aimed", { by: p.name, sid: p.sid });
   };
 
-  // ── the robbery's bag (phase 3) ──
-  const startBag = (
-    p: Player,
-    id: string,
-    key: string,
-    building: string,
-    h: { name: string; level: number; x: number; y: number },
-    now: number,
-  ) => {
-    const r = rec(p.uid);
-    if (r.bag) return;
-    if (tillLeft(building) <= 0) {
-      room.npcMind?.handsUp(key, 6000, p.x, p.y);
-      say(p, "The till's empty — it was done today.", "O caixa está vazio — já foi assaltado hoje.", "warn");
-      return;
-    }
-    if (!room.npcMind?.handsUp(key, BAG_MAX_MS * T, p.x, p.y, "fill")) return;
-    const b = buildingOf(building);
-    const far = b ? Math.hypot((b.x0 + b.x1) / 2 - STATION.door.x, (b.z0 + b.z1) / 2 - STATION.door.z) : 300;
-    const alarmMs = POLICE_ETA.alarm;
-    r.bag = {
-      npc: id,
-      key,
-      building,
-      n: 0,
-      at: now,
-      level: h.level,
-      x: h.x,
-      y: h.y,
-      rate: 1,
-      eta: now + policeEta(alarmMs, far) * T,
-    };
-    holds.set(key, { uid: p.uid, sid: p.sid, id, until: now + BAG_MAX_MS * T, taken: true, away: 0, bag: true });
-    const n = room.state.npcs.get(id);
-    if (n) npcSay(n, lineFor(key, CLERK_LINES));
-    const name = buildingName(building);
-    room.law?.crime("robbery", p, {
-      npc: id,
-      alarm: { name: biOf({ en: `${name}'s alarm`, pt: `alarme (${name})` }), ms: alarmMs },
-    });
-    // (the shop's bell: everyone near hears it ring — plan 153 phase 3)
-    for (const c of room.clients as WorldClient[]) {
-      const o = room.state.players.get(c.sessionId);
-      if (o && sameStreet(o.level, h.level) && Math.hypot(o.x - h.x, o.y - h.y) < 90)
-        room.send(c, "crime:bell", { x: h.x, y: h.y, level: h.level, ms: 12_000 * T });
-    }
-    sack(p);
-    sync(p.uid, true);
-  };
-  const bagTick = (r: Rec, now: number, dt: number) => {
-    const b = r.bag;
-    if (!b) return;
-    const p = playerOfUid(r.uid);
-    const near = !!p && free(p) && p.level === b.level && Math.hypot(p.x - b.x, p.y - b.y) <= BAG_REACH;
-    const over = now - b.at > BAG_MAX_MS * T || tillLeft(b.building) <= 0;
-    if (near && !over && p) {
-      // (plan 153: the gun aimed at them, out, or holstered — all of it, half, none)
-      const aimedNow = aims.get(p.sid)?.target === `n:${b.npc}`;
-      const k = bagRate(!!p.gun, aimedNow) / bagRate(true, true);
-      if (Math.abs(k - b.rate) > 0.01) b.rate = k;
-      b.n += tillTake(b.building, bagRate(!!p.gun, aimedNow) * dt);
-      return;
-    }
-    // done: what's in the bag is theirs, hot (gone with them down or away)
-    r.bag = null;
-    holds.delete(b.key);
-    room.npcMind?.letGo(b.key);
-    // (plan 153: the clerk down behind the counter a while; the customers who saw it too)
-    room.npcMind?.duck(b.key, DUCK_AFTER_MS);
-    duckAround(b.level, b.x, b.y, b.key);
-    if (p && b.n > 0) {
-      r.hot += b.n;
-      r.hotAt = now;
-      say(
-        p,
-        `The bag: ${fmtMoney(b.n)} — hot till the fence cleans it.`,
-        `A sacola: ${fmtMoney(b.n)} — quente até o receptador lavar.`,
-      );
-      xp(p, XP.robbery, buildingName(b.building));
-    } else if (b.n > 0) {
-      r.hot += b.n;
-      r.hotAt = now;
-    }
-    if (p) sack(p);
-    sync(r.uid, true);
-  };
-  /** whoever's near and saw it, down a while (a robbery's end) */
-  const duckAround = (level: number, x: number, y: number, but: string) => {
-    for (const n of room.npcMind?.lookers(level, x, y, DUCK_SEEN) ?? []) {
-      if (n.key === but) continue;
-      if (!seen(level, npcEye(level, n.x, n.y), npcEye(level, x, y))) continue;
-      room.npcMind?.duck(n.key, DUCK_AFTER_MS * (0.6 + hash01(n.key) * 0.6));
-    }
-  };
-
   // ── (plan 153 F1a) the loot sack: in the left hand while there's hot cash or a bag (Player.held "sack", its § in
   // heldAt — a toy kind, never put away by held.ts); not over something else in the hand ──
   const sack = (p: Player) => {
     const r = recs.get(p.uid);
-    const n = Math.round((r?.hot ?? 0) + (r?.bag?.n ?? 0) + goodsWorth(r?.goods ?? []));
-    const want = n > 0 || !!r?.bag;
+    const bag = till.of(p.uid);
+    const n = Math.round((r?.hot ?? 0) + (bag?.n ?? 0) + goodsWorth(r?.goods ?? []));
+    const want = n > 0 || !!bag;
     if (want && (p.held === "" || p.held === "sack")) {
       if (p.held !== "sack") p.held = "sack";
       // (its § rounded to tens: a fresh heldAt only when it's grown or shrunk enough to show)
@@ -794,6 +683,53 @@ registerFeature((room: WorldRoom) => {
     },
   });
 
+  const till = crimeTill(room, {
+    T,
+    playerOfUid: (uid) => playerOfUid(uid),
+    clientOf: (sid) => clientOf(sid),
+    aimOf: (sid) => aims.get(sid)?.target ?? "",
+    free,
+    hired,
+    rankOf: (p) => rankNow(p),
+    npcSay: (n, line) => npcSay(n, line),
+    say,
+    sync: (uid, force) => sync(uid, force),
+    sack: (p) => sack(p),
+    xp,
+    addHot: (uid, n, now) => {
+      const r = rec(uid);
+      r.hot += n;
+      r.hotAt = now;
+    },
+    tillLeft: (b) => tillLeft(b),
+    tillTake: (b, n) => tillTake(b, n),
+    buildingName: (b) => buildingName(b),
+    seen,
+    eyeOf,
+    npcEye,
+    owe: (key, o) => owed.set(key, { ...o, since: Date.now(), bolt: false, kind: "robbery" }),
+    // (the shotgun from under the counter: two shots, heavier — then they're down behind it)
+    gun: (p, t, now) => {
+      const ms = SHOTGUN.first + SHOTGUN.every * SHOTGUN.shots + 400;
+      room.npcMind?.draw(t.key, ms * 2, p.x, p.y);
+      const n = room.state.npcs.get(t.npc);
+      if (n) n.act = "draw2";
+      draws.set(t.key, {
+        id: t.npc,
+        sid: p.sid,
+        next: now + SHOTGUN.first,
+        left: SHOTGUN.shots,
+        until: now + ms * 2,
+        gun: SHOTGUN,
+      });
+    },
+    // (the safe drilled today: kept with the day's tills, as `safe:<building>` emptied)
+    mark: (key) => {
+      tills.set(key, { day: day(), left: 0 });
+    },
+    marked: (key) => tills.get(key)?.day === day() && tills.get(key)?.left === 0,
+  });
+
   // ── a draw: their shots at whoever held them up — (plan 153) only where they see them ──
   const drawTick = (now: number) => {
     for (const [key, d] of draws) {
@@ -813,12 +749,13 @@ registerFeature((room: WorldRoom) => {
         continue;
       }
       d.left--;
-      d.next = now + DRAW.every;
+      const G = d.gun ?? DRAW;
+      d.next = now + G.every;
       room.npcMind?.face(key, q.x, q.y);
       const far = Math.hypot(q.x - n.x, q.y - n.y);
-      const hit = !q.downAt && far <= DRAW.reach && Math.random() < DRAW.hit * (1 - far / (DRAW.reach * 1.5));
+      const hit = !q.downAt && far <= G.reach && Math.random() < G.hit * (1 - far / (G.reach * 1.5));
       if (hit) {
-        room.survival?.hurt(q.sid, DRAW.dmg);
+        room.survival?.hurt(q.sid, G.dmg);
         q.hitAt = now;
         q.hitYaw = Math.atan2(n.y - q.y, n.x - q.x);
       }
@@ -832,6 +769,7 @@ registerFeature((room: WorldRoom) => {
         y: q.y + (hit ? 0 : (Math.random() - 0.5) * 2),
         z: 1.1,
         hit,
+        ...(d.gun ? { gun: "shotgun" } : {}),
       };
       for (const c of room.clients as WorldClient[]) {
         const o = room.state.players.get(c.sessionId);
@@ -844,13 +782,6 @@ registerFeature((room: WorldRoom) => {
   // ── the held-up, each think: facing whoever holds them; let go early (the holder off, the gun away); a runner's call
   // once out of sight; hands down at their time (and their call: the law's alarm) ──
   const holdsTick = (now: number) => {
-    for (const [key, h] of holds) {
-      const at = room.npcMind?.held(h.id);
-      if (!at) {
-        holds.delete(key);
-      }
-      // (plan 170 phase 2: only the tills' bags are holds now — bagTick has them; the held-up are fear's)
-    }
     // (plan 170 phase 3) the calls owed: a victim clear of the robber phones — unless they're down, or held again
     for (const [key, o] of owed) {
       const at = room.npcMind?.where(key);
@@ -869,7 +800,7 @@ registerFeature((room: WorldRoom) => {
         !seen(at.level, npcEye(at.level, at.x, at.y), eyeOf(p));
       if (o.bolt && !clear) continue;
       // (they can't just now — mid-step, at something: again next think)
-      if (room.law?.call?.("holdup", { uid: o.uid, name: o.who }, o, { key, name: o.name }, RUN_CALL.ms))
+      if (room.law?.call?.(o.kind ?? "holdup", { uid: o.uid, name: o.who }, o, { key, name: o.name }, OWN_CALL.ms))
         owed.delete(key);
     }
   };
@@ -1167,7 +1098,10 @@ registerFeature((room: WorldRoom) => {
       if (o.uid !== p.uid) return "shut";
       return recs.get(p.uid)?.picked.has(objId) ? "" : "pick";
     },
-    shot: (p) => fear.shot(p),
+    shot: (p) => {
+      fear.shot(p);
+      till.shot(p);
+    },
     holding: (uid, key) => {
       const p = playerOfUid(uid);
       return !!p && !!p.gun && aims.get(p.sid)?.target === `n:place:${key}`;
@@ -1175,18 +1109,13 @@ registerFeature((room: WorldRoom) => {
     listed: (objId) => orders.some((q) => q.obj === objId && q.uid >= 0),
     hotOf(uid) {
       const r = recs.get(uid);
-      return r ? Math.round(r.hot + (r.bag?.n ?? 0) + goodsWorth(r.goods)) : 0;
+      return r ? Math.round(r.hot + (till.of(uid)?.n ?? 0) + goodsWorth(r.goods)) : 0;
     },
     lost(uid, why) {
       const r = recs.get(uid);
       if (!r) return;
-      const had = Math.round(r.hot + (r.bag?.n ?? 0) + goodsWorth(r.goods));
+      const had = Math.round(r.hot + till.lost(uid) + goodsWorth(r.goods));
       r.search = null;
-      if (r.bag) {
-        holds.delete(r.bag.key);
-        room.npcMind?.letGo(r.bag.key);
-      }
-      r.bag = null;
       for (const v of fear.mine(uid)) fear.drop(v.key);
       r.hot = 0;
       r.goods = [];
@@ -1486,9 +1415,9 @@ registerFeature((room: WorldRoom) => {
         }
       }
       for (const r of recs.values()) {
-        if (r.bag) bagTick(r, now, dt);
         if (r.search) searchTick(r, now);
       }
+      till.step(now, dt);
       fear.step(now);
       drawTick(now);
       deliverStep(now);

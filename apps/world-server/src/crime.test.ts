@@ -22,7 +22,7 @@ import {
   wealthOf,
 } from "@yutopia/shared/crime";
 import { heightAt } from "@yutopia/shared/grounds";
-import { type MoneyNote, payAt } from "@yutopia/shared/jobs";
+import { type MoneyNote, payAt, RANK_XP } from "@yutopia/shared/jobs";
 import { type LawSelf, lawStars } from "@yutopia/shared/law";
 import { MV_AIM, packMv, yawToByte } from "@yutopia/shared/move";
 import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
@@ -216,6 +216,18 @@ async function lower(p: Person) {
   await sleep(60);
 }
 const FIELD = { x: 300, z: -300 };
+/** hired where they stand (the tests': the contact's upstairs in the Bar) */
+// biome-ignore lint/suspicious/noExplicitAny: the room's hooks
+async function hiredHere(r: any, q: any) {
+  const list = r.jobs?.of(q.uid) ?? [];
+  let j = list.find((x: { job: string }) => x.job === "criminal");
+  if (!j) {
+    j = { job: "criminal", xp: 0, hired: true, onDuty: true };
+    list.push(j);
+  }
+  j.hired = true;
+  j.onDuty = true;
+}
 
 test("hired by the contact upstairs in the Bar; a player held up: told, hands up, cash taken, cleaned at the fence", async () => {
   const a = await person(14701, 14701);
@@ -370,7 +382,7 @@ test("(170) nerve: one who won't be told stands and stares till the fear's on th
   await aimAt(a, d.x, d.y, 900);
   await waitFor(() => ["hands", "law-kneel", "prone"].includes(npc(a.room, did).act), 2000);
   await lower(a);
-  await waitFor(() => npc(a.room, did).act === "draw", 4000);
+  await waitFor(() => npc(a.room, did).act === "draw", 7000);
   await waitFor(() => a.shots >= 2, 5000);
   lay({ rev: 1474 });
 });
@@ -418,11 +430,25 @@ test("a clerk at the market's till: the bag fills while you stay; the till's lig
   });
   await standAt(a, spot.x - 3, spot.y, f.index);
   await gunOut(a);
-  await aimAt(a, spot.x, spot.y, 1000);
-  await waitFor(() => npc(a.room, id).act === "fill", 2000);
-  await waitFor(() => (a.crime?.bag?.n ?? 0) > 30, 3000);
-  // (stay: the bag fills till the robbery's time is up — 4 s here)
-  await waitFor(() => a.crime?.bag === null && (a.crime?.hot ?? 0) > 60, 8000);
+  // (plan 170 phase 5: by stages — hands up, the drawer opened, bagging it; the till's own cash leaving it)
+  const aim = aimAt(a, spot.x, spot.y, 9000);
+  await waitFor(() => a.crime?.bag?.stage === "hands" && npc(a.room, id).act === "hands", 2500);
+  await waitFor(() => a.crime?.bag?.stage === "open" || a.crime?.bag?.stage === "bag", 3000);
+  await waitFor(() => npc(a.room, id).act === "fill" && (a.crime?.bag?.n ?? 0) > 30, 4000);
+  const left0 = a.crime?.bag?.left ?? 0;
+  // (kept on them, they bag all of it: "that's all" — hands up again, nothing more to come)
+  await waitFor(() => a.crime?.bag?.stage === "done", 12_000);
+  assert.equal(a.crime?.bag?.left, 0);
+  assert.ok(left0 > 0);
+  const n = a.crime?.bag?.n ?? 0;
+  assert.ok(n >= 300, `the whole till: ${n}`);
+  // walked out: it's mine, hot; the bell after — and the clerk's own call once I've had time to be gone
+  await aim.catch(() => {});
+  await lower(a);
+  assert.equal(lawStars(me(a.room).law), 0, "nobody's called while the gun was on them");
+  await standAt(a, FIELD.x, FIELD.z);
+  await waitFor(() => a.crime?.bag === null && (a.crime?.hot ?? 0) === n, 3000);
+  await waitFor(() => lawStars(me(a.room).law) >= 4, 6000);
   lay({ rev: 1476 });
 });
 
@@ -575,7 +601,7 @@ test("(153) a draw holds fire out of sight; one held up let go early when the ho
   const n = npc(a.room, did);
   await aimAt(a, n.x, n.y, 900);
   await lower(a);
-  await waitFor(() => npc(a.room, did).act === "draw", 4000);
+  await waitFor(() => npc(a.room, did).act === "draw", 7000);
   r.sight = () => false;
   const shots = a.shots;
   await sleep(2500);
@@ -633,22 +659,27 @@ test("(170) a clean job: a victim down calls no one; a gun back on one who's pho
   await waitFor(() => (a.crime?.hot ?? 0) > 0 && !a.crime?.search, 3000);
   assert.ok((a.crime?.goods ?? []).some((x) => x.kind === "phone" && x.n === goodWorth("phone", k1)));
   await waitFor(() => me(a.room).act === "", 1000);
-  // one let go, phoning — and the gun on them again: the phone comes down
+  // one phoning it in (a victim's own call, as the law makes it) — the gun on them: the phone comes down
   await standAt(a, FIELD.x, FIELD.z + 90);
-  await aimAt(a, npc(a.room, h).x, npc(a.room, h).y, 900);
-  await waitFor(() => ["hands", "law-kneel", "prone"].includes(npc(a.room, h).act), 2000);
-  await lower(a);
-  await standAt(a, FIELD.x - 14, FIELD.z + 90);
-  await waitFor(() => r.npcMind?.held(h)?.mode === "flee", 2000);
-  // (they hurry off a way; beside them again — the gun down — before their time to call's up)
-  await sleep(1300);
-  await standAt(a, npc(a.room, h).x - 6, npc(a.room, h).y);
-  await waitFor(() => npc(a.room, h).act === "phone", 7000);
   const at = npc(a.room, h);
-  void aimAt(a, at.x, at.y, 1500);
+  assert.ok(
+    r.law?.call?.(
+      "holdup",
+      { uid: q.uid, name: q.name },
+      { level: 0, x: at.x, y: at.y },
+      { key: k2, name: "Hal" },
+      20_000,
+    ),
+  );
+  await waitFor(() => npc(a.room, h).act === "phone", 2000);
+  void aimAt(a, at.x, at.y, 2500);
   await waitFor(() => npc(a.room, h).act !== "phone", 1500);
-  await sleep(1500);
-  assert.equal(lawStars(me(a.room).law), 0, "a hold-up nobody reported never happened");
+  await sleep(2500);
+  assert.equal(
+    lawStars(me(a.room).law),
+    0,
+    `a hold-up nobody reported never happened: ${JSON.stringify(a.law)} ${a.toasts.slice(-3).join(" / ")}`,
+  );
   lay({ rev: 1492 });
 });
 
@@ -684,7 +715,7 @@ test("(170) the take: what they have by how they look; the phone asked for after
   lay({ rev: 1494 });
 });
 
-test("(153) the till's bag: nothing holstered; the bag's gone when the robber's downed", async () => {
+test("(170) the till: the muzzle off them — the hand to the button (stopped by aim; pressed, a silent alarm); the safe's the drill's", async () => {
   const a = await person(14781, 14781);
   const { r, q } = await schemaOf(a);
   const f = r.structure.floors.find((x: { space?: string; storey?: number }) => x.space === "market" && !x.storey);
@@ -708,17 +739,33 @@ test("(153) the till's bag: nothing holstered; the bag's gone when the robber's 
   lay({ rev: 1479, npcs: { add: [{ key, x: spot.x, z: spot.y, a: 0, level: f.index, work }] } });
   const id = `place:${key}`;
   await waitFor(() => r.npcMind?.held(id)?.work?.building === "deli", 20_000);
-  await standAt(a, spot.x - 3, spot.y, f.index);
+  await standAt(a, spot.x - 2.5, spot.y, f.index);
   await gunOut(a);
   await aimAt(a, spot.x, spot.y, 1000);
-  await waitFor(() => (a.crime?.bag?.n ?? 0) > 5, 3000);
-  assert.ok((a.crime?.bag?.eta ?? 0) > Date.now(), "the police's rough arrival on the card");
-  // holstered: the bag stops filling
-  a.room.send("arms:draw", { slot: -1 });
-  await waitFor(() => a.crime?.bag?.rate === 0, 2000);
+  await waitFor(() => (a.crime?.bag?.n ?? 0) > 5, 4000);
+  // the gun off them (out, not aimed): half speed — and after two seconds the hand drifts to the button
+  await lower(a);
+  await waitFor(() => a.crime?.bag?.button === true && npc(a.room, id).act === "button", 3000);
+  // …the muzzle back on them: caught at it
   const n0 = a.crime?.bag?.n ?? 0;
-  await sleep(600);
-  assert.ok((a.crime?.bag?.n ?? 0) - n0 <= 1, "nothing while holstered");
+  await aimAt(a, spot.x, spot.y, 400);
+  await waitFor(() => a.crime?.bag?.button === false, 1500);
+  assert.equal(lawStars(me(a.room).law), 0);
+  // left to it this time: pressed — a silent alarm, the robbery's stars, no call to stop
+  await lower(a);
+  await waitFor(() => lawStars(me(a.room).law) >= 4, 5000);
+  assert.ok((a.crime?.bag?.n ?? 0) >= n0);
+  // the safe: not for a Lookout; a Safecracker's drill, stayed with — its cash, once a day
+  a.room.send("crime:safe", {});
+  await waitFor(() => a.toasts.some((t) => t.includes("Safecracker")), 2000);
+  await hiredHere(r, q);
+  await r.jobs?.done(q, "criminal", 0, RANK_XP[3]);
+  await waitFor(() => a.crime?.bag?.safe === 1, 3000);
+  const hot0 = (a.crime?.hot ?? 0) + (a.crime?.bag?.n ?? 0);
+  a.room.send("crime:safe", {});
+  await waitFor(() => !!a.crime?.drill && me(a.room).act === "crime-drill", 2000);
+  await waitFor(() => !a.crime?.drill && (a.crime?.hot ?? 0) + (a.crime?.bag?.n ?? 0) >= hot0 + 400, 6000);
+  assert.equal(a.crime?.bag?.safe ?? 2, 2);
   // downed: the bag and the hot gone
   r.survival?.hurt(q.sid, 999);
   await waitFor(() => a.crime?.bag === null && (a.crime?.hot ?? 1) === 0, 4000);

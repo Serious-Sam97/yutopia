@@ -47,7 +47,7 @@ export const LET_GO = { far: 12, away: 3000 } as const;
 export const DRAW = { shots: 3, every: 900, first: 600, hit: 0.45, dmg: 14, reach: 25 } as const;
 /** (plan 170 phase 3, F2a) A victim's own call: one who bolted, once clear (ms on); one let go, 20–40 s after — time
  *  to be gone. */
-export const OWN_CALL = { bolt: 1200, min: 20_000, max: 40_000 } as const;
+export const OWN_CALL = { bolt: 1200, min: 20_000, max: 40_000, ms: 8000 } as const;
 /** (plan 153 phase 0) A runner's call: once out of the robber's sight (or this far), the phone at the ear this long. */
 export const RUN_CALL = { far: 30, ms: 5000 } as const;
 
@@ -269,6 +269,82 @@ export const BAG_RATE = 30;
 export function bagRate(gun: boolean, aimed: boolean): number {
   return !gun ? 0 : aimed ? BAG_RATE : BAG_RATE / 2;
 }
+// ── the till has people in it (plan 170 phase 5, F3a) ────────────────────────
+/** A clerk held up goes by stages: hands up, the drawer opened, bagging it (the drawer's notes seen leaving), "that's
+ *  all". */
+export type TillStage = "hands" | "open" | "bag" | "done";
+export const TILL = {
+  /** the drawer: this long to open once they give in */
+  open: 1200,
+  /** § a second into the bag: terrified … stalling */
+  rateMax: 30,
+  rateMin: 8,
+  /** the muzzle off them this long: the hand drifts to the button (this long to reach it) — or, where there's one and
+   *  the nerve for it, the shotgun comes up (a wind-up this long: aim, or a shot, stops it) */
+  away: 2000,
+  drift: 1500,
+  wind: 1400,
+  /** a fumble while only wary: every so often, this long */
+  fumbleEvery: 6000,
+  fumble: 1200,
+  /** the longest a robbery runs */
+  max: 90_000,
+  /** customers this near react; one out of the door calls this long after; one with a phone under a table has it
+   *  out after this long, and the call takes this long (seen: a gun on them stops it) */
+  customers: 10,
+  doorCall: 15_000,
+  phoneAfter: 4000,
+  phoneMs: 8000,
+} as const;
+/** How fast the bag fills (§/s): by the clerk's fear against their nerve — and half with the gun only out, nothing
+ *  with it away. */
+export function tillRate(fear: number, nerve: number, gun: boolean, aimed: boolean): number {
+  if (!gun) return 0;
+  const k = Math.max(0, Math.min(1, (fear / Math.max(0.05, nerve) - 0.6) / 0.6));
+  return (TILL.rateMin + (TILL.rateMax - TILL.rateMin) * k) * (aimed ? 1 : 0.5);
+}
+/** The places with a shotgun under the counter: the bar's, and a few others (by the building). */
+export const hasShotgun = (building: string): boolean => building === "bar" || hash01(`shotgun:${building}`) < 0.14;
+/** A clerk's shotgun: two shots, heavier than a townsperson's revolver. */
+export const SHOTGUN = { shots: 2, every: 1300, first: 500, hit: 0.6, dmg: 34, reach: 14 } as const;
+/** The safe under the counter (rank 4): the clerk won't open it — the drill, this long, loud. */
+export const SAFE = { rank: 4, ms: 25_000, reach: 3.5 } as const;
+export const DRILL_ACT = "crime-drill";
+export function safeCash(building: string, day: number): number {
+  return 400 + Math.round(hash01(`safe:${building}:${day}`) * 800);
+}
+/** What a customer does when the gun comes out: down on the floor, out of the door (a call after), a phone out
+ *  under a table. */
+export type CustomerDoes = "down" | "door" | "phone";
+export function customerDoes(key: string, day: number): CustomerDoes {
+  const h = hash01(`customer:${key}:${day}`);
+  return h < 0.55 ? "down" : h < 0.8 ? "door" : "phone";
+}
+/** A clerk's lines by the moment. */
+export const TILL_LINES = {
+  open: [
+    ["Okay — okay. I'm opening it.", "Tá — tá bom. Tô abrindo."],
+    ["Don't shoot. It's opening.", "Não atira. Tá abrindo."],
+  ],
+  stall: [
+    ["It sticks, this drawer…", "Essa gaveta emperra…"],
+    ["My hands are shaking, give me a second.", "Minha mão tá tremendo, só um segundo."],
+    ["There's not much today, honest.", "Hoje não tem muito, juro."],
+  ],
+  done: [
+    ["That's all. That's all there is.", "É tudo. É tudo o que tem."],
+    ["It's empty. Go.", "Tá vazio. Vai embora."],
+  ],
+  caught: [
+    ["I wasn't — I wasn't doing anything!", "Eu não — eu não tava fazendo nada!"],
+    ["Okay! Hands where you can see them!", "Tá! Mãos onde dá pra ver!"],
+  ],
+  gun: [
+    ["Not in my place.", "Na minha casa, não."],
+    ["Wrong counter, friend.", "Balcão errado, amigo."],
+  ],
+} as const;
+
 /** (plan 153 phase 3) The police's way there after the alarm (a rough ~s on the bag's card): the alarm's own wait, then
  *  this many m a second from the station (a car's in-town pace), at least `min`. */
 export const POLICE_ETA = { alarm: 8000, speed: 14, min: 15_000 } as const;
@@ -426,7 +502,24 @@ export interface CrimeSelf {
   order: string;
   /** a robbery under way: the bag so far, the till's left, where the clerk is; (plan 153) filling at this share now
    *  (1 aimed, .5 out, 0 holstered), the police's rough arrival (server ms) */
-  bag: { n: number; left: number; x: number; y: number; rate?: number; eta?: number } | null;
+  bag: {
+    n: number;
+    left: number;
+    x: number;
+    y: number;
+    rate?: number;
+    eta?: number;
+    /** (plan 170 phase 5) the clerk's stage and how they seem; their hand drifting to the button; the shotgun coming
+     *  up; customers with a phone out (their ids); the safe: 0 none for me, 1 to drill, 2 done */
+    stage?: TillStage;
+    mood?: FearMood;
+    button?: boolean;
+    gun?: boolean;
+    phoning?: string[];
+    safe?: number;
+  } | null;
+  /** (plan 170 phase 5) the safe's drill under way: done at, how long */
+  drill?: { until: number; ms: number } | null;
   /** (plan 153) a handover under way: from whom (an NPC's id), done at (server ms) */
   take?: { npc: string; until: number; ms?: number } | null;
   /** (plan 153 phase 5) my order's car's condition now (0–1; -1: not known — parked, not looked at) */

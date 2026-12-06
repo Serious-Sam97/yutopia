@@ -356,6 +356,9 @@ export class GroundsLife {
       // (plan 153: a wad held out to whoever's holding them up; the fence counting what he's cleaned)
       ...(act === "wad" || act === "count" ? { crime: act, actAt: n.actAt ?? 0 } : {}),
       ...(act === "draw" ? { gun: "revolver", mv: packMv("still", false, true), focused: true } : {}),
+      // (plan 170 phase 5) a clerk's shotgun: coming up from under the counter (held low), then on whoever's robbing
+      ...(act === "shotgun" ? { gun: "shotgun" } : {}),
+      ...(act === "draw2" ? { gun: "shotgun", mv: packMv("still", false, true), focused: true } : {}),
       // (plan 152) a police officer's acts (cuffing, leading, a hand on a head into the car, dragging out, the
       // booking camera) drawn by person3d's lawFrame; the taser aimed (the shout first, then the dart)
       ...(act.startsWith("law-") ? { act, actAt: n.actAt ?? 0, actWith: n.actWith ?? "" } : {}),
