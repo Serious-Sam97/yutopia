@@ -578,6 +578,7 @@ function useGround(): { id: string; item: string; n: number }[] {
         if (
           (d.level ?? 0) === w.level &&
           d.item !== "cash" &&
+          d.item !== "sack" &&
           !d.item.startsWith("load:") &&
           Math.hypot(d.x - me.x, d.y - me.y) < 2.4
         )

@@ -166,6 +166,8 @@ export interface LawHooks {
     caller: { key: string; name: string },
     ms: number,
   ) => boolean;
+  /** (plan 170 phase 6) something for the evidence cage (a sack picked up off the ground): its shelf */
+  evidence?: (name: string, what: string) => number;
   /** (plan 170) a report filed at once (a silent alarm's): `by` is who's named as its caller */
   filed?: (
     kind: CrimeKind,
@@ -849,6 +851,7 @@ registerFeature((room: WorldRoom) => {
       return true;
     },
     officer: onDuty,
+    evidence: (name, what) => shelve(name, what),
   };
   room.law = hooks;
   // (plan 145 F8a) a load taken from its runner: theft — seen as any crime

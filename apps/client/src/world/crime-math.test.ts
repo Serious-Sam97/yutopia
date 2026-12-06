@@ -4,8 +4,10 @@ import * as C from "@yutopia/shared/crime";
 import {
   BAG_REACH,
   bagShare,
+  beatStart,
   CAR_COLOUR_NAMES,
   CHOP_AT,
+  CHOP_INSIDE,
   CONTACT_AT,
   CONTACT_ID,
   FENCE_AT,
@@ -13,22 +15,21 @@ import {
   FENCE_ID,
   FENCE_REACH,
   fenceClean,
-  beatStart,
-  CHOP_INSIDE,
   HOTWIRE_BEATS,
   HOTWIRE_MS,
-  orderWhere,
-  PICK_BUSY,
-  sackFill,
-  TAKE_MS,
-  wireBeat,
   KIND_NAMES,
   ORDER_RANK,
   orderName,
+  orderWhere,
   PICK,
+  PICK_BUSY,
   pickSpec,
+  sackFill,
+  sackSlow,
+  TAKE_MS,
   TAKE_REACH,
   takeTarget,
+  wireBeat,
   wireNeeded,
 } from "./crime-math";
 
@@ -137,6 +138,8 @@ test("(153) the sack grows with what's in it, and the order's place is named in 
   assert.ok(sackFill(100) > 0 && sackFill(100) < sackFill(600));
   assert.equal(sackFill(5000), 1);
   for (const n of [0, 40, 300, 1499, 9000]) assert.equal(sackFill(n), C.sackFill(n));
+  for (const n of [0, 40, 300, 1499, 9000]) assert.equal(sackSlow(n), C.sackSlow(n));
+  assert.equal(sackSlow(5000), 0.85);
   assert.equal(orderWhere({ where: "Market", x: 1, y: 2 }, false), "near the Market");
   assert.equal(orderWhere({ where: "Market", x: 1, y: 2 }, true), "perto de Market");
   assert.equal(orderWhere({ where: "", x: 1.4, y: 2.6 }, false), "1, 3");

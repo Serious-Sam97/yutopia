@@ -485,7 +485,7 @@ registerFeature((room: WorldRoom) => {
     if (config.offline) return;
     // (plan 144: cash bundles never kept — their sums are the room's)
     loot.drops = [...room.state.drops.values()]
-      .filter((d) => d.item !== "cash" && !isLoadDrop(d.item))
+      .filter((d) => d.item !== "cash" && d.item !== "sack" && !isLoadDrop(d.item))
       .map((d) => ({
         id: d.id,
         item: d.item,
@@ -667,6 +667,11 @@ registerFeature((room: WorldRoom) => {
       room.money?.pick(client, r.p, d);
       return;
     }
+    // (plan 170 phase 6: a dropped sack — the criminal's feature's, never the case's)
+    if (d.item === "sack") {
+      room.crime?.pick(client, r.p, d);
+      return;
+    }
     // (plan 145: a Transport load set down, spilled — the job's, never the case's)
     if (isLoadDrop(d.item)) {
       room.transport?.pick(client, r.p, d);
@@ -776,7 +781,12 @@ registerFeature((room: WorldRoom) => {
     const lying = [...room.state.drops.values()]
       .filter(
         (d) =>
-          d.level === p.level && reach(d) <= LOOT_REACH && mayTake(d, p) && d.item !== "cash" && !isLoadDrop(d.item),
+          d.level === p.level &&
+          reach(d) <= LOOT_REACH &&
+          mayTake(d, p) &&
+          d.item !== "cash" &&
+          d.item !== "sack" &&
+          !isLoadDrop(d.item),
       )
       .sort((a, b) => reach(a) - reach(b));
     // (plan 144: cash lying here too — the money's)

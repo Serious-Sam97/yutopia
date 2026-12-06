@@ -40,6 +40,7 @@ import { rooted } from "../builder-math";
 import { agencyLets } from "../case-math";
 import { anim137, root137, speeds137 } from "../chars/anim/switch";
 import type { WorldController } from "../controller";
+import { sackSlow } from "../crime-math";
 import { lawKeys } from "../law-keys";
 import type { SkateRide } from "../skate/ride";
 import { hud, toast } from "../store";
@@ -144,9 +145,18 @@ const AIR = 30; // s of air under the water (docs/plan/66-the-water.md, S3)
 // them and takes the moves they allow; here they're only how I move
 // (plan 151 phase 8) a heavy carry walks slower: the walk spec scaled by carrySpeed, memoized by the 5% step
 const carrySpecs = new Map<number, MoveSpec>();
+const sackSpecs = new Map<number, MoveSpec>();
 let carriedSince = 0;
 function carrySpecOf(): MoveSpec | null {
   const kind = hud.get().held?.kind;
+  // (plan 170 phase 6) the loot sack: the sprint slower as it fills (to −15% full)
+  if (kind === "sack") {
+    const k = Math.round(sackSlow(hud.get().held?.at ?? 0) * 40) / 40;
+    if (k >= 1) return null;
+    let s = sackSpecs.get(k);
+    if (!s) sackSpecs.set(k, (s = { ...SPEC, sprint: SPEC.sprint * k }));
+    return s;
+  }
   if (!kind || !isCarryHeld(kind)) {
     carriedSince = 0;
     return null;

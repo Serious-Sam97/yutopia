@@ -771,3 +771,42 @@ test("(170) the till: the muzzle off them — the hand to the button (stopped by
   await waitFor(() => a.crime?.bag === null && (a.crime?.hot ?? 1) === 0, 4000);
   lay({ rev: 1480 });
 });
+
+test("(170) the sack: down, it falls where they fell — a thing on the ground, anyone's; an officer's is evidence", async () => {
+  const a = await person(14921, 14921);
+  const { r } = await schemaOf(a);
+  assert.ok(r.crime && r.law);
+  const store = new Map<number, { hot: number; hotAt: number; goods: { kind: string; n: number; at: number }[] }>();
+  const full = () => ({ hot: 300, hotAt: Date.now() - 60_000, goods: [{ kind: "watch", n: 80, at: Date.now() }] });
+  store.set(14922, full());
+  r.crime.kept = (uid, k) => store.set(uid, k);
+  r.crime.keptOf = (uid) => store.get(uid) ?? null;
+  const b = await person(14922, 14921);
+  await waitFor(() => b.crime?.hot === 300 && me(b.room).held === "sack", 3000);
+  assert.equal(me(b.room).heldAt, 380, "the sack's § on the hand: cash and goods");
+  await standAt(b, FIELD.x, FIELD.z);
+  await standAt(a, FIELD.x + 1, FIELD.z);
+  const qb = (await schemaOf(b)).q;
+  type Lying = { id: string; item: string; x: number; y: number; loaded: number };
+  const sacks = () => ([...a.room.state.drops.values()] as Lying[]).filter((d) => d.item === "sack");
+  // down: nothing hot on them, the sack on the ground where they fell
+  r.crime.lost(qb.uid, "down");
+  await waitFor(() => sacks().length === 1 && b.crime?.hot === 0 && me(b.room).held === "", 3000);
+  const d = sacks()[0];
+  assert.ok(Math.hypot(d.x - qb.x, d.y - qb.y) < 1 && d.loaded > 0);
+  assert.ok(b.toasts.some((t) => t.includes("Your sack fell")));
+  // anyone's: the other picks it up — it's theirs, as hot as it was, the watch with it
+  a.room.send("dark:pick", { id: d.id });
+  await waitFor(() => a.crime?.hot === 300 && a.crime?.goods?.length === 1 && sacks().length === 0, 3000);
+  await waitFor(() => me(a.room).held === "sack");
+  // down in turn; an officer on duty picks it up: the evidence cage, nothing on them
+  const qa = (await schemaOf(a)).q;
+  r.crime.lost(qa.uid, "down");
+  await waitFor(() => sacks().length === 1 && a.crime?.hot === 0, 3000);
+  const officer = r.law.officer;
+  r.law.officer = (p: { uid: number }) => p.uid === qb.uid;
+  b.room.send("dark:pick", { id: sacks()[0].id });
+  await waitFor(() => sacks().length === 0 && b.toasts.some((t) => t.includes("into evidence: shelf")), 3000);
+  r.law.officer = officer;
+  assert.equal(b.crime?.hot, 0);
+});

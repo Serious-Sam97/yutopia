@@ -353,6 +353,10 @@ export function policeEta(alarmMs: number, distFromStation: number): number {
 }
 /** (plan 153 F1a) The loot sack's size for what's in it (0 empty … 1 bulging): a share of §1500, eased. */
 export const sackFill = (n: number): number => Math.max(0, Math.min(1, Math.sqrt(Math.max(0, n) / 1500)));
+/** (plan 170 phase 6) The sack as a thing: full, the sprint's this much slower; over the shoulder from this fill; down,
+ *  it falls where they fell — a Drop of this item (its fill in `loaded`, 0–255), anyone's within reach, gone after `ms`. */
+export const SACK = { item: "sack", slow: 0.15, shoulder: 0.45, reach: 2.6, ms: 10 * 60_000 } as const;
+export const sackSlow = (n: number): number => 1 - SACK.slow * sackFill(n);
 /** Stay this near the clerk (m) or the bag's done. */
 export const BAG_REACH = 7;
 /** The longest a robbery runs (ms) — the clerk's done after that. */

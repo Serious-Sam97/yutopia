@@ -306,3 +306,14 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Tests: the till through its stages and the clerk's call after; the button stopped by aim, then pressed — stars with
   no call seen; the safe drilled.
   Left: the button, the shotgun and the drill have no thing drawn (16), no sound (17), no clip of their own (18).
+- **Phase 6 — the sack** (2026-12-06, F8a). Down, what's hot no longer vanishes: **the sack falls where they fell** —
+  a Drop of `SACK.item` (its fill in `loaded`), what's in it the room's (`sacks` in crime.ts: the cash, its heat,
+  the goods, whose it was), picked up through the case's own pick (`dark:pick` → `CrimeHooks.pick`, as cash and loads
+  are): **anyone's** — into their own sack, as hot as it was — and **an officer's on duty is evidence**
+  (`LawHooks.evidence`: a shelf of plan 169's cage). Gone after 10 min (`YUTOPIA_SACK_MS`); never the case's, never
+  saved. Booked, it's taken as before. In the hand it's over the shoulder from 45% full (hung from the left
+  shoulder, swaying with the stride) and the sprint's slower as it fills (`sackSlow`: −15% full; the walker's spec, as
+  a carry's). On the ground: a slumped burlap sack of boxes (`items3d.ts`), "A sack" to pick up.
+  Tests: the sack falls, another picks it up (cash, heat and watch), an officer's pick shelves it; client math.
+  Left: not kept over a restart (a sack lying is lost with the room); the over-the-shoulder hold has no arm of its
+  own (18) and no Blender sack (16); the drawn place over the shoulder is unseen till the live look (20).

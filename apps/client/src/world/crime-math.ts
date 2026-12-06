@@ -63,6 +63,8 @@ export function beatStart(k: number): number {
 }
 /** (plan 153 F1a) the sack's size for its § (shared crime.ts sackFill) */
 export const sackFill = (n: number): number => Math.max(0, Math.min(1, Math.sqrt(Math.max(0, n) / 1500)));
+/** (plan 170 phase 6) the sprint's share with the sack on me (shared crime.ts sackSlow) */
+export const sackSlow = (n: number): number => 1 - 0.15 * sackFill(n);
 /** (plan 153 phase 1) where an order's car was seen, in my language: near the building the server named, or its spot */
 export function orderWhere(o: Pick<CrimeOrder, "where" | "x" | "y">, pt: boolean): string {
   if (o.where) return pt ? `perto de ${o.where}` : `near the ${o.where}`;

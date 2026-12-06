@@ -2260,13 +2260,24 @@ export class Person3D {
     }
     const sk = this.sackProp;
     if (!sk) return;
-    sk.fill(Math.sqrt(Math.max(0, p.heldAt ?? 0) / 1500));
-    const wl = this.model.bone("wristL");
+    const k = Math.sqrt(Math.max(0, p.heldAt ?? 0) / 1500);
+    sk.fill(k);
+    // (plan 170 phase 6) filling, it goes over the shoulder: hung down the back from the left shoulder, swaying with
+    // the stride
+    const over = k >= 0.45;
+    const wl = this.model.bone(over ? "shoulderL" : "wristL");
     if (!wl) return;
     this.root.updateMatrixWorld(true);
     wl.getWorldPosition(hw);
     this.root.worldToLocal(hw);
-    sk.root.position.set(hw.x, hw.y - 0.06, hw.z);
+    if (over) {
+      const sway = Math.sin(performance.now() / 190) * Math.min(1, Math.hypot(this.vx, this.vz) / 3);
+      sk.root.position.set(hw.x - 0.03, hw.y + 0.02, hw.z - 0.17);
+      sk.root.rotation.set(-0.22 + sway * 0.06, 0, sway * 0.1);
+    } else {
+      sk.root.position.set(hw.x, hw.y - 0.06, hw.z);
+      sk.root.rotation.set(0, 0, 0);
+    }
   }
   // (plan 153 F2a) knelt at a car's door, the hook pick and the tension wrench in the right hand
   private pickProp: crimeProps.Prop | null = null;

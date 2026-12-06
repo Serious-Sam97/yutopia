@@ -6,13 +6,9 @@ import {
   AIM_MS,
   AIM_REACH,
   aimedAt,
-  BAG_MAX_MS,
-  BAG_REACH,
-  bagRate,
   CAR_COLOUR_NAMES,
   CHANGE_STARS,
   CHOP_INSIDE,
-  CLERK_LINES,
   CONTACT,
   CONTACT_ID,
   type CrimeBoard,
@@ -53,12 +49,12 @@ import {
   orderPay,
   PICK,
   PICK_BUSY,
-  POLICE_ETA,
-  policeEta,
   RUN_CALL,
+  SACK,
   SEARCH_ACT,
   SEARCH_MS,
   SHOTGUN,
+  sackFill,
   TAKE_REACH,
   TAKE_SLACK,
   TILL_JOBS,
@@ -66,7 +62,7 @@ import {
   wealthOf,
   XP,
 } from "@yutopia/shared/crime";
-import { buildingsFor, editsNow, HOME_LOTS, STATION } from "@yutopia/shared/grounds";
+import { buildingsFor, editsNow, HOME_LOTS } from "@yutopia/shared/grounds";
 import { fmtMoney, rankOf } from "@yutopia/shared/jobs";
 import { byteToYaw, faceByte, MV_AIM } from "@yutopia/shared/move";
 import { biOf } from "@yutopia/shared/npc";
@@ -75,7 +71,7 @@ import { inStrikeCompound } from "@yutopia/shared/strike/land";
 import { api } from "../api.ts";
 import { wire } from "../cast.ts";
 import { config } from "../config.ts";
-import { Npc, type Player } from "../schema.ts";
+import { Drop, Npc, type Player } from "../schema.ts";
 import { fromSchema, seatFacing, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { crimeFear, moodOf, type Victim } from "./crime-fear.ts";
 import { crimeTill } from "./crime-till.ts";
@@ -100,8 +96,6 @@ const day = (now = Date.now()) => Math.floor(now / 86_400_000);
 const BARK_MS = 22_000;
 const BARK_REACH = 7;
 const COUNT_MS = 3000;
-const DUCK_AFTER_MS = 12_000;
-const DUCK_SEEN = 14;
 
 export interface CrimeHooks {
   /** a car door tried: "pick" — on its taker's order, not picked yet (the lockpick's); "shut" — someone else's order
@@ -113,8 +107,10 @@ export interface CrimeHooks {
   shot(p: Player): void;
   /** (plan 170 phase 3) whether `uid` has their gun on this townsperson now (a call stopped) */
   holding(uid: number, key: string): boolean;
-  /** what's hot on them gone: caught (booked), or down */
+  /** what's hot on them gone: caught (booked: evidence), or down (plan 170 phase 6: the sack falls where they fell) */
   lost(uid: number, why: "caught" | "down"): void;
+  /** (plan 170 phase 6) a sack lying on the ground picked up (a Drop of SACK.item): anyone's — an officer's is evidence */
+  pick(client: WorldClient, p: Player, d: Drop): boolean;
   /** (plan 169 phase 5) the hot cash on them, the bag's with it (a search finds it) */
   hotOf(uid: number): number;
   /** (plan 170 phase 1; the tests', offline) what's written of someone as it changes, read when they come; the
@@ -576,6 +572,12 @@ registerFeature((room: WorldRoom) => {
     if (c) room.send(c, "crime:aimed", { by: p.name, sid: p.sid });
   };
 
+  /** (plan 170 phase 6) the sacks lying on the ground (by their Drop's id): what's in each, whose it was */
+  const sacks = new Map<
+    string,
+    { hot: number; hotAt: number; goods: Good[]; from: number; name: string; at: number }
+  >();
+  const SACK_MS = Number(process.env.YUTOPIA_SACK_MS) || SACK.ms;
   // ── (plan 153 F1a) the loot sack: in the left hand while there's hot cash or a bag (Player.held "sack", its § in
   // heldAt — a toy kind, never put away by held.ts); not over something else in the hand ──
   const sack = (p: Player) => {
@@ -1117,13 +1119,43 @@ registerFeature((room: WorldRoom) => {
       const had = Math.round(r.hot + till.lost(uid) + goodsWorth(r.goods));
       r.search = null;
       for (const v of fear.mine(uid)) fear.drop(v.key);
+      const p = playerOfUid(uid);
+      // (plan 170 phase 6) down: the sack falls where they fell — a thing on the ground with its § and goods
+      const fell = why === "down" && had > 0 && !!p;
+      if (fell && p) {
+        const now = Date.now();
+        const d = new Drop();
+        d.id = `k${now.toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+        d.item = SACK.item;
+        d.n = 1;
+        d.loaded = Math.max(1, Math.round(sackFill(had) * 255));
+        d.x = p.x + (Math.random() - 0.5) * 0.5;
+        d.y = p.y + (Math.random() - 0.5) * 0.5;
+        d.level = Math.max(0, Math.min(255, p.level | 0));
+        d.at = now;
+        sacks.set(d.id, {
+          hot: had - goodsWorth(r.goods),
+          hotAt: r.hotAt || now,
+          goods: r.goods,
+          from: uid,
+          name: p.name,
+          at: now,
+        });
+        room.state.drops.set(d.id, d);
+      }
       r.hot = 0;
       r.goods = [];
       keep(r);
       sync(uid, true);
-      const p = playerOfUid(uid);
       if (p) sack(p);
-      if (p && had > 0)
+      if (fell && p)
+        say(
+          p,
+          `Your sack fell where you fell — ${fmtMoney(had)} lying there for anyone.`,
+          `Seu saco caiu onde você caiu — ${fmtMoney(had)} ali pra quem pegar.`,
+          "warn",
+        );
+      else if (p && had > 0)
         if (why === "caught")
           say(
             p,
@@ -1132,6 +1164,47 @@ registerFeature((room: WorldRoom) => {
             "warn",
           );
         else say(p, `${fmtMoney(had)} hot — lost.`, `${fmtMoney(had)} quente — perdido.`, "warn");
+    },
+    pick(client, p, d) {
+      if (d.item !== SACK.item) return false;
+      const k = sacks.get(d.id);
+      // (one the room doesn't know: from before a restart — nothing in it)
+      if (!k) {
+        room.state.drops.delete(d.id);
+        return true;
+      }
+      if (Math.hypot(p.x - d.x, p.y - d.y) > SACK.reach + 0.6 || !free(p)) return true;
+      sacks.delete(d.id);
+      room.state.drops.delete(d.id);
+      const n = Math.round(k.hot + goodsWorth(k.goods));
+      // (an officer on duty: it's evidence — a shelf of the cage)
+      if (room.law?.officer(p)) {
+        const at = room.law.evidence?.(k.name, `a sack, ${fmtMoney(n)}`) ?? 0;
+        say(
+          p,
+          `${k.name}'s sack, ${fmtMoney(n)} — into evidence: shelf ${at}.`,
+          `O saco de ${k.name}, ${fmtMoney(n)} — pras provas: prateleira ${at}.`,
+        );
+        return true;
+      }
+      const r = rec(p.uid);
+      r.hot += k.hot;
+      r.hotAt = Math.max(r.hotAt, k.hotAt);
+      addGoods(r, k.goods);
+      keep(r);
+      sack(p);
+      sync(p.uid, true);
+      void client;
+      say(
+        p,
+        k.from === p.uid
+          ? `Your sack: ${fmtMoney(n)} — still hot.`
+          : `${k.name}'s sack: ${fmtMoney(n)} — hot till the fence has it.`,
+        k.from === p.uid
+          ? `Seu saco: ${fmtMoney(n)} — ainda quente.`
+          : `O saco de ${k.name}: ${fmtMoney(n)} — quente até o receptador.`,
+      );
+      return true;
     },
   };
   room.crime = hooks;
@@ -1417,6 +1490,12 @@ registerFeature((room: WorldRoom) => {
       for (const r of recs.values()) {
         if (r.search) searchTick(r, now);
       }
+      // (a sack lying too long, or its Drop gone: forgotten)
+      for (const [id, k] of sacks)
+        if (now - k.at > SACK_MS || !room.state.drops.has(id)) {
+          sacks.delete(id);
+          room.state.drops.delete(id);
+        }
       till.step(now, dt);
       fear.step(now);
       drawTick(now);

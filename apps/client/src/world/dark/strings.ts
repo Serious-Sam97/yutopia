@@ -17,6 +17,7 @@ export const STRINGS: Record<string, readonly [string, string]> = {
   dark_item_shell: ["Shells", "Cartuchos"],
   dark_item_flare: ["Flare", "Sinalizador"],
   dark_item_cash: ["Cash", "Dinheiro"],
+  dark_item_sack: ["A sack", "Um saco"],
   dark_item_battery: ["Battery", "Bateria"],
   dark_item_aid: ["First aid kit", "Kit médico"],
   dark_item_fuse: ["Fuse", "Fusível"],

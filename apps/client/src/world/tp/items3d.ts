@@ -389,6 +389,19 @@ function skateboard(b: BoardLook): Part[] {
 // (plan 150, phase 4) A wad of notes: two banded stacks, each note a layer a hair off square (their paper edges showing
 // between the green faces), the top one printed — its frame, its seal — a paper band round the middle; one loose note
 // fanned beside, its end lifting off the snow.
+// (plan 170 phase 6) a loot sack dropped: burlap, slumped on its side, its neck tied off and fallen over
+function sack(): Part[] {
+  const B = 0x8a7250;
+  const B2 = 0x75603f;
+  return [
+    box(0.4, 0.2, 0.32, 0, 0.1, 0, B),
+    box(0.3, 0.1, 0.26, -0.02, 0.24, 0, B),
+    box(0.16, 0.06, 0.18, -0.04, 0.31, 0, B2),
+    box(0.1, 0.1, 0.12, 0.24, 0.13, 0.02, B2),
+    box(0.03, 0.115, 0.135, 0.205, 0.13, 0.02, 0x3a2f22),
+    box(0.1, 0.05, 0.16, 0.31, 0.1, 0.03, B),
+  ];
+}
 function cash(): Part[] {
   const out: Part[] = [];
   const NOTE = [0.15, 0.0042, 0.068] as const;
@@ -512,6 +525,7 @@ const MODELS: Record<string, () => Part[]> = {
   flare,
   battery,
   cash,
+  sack,
   aid,
   fuse,
   "cache:briefcase": briefcase,
