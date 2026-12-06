@@ -366,3 +366,25 @@ still `""`), 16 (models), 17 (sounds), 18 (clips).
   reception works (probe `e2e/zz-det172.mts`, untracked — it runs the whole case through once a world has people).
   The Mind Place's reopen row, the crouch and the lunge in the picture, and a lair moved are unseen: to be looked at
   on the dev world.
+
+## Progress — the rest (second pass, from 2026-12-06)
+
+The first pass's "not built" lists above stand as they were written; what this pass builds is said here, phase by
+phase, with what's still left.
+
+### Phases 0 (rest), 15, 7 — ranks, the cage
+
+- **Ranks** (`DET_RANK`, `KIND_RANK`; `jobs.ts` perks no longer `""`): lamps and prints cases from the start, missing
+  people at 2 with the torch's UV (`case:uv` refused under it), herds and the lake at 3 with the Tracking Room
+  (`cases.lets`), nests and Vortex's cases at 4 (`CaseWorld.vortex`), written cases and the pick at 5 (a Chief's
+  declined offer is followed in 3 s). Admins are rank 5. `YUTOPIA_DETECTIVE_RANKS=off` for tests.
+- A case declined twice running is noted (said, no penalty).
+- **The cage** (`case:arm`, at the reception, on a closed theory, once a case and a detective): a revolver loaded
+  (unless they carry one) and rounds to twelve (`ISSUE`), then the theory's kit (`handTools` — no longer handed over on
+  answering "weak"). `run.issued` by uid; `takeBack` on reopening and on the case's close: the gun, what's left of
+  the rounds and flares. The client's prompt at the reception; `CaseView.armed`.
+- Phase 0: the omen hums nothing till the theory names what, then the theory's motif; off duty at the kill, said why
+  nothing's paid.
+- **Left:** the cage is the reception's desk, not a model of its own; the torch's lens, the floodlamp, the fire
+  bottle and the verse card aren't things (the kit is still flares or a torch); a receptionist at the desk; the
+  client's statement judged.

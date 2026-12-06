@@ -42,7 +42,16 @@ export type CaseHost = Pick<
 /** (plan 155) the controller itself (its floor's map and things: the War Room's wall) */
 type TickHost = CaseHost & Pick<WorldController, "map" | "objs">;
 type Room = NonNullable<WorldController["room"]>;
-type MeP = { x: number; y: number; yaw: number; torch: boolean; held: string; area: string; downAt: number };
+type MeP = {
+  uid: number;
+  x: number;
+  y: number;
+  yaw: number;
+  torch: boolean;
+  held: string;
+  area: string;
+  downAt: number;
+};
 
 const pt = () => lang() === "pt";
 const mine = (room: Room | null | undefined): MeP | undefined =>
@@ -206,8 +215,6 @@ let cr: Creatures | null = null;
 let crFor: unknown = null;
 let crLoading = false;
 let omenSec = 0;
-/** (an omen's rhyme before the thing's named: the scene's own creature isn't known to me — any of theirs) */
-const omenKind = (v: CaseView) => ["shadowed", "hollow", "moth", "drowned"][v.id.length % 4];
 
 function handOf(c: CaseHost): Hand & { at: { x: number; y: number; level: number } } {
   const me = mine(c.room);
@@ -288,7 +295,8 @@ export function caseTick(c: TickHost) {
       const pan = Math.sin(sec * 1.7);
       if (k === "shape") c3?.omen(at, sec);
       else if (k === "crack" || k === "breath") omenSound(k, pan);
-      else if (k === "rhyme") motif(v.creature.kind ?? omenKind(v), 0.25, pan);
+      // (plan 172 phase 0: it hums nothing till the theory names what — then the theory's motif)
+      else if (k === "rhyme" && v.creature.kind) motif(v.creature.kind, 0.25, pan);
     }
   }
   // the offer's gone by its clock
@@ -423,6 +431,16 @@ export function casePrompt(c: CaseHost): Prompt | null {
         kind: "case:kit",
         label: P ? "Pegar o kit de detetive" : "Take the detective's kit",
       };
+  // (plan 172 phase 7) the cage: on a closed theory, the revolver and the theory's kit — once a case
+  if (rc && c.level === c.homeFloor() && Math.hypot(at.x - rc.x, at.y - rc.y) <= rc.r && onDuty()) {
+    const mineNow = workingCase(c);
+    if (mineNow?.stage === "found" && !mineNow.armed.includes(me.uid))
+      return {
+        objectId: "case:arm",
+        kind: "case:arm",
+        label: P ? "Retirar o material no arsenal" : "Draw your issue at the cage",
+      };
+  }
   // a client come up with a case
   const o = h.caseOffer;
   if (o && Date.now() < o.until && npcNear(c, o.client.npc, OFFER_NEAR))
@@ -502,6 +520,7 @@ export function caseAct(c: CaseHost, kind: string, id: string): boolean {
   if (!kind.startsWith("case:")) return false;
   const arg = id.split("|")[1] ?? "";
   if (kind === "case:kit") c.send("case:kit", {});
+  if (kind === "case:arm") c.send("case:arm", {});
   else if (kind === "case:offer") c.send("case:offer", { accept: true });
   else if (kind === "case:look") look(c, arg);
   else if (kind === "case:free") c.send("case:free", {});

@@ -191,11 +191,12 @@ export const JOBS: Record<JobId, JobDef> = {
       ["Chief inspector", "Inspetor-chefe"],
     ],
     perks: [
-      ["Cases from the HQ", "Casos a partir do QG"],
-      ["", ""],
-      ["", ""],
-      ["", ""],
-      ["", ""],
+      // (plan 172 phase 15)
+      ["The glass, the powder, the camera; lamps and prints", "A lupa, o pó, a câmera; postes e pegadas"],
+      ["The torch's UV; missing people", "O UV da lanterna; desaparecidos"],
+      ["The Tracking Room; herds and the lake", "A Sala de Rastreio; rebanhos e o lago"],
+      ["The meter and the recorder; Vortex's cases", "O medidor e o gravador; os casos do Vortex"],
+      ["The pick of the cases; the written ones", "A escolha dos casos; os escritos"],
     ],
   },
 };

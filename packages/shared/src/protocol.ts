@@ -400,6 +400,8 @@ export interface ClientMessages {
   "case:link": { q: QuestionId; id: string; on: boolean };
   /** (plan 172 phase 5) the board reopened: the theory off it, at a cost */
   "case:reopen": Record<string, never>;
+  /** (plan 172 phase 7) at the agency's cage, on a closed theory: the revolver, its rounds, the theory's kit */
+  "case:arm": Record<string, never>;
   "case:answer": { q: QuestionId; option: string };
   "case:wall": { on: boolean };
   "case:rhyme": Record<string, never>;

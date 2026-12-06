@@ -18,12 +18,15 @@ import {
   clueOf,
   creatureShot,
   creatureStep,
+  DET_RANK,
   de,
   em,
   FIGHT,
   generateCase,
   gradeOf,
+  ISSUE,
   judge,
+  KIND_RANK,
   KIT_ITEMS,
   type KitItem,
   kindsFor,
@@ -53,8 +56,8 @@ import {
 } from "@yutopia/shared/cases";
 import { type Ray, rayMeets } from "@yutopia/shared/dark";
 import { BUILDINGS, CHUNK, heightAt, LAMPS, POND, treesIn } from "@yutopia/shared/grounds";
-import { count } from "@yutopia/shared/inventory";
-import { CITY_ARRIVAL, JOBS } from "@yutopia/shared/jobs";
+import { addStack, addWeapon, count, takeStack, takeWeapon } from "@yutopia/shared/inventory";
+import { CITY_ARRIVAL, JOBS, rankOf } from "@yutopia/shared/jobs";
 import { byteToYaw, faceByte } from "@yutopia/shared/move";
 import { biOf } from "@yutopia/shared/npc";
 import { bi } from "@yutopia/shared/say";
@@ -163,6 +166,7 @@ registerFeature((room: WorldRoom) => {
   const runs = new Map<number, CaseRun>(); // by its detective's uid
   const offers = new Map<number, Offer>();
   const nextOffer = new Map<number, number>();
+  const declined = new Map<number, number>();
   const outs = new Map<string, Out>(); // by case id
   const uv = new Set<string>(); // sessions with the torch's UV on
   const sent = new Map<number, string>(); // what each detective was last sent of their case
@@ -192,6 +196,10 @@ registerFeature((room: WorldRoom) => {
   const onDuty = (p: Player) => !!room.jobs?.onDuty(p, "detective");
   const hired = (p: Player) => !!room.jobs?.of(p.uid).some((j) => j.job === "detective" && j.hired);
   const invOf = (p: Player) => room.survival?.inventory(p.sid) ?? null;
+  // (plan 172 phase 15) the rank (1–5; admins the top) — `YUTOPIA_DETECTIVE_RANKS=off`: everything from the start
+  const rankNow = (p: Player) =>
+    p.admin ? 5 : rankOf(room.jobs?.of(p.uid).find((j) => j.job === "detective")?.xp ?? 0);
+  const gate = (rank: number) => (process.env.YUTOPIA_DETECTIVE_RANKS === "off" ? 1 : rank);
   const dirty = () => {
     if (!saveAt) saveAt = Date.now() + SAVE_AFTER;
   };
@@ -430,7 +438,7 @@ registerFeature((room: WorldRoom) => {
   };
 
   /** A case for a client to bring: a written one (God mode's, not lately used) first, else one made */
-  const makeCase = (now: number): CaseDef | null => {
+  const makeCase = (now: number, rank = 5): CaseDef | null => {
     // (a case offered and not yet answered holds its people too — two detectives never get the same taken)
     const busy = new Set(
       [...[...runs.values()].map((r) => r.def), ...[...offers.values()].map((o) => o.def)].flatMap((d) => [
@@ -442,6 +450,7 @@ registerFeature((room: WorldRoom) => {
     const fresh = written.filter(
       (w) =>
         w.on &&
+        rank >= gate(KIND_RANK.written) &&
         now - (usedWritten.get(w.id) ?? 0) > 60 * 60_000 &&
         !busy.has(w.taken) &&
         !busy.has(w.witness) &&
@@ -458,7 +467,9 @@ registerFeature((room: WorldRoom) => {
     }
     const world = worldNow();
     world.people = world.people.filter((q) => !busy.has(q.npc));
-    const kinds = kindsFor(world);
+    // (plan 172 phase 15: the kinds their rank is brought; Vortex's from Senior)
+    world.vortex = rank >= gate(DET_RANK.senior);
+    const kinds = kindsFor(world).filter((k) => rank >= gate(KIND_RANK[k]));
     if (!kinds.length)
       console.warn(
         `[detective] no case to make: people ${world.people.length}, office ${world.office.length}, lamps ${world.lamps.length}, woods ${world.woods.length}, edges ${world.edges.length}, shores ${world.shores.length}, nests ${world.nests.length}, herds ${world.herds.length}`,
@@ -476,7 +487,7 @@ registerFeature((room: WorldRoom) => {
 
   // ── offers (phase 2): the office's NPCs walk up; Vortex walks up with his (plan 155); else by phone ──
   const offerTo = (p: Player, now: number) => {
-    const def = makeCase(now);
+    const def = makeCase(now, rankNow(p));
     if (!def) {
       nextOffer.set(p.uid, now + CASE.offerEveryMs);
       return;
@@ -509,7 +520,23 @@ registerFeature((room: WorldRoom) => {
     clearOffer(p);
     const now = Date.now();
     nextOffer.set(p.uid, now + CASE.offerEveryMs);
-    if (!m?.accept) return say(p, bi("Turned it down. Another will come.", "Recusado. Outro virá."));
+    if (!m?.accept) {
+      // (plan 172 phase 15: a Chief has the pick — the next comes at once; phase 12: declined twice, it's noted)
+      if (rankNow(p) >= gate(DET_RANK.chief)) nextOffer.set(p.uid, now + 3000);
+      const n = (declined.get(p.uid) ?? 0) + 1;
+      declined.set(p.uid, n);
+      return say(
+        p,
+        n >= 2
+          ? bi(
+              "Turned down — the second running. The agency's noted it.",
+              "Recusado — o segundo seguido. A agência anotou.",
+            )
+          : bi("Turned it down. Another will come.", "Recusado. Outro virá."),
+        n >= 2 ? "warn" : undefined,
+      );
+    }
+    declined.delete(p.uid);
     const old = runs.get(p.uid);
     if (old && old.stage !== "won") return say(p, bi("You've a case already.", "Você já tem um caso."), "warn");
     // (the last one closed, read or not: filed)
@@ -586,6 +613,13 @@ registerFeature((room: WorldRoom) => {
   room.on("case:uv", (client, m) => {
     const p = ready(client);
     if (!p) return;
+    // (plan 172 phase 15: the UV's an Investigator's)
+    if (m?.on && rankNow(p) < gate(DET_RANK.uv))
+      return say(
+        p,
+        bi("The UV's issued from Investigator (rank 2).", "O UV é entregue a partir de Investigador (patente 2)."),
+        "warn",
+      );
     const was = uv.has(p.sid);
     if (m?.on) uv.add(p.sid);
     else uv.delete(p.sid);
@@ -811,11 +845,11 @@ registerFeature((room: WorldRoom) => {
   });
   /** (plan 155 F7a) "What hurts it?" answered: the agency hands over what it takes (flares; a torch for the beam or the
    *  UV, if they've none) — once a case each */
-  const handTools = (run: CaseRun) => {
+  const handTools = (run: CaseRun, only?: Player) => {
     // (plan 172 phases 5, 7: the kit's the theory's — a wrong theory is a wrong kit)
     const weak = theoryOf(run).weak ?? CREATURES[run.def.creature.kind].weak;
     run.tools = true;
-    for (const q of members(run)) {
+    for (const q of only ? [only] : members(run)) {
       const key = `${run.def.id}:${q.uid}`;
       if (toolsGiven.has(key)) continue;
       toolsGiven.add(key);
@@ -827,6 +861,8 @@ registerFeature((room: WorldRoom) => {
         if (want) {
           const got = room.survival?.gift(q.sid, [{ id: "flare", n: want }]) ?? [];
           const n = got.find((g) => g.id === "flare")?.n ?? 0;
+          const is = run.issued?.[q.uid];
+          if (is) is.flares += n;
           if (n < want) room.survival?.drop("flare", want - n, q.x, q.y, q.level, 0, q.uid);
         }
         say(
@@ -883,16 +919,75 @@ registerFeature((room: WorldRoom) => {
       );
     // (plan 172 phase 5: taken as the theory's, unmarked; the weakness named, the agency issues that theory's kit;
     // the last of the four closes the board — the creature's out, where it truly is)
-    if (q === "weak") handTools(run);
     if (allAnswered(run)) found(run, Date.now());
     else say(p, bi("Noted on the board — your theory.", "Anotado no quadro — a sua teoria."));
     touched(run);
   });
+  // ── the armoury (plan 172 phase 7, F6a): on a closed theory, at the reception's cage — a revolver, twelve rounds
+  // counted, and the theory's preparation (a wrong theory is a wrong kit); all of it back when the case closes ──
+  room.on("case:arm", (client) => {
+    const p = ready(client);
+    if (!p) return;
+    const at = reception();
+    if (!at || p.level !== at.level || Math.hypot(p.x - at.x, p.y - at.y) > at.r + 0.6) return;
+    const run = caseFor(p);
+    if (!run || run.stage !== "found")
+      return say(
+        p,
+        bi(
+          "The cage issues on a closed theory: close your board first.",
+          "O arsenal entrega com a teoria fechada: feche o quadro primeiro.",
+        ),
+        "warn",
+      );
+    const inv = invOf(p);
+    if (!inv) return;
+    run.issued ??= {};
+    if (run.issued[p.uid])
+      return say(p, bi("You've drawn your issue for this case.", "Você já retirou o seu material deste caso."));
+    const is = { gun: false, rounds: 0, flares: 0, torch: false };
+    if (![...inv.quick, ...inv.pockets, inv.hand].some((it) => it?.id === ISSUE.gun)) {
+      is.gun = addWeapon(inv, { id: ISSUE.gun, loaded: ISSUE.loaded }) === null;
+      if (is.gun) is.rounds += ISSUE.loaded;
+    }
+    const spare = addStack(inv, ISSUE.ammo, is.gun ? ISSUE.spare : ISSUE.loaded + ISSUE.spare);
+    is.rounds += spare;
+    run.issued[p.uid] = is;
+    room.survival?.changed(p.sid);
+    say(
+      p,
+      bi(
+        `Signed out: ${is.gun ? "a revolver, " : ""}${is.rounds} rounds — counted, and wanted back.`,
+        `Retirado: ${is.gun ? "um revólver, " : ""}${is.rounds} balas — contadas, e a devolver.`,
+      ),
+    );
+    handTools(run, p);
+    touched(run);
+  });
+  /** (phase 7) the issue taken back from whoever's here (what's left of it): the case over */
+  const takeBack = (run: CaseRun) => {
+    for (const [uid, is] of Object.entries(run.issued ?? {})) {
+      const q = playerOf(Number(uid));
+      const inv = q ? invOf(q) : null;
+      if (!q || !inv) continue;
+      if (is.gun) {
+        const g = takeWeapon(inv, ISSUE.gun);
+        if (g && "loaded" in g && g.loaded) addStack(inv, ISSUE.ammo, g.loaded);
+      }
+      takeStack(inv, ISSUE.ammo, is.rounds);
+      if (is.flares) takeStack(inv, "flare", is.flares);
+      room.survival?.changed(q.sid);
+      say(q, bi("The agency's issue is back in the cage.", "O material da agência voltou ao arsenal."));
+    }
+    run.issued = {};
+  };
   /** (plan 172 phase 5) the board reopened: the theory thrown out, the creature back in its dark — it costs */
   room.on("case:reopen", (client) => {
     const p = ready(client);
     const run = p ? runs.get(p.uid) : undefined;
     if (!p || !run || !reopen(run)) return;
+    takeBack(run);
+    for (const q of members(run)) toolsGiven.delete(`${run.def.id}:${q.uid}`);
     unspawn(run.def.id);
     for (const t of run.def.taken) room.npcMind?.holdTaken(t.npc, null);
     emptySaid.delete(run.def.id);
@@ -996,11 +1091,10 @@ registerFeature((room: WorldRoom) => {
       say(
         q,
         bi(
-          `The board's closed on your theory: ${cr.name[0]}, at ${ln[0]}. Go and face it: ${how[0]}, then shoot. Free ${T} (E beside them).`,
-          `O quadro fechou na sua teoria: ${cr.name[1]}, ${em(ln[1])}. Vá enfrentar: ${how[1]}, depois atire. Liberte ${T} (E ao lado).`,
+          `The board's closed on your theory: ${cr.name[0]}, at ${ln[0]}. Draw your issue at the agency's cage, then face it: ${how[0]}, then shoot. Free ${T} (E beside them).`,
+          `O quadro fechou na sua teoria: ${cr.name[1]}, ${em(ln[1])}. Retire o material no arsenal da agência e vá enfrentar: ${how[1]}, depois atire. Liberte ${T} (E ao lado).`,
         ),
       );
-    if (!run.tools) handTools(run);
     for (const t of run.def.taken) room.npcMind?.holdTaken(t.npc, heldAt(run));
     spawn(run, now);
   };
@@ -1047,6 +1141,7 @@ registerFeature((room: WorldRoom) => {
   /** The case ended for good — filed after it was won and read, given up, lapsed: the taken not freed back at their
    *  place on their own */
   const close = (run: CaseRun) => {
+    takeBack(run);
     for (const t of run.def.taken) room.npcMind?.giveBack(t.npc, null);
     unspawn(run.def.id);
     if (runs.get(run.by) === run) runs.delete(run.by);
@@ -1093,6 +1188,16 @@ registerFeature((room: WorldRoom) => {
     run.paid = (run.paid ?? 0) + paid;
     for (const q of ms) {
       const c = clientOf(q);
+      // (plan 172 phase 0: off duty at the kill — said why nothing's paid)
+      if (hired(q) && !onDuty(q))
+        say(
+          q,
+          bi(
+            "You were off duty when it fell: the agency pays nothing for this one.",
+            "Você estava fora de serviço quando ela caiu: a agência não paga nada por este.",
+          ),
+          "warn",
+        );
       // (the pay shown is what was paid: none for a helper not hired, or a change that failed)
       if (c)
         room.send(c, "case:won", {
@@ -1532,6 +1637,8 @@ registerFeature((room: WorldRoom) => {
       return { id: o.wire.id, kind, head, x: o.body.x, y: o.body.y, z: best.z + 1, t };
     },
     lets(p, area) {
+      // (plan 172 phase 15: the Tracking Room's a Tracker's)
+      if (area.key === "tracking" && !p.admin && rankNow(p) < gate(DET_RANK.tracking)) return false;
       return agencyLets(area, { uid: p.uid, admin: p.admin, jobs: p.jobs });
     },
     runs: () => [...runs.values()],

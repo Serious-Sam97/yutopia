@@ -417,6 +417,8 @@ export interface CaseRun {
   /** (plan 172 phase 10) fights lost to it; the lair it moved to after the first */
   losses?: number;
   lair2?: Place;
+  /** (plan 172 phase 7) what the armoury issued, by detective (uid) */
+  issued?: Record<number, Issued>;
   /** (plan 155 F1b) links that didn't support the question they were strung to, counted as each was answered */
   stretch?: number;
   /** (plan 155) the damage the creature did to its detectives; the taken freed at its lair (F6b) */
@@ -862,6 +864,8 @@ export interface CaseWorld {
   edges: Spot[];
   /** open ground a clue can lie on (not in a building, on the land); none: everywhere */
   open?: (x: number, y: number) => boolean;
+  /** (plan 172 phase 15) false: Vortex brings none of these (under rank 4) — unless there's no one else to */
+  vortex?: boolean;
 }
 
 export function rng(seed: number): () => number {
@@ -1036,7 +1040,7 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
   const witnesses = rest.slice(0, nW);
   const strange = kind === "lights" || kind === "lake" || kind === "nest";
   const client =
-    strange && (!w.office.length || r() < 0.5)
+    strange && (!w.office.length || (r() < 0.5 && w.vortex !== false))
       ? { npc: "vortex", name: "Vortex" }
       : w.office.length
         ? pick(r, w.office)
@@ -1848,6 +1852,8 @@ export interface CaseView {
   freed?: boolean;
   grade?: Grade;
   paid?: number;
+  /** (plan 172 phase 7) who's drawn their issue at the cage (uids) */
+  armed: number[];
 }
 export function viewOf(run: CaseRun): CaseView {
   const d = run.def;
@@ -1922,6 +1928,7 @@ export function viewOf(run: CaseRun): CaseView {
     ...(run.stage === "won" ? { truth: d.truth, grade: gradeOf(run), paid: run.paid ?? 0 } : {}),
     ...(run.freed ? { freed: true } : {}),
     pay: d.pay,
+    armed: Object.keys(run.issued ?? {}).map(Number),
   };
 }
 
@@ -1973,6 +1980,32 @@ export interface CreatureBody {
   lAt?: number;
   last?: "blow" | "lunge";
 }
+// ── ranks (plan 172 phase 15, F11a): tools and kinds of case ────────────────────────────────────────────────────
+/** The rank that opens each: the torch's UV, the Tracking Room, the meter and the recorder (and Vortex's cases), the
+ *  pick of the cases (a declined one's followed at once) and the written ones */
+export const DET_RANK = { uv: 2, tracking: 3, senior: 4, chief: 5 } as const;
+/** The rank each kind of case is brought from (kinds under 4 are laid so their creature's named without the meter) */
+export const KIND_RANK: Record<CaseKind, number> = {
+  lights: 1,
+  prints: 1,
+  missing: 2,
+  herd: 3,
+  lake: 3,
+  nest: 4,
+  written: 5,
+};
+
+// ── the armoury (plan 172 phase 7, F6a): issued on a closed theory, returned after ──────────────────────────────
+/** The agency's revolver: loaded, and as many again in the pocket — twelve rounds, counted */
+export const ISSUE = { gun: "revolver", loaded: 6, spare: 6, ammo: "r38" } as const;
+/** What one detective was issued for a case (what's taken back when it closes) */
+export interface Issued {
+  gun: boolean;
+  rounds: number;
+  flares: number;
+  torch: boolean;
+}
+
 /** (plan 172 phases 9, 10) The fight, losable: a lunge from past its reach (a crouch first: step off its line), its
  *  weakness slows it and bares it but it comes on and strikes; out of sight it mends. Lost — a detective down, or
  *  all of them `awayM` off for `awayMs` once it's woken — it moves lair, whole again. */

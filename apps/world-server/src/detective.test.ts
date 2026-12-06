@@ -21,6 +21,7 @@ process.env.YUTOPIA_INTERNAL_SECRET = "test";
 // (offers at once)
 process.env.YUTOPIA_CASE_OFFER_MS = "0";
 process.env.YUTOPIA_CASE_AWAY_MS = "500";
+process.env.YUTOPIA_DETECTIVE_RANKS = "off";
 
 const PORT = 34000 + Math.floor(Math.random() * 100);
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
@@ -302,6 +303,14 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
     4000,
     "held at the lair",
   );
+  // (plan 172 phase 7) the cage: on the closed theory, a revolver and twelve rounds, counted — once
+  const rc = JOBS.detective.place;
+  assert.ok(rc);
+  await standAt(a, rc.x, rc.y, r.home);
+  a.room.send("case:arm", {});
+  await waitFor(() => has(a, "r38") === 6 && cv().armed.includes(14902), 4000, "the issue drawn");
+  a.room.send("case:arm", {});
+  await waitFor(() => a.toasts.some((t) => t.includes("drawn your issue")), 3000, "once a case");
   // its creature out at its lair, seen by its detective
   await waitFor(() => a.room.state.creatures?.size === 1, 4000, "the creature in view");
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
@@ -361,5 +370,6 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
   // read: filed
   a.room.send("case:read", {});
   await waitFor(() => a.case === null, 3000, "filed");
+  await waitFor(() => has(a, "r38") === 0, 3000, "the issue back in the cage");
   lay({ rev: 1492 });
 });
