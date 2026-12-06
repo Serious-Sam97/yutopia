@@ -360,3 +360,9 @@ still `""`), 16 (models), 17 (sounds), 18 (clips).
   answer taken as the theory and shown, reopened at a cost; hurt then left: whole again, "lost" 1 on the write-up;
   killed, paid, freed); client `case-math.test.ts` green (states agree with shared; noticed, not near); tsc clean
   in client and world-server.
+- **Not seen live.** The offline world (:2667) has no town people with a home or a job (they come from the land's
+  God-mode draft, in the API), so no case can be generated there — "no case to make: people 0" — even with the
+  town's cast pushed. On it: the prod build loads with these changes and no page errors, and the hiring at the HQ's
+  reception works (probe `e2e/zz-det172.mts`, untracked — it runs the whole case through once a world has people).
+  The Mind Place's reopen row, the crouch and the lunge in the picture, and a lair moved are unseen: to be looked at
+  on the dev world.
