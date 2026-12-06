@@ -533,6 +533,9 @@ export interface CrimeSelf {
   /** cars I may open (picked) / start (hotwired): object or vehicle ids */
   picked: string[];
   wired: string[];
+  /** (plan 170 phase 7) the picks left of my set; the slim jim feeling for the rod (done at) */
+  picks?: number;
+  slim?: { until: number; ms: number } | null;
   /** (plan 170 phase 0) the townspeople I hold up now (their ids) who'd hand over: the take's prompt is mine alone */
   held?: string[];
   /** (plan 170 phase 2) everyone with my gun on them: how their body is, how they seem, whether they've given */

@@ -317,3 +317,24 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Tests: the sack falls, another picks it up (cash, heat and watch), an officer's pick shelves it; client math.
   Left: not kept over a restart (a sack lying is lost with the room); the over-the-shoulder hold has no arm of its
   own (18) and no Blender sack (16); the drawn place over the shoulder is unseen till the live look (20).
+- **Phase 7 — the lock** (2026-12-06, F4a). Shared `lock.ts`, stepped by the server: `lockOf(kind, car)` (3–6 pins
+  by the kind — pickup 3 … SUV 6 —, an old car a pin fewer and no security pin; a new one with five or more has
+  one), `lockSecret` (each pin's height, the binding order, the security pin — seeded by the room's own salt, the car
+  and the day: **never sent**), `lockStep` (the pick's pin and lift, the tension → what's felt). Only the binding pin
+  sets (stiff, then a click at its height); the rest are springy; pushed 0.13 past, the last-set over-sets; tension
+  under 0.22 drops what's set, the last first; over 0.72 everything binds and a lift forced to 0.9 **bends the pick**
+  (one of the set of five gone; the last: the alarm); the security pin **false-sets** under plain tension (a deeper
+  click, the plug a hair more, nothing else moves) and sets true only eased (0.22–0.4) with the pick on it.
+  `crime:lock` in, `crime:lockfeel` out (the feels, the plug's turn, picks left); `crime:pick` — a win the client
+  declared — is gone. Picks: five with each order taken (Nico's, free). **The window** (`crime:window`, anyone with a
+  gun out, or a shot through a listed car's glass): in at once, the alarm, a break-in, the car worth 15% less
+  (`brokeIn`: the order's condition and the delivery's). **The slim jim** (`crime:slim`, rank 3, old cars): 2 s, no
+  alarm. Client: the panel redrawn as a closed lock from the side — the pick and the tension key are the player's to
+  see, the pins aren't; a sound, a shake and a word for each feel; B the window, J the slim jim; the old
+  `world/lockpick.ts` game deleted.
+  Tests: shared `lock.test.ts` (3: by the car, only the binding pin, over-set / drop / bent / false set); world-server
+  (a car picked **by feel** — no answer in what's told, a lock stepped without kneeling refused; the window by a
+  stranger with a gun: the alarm, open to all, 15% off; the slim jim on an old car, refused on a new one).
+  Left: picks are a count on the record (not an item, not kept: a fresh five with each order); the broken pane isn't
+  drawn on the parked car, no glass on the seat; the slim jim has no clip; plan 153's lockpick e2e is void (the
+  panel's another game) — a new one in phase 20.

@@ -64,6 +64,17 @@ import {
 } from "@yutopia/shared/crime";
 import { buildingsFor, editsNow, HOME_LOTS } from "@yutopia/shared/grounds";
 import { fmtMoney, rankOf } from "@yutopia/shared/jobs";
+import {
+  LOCK,
+  type LockFeel,
+  type LockSecret,
+  type LockState,
+  lockOf,
+  lockSecret,
+  lockStep,
+  newLockState,
+  plugTurn,
+} from "@yutopia/shared/lock";
 import { byteToYaw, faceByte, MV_AIM } from "@yutopia/shared/move";
 import { biOf } from "@yutopia/shared/npc";
 import { bi } from "@yutopia/shared/say";
@@ -103,6 +114,8 @@ export interface CrimeHooks {
   lock(objId: string, p: Player): "" | "pick" | "shut";
   /** (plan 170 phase 0) a car on the contact's list (taken or not): driven off, it's a theft */
   listed(objId: string): boolean;
+  /** (plan 170 phase 7) a locked car shot at: a listed one's window's gone — in at once, worth less */
+  shotCar(objId: string): void;
   /** (plan 170 phase 2) a shot fired by someone: those they hold up near hear it */
   shot(p: Player): void;
   /** (plan 170 phase 3) whether `uid` has their gun on this townsperson now (a call stopped) */
@@ -138,6 +151,11 @@ interface Rec {
   wired: Set<string>;
   /** (plan 153) the car being picked (its object), since */
   picking: string;
+  /** (plan 170 phase 7) its lock under the pick (the answer's the server's), the picks left of the set, a slim jim's
+   *  feel for the rod (done at) */
+  lock: { id: string; K: LockSecret; S: LockState } | null;
+  picks: number;
+  slim: { id: string; until: number } | null;
   /** (plan 153) a delivery at the chop shop */
   deliver: Deliver | null;
   sent: string;
@@ -186,6 +204,9 @@ registerFeature((room: WorldRoom) => {
         picked: new Set(),
         wired: new Set(),
         picking: "",
+        lock: null,
+        picks: LOCK.picks,
+        slim: null,
         deliver: null,
         sent: "",
         look: "",
@@ -310,6 +331,10 @@ registerFeature((room: WorldRoom) => {
   };
   const exempt = (p: Player) =>
     p.bot || !!room.strike?.claims(p.sid) || (p.admin && hasPower(p.powers, "unhurt")) || inStrikeCompound(p.x, p.y);
+  /** (plan 170 phase 7) cars with a window broken to get in (their objects): open to anyone, worth less; the locks'
+   *  salt (the room's own: the answer can't be worked out outside it) */
+  const brokeIn = new Set<string>();
+  const SALT = `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
   const hired = (p: Player) => room.jobs?.of(p.uid).some((j) => j.job === "criminal" && j.hired) ?? false;
   const rankNow = (p: Player) => rankOf(room.jobs?.of(p.uid).find((j) => j.job === "criminal")?.xp ?? 0);
   const free = (p: Player) => !p.downAt && (!p.busy || p.busy === PICK_BUSY) && !room.law?.bound(p.sid);
@@ -347,6 +372,8 @@ registerFeature((room: WorldRoom) => {
     goods: r.goods.map((g) => ({ kind: g.kind, n: g.n, at: g.at })),
     search: r.search ? { npc: r.search.id, until: r.search.until } : null,
     picked: [...r.picked],
+    picks: r.picks,
+    slim: r.slim ? { until: r.slim.until, ms: LOCK.slimMs * T } : null,
     wired: [...r.wired],
     held: fear
       .mine(r.uid)
@@ -364,11 +391,12 @@ registerFeature((room: WorldRoom) => {
     const o = r.order ? orders.find((q) => q.id === r.order) : undefined;
     if (!o) return -1;
     const v = vehicleOf(o.obj);
-    if (v) return Math.round(condition(parseDamage(v.dmg)) * 100) / 100;
+    const k = brokeIn.has(o.obj) ? 1 - LOCK.window : 1;
+    if (v) return Math.round(condition(parseDamage(v.dmg)) * k * 100) / 100;
     const ob = room.state.objects.get(o.obj);
     if (!ob) return -1;
     const dmg = fromSchema(ob).props?.dmg;
-    return Math.round(condition(parseDamage(typeof dmg === "string" ? dmg : "")) * 100) / 100;
+    return Math.round(condition(parseDamage(typeof dmg === "string" ? dmg : "")) * k * 100) / 100;
   };
   const sync = (uid: number, force = false) => {
     const r = recs.get(uid);
@@ -937,7 +965,7 @@ registerFeature((room: WorldRoom) => {
       const p = playerOfUid(o.uid);
       const driver = v.seats.split("|")[0];
       if (!p || driver !== p.sid) continue;
-      const cond = condition(parseDamage(v.dmg));
+      const cond = condition(parseDamage(v.dmg)) * (brokeIn.has(o.obj) ? 1 - LOCK.window : 1);
       r.deliver = {
         order: o.id,
         obj: o.obj,
@@ -1096,7 +1124,7 @@ registerFeature((room: WorldRoom) => {
       // (plan 170 phase 0: locked from the listing — it was the town's as ever till taken, so one sat in it and
       // took the order after: no lock, no wires)
       const o = orders.find((q) => q.obj === objId && q.uid >= 0);
-      if (!o) return "";
+      if (!o || brokeIn.has(objId)) return "";
       if (o.uid !== p.uid) return "shut";
       return recs.get(p.uid)?.picked.has(objId) ? "" : "pick";
     },
@@ -1109,6 +1137,10 @@ registerFeature((room: WorldRoom) => {
       return !!p && !!p.gun && aims.get(p.sid)?.target === `n:place:${key}`;
     },
     listed: (objId) => orders.some((q) => q.obj === objId && q.uid >= 0),
+    shotCar(objId) {
+      // (a shot through a listed car's glass: it's open, and worth less)
+      if (orders.some((q) => q.obj === objId && q.uid >= 0)) brokeIn.add(objId);
+    },
     hotOf(uid) {
       const r = recs.get(uid);
       return r ? Math.round(r.hot + (till.of(uid)?.n ?? 0) + goodsWorth(r.goods)) : 0;
@@ -1333,6 +1365,8 @@ registerFeature((room: WorldRoom) => {
     // (plan 170 phase 0: not a car that's out being driven — by them least of all)
     if (!o || vehicleOf(o.obj)) return sendBoard(p);
     o.uid = p.uid;
+    // (plan 170 phase 7: a fresh set of picks with the job — Nico's, free)
+    r.picks = LOCK.picks;
     o.until = Date.now() + ORDER_MS;
     r.order = o.id;
     sync(p.uid, true);
@@ -1370,42 +1404,134 @@ registerFeature((room: WorldRoom) => {
     return o;
   };
   // (plan 153 phase 4) the lockpick out at its door: knelt there (busy), the break-in the law's from the start
+  /** what the lock's panel is told: never the answer — what's felt, how far the plug's gone round */
+  const lockTell = (p: Player, r: Rec, id: string, feel: LockFeel[], o: Order, done?: "open" | "out") => {
+    const c = clientOf(p.sid);
+    const L = r.lock;
+    const spec = lockOf(o.kind, o.obj);
+    if (c)
+      room.send(c, "crime:lockfeel", {
+        id,
+        pins: spec.pins,
+        picks: r.picks,
+        slim: spec.old && rankNow(p) >= LOCK.slimRank,
+        feel,
+        turn: L ? plugTurn(L.S.stack.length, spec.pins, L.S.falseOn) : 0,
+        done,
+      });
+  };
   room.onMessage("crime:picking", (client: WorldClient, m: { id?: string }) => {
     const p = room.state.players.get(client.sessionId);
     if (!p || !free(p) || p.busy) return;
-    if (!myLockedCar(p, m?.id)) return;
+    const o = myLockedCar(p, m?.id);
+    if (!o) return;
     const r = rec(p.uid);
-    r.picking = m.id as string;
+    r.picking = o.obj;
     p.busy = PICK_BUSY;
-    room.law?.crime("breakin", p, { car: m.id as string });
+    const spec = lockOf(o.kind, o.obj);
+    // (the same lock all day: what was learnt of it stays learnt — what was set doesn't)
+    r.lock = {
+      id: o.obj,
+      K: lockSecret(`${SALT}:${o.obj}:${day(Date.now())}`, spec.pins, spec.security),
+      S: newLockState(spec.pins),
+    };
+    lockTell(p, r, o.obj, [], o);
+    room.law?.crime("breakin", p, { car: o.obj });
   });
   const unpick = (p: Player) => {
     const r = recs.get(p.uid);
-    if (r) r.picking = "";
+    if (r) {
+      r.picking = "";
+      r.lock = null;
+      r.slim = null;
+    }
     if (p.busy === PICK_BUSY) p.busy = "";
   };
-  // the lockpick won (the client's game, F6a): this car opens to its order's taker alone
-  room.onMessage("crime:pick", (client: WorldClient, m: { id?: string }) => {
+  // (plan 170 phase 7, F4a) the pick moved, lifted, the tension held: the lock stepped here — what's felt sent back
+  room.onMessage("crime:lock", (client: WorldClient, m: { pin?: number; lift?: number; tension?: number }) => {
     const p = room.state.players.get(client.sessionId);
-    if (!p || !free(p)) return;
-    unpick(p);
-    if (!myLockedCar(p, m?.id)) return;
-    rec(p.uid).picked.add(m.id as string);
-    sync(p.uid, true);
+    const r = p ? recs.get(p.uid) : undefined;
+    if (!p || !r?.lock || p.busy !== PICK_BUSY || r.slim) return;
+    const o = myLockedCar(p, r.lock.id);
+    if (!o) return unpick(p);
+    if (r.picks <= 0) return;
+    const now = Date.now();
+    const feel = lockStep(
+      r.lock.S,
+      r.lock.K,
+      { pin: Number(m?.pin) || 0, lift: Number(m?.lift) || 0, tension: Number(m?.tension) || 0 },
+      now,
+    );
+    if (!feel.length) return;
+    if (feel.includes("bent")) r.picks = Math.max(0, r.picks - 1);
+    if (feel.includes("open")) {
+      r.picked.add(o.obj);
+      lockTell(p, r, o.obj, feel, o, "open");
+      unpick(p);
+      sync(p.uid, true);
+      return;
+    }
+    if (r.picks <= 0) {
+      // (F3a) the last pick bent in the lock: the car's alarm
+      lockTell(p, r, o.obj, feel, o, "out");
+      unpick(p);
+      sync(p.uid, true);
+      room.carSeat?.alarm(o.obj);
+      return say(
+        p,
+        "Your last pick bent in the lock — the alarm's going! Nico has another set.",
+        "Sua última gazua entortou na fechadura — o alarme disparou! O Nico tem outro jogo.",
+        "warn",
+      );
+    }
+    lockTell(p, r, o.obj, feel, o);
+    if (feel.includes("bent")) sync(p.uid, true);
   });
-  // (F3a) out of picks: the car's alarm off; given up (Esc): only knelt no more
-  room.onMessage("crime:pickfail", (client: WorldClient, m: { id?: string; gaveUp?: boolean }) => {
+  // given up (Esc, another panel): only knelt no more
+  room.onMessage("crime:pickfail", (client: WorldClient) => {
     const p = room.state.players.get(client.sessionId);
-    if (!p) return;
+    if (p) unpick(p);
+  });
+  // (plan 170 phase 7) the window: the gun's butt through it — anyone's way in, at once, loud: the alarm, the pane
+  // gone (the car's worth less), a break-in to whoever sees
+  room.onMessage("crime:window", (client: WorldClient, m: { id?: string }) => {
+    const p = room.state.players.get(client.sessionId);
+    if (!p || !free(p) || p.level !== 0 || typeof m?.id !== "string") return;
+    const o = orders.find((q) => q.obj === m.id && q.uid >= 0);
+    const ob = room.state.objects.get(m.id);
+    if (!o || !ob || brokeIn.has(o.obj)) return;
+    const pose = parkedPose(fromSchema(ob));
+    if (Math.hypot(pose.x - p.x, pose.y - p.y) > PICK.reach + 2.5) return;
+    if (!p.gun)
+      return say(p, "Something hard to break it with: a gun out.", "Algo duro pra quebrar: uma arma na mão.", "warn");
     unpick(p);
-    if (m?.gaveUp || !myLockedCar(p, m?.id)) return;
-    room.carSeat?.alarm(m.id as string);
+    brokeIn.add(o.obj);
+    room.carSeat?.alarm(o.obj);
+    room.law?.crime("breakin", p, { car: o.obj });
+    room.broadcast("crime:glass", { id: o.obj, x: pose.x, y: pose.y });
+    sync(p.uid, true);
     say(
       p,
-      "The pick snapped in the lock — the alarm's going!",
-      "A gazua quebrou na fechadura — o alarme disparou!",
+      "The window's gone — you're in. Loud, and Dino will see it.",
+      "O vidro já era — pode entrar. Barulhento, e o Dino vai ver.",
       "warn",
     );
+  });
+  // (plan 170 phase 7) the slim jim (rank 3): old cars only — 2 s feeling for the rod, quiet
+  room.onMessage("crime:slim", (client: WorldClient, m: { id?: string }) => {
+    const p = room.state.players.get(client.sessionId);
+    if (!p || !free(p)) return;
+    const o = myLockedCar(p, m?.id);
+    if (!o) return;
+    const r = rec(p.uid);
+    if (r.slim) return;
+    if (rankNow(p) < LOCK.slimRank || !lockOf(o.kind, o.obj).old)
+      return say(p, "No rod to feel for in this door.", "Essa porta não tem haste pra fisgar.", "warn");
+    if (!r.picking) room.law?.crime("breakin", p, { car: o.obj });
+    r.picking = o.obj;
+    p.busy = PICK_BUSY;
+    r.slim = { id: o.obj, until: Date.now() + LOCK.slimMs * T };
+    sync(p.uid, true);
   });
   room.onMessage("crime:wire", (client: WorldClient, m: { id?: string }) => {
     const p = room.state.players.get(client.sessionId);
@@ -1516,6 +1642,13 @@ registerFeature((room: WorldRoom) => {
           changes(p, r);
           // (knelt at a door walked away from, or the door's car gone: up again)
           if (r.picking && (p.busy !== PICK_BUSY || !myLockedCar(p, r.picking))) unpick(p);
+          // (the slim jim's found the rod)
+          if (r.slim && now >= r.slim.until && r.picking === r.slim.id) {
+            r.picked.add(r.slim.id);
+            unpick(p);
+            sync(p.uid, true);
+            say(p, "The rod's up — it's open, and nobody heard.", "A haste subiu — abriu, e ninguém ouviu.");
+          }
         }
         keep(r);
         sync(r.uid);
@@ -1550,6 +1683,8 @@ registerFeature((room: WorldRoom) => {
       const r = recs.get(p.uid);
       if (r) {
         r.picking = "";
+        r.lock = null;
+        r.slim = null;
       }
     },
     dispose() {

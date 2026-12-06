@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ROOM_NAME, spaceStoreyOf } from "@yutopia/shared";
+import { ROOM_NAME, type ServerMessages, spaceStoreyOf } from "@yutopia/shared";
 import { AIM_BLADE } from "@yutopia/shared/beam";
 import { parkedPose } from "@yutopia/shared/car";
 import {
@@ -24,6 +24,7 @@ import {
 import { heightAt } from "@yutopia/shared/grounds";
 import { type MoneyNote, payAt, RANK_XP } from "@yutopia/shared/jobs";
 import { type LawSelf, lawStars } from "@yutopia/shared/law";
+import { LOCK, lockOf } from "@yutopia/shared/lock";
 import { MV_AIM, packMv, yawToByte } from "@yutopia/shared/move";
 import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
 import { townCast } from "@yutopia/shared/npc/town";
@@ -82,6 +83,50 @@ interface Person {
   inv: boolean;
   /** (plan 153) the delivery's stages as told */
   stages: string[];
+  /** (plan 170 phase 7) what the lock's panel was told */
+  feels: LockTold[];
+}
+type LockTold = ServerMessages["crime:lockfeel"];
+/** (plan 170 phase 7) a lock picked as a hand would: each pin tried for the stiff one, that one lifted to its click — a
+ *  false set eased —, till it's open. Never the answer: only what's felt. */
+async function pickByFeel(p: Person, id: string) {
+  p.feels.length = 0;
+  p.room.send("crime:picking", { id });
+  await waitFor(() => p.feels.length > 0, 3000);
+  const pins = p.feels[0].pins;
+  const set = new Set<number>();
+  const send = async (pin: number, lift: number, tension: number) => {
+    const n = p.feels.length;
+    p.room.send("crime:lock", { pin, lift, tension });
+    await sleep(30);
+    return p.feels.slice(n).flatMap((f) => f.feel);
+  };
+  for (let guard = 0; guard < 40 && !p.feels.some((f) => f.done); guard++) {
+    for (let pin = 0; pin < pins && !p.feels.some((f) => f.done); pin++) {
+      if (set.has(pin)) continue;
+      let felt = await send(pin, 0.12, 0.55);
+      if (!felt.includes("bind")) {
+        await send(pin, 0, 0.55);
+        continue;
+      }
+      let tension = 0.55;
+      for (let lift = 0.14; lift <= 0.9; lift += 0.02) {
+        felt = await send(pin, lift, tension);
+        if (felt.includes("click")) {
+          set.add(pin);
+          break;
+        }
+        if (felt.includes("false")) {
+          // (the deeper click: eased, back down, up again)
+          tension = 0.3;
+          await send(pin, 0, tension);
+          lift = 0.1;
+        }
+      }
+      await send(pin, 0, 0.55);
+    }
+  }
+  assert.equal(p.feels.find((f) => f.done)?.done, "open", "picked by feel");
 }
 async function person(uid: number, sandbox: number): Promise<Person> {
   const room = await new Client(`ws://localhost:${PORT}`).joinOrCreate(ROOM_NAME, {
@@ -101,7 +146,11 @@ async function person(uid: number, sandbox: number): Promise<Person> {
     toasts: [],
     inv: false,
     stages: [],
+    feels: [],
   };
+  room.onMessage("crime:lockfeel", (m: LockTold) => {
+    who.feels.push(m);
+  });
   room.onMessage("crime", (m: CrimeSelf) => {
     who.crime = m;
     if (m.deliver && who.stages.at(-1) !== m.deliver.stage) who.stages.push(m.deliver.stage);
@@ -485,8 +534,14 @@ test("a car to order (rank 2): locked till picked, hotwired, delivered to the ch
   // locked: the lockpick's
   a.room.send("car:enter", { id: objId, seat: 0 });
   await waitFor(() => a.locked.includes(objId));
-  a.room.send("crime:pick", { id: objId });
-  await waitFor(() => a.crime?.picked.includes(objId) ?? false);
+  // (plan 170 phase 7: a win can't be declared — the lock's the server's, picked by feel; its answer never sent)
+  a.room.send("crime:lock", { pin: 0, lift: 1, tension: 0.5 });
+  await sleep(300);
+  assert.ok(!a.crime?.picked.includes(objId) && a.feels.length === 0);
+  await pickByFeel(a, objId);
+  assert.ok(!JSON.stringify(a.feels).includes("heights") && !JSON.stringify(a.feels).includes("order"));
+  assert.ok(a.feels.every((f) => f.turn >= 0 && f.turn <= 1));
+  await waitFor(() => (a.crime?.picked.includes(objId) ?? false) && me(a.room).busy === "");
   a.room.send("car:enter", { id: objId, seat: 0 });
   const vid = `car:${objId}`;
   await waitFor(() => me(a.room).busy === `drive:${vid}`, 4000);
@@ -539,8 +594,11 @@ test("(153) a car on someone else's order: locked to them, its alarm — never t
   b.room.send("car:enter", { id: o.obj, seat: 0 });
   await waitFor(() => Number(fromSchema(r.state.objects.get(o.obj) as never).props?.alarmAt) > 0, 3000);
   assert.equal(b.locked.length, 0, "no lockpick for a stranger to the order");
-  b.room.send("crime:pick", { id: o.obj });
+  b.room.send("crime:picking", { id: o.obj });
+  b.room.send("crime:lock", { pin: 0, lift: 0.5, tension: 0.5 });
+  b.room.send("crime:slim", { id: o.obj });
   await sleep(400);
+  assert.equal(b.feels.length, 0);
   assert.ok(!(b.crime?.picked ?? []).includes(o.obj));
   assert.ok(!(a.crime?.picked ?? []).includes(o.obj));
   // (its taker: the lockpick; out of picks — its alarm too, and knelt no more)
@@ -773,15 +831,15 @@ test("(170) the till: the muzzle off them — the hand to the button (stopped by
 });
 
 test("(170) the sack: down, it falls where they fell — a thing on the ground, anyone's; an officer's is evidence", async () => {
-  const a = await person(14921, 14921);
+  const a = await person(14941, 14941);
   const { r } = await schemaOf(a);
   assert.ok(r.crime && r.law);
   const store = new Map<number, { hot: number; hotAt: number; goods: { kind: string; n: number; at: number }[] }>();
   const full = () => ({ hot: 300, hotAt: Date.now() - 60_000, goods: [{ kind: "watch", n: 80, at: Date.now() }] });
-  store.set(14922, full());
+  store.set(14942, full());
   r.crime.kept = (uid, k) => store.set(uid, k);
   r.crime.keptOf = (uid) => store.get(uid) ?? null;
-  const b = await person(14922, 14921);
+  const b = await person(14942, 14941);
   await waitFor(() => b.crime?.hot === 300 && me(b.room).held === "sack", 3000);
   assert.equal(me(b.room).heldAt, 380, "the sack's § on the hand: cash and goods");
   await standAt(b, FIELD.x, FIELD.z);
@@ -809,4 +867,63 @@ test("(170) the sack: down, it falls where they fell — a thing on the ground, 
   await waitFor(() => sacks().length === 0 && b.toasts.some((t) => t.includes("into evidence: shelf")), 3000);
   r.law.officer = officer;
   assert.equal(b.crime?.hot, 0);
+});
+
+test("(170) the lock's other ways: the window — anyone's, at once, its alarm, the car worth less; the slim jim, old cars at rank 3", async () => {
+  const a = await person(14931, 14931);
+  const b = await person(14932, 14931);
+  await hiredAtTheContact(a);
+  const { r, q } = await schemaOf(a);
+  assert.ok(r.crime);
+  await r.jobs?.done(q, "criminal", 0, RANK_XP[2] + 10);
+  a.board = null;
+  a.room.send("crime:board", {});
+  const board = () => a.board as CrimeBoard | null;
+  await waitFor(() => (board()?.orders.length ?? 0) > 1, 4000);
+  const { fromSchema } = await import("./WorldRoom.ts");
+  const doorOf = (obj: string) => {
+    const pose = parkedPose(fromSchema(r.state.objects.get(obj) as never));
+    return { x: pose.x + Math.cos(pose.a) * 3.4, y: pose.y + Math.sin(pose.a) * 3.4 };
+  };
+  const alarmOf = (obj: string) => Number(fromSchema(r.state.objects.get(obj) as never).props?.alarmAt) || 0;
+  const list = board()?.orders ?? [];
+  // the slim jim: an old car's rod felt for — open, no alarm; a new one has none
+  const old = list.find((o) => lockOf(o.kind, o.obj).old);
+  const fresh = list.find((o) => !lockOf(o.kind, o.obj).old);
+  if (old) {
+    a.room.send("crime:order", { id: old.id });
+    await waitFor(() => a.crime?.order === old.id);
+    assert.equal(a.crime?.picks, LOCK.picks, "a set of picks with the job");
+    const d = doorOf(old.obj);
+    await standAt(a, d.x, d.y);
+    a.room.send("crime:slim", { id: old.obj });
+    await waitFor(() => me(a.room).busy === "picklock" && !!a.crime?.slim);
+    await waitFor(() => (a.crime?.picked.includes(old.obj) ?? false) && me(a.room).busy === "", 3000);
+    assert.equal(alarmOf(old.obj), 0, "quiet");
+    a.room.send("crime:drop", {});
+    await waitFor(() => a.crime?.order === "");
+  }
+  // the window: someone who's no part of the order, a gun out — the butt through it
+  const o = fresh ?? list[0];
+  a.room.send("crime:order", { id: o.id });
+  await waitFor(() => a.crime?.order === o.id);
+  if (fresh) {
+    const d = doorOf(o.obj);
+    await standAt(a, d.x, d.y);
+    a.room.send("crime:slim", { id: o.obj });
+    await waitFor(() => a.toasts.some((t) => t.includes("No rod to feel for")), 2000);
+  }
+  const cond = a.crime?.cond ?? 1;
+  const d = doorOf(o.obj);
+  await standAt(b, d.x, d.y);
+  b.room.send("crime:window", { id: o.obj });
+  await waitFor(() => b.toasts.some((t) => t.includes("Something hard")), 2000);
+  assert.equal(r.crime.lock(o.obj, (await schemaOf(b)).q), "shut");
+  await gunOut(b);
+  b.room.send("crime:window", { id: o.obj });
+  await waitFor(() => alarmOf(o.obj) > 0 && b.toasts.some((t) => t.includes("The window's gone")), 3000);
+  assert.equal(r.crime.lock(o.obj, (await schemaOf(b)).q), "", "open to anyone now");
+  assert.equal(r.crime.lock(o.obj, q), "");
+  await waitFor(() => Math.abs((a.crime?.cond ?? 0) - cond * (1 - LOCK.window)) < 0.011, 3000);
+  a.room.send("crime:drop", {});
 });

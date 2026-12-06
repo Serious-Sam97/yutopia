@@ -162,3 +162,20 @@ export const heartbeat = () => {
   strike(52, [1, 2], 0.18, 0.5);
   strike(46, [1, 2], 0.16, 0.36, 0.22);
 };
+
+// ── (plan 170 phase 7) the lock's other feels, the window ──
+/** a security pin's false set: a deeper click */
+export const falseSet = () => {
+  rec("guns/revolver-in-1", 0.4, 1.35);
+  strike(1500, [1, 2.2], 0.08, 0.07);
+};
+/** a pin pushed past, or one that dropped: a dull tick */
+export const pinDrop = () => strike(900, [1, 1.9], 0.06, 0.05);
+/** a springy pin, a stiff one: barely there */
+export const pinFeel = (stiff: boolean) => strike(stiff ? 2300 : 4200, [1], stiff ? 0.03 : 0.015, 0.02);
+/** a window broken with a gun's butt */
+export const glass = () => {
+  rec("guns/rifle-dry-1", 0.7, 0.9);
+  hiss(6400, 2, 0.32, 0.5);
+  hiss(3200, 4, 0.2, 0.9);
+};

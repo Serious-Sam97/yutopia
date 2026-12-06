@@ -56,8 +56,19 @@ export function crimeMessages(room: Room, c: CrimeHost) {
   // the door while it's open, the server told)
   room.onMessage("crime:locked", (m: ServerMessages["crime:locked"]) => {
     if (hud.get().panel.kind && hud.get().panel.kind !== "lockpick") return;
-    if (hud.get().panel.kind !== "lockpick") c.send("crime:picking", { id: m.id });
+    if (hud.get().panel.kind !== "lockpick") {
+      hud.set({ lockFeel: null });
+      c.send("crime:picking", { id: m.id });
+    }
     hud.set({ panel: { kind: "lockpick", objectId: m.id } });
+  });
+  // (plan 170 phase 7) what's felt of the lock under my pick — the panel's; a window broken near: heard
+  room.onMessage("crime:lockfeel", (m: ServerMessages["crime:lockfeel"]) => {
+    hud.set({ lockFeel: { ...m, seq: (hud.get().lockFeel?.seq ?? 0) + 1 } });
+  });
+  room.onMessage("crime:glass", (m: ServerMessages["crime:glass"]) => {
+    const me = mine(room);
+    if (me && Math.hypot(me.x - m.x, me.y - m.y) < 40) void import("./crime-sound").then((s) => s.glass());
   });
   // (plan 170 phase 2) a shout near: its line in the feed (mine too); pepper spray: blind a while
   room.onMessage("crime:shout", (m: ServerMessages["crime:shout"]) => {

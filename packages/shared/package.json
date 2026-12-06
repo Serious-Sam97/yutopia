@@ -28,6 +28,7 @@
     "./uniform": "./src/uniform.ts",
     "./fam/police": "./src/fam/police.ts",
     "./crime": "./src/crime.ts",
+    "./lock": "./src/lock.ts",
     "./builder": "./src/builder.ts",
     "./cases": "./src/cases.ts",
     "./glyphs": "./src/glyphs.ts",

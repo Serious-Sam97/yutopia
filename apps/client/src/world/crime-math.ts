@@ -82,12 +82,6 @@ export function orderName(o: Pick<CrimeOrder, "kind" | "colour">, pt: boolean): 
 /** What the fence gives back for what's hot (the server's: whole §, his cut kept) */
 export const fenceClean = (hot: number): number => Math.round(Math.floor(hot) * (1 - FENCE_CUT));
 
-/** The lockpick by the job's rank (1–5): the pins to set, the sweet spot's width */
-export function pickSpec(rank: number): { pins: number; sweet: number } {
-  const i = Math.max(0, Math.min(PICK.pins.length - 1, (rank | 0) - 1));
-  return { pins: PICK.pins[i], sweet: PICK.sweet[i] };
-}
-
 /** A car (its object id) picked open but not hotwired yet: no start till it is */
 export const wireNeeded = (self: Pick<CrimeSelf, "picked" | "wired"> | null, obj: string): boolean =>
   !!self && !!obj && self.picked.includes(obj) && !self.wired.includes(obj);

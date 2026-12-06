@@ -2565,6 +2565,8 @@ registerFeature((room: WorldRoom) => {
             saveLater(ob.id);
             // (plan 93 S9: shot, locked: its alarm)
             if (props.locked) alarm(ob.id, "shot");
+            // (plan 170 phase 7: a listed car's glass shot out — a way in)
+            if (h.struck === "glass") room.crime?.shotCar(ob.id);
           },
         };
       }

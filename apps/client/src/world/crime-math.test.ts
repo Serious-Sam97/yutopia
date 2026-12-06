@@ -23,7 +23,6 @@ import {
   orderWhere,
   PICK,
   PICK_BUSY,
-  pickSpec,
   sackFill,
   sackSlow,
   TAKE_MS,
@@ -69,10 +68,6 @@ test("an order's name, the fence's cut, the lockpick by rank", () => {
   assert.equal(orderName({ kind: "boat", colour: 99 }, false), "boat");
   assert.equal(fenceClean(100), 85);
   assert.equal(fenceClean(333.7), Math.round(333 * 0.85));
-  assert.deepEqual(pickSpec(1), { pins: 4, sweet: 0.1 });
-  assert.deepEqual(pickSpec(5), { pins: 2, sweet: 0.18 });
-  assert.deepEqual(pickSpec(0), pickSpec(1), "below: the first");
-  assert.deepEqual(pickSpec(9), pickSpec(5), "above: the last");
 });
 
 test("a car to hotwire: picked, not wired yet", () => {

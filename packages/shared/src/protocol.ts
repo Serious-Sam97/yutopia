@@ -315,7 +315,11 @@ export interface ClientMessages {
   "crime:board": Record<string, never>;
   "crime:order": { id: string };
   "crime:drop": Record<string, never>;
-  "crime:pick": { id: string };
+  // (plan 170 phase 7) the lock under the pick: where it is, how far lifted, the tension held; the window's butt; the
+  // slim jim
+  "crime:lock": { pin: number; lift: number; tension: number };
+  "crime:window": { id: string };
+  "crime:slim": { id: string };
   "crime:wire": { id: string };
   "crime:fence": Record<string, never>;
   // (plan 153) the lockpick out at a car's door (knelt there; the break-in's from now), out of picks (its alarm) or given
@@ -1183,6 +1187,18 @@ export interface ServerMessages {
   "crime:board": CrimeBoard;
   "crime:aimed": CrimeAimed;
   "crime:locked": { id: string };
+  // (plan 170 phase 7) what's felt of the lock (never its answer), the plug's hair of a turn, the picks left; done:
+  // open, or out of picks; a window broken somewhere (its sound)
+  "crime:lockfeel": {
+    id: string;
+    pins: number;
+    picks: number;
+    slim: boolean;
+    feel: import("./lock.ts").LockFeel[];
+    turn: number;
+    done?: "open" | "out";
+  };
+  "crime:glass": { id: string; x: number; y: number };
   // (plan 170 phase 2) someone's shout near (its line); pepper spray in my eyes
   "crime:shout": { sid: string; line: number };
   "crime:spray": { ms: number; npc: string };
