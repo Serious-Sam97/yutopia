@@ -27,6 +27,8 @@ import type { LawLife } from "./law-life.ts";
 
 export interface StopDeps {
   T: number;
+  /** (phase 15) the officer's act: the pad out at the window */
+  act(p: Player, what: string, withSid: string, ms: number): void;
   onDuty(p: Player): boolean;
   officers(): Player[];
   /** a call of the officer's own: theirs from the start */
@@ -332,6 +334,7 @@ export function lawStops(room: WorldRoom, D: StopDeps): LawStops {
       return;
     }
     const pay = stopPay(s.fact, how);
+    if (how === "ticket") D.act(me, "law-ticket", "", 2600);
     if (how === "ticket" && f.charge) D.cite(s.name, [f.charge], me);
     if (how === "ticket" && !f.charge)
       D.say(client.sessionId, "Nothing to cite: they'll complain of it.", "Nada a autuar: vão reclamar.", "warn");

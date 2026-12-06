@@ -497,3 +497,14 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: the yelp isn't the siren's yet (the car's sound set is plan 92's own: `siren-b` stays) and the tyre's
   pop isn't played (a flat is the car's own sound); boots on the station's floor and the radio's static bed found
   nothing fitting; none of it heard by ear in the game yet.
+
+### Phase 15 — motion (four more poses on the hands; no new clips)
+
+- tp/person3d.ts `lawFrame` (the hands' targets, as plan 152's acts): **the frisk** (`law-search`: both hands patting
+  down the sides, one then the other), **the order** (`law-order`: the left arm out, palm to them, the right at the
+  holster), **the ticket** (`law-ticket`, 2.6 s as a stop ends in one: the pad before the chest, the pen across it),
+  **the radio** (`law-radio` on a call for backup or a status code: the hand to the shoulder's mic).
+- Committed as its own hunks: the file carries another session's uncommitted lines, left as they were.
+- Left (the clips themselves — bodies, not hands): the tackle and its fall (the ragdoll's own now), the taser's
+  spasm, prone, the cuffing as a pair, the struggle against the grip, into the car, the lean at the window, standing
+  at the chart, the gate swung by a hand. None of the four seen live yet (phase 18).

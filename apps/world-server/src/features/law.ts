@@ -1341,6 +1341,7 @@ registerFeature((room: WorldRoom) => {
   // ── (plan 169 phase 7, F2a) the traffic stop (features/law-stop.ts) ──
   const stops = lawStops(room, {
     T,
+    act,
     onDuty,
     officers,
     call: (o, own) => makeCall(o, own),
@@ -1913,6 +1914,7 @@ registerFeature((room: WorldRoom) => {
       level: me.level,
     } as Parameters<typeof makeCall>[0]);
     backups.set(call.id, { by: me.sid, until: now + BACKUP.life * T });
+    if (!me.busy) act(me, "law-radio", "", 1800);
     const sent = hooks.sendUnit?.(me.x, me.y) ?? false;
     say(
       client.sessionId,
@@ -1927,6 +1929,7 @@ registerFeature((room: WorldRoom) => {
     if (!me || !onDuty(me) || !(code in STATUS)) return;
     const [en, pt] = STATUS[code];
     onAir(en.replace("{name}", me.name), pt.replace("{name}", me.name), "status");
+    if (!me.busy) act(me, "law-radio", "", 1500);
     // (code 4: my own call for backup stood down)
     if (code === "code4")
       for (const [id, b] of backups) {

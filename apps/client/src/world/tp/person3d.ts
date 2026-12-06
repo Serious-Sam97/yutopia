@@ -850,7 +850,12 @@ type LawKind =
   | "lead"
   | "guard"
   | "drag"
-  | "book";
+  | "book"
+  // (plan 169 phase 15) the frisk, "Stop! Police!", the ticket written, the radio at the shoulder
+  | "search"
+  | "order"
+  | "ticket"
+  | "radio";
 
 export class Person3D {
   readonly root = new Group();
@@ -1985,7 +1990,15 @@ export class Person3D {
           ? "kneel"
           : b & LAW_HANDS
             ? "hands"
-            : la === "cuff" || la === "lead" || la === "guard" || la === "drag" || la === "book"
+            : la === "cuff" ||
+                la === "lead" ||
+                la === "guard" ||
+                la === "drag" ||
+                la === "book" ||
+                la === "search" ||
+                la === "order" ||
+                la === "ticket" ||
+                la === "radio"
               ? la
               : p.held === "taser" && ((p.mv ?? 0) & 16) !== 0
                 ? "taser"
@@ -2062,6 +2075,29 @@ export class Person3D {
       const k = Math.sin(performance.now() / 120) * 0.04;
       set(L, 0.15, 1.32 + k, 0.55 - k, -0.6, -1, -0.3);
       set(R, -0.15, 1.2 - k, 0.6 + k, -0.6, -1, -0.3);
+    } else if (this.lawWas === "search") {
+      // (plan 169 phase 15: the frisk — both hands patting down their sides, shoulder to hip, one then the other)
+      const t = performance.now() / 1000;
+      const k = (Math.sin(t * 3.2) + 1) / 2;
+      const j = Math.sin(t * 13) * 0.012;
+      set(L, 0.2, 1.38 - k * 0.5 + j, 0.46, -0.6, -1, -0.3);
+      set(R, -0.2, 0.88 + k * 0.5 - j, 0.46, -0.6, -1, -0.3);
+    } else if (this.lawWas === "order") {
+      // ("Stop! Police!": the left arm out, the palm to them; the right back at the hip, over the holster)
+      set(L, 0.16, 1.44, 0.6, 0.6, -1, -0.2);
+      set(R, -0.24, 0.98, -0.02, -0.7, -0.4, -0.8);
+    } else if (this.lawWas === "ticket") {
+      // (the ticket written: the pad in the left hand before the chest, the right hand's pen running across it)
+      const t = performance.now() / 1000;
+      const w = Math.sin(t * 12) * 0.018;
+      const row = ((t * 0.5) % 1) * 0.04;
+      set(L, 0.06, 1.18, 0.32, 0.6, -1, -0.3);
+      set(R, -0.02 + w, 1.21 - row, 0.31, -0.6, -1, -0.3);
+    } else if (this.lawWas === "radio") {
+      // (the radio: the right hand up to the mic on the left shoulder, the head a little to it)
+      set(R, 0.13, 1.47, 0.14, -0.9, -0.6, 0.1);
+      set(L, 0.2, 0.95, 0.05, 0.6, -1, -0.2);
+      L.w = 0;
     } else if (this.lawWas === "book") {
       // (plan 152: the booking camera up before the face)
       set(L, 0.1, 1.55, 0.3, -0.6, -1, -0.3);
