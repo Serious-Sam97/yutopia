@@ -141,8 +141,8 @@ export function LampDetective() {
                 ? "Ou responda no app Empregos do celular (P)."
                 : "Or answer it in the phone's Jobs app (P)."
               : pt
-                ? `Fale com ${offer.client.name} (E), ou responda no app Empregos (P).`
-                : `Talk to ${offer.client.name} (E), or answer it in the Jobs app (P).`}
+                ? `Converse com ${offer.client.name} (E), ou responda aqui ou no app Empregos (P).`
+                : `Talk it through with ${offer.client.name} (E), or answer here or in the Jobs app (P).`}
           </div>
         </div>
       )}

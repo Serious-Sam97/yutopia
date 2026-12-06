@@ -544,7 +544,7 @@ export function casePrompt(c: CaseHost): Prompt | null {
     return {
       objectId: `case:offer|${o.id}`,
       kind: "case:offer",
-      label: `${P ? "Aceitar o caso" : "Take the case"} · ${o.title[L]}`,
+      label: `${P ? "Ouvir o cliente" : "Hear the client out"} · ${o.title[L]}`,
     };
   const v = workingCase(c);
   if (!v) return null;
@@ -659,7 +659,7 @@ export function caseAct(c: CaseHost, kind: string, id: string): boolean {
   if (kind === "case:arm") {
     c.send("case:arm", {});
     cage();
-  } else if (kind === "case:offer") c.send("case:offer", { accept: true });
+  } else if (kind === "case:offer") hud.set({ panel: { kind: "case-talk", objectId: arg } });
   else if (kind === "case:look") look(c, arg);
   else if (kind === "case:free") c.send("case:free", {});
   else if (kind === "case:ask") c.send("case:ask", { id: arg });

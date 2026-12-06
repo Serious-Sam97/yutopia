@@ -30,6 +30,7 @@ const LockpickPanel = dynamic<P>(() => import("./LockpickPanel").then((m) => m.L
 // (plan 149: the detective's Mind Place — my case's board, the War Room's wall —, God mode's case editor)
 const MindPlace = dynamic<P>(() => import("./MindPlace").then((m) => m.MindPlace), { ssr: false });
 const CaseEditor = dynamic<P>(() => import("./CaseEditor").then((m) => m.CaseEditor), { ssr: false });
+const CaseTalk = dynamic<P>(() => import("./CaseTalk").then((m) => m.CaseTalk), { ssr: false });
 
 // (plan 115: the Strike Park's menus — the desk's terminal, the buy grid, the match's Esc menu, the Map Board)
 const StrikeTerminal = dynamic<P>(() => import("./StrikePanels").then((m) => m.StrikeTerminal), { ssr: false });
@@ -68,4 +69,5 @@ export const extraPanels: Partial<Record<string, ComponentType<{ objectId: strin
   lockpick: LockpickPanel,
   mind: MindPlace,
   "case-editor": CaseEditor,
+  "case-talk": CaseTalk,
 };

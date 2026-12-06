@@ -83,6 +83,7 @@ export type PanelKind =
   | "outfits" // (plan 138 F6a) at a wardrobe: an outfit put on, from the few saved — objectId: the wardrobe's
   | "lockpick" // (plan 147 F6a) a car on the contact's list, its lock picked — objectId: the car's
   | "mind" // (plan 149 F1.3c) the Mind Place: my case's board, notebook, profiles, write-up — objectId "wall": the War Room's
+  | "case-talk" // (plan 172) the offer as a talk with the client who's brought it
   | "case-editor" // (plan 149 phase 5) God mode's cases: an admin writes one (positions from where they stand)
   | "atm" // (plan 150 F2a) at a cash machine: its own screen — objectId: the ATM's street key
   | "job-offer" // (plan 156 phase B) at a job's place, not hired: its offer before the hire — objectId: the job's id
