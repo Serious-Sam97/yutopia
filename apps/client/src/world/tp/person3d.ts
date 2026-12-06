@@ -1134,7 +1134,11 @@ export class Person3D {
       root: { x: p.x, z: p.y, yaw: Math.PI / 2 - turned },
       ground: seen.groundAt && d < 12 ? this.groundFn(p, seen.groundAt) : null,
       legs: d < this.C.RATE.legs,
-      face: { speaking: !!p.speaking },
+      face: {
+        speaking: !!p.speaking,
+        // (plan 173) a smile or a wink held for a photo
+        expr: p.phonePose === "smile" || p.phonePose === "wink" ? p.phonePose : "",
+      },
     };
   }
 

@@ -24,8 +24,8 @@ export const phoneInHand = (s?: string | null): boolean => !!s && s !== "bud" &&
 export const onCallState = (s?: string | null): boolean => s === "call" || s === "video" || s === "bud";
 
 // Poses for a photo (the free hand), everyone sees them; the eight emotes are
-// the world's own gestures.
-export const PHOTO_POSES = ["", "peace", "point", "thumbs"] as const;
+// the world's own gestures. (plan 173: and the face's — a smile, a wink)
+export const PHOTO_POSES = ["", "peace", "point", "thumbs", "smile", "wink"] as const;
 export type PhotoPose = (typeof PHOTO_POSES)[number];
 
 // The case: everyone sees its colour in your hand. [body, highlight, shadow]

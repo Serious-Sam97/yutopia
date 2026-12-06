@@ -891,6 +891,18 @@ export class Phone {
     phone.set({ viewing: p });
     this.go({ app: "gallery", view: "photo", arg: String(p.id) });
   }
+  /** (plan 173) the photo before or after this one in my Gallery (round at the ends), in the viewer's place */
+  stepPhoto(d: number) {
+    const s = phone.get();
+    const cur = top(s);
+    if (cur.app !== "gallery" || cur.view !== "photo") return;
+    const list = s.photos.filter((x) => x.id > 0);
+    const i = list.findIndex((x) => x.id === Number(cur.arg));
+    const next = list[(i + d + list.length) % list.length];
+    if (i < 0 || !next) return;
+    phone.set({ viewing: next, stack: [...s.stack.slice(0, -1), { ...cur, arg: String(next.id) }] });
+    ui("tick", 0.3);
+  }
   // someone else's: a copy in my own Gallery
   async keepPhoto(p: PhotoRef) {
     try {

@@ -131,10 +131,12 @@ export class LifePerson {
   }
 
   /** The face's shapes, as PersonModel.setFace (blink, talk 0…1) and a smile. */
-  setFace(blink: number, talk: number, smile = 0) {
+  setFace(blink: number, talk: number, smile = 0, wink = 0) {
     this.setMorph("blink", blink);
     this.setMorph("talk", talk);
     this.setMorph("smile", smile);
+    // (plan 173) one eye shut — made at load from blink (life-people.ts winkOf)
+    this.setMorph("wink", wink);
   }
 
   /** (plan 131) a face, age and firmness — faceGenes' weights on the file's shapes (the new body's). */

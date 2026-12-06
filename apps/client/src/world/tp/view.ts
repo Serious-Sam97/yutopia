@@ -765,6 +765,8 @@ export class ThirdPersonView {
   readonly occq: OccQuery;
   /** (plan 105) the mouse's look on a board: pixels moved since the skate camera last took them */
   skLook = 0;
+  /** (plan 173) the phone's camera up: the mouse aims it (ctl/photo.ts) — true, taken */
+  photoLook: ((dx: number, dy: number) => boolean) | null = null;
   /** (plan 103) the camera's way behind a board */
   private skCamYaw = 0;
   readonly scene = new Scene();

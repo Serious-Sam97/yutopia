@@ -401,7 +401,17 @@ export class Input {
   /** (plan 173 F1a) the pointer locked with the phone out: the buttons and the wheel are the phone's */
   onPhoneMouse = (e: MouseEvent) => {
     const h = hud.get();
-    if (!this.c.phone || !h.phone.open || h.phone.camera || h.panel.kind || !document.pointerLockElement) return;
+    if (!this.c.phone || h.panel.kind || !document.pointerLockElement) return;
+    // (plan 173) the camera up: the mouse is its — LMB shoots, the wheel zooms, its button turns it round, RMB back
+    if (h.phone.camera) {
+      if (e instanceof WheelEvent) this.c.phone.camera.wheel(e.deltaY);
+      else if (e.type === "mousedown") this.c.phone.camera.mouse(e.button);
+      else if (e.button > 2) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    if (!h.phone.open) return;
     if (e instanceof WheelEvent) {
       if (this.c.phone.wheel(e)) {
         e.preventDefault();

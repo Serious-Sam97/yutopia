@@ -9,6 +9,7 @@ import { segBox } from "./common";
 export type PointerHost = Pick<
   ThirdPersonView,
   | "skLook"
+  | "photoLook"
   | "activeAt"
   | "aim"
   | "aimDir"
@@ -113,6 +114,8 @@ export class Pointer {
       if (hud.get().lamp.wheel) return;
       // (some browsers send one huge jump as the lock starts)
       if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
+      // (plan 173: the phone's camera up — the mouse is its aim)
+      if (this.c.photoLook?.(e.movementX, e.movementY)) return;
       this.c.dragged = this.c.time;
       // (plan 105: the skate camera's look round, by how far the mouse moved)
       this.c.skLook += e.movementX;

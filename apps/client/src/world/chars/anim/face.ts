@@ -19,7 +19,9 @@ export type FaceKey =
   | "frown"
   | "lipsRound"
   | "lipsWide"
-  | "lipsPress";
+  | "lipsPress"
+  // (plan 173: one eye shut — made at load from blink's one side, look/life-people.ts)
+  | "wink";
 export const FACE_KEYS: FaceKey[] = [
   "blink",
   "talk",
@@ -33,6 +35,7 @@ export const FACE_KEYS: FaceKey[] = [
   "lipsRound",
   "lipsWide",
   "lipsPress",
+  "wink",
 ];
 type Shapes = Partial<Record<FaceKey, number>>;
 
@@ -56,6 +59,8 @@ export interface FaceIn {
   level?: number;
   /** each mood's share (0…1) */
   mood?: Partial<Record<FaceMood, number>>;
+  /** (plan 173) a face held for a photo: a big smile, or a wink (and a smile with it) */
+  expr?: "smile" | "wink" | "";
 }
 export interface FaceOut {
   /** the eyes' turn as `PersonModel.setEyes` takes it: −1…1, x + to her left, y + up (a full turn ~0.6 rad across,
@@ -207,6 +212,13 @@ export class Face {
     // (a blink over the mood's lids: shut is shut; wide eyes still blink)
     S.blink = Math.max(S.blink, blink);
     if (blink > 0) S.eyesWide *= 1 - blink;
+    // (plan 173) a face for the photo, held over all of it — the winking eye stays shut through a blink
+    if (i.expr === "smile" || i.expr === "wink") {
+      S.smile = Math.max(S.smile, i.expr === "smile" ? 1 : 0.8);
+      S.squint = Math.max(S.squint, 0.25);
+      S.frown = 0;
+      if (i.expr === "wink") S.wink = 1;
+    }
     this.out.eyes = [clamp(this.eye[0] / 0.6, -1, 1), clamp(this.eye[1] / 0.4, -1, 1)];
     return this.out;
   }

@@ -90,3 +90,15 @@ test("two people never glance or blink alike", () => {
     b.map((x) => x.eyes[0].toFixed(3)),
   );
 });
+
+test("a face for the photo (plan 173): a smile held, a wink shut through every blink; gone when let go", () => {
+  const f = new Face(4);
+  const sm = run(f, 3, { expr: "smile" });
+  assert.ok(sm.every((x) => x.s.smile >= 1 && x.s.wink === 0));
+  const wk = run(f, 6, { expr: "wink" });
+  assert.ok(wk.every((x) => x.s.wink === 1 && x.s.smile >= 0.8));
+  assert.ok(blinks(wk) > 0, "both eyes still blink over it");
+  const off = run(f, 1, {}).at(-1) as { s: Record<string, number> };
+  assert.equal(off.s.wink, 0);
+  assert.ok(off.s.smile < 0.02);
+});

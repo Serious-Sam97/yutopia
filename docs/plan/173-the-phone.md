@@ -364,3 +364,10 @@ happens if you get out early or the car is wrecked.
   face), mine as the last tile, lit while they speak. **The pill kept** (with its ↑: the mouse is the camera, the
   phone comes up to hang up). **Decline is always one key**: ringing, Backspace / the right button declines from
   anything open on the call screen (the soft line says "Decline").
+- **Phase 6.4 (Camera, Gallery) — 2026-12-06.** **The mouse is the camera's**: the pointer stays locked with the
+  viewfinder up; the mouse aims (slower zoomed in; a selfie, the arm goes round — `Photo.look` through the view's
+  `photoLook`), the wheel zooms, LMB shoots, the wheel's button (and R) turns it to selfie and back, RMB goes back.
+  X steps the filter. **Smile and wink**: poses 9 and 0 (shared `PHOTO_POSES`, seen by everyone) held on the face
+  (`Face` `expr`; face.test) — the wink a shape made at load from blink's one side (`winkOf`, shared per file; the
+  same lid as a blink — /dev/life `?wink=1`). The keys in the viewfinder's line. **Gallery**: ← → between my photos
+  (on the back button, or past either end of the actions — as Home's pages), "3 / 12" with ‹ › to click.

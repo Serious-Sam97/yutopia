@@ -220,6 +220,12 @@ export const PHONE_STRINGS = {
   phShoot: ["shoot", "fotografar"],
   phTurn: ["turn", "girar"],
   phZoom: ["zoom", "zoom"],
+  // (plan 173) the viewfinder's keys: the mouse is the camera
+  phAim: ["aim", "mirar"],
+  phMouseKey: ["Mouse", "Mouse"],
+  phWheelKey: ["Wheel", "Roda"],
+  phLmb: ["LMB", "Botão esq."],
+  phSelfieShort: ["selfie", "selfie"],
   phSaved: ["Saved to Gallery", "Salva na Galeria"],
   phSaveFailed: ["Couldn't save the photo.", "Não deu para salvar a foto."],
   phTakingPhoto: ["{name} is taking a photo", "{name} está tirando uma foto"],

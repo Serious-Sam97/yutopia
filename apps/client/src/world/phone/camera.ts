@@ -18,10 +18,30 @@ import { type CameraState, type PhotoRef, phone } from "./store";
 // near you sees the arm up and the flash.
 
 export const FILTERS = ["none", "film", "vhs", "bw", "polaroid"] as const;
-export const POSES = ["", "peace", "point", "thumbs", "wave", "heart", "laugh", "fire"] as const;
+export const POSES = ["", "peace", "point", "thumbs", "wave", "heart", "laugh", "fire", "smile", "wink"] as const;
 const EMOTE_POSES = new Set(["wave", "heart", "laugh", "fire"]);
 // the viewfinder's keys that act once, however long they're held
-const ONCE = new Set([" ", "enter", "v", "tab", "c", "f", "t", "1", "2", "3", "4", "5", "6", "7", "8"]);
+const ONCE = new Set([
+  " ",
+  "enter",
+  "v",
+  "tab",
+  "c",
+  "r",
+  "f",
+  "t",
+  "x",
+  "1",
+  "2",
+  "3",
+  "4",
+  "5",
+  "6",
+  "7",
+  "8",
+  "9",
+  "0",
+]);
 
 export class Camera {
   private countTimer: ReturnType<typeof setInterval> | null = null;
@@ -114,6 +134,32 @@ export class Camera {
     this.ph.ctl.photoZoom(zoom);
   }
 
+  /** (plan 173: the option turns it round) photo ⇄ selfie — not while recording */
+  flip() {
+    const c = phone.get().camera;
+    if (!c || c.rec) return;
+    this.setMode(c.mode === "selfie" ? "photo" : "selfie");
+  }
+  nextFilter() {
+    const c = phone.get().camera;
+    if (!c) return;
+    this.setFilter(FILTERS[(FILTERS.indexOf(c.filter as (typeof FILTERS)[number]) + 1) % FILTERS.length] ?? "none");
+  }
+  // (plan 173) the mouse with the pointer locked — it aims (ctl/photo.ts) —: LMB shoots, the wheel's button turns it
+  // round, RMB goes back; the wheel zooms
+  mouse(button: number) {
+    if (button === 0) void this.shoot();
+    else if (button === 1) this.flip();
+    else if (button === 2) this.close();
+  }
+  private wheelAt = 0;
+  wheel(dy: number) {
+    const now = performance.now();
+    if (Math.abs(dy) < 1 || now - this.wheelAt < 60) return;
+    this.wheelAt = now;
+    this.zoom(dy < 0 ? 1.12 : 1 / 1.12);
+  }
+
   // The keys while the viewfinder is up.
   key(e: KeyboardEvent): boolean {
     const k = e.key.toLowerCase();
@@ -131,12 +177,14 @@ export class Camera {
     if (e.repeat && ONCE.has(k)) return true;
     if (k === " " || k === "enter") void this.shoot();
     else if (k === "v") this.setVideo(!phone.get().camera?.video);
-    else if (k === "tab" || k === "c") this.setMode(phone.get().camera?.mode === "selfie" ? "photo" : "selfie");
+    else if (k === "tab" || k === "c" || k === "r") this.flip();
     else if (k === "f") this.toggleFlash();
+    else if (k === "x") this.nextFilter();
     else if (k === "t") this.cycleTimer();
     else if (k === "+" || k === "=") this.zoom(1.2);
     else if (k === "-") this.zoom(1 / 1.2);
-    else if (k >= "1" && k <= "8") this.setPose(POSES[Number(k) - 1] ?? "");
+    else if (k >= "1" && k <= "9") this.setPose(POSES[Number(k) - 1] ?? "");
+    else if (k === "0") this.setPose(POSES[9]);
     else if (k === "arrowleft" || k === "q") this.ph.ctl.photoTurn(-1);
     else if (k === "arrowright" || k === "e") this.ph.ctl.photoTurn(1);
     else if (k === "arrowup") this.ph.ctl.photoTilt(-1);

@@ -556,6 +556,28 @@
 .reactReply {
   color: var(--txt);
 }
+/* (plan 173) which photo of mine, ← → between them */
+.photoIdx {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding-top: 8px;
+  font: 600 calc(11.5px * var(--ts, 1)) var(--font-body);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.photoIdx button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: inherit;
+  cursor: pointer;
+}
 .photoMeta {
   padding: 12px 16px;
   font: calc(11.5px * var(--ts, 1)) / 1.5 var(--font-body);

@@ -24,6 +24,7 @@ export class Photo {
       const was = this.photo?.was;
       this.photo = null;
       if (tp) {
+        tp.photoLook = null;
         tp.lensPart.lens(null);
         tp.setMode(this.c.camWanted());
         if (was) {
@@ -39,7 +40,8 @@ export class Photo {
       pitch: tp?.pitch ?? 0,
     };
     this.photo = { mode, angle: this.c.meAngle, tilt: 0, zoom: 1, was };
-    tp?.mouseLook.setLook(false);
+    // (plan 173: the mouse stays the camera — now the phone's: it aims, zoomed in slower; the pointer stays locked)
+    if (tp) tp.photoLook = (dx, dy) => this.look(dx, dy);
     if (tp) {
       tp.lensPart.lens(mode === "photo" ? 1 : null);
       if (mode === "photo") {
@@ -60,6 +62,23 @@ export class Photo {
     if (!this.photo) return;
     if (this.photo.mode === "selfie") this.photo.angle += dir * 0.22;
     else if (this.c.tp) this.c.tp.yaw += dir * 0.09;
+  }
+
+  /** (plan 173) the mouse moved with the camera up: the eyes turn (slower zoomed in); a selfie, the arm goes round */
+  look(dx: number, dy: number): boolean {
+    const p = this.photo;
+    const tp = this.c.tp;
+    if (!p || !tp) return false;
+    const k = (0.0024 * tp.mouseLook.lookSens) / (p.mode === "photo" ? p.zoom : 1);
+    const inv = tp.mouseLook.lookInvert ? -1 : 1;
+    if (p.mode === "selfie") {
+      p.angle += dx * k * 1.6;
+      p.tilt = Math.max(-0.4, Math.min(0.5, p.tilt - dy * k * 0.6 * inv));
+    } else {
+      tp.yaw += dx * k;
+      tp.pitch = Math.max(-0.6, Math.min(0.8, tp.pitch + dy * k * 0.8 * inv));
+    }
+    return true;
   }
 
   photoTilt(dir: number) {

@@ -1138,6 +1138,9 @@ export async function loadLifeBase(url: string, renderer: WebGLRenderer, gender:
     g.applyMatrix4(m.matrixWorld);
     const turn = new Matrix3().setFromMatrix4(m.matrixWorld);
     for (const a of g.morphAttributes.position ?? []) (a as BufferAttribute).applyMatrix3(turn);
+    // (plan 173: a wink — blink's lids on her left side only, eased across the middle; made once a file, shared)
+    const dict = { ...(m.morphTargetDictionary ?? {}) };
+    if (dict.blink !== undefined && dict.wink === undefined) winkOf(g, dict);
     // its skin's joints renumbered into ours
     const order = m.skeleton.bones.map((b) => (ALL_BONES as readonly string[]).indexOf(b.name));
     const si = g.getAttribute("skinIndex") as BufferAttribute;
@@ -1199,8 +1202,8 @@ export async function loadLifeBase(url: string, renderer: WebGLRenderer, gender:
       name,
       geometry: g,
       material,
-      // (the shapes' names are the file's: GLTFLoader keeps them on its mesh, not the geometry)
-      morphs: { ...(m.morphTargetDictionary ?? {}) },
+      // (the shapes' names are the file's: GLTFLoader keeps them on its mesh, not the geometry — and the wink made)
+      morphs: dict,
       ...(hides ? { hides } : {}),
       ...(tucks ? { tucks } : {}),
       ...(lifts ? { lifts } : {}),
@@ -2862,4 +2865,34 @@ function makeUnderLayer(g: BufferGeometry, lifts: Float32Array, tucks: Float32Ar
   out.boundingBox = g.boundingBox;
   out.boundingSphere = g.boundingSphere;
   return out;
+}
+
+/** (plan 173) A wink from blink: the same offsets on the +x side (her left, facing +z), none on the other, eased over
+ *  the nose's 1.2 cm — its normals' too, where there are. Appended as one more shape, named in the dictionary. */
+function winkOf(g: BufferGeometry, dict: Record<string, number>): void {
+  const i = dict.blink as number;
+  const pos = g.getAttribute("position") as BufferAttribute;
+  const side = (x: number) => Math.min(1, Math.max(0, (x - 0.002) / 0.012));
+  const one = (src: BufferAttribute | undefined) => {
+    if (!src) return null;
+    const out = new Float32Array(src.count * 3);
+    for (let v = 0; v < src.count; v++) {
+      const w = side(pos.getX(v));
+      if (!w) continue;
+      out[v * 3] = src.getX(v) * w;
+      out[v * 3 + 1] = src.getY(v) * w;
+      out[v * 3 + 2] = src.getZ(v) * w;
+    }
+    return new Float32BufferAttribute(out, 3);
+  };
+  const list = g.morphAttributes.position;
+  const p = one(list?.[i] as BufferAttribute | undefined);
+  if (!list || !p) return;
+  list.push(p);
+  const nm = g.morphAttributes.normal;
+  if (nm?.length) {
+    const n = one(nm[i] as BufferAttribute | undefined);
+    nm.push(n ?? new Float32BufferAttribute(new Float32Array(pos.count * 3), 3));
+  }
+  dict.wink = list.length - 1;
 }

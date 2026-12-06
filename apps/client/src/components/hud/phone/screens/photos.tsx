@@ -1,7 +1,7 @@
 "use client";
 
 import { EMOTES } from "@yutopia/shared";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type Key, useTr } from "@/lib/i18n";
 import { emoteUrl } from "@/world/art/emotes";
 import { FILTERS, MAX_REC_S, POSES } from "@/world/phone/camera";
@@ -93,6 +93,25 @@ export function PhotoView({ id }: { id: number }) {
   );
   const me = usePhone((x) => x.me.uid);
   const [sure, setSure] = useState(false);
+  // (plan 173) ← → between my photos: on the back button, or past either end of the row of actions
+  const all = usePhone((x) => x.photos);
+  const mineList = useMemo(() => all.filter((y) => y.id > 0), [all]);
+  const at = mineList.findIndex((y) => y.id === id);
+  useEffect(() => {
+    if (!ph || at < 0 || mineList.length < 2) return;
+    return ph.navFirst((n) => {
+      if (n !== "left" && n !== "right") return false;
+      const el = document.querySelector<HTMLElement>("[data-screen] [data-nav-on]");
+      const row = el?.closest("[data-vact]");
+      if (row) {
+        const its = [...row.querySelectorAll<HTMLElement>("button, a[href]")];
+        const i = its.indexOf(el as HTMLElement);
+        if (!(n === "left" ? i === 0 : i === its.length - 1)) return false;
+      }
+      ph.stepPhoto(n === "left" ? -1 : 1);
+      return true;
+    });
+  }, [ph, at, mineList.length]);
   if (!ph) return null;
   if (!p)
     return (
@@ -131,6 +150,17 @@ export function PhotoView({ id }: { id: number }) {
         // biome-ignore lint/performance/noImgElement: a photo from the API
         <img alt="" src={p.url} />
       )}
+      {at >= 0 && mineList.length > 1 && (
+        <div className={s.photoIdx} data-photo-idx data-nav-skip>
+          <button type="button" onClick={() => ph.stepPhoto(-1)} aria-label="‹">
+            <Ic n="back" size={14} />
+          </button>
+          {at + 1} / {mineList.length}
+          <button type="button" onClick={() => ph.stepPhoto(1)} aria-label="›" style={{ transform: "scaleX(-1)" }}>
+            <Ic n="back" size={14} />
+          </button>
+        </div>
+      )}
       <div className={s.photoMeta}>
         <b>
           {mine ? "" : `${ph.nameOf(p.owner)} · `}
@@ -140,7 +170,7 @@ export function PhotoView({ id }: { id: number }) {
         {p.where} · {date}
       </div>
       {!mine ? (
-        <div className={s.vact}>
+        <div className={s.vact} data-vact>
           <button type="button" data-nav onClick={() => void ph.keepPhoto(p)}>
             <b className={s.hl}>
               <Ic n="gallery" size={19} />
@@ -163,7 +193,7 @@ export function PhotoView({ id }: { id: number }) {
           </a>
         </div>
       ) : sure ? (
-        <div className={s.vact}>
+        <div className={s.vact} data-vact>
           <span className={s.sub} style={{ alignSelf: "center" }}>
             {t("phDeleteSure")}
           </span>
@@ -181,7 +211,7 @@ export function PhotoView({ id }: { id: number }) {
           </button>
         </div>
       ) : (
-        <div className={s.vact}>
+        <div className={s.vact} data-vact>
           <button type="button" data-nav onClick={() => ph.go({ app: "gallery", view: "send", arg: String(id) })}>
             <b className={s.hl}>
               <Ic n="send" size={19} />
@@ -324,6 +354,8 @@ const POSE_LABEL: Record<string, Key> = {
   peace: "pose_peace",
   point: "pose_point",
   thumbs: "pose_thumbs",
+  smile: "pose_smile",
+  wink: "pose_wink",
 };
 export function Viewfinder() {
   const t = useTr();
@@ -443,7 +475,8 @@ export function Viewfinder() {
               type="button"
               className={cx(s.pz, c.pose === p && s.pzOn)}
               onClick={() => cam.setPose(p)}
-              title={`${i + 1}`}
+              title={`${(i + 1) % 10}`}
+              data-pose={p}
             >
               {(EMOTES as readonly string[]).includes(p) ? (
                 <>
@@ -490,18 +523,21 @@ export function Viewfinder() {
           ))}
         </div>
       </div>
-      <div className={cx(s.vfKeys, s.vfGlass)}>
-        <span className={s.kc}>Space</span>
-        {t("phShoot")} &nbsp; <span className={s.kc}>Q</span>
-        <span className={s.kc}>E</span>
-        {t("phTurn")}
+      {/* (plan 173: the mouse is the camera — it aims, the wheel zooms, LMB shoots, R turns it round) */}
+      <div className={cx(s.vfKeys, s.vfGlass)} data-vf-keys>
+        <span className={s.kc}>{t("phLmb")}</span>
+        {t("phShoot")} &nbsp; <span className={s.kc}>{t("phMouseKey")}</span>
+        {t("phAim")} &nbsp; <span className={s.kc}>{t("phWheelKey")}</span>
+        {t("phZoom")} &nbsp; <span className={s.kc}>R</span>
+        {t("phSelfieShort")}
         <br />
-        <span className={s.kc}>+</span>
-        <span className={s.kc}>−</span>
-        {t("phZoom")} &nbsp; <span className={s.kc}>V</span>
-        {t("phVideoMode").toLowerCase()} &nbsp; <span className={s.kc}>1–8</span>
-        {t("phPose")} &nbsp; <span className={s.kc}>Esc</span>
-        {t("phBack")}
+        <span className={s.kc}>1–0</span>
+        {t("phPose").toLowerCase()} &nbsp; <span className={s.kc}>X</span>
+        {t("phFilter").toLowerCase()} &nbsp; <span className={s.kc}>F</span>
+        {t("phFlash").toLowerCase()} &nbsp; <span className={s.kc}>T</span>
+        {t("phTimer").toLowerCase()} &nbsp; <span className={s.kc}>V</span>
+        {t("phVideoMode").toLowerCase()} &nbsp; <span className={s.kc}>⌫</span>
+        {t("phBack").toLowerCase()}
       </div>
       {c.count > 0 && (
         <div className={s.count} key={c.count}>

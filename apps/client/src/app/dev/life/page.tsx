@@ -18,7 +18,7 @@ import { useEffect, useRef } from "react";
 //   ?hour=22                     night: the sun out, a lamp over them
 //   ?style=painted|both          the repainted textures; both: photo and painted side by side
 //   ?style=bs                    plan 131's person on Blender Studio's body (tools/art/life/build_bs.py)
-//   ?blink=1  ?smile=0.6  ?talk=0.5  ?eyes=0.6,0.2   the face held (else the walker's gaze: blinks, looks)
+//   ?blink=1  ?smile=0.6  ?talk=0.5  ?wink=1  ?eyes=0.6,0.2   the face held (else the walker's gaze: blinks, looks)
 //   ?wear=tee,jeans,sneakers,hair-crop|dress,boots   (phase 5) each painted person once per outfit, in the
 //                                made garments and hair (wear.py, hair.py), coloured as an avatar
 //                                (plan 74: `body-slim` / `body-broad` in an outfit sets that person's body)
@@ -158,7 +158,7 @@ export default function LifeBench() {
       type Shown = {
         root: InstanceType<typeof T.Group>;
         setPose: (p: object, lift?: [number, number, number]) => void;
-        face: (blink: number, talk: number, smile: number) => void;
+        face: (blink: number, talk: number, smile: number, wink?: number) => void;
         eyes: (x: number, y: number) => void;
         h: number;
         who: string;
@@ -178,7 +178,7 @@ export default function LifeBench() {
           shown.push({
             root: lp.root,
             setPose: (p, lift) => lp.setPose(p as never, lift),
-            face: (b, t, sm) => lp.setFace(b, t, sm),
+            face: (b, t, sm, wk) => lp.setFace(b, t, sm, wk),
             eyes: (x, y) => lp.setEyes(x, y),
             h: lp.height,
             who: `crowd-${i}`,
@@ -218,7 +218,7 @@ export default function LifeBench() {
             shown.push({
               root: lp.root,
               setPose: (p, lift) => lp.setPose(p as never, lift),
-              face: (b, t, sm) => lp.setFace(b, t, sm),
+              face: (b, t, sm, wk) => lp.setFace(b, t, sm, wk),
               eyes: (x, y) => lp.setEyes(x, y),
               h: lp.height,
               who: `${g}-${names.join("+")}`,
@@ -254,7 +254,7 @@ export default function LifeBench() {
             shown.push({
               root: lp.root,
               setPose: (p, lift) => lp.setPose(p as never, lift),
-              face: (b, t, sm) => lp.setFace(b, t, sm),
+              face: (b, t, sm, wk) => lp.setFace(b, t, sm, wk),
               eyes: (x, y) => lp.setEyes(x, y),
               h: lp.height,
               who: `${g}-face-${seed}`,
@@ -282,7 +282,7 @@ export default function LifeBench() {
           shown.push({
             root: lp.root,
             setPose: (p, lift) => lp.setPose(p as never, lift),
-            face: (b, t, sm) => lp.setFace(b, t, sm),
+            face: (b, t, sm, wk) => lp.setFace(b, t, sm, wk),
             eyes: (x, y) => lp.setEyes(x, y),
             h: lp.height,
             who: g + v + (body ? `-${body}` : ""),
@@ -373,9 +373,10 @@ export default function LifeBench() {
         const ex = q.get("eyes")?.split(",").map(Number) ?? [gz?.eyes[0] ?? 0, gz?.eyes[1] ?? 0];
         const smile = Number(q.get("smile") ?? 0);
         const talk = Number(q.get("talk") ?? 0);
+        const wink = Number(q.get("wink") ?? 0);
         for (const s of shown) {
           s.setPose(mo.pose, mo.lift);
-          s.face(blink, talk, smile);
+          s.face(blink, talk, smile, wink);
           s.eyes(ex[0] ?? 0, ex[1] ?? 0);
         }
       };
