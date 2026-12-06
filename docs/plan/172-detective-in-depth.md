@@ -589,3 +589,113 @@ phase, with what's still left.
   and the cage by ear. The six-second freeing beside the living Hollow didn't complete in the probe's twelve
   seconds — it was on me, as meant; its completion is the server test's (200 ms).
 - No full e2e, no memcheck run over a case's props and creature.
+
+## Progress — what was left (third pass, 2026-12-06)
+
+### Phase 9 (the rest) — what each does to whom it catches
+
+- Shared `CAUGHT`; `creatureStep`'s prey carries `lit` (a torch on); `creatureShot(b, n, now)` stops it where it
+  stands 120 ms when a round bites (`b.hs`: the hit-stop).
+- **The Hollow**: its grasp, landed, drags them in to 1.3 m of it (the player put there, a `snap`); its voice from
+  where it isn't — every 9 s while it's out and after someone, panned hard to a side (`case:fx` voice).
+- **The Moth**: comes to a light carried from half as far again (`MOVES.moth.light`); torch out, it loses you beyond
+  0.4 of its sight. Its swoop, landed: dust — the picture gone pale two seconds, clearing (`case:fx` dust, the lamp
+  HUD's overlay).
+- **The Drowned**: a blow landed on someone in water or within 3 m of it holds them under — kept where they are,
+  4 hp every 0.7 s, six seconds, no blow meanwhile; Space or E six times kicks free (`case:mash`), as does a verse
+  that stills it. Down while held is a fight lost.
+- **The Shadowed** under half: a twin beside it that was never there — looks as it does, comes on as it does; a
+  round through it, its weakness on the true one, its own blow (which does nothing) or twenty seconds undo it.
+- **The beam**: its line lost before the shroud's bare, and the shroud's whole again.
+- **Left:** the Shadowed puts no lamps out; the Hollow's stare doesn't stop a sprint; the Moth doesn't take the
+  light out of the place or hunt by sound; the Drowned floods nothing and slicks no floor, its hold has no clip
+  (the body stays as it stood, the screen dims); the pull isn't "from any water near you" before a blow — it's the
+  blow that holds; UV cells don't drain; fire isn't a thrown arc; the wrong "who" changes nothing at the rescue.
+
+### Phase 8 (the rest) — the approach
+
+- `APPROACH` 60 / 40 / 20 m, `approachBand`, `approachSign` (one of the creature's own matrix signs a band, a
+  different one each). The server's slow tick says it once a band going in (`case:fx` near): a line of what
+  thickens ("The lamps along here are dead."), a radio's hiss thicker each band (`case-sound.ts` `hiss`), and at
+  20 m, the taken not yet freed: someone heard inside.
+- **Left:** the lair is still a spot dressed on open ground (phase 149's sticks, bulbs, ice hole, ash) — no cellar,
+  culvert, boathouse or barn to go into; the signs are words and a sound, not lamps truly dead or insects gone from
+  the picture; animals don't go quiet.
+
+### Phase 4 (the rest) — the client, told
+
+- Won, the client (not Vortex) can be told in person (E beside them): what they say is how it went — the taken
+  home, the taken still out there, sure all the way, or long and unsure (`clientLast`); once (`run.told`).
+- **Left:** alibis aren't checked against an NPC's real routine; a statement is still one question, one answer;
+  nothing's paid or graded on the telling.
+
+### Phases 5, 11 (the rest) — the board, the nights
+
+- **Where** in a matrix case, when it takes two: the two that point there joined in a conclusion strung to it —
+  loose, they're not enough. **Readings** are worded from the two cards' names (`readingText`), on the board and
+  in the notebook.
+- **A night of it shakes someone new**: a bystander not yet asked becomes a witness — saw it that night, and which
+  way it went (true; found on the canvass). **The town talks**: three of its people say so where they stand the
+  morning after (`TOWN_TALK`).
+- **Tape where it struck again** (`case3d.ts` `layMore`): a ring of its own at each later scene.
+- **Left:** who and weak take loose cards (one fact each: nothing to join); no map card; nobody new is *taken* on a
+  later night; the town's talk is three lines said to whoever stands near; no tents at the later scenes beyond the
+  clues' own.
+
+### Phase 12 (the rest) — the scene by kind
+
+- The first scene dressed by the case's kind (plain shapes, and the clue props once in): an ice hole by the lake,
+  a nest that isn't a bird's, a run of fence with wool on the wire, lamps' glass, a patch of prints, a rag and a
+  lantern dropped.
+- **Left:** no lamps truly out along a street, no herd that won't leave a corner; the offer is still the card with
+  its three questions — no talk at the desk, no Vortex on its screen; the phone's Jobs app shows no questions.
+
+### Phase 1 (the rest) — in the hand, under the glass
+
+- In the notebook a found thing with a model can be taken **in the hand** — turned with the mouse, the wheel
+  nearer — and one the glass found put **under the glass**: a round, close view moved over it (`clue-peek.ts`
+  `peek(canvas, prop, { hand | lens })`).
+- **Left:** it's the notebook's (where there's a pointer), not at the scene with the glass to the eye; no focus
+  pulled by leaning in; the brush isn't stroked with the mouse; the meter's needle and the tape aren't worked.
+
+### Phase 14 (the rest) — the editor's case on the land
+
+- While the editor's open the case being written is drawn where it'll be (`case3d.ts` `draft`, seen through
+  things): the tape's ring at the scene, a yellow marker a clue (taller each, in order), the lair and the second
+  lair ringed (red, violet), the trail's stretches joined to the lair (blue).
+- **Left:** still placed by "Here" — no gizmo dragged, no clicks along the ground; a written case isn't a matrix
+  case and has no plant; one witness, three claims; kept at once, not a God mode draft.
+
+### Phases 16, 17, 18
+
+- **18 (part, Blender):** `build_creatures.py` `EXTRA` clips — the Hollow's `crouch` (it stoops, both long arms out
+  at you: the grasp's tell), the Moth's `crouch` (rearing, wings high and still) and `lunge` (the swoop: nose down,
+  wings in a V, looping). The client plays them for those states (`creatureClip`), falling back to the strike where
+  a model has none (the Drowned; the Shadowed isn't a model). `contact.py --sheet clip:frac,…` for stills.
+- **Not built — 16:** the Shadowed's own model; the cage, map table, kit things and lairs as models
+  (`person3d.ts`, where held things are drawn, is another session's work in progress).
+- **Not built — 17:** no recordings fetched — downloading wants the user's word, asked at the end of this pass.
+- **Not built — 18, the rest:** the detective's own acts (crouch at a clue, glass to the eye, brush, the verse
+  read, cutting free, dragged, held under), the client's sit and tell.
+
+### Phase 20 — checks (third pass, 2026-12-06)
+
+- **Suites:** shared `cases.test.ts` 23/23 (new: the moth's light and the hit-stop, the approach, the client told,
+  a night's new witness with the worded readings and "where" joined); world-server `detective.test.ts` 2/2; client
+  `case-math.test.ts` 8/8; `tsc` clean in the client and the world-server; biome on what was touched.
+- **Seen live** (offline world :2667 with seven homed NPCs, the prod client rebuilt into `.next-prod10`; probes
+  `e2e/zz-det172c.mts`, `e2e/zz-det172d.mts`, untracked; stills in `apps/client/design/plan172/third`):
+  - a **generated** case: the offer with its three questions as buttons, the case listing its client only and the
+    places worth asking, the canvass (a witness, three bystanders, two with nothing), seven statements heard,
+    seven clues noticed and worked with their tools, a night passed and it struck again;
+  - the **editor's draft on the land** (ring, markers, trail's line) from above;
+  - the **approach**: the three bands said going in — cold, residue, a voice, and someone heard inside at 20 m;
+  - the Hollow's **voice from elsewhere** and its **grasp dragging** me in (`case:fx` voice, drag) — and, with the
+    verse stilling it at 4.1 s, the taken **cut free in 6.0 s** (not seen in the second pass).
+- **Not seen live:** the matrix "what" and "where" answered on conclusions in a generated case (the probe's sweep
+  found two kinds of evidence, not enough), so no write-up, S, or client told; the thing in the hand and under the
+  glass (the probe never opened the notebook's tab); the Moth's dust, the Drowned's hold, the Shadowed's twin; the
+  new witness and the town's talk after a night; the tape at a later scene and the scene's dressing by kind; the
+  new clips in the game (the one still of the grasp's tell is by night, too dark to read — the clips were looked at
+  on Blender's contact sheets); nothing by ear.
+- No full e2e, no memcheck over a case's props and creature.

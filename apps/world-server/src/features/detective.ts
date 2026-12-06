@@ -1899,7 +1899,7 @@ registerFeature((room: WorldRoom) => {
         o.voiceAt = now;
         for (const q of prey) {
           const c = room.clients.getById(q.id) as WorldClient | undefined;
-          if (c) room.send(c, "case:fx", { k: "voice", kind: def.kind, pan: (now >> 3) % 2 ? 0.9 : -0.9, d: 12 });
+          if (c) room.send(c, "case:fx", { k: "voice", kind: def.kind, pan: Math.random() < 0.5 ? 0.9 : -0.9, d: 12 });
         }
       }
       // a verse being read: done when its time's up — the reader still near, and not struck meanwhile
