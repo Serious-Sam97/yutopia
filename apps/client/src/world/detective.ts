@@ -19,7 +19,7 @@ import {
   SENIOR_KIT,
   WAR_ROOM,
 } from "./case-math";
-import { brush, cage, commit, motif, omenSound, ring, sting, uvHum } from "./case-sound";
+import { brush, cage, commit, motif, omenSound, ring, sting, tell, uvHum, voice } from "./case-sound";
 import type { WorldController } from "./controller";
 import { loadGrounds } from "./grounds-load";
 import { hud, lampBig, lampFeed, lampSay } from "./store";
@@ -125,6 +125,23 @@ export function caseMessages(room: Room, c: CaseHost) {
     hud.set({ caseUv: !!m.on });
     if (c.tp) c.tp.uvMine = !!m.on;
     uvHum(!!m.on);
+  });
+  // (plan 172 phase 9, the rest) what it did to me
+  room.onMessage("case:fx", (m: ServerMessages["case:fx"]) => {
+    const P = pt();
+    if (m.k === "dust") {
+      hud.set({ caseDust: Date.now() + (m.ms ?? 2000) });
+      tell(2, 0, 400);
+    } else if (m.k === "hold") {
+      const until = Date.now() + (m.ms ?? 6000);
+      hud.set({ caseHold: { until, need: m.need ?? 6, n: 0 } });
+      setTimeout(() => {
+        if (hud.get().caseHold?.until === until) hud.set({ caseHold: null });
+      }, m.ms ?? 6000);
+    } else if (m.k === "free") hud.set({ caseHold: null });
+    else if (m.k === "drag") lampFeed(P ? "Ela te puxou para si" : "It's dragged you in", "warn");
+    else if (m.k === "voice") voice(m.kind ?? "hollow", "near", m.d ?? 12, m.pan ?? 0);
+    else if (m.k === "twin") brush(2);
   });
   // (plan 155) others' UV beams; a clue dusted near me; my taken freed
   room.onMessage("case:uvs", (m: ServerMessages["case:uvs"]) => {
@@ -652,6 +669,12 @@ export function openMind(c: CaseHost, how: "board" | "notebook" | "wall" = "boar
 export function caseKey(c: CaseHost, e: KeyboardEvent): boolean {
   if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return false;
   const h = hud.get();
+  // (plan 172 phase 9, the rest) held under: Space or E, again and again
+  if (h.caseHold && (e.code === "Space" || e.code === "KeyE")) {
+    c.send("case:mash", {});
+    hud.set({ caseHold: { ...h.caseHold, n: h.caseHold.n + 1 } });
+    return true;
+  }
   if (h.build.on || h.panel.kind || h.menu) return false;
   const P = pt();
   if (e.code === "KeyU") {

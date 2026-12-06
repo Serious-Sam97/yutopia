@@ -415,6 +415,8 @@ export interface ClientMessages {
   "case:answer": { q: QuestionId; option: string };
   "case:wall": { on: boolean };
   "case:rhyme": Record<string, never>;
+  /** (plan 172 phase 9, the rest) a press against what holds me under */
+  "case:mash": Record<string, never>;
   "case:drop": Record<string, never>;
   "case:mine": Record<string, never>;
   "case:write": { case: WrittenCase };
@@ -1317,6 +1319,16 @@ export interface ServerMessages {
   "case:uvs": { sids: string[] };
   "case:dusted": { x: number; y: number; z: number; level: number };
   "case:freed": { name: string; pay: number };
+  /** (plan 172 phase 9, the rest) what it did to me: dust in my eyes (`ms`), held under (`ms`, `need` presses to
+   *  break free), free of it, dragged in, its voice from where it isn't (`pan`, `d` m), a twin that was never there */
+  "case:fx": {
+    k: "dust" | "hold" | "free" | "drag" | "voice" | "twin";
+    ms?: number;
+    need?: number;
+    pan?: number;
+    d?: number;
+    kind?: string;
+  };
   "case:written": WrittenCase[];
   "crime:npcshot": {
     npc: string;

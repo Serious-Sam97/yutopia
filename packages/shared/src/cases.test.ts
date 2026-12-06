@@ -8,6 +8,7 @@ import {
   bothOf,
   CASE,
   CASE_KINDS,
+  CAUGHT,
   type CaseRun,
   type CaseWorld,
   CREATURES,
@@ -1000,4 +1001,36 @@ test("plan 172: the editor's case — its own weakness of the creature's two, a 
   assert.ok(said.some((q) => q.includes("seen from the tape")));
   assert.ok(said.some((q) => q.includes("No second lair")));
   assert.ok(said.some((q) => q.includes("doesn't lead on")));
+});
+
+test("plan 172, the rest: the moth comes to a light carried and loses a torch put out; a round that bites stops it a moment", () => {
+  const def = CREATURES.moth;
+  const lair = { x: 0, y: 0 };
+  const mk = () =>
+    ({ x: 0, y: 0, yaw: 0, s: "lurk", at: 0, sh: 100, hp: def.hp, hitAt: 0, still: 0 }) as Parameters<
+      typeof creatureStep
+    >[0];
+  // 20 m off, by day and not yet woken: seen with the torch lit, not with it out, seen either way where no light's said
+  const far = CASE.sight * RANGE.daySight * 1.2;
+  const a = mk();
+  creatureStep(a, def, lair, [{ id: "p", x: far, y: 0, lit: true }], false, 0.1, 1000, null, { night: false });
+  assert.equal(a.woke, true, "the light draws it");
+  const b = mk();
+  creatureStep(b, def, lair, [{ id: "p", x: far * 0.6, y: 0, lit: false }], false, 0.1, 1000, null, { night: false });
+  assert.notEqual(b.woke, true, "torch out: lost");
+  const c = mk();
+  creatureStep(c, def, lair, [{ id: "p", x: far * 0.3, y: 0, lit: false }], false, 0.1, 1000, null, { night: false });
+  assert.equal(c.woke, true, "close, it has you anyway");
+  // the hit-stop
+  const d = mk();
+  d.sh = 0;
+  d.woke = true;
+  d.s = "stalk";
+  assert.equal(creatureShot(d, 10, 5000), "hurt");
+  const at = { x: d.x, y: d.y };
+  creatureStep(d, def, lair, [{ id: "p", x: 8, y: 0 }], false, 0.05, 5000 + CAUGHT.hitStopMs - 10);
+  assert.deepEqual({ x: d.x, y: d.y }, at, "stopped where it stands");
+  for (let i = 1; i <= 60; i++)
+    creatureStep(d, def, lair, [{ id: "p", x: 22, y: 0 }], false, 0.05, 5000 + CAUGHT.hitStopMs + i * 50);
+  assert.notDeepEqual({ x: d.x, y: d.y }, at);
 });

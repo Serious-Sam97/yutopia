@@ -795,6 +795,9 @@ export interface HudState {
   caseFound: (import("@yutopia/shared").ServerMessages["case:found"] & { at: number }) | null;
   caseWon: (import("@yutopia/shared").ServerMessages["case:won"] & { at: number }) | null;
   caseUv: boolean;
+  /** (plan 172 phase 9, the rest) the moth's dust in my eyes till; held under by the Drowned */
+  caseDust: number;
+  caseHold: { until: number; need: number; n: number } | null;
   caseWritten: import("@yutopia/shared/cases").WrittenCase[] | null;
   pickArrival: boolean; // choosing it on the map: the next floor click sets it
   panel: { kind: PanelKind; objectId?: string };
@@ -1038,6 +1041,8 @@ const initial: HudState = {
   caseFound: null,
   caseWon: null,
   caseUv: false,
+  caseDust: 0,
+  caseHold: null,
   caseWritten: null,
   pickArrival: false,
   panel: { kind: null },

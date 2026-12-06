@@ -2938,6 +2938,8 @@ export interface CreatureBody {
    *  bites); when it last blinked behind someone */
   gr?: boolean;
   blAt?: number;
+  /** (the rest) a round that bit: stopped where it stands till (the hit-stop) */
+  hs?: number;
 }
 // ── ranks (plan 172 phase 15, F11a): tools and kinds of case ────────────────────────────────────────────────────
 /** The rank that opens each: the torch's UV, the Tracking Room, the meter and the recorder (and Vortex's cases), the
@@ -2999,6 +3001,7 @@ export const MOVES: Record<
     blink?: { from: number; everyMs: number; behind: number; beatMs: number };
     wet?: number;
     dry?: number;
+    light?: { lit: number; dark: number };
   }
 > = {
   shadowed: {
@@ -3009,11 +3012,27 @@ export const MOVES: Record<
     grasp: { from: 4.2, tellMs: 800 },
     blink: { from: 7, everyMs: 9000, behind: 2.5, beatMs: 500 },
   },
-  moth: { lunge: { from: 16, min: 5, tellMs: 600, everyMs: 5000 } },
+  moth: { lunge: { from: 16, min: 5, tellMs: 600, everyMs: 5000 }, light: { lit: 1.5, dark: 0.4 } },
   drowned: { lunge: null, wet: 1.7, dry: 0.75 },
 };
 /** (plan 172 phase 8) By night it's out of its lair, ranging this far, and sees farther; by day it keeps within */
 export const RANGE = { r0: 25, r1: 80, legMs: 15_000, nightSight: 1.25, daySight: 0.75 } as const;
+/** (plan 172 phase 9, the rest) What each does to whom it catches: the Hollow's grasp drags them in to it; the Moth's
+ *  swoop leaves dust in the eyes; the Drowned, catching someone in water, holds them under — mashed free; the
+ *  Shadowed under half walks with a false twin that a round or its weakness undoes. */
+export const CAUGHT = {
+  dragTo: 1.3,
+  dustMs: 2000,
+  holdMs: 6000,
+  holdR: 3,
+  hitStopMs: 120,
+  twinMs: 20_000,
+  voiceEveryMs: 9000,
+  holdEveryMs: 700,
+  holdHurt: 4,
+  mash: 6,
+  twinAt: 0.5,
+} as const;
 /** (plan 172 phase 9) The wrong thing on it (a theory's wrong kit) burns its shroud a third as fast, and doesn't
  *  slow it */
 export const WRONG_BURN = 1 / 3;
@@ -3030,7 +3049,7 @@ export function creatureStep(
   b: CreatureBody,
   def: CreatureDef,
   lair: { x: number; y: number },
-  prey: { id: string; x: number; y: number }[],
+  prey: { id: string; x: number; y: number; lit?: boolean }[],
   burn: boolean | number,
   dt: number,
   now: number,
@@ -3038,6 +3057,7 @@ export function creatureStep(
   env: { night?: boolean; wet?: boolean } = {},
 ): string | null {
   if (b.s === "gone") return null;
+  if (now < (b.hs ?? 0)) return null;
   const fleeing = (b.fled ?? 0) > now;
   // (plan 172 phase 9) how hard it burns: its weakness whole, the wrong thing a third (and that doesn't slow it)
   const k = now < b.still ? 1 : typeof burn === "number" ? burn : burn ? 1 : 0;
@@ -3057,11 +3077,15 @@ export function creatureStep(
     return null;
   }
   let best: (typeof prey)[number] | null = null;
-  let bd: number =
+  const sight0 =
     CASE.sight * (env.night === undefined ? 1 : env.night ? RANGE.nightSight : b.woke ? 1 : RANGE.daySight);
+  let bd: number = sight0 * Math.max(1, mv.light?.lit ?? 1);
   for (const q of prey) {
     const d = Math.hypot(q.x - b.x, q.y - b.y);
-    if (d < bd && Math.hypot(q.x - lair.x, q.y - lair.y) < CASE.leash) {
+    // (plan 172 phase 9, the rest) the moth comes to a light carried — from half as far again; torch off, it loses
+    // you unless you're close
+    const see = mv.light && q.lit !== undefined ? sight0 * (q.lit ? mv.light.lit : mv.light.dark) : sight0;
+    if (d < bd && d < see && Math.hypot(q.x - lair.x, q.y - lair.y) < CASE.leash) {
       bd = d;
       best = q;
     }
@@ -3246,7 +3270,7 @@ export function creatureStep(
   return null;
 }
 /** A round on it: through the shroud only when it's gone (under 15) */
-export function creatureShot(b: CreatureBody, n: number): "spark" | "hurt" | "killed" {
+export function creatureShot(b: CreatureBody, n: number, now = 0): "spark" | "hurt" | "killed" {
   if (b.s === "gone") return "spark";
   if (b.sh > 15) return "spark";
   // (plan 172 phase 9) a round that bites breaks a grasp being wound up
@@ -3261,6 +3285,7 @@ export function creatureShot(b: CreatureBody, n: number): "spark" | "hurt" | "ki
     b.s = "gone";
     return "killed";
   }
+  if (now) b.hs = now + CAUGHT.hitStopMs;
   return "hurt";
 }
 

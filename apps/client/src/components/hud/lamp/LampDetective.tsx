@@ -40,6 +40,8 @@ export function LampDetective() {
   const found = useHud((s) => s.caseFound);
   const won = useHud((s) => s.caseWon);
   const uv = useHud((s) => s.caseUv);
+  const dust = useHud((s) => s.caseDust);
+  const hold = useHud((s) => s.caseHold);
   const errand = useHud((s) => !!s.transport?.run);
   const order = useHud((s) => !!s.crime?.order);
   const contract = useHud((s) => !!s.builder?.contract);
@@ -192,6 +194,39 @@ export function LampDetective() {
             OK
           </button>
         </div>
+      )}
+      {/* (plan 172 phase 9, the rest) the moth's dust: the picture gone pale, clearing; the Drowned's hold */}
+      {dust > Date.now() && (
+        <div
+          key={dust}
+          className="absolute inset-0 pointer-events-none"
+          data-case-dust=""
+          style={{
+            background: "radial-gradient(circle, rgba(226,214,170,0.82) 0%, rgba(200,186,140,0.97) 70%)",
+            animation: `l-case-dust ${Math.max(200, dust - Date.now())}ms ease-in forwards`,
+          }}
+        >
+          <style>{"@keyframes l-case-dust{0%{opacity:1}60%{opacity:.9}100%{opacity:0}}"}</style>
+        </div>
+      )}
+      {hold && (
+        <>
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{ background: "radial-gradient(circle, rgba(10,40,60,0.25) 0%, rgba(4,18,30,0.85) 80%)" }}
+          />
+          <div
+            className="absolute l-glow l-case-found"
+            style={{ left: "50%", top: "62%", transform: "translateX(-50%)", textAlign: "center" }}
+            data-case-hold={hold.n}
+          >
+            <div className="l-case-title">{pt ? "Ela te segura debaixo d'água" : "It's holding you under"}</div>
+            <div className="l-case-hint">
+              <span className="l-key sm">Space</span> {pt ? "bata sem parar para se soltar" : "mash to kick free"} ·{" "}
+              {Math.min(hold.n, hold.need)}/{hold.need}
+            </div>
+          </div>
+        </>
       )}
       {uv && (
         <div className="absolute l-case-uv" data-case-uv="">

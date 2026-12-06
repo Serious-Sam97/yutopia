@@ -6,6 +6,7 @@ import {
   answer,
   bearingOf,
   CASE,
+  CAUGHT,
   type CaseDef,
   type CaseKind,
   type CaseRun,
@@ -140,6 +141,11 @@ interface Out {
   /** (plan 172 phase 9) a verse being read at it (by whom, since); the wrong verse's thinning till */
   reading?: { sid: string; at: number };
   rhymed?: number;
+  /** (phase 9, the rest) the Shadowed's false twin (till when); the beam was on it last tick; its voice last thrown */
+  twin?: { body: CreatureBody; wire: Creature; until: number };
+  twinned?: boolean;
+  beamOn?: boolean;
+  voiceAt?: number;
 }
 interface Offer {
   def: CaseDef;
@@ -1346,9 +1352,24 @@ registerFeature((room: WorldRoom) => {
     outs.set(run.def.id, { run, body, wire, rhymeAt: 0, awayAt: 0 });
     viewsAt = 0;
   };
+  /** (phase 9, the rest) The Shadowed's false twin undone — by a round, its weakness, its own blow or its time */
+  const untwin = (o: Out, by?: string) => {
+    const t = o.twin;
+    if (!t) return;
+    o.twin = undefined;
+    for (const c of room.clients as WorldClient[]) if (c.view?.has(t.wire)) c.view.remove(t.wire);
+    room.state.creatures.delete(t.wire.id);
+    for (const q of members(o.run)) {
+      const c = room.clients.getById(q.sid) as WorldClient | undefined;
+      if (c) room.send(c, "case:fx", { k: "twin" });
+      if (by && q.sid === by) say(q, bi("That one was never there.", "Aquela nunca esteve ali."));
+    }
+  };
   const unspawn = (id: string) => {
     const o = outs.get(id);
     if (!o) return;
+    untwin(o);
+    for (const [sid, h] of holds) if (h.o === o) letGo(sid);
     for (const c of room.clients as WorldClient[]) if (c.view?.has(o.wire)) c.view.remove(o.wire);
     room.state.creatures.delete(o.wire.id);
     outs.delete(id);
@@ -1747,6 +1768,52 @@ registerFeature((room: WorldRoom) => {
     touched(run);
     dirty();
   };
+  /** (phase 9, the rest) Held under by the Drowned: where, till when, the presses against it */
+  const holds = new Map<string, { o: Out; x: number; y: number; until: number; next: number; n: number }>();
+  const letGo = (sid: string) => {
+    if (!holds.delete(sid)) return;
+    const c = room.clients.getById(sid) as WorldClient | undefined;
+    if (c) room.send(c, "case:fx", { k: "free" });
+  };
+  const put = (q: Player, x: number, y: number) => {
+    q.x = x;
+    q.y = y;
+    q.z = heightAt(x, y);
+    const c = room.clients.getById(q.sid) as WorldClient | undefined;
+    if (c) room.send(c, "snap", { x: q.x, y: q.y, z: q.z, level: 0 });
+  };
+  const holdsTick = (now: number) => {
+    for (const [sid, h] of holds) {
+      const q = room.state.players.get(sid);
+      if (!q || q.hp <= 0 || q.downAt || now >= h.until || h.o.body.s === "gone" || now < h.o.body.still) {
+        letGo(sid);
+        continue;
+      }
+      // it has them: it doesn't strike meanwhile, they don't get away
+      h.o.body.hitAt = now;
+      if (Math.hypot(q.x - h.x, q.y - h.y) > 0.6) put(q, h.x, h.y);
+      if (now >= h.next) {
+        h.next = now + CAUGHT.holdEveryMs;
+        room.survival?.hurt(sid, CAUGHT.holdHurt);
+        h.o.run.hurt = (h.o.run.hurt ?? 0) + CAUGHT.holdHurt;
+        if (q.downAt || q.hp <= 0) {
+          letGo(sid);
+          lost(h.o.run, now, true);
+          return;
+        }
+      }
+    }
+  };
+  room.on("case:mash", (client) => {
+    const h = holds.get(client.sessionId);
+    if (!h) return;
+    h.n++;
+    if (h.n >= CAUGHT.mash) {
+      letGo(client.sessionId);
+      const q = room.state.players.get(client.sessionId);
+      if (q) say(q, bi("You kick free of it.", "Você se solta dela aos chutes."));
+    }
+  });
   const nightMs = Number(process.env.YUTOPIA_CASE_NIGHT_MS) || 0;
   const nightAt = new Map<string, number>();
   const creaturesTick = (dt: number, now: number) => {
@@ -1755,12 +1822,69 @@ registerFeature((room: WorldRoom) => {
       const def = { ...CREATURES[o.run.def.creature.kind], weak: weakOf(o.run.def) };
       const prey = members(o.run)
         .filter((q) => q.level === 0 && q.hp > 0 && !q.downAt)
-        .map((q) => ({ id: q.sid, x: q.x, y: q.y }));
+        .map((q) => ({ id: q.sid, x: q.x, y: q.y, lit: !!q.torch }));
       const lure = def.weak === "flare" ? litFlares(o.body.x, o.body.y, CASE.lure, now) : null;
       // (plan 172 phases 8, 9) by night it's out and ranging; the Drowned quick in water, slow out of it
       const night = !(room.state.hour >= 7 && room.state.hour < 18);
       const wet = !!waterAt(o.body.x, o.body.y);
-      const hit = creatureStep(o.body, def, lairOf(o.run), prey, burning(o, now), dt, now, lure, { night, wet });
+      const burn = burning(o, now);
+      // (the rest: the beam's line lost before it's bare, and its shroud's back)
+      if (def.weak === "beam") {
+        if (o.beamOn && burn < 1 && o.body.sh > 15 && now >= o.body.still) o.body.sh = 100;
+        o.beamOn = burn >= 1;
+      }
+      const hit = creatureStep(o.body, def, lairOf(o.run), prey, burn, dt, now, lure, { night, wet });
+      // (the rest) the Shadowed under half: a twin beside it, false — a round, its weakness or its own blow undoes it
+      if (def.kind === "shadowed" && !o.twinned && o.body.hp > 0 && o.body.hp <= def.hp * CAUGHT.twinAt) {
+        o.twinned = true;
+        const a = o.body.yaw + Math.PI / 2;
+        const body: CreatureBody = {
+          ...o.body,
+          x: o.body.x + Math.cos(a) * 3,
+          y: o.body.y + Math.sin(a) * 3,
+          sh: 100,
+          hp: def.hp,
+          back: true,
+          fled: 0,
+          wind: 0,
+          lw: 0,
+          lu: 0,
+          woke: true,
+        };
+        const wire = new Creature();
+        Object.assign(wire, { id: `${o.wire.id}:t`, k: def.kind, x: body.x, y: body.y, c: o.run.def.id, at: now });
+        wire.sh = o.wire.sh;
+        wire.hp = o.wire.hp;
+        room.state.creatures.set(wire.id, wire);
+        o.twin = { body, wire, until: now + CAUGHT.twinMs };
+        viewsAt = 0;
+      }
+      if (o.twin) {
+        const t = o.twin;
+        const struck = creatureStep(t.body, def, lairOf(o.run), prey, 0, dt, now, null, { night, wet });
+        if (struck || burn >= 1 || now >= t.until || o.body.s === "gone") untwin(o, struck ?? undefined);
+        else {
+          t.wire.x = t.body.x;
+          t.wire.y = t.body.y;
+          t.wire.yaw = faceByte(Math.cos(t.body.yaw), Math.sin(t.body.yaw), t.wire.yaw);
+          const s2 = CREATURE_STATES.indexOf(t.body.s);
+          if (t.wire.s !== s2) {
+            t.wire.s = s2;
+            t.wire.at = now;
+          }
+          // (it looks as its true one does)
+          t.wire.sh = Math.round(o.body.sh);
+          t.wire.hp = Math.round((o.body.hp / def.hp) * 100);
+        }
+      }
+      // (the rest) the Hollow speaks from where it isn't: now and then, while it's out and after someone
+      if (def.kind === "hollow" && o.body.woke && prey.length && now - (o.voiceAt ?? 0) >= CAUGHT.voiceEveryMs) {
+        o.voiceAt = now;
+        for (const q of prey) {
+          const c = room.clients.getById(q.id) as WorldClient | undefined;
+          if (c) room.send(c, "case:fx", { k: "voice", kind: def.kind, pan: (now >> 3) % 2 ? 0.9 : -0.9, d: 12 });
+        }
+      }
       // a verse being read: done when its time's up — the reader still near, and not struck meanwhile
       if (o.reading && now - o.reading.at >= rhymeMs) {
         const rd = o.reading;
@@ -1801,6 +1925,28 @@ registerFeature((room: WorldRoom) => {
         room.survival?.hurt(hit, n);
         o.run.hurt = (o.run.hurt ?? 0) + n;
         const struck = room.state.players.get(hit);
+        const sc = room.clients.getById(hit) as WorldClient | undefined;
+        if (struck && !struck.downAt && struck.hp > 0) {
+          // (the rest) what each does to whom it catches
+          if (o.body.last === "grasp") {
+            // the Hollow's grasp drags them in to it
+            const a = Math.atan2(struck.y - o.body.y, struck.x - o.body.x);
+            put(struck, o.body.x + Math.cos(a) * CAUGHT.dragTo, o.body.y + Math.sin(a) * CAUGHT.dragTo);
+            if (sc) room.send(sc, "case:fx", { k: "drag" });
+          } else if (def.kind === "moth" && o.body.last === "lunge") {
+            if (sc) room.send(sc, "case:fx", { k: "dust", ms: CAUGHT.dustMs });
+          } else if (def.kind === "drowned" && !holds.has(hit) && nearWater(struck.x, struck.y)) {
+            holds.set(hit, {
+              o,
+              x: struck.x,
+              y: struck.y,
+              until: now + CAUGHT.holdMs,
+              next: now + CAUGHT.holdEveryMs,
+              n: 0,
+            });
+            if (sc) room.send(sc, "case:fx", { k: "hold", ms: CAUGHT.holdMs, need: CAUGHT.mash });
+          }
+        }
         if (struck && (struck.downAt || struck.hp <= 0)) {
           dirty();
           lost(o.run, now, true);
@@ -1824,6 +1970,15 @@ registerFeature((room: WorldRoom) => {
       w.hp = Math.round((o.body.hp / def.hp) * 100);
     }
   };
+  /** (the rest) water within the pull's reach of a point */
+  const nearWater = (x: number, y: number) => {
+    if (waterAt(x, y)) return true;
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      if (waterAt(x + Math.cos(a) * CAUGHT.holdR, y + Math.sin(a) * CAUGHT.holdR)) return true;
+    }
+    return false;
+  };
   const viewsTick = () => {
     for (const c of room.clients as WorldClient[]) {
       const p = room.state.players.get(c.sessionId);
@@ -1833,9 +1988,11 @@ registerFeature((room: WorldRoom) => {
         const near = p.level === 0 && Math.hypot(p.x - o.body.x, p.y - o.body.y) <= VIEW_R;
         const want = mine || near;
         c.view ??= new StateView();
-        const has = c.view.has(o.wire);
-        if (want && !has) c.view.add(o.wire);
-        else if (!want && has) c.view.remove(o.wire);
+        for (const w of o.twin ? [o.wire, o.twin.wire] : [o.wire]) {
+          const has = c.view.has(w);
+          if (want && !has) c.view.add(w);
+          else if (!want && has) c.view.remove(w);
+        }
       }
     }
   };
@@ -2018,11 +2175,22 @@ registerFeature((room: WorldRoom) => {
           best = { o, t, head: hz > z + def.h * 0.8, z };
         }
       }
+      // (phase 9, the rest) the Shadowed's twin, nearer along the line: the round goes through it and it's gone
+      for (const o of outs.values()) {
+        if (!o.twin) continue;
+        const def = CREATURES[o.run.def.creature.kind];
+        const z = heightAt(o.twin.body.x, o.twin.body.y);
+        const t = rayMeets(ray, o.twin.body.x, o.twin.body.y, z, range, def.r, def.h);
+        if (t !== null && (!best || t < best.t)) {
+          const at = { id: o.twin.wire.id, x: o.twin.body.x, y: o.twin.body.y, z: z + 1 };
+          untwin(o, by);
+          return { ...at, kind: "spark" as const, head: false, t };
+        }
+      }
       if (!best) return null;
       const { o, t, head } = best;
-      const kind = creatureShot(o.body, damage(t, head));
+      const kind = creatureShot(o.body, damage(t, head), now);
       void by;
-      void now;
       if (kind === "killed") {
         o.wire.hp = 0;
         o.wire.s = CREATURE_STATES.indexOf("gone");
@@ -2046,6 +2214,7 @@ registerFeature((room: WorldRoom) => {
   return {
     tick(dt, now) {
       if (outs.size) creaturesTick(dt, now);
+      if (holds.size) holdsTick(now);
       if (freeing.size) freeTick(now);
       if (now - viewsAt >= 500) {
         viewsAt = now;
