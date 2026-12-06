@@ -552,6 +552,22 @@ export function faults(
 /** A car's condition from what's wrong with it (0–1). */
 export const faultsCond = (f: readonly Fault[]): number =>
   Math.max(0, Math.min(1, 1 - f.reduce((a, x) => a + x.off, 0)));
+// ── (plan 170 phase 12, F5a) the mask: unknown, till seen ───────────────────────
+/** A covered face: the bandana (over the nose; anyone hired) and the balaclava (a Wheelman's). On or off is a 1 s
+ *  act — seen putting it on (a townsperson within `npc` m, an officer within `cop`, the way clear), it hides nothing.
+ *  Covered at the crime, the call's a description, not a name. A covered face frightens before the gun's out
+ *  (`fear` on what a victim or a clerk starts at). */
+export const MASK = { ms: 1000, npc: 12, cop: 30, fear: 0.12 } as const;
+export const MASK_ACT = "crime-mask";
+export const MASKS = {
+  bandana: { code: 1, rank: 1, name: ["bandana", "bandana"] },
+  balaclava: { code: 2, rank: 3, name: ["balaclava", "balaclava"] },
+} as const;
+export type MaskKind = keyof typeof MASKS;
+export const maskOfCode = (c: number): MaskKind | "" => (c === 1 ? "bandana" : c === 2 ? "balaclava" : "");
+/** Nico's back room (rank 5): within `r` m of him upstairs in the Bar, unseen, the stars fall `k` times as fast. */
+export const BACK_ROOM = { rank: 5, r: 5, k: 2 } as const;
+
 /** (plan 170 phase 10) Cold plates (rank 5): fitted front and back before the drive — this long — and the car's
  *  never on the board. Dino has the law in sight within this far of the yard. */
 export const PLATES = { rank: 5, ms: 4000, reach: 4.5 } as const;
@@ -695,6 +711,10 @@ export interface CrimeSelf {
   } | null;
   /** (plan 170 phase 11) the fence today: what he'll still take off me (§), his cut on my cash as hot as it is now */
   fence?: { left: number; cut: number };
+  /** (phase 12) my face covered ("": bare); seen pulling it on (it hides nothing); lying low in Nico's back room */
+  mask?: MaskKind | "";
+  maskSeen?: boolean;
+  lyingLow?: boolean;
   /** (plan 170 phase 10) cars with my cold plates on (their objects); fitting them (done at) */
   cold?: string[];
   plating?: { until: number; ms: number } | null;

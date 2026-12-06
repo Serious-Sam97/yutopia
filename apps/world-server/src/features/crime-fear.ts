@@ -15,6 +15,7 @@ import {
   handoverMs,
   hasPhone,
   LET_GO,
+  MASK,
   nerveOf,
   OFF_MS,
   PHONE_MS,
@@ -91,6 +92,8 @@ export interface FearDeps {
   npcSay(n: Npc, line: readonly [string, string]): void;
   say(p: Player, en: string, pt: string, tone?: "info" | "warn"): void;
   sync(uid: number, force?: boolean): void;
+  /** (plan 170 phase 12) their face is covered: frightening before the gun's said anything */
+  masked?(p: Player): boolean;
   /** the hand-over's done: what they give is the robber's (crime.ts: the wallet, the goods) */
   give(p: Player, v: Victim, now: number, dropped: boolean): void;
   /** …the phone, asked for after (no call from them now) */
@@ -195,7 +198,7 @@ export function crimeFear(room: WorldRoom, D: FearDeps): CrimeFear {
         x: h.x,
         y: h.y,
       };
-      v.fear = Math.max(0, Math.min(1, fearStart(inOf(p, v, h, true))));
+      v.fear = Math.max(0, Math.min(1, fearStart(inOf(p, v, h, true)) + (D.masked?.(p) ? MASK.fear : 0)));
       const st = stanceFor(v.fear, v.nerve, 0);
       if (!room.npcMind?.handsUp(h.key, HOLD_MS, p.x, p.y, ACT[st])) return false;
       v.stance = st;

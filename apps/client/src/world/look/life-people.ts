@@ -2394,7 +2394,7 @@ function outfitOf(base: LifeBase, worn: LifeWorn | null) {
   // (plan 134 phase 4: a made hat's crown alone — its brim, flaps and cups would pull the hair out to them)
   // (and only a hat with a crown: earmuffs, headphones, a visor's or a headband's band leave the hair as it is)
   const hat = wornParts.filter((p) =>
-    /^wear-hat-(?!earmuffs$|headphones$|headband$|visor$|hairclip$)[a-z]+$/.test(p.name),
+    /^wear-hat-(?!earmuffs$|headphones$|headband$|visor$|hairclip$|facecover$)[a-z]+$/.test(p.name),
   );
   const geoOf = (p: LifePart): BufferGeometry => {
     if (hat.length && /^wear-hair-.+-(groom|scalp)$/.test(p.name)) p = { ...p, geometry: hatPressed(p.geometry, hat) };

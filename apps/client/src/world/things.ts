@@ -10,6 +10,7 @@ import {
   parseOutfits,
   wearOutfit,
 } from "@yutopia/shared";
+import { rankOf } from "@yutopia/shared/jobs";
 import { yutopia } from "@/lib/api";
 import { addStrings, trMaybe } from "@/lib/i18n";
 import { entryAt, type ThingEntry, thingSectors, WEAR_SLOTS, type WearSlot } from "@/lib/things";
@@ -84,6 +85,13 @@ export function thingsInput(c: ThingsHost) {
       {},
       ...WEAR_SLOTS.map((s) => ({ [s]: (of?.look[s] as string | undefined) ?? worn[s] ?? "none" })),
     ) as Record<WearSlot, string>,
+    // (plan 170 phase 12)
+    crime: {
+      rank: hud.get().jobs.some((j) => j.job === "criminal" && j.hired)
+        ? rankOf(hud.get().jobs.find((j) => j.job === "criminal")?.xp ?? 0)
+        : 0,
+      mask: hud.get().crime?.mask ?? "",
+    },
   };
 }
 
@@ -218,6 +226,11 @@ export function take(c: ThingsHost): void {
 
 function doEntry(c: ThingsHost, e: ThingEntry): void {
   const [kind, id = ""] = e.key.split(":");
+  // (plan 170 phase 12) a mask on, or the one on off: the server's act (1 s — seen, it hides nothing)
+  if (kind === "mask") {
+    c.send("crime:mask", e.on ? {} : { kind: id });
+    return;
+  }
   if (kind === "outfit" || kind === "wear") {
     const why = cantDress(c);
     if (why !== null) {

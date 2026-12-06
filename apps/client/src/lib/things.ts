@@ -49,6 +49,8 @@ export interface ThingsInput {
   /** the worn look's toggled slots ("none": off) and the worn outfit's own ("none": it hasn't one) */
   worn: Record<WearSlot, string>;
   has: Record<WearSlot, string>;
+  /** (plan 170 phase 12) the criminal's masks: my rank on the job (0: not hired), the one on ("": bare) */
+  crime?: { rank: number; mask: string };
 }
 
 const SOON: [string, string] = ["coming soon", "em breve"];
@@ -95,6 +97,19 @@ export function thingSectors(i: ThingsInput): ThingSector[] {
       ...(can ? {} : { off: true, note: ["not in this outfit", "não está nesta roupa"] as [string, string] }),
     };
   });
+  // (plan 170 phase 12) Nico's people's: a face covered — the bandana, a Wheelman's balaclava
+  if (i.crime && i.crime.rank > 0)
+    for (const [k, en, pt, rank] of [
+      ["bandana", "Bandana over the face", "Bandana no rosto", 1],
+      ["balaclava", "Balaclava", "Balaclava", 3],
+    ] as const)
+      wear.push({
+        key: `mask:${k}`,
+        en,
+        pt,
+        on: i.crime.mask === k,
+        ...(i.crime.rank >= rank ? {} : { off: true, note: ["a Wheelman's", "de Piloto de fuga"] as [string, string] }),
+      });
   const eat: ThingEntry[] = FOOD_ORDER.filter((id) => id in EATEN && has(id)).map((id) => ({
     key: `eat:${id}`,
     en: FOOD_NAMES[id]?.[0] ?? id,

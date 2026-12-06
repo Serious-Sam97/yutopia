@@ -19,6 +19,7 @@ import {
   STOP,
   type StopEnd,
   stopEnds,
+  suspectName,
   TASER,
   WHEEL_STOPPED,
 } from "@yutopia/shared/law";
@@ -80,7 +81,13 @@ export function lawMessages(room: Room, c: LawHost) {
     hud.set({ law: L, lawAt: performance.now() });
     news(was, L);
   });
-  room.onMessage("law:board", (m: ServerMessages["law:board"]) => {
+  room.onMessage("law:board", (m0: ServerMessages["law:board"]) => {
+    // (plan 170 phase 12: an unknown suspect's name comes in both languages — mine kept)
+    const m = {
+      ...m0,
+      wanted: m0.wanted.map((q) => ({ ...q, name: suspectName(q.name, pt()) })),
+      calls: m0.calls.map((q) => ({ ...q, name: suspectName(q.name, pt()) })),
+    };
     // (plan 169 phase 16: an officer told as someone's lost to sight, and as they're seen again)
     const meP = mine(room);
     if (meP && onPolice(meP)) {
@@ -117,8 +124,9 @@ export function lawMessages(room: Room, c: LawHost) {
     // (its time from now, here: the card's own clock)
     hud.set({ lawSaw: { ...m, until: Date.now() + REPORT_MS - 400 } }),
   );
-  room.onMessage("law:call", (m: ServerMessages["law:call"]) => {
+  room.onMessage("law:call", (m0: ServerMessages["law:call"]) => {
     const P = pt();
+    const m = { ...m0, name: suspectName(m0.name, P) };
     // (plan 152 F6a: the dispatcher's line, in my language — the radio's squelch before it)
     // (plan 169 phase 3: by where the call stands — out, a unit en route, on scene, its end; the one I took kept
     // as my card, its place my waypoint till it closes)

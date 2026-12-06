@@ -100,7 +100,7 @@ import { loadThemes } from "./art/themes-load";
 import { mixer } from "./audio";
 import type { BuildController } from "./build/controller";
 import { builderMessages, builderSwing, builderTick } from "./builder";
-import { crimeMessages, crimeTick } from "./crime";
+import { crimeMessages, crimeTick, maskedLook } from "./crime";
 import { Arrival } from "./ctl/arrival";
 import { Whiteboards } from "./ctl/boards";
 import { Cable } from "./ctl/cable";
@@ -3274,6 +3274,8 @@ export class WorldController {
       } as typeof look;
       if (k.charm !== "none") charm = k.charm;
     }
+    // (plan 170 phase 12) a covered face: the mask over their look
+    look = maskedLook(sid, look);
     return {
       name: p.name,
       // focusing: headphones on

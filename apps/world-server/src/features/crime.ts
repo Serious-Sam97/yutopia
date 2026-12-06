@@ -6,6 +6,7 @@ import {
   AIM_MS,
   AIM_REACH,
   aimedAt,
+  BACK_ROOM,
   CAR_COLOUR_NAMES,
   CHANGE_STARS,
   CHOP_INSIDE,
@@ -22,7 +23,6 @@ import {
   DRAW,
   type Fault,
   FENCE,
-  FENCE_CUT,
   FENCE_ID,
   FENCE_REACH,
   faults,
@@ -43,6 +43,10 @@ import {
   inChopYard,
   KIND_NAMES,
   lineOf,
+  MASK,
+  MASK_ACT,
+  MASKS,
+  maskOfCode,
   NICO_BARKS,
   NO_TILL,
   npcWallet,
@@ -153,6 +157,10 @@ export interface CrimeHooks {
   dayOf?: ((day: number) => CrimeDay | null) | null;
   /** (plan 170 phase 9; the tests') which listed cars are hot orders, said outright */
   hotFor?: ((objId: string) => boolean) | null;
+  /** (plan 170 phase 12) their face covered, and nobody saw them cover it: the law has no name for what they do */
+  masked?: (p: Player) => boolean;
+  /** (phase 12) in Nico's back room, a Boss: the stars fall faster */
+  lyingLow?: (p: Player) => boolean;
 }
 
 interface Rec {
@@ -189,6 +197,10 @@ interface Rec {
   plating: { id: string; until: number } | null;
   waved: number;
   snip: { id: string; until: number } | null;
+  /** (phase 12) the face covered (MASKS' code; 0 bare), seen pulling it on; the act on its way (to which, done at) */
+  mask: number;
+  maskSeen: boolean;
+  masking: { to: number; until: number } | null;
   /** (plan 153) a delivery at the chop shop */
   deliver: Deliver | null;
   sent: string;
@@ -258,6 +270,9 @@ registerFeature((room: WorldRoom) => {
         plating: null,
         waved: 0,
         snip: null,
+        mask: 0,
+        maskSeen: false,
+        masking: null,
         deliver: null,
         sent: "",
         look: "",
@@ -449,6 +464,8 @@ registerFeature((room: WorldRoom) => {
       cut: r.hot >= 1 ? fenceCut((Date.now() - (r.hotAt || Date.now())) / T) : 0,
     },
     plating: r.plating ? { until: r.plating.until, ms: PLATES.ms * T } : null,
+    mask: maskOfCode(r.mask),
+    maskSeen: r.mask > 0 && r.maskSeen,
   });
   const takeOf = (uid: number) => {
     const v = fear.mine(uid).find((q) => q.take);
@@ -465,6 +482,38 @@ registerFeature((room: WorldRoom) => {
   const fenceLeft = (r: Rec, rank: number, now: number) =>
     Math.max(0, fenceDay(rank) - (r.fenced?.day === day(now) ? r.fenced.n : 0));
   /** (plan 170 phase 10) an officer on duty in sight of the yard */
+  // ── (plan 170 phase 12, F5a) the mask ──
+  /** everyone's told who's covered (the avatar's: nothing new on the Player — it's at 64 fields) */
+  const masks = (to?: WorldClient) => {
+    const m: Record<string, number> = {};
+    for (const q of room.state.players.values()) {
+      const k = recs.get(q.uid)?.mask ?? 0;
+      if (k) m[q.sid] = k;
+    }
+    if (to) room.send(to, "crime:masks", m);
+    else room.broadcast("crime:masks", m);
+  };
+  /** who'd see them pull it on: a townsperson near, an officer further, the way clear */
+  const maskWitness = (p: Player): string => {
+    const eye = eyeOf(p);
+    for (const q of room.state.players.values())
+      if (
+        q.sid !== p.sid &&
+        room.law?.officer(q) &&
+        sameStreet(q.level, p.level) &&
+        Math.hypot(q.x - p.x, q.y - p.y) <= MASK.cop &&
+        seen(p.level, eyeOf(q), eye)
+      )
+        return q.name;
+    for (const n of room.npcMind?.lookers(p.level, p.x, p.y, MASK.npc) ?? [])
+      if (seen(p.level, npcEye(p.level, n.x, n.y), eye)) return n.name;
+    return "";
+  };
+  const inBackRoom = (p: Player) =>
+    hired(p) &&
+    rankNow(p) >= BACK_ROOM.rank &&
+    p.level === contactLevel() &&
+    Math.hypot(p.x - CONTACT.x, p.y - CONTACT.y) <= BACK_ROOM.r;
   const lawAbout = (p: Player) =>
     [...room.state.players.values()].some(
       (q) => q.sid !== p.sid && room.law?.officer(q) && Math.hypot(q.x - FENCE.x, q.y - FENCE.y) < YARD_WATCH,
@@ -774,6 +823,7 @@ registerFeature((room: WorldRoom) => {
   };
   const fear = crimeFear(room, {
     T,
+    masked: (p) => (recs.get(p.uid)?.mask ?? 0) > 0,
     playerOfUid: (uid) => playerOfUid(uid),
     clientOf: (sid) => clientOf(sid),
     aimOf: (sid) => aims.get(sid)?.target ?? "",
@@ -817,6 +867,7 @@ registerFeature((room: WorldRoom) => {
 
   const till = crimeTill(room, {
     T,
+    masked: (p) => (recs.get(p.uid)?.mask ?? 0) > 0,
     playerOfUid: (uid) => playerOfUid(uid),
     clientOf: (sid) => clientOf(sid),
     aimOf: (sid) => aims.get(sid)?.target ?? "",
@@ -1477,9 +1528,20 @@ registerFeature((room: WorldRoom) => {
       const r = recs.get(uid);
       return r ? Math.round(r.hot + (till.of(uid)?.n ?? 0) + goodsWorth(r.goods)) : 0;
     },
+    masked: (p) => {
+      const r = recs.get(p.uid);
+      return !!r && r.mask > 0 && !r.maskSeen;
+    },
+    lyingLow: (p) => inBackRoom(p),
     lost(uid, why) {
       const r = recs.get(uid);
       if (!r) return;
+      // (phase 12: caught, the mask's off them)
+      if (why === "caught" && r.mask) {
+        r.mask = 0;
+        r.maskSeen = false;
+        masks();
+      }
       const had = Math.round(r.hot + till.lost(uid) + goodsWorth(r.goods));
       r.search = null;
       for (const v of fear.mine(uid)) fear.drop(v.key);
@@ -1980,6 +2042,21 @@ registerFeature((room: WorldRoom) => {
     wireTell(p, { id: L.id, taps: L.taps, done: true });
     sync(p.uid, true);
   });
+  // (plan 170 phase 12) the mask on or off: a 1 s act — seen pulling it on, it hides nothing
+  room.onMessage("crime:mask", (client: WorldClient, m: { kind?: string }) => {
+    const p = room.state.players.get(client.sessionId);
+    if (!p || !free(p) || p.busy || p.act) return;
+    const r = rec(p.uid);
+    const kind = m?.kind === "bandana" || m?.kind === "balaclava" ? m.kind : "";
+    if (kind) {
+      if (!hired(p)) return say(p, "A mask is Nico's people's.", "Máscara é coisa do pessoal do Nico.", "warn");
+      if (rankNow(p) < MASKS[kind].rank)
+        return say(p, "The balaclava's a Wheelman's.", "A balaclava é coisa de Piloto de fuga.", "warn");
+    } else if (!r.mask) return;
+    r.masking = { to: kind ? MASKS[kind].code : 0, until: Date.now() + MASK.ms * T };
+    p.act = MASK_ACT;
+    p.actAt = Date.now();
+  });
   // (rank 3) the snips under the bonnet of a car whose alarm's going: 3 s, and it's dead
   room.onMessage("crime:snip", (client: WorldClient, m: { id?: string }) => {
     const p = room.state.players.get(client.sessionId);
@@ -2154,6 +2231,25 @@ registerFeature((room: WorldRoom) => {
             r.plating = null;
             sync(r.uid, true);
           }
+          // (phase 12: the mask's on, or off)
+          if (r.masking && (p.act !== MASK_ACT || now >= r.masking.until)) {
+            if (p.act === MASK_ACT && now >= r.masking.until) {
+              r.mask = r.masking.to;
+              const by = r.mask ? maskWitness(p) : "";
+              r.maskSeen = !!by;
+              masks();
+              if (by)
+                say(
+                  p,
+                  `${by} saw you pull it on — it hides nothing now.`,
+                  `${by} viu você colocar — agora não esconde nada.`,
+                  "warn",
+                );
+              sync(r.uid, true);
+            }
+            if (p.act === MASK_ACT) p.act = "";
+            r.masking = null;
+          }
           // (the snips through the horn's wire)
           if (r.snip && (p.act !== SNIP_ACT || now >= r.snip.until)) {
             if (p.act === SNIP_ACT && now >= r.snip.until) {
@@ -2194,6 +2290,7 @@ registerFeature((room: WorldRoom) => {
       }
       sync(p.uid, true);
       sack(p);
+      masks(client);
       room.send(client, "crime:board", boardFor(p));
     },
     leave(_client, p) {
@@ -2206,6 +2303,13 @@ registerFeature((room: WorldRoom) => {
         r.picking = "";
         r.lock = null;
         r.slim = null;
+        if (r.mask) {
+          r.mask = 0;
+          r.maskSeen = false;
+          r.masking = null;
+          // (after they're gone from the state: the map's without them)
+          setTimeout(() => room.crime && masks(), 0);
+        }
       }
     },
     dispose() {

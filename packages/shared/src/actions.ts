@@ -198,6 +198,8 @@ export const JOB_ACT_MS: Record<string, number> = {
   "crime-snip": 3000,
   // (plan 170 phase 10) cold plates fitted, front and back
   "crime-plates": 4000,
+  // (plan 170 phase 12) a mask pulled on, or off
+  "crime-mask": 1000,
 };
 export const CONTACT = 0.45;
 // how close you have to be (tiles between the two); a wave carries across a room

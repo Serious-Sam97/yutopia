@@ -22,6 +22,8 @@ export function LawStars() {
   const starIn = useHud((s) => s.law?.starIn ?? 0);
   const at = useHud((s) => s.lawAt ?? 0);
   const known = useHud((s) => s.law?.known ?? true);
+  // (plan 170 phase 12: wanted as a description — my face was covered — or by my name)
+  const anon = useHud((s) => !!s.law?.anon);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!stars || seen || !starIn) return;
@@ -39,7 +41,11 @@ export function LawStars() {
           ★
         </b>
       ))}
-      <i className={seen ? "seen" : ""} data-lamp-sight={seen ? "seen" : known ? "lost" : "unknown"}>
+      <i
+        className={seen ? "seen" : ""}
+        data-lamp-sight={seen ? "seen" : known ? "lost" : "unknown"}
+        data-lamp-anon={anon ? 1 : 0}
+      >
         {seen
           ? P
             ? "À VISTA"
@@ -51,6 +57,7 @@ export function LawStars() {
             : P
               ? "NÃO TE RECONHECEM"
               : "THEY DON'T KNOW YOU"}
+        {anon ? (P ? " · SEM NOME" : " · NO NAME") : ""}
       </i>
     </div>
   );

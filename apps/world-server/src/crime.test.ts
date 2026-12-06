@@ -27,7 +27,7 @@ import {
 } from "@yutopia/shared/crime";
 import { heightAt } from "@yutopia/shared/grounds";
 import { type MoneyNote, payAt, RANK_XP } from "@yutopia/shared/jobs";
-import { type LawSelf, lawStars } from "@yutopia/shared/law";
+import { type LawSelf, lawStars, UNKNOWN_SUSPECT } from "@yutopia/shared/law";
 import { LOCK, lockOf, WIRE } from "@yutopia/shared/lock";
 import { MV_AIM, packMv, yawToByte } from "@yutopia/shared/move";
 import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
@@ -1137,4 +1137,53 @@ test("(170) the fence: a price a thing, the cash at its heat's cut, a day's limi
   b.room.send("crime:fence", {});
   await waitFor(() => b.toasts.some((t) => t.includes("all I take off one person in a day")), 3000);
   assert.equal(b.crime?.hot, 280);
+});
+
+test("(170) the mask: covered unseen, the call's an unknown suspect's — seen pulling it on, or bare, it's their name", async () => {
+  const a = await person(14971, 14971);
+  const b = await person(14972, 14971);
+  const { r, q } = await schemaOf(a);
+  assert.ok(r.crime && r.law);
+  // a mask's Nico's people's
+  a.room.send("crime:mask", { kind: "bandana" });
+  await waitFor(() => a.toasts.some((t) => t.includes("Nico's people")), 3000);
+  await hiredAtTheContact(a);
+  a.room.send("crime:mask", { kind: "balaclava" });
+  await waitFor(() => a.toasts.some((t) => t.includes("Wheelman")), 3000);
+  let wanted: { name: string }[] = [];
+  a.room.onMessage("law:board", (m: { wanted: { name: string }[] }) => {
+    wanted = m.wanted;
+  });
+  // an officer by them as it goes on: it hides nothing
+  const lv = q.level;
+  await standAt(b, q.x + 2, q.y, lv);
+  const qb = (await schemaOf(b)).q;
+  const officer = r.law.officer;
+  r.law.officer = (p: { uid: number }) => p.uid === qb.uid;
+  a.room.send("crime:mask", { kind: "bandana" });
+  await waitFor(() => a.crime?.mask === "bandana", 3000);
+  assert.equal(a.crime?.maskSeen, true);
+  assert.ok(a.toasts.some((t) => t.includes("saw you pull it on")));
+  r.law.officer = officer;
+  assert.equal(r.crime.masked?.(q), false);
+  r.law.filed?.("theft", { uid: q.uid, name: q.name }, { level: lv, x: q.x, y: q.y }, "someone");
+  await waitFor(() => (a.law?.stars ?? 0) > 0, 3000);
+  assert.equal(a.law?.anon, false);
+  await waitFor(() => wanted.some((w) => w.name === q.name), 3000);
+  await waitFor(() => r.law?.ease(q, 5) === true, 4000);
+  // off, and on again with nobody to see
+  a.room.send("crime:mask", {});
+  await waitFor(() => a.crime?.mask === "", 3000);
+  a.room.send("crime:mask", { kind: "bandana" });
+  await waitFor(() => a.crime?.mask === "bandana", 3000);
+  assert.equal(a.crime?.maskSeen, false);
+  assert.equal(r.crime.masked?.(q), true);
+  r.law.filed?.("theft", { uid: q.uid, name: q.name }, { level: lv, x: q.x, y: q.y }, "someone");
+  await waitFor(() => (a.law?.stars ?? 0) > 0 && a.law?.anon === true, 3000);
+  await waitFor(() => wanted.some((w) => w.name === UNKNOWN_SUSPECT), 3000);
+  assert.ok(!wanted.some((w) => w.name === q.name));
+  assert.equal(a.law?.known, true);
+  // the mask off, unseen: not as described
+  a.room.send("crime:mask", {});
+  await waitFor(() => a.crime?.mask === "" && a.law?.known === false, 3000);
 });

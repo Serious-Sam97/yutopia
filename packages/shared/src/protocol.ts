@@ -329,6 +329,8 @@ export interface ClientMessages {
   "crime:track": Record<string, never>;
   // (plan 170 phase 10) cold plates fitted on my order's car (rank 5)
   "crime:plates": { id: string };
+  // (plan 170 phase 12) the mask on (which), or off (no kind)
+  "crime:mask": { kind?: string };
   "crime:fence": Record<string, never>;
   // (plan 153) the lockpick out at a car's door (knelt there; the break-in's from now), out of picks (its alarm) or given
   // up; the burner out or put away (a black candybar in the hand)
@@ -1209,6 +1211,8 @@ export interface ServerMessages {
   "crime:glass": { id: string; x: number; y: number };
   // (plan 170 phase 9) the burner buzzed: a text from Nico (its line comes as a toast)
   "crime:buzz": Record<string, never>;
+  /** (plan 170 phase 12) who's covered: a sid's mask (MASKS' code) — everyone's, whole, at each change */
+  "crime:masks": Record<string, number>;
   // (plan 170 phase 8) what came of the wires: a spark (wrong pair), or the dash lamp — then the coughs to tap on
   // (`start` ms from now, each `coughs` ms after; `blink`: an immobiliser to wait out first); a tap that landed (how
   // many so far), one that flooded it (ms), it's running

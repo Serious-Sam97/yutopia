@@ -17,6 +17,8 @@ import {
   goodPrice,
   handoverMs,
   heatOf,
+  MASKS,
+  maskOfCode,
   nerveOf,
   npcWallet,
   orderBase,
@@ -28,6 +30,7 @@ import {
   wouldBolt,
   wouldDraw,
 } from "./crime.ts";
+import { dispatchLine, suspectName, UNKNOWN_SUSPECT } from "./law.ts";
 
 // (plan 170) The criminal's sums: fear against nerve.
 const ON: FearIn = { aimed: true, head: false, dist: 6, big: false, night: false, friends: 0 };
@@ -157,4 +160,17 @@ test("(170) the fence: his cut by the heat, a thing's price by rank, a day's lim
   assert.equal(goodPrice(watch, 1), 48);
   assert.equal(goodPrice(watch, 4), 64);
   assert.deepEqual([0, 1, 3, 5, 9].map(fenceDay), [400, 400, 1500, 6000, 6000]);
+});
+
+test("(170) the mask: its kinds by rank; an unknown suspect's name said in each language", () => {
+  assert.equal(MASKS.bandana.rank, 1);
+  assert.equal(MASKS.balaclava.rank, 3);
+  assert.equal(maskOfCode(MASKS.balaclava.code), "balaclava");
+  assert.equal(maskOfCode(0), "");
+  assert.equal(suspectName("Ana", true), "Ana");
+  assert.equal(suspectName(UNKNOWN_SUSPECT, false), "an unknown suspect");
+  assert.equal(suspectName(UNKNOWN_SUSPECT, true), "um suspeito desconhecido");
+  const [en, pt] = dispatchLine("robbery", "by the Bar\x1fperto do Bar", 2, UNKNOWN_SUSPECT);
+  assert.ok(en.includes("Suspect an unknown suspect") && !en.includes("\x1f"), en);
+  assert.ok(pt.includes("Suspeito um suspeito desconhecido") && !pt.includes("\x1f"), pt);
 });

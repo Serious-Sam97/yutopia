@@ -3,6 +3,7 @@ import { hasPower } from "@yutopia/shared/admin";
 import { parkedPose } from "@yutopia/shared/car";
 import { nearestLane, pointOn } from "@yutopia/shared/car/lanes";
 import { bearingOf, de, placeName } from "@yutopia/shared/cases";
+import { BACK_ROOM } from "@yutopia/shared/crime";
 import { nightness } from "@yutopia/shared/dark";
 import { BUILDINGS, STATION, wayAt } from "@yutopia/shared/grounds";
 import {
@@ -105,6 +106,7 @@ import {
   tackles,
   UNITS,
   UNITS_ALWAYS_AT,
+  UNKNOWN_SUSPECT,
   type UnitLine,
   unitLine,
   unitsFor,
@@ -272,6 +274,8 @@ interface Rec {
   /** (plan 169 phase 2) as last seen: when, where, heading (a unit vector) and how fast; the car they drove ("" on
    *  foot) and what they wore; seen right now; a unit's search spots are laid in the circle from these */
   desc: { car: string; look: string };
+  /** (plan 170 phase 12) wanted without a name: the face was covered at it, and nobody's seen it since */
+  anon: boolean;
   lastAt: number;
   lastX: number;
   lastY: number;
@@ -434,6 +438,7 @@ registerFeature((room: WorldRoom) => {
         ordered: false,
         booked: null,
         desc: { car: "", look: "" },
+        anon: false,
         lastAt: 0,
         lastX: 0,
         lastY: 0,
@@ -474,7 +479,13 @@ registerFeature((room: WorldRoom) => {
     room.sight?.(level, a, b) ?? true;
   // ── (plan 169 phase 2) sight is a cone and a memory ──
   /** what they'd be described by, now: the car they drive ("" on foot), what they wear */
-  const descOf = (p: Player) => ({ car: p.busy.startsWith("drive:") ? p.busy.slice(6) : "", look: p.avatar });
+  const descOf = (p: Player) => ({
+    car: p.busy.startsWith("drive:") ? p.busy.slice(6) : "",
+    // (plan 170 phase 12: a covered face is part of it — off, unseen, they're not as described)
+    look: p.avatar + (room.crime?.masked?.(p) ? "\x01m" : ""),
+  });
+  /** the name they're wanted by: their own — or none, the face covered at it */
+  const nameOf = (r: Rec) => (r.anon ? UNKNOWN_SUSPECT : r.name);
   /** still as described? (a car left, another taken, a change of clothes: not them, to a unit that isn't close) */
   const asDescribed = (r: Rec, p: Player) => {
     const d = descOf(p);
@@ -525,7 +536,7 @@ registerFeature((room: WorldRoom) => {
       wanted.push({
         uid: r.uid,
         sid: p.sid,
-        name: r.name,
+        name: nameOf(r),
         stars: r.stars,
         x: Math.round(r.cx),
         y: Math.round(r.cy),
@@ -576,24 +587,27 @@ registerFeature((room: WorldRoom) => {
     const lastAt = r.last.get(pd.kind) ?? 0;
     r.last.set(pd.kind, now);
     if (now - lastAt < REPEAT_MS * T && r.stars > 0) return;
+    // (plan 170 phase 12, F5a: the face covered at it — a description, no name; bare at any of it, they're named)
+    const who = playerOf(pd.uid);
+    const covered = !!who && !!room.crime?.masked?.(who);
     if (r.stars <= 0) {
       r.since = now;
       r.unclean = false;
-    }
+      r.anon = covered;
+    } else if (!covered) r.anon = false;
     r.stars = starsAfter(r.stars, pd.kind);
     r.charges = [...r.charges.filter((k) => k !== pd.kind), pd.kind].slice(-6);
     // (the circle where it was done — an officer seeing them moves it; plan 152: never centred on them)
     place(r, pd.x, pd.y, pd.level, now);
     r.seenAt = now;
     // (plan 169 phase 2: seen at it — described as they are now; no way they were heading known yet)
-    const who = playerOf(pd.uid);
     if (who) r.desc = descOf(who);
     Object.assign(r, { lastAt: now, lastX: pd.x, lastY: pd.y, hv: 0 });
     const call: LawCall = {
       id: pd.id,
       kind: pd.kind,
       uid: pd.uid,
-      name: pd.name,
+      name: nameOf(r),
       stars: r.stars,
       x: Math.round(pd.x),
       y: Math.round(pd.y),
@@ -1010,6 +1024,7 @@ registerFeature((room: WorldRoom) => {
 
   const clear = (r: Rec) => {
     r.stars = 0;
+    r.anon = false;
     r.last.clear();
     r.charges = [];
     r.ordered = false;
@@ -1075,10 +1090,20 @@ registerFeature((room: WorldRoom) => {
       seen: r.stars > 0 && r.seenNow,
       starIn:
         r.stars > 0 && !r.seenNow && !r.cuffedBy
-          ? Math.max(0, Math.round(((out ? lostAfter(r.stars) : searchAfter(r.stars)) * T - (now - r.seenAt)) / T))
+          ? Math.max(
+              0,
+              Math.round(
+                ((out ? lostAfter(r.stars) : searchAfter(r.stars)) *
+                  T *
+                  (room.crime?.lyingLow?.(p) ? 1 / BACK_ROOM.k : 1) -
+                  (now - r.seenAt)) /
+                  T,
+              ),
+            )
           : 0,
       last: r.stars > 0 && !r.seenNow && r.lastAt ? { x: Math.round(r.lastX), y: Math.round(r.lastY) } : null,
       known: r.stars > 0 ? asDescribed(r, p) : true,
+      anon: r.stars > 0 && r.anon,
       // (plan 169 phase 5)
       loose: !!r.cuffedBy && !!r.loose,
       searched: !!r.searched,
@@ -1191,6 +1216,7 @@ registerFeature((room: WorldRoom) => {
     r.jail = now + jailMs(n, r.priors) * T;
     // (plan 147: what was on them hot — taken as evidence; phase 10: counted aloud, onto a shelf of the cage)
     const cash = room.crime?.hotOf(r.uid) ?? 0;
+    r.anon = false;
     room.crime?.lost(r.uid, "caught");
     if (cash > 0) {
       const at = shelve(r.name, fmtMoney(cash));
@@ -3253,15 +3279,29 @@ registerFeature((room: WorldRoom) => {
           cops.some((c) => c.downUntil <= now && c.npc.level === p.level && spots(r, p, copEyes(c)));
         const was = r.seenNow;
         r.seenNow = seenBy;
-        if (seenBy) sighted(r, p, now);
-        else {
+        if (seenBy) {
+          sighted(r, p, now);
+          // (plan 170 phase 12: seen bare-faced by one who knows them for the one — the face has a name now)
+          if (r.anon && !room.crime?.masked?.(p)) {
+            r.anon = false;
+            say(
+              p.sid,
+              "They've seen your face: you're wanted by name.",
+              "Viram seu rosto: procurado pelo nome.",
+              "warn",
+            );
+            pushBoard(true);
+          }
+        } else {
           // (just lost: the circle drifts on the way they were going, a while)
           if (r.hv > 0 && now - r.lastAt < DRIFT.ms * T) {
             r.cx += r.hx * r.hv * 0.5;
             r.cy += r.hy * r.hv * 0.5;
           }
           // (the stars fall one at a time: each its own wait, the last taking the rest with it)
-          if (!inCircle(r, p) ? now - r.seenAt > lostAfter(r.stars) * T : now - r.seenAt > searchAfter(r.stars) * T) {
+          // (plan 170 phase 12: lying low in Nico's back room, twice as fast)
+          const low = room.crime?.lyingLow?.(p) ? 1 / BACK_ROOM.k : 1;
+          if (now - r.seenAt > (!inCircle(r, p) ? lostAfter(r.stars) : searchAfter(r.stars)) * T * low) {
             if (r.stars > 1) {
               r.stars--;
               r.seenAt = now;

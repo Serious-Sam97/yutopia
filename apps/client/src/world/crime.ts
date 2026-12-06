@@ -1,4 +1,4 @@
-import type { ServerMessages } from "@yutopia/shared";
+import type { AvatarLayers, ServerMessages } from "@yutopia/shared";
 import { type CrimeSelf, PLATES, SEEN, SHOUTS } from "@yutopia/shared/crime";
 import { fmtMoney, rankOf } from "@yutopia/shared/jobs";
 import { WIRE } from "@yutopia/shared/lock";
@@ -34,6 +34,30 @@ type Room = NonNullable<WorldController["room"]>;
 const pt = () => lang() === "pt";
 const mine = (room: Room | null | undefined) => (room ? room.state.players.get(room.sessionId) : undefined);
 
+// ── (plan 170 phase 12) the mask ──
+const masksNow = new Map<string, number>();
+const maskLooks = new Map<string, { base: AvatarLayers; kind: number; out: AvatarLayers }>();
+/** A covered face's look: the balaclava over the whole head (no hair, no beard showing), the bandana tied over the
+ *  nose — in place of the hat, dark. The same object while nothing's changed (the people's rebuild is by it). */
+export function maskedLook(sid: string, base: AvatarLayers): AvatarLayers {
+  const kind = masksNow.get(sid) ?? 0;
+  if (!kind) {
+    if (maskLooks.size) maskLooks.delete(sid);
+    return base;
+  }
+  const was = maskLooks.get(sid);
+  if (was && was.base === base && was.kind === kind) return was.out;
+  const out = {
+    ...base,
+    accessory: kind === 2 ? "balaclava" : "facecover",
+    accessoryColor: kind === 2 ? "#17181b" : "#232a36",
+    beard: "none",
+    ...(kind === 2 ? { hair: "bald" } : null),
+  } as unknown as AvatarLayers;
+  maskLooks.set(sid, { base, kind, out });
+  return out;
+}
+
 // ── the server's word ──
 export function crimeMessages(room: Room, c: CrimeHost) {
   room.onMessage("crime", (m: ServerMessages["crime"]) => {
@@ -66,6 +90,11 @@ export function crimeMessages(room: Room, c: CrimeHost) {
   // (plan 170 phase 7) what's felt of the lock under my pick — the panel's; a window broken near: heard
   room.onMessage("crime:lockfeel", (m: ServerMessages["crime:lockfeel"]) => {
     hud.set({ lockFeel: { ...m, seq: (hud.get().lockFeel?.seq ?? 0) + 1 } });
+  });
+  // (plan 170 phase 12) who's covered: their look's with it (controller.avatarState reads maskedLook)
+  room.onMessage("crime:masks", (m: ServerMessages["crime:masks"]) => {
+    masksNow.clear();
+    for (const [sid, k] of Object.entries(m)) masksNow.set(sid, k);
   });
   // (plan 170 phase 9) the burner buzzed: a text from Nico (its line comes as a toast)
   room.onMessage("crime:buzz", () => void import("./crime-sound").then((s) => s.buzz()));

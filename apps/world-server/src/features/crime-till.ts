@@ -10,6 +10,7 @@ import {
   fearStart,
   fearStep,
   hasShotgun,
+  MASK,
   nerveOf,
   SAFE,
   safeCash,
@@ -76,6 +77,8 @@ export interface TillDeps {
   aimOf(sid: string): string;
   free(p: Player): boolean;
   hired(p: Player): boolean;
+  /** (plan 170 phase 12) their face is covered */
+  masked?(p: Player): boolean;
   rankOf(p: Player): number;
   npcSay(n: Npc, line: readonly [string, string]): void;
   say(p: Player, en: string, pt: string, tone?: "info" | "warn"): void;
@@ -212,7 +215,7 @@ export function crimeTill(room: WorldRoom, D: TillDeps): CrimeTill {
         level: h.level,
         x: h.x,
         y: h.y,
-        fear: fearStart({ aimed: true, head: false, dist, big, night, friends: 0 }),
+        fear: fearStart({ aimed: true, head: false, dist, big, night, friends: 0 }) + (D.masked?.(p) ? MASK.fear : 0),
         // (the place's: its keeper's job — a bartender's nerve isn't a barista's)
         nerve: nerveOf(h.key, job),
         stage: "hands",

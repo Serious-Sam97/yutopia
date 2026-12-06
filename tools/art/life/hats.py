@@ -77,12 +77,25 @@ SKIN = {}
 
 def skin_r(az, el):
     """how far the skin is off the head's middle that way (rays out to the body's surface)"""
-    key = (round(az, 4), round(el, 4))
+    key = (round(az, 4), round(el, 4), OUTSIDE[0])
     if key not in SKIN:
         d = dirof(az, el)
-        hit = BODY.ray_cast(Vector(tuple(map(float, C))), Vector(tuple(map(float, d))), 0.4)
-        SKIN[key] = hit[3] if hit[0] is not None else 0.09
+        r = None
+        if OUTSIDE[0]:
+            # (a mask's: over the face the first skin out of the head's middle is the mouth's own inside — the ray
+            # comes in from outside instead, to the outermost; a shoulder in its way, the plain ray after all)
+            far = 0.3
+            hit = BODY.ray_cast(Vector(tuple(map(float, C + d * far))), Vector(tuple(map(float, -d))), far)
+            if hit[0] is not None and 0.05 < far - hit[3] < 0.17:
+                r = far - hit[3]
+        if r is None:
+            hit = BODY.ray_cast(Vector(tuple(map(float, C))), Vector(tuple(map(float, d))), 0.4)
+            r = hit[3] if hit[0] is not None else 0.09
+        SKIN[key] = r
     return SKIN[key]
+
+
+OUTSIDE = [False]
 
 
 # (the hair's room under a hat: the game presses the hair inside it — lifePeople hatPressed)
@@ -357,6 +370,10 @@ KINDS = {
     "earmuffs": {"fabric": "boucle", "muffs": "fur"},
     "headphones": {"fabric": None, "muffs": "phones"},
     "hairclip": {"fabric": None, "clip": True},
+    # (plan 170 phase 12: the criminal's — a face covered. The balaclava: the whole head and the neck, an opening at
+    # the eyes; the face cover: a bandana tied over the nose, its corner hanging off the chin)
+    "balaclava": {"cut": (-0.092, -0.078, -0.07), "thick": 0.003, "fabric": "knit", "room": 0.3, "mask": "balaclava"},
+    "facecover": {"cut": (-0.1, -0.05, -0.04), "thick": 0.0015, "fabric": "linen", "room": 0.8, "mask": "face"},
 }
 
 LOOKS = {
@@ -374,6 +391,10 @@ def build(kind):
     """the hat's parts: (role, V, F); role "upper" in their colour (the game's), the rest as made"""
     k = KINDS[kind]
     parts = []
+    if k.get("mask") == "balaclava":
+        return balaclava(kind, k)
+    if k.get("mask") == "face":
+        return facecover(kind, k)
     if k.get("muffs"):
         return muffs(kind, k)
     if k.get("clip"):
@@ -384,6 +405,7 @@ def build(kind):
         return visor(kind, k)
 
     ROOM[0] = k.get("room", 1.0)
+    OUTSIDE[0] = False
     FLAT_TOP[0] = bool(k.get("flat") or k.get("beret"))
     shape = None
     if kind in ("beanie", "pompom"):
@@ -667,6 +689,170 @@ def bandana_knot(k, edge, azs):
         tv, tf = tubes_along([path], 0.014, nr=8, flat=0.12, up=lambda q: out_of(q))
         out.append(("upper", tv, tf))
     return out
+
+
+def neck_r(p, z):
+    """how far the neck's skin is off its own axis toward `p`, at height `z`"""
+    a = np.array([0.0, HEADJ[1], z])
+    d = np.array([p[0] - a[0], p[1] - a[1], 0.0])
+    d = unit(d)
+    hit = BODY.ray_cast(Vector(tuple(map(float, a))), Vector(tuple(map(float, d))), 0.3)
+    return a, d, (hit[3] if hit[0] is not None else 0.06)
+
+
+def clear_skin(R, margin):
+    """every point of the rings at least `margin` off the skin, along its own ray from the head's middle (the
+    smoothing pulls cloth into what stands out: the nose, the chin, the ears)"""
+    for row in R:
+        for i, p in enumerate(row):
+            d = p - C
+            n = float(np.linalg.norm(d))
+            az = math.atan2(d[0], -d[1])
+            el = math.asin(max(-1.0, min(1.0, d[2] / max(n, 1e-9))))
+            want = skin_r(az, el) + margin
+            if n < want:
+                row[i] = C + d / n * want
+    return R
+
+
+def balaclava(kind, k):
+    """a balaclava: knit over the whole head and down the neck, one opening at the eyes, hemmed"""
+    OUTSIDE[0] = True
+    ROOM[0] = k.get("room", 1.0)
+    FLAT_TOP[0] = False
+    R, top, azs = crown(k, NA=80, NT=32, extra=k["thick"])
+    for _ in range(2):
+        R = clear_skin(R, k["thick"] + 0.0025)
+        R[:, :] = 0.6 * R + 0.2 * (np.roll(R, 1, 1) + np.roll(R, -1, 1))
+    R = clear_skin(R, k["thick"] + 0.002)
+    # (down the neck: a few rings on from the opening, closing on the neck's own skin)
+    edge = R[-1]
+    drop = 0.075
+    rows = []
+    for j in range(1, 7):
+        t = j / 6
+        row = []
+        for q in edge:
+            z = q[2] - drop * t
+            a, d, r = neck_r(q, z)
+            hug = a + d * (r + 0.006)
+            w = float(smooth(0.0, 0.7, t))
+            row.append(np.array([q[0], q[1], z]) * (1 - w) + hug * w)
+        rows.append(np.array(row))
+    R = np.vstack([R, np.array(rows)])
+    for _ in range(2):
+        R[-8:-1] = 0.5 * R[-8:-1] + 0.25 * (R[-9:-2] + R[-7:])
+        R[-7:] = 0.5 * R[-7:] + 0.25 * (np.roll(R[-7:], 1, 1) + np.roll(R[-7:], -1, 1))
+    V, F = grid_mesh(R, top)
+    V = np.array(V)
+    # (the eyes' opening: an oval across both, the brow over it and the nose's bridge under)
+    ez = EYE[2] + 0.002
+
+    def in_eyes(c):
+        az = math.atan2(c[0], -(c[1] - C[1]))
+        return (az / 0.82) ** 2 + ((c[2] - ez) / 0.019) ** 2 < 1.0 and c[1] < C[1]
+
+    keep = [f for f in F if not in_eyes(V[list(f)].mean(0))]
+    Vt, Ft = thicken(V, keep, k["thick"], inward=True)
+    parts = [("upper", Vt, Ft)]
+    # (its hem: the opening's own edge, a stitched roll — the loop of edges the oval left)
+    from collections import defaultdict
+
+    cnt = defaultdict(int)
+    for f in keep:
+        for i in range(len(f)):
+            e = tuple(sorted((f[i], f[(i + 1) % len(f)])))
+            cnt[e] += 1
+    rim = [e for e, n_ in cnt.items() if n_ == 1 and abs(V[e[0]][2] - ez) < 0.04 and V[e[0]][1] < C[1]]
+    nxt = defaultdict(list)
+    for a, b in rim:
+        nxt[a].append(b)
+        nxt[b].append(a)
+    if rim:
+        loop = [rim[0][0]]
+        prev = None
+        while True:
+            cand = [x for x in nxt[loop[-1]] if x != prev]
+            if not cand or cand[0] == loop[0]:
+                break
+            prev = loop[-1]
+            loop.append(cand[0])
+            if len(loop) > len(rim) + 2:
+                break
+        Pth = np.array([V[i] for i in loop] + [V[loop[0]]])
+        for _ in range(2):
+            Pth[1:-1] = 0.5 * Pth[1:-1] + 0.25 * (Pth[:-2] + Pth[2:])
+        hv, hf = tubes_along([Pth], 0.0028, nr=8, up=lambda q: out_of(q))
+        parts.append(("upper", hv, hf))
+    # (the neck's hem)
+    E = np.vstack([R[-1], R[-1][:1]])
+    ev, ef = tubes_along([E], 0.0026, nr=8)
+    parts.append(("upper", ev, ef))
+    return parts
+
+
+def facecover(kind, k):
+    """a bandana tied over the face: its top edge across the nose's bridge and back over the ears to a knot at the
+    nape, the cloth over the mouth and the chin, its corner hanging in front"""
+    OUTSIDE[0] = True
+    ROOM[0] = k.get("room", 1.0)
+    f_hi = EYE[2] - EAR[2] - 0.024
+    s_hi = {**k, "cut": (f_hi, 0.004, -0.012)}
+    s_lo = {**k, "cut": k["cut"]}
+    azs = np.linspace(0, 2 * math.pi, 96, endpoint=False)
+    NR = 9
+    rows = []
+    for i in range(NR):
+        t = i / (NR - 1)
+        spec = {**k, "cut": tuple(a + (b - a) * t for a, b in zip(s_hi["cut"], s_lo["cut"], strict=True))}
+        row = []
+        for az in azs:
+            e = el_at(spec, az, 0.003)
+            r = skin_r(az, e) + allowance(az, e) * (0.3 + 0.7 * float(smooth(1.2, 2.2, abs(((az + math.pi) % (2 * math.pi)) - math.pi)))) + 0.003
+            row.append(C + dirof(az, e) * r)
+        rows.append(np.array(row))
+    R = np.array(rows)
+    # (in front the cloth spans the nose to the chin — it doesn't dip to the lips: each ring's front eased out to the
+    # line between the nose's tip and the chin's)
+    for _ in range(3):
+        R[:, :] = 0.5 * R + 0.25 * (np.roll(R, 1, 1) + np.roll(R, -1, 1))
+    for _ in range(3):
+        R[1:-1] = 0.5 * R[1:-1] + 0.25 * (R[:-2] + R[2:])
+    front = np.array([float(smooth(1.0, 0.0, abs(((az + math.pi) % (2 * math.pi)) - math.pi))) for az in azs])
+    ymin = R[:, :, 1].min(0)
+    for i in range(1, NR):
+        R[i, :, 1] = R[i, :, 1] * (1 - 0.6 * front) + np.minimum(R[i, :, 1], ymin + 0.004) * 0.6 * front
+    R = clear_skin(R, k["thick"] + 0.003)
+    R[:, :] = 0.6 * R + 0.2 * (np.roll(R, 1, 1) + np.roll(R, -1, 1))
+    R = clear_skin(R, k["thick"] + 0.0025)
+    # (the corner: on down from the chin, hanging — a triangle, with a fold or two)
+    rng = np.random.default_rng(11)
+    ph = rng.random(3) * 6.28
+    hang = []
+    for j in range(1, 6):
+        t = j / 5
+        row = R[-1].copy()
+        w = front ** (1.0 + 2.0 * t)
+        row[:, 2] -= 0.075 * t * w
+        row[:, 1] += 0.012 * t * w + 0.002 * np.sin(azs * 9 + ph[0]) * t * w
+        # (where it doesn't hang it stays the hem: the rows pinch together there)
+        hang.append(row)
+    R = np.vstack([R, np.array(hang)])
+    V, F = grid_mesh(R, None)
+    V = np.array(V)
+    # (no cloth where nothing hangs: the pinched faces off)
+    keep = []
+    for f in F:
+        P = V[list(f)]
+        if np.linalg.norm(P[0] - P[3]) + np.linalg.norm(P[1] - P[2]) > 0.0012:
+            keep.append(f)
+    Vt, Ft = thicken(V, keep, k["thick"], inward=True)
+    parts = [("upper", Vt, Ft)]
+    E = np.vstack([R[0], R[0][:1]])
+    ev, ef = tubes_along([E], 0.0016, nr=6, up=lambda q: out_of(q))
+    parts.append(("upper", ev, ef))
+    parts += bandana_knot(k, R[2], azs)
+    return parts
 
 
 def headband(kind, k):

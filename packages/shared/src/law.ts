@@ -250,13 +250,23 @@ export function plateFor(id: string, plate = ""): string {
 }
 
 /** (plan 152 F6a) The dispatcher's line for a call (EN, PT): the crime, where, the stars, who. `where` "en\x1fpt". */
+/** (plan 170 phase 12) A suspect nobody saw the face of: the call's, the board's name ("en\x1fpt"). */
+export const UNKNOWN_SUSPECT = "an unknown suspect\x1fum suspeito desconhecido";
+/** A suspect's name as it's said in a language (a name's itself; the unknown's, that language's). */
+export const suspectName = (name: string, pt: boolean): string => {
+  const [en, p = en] = name.split("\x1f");
+  return pt ? p : en;
+};
 export function dispatchLine(kind: CrimeKind, where: string, stars: number, name: string): [string, string] {
   const [wen, wpt = wen] = where.split("\x1f");
   const [cen, cpt] = CRIMES[kind].name;
   const units = Math.max(1, unitsFor(stars));
   return [
-    `All units: ${cen.toLowerCase()} ${wen}. Suspect ${name}, ${stars} star${stars === 1 ? "" : "s"}. ${units === 1 ? "One unit" : `${units} units`} responding.`,
-    `Todas as viaturas: ${cpt.toLowerCase()} ${wpt}. Suspeito ${name}, ${stars} estrela${stars === 1 ? "" : "s"}. ${units === 1 ? "Uma viatura" : `${units} viaturas`} a caminho.`,
+    `All units: ${cen.toLowerCase()} ${wen}. Suspect ${name}, ${stars} star${stars === 1 ? "" : "s"}. ${units === 1 ? "One unit" : `${units} units`} responding.`.replace(
+      `Suspect ${name}`,
+      `Suspect ${suspectName(name, false)}`,
+    ),
+    `Todas as viaturas: ${cpt.toLowerCase()} ${wpt}. Suspeito ${suspectName(name, true)}, ${stars} estrela${stars === 1 ? "" : "s"}. ${units === 1 ? "Uma viatura" : `${units} viaturas`} a caminho.`,
   ];
 }
 
@@ -420,7 +430,7 @@ export function callLine(call: LawCall, unit: string, seed: number): [string, st
       .replace("{crime}", cen.toLowerCase())
       .replace("{wherept}", wpt)
       .replace("{where}", wen)
-      .replace("{name}", call.name)
+      .replace("{name}", suspectName(call.name, t0 !== en))
       .replace("{stars}", String(call.stars))
       .replace("{unit}", unit);
   const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -492,6 +502,8 @@ export interface LawSelf {
   starIn?: number;
   last?: { x: number; y: number } | null;
   known?: boolean;
+  /** (plan 170 phase 12) wanted as an unknown suspect: a description, no name (my face was covered) */
+  anon?: boolean;
   /** (plan 169 phase 5) cuffed and torn loose of the grip (nobody's hand on me: I may run); searched already */
   loose?: boolean;
   searched?: boolean;

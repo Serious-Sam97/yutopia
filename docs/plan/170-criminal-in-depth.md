@@ -395,3 +395,21 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Tests: shared (the cut's four bands, a thing's price by rank, the limit's bounds); world-server (a watch and cash
   sold at heat's cut, the limit met and the rest kept, refused while wanted).
   Left: no haggling; the limit's per calendar day of the server, not of the game's.
+- **Phase 12 — unknown, till seen** (F5a). **The mask**: the bandana tied over the nose (anyone hired) and the
+  balaclava (a Wheelman's) — on or off from the second wheel's Wear (`crime:mask`, a 1 s act `crime-mask`); the
+  server's (`Rec.mask`), told to everyone whole (`crime:masks`: nothing new on the Player) and drawn as the look's
+  own (`maskedLook`: the hat's slot, dark; the balaclava over hair and beard). Both **modelled** in
+  `tools/art/life/hats.py` (`balaclava`: the crown down the face and the neck, an eyes' opening hemmed; `facecover`:
+  nose to chin, its corner hanging, the knot at the nape — rays in from outside for the face, `clear_skin`), man and
+  woman. **Seen pulling it on** (a townsperson within 12 m, an officer within 30, the way clear) it hides nothing —
+  said. **Covered at it, the call's "an unknown suspect"** (`UNKNOWN_SUSPECT`, `suspectName`: the board, the
+  dispatcher's line, the MDT; `Rec.anon`, `LawSelf.anon` — "NO NAME" by the stars); bare at any of it, or seen
+  bare-faced by one who knows them for the one, it's their name. The mask's part of the description (`descOf`): off,
+  unseen, they're not as described. A covered face frightens before the gun's said anything (`MASK.fear` on what a
+  victim and a clerk start at). Caught, it's off. **Nico's back room** (`BACK_ROOM`, a Boss's): within 5 m of him,
+  unseen, the stars fall twice as fast (`CrimeHooks.lyingLow`).
+  Tests: shared (kinds by rank, the unknown's name in each language, the dispatcher's line); world-server (refused
+  unhired, the balaclava under rank 3; an officer by: seen, named; unseen: unknown on the board, known till the mask's
+  off).
+  Left: no bag of clothes carried (a change is the wheel's outfits, as plan 153's); the back room is a radius, not
+  walls; the act has no clip yet (18); a record's booking is by name always (caught, the mask's off).
