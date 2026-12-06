@@ -15,6 +15,51 @@ const ctxOf = () => {
 };
 const fx = () => mixer.buses.effects;
 
+// (plan 172 phase 17) CC0 recordings of the detective's own (public/sfx/detective, CREDITS.md: found by
+// tools/sfx-detective-search.mjs, cut by tools/sfx-weather.mjs): the meter's tick, a tape's hiss, a radio between
+// stations, a lamp's glass, the lair's bed, wings, held under, a whisper, dragged, the stamp, the cage's gate, a rope
+// cut. A slot's take if it's there, else what was made here before it (`stand`).
+const TAKES = {
+  geiger: 6,
+  bulb: 1,
+  wings: 1,
+  under: 2,
+  whisper: 1,
+  drag: 3,
+  stamp: 1,
+  gate: 1,
+  rope: 1,
+  tape: 0,
+  static: 0,
+  drone: 0,
+} as const;
+export type RecSlot = keyof typeof TAKES;
+/** One of a slot's takes (a bed — tape, static, drone — for `len` s, faded in and out); `pan` −1 … 1 */
+export function recorded(
+  slot: RecSlot,
+  o: { gain?: number; rate?: number; pan?: number; len?: number; stand?: () => void } = {},
+) {
+  const ctx = ctxOf();
+  if (!ctx) return;
+  const n = TAKES[slot];
+  const name = n ? `detective/${slot}-${1 + Math.floor(Math.random() * n)}` : `detective/${slot}`;
+  void sample(ctx, name).then((b) => {
+    if (!b) return o.stand?.();
+    const p = ctx.createStereoPanner();
+    p.pan.value = Math.max(-1, Math.min(1, o.pan ?? 0));
+    p.connect(fx());
+    const bed = n === 0;
+    const stop = playSample(ctx, b, {
+      gain: o.gain ?? 0.5,
+      rate: o.rate ?? 1,
+      out: p,
+      loop: bed,
+      fadeIn: bed ? 0.4 : undefined,
+    });
+    if (bed || o.len) setTimeout(() => stop(bed ? 0.8 : 0.1), (o.len ?? 3) * 1000);
+  });
+}
+
 function tone(freqs: [number, number][], vol: number, len: number, type: OscillatorType = "sine") {
   const ctx = ctxOf();
   if (!ctx) return;
@@ -127,6 +172,11 @@ export function tell(d: number, pan: number, ms = 700) {
 }
 /** (plan 172 phase 8, the rest) Nearer its lair: a radio's hiss, thicker each band (1 … 3) */
 export function hiss(band: number) {
+  recorded("static", { gain: 0.05 + band * 0.05, len: 1.4 + band * 0.6, stand: () => hissMade(band) });
+  // (the lair's bed under it, at the last band)
+  if (band >= 3) recorded("drone", { gain: 0.22, len: 9 });
+}
+function hissMade(band: number) {
   const ctx = ctxOf();
   if (!ctx) return;
   const len = 1.2 + band * 0.5;
@@ -151,6 +201,9 @@ export function hiss(band: number) {
 }
 /** The theory committed: the board closed — a stamp, twice, low */
 export function commit() {
+  recorded("stamp", { gain: 0.7, stand: commitMade });
+}
+function commitMade() {
   tone(
     [
       [82, 0],
@@ -165,6 +218,9 @@ export function commit() {
 }
 /** The cage: its door drawn, a cylinder swung shut */
 export function cage() {
+  recorded("gate", { gain: 0.5, stand: cageMade });
+}
+function cageMade() {
   const ctx = ctxOf();
   if (!ctx) return;
   const t = ctx.currentTime;

@@ -1,0 +1,142 @@
+{
+  "geiger": [
+    {
+      "id": "555934",
+      "user": "cookies+policy",
+      "title": "Geiger Counter Hotspot (Sweeping)",
+      "url": "https://freesound.org/people/cookies+policy/sounds/555934/",
+      "files": [
+        "geiger-1.mp3",
+        "geiger-2.mp3",
+        "geiger-3.mp3",
+        "geiger-4.mp3",
+        "geiger-5.mp3",
+        "geiger-6.mp3"
+      ]
+    }
+  ],
+  "tape": [
+    {
+      "id": "430975",
+      "user": "kijjaz",
+      "title": "Tape Hiss from Blank Tape - Dolby B-NR",
+      "url": "https://freesound.org/people/kijjaz/sounds/430975/",
+      "files": [
+        "tape.mp3"
+      ]
+    }
+  ],
+  "static": [
+    {
+      "id": "125392",
+      "user": "thegoose09",
+      "title": "Radio Static.wav",
+      "url": "https://freesound.org/people/thegoose09/sounds/125392/",
+      "files": [
+        "static.mp3"
+      ]
+    }
+  ],
+  "bulb": [
+    {
+      "id": "558969",
+      "user": "sandb1ns",
+      "title": "Fluorescent Lightbulb Break.wav",
+      "url": "https://freesound.org/people/sandb1ns/sounds/558969/",
+      "files": [
+        "bulb-1.mp3"
+      ]
+    }
+  ],
+  "drone": [
+    {
+      "id": "810373",
+      "user": "CVLTIV8R",
+      "title": "Bass Drone Pad 258 Hz with higher freq chaos",
+      "url": "https://freesound.org/people/CVLTIV8R/sounds/810373/",
+      "files": [
+        "drone.mp3"
+      ]
+    }
+  ],
+  "wings": [
+    {
+      "id": "561009",
+      "user": "TurboFool",
+      "title": "Light Wing Flap",
+      "url": "https://freesound.org/people/TurboFool/sounds/561009/",
+      "files": [
+        "wings-1.mp3"
+      ]
+    }
+  ],
+  "under": [
+    {
+      "id": "321463",
+      "user": "killbaybee",
+      "title": "Drowning Girl 5.wav",
+      "url": "https://freesound.org/people/killbaybee/sounds/321463/",
+      "files": [
+        "under-1.mp3",
+        "under-2.mp3"
+      ]
+    }
+  ],
+  "whisper": [
+    {
+      "id": "234044",
+      "user": "RaspberryTickle",
+      "title": "Creepy Whispering",
+      "url": "https://freesound.org/people/RaspberryTickle/sounds/234044/",
+      "files": [
+        "whisper-1.mp3"
+      ]
+    }
+  ],
+  "drag": [
+    {
+      "id": "798753",
+      "user": "randbsoundbites",
+      "title": "Pushing or dragging a heavy object",
+      "url": "https://freesound.org/people/randbsoundbites/sounds/798753/",
+      "files": [
+        "drag-1.mp3",
+        "drag-2.mp3",
+        "drag-3.mp3"
+      ]
+    }
+  ],
+  "stamp": [
+    {
+      "id": "470710",
+      "user": "I.fekry",
+      "title": "traditional stamp.wav",
+      "url": "https://freesound.org/people/I.fekry/sounds/470710/",
+      "files": [
+        "stamp-1.mp3"
+      ]
+    }
+  ],
+  "gate": [
+    {
+      "id": "682775",
+      "user": "thomasanthony321",
+      "title": "Metal gate closing.WAV",
+      "url": "https://freesound.org/people/thomasanthony321/sounds/682775/",
+      "files": [
+        "gate-1.mp3"
+      ]
+    }
+  ],
+  "rope": [
+    {
+      "id": "540266",
+      "user": "zepurple",
+      "title": "cut rope.wav",
+      "url": "https://freesound.org/people/zepurple/sounds/540266/",
+      "files": [
+        "rope-1.mp3"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,305 @@
+{
+  "_": "The detective's sound candidates (plan 172 phase 17): node tools/sfx-detective-search.mjs. All CC0 (Freesound).",
+  "geiger": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "555934",
+        "user": "cookies+policy",
+        "title": "Geiger Counter Hotspot (Sweeping)",
+        "preview": "https://cdn.freesound.org/previews/555/555934_10713160-hq.mp3",
+        "url": "https://freesound.org/people/cookies+policy/sounds/555934/",
+        "dur": 15.9,
+        "downloads": 1021,
+        "note": "\"geiger counter click\""
+      }
+    ],
+    "pick": 0
+  },
+  "tape": {
+    "kind": "loop",
+    "from": [
+      {
+        "id": "452910",
+        "user": "kyles",
+        "title": "cassette tape hiss poof on.flac",
+        "preview": "https://cdn.freesound.org/previews/452/452910_612689-hq.mp3",
+        "url": "https://freesound.org/people/kyles/sounds/452910/",
+        "dur": 6.2,
+        "downloads": 632,
+        "note": "\"tape hiss\""
+      },
+      {
+        "id": "430975",
+        "user": "kijjaz",
+        "title": "Tape Hiss from Blank Tape - Dolby B-NR",
+        "preview": "https://cdn.freesound.org/previews/430/430975_26950-hq.mp3",
+        "url": "https://freesound.org/people/kijjaz/sounds/430975/",
+        "dur": 49.6,
+        "downloads": 693,
+        "note": "\"tape hiss\""
+      }
+    ],
+    "pick": 1
+  },
+  "static": {
+    "kind": "loop",
+    "from": [
+      {
+        "id": "530560",
+        "user": "szegvari",
+        "title": "BluesHarp Loop Sound Radio static 200814_0031.wav",
+        "preview": "https://cdn.freesound.org/previews/530/530560_2282212-hq.mp3",
+        "url": "https://freesound.org/people/szegvari/sounds/530560/",
+        "dur": 11.4,
+        "downloads": 753,
+        "note": "\"radio static\""
+      },
+      {
+        "id": "125392",
+        "user": "thegoose09",
+        "title": "Radio Static.wav",
+        "preview": "https://cdn.freesound.org/previews/125/125392_1819657-hq.mp3",
+        "url": "https://freesound.org/people/thegoose09/sounds/125392/",
+        "dur": 36.4,
+        "downloads": 4096,
+        "note": "\"radio static\""
+      }
+    ],
+    "pick": 1
+  },
+  "bulb": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "558969",
+        "user": "sandb1ns",
+        "title": "Fluorescent Lightbulb Break.wav",
+        "preview": "https://cdn.freesound.org/previews/558/558969_1474550-hq.mp3",
+        "url": "https://freesound.org/people/sandb1ns/sounds/558969/",
+        "dur": 2.9,
+        "downloads": 2563,
+        "note": "\"light bulb pop\""
+      },
+      {
+        "id": "51734",
+        "user": "cidchili",
+        "title": "pied sur Neon Eclate.wav",
+        "preview": "https://cdn.freesound.org/previews/51/51734_506609-hq.mp3",
+        "url": "https://freesound.org/people/cidchili/sounds/51734/",
+        "dur": 2.8,
+        "downloads": 2830,
+        "note": "\"light bulb break\""
+      }
+    ],
+    "pick": 0
+  },
+  "drone": {
+    "kind": "loop",
+    "from": [
+      {
+        "id": "810373",
+        "user": "CVLTIV8R",
+        "title": "Bass Drone Pad 258 Hz with higher freq chaos",
+        "preview": "https://cdn.freesound.org/previews/810/810373_2520418-hq.mp3",
+        "url": "https://freesound.org/people/CVLTIV8R/sounds/810373/",
+        "dur": 34.2,
+        "downloads": 179,
+        "note": "\"dark drone\""
+      },
+      {
+        "id": "620473",
+        "user": "szegvari",
+        "title": "Myst Dark Tribal Voice Monster Creatures Monk Choir Drone Synth Fantasy Thriller Cinematic Atmo.wav",
+        "preview": "https://cdn.freesound.org/previews/620/620473_2282212-hq.mp3",
+        "url": "https://freesound.org/people/szegvari/sounds/620473/",
+        "dur": 116.3,
+        "downloads": 410,
+        "note": "\"dark drone\""
+      }
+    ],
+    "pick": 0
+  },
+  "wings": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "877979",
+        "user": "Qvantor",
+        "title": "Whoosh Flutter Wings",
+        "preview": "https://cdn.freesound.org/previews/877/877979_19512113-hq.mp3",
+        "url": "https://freesound.org/people/Qvantor/sounds/877979/",
+        "dur": 2.1,
+        "downloads": 81,
+        "note": "\"wings flutter\""
+      },
+      {
+        "id": "561009",
+        "user": "TurboFool",
+        "title": "Light Wing Flap",
+        "preview": "https://cdn.freesound.org/previews/561/561009_9160390-hq.mp3",
+        "url": "https://freesound.org/people/TurboFool/sounds/561009/",
+        "dur": 2.1,
+        "downloads": 6145,
+        "note": "\"wings flutter\""
+      }
+    ],
+    "pick": 1
+  },
+  "under": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "701458",
+        "user": "DanJFilms",
+        "title": "Donald Duck Drowning",
+        "preview": "https://cdn.freesound.org/previews/701/701458_11030713-hq.mp3",
+        "url": "https://freesound.org/people/DanJFilms/sounds/701458/",
+        "dur": 9.5,
+        "downloads": 290,
+        "note": "\"drowning\""
+      },
+      {
+        "id": "321463",
+        "user": "killbaybee",
+        "title": "Drowning Girl 5.wav",
+        "preview": "https://cdn.freesound.org/previews/321/321463_1237916-hq.mp3",
+        "url": "https://freesound.org/people/killbaybee/sounds/321463/",
+        "dur": 7.4,
+        "downloads": 1016,
+        "note": "\"drowning\""
+      }
+    ],
+    "pick": 1
+  },
+  "whisper": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "171102",
+        "user": "BFMGames",
+        "title": "\"Ascend With Us\" creepy whisper",
+        "preview": "https://cdn.freesound.org/previews/171/171102_2121190-hq.mp3",
+        "url": "https://freesound.org/people/BFMGames/sounds/171102/",
+        "dur": 3.7,
+        "downloads": 1249,
+        "note": "\"creepy whisper\""
+      },
+      {
+        "id": "234044",
+        "user": "RaspberryTickle",
+        "title": "Creepy Whispering",
+        "preview": "https://cdn.freesound.org/previews/234/234044_3795287-hq.mp3",
+        "url": "https://freesound.org/people/RaspberryTickle/sounds/234044/",
+        "dur": 4.1,
+        "downloads": 10219,
+        "note": "\"creepy whisper\""
+      }
+    ],
+    "pick": 1
+  },
+  "drag": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "798753",
+        "user": "randbsoundbites",
+        "title": "Pushing or dragging a heavy object",
+        "preview": "https://cdn.freesound.org/previews/798/798753_16968183-hq.mp3",
+        "url": "https://freesound.org/people/randbsoundbites/sounds/798753/",
+        "dur": 6.2,
+        "downloads": 305,
+        "note": "\"dragging body\""
+      },
+      {
+        "id": "540407",
+        "user": "GrayEpic",
+        "title": "GRAY EPIC DRAG.mp3",
+        "preview": "https://cdn.freesound.org/previews/540/540407_4501195-hq.mp3",
+        "url": "https://freesound.org/people/GrayEpic/sounds/540407/",
+        "dur": 7.4,
+        "downloads": 205,
+        "note": "\"dragging body\""
+      }
+    ],
+    "pick": 0
+  },
+  "stamp": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "448474",
+        "user": "eddies2000",
+        "title": "es-stamp.wav",
+        "preview": "https://cdn.freesound.org/previews/448/448474_9090982-hq.mp3",
+        "url": "https://freesound.org/people/eddies2000/sounds/448474/",
+        "dur": 5.2,
+        "downloads": 1344,
+        "note": "\"rubber stamp\""
+      },
+      {
+        "id": "470710",
+        "user": "I.fekry",
+        "title": "traditional stamp.wav",
+        "preview": "https://cdn.freesound.org/previews/470/470710_9906084-hq.mp3",
+        "url": "https://freesound.org/people/I.fekry/sounds/470710/",
+        "dur": 1.6,
+        "downloads": 10695,
+        "note": "\"rubber stamp\""
+      }
+    ],
+    "pick": 1
+  },
+  "gate": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "682775",
+        "user": "thomasanthony321",
+        "title": "Metal gate closing.WAV",
+        "preview": "https://cdn.freesound.org/previews/682/682775_14662423-hq.mp3",
+        "url": "https://freesound.org/people/thomasanthony321/sounds/682775/",
+        "dur": 3.7,
+        "downloads": 1152,
+        "note": "\"metal gate close\""
+      },
+      {
+        "id": "571419",
+        "user": "FartMuffin",
+        "title": "swinging metal gate closed.mp3",
+        "preview": "https://cdn.freesound.org/previews/571/571419_10643288-hq.mp3",
+        "url": "https://freesound.org/people/FartMuffin/sounds/571419/",
+        "dur": 3,
+        "downloads": 649,
+        "note": "\"metal gate close\""
+      }
+    ],
+    "pick": 0
+  },
+  "rope": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "429206",
+        "user": "MichaelGillighan",
+        "title": "07 - Cortar soga.wav",
+        "preview": "https://cdn.freesound.org/previews/429/429206_8338800-hq.mp3",
+        "url": "https://freesound.org/people/MichaelGillighan/sounds/429206/",
+        "dur": 0.2,
+        "downloads": 241,
+        "note": "\"rope cut\""
+      },
+      {
+        "id": "540266",
+        "user": "zepurple",
+        "title": "cut rope.wav",
+        "preview": "https://cdn.freesound.org/previews/540/540266_11242864-hq.mp3",
+        "url": "https://freesound.org/people/zepurple/sounds/540266/",
+        "dur": 0.9,
+        "downloads": 523,
+        "note": "\"rope cut\""
+      }
+    ],
+    "pick": 1
+  }
+}

@@ -674,7 +674,14 @@ phase, with what's still left.
   a model has none (the Drowned; the Shadowed isn't a model). `contact.py --sheet clip:frac,…` for stills.
 - **Not built — 16:** the Shadowed's own model; the cage, map table, kit things and lairs as models
   (`person3d.ts`, where held things are drawn, is another session's work in progress).
-- **Not built — 17:** no recordings fetched — downloading wants the user's word, asked at the end of this pass.
+- **17 (recordings, fetched with the user's word 2026-12-06):** twelve CC0 recordings from Freesound
+  (`tools/sfx-detective-search.mjs` → `tools/sfx-detective.json`, cut into `public/sfx/detective`, credited in
+  `public/sfx/CREDITS.md`), played by `case-sound.ts` `recorded` with what was synthesised before as the stand-in:
+  the meter's tick and the recorder's tape when they find something, a radio's static on the approach with the
+  lair's drone under the last band and a lamp's glass where lamps are the sign, wings in the moth's dust, held
+  under, the Hollow's whisper from a side, dragged, the stamp on a committed theory, the cage's gate, a rope cut
+  when the taken's free. **Left:** taken by title and length, none picked by ear; the creatures' own voices are
+  still the game's samples pitched; no bed in the Mind Place; nothing heard in the game.
 - **Not built — 18, the rest:** the detective's own acts (crouch at a clue, glass to the eye, brush, the verse
   read, cutting free, dragged, held under), the client's sit and tell.
 

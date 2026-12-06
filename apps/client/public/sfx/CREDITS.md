@@ -460,3 +460,19 @@
   - `wrench-*.mp3` — *Air Impact Wrench* by sevenbsb, https://freesound.org/people/sevenbsb/sounds/349398/ (CC0)
   - `doordrop-*.mp3` — *Dropping sheet metal* by SamsterBirdies, https://freesound.org/people/SamsterBirdies/sounds/587442/ (CC0)
   - `heart-*.mp3` — *Single Heartbeat Clean HQ_BeatSmith.wav* by Lunardrive, https://freesound.org/people/Lunardrive/sounds/22440/ (CC0)
+- `detective/*` — the detective's (docs/plan/172-detective-in-depth.md, phase 17), found by `tools/sfx-detective-search.mjs`,
+  cut by `tools/sfx-weather.mjs` (`LIST=tools/sfx-detective.json DIR=detective`): each recording's events, peaking at
+  −3 dB, mono 80 kb/s (the tape, the static and the drone their steadiest 30 s, as beds). All CC0, taken by their
+  titles and lengths — not yet picked by ear (the json's `pick` chooses another candidate):
+  - `geiger-*.mp3` — *Geiger Counter Hotspot (Sweeping)* by cookies+policy, https://freesound.org/people/cookies+policy/sounds/555934/ (CC0)
+  - `tape.mp3` — *Tape Hiss from Blank Tape - Dolby B-NR* by kijjaz, https://freesound.org/people/kijjaz/sounds/430975/ (CC0)
+  - `static.mp3` — *Radio Static.wav* by thegoose09, https://freesound.org/people/thegoose09/sounds/125392/ (CC0)
+  - `bulb-*.mp3` — *Fluorescent Lightbulb Break.wav* by sandb1ns, https://freesound.org/people/sandb1ns/sounds/558969/ (CC0)
+  - `drone.mp3` — *Bass Drone Pad 258 Hz with higher freq chaos* by CVLTIV8R, https://freesound.org/people/CVLTIV8R/sounds/810373/ (CC0)
+  - `wings-*.mp3` — *Light Wing Flap* by TurboFool, https://freesound.org/people/TurboFool/sounds/561009/ (CC0)
+  - `under-*.mp3` — *Drowning Girl 5.wav* by killbaybee, https://freesound.org/people/killbaybee/sounds/321463/ (CC0)
+  - `whisper-*.mp3` — *Creepy Whispering* by RaspberryTickle, https://freesound.org/people/RaspberryTickle/sounds/234044/ (CC0)
+  - `drag-*.mp3` — *Pushing or dragging a heavy object* by randbsoundbites, https://freesound.org/people/randbsoundbites/sounds/798753/ (CC0)
+  - `stamp-*.mp3` — *traditional stamp.wav* by I.fekry, https://freesound.org/people/I.fekry/sounds/470710/ (CC0)
+  - `gate-*.mp3` — *Metal gate closing.WAV* by thomasanthony321, https://freesound.org/people/thomasanthony321/sounds/682775/ (CC0)
+  - `rope-*.mp3` — *cut rope.wav* by zepurple, https://freesound.org/people/zepurple/sounds/540266/ (CC0)

@@ -19,7 +19,7 @@ import {
   SENIOR_KIT,
   WAR_ROOM,
 } from "./case-math";
-import { brush, cage, commit, hiss, motif, omenSound, ring, sting, tell, uvHum, voice } from "./case-sound";
+import { brush, cage, commit, hiss, motif, omenSound, recorded, ring, sting, tell, uvHum, voice } from "./case-sound";
 import type { WorldController } from "./controller";
 import { loadGrounds } from "./grounds-load";
 import { hud, lampBig, lampFeed, lampSay } from "./store";
@@ -102,6 +102,10 @@ export function caseMessages(room: Room, c: CaseHost) {
     const at = Date.now();
     hud.set({ caseFound: { ...m, at } });
     sting();
+    // (plan 172 phase 17) what found it, heard: the meter's tick, the recorder's tape
+    const tool = hud.get().case?.clues.find((q) => q.id === m.clue)?.tool;
+    if (tool === "meter") for (let i = 0; i < 4; i++) setTimeout(() => recorded("geiger", { gain: 0.45 }), i * 170);
+    else if (tool === "recorder") recorded("tape", { gain: 0.3, len: 2.5 });
     setTimeout(() => {
       if (hud.get().caseFound?.at === at) hud.set({ caseFound: null });
     }, 9000);
@@ -131,16 +135,25 @@ export function caseMessages(room: Room, c: CaseHost) {
     const P = pt();
     if (m.k === "dust") {
       hud.set({ caseDust: Date.now() + (m.ms ?? 2000) });
-      tell(2, 0, 400);
+      recorded("wings", { gain: 0.8, stand: () => tell(2, 0, 400) });
     } else if (m.k === "hold") {
       const until = Date.now() + (m.ms ?? 6000);
+      recorded("under", { gain: 0.6 });
       hud.set({ caseHold: { until, need: m.need ?? 6, n: 0 } });
       setTimeout(() => {
         if (hud.get().caseHold?.until === until) hud.set({ caseHold: null });
       }, m.ms ?? 6000);
     } else if (m.k === "free") hud.set({ caseHold: null });
-    else if (m.k === "drag") lampFeed(P ? "Ela te puxou para si" : "It's dragged you in", "warn");
-    else if (m.k === "voice") voice(m.kind ?? "hollow", "near", m.d ?? 12, m.pan ?? 0);
+    else if (m.k === "drag") {
+      recorded("drag", { gain: 0.6 });
+      lampFeed(P ? "Ela te puxou para si" : "It's dragged you in", "warn");
+    } else if (m.k === "voice")
+      recorded("whisper", {
+        gain: 0.35,
+        rate: 0.85,
+        pan: m.pan ?? 0,
+        stand: () => voice(m.kind ?? "hollow", "near", m.d ?? 12, m.pan ?? 0),
+      });
     else if (m.k === "twin") brush(2);
     else if (m.k === "near") {
       const SIGN: Record<string, [string, string]> = {
@@ -152,6 +165,7 @@ export function caseMessages(room: Room, c: CaseHost) {
         insects: ["No insects. Nothing sings here.", "Nenhum inseto. Nada canta aqui."],
       };
       hiss(m.n ?? 1);
+      if (m.ev === "lamps") recorded("bulb", { gain: 0.3, pan: 0.5 });
       const s = SIGN[m.ev ?? ""];
       if (s) lampFeed(s[P ? 1 : 0], "info");
       if (m.held)
@@ -168,6 +182,7 @@ export function caseMessages(room: Room, c: CaseHost) {
   });
   room.onMessage("case:freed", (m: ServerMessages["case:freed"]) => {
     const P = pt();
+    recorded("rope", { gain: 0.6 });
     lampBig(
       P ? `${m.name} livre` : `${m.name} free`,
       m.pay ? `+§${m.pay} · ${P ? "pelo resgate" : "for the rescue"}` : P ? "A caminho de casa" : "On the way home",
