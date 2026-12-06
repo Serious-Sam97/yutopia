@@ -18,9 +18,15 @@ const rod = (r: number, h: number, y: number, c: number, r2 = r) =>
 
 /** (plan 149) …and the detective's kit, held the same way: the magnifier (its lens up the handle), the fingerprint kit
  *  (a little case hanging from its handle) */
-export type HandTool = Tool | "magnifier" | "printkit";
+export type HandTool = Tool | "magnifier" | "printkit" | "meter" | "recorder";
 export const isHandTool = (k: unknown): k is HandTool =>
-  k === "axe" || k === "hammer" || k === "sledge" || k === "magnifier" || k === "printkit";
+  k === "axe" ||
+  k === "hammer" ||
+  k === "sledge" ||
+  k === "magnifier" ||
+  k === "printkit" ||
+  k === "meter" ||
+  k === "recorder";
 
 /** How long each is (m: grip to head), and where the other hand takes it two-handed (m up the handle; 0: one hand). */
 export const TOOL_LEN: Record<HandTool, { len: number; other: number }> = {
@@ -29,6 +35,9 @@ export const TOOL_LEN: Record<HandTool, { len: number; other: number }> = {
   sledge: { len: 0.84, other: 0.3 },
   magnifier: { len: 0.17, other: 0 },
   printkit: { len: 0.2, other: 0 },
+  // (plan 172: the senior kit — the meter held out by its body, the probe ahead; the recorder up in the hand)
+  meter: { len: 0.3, other: 0 },
+  recorder: { len: 0.17, other: 0 },
 };
 
 function parts(t: HandTool): BufferGeometry[] {
@@ -70,6 +79,36 @@ function parts(t: HandTool): BufferGeometry[] {
         rod(0.014, 0.02, 0.095, BRASS),
         tinted(new TorusGeometry(0.048, 0.006, 8, 24).translate(0, L, 0), BRASS),
         tinted(new CylinderGeometry(0.045, 0.045, 0.004, 24).rotateX(Math.PI / 2).translate(0, L, 0), GLASS),
+      ];
+    case "meter":
+      return [
+        // (a yellow case in the fist, its dial up at the eye's side (+z), a red lamp, the probe on ahead on its cord)
+        box(0.075, 0.13, 0.04, 0, 0.065, 0, 0xc9a227),
+        box(0.055, 0.045, 0.004, 0, 0.09, 0.021, 0xeee6d2),
+        box(0.003, 0.032, 0.002, 0.008, 0.09, 0.024, 0x1b1b1b),
+        box(0.012, 0.012, 0.006, -0.02, 0.03, 0.021, 0x2a2a2a),
+        box(0.008, 0.008, 0.006, 0.02, 0.03, 0.021, 0xc23b2e),
+        rod(0.004, 0.05, 0.155, 0x1b1b1b).translate(0.02, 0, 0),
+        rod(0.011, 0.14, 0.23, STEEL),
+      ];
+    case "recorder":
+      return [
+        // (a black case, its window on the reels, the grille, a row of keys — the red one to record)
+        box(0.1, 0.15, 0.035, 0, 0.085, 0, 0x1f2023),
+        box(0.08, 0.05, 0.003, 0, 0.12, 0.019, 0x6d7f86),
+        tinted(
+          new CylinderGeometry(0.014, 0.014, 0.004, 12).rotateX(Math.PI / 2).translate(-0.02, 0.12, 0.021),
+          0xeee6d2,
+        ),
+        tinted(
+          new CylinderGeometry(0.014, 0.014, 0.004, 12).rotateX(Math.PI / 2).translate(0.02, 0.12, 0.021),
+          0xeee6d2,
+        ),
+        box(0.08, 0.035, 0.003, 0, 0.065, 0.019, 0x3a3c40),
+        box(0.014, 0.012, 0.01, -0.03, 0.02, 0.014, 0xc23b2e),
+        box(0.014, 0.012, 0.01, -0.01, 0.02, 0.014, 0xd8d2c4),
+        box(0.014, 0.012, 0.01, 0.01, 0.02, 0.014, 0xd8d2c4),
+        box(0.014, 0.012, 0.01, 0.03, 0.02, 0.014, 0xd8d2c4),
       ];
     case "printkit":
       return [

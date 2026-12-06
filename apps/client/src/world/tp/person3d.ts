@@ -415,8 +415,15 @@ const hs = new Vector3();
 const gV = Array.from({ length: 10 }, () => new Vector3());
 // (plan 148) a builder's tool held: its kinds (shared held.ts `tool`), a swing's length (shared builder.ts SWING_MS)
 // (plan 149: and the detective's kit — the magnifier, the fingerprint kit: held the same way, never swung)
+// (plan 172: and the senior kit — the meter, the recorder)
 const isToolHeld = (k: string): boolean =>
-  k === "axe" || k === "hammer" || k === "sledge" || k === "magnifier" || k === "printkit";
+  k === "axe" ||
+  k === "hammer" ||
+  k === "sledge" ||
+  k === "magnifier" ||
+  k === "printkit" ||
+  k === "meter" ||
+  k === "recorder";
 const SWING_MS = 650;
 const toolUp = new Vector3(0, 1, 0);
 const toolHand = new Vector3();

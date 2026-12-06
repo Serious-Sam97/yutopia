@@ -4705,7 +4705,8 @@ export class Grounds3 {
     ] as const) {
       const col = mesh?.geometry.getAttribute("color");
       if (!mesh || !col) continue;
-      const was = (mesh.userData.lampCol ??= Float32Array.from(col.array as Float32Array)) as Float32Array;
+      if (!mesh.userData.lampCol) mesh.userData.lampCol = Float32Array.from(col.array as Float32Array);
+      const was = mesh.userData.lampCol as Float32Array;
       const arr = col.array as Float32Array;
       for (const s of this.lampSpans) {
         const out = lampOut(s.x, s.z);

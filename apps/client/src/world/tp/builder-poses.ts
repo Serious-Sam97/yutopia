@@ -4,7 +4,7 @@ import { FALL_MS, LIE_MS, type Tool } from "@yutopia/shared/builder";
 // tree's fall as an angle (builder3d.ts).
 
 // (plan 149: the detective's kit too — held, never swung)
-type ToolKind = Tool | "magnifier" | "printkit";
+type ToolKind = Tool | "magnifier" | "printkit" | "meter" | "recorder";
 // ── the swing ──
 /** A tool's pose through its swing, `u` 0–1 (SWING_MS): where its grip is from the shoulders' middle (x right, y up,
  *  z ahead — the body's frame, m) and the way its handle runs from the grip to its head. The axe swings flat into a
@@ -23,8 +23,23 @@ export function swingPose(
         : tool === "printkit"
           ? // (the little case hanging from the right hand at the side)
             { grip: [0.24, -0.6, 0.06], dir: [0.02, -1, 0.04] }
-          : { grip: [0.16, -0.34, 0.24], dir: [0.08, 0.72, -0.68] };
-  if (u === null || u <= 0 || u >= 1 || tool === "magnifier" || tool === "printkit") return norm(rest);
+          : tool === "meter"
+            ? // (plan 172: held out at the waist, its probe swept ahead and a little down)
+              { grip: [0.16, -0.36, 0.36], dir: [0, 0.55, 0.83] }
+            : tool === "recorder"
+              ? // (plan 172: held up before the chest, listening)
+                { grip: [0.12, -0.24, 0.3], dir: [-0.05, 0.95, 0.3] }
+              : { grip: [0.16, -0.34, 0.24], dir: [0.08, 0.72, -0.68] };
+  if (
+    u === null ||
+    u <= 0 ||
+    u >= 1 ||
+    tool === "magnifier" ||
+    tool === "printkit" ||
+    tool === "meter" ||
+    tool === "recorder"
+  )
+    return norm(rest);
   const keys: [number, Pose][] =
     tool === "axe"
       ? [

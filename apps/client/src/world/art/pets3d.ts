@@ -2663,49 +2663,6 @@ export class PetModel {
 export function toyMesh(kind: string, mat: MatFactory, big = false): Object3D | null {
   const s = big ? 1.5 : 1;
   switch (kind) {
-    // (plan 172, what was left) the detective's senior kit in the hand: the meter (a yellow case, its dial, the
-    // probe ahead of it) and the tape recorder (two reels behind a window, a red key)
-    case "meter": {
-      const g = new Group();
-      const bx = (w: number, h: number, d: number, x: number, y: number, z: number, c: number, glow = false) => {
-        const m = new Mesh(new BoxGeometry(w, h, d), mat(c, glow ? { glow: true } : undefined));
-        m.position.set(x, y, z);
-        m.castShadow = true;
-        g.add(m);
-      };
-      bx(0.075, 0.13, 0.04, 0, 0.03, 0, 0xc9a227);
-      bx(0.055, 0.045, 0.004, 0, 0.06, 0.021, 0xeee6d2);
-      bx(0.003, 0.032, 0.002, 0.008, 0.06, 0.024, 0x1b1b1b);
-      bx(0.012, 0.012, 0.006, -0.02, 0.005, 0.021, 0x2a2a2a);
-      bx(0.008, 0.008, 0.006, 0.02, 0.005, 0.021, 0xc23b2e, true);
-      const probe = new Mesh(new CylinderGeometry(0.011, 0.011, 0.15, 10), mat(0x9aa0a6));
-      probe.position.set(0, 0.16, 0);
-      const cord = new Mesh(new CylinderGeometry(0.004, 0.004, 0.05, 6), mat(0x1b1b1b));
-      cord.position.set(0.025, 0.11, 0);
-      g.add(probe, cord);
-      return g;
-    }
-    case "recorder": {
-      const g = new Group();
-      const bx = (w: number, h: number, d: number, x: number, y: number, z: number, c: number) => {
-        const m = new Mesh(new BoxGeometry(w, h, d), mat(c));
-        m.position.set(x, y, z);
-        m.castShadow = true;
-        g.add(m);
-      };
-      bx(0.1, 0.15, 0.035, 0, 0.04, 0, 0x1f2023);
-      bx(0.08, 0.05, 0.003, 0, 0.075, 0.019, 0x6d7f86);
-      for (const x of [-0.02, 0.02]) {
-        const reel = new Mesh(new CylinderGeometry(0.014, 0.014, 0.004, 12), mat(0xeee6d2));
-        reel.rotation.x = Math.PI / 2;
-        reel.position.set(x, 0.075, 0.021);
-        g.add(reel);
-      }
-      bx(0.08, 0.035, 0.003, 0, 0.02, 0.019, 0x3a3c40);
-      for (let i = 0; i < 4; i++)
-        bx(0.014, 0.012, 0.01, -0.03 + i * 0.02, -0.025, 0.014, i === 0 ? 0xc23b2e : 0xd8d2c4);
-      return g;
-    }
     case "ball": {
       const g = new Group();
       const b = new Mesh(SPHERE, mat(0xc4402b));
