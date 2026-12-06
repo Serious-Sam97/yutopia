@@ -1,0 +1,128 @@
+{
+  "ratchet": [
+    {
+      "id": "666608",
+      "user": "Mbytemama93",
+      "title": "cuffs rattle, lock.mp3",
+      "url": "https://freesound.org/people/Mbytemama93/sounds/666608/",
+      "files": [
+        "ratchet-1.mp3",
+        "ratchet-2.mp3",
+        "ratchet-3.mp3",
+        "ratchet-4.mp3"
+      ]
+    }
+  ],
+  "taser": [
+    {
+      "id": "540012",
+      "user": "birdswkaren",
+      "title": "taser.wav",
+      "url": "https://freesound.org/people/birdswkaren/sounds/540012/",
+      "files": [
+        "taser-1.mp3"
+      ]
+    }
+  ],
+  "gate": [
+    {
+      "id": "80449",
+      "user": "TurtleLG",
+      "title": "JailDoorClose.wav",
+      "url": "https://freesound.org/people/TurtleLG/sounds/80449/",
+      "files": [
+        "gate-1.mp3"
+      ]
+    }
+  ],
+  "lock": [
+    {
+      "id": "643500",
+      "user": "fractionalist",
+      "title": "Key Steel Vault Lock Turn",
+      "url": "https://freesound.org/people/fractionalist/sounds/643500/",
+      "files": [
+        "lock-1.mp3",
+        "lock-2.mp3"
+      ]
+    }
+  ],
+  "flash": [
+    {
+      "id": "202428",
+      "user": "AnthonyChan0",
+      "title": "Synthetic camera flash + future weapon sounds",
+      "url": "https://freesound.org/people/AnthonyChan0/sounds/202428/",
+      "files": [
+        "flash-1.mp3",
+        "flash-2.mp3",
+        "flash-3.mp3"
+      ]
+    }
+  ],
+  "squelch": [
+    {
+      "id": "524205",
+      "user": "JovianSounds",
+      "title": "Radio Sign Off / Squelch",
+      "url": "https://freesound.org/people/JovianSounds/sounds/524205/",
+      "files": [
+        "squelch-1.mp3"
+      ]
+    }
+  ],
+  "yelp": [
+    {
+      "id": "882916",
+      "user": "Qvantor",
+      "title": "Police Siren Yelp",
+      "url": "https://freesound.org/people/Qvantor/sounds/882916/",
+      "files": [
+        "yelp-1.mp3"
+      ]
+    }
+  ],
+  "strip": [
+    {
+      "id": "871034",
+      "user": "funkysandwich",
+      "title": "metal_chain_drop2",
+      "url": "https://freesound.org/people/funkysandwich/sounds/871034/",
+      "files": [
+        "strip-1.mp3"
+      ]
+    }
+  ],
+  "tyre": [
+    {
+      "id": "243375",
+      "user": "JohnsonBrandEditing",
+      "title": "Tire Puncture Pop Hit Punch",
+      "url": "https://freesound.org/people/JohnsonBrandEditing/sounds/243375/",
+      "files": [
+        "tyre-1.mp3",
+        "tyre-2.mp3",
+        "tyre-3.mp3",
+        "tyre-4.mp3",
+        "tyre-5.mp3",
+        "tyre-6.mp3"
+      ]
+    }
+  ],
+  "pad": [
+    {
+      "id": "489969",
+      "user": "falcospizaetus",
+      "title": "TearingPaper12",
+      "url": "https://freesound.org/people/falcospizaetus/sounds/489969/",
+      "files": [
+        "pad-1.mp3",
+        "pad-2.mp3",
+        "pad-3.mp3",
+        "pad-4.mp3",
+        "pad-5.mp3",
+        "pad-6.mp3"
+      ]
+    }
+  ]
+}

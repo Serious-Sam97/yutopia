@@ -1,0 +1,293 @@
+{
+  "_": "The police's sound candidates (plan 169 phase 14): node tools/sfx-police-search.mjs. All CC0 (Freesound).",
+  "ratchet": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "666608",
+        "user": "Mbytemama93",
+        "title": "cuffs rattle, lock.mp3",
+        "preview": "https://cdn.freesound.org/previews/666/666608_14511033-hq.mp3",
+        "url": "https://freesound.org/people/Mbytemama93/sounds/666608/",
+        "dur": 6.1,
+        "downloads": 370,
+        "note": "\"handcuffs\""
+      },
+      {
+        "id": "666604",
+        "user": "Mbytemama93",
+        "title": "cuffs locking.mp3",
+        "preview": "https://cdn.freesound.org/previews/666/666604_14511033-hq.mp3",
+        "url": "https://freesound.org/people/Mbytemama93/sounds/666604/",
+        "dur": 7.3,
+        "downloads": 522,
+        "note": "\"handcuffs\""
+      }
+    ]
+  },
+  "taser": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "540012",
+        "user": "birdswkaren",
+        "title": "taser.wav",
+        "preview": "https://cdn.freesound.org/previews/540/540012_11920129-hq.mp3",
+        "url": "https://freesound.org/people/birdswkaren/sounds/540012/",
+        "dur": 1.5,
+        "downloads": 884,
+        "note": "\"taser\""
+      },
+      {
+        "id": "881274",
+        "user": "Qvantor",
+        "title": "Taser Stun Gun",
+        "preview": "https://cdn.freesound.org/previews/881/881274_19512113-hq.mp3",
+        "url": "https://freesound.org/people/Qvantor/sounds/881274/",
+        "dur": 1.5,
+        "downloads": 13,
+        "note": "\"taser\""
+      }
+    ]
+  },
+  "gate": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "80449",
+        "user": "TurtleLG",
+        "title": "JailDoorClose.wav",
+        "preview": "https://cdn.freesound.org/previews/80/80449_914292-hq.mp3",
+        "url": "https://freesound.org/people/TurtleLG/sounds/80449/",
+        "dur": 6.7,
+        "downloads": 32120,
+        "note": "\"jail cell door\""
+      },
+      {
+        "id": "661641",
+        "user": "bruno.auzet",
+        "title": "locking cell's door1 .wav",
+        "preview": "https://cdn.freesound.org/previews/661/661641_11519060-hq.mp3",
+        "url": "https://freesound.org/people/bruno.auzet/sounds/661641/",
+        "dur": 13.4,
+        "downloads": 806,
+        "note": "\"jail cell door\""
+      }
+    ]
+  },
+  "lock": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "407305",
+        "user": "kyles",
+        "title": "door wood heavy antique castle dungeon lock unlock turn key open close latch echo +bg voices.wav",
+        "preview": "https://cdn.freesound.org/previews/407/407305_612689-hq.mp3",
+        "url": "https://freesound.org/people/kyles/sounds/407305/",
+        "dur": 9.5,
+        "downloads": 991,
+        "note": "\"heavy lock key turn\""
+      },
+      {
+        "id": "643500",
+        "user": "fractionalist",
+        "title": "Key Steel Vault Lock Turn",
+        "preview": "https://cdn.freesound.org/previews/643/643500_13422217-hq.mp3",
+        "url": "https://freesound.org/people/fractionalist/sounds/643500/",
+        "dur": 7,
+        "downloads": 212,
+        "note": "\"heavy lock key turn\""
+      }
+    ]
+  },
+  "flash": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "202428",
+        "user": "AnthonyChan0",
+        "title": "Synthetic camera flash + future weapon sounds",
+        "preview": "https://cdn.freesound.org/previews/202/202428_2886479-hq.mp3",
+        "url": "https://freesound.org/people/AnthonyChan0/sounds/202428/",
+        "dur": 4.6,
+        "downloads": 2112,
+        "note": "\"camera flash\""
+      },
+      {
+        "id": "119902",
+        "user": "ftpalad",
+        "title": "Camera Flash Charging.aif",
+        "preview": "https://cdn.freesound.org/previews/119/119902_1990698-hq.mp3",
+        "url": "https://freesound.org/people/ftpalad/sounds/119902/",
+        "dur": 7.4,
+        "downloads": 1980,
+        "note": "\"camera flash\""
+      }
+    ]
+  },
+  "boots": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "834027",
+        "user": "IENBA",
+        "title": "Footsteps On Tile",
+        "preview": "https://cdn.freesound.org/previews/834/834027_9616576-hq.mp3",
+        "url": "https://freesound.org/people/IENBA/sounds/834027/",
+        "dur": 6.1,
+        "downloads": 887,
+        "note": "\"boots footsteps tile\""
+      },
+      {
+        "id": "816018",
+        "user": "qubodup",
+        "title": "Footsteps w Clothes Loop",
+        "preview": "https://cdn.freesound.org/previews/816/816018_71257-hq.mp3",
+        "url": "https://freesound.org/people/qubodup/sounds/816018/",
+        "dur": 4.6,
+        "downloads": 1192,
+        "note": "\"boots footsteps tile\""
+      }
+    ]
+  },
+  "squelch": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "524205",
+        "user": "JovianSounds",
+        "title": "Radio Sign Off / Squelch",
+        "preview": "https://cdn.freesound.org/previews/524/524205_9561949-hq.mp3",
+        "url": "https://freesound.org/people/JovianSounds/sounds/524205/",
+        "dur": 1.2,
+        "downloads": 5420,
+        "note": "\"radio squelch\""
+      },
+      {
+        "id": "47646",
+        "user": "ReadeOnly",
+        "title": "End radio transmission",
+        "preview": "https://cdn.freesound.org/previews/47/47646_545448-hq.mp3",
+        "url": "https://freesound.org/people/ReadeOnly/sounds/47646/",
+        "dur": 0.4,
+        "downloads": 4522,
+        "note": "\"radio squelch\""
+      }
+    ]
+  },
+  "static": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "530560",
+        "user": "szegvari",
+        "title": "BluesHarp Loop Sound Radio static 200814_0031.wav",
+        "preview": "https://cdn.freesound.org/previews/530/530560_2282212-hq.mp3",
+        "url": "https://freesound.org/people/szegvari/sounds/530560/",
+        "dur": 11.4,
+        "downloads": 753,
+        "note": "\"radio static\""
+      }
+    ]
+  },
+  "yelp": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "882916",
+        "user": "Qvantor",
+        "title": "Police Siren Yelp",
+        "preview": "https://cdn.freesound.org/previews/882/882916_19512113-hq.mp3",
+        "url": "https://freesound.org/people/Qvantor/sounds/882916/",
+        "dur": 6.3,
+        "downloads": 6,
+        "note": "\"police siren yelp\""
+      },
+      {
+        "id": "58015",
+        "user": "guitarguy1985",
+        "title": "yelp.wav",
+        "preview": "https://cdn.freesound.org/previews/58/58015_533680-hq.mp3",
+        "url": "https://freesound.org/people/guitarguy1985/sounds/58015/",
+        "dur": 5.2,
+        "downloads": 3485,
+        "note": "\"police siren yelp\""
+      }
+    ]
+  },
+  "strip": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "871034",
+        "user": "funkysandwich",
+        "title": "metal_chain_drop2",
+        "preview": "https://cdn.freesound.org/previews/871/871034_7118171-hq.mp3",
+        "url": "https://freesound.org/people/funkysandwich/sounds/871034/",
+        "dur": 0.6,
+        "downloads": 83,
+        "note": "\"chain drop\""
+      },
+      {
+        "id": "167917",
+        "user": "ani_music",
+        "title": "Hard steel chain plate drop",
+        "preview": "https://cdn.freesound.org/previews/167/167917_3008343-hq.mp3",
+        "url": "https://freesound.org/people/ani_music/sounds/167917/",
+        "dur": 3.3,
+        "downloads": 2041,
+        "note": "\"chain drop\""
+      }
+    ]
+  },
+  "tyre": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "243375",
+        "user": "JohnsonBrandEditing",
+        "title": "Tire Puncture Pop Hit Punch",
+        "preview": "https://cdn.freesound.org/previews/243/243375_3229685-hq.mp3",
+        "url": "https://freesound.org/people/JohnsonBrandEditing/sounds/243375/",
+        "dur": 7.7,
+        "downloads": 2162,
+        "note": "\"tire puncture\""
+      },
+      {
+        "id": "801003",
+        "user": "Sadiquecat",
+        "title": "Annoyed - Pfft 3 (puncture)",
+        "preview": "https://cdn.freesound.org/previews/801/801003_5287430-hq.mp3",
+        "url": "https://freesound.org/people/Sadiquecat/sounds/801003/",
+        "dur": 0.3,
+        "downloads": 63,
+        "note": "\"tire puncture\""
+      }
+    ]
+  },
+  "pad": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "489969",
+        "user": "falcospizaetus",
+        "title": "TearingPaper12",
+        "preview": "https://cdn.freesound.org/previews/489/489969_10570192-hq.mp3",
+        "url": "https://freesound.org/people/falcospizaetus/sounds/489969/",
+        "dur": 6.7,
+        "downloads": 219,
+        "note": "\"paper tear\""
+      },
+      {
+        "id": "594632",
+        "user": "TshepangNcwane_200253",
+        "title": "tearing paper.wav",
+        "preview": "https://cdn.freesound.org/previews/594/594632_12590270-hq.mp3",
+        "url": "https://freesound.org/people/TshepangNcwane_200253/sounds/594632/",
+        "dur": 4.4,
+        "downloads": 120,
+        "note": "\"paper tear\""
+      }
+    ]
+  }
+}

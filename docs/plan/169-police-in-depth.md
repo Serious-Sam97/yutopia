@@ -484,3 +484,16 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Tests: world-server "(169 phase 13)", shared 11.
 - Left: status by its own keys (the MDT's buttons and O for backup only); whoever drove the car in isn't counted
   unless they seated the suspect; townspeople's arrests aren't shared (one officer's from cuff to desk).
+
+### Phase 14 — sound (CC0; picked by title, not yet by ear)
+
+- `tools/sfx-police-search.mjs` → `tools/sfx-police.json` → `tools/sfx-weather.mjs`
+  (`LIST=tools/sfx-police.json DIR=police`) → `public/sfx/police` (27 takes, CREDITS.md): the cuffs' ratchet (4),
+  a taser, a cell's gate and a vault lock's turn, a camera's flash, a radio's squelch, a clean yelp, a chain
+  dropped (the strip), a tyre's puncture (6), paper torn (6).
+- world/law.ts `rec`: the recording if it's there, what was synthesized before under it — the ratchet (each cuff),
+  the gate and then the lock, the flash, the radio's squelch, the taser's crackle (Vortex's *kkzzt* under it), the
+  pad torn when a checked stop ends, the strip thrown (heard by how near, as the board gains one).
+- Left: the yelp isn't the siren's yet (the car's sound set is plan 92's own: `siren-b` stays) and the tyre's
+  pop isn't played (a flat is the car's own sound); boots on the station's floor and the radio's static bed found
+  nothing fitting; none of it heard by ear in the game yet.

@@ -83,6 +83,13 @@ export function lawMessages(room: Room, c: LawHost) {
     hud.set({ lawBoard: m });
     // (plan 169 phase 8: the spike strips laid, drawn — their own chunk, once there's one)
     if (m.strips?.length || stripsShown) {
+      // (phase 14: one more than there was — thrown open, heard by how near)
+      if ((m.strips?.length ?? 0) > stripsN) {
+        const me = mine(c.room);
+        const st = m.strips?.at(-1);
+        if (me && st) stripThrown(Math.max(0, 1 - Math.hypot(me.x - st.x, me.y - st.y) / 40));
+      }
+      stripsN = m.strips?.length ?? 0;
       stripsShown = true;
       void import("./tp/law3d").then((t) => t.lawStrips(c, m.strips ?? []));
     }
@@ -174,6 +181,8 @@ export function lawMessages(room: Room, c: LawHost) {
   room.onMessage("law:stopped", (m: ServerMessages["law:stopped"]) => {
     const was = hud.get().lawStop;
     hud.set({ lawStop: m });
+    // (phase 14: the stop's over with a ticket written — torn off the pad)
+    if (!m && was?.state === "checked") padTorn();
     if (m && m.state === "stopped" && was?.state !== "stopped")
       lampFeed(pt() ? `${m.name} encostou: vá até a janela.` : `${m.name} has pulled over: walk up to the window.`);
   });
@@ -274,23 +283,42 @@ function zap(d: number, ms = 0) {
   const ctx = mixer.ctx;
   const k = Math.max(0, 1 - d / 45);
   if (!ctx || k <= 0) return;
-  void sample(ctx, "vortex/vx-kkzzt").then((b) => {
-    if (!b) return;
-    const n = Math.max(1, Math.round(ms / Math.max(250, b.duration * 1000 * 0.75)));
-    for (let i = 0; i < n; i++)
-      setTimeout(
-        () =>
-          playSample(ctx, b, {
-            gain: 0.5 * k * (1 - (i / n) * 0.4),
-            rate: 1.25 + Math.random() * 0.2,
-            out: mixer.buses.effects,
-          }),
-        i * Math.max(250, b.duration * 750),
-      );
+  // (phase 14: a taser's own crackle, CC0 — Vortex's *kkzzt* under it if it's not there)
+  void sample(ctx, "police/taser-1")
+    .then((b) => b ?? sample(ctx, "vortex/vx-kkzzt"))
+    .then((b) => {
+      if (!b) return;
+      const n = Math.max(1, Math.round(ms / Math.max(250, b.duration * 1000 * 0.75)));
+      for (let i = 0; i < n; i++)
+        setTimeout(
+          () =>
+            playSample(ctx, b, {
+              gain: 0.5 * k * (1 - (i / n) * 0.4),
+              rate: 1.25 + Math.random() * 0.2,
+              out: mixer.buses.effects,
+            }),
+          i * Math.max(250, b.duration * 750),
+        );
+    });
+}
+/** (plan 169 phase 14) a CC0 recording of the police's (public/sfx/police, CREDITS.md) if it's there, else what was
+ *  made here before it */
+function rec(slot: string, n: number, gain: number, stand: () => void, rate = 1) {
+  const ctx = mixer.ctx;
+  if (!ctx || gain <= 0) return;
+  void sample(ctx, `police/${slot}-${1 + Math.floor(Math.random() * n)}`).then((b) => {
+    if (b) playSample(ctx, b, { gain, rate, out: mixer.buses.effects });
+    else stand();
   });
 }
+/** the ticket torn off its pad; the strip thrown open on the road */
+export const padTorn = () => rec("pad", 6, 0.7, () => {});
+export const stripThrown = (k = 1) => rec("strip", 1, 0.8 * k, () => {});
 /** the radio: a squelch's hiss and two short tones (`k` how loud: a car's radio by me, half) */
 function radioBlip(k = 1) {
+  rec("squelch", 1, 0.5 * k, () => radioBlip0(k));
+}
+function radioBlip0(k = 1) {
   const ctx = mixer.ctx;
   if (!ctx) return;
   const t = ctx.currentTime;
@@ -310,6 +338,10 @@ function radioBlip(k = 1) {
 }
 /** the cuffs: a ratchet's teeth, twice (each cuff), `k` by how near */
 export function ratchet(k = 1) {
+  rec("ratchet", 4, 0.9 * k, () => ratchet0(k));
+  if (k > 0) setTimeout(() => rec("ratchet", 4, 0.8 * k, () => {}), 450);
+}
+function ratchet0(k = 1) {
   const ctx = mixer.ctx;
   if (!ctx || k <= 0) return;
   const t = ctx.currentTime;
@@ -318,6 +350,9 @@ export function ratchet(k = 1) {
 }
 /** the mugshot camera's shutter */
 function shutter() {
+  rec("flash", 1, 0.7, shutter0);
+}
+function shutter0() {
   const ctx = mixer.ctx;
   if (!ctx) return;
   noise(ctx, ctx.currentTime, 0.03, 0.4, 3000, 2);
@@ -325,6 +360,10 @@ function shutter() {
 }
 /** the cell door: steel on steel, a ringing clang */
 export function clang(k = 1) {
+  rec("gate", 1, 0.9 * k, () => clang0(k));
+  if (k > 0) setTimeout(() => rec("lock", 2, 0.7 * k, () => {}), 900);
+}
+function clang0(k = 1) {
   const ctx = mixer.ctx;
   if (!ctx || k <= 0) return;
   const t = ctx.currentTime;
@@ -675,6 +714,7 @@ function stopPrompt(c: LawHost, me: PlayerOf, P: boolean): Prompt | null {
   };
 }
 let stripsShown = false;
+let stripsN = 0;
 /** (plan 169 phase 5) whom I've searched (asked once each; the server keeps the truth) */
 const searched = new Set<string>();
 /** (plan 169 phase 4) E on an NPC suspect ("sus:<n>", features/law-life.ts): by how they stand (their `act`) — hands

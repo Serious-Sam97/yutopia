@@ -427,3 +427,16 @@
   - `bus-doors-*.mp3` — *bus_door_opening.wav* by 13FPanska_Sychra_Petr, https://freesound.org/people/13FPanska_Sychra_Petr/sounds/379372/ (CC0)
   - `bus-bell-*.mp3` — *routemaster bell nice.mp3* by peteberry007, https://freesound.org/people/peteberry007/sounds/475211/ (CC0)
   - `trolley-*.mp3` — *Machine_Manual_Pallet_Jack_RollingOnConcrete_Loop_Stereo* by Nox_Sound, https://freesound.org/people/Nox_Sound/sounds/877389/ (CC0)
+- `police/*` — the police's (docs/plan/169-police-in-depth.md, phase 14), found by `tools/sfx-police-search.mjs`,
+  cut by `tools/sfx-weather.mjs` (`LIST=tools/sfx-police.json DIR=police`): each recording's events, peaking at
+  −3 dB, mono 80 kb/s. All CC0, taken by their titles and lengths — not yet picked by ear:
+  - `ratchet-*.mp3` — *cuffs rattle, lock.mp3* by Mbytemama93, https://freesound.org/people/Mbytemama93/sounds/666608/ (CC0)
+  - `taser-*.mp3` — *taser.wav* by birdswkaren, https://freesound.org/people/birdswkaren/sounds/540012/ (CC0)
+  - `gate-*.mp3` — *JailDoorClose.wav* by TurtleLG, https://freesound.org/people/TurtleLG/sounds/80449/ (CC0)
+  - `lock-*.mp3` — *Key Steel Vault Lock Turn* by fractionalist, https://freesound.org/people/fractionalist/sounds/643500/ (CC0)
+  - `flash-*.mp3` — *Synthetic camera flash + future weapon sounds* by AnthonyChan0, https://freesound.org/people/AnthonyChan0/sounds/202428/ (CC0)
+  - `squelch-*.mp3` — *Radio Sign Off / Squelch* by JovianSounds, https://freesound.org/people/JovianSounds/sounds/524205/ (CC0)
+  - `yelp-*.mp3` — *Police Siren Yelp* by Qvantor, https://freesound.org/people/Qvantor/sounds/882916/ (CC0)
+  - `strip-*.mp3` — *metal_chain_drop2* by funkysandwich, https://freesound.org/people/funkysandwich/sounds/871034/ (CC0)
+  - `tyre-*.mp3` — *Tire Puncture Pop Hit Punch* by JohnsonBrandEditing, https://freesound.org/people/JohnsonBrandEditing/sounds/243375/ (CC0)
+  - `pad-*.mp3` — *TearingPaper12* by falcospizaetus, https://freesound.org/people/falcospizaetus/sounds/489969/ (CC0)
