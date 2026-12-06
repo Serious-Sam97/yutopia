@@ -817,3 +817,38 @@ Built on the user's "do everything that's still left". Commits 81cd5a35 … (not
   `person3d.ts`, in another's hands); the lairs' walls aren't on the server; no dragged gizmo; claims only on the
   routine's lie; the detective's acts are procedural poses, not Blender clips; and the earlier passes' "not seen
   live" (the flood, the stare, the dust, the hold, the twin, a generated case's write-up and S).
+
+## Progress — the limits of the sixth (seventh, 2026-12-06)
+
+- **The cage and the map table in a world already made** — `WorldRoom.ts` `LATE_PIECES`: at boot, a saved
+  structure without them takes them from the map's defaults (where no object of the kind is and the spot's free) and
+  saves them. *A piece an admin deletes comes back at the next boot.*
+- **The lairs' walls on the server** — shared `case-den.ts` (`DENS`, `denAt`): one den for the client's picture and
+  both physics; the server's `spawn` sets `case:lair:<id>` in `physicsOf(room)`, `unspawn` takes it out.
+- **A lamp put out is dark itself** — `grounds3d.ts` remembers each lamp's stretch of the merged head and pool
+  meshes (`lampSpans`) and blacks those vertices (`lampsDark`), restored when the dark ends.
+- **The meter and the recorder held as tools** — `tools3d.ts` (their models), `builder-poses.ts` (rest poses, never
+  swung), one line of `person3d.ts` (`isToolHeld`); the toy versions gone from `pets3d.ts`.
+- **The editor's points dragged** — "Drag on the land…": every marker of the draft a handle (scene, both lairs,
+  clues, the false trace, the trail's stretches); the nearest within reach (wider from God mode's height) follows
+  the pointer over the land, Esc back to the panel.
+- **The acts on captured bodies** — `acts137.ts` `caseOver`: the trunk, the head and the hips' drop from the pack's
+  captures (26's pick-up bend for the look and the dusting, 100STYLE's proud stand for the verse, its crouch for the
+  ropes), the hands still the code's targets; `motion.ts` lets a together act lower the hips. *Not hand-keyed in
+  Blender: people have no such pipeline here (only the skate has) — captures are how every other act is made.*
+
+### Checks (seventh)
+
+- shared cases 24, world-server detective 2, client case-math 8 + furniture 19, acts137 4 — green; `tsc` clean in
+  the client and the world-server; biome on the touched files.
+- **Seen live** (offline world :2667, prod build :3114, `e2e/zz-det172g.mts`, `zz-det172h.mts`, stills in
+  `apps/client/design/plan172/limits`): a marker dragged — the scene from 150, −300 to exactly where it was let go
+  (146, −297), the banner naming it, Esc back in the panel; by night on Main Street the lamps within the dark with
+  head, glow and pool all black beside lit ones, back on when the dark ends; the meter and the recorder in the hand;
+  the four acts on a body (dusting and the ropes with the knees bent, the verse with the palm out).
+- **Not seen live:** the pieces laid into a saved world (the offline world is always fresh) and the server's lair
+  walls (covered by nothing but the type check); the look's quicker bend (shot before it was retimed — it barely
+  bent); a real Moth fight putting the lamps out (the dark was set on my own copy); nothing by ear.
+- **Left:** the meter's grip is the tools' two-handed one, low before the body — no one-handed read-out pose; the
+  acts' hands and fingers are still code; the crouch at the ropes isn't a kneel (the knees don't reach the ground);
+  the bench (`/dev/anim`, "detective: …") shows them only on a dev client.
