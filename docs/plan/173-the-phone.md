@@ -428,3 +428,12 @@ happens if you get out early or the car is wrecked.
   crashed on it). `/dev/phone/one?s=home&jobs=all` is hired at all five with a little on each board.
   `e2e/phone-jobs.spec.ts` (hired at the HQ → notice + Cases on Home → keys open it → More / Back → the Jobs app's
   Open → quit, gone) runs at phase 11.
+- **Phase 9 (Weather) — 2026-12-06.** **Weather** is made (no longer SOON; the Store installs it). Plan 65's
+  schedule is a function of the clock, so the forecast reads it (`world/phone/forecast.ts`, tested): **now** is the
+  room's (`state.weather`, the storm and the fog — an admin's call in it), the dev page's the schedule's; **the next
+  8 hours** on the hour (`skyAt`, an admin's call holding till its `until`); **tomorrow** — São Paulo's next day: what
+  it mostly does while people are up (a wet look wins when it comes down 3 h or more, a storm weighs most), its
+  coldest and warmest, its hours coming down, its morning fog (`fogOn`). Looks: clear (the moon at night), cloudy,
+  rain, sleet, snow, storm, fog — each an icon and a sky under the screen; lying snow and a called sky said so. A
+  **mark in the status bar** (the look and the air) while it's on the phone. The labels go by São Paulo's hour, by
+  the world's when an admin set one. `@yutopia/shared/clock` exported (the phone chunk keeps off the barrel).

@@ -90,7 +90,6 @@ export const APPS: readonly AppDef[] = [
     cat: "tools",
     desc: "store_weather_d",
     tint: "linear-gradient(150deg,#8fd3ff,#3b8ee0 55%,#1d4f9a)",
-    soon: true,
   },
   {
     id: "car",

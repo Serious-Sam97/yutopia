@@ -18,6 +18,7 @@ import { Bank, Jobs } from "./screens/money";
 import { AddContact, ContactCard, PhoneApp, VortexCard } from "./screens/people";
 import { Gallery, PhotoView, SendTo, Viewfinder } from "./screens/photos";
 import { About, CasePick, HomeOrder, Settings, Sounds, Store, Wallpapers } from "./screens/settings";
+import { WeatherApp } from "./screens/weather";
 import { caseVars, cx, Ic, PFace, SoftKeys, StatusBar, secs, useNav, VxFace } from "./ui";
 
 // Vortex Mobile on screen (docs/plan/21-cellphone.md): the phone slides up
@@ -226,6 +227,8 @@ function Route() {
       return <Bank />;
     case "jobs":
       return <Jobs />;
+    case "weather":
+      return <WeatherApp />;
     case "dispatch":
     case "mdt":
     case "burner":

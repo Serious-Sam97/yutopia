@@ -122,6 +122,7 @@
     "./inventory": "./src/inventory.ts",
     "./beam": "./src/beam.ts",
     "./weather": "./src/weather.ts",
+    "./clock": "./src/clock.ts",
     "./admin": "./src/admin.ts",
     "./shapes": "./src/shapes/index.ts",
     "./shapes/grounds": "./src/shapes/grounds.ts",

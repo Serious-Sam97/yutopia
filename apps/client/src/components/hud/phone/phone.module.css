@@ -3470,3 +3470,73 @@
 .burnerCase .soft {
   background: rgba(8, 12, 9, 0.92);
 }
+
+/* (plan 173 phase 9) Weather: a sky of its look under it; the air big; the hours a strip; tomorrow a card */
+.wxSky {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.wxNow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 10px 0 12px;
+  color: #fff;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.25));
+}
+.wxTemp {
+  font-size: calc(54px * var(--ts, 1));
+  font-weight: 300;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.wxLook {
+  font-size: calc(14px * var(--ts, 1));
+  opacity: 0.9;
+  margin-top: 2px;
+}
+.wxHours {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.wxHour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: calc(11px * var(--ts, 1));
+}
+.wxHour span {
+  opacity: 0.75;
+}
+.wxHour b {
+  font-weight: 600;
+}
+.wxDay {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #fff;
+}
+.sbWx {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.wxScroll .sec,
+.wxDay .sub,
+.wxScroll > .sub {
+  color: rgba(255, 255, 255, 0.78);
+}

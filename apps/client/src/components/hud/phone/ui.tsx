@@ -5,6 +5,7 @@ import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useState } 
 import { lang, tr } from "@/lib/i18n";
 import { type VortexMood, vortexSvg } from "@/world/art/vortex/vortexArt";
 import type { Phone } from "@/world/phone";
+import { deg, nowOf, type WorldWx, wxIcon } from "@/world/phone/forecast";
 import { type NavRect, navPlace } from "@/world/phone/nav";
 import { ui } from "@/world/phone/sounds";
 import type { PhotoRef } from "@/world/phone/store";
@@ -82,6 +83,13 @@ const IC = {
   briefcase: "M4 8h16v11H4zM9 8V5.5h6V8M4 13h16M11 12.5h2v2h-2z",
   cloud: "M7 18.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.2A3.5 3.5 0 0 0 7 18.5z",
   car: "M4 16v-3.5l2-5h12l2 5V16M4 16h16v2.5h-2.5V16M6.5 16v2.5H4M4 12.5h16M7.5 14h.01M16.5 14h.01",
+  // (plan 173 phase 9) the weather's looks
+  sun: "M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 1 0 0-9M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4",
+  rain: "M7 14.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.2A3.5 3.5 0 0 0 7 14.5zM8 17.5l-1 2.5M12 17.5l-1 2.5M16 17.5l-1 2.5",
+  snow: "M7 14.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.2A3.5 3.5 0 0 0 7 14.5zM8 18.5v.01M12 20v.01M16 18.5v.01M10 21.5v.01M14 21.5v.01",
+  sleet: "M7 14.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.2A3.5 3.5 0 0 0 7 14.5zM8 17.5l-1 2.5M12 19v.01M16 17.5l-1 2.5",
+  storm: "M7 14.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.2A3.5 3.5 0 0 0 7 14.5zM12.5 15l-2 3.5h3l-2 3.5",
+  fog: "M4 9h16M6 12.5h12M4 16h16M7 19.5h10",
   // (plan 173 phase 8) the job apps: Dispatch (a lorry), the MDT (a badge), Works (a hammer)
   truck:
     "M3 6.5h11v10H3zM14 9.5h4l3 3.5v3.5h-7M7 16.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 1 0 0-3.6M17 16.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 1 0 0-3.6",
@@ -145,6 +153,17 @@ export function dayLabel(at: number): string {
 export const secs = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 
 // ── the OS's chrome ────────────────────────────────────────────────────────
+/** (plan 173 phase 9, the status bar's) the sky's look and the air, while Weather is on the phone */
+function WxMark({ w, hour }: { w: WorldWx; hour: number | null }) {
+  const n = nowOf(w);
+  return (
+    <span className={s.sbWx} data-status-weather={n.look}>
+      <Ic n={wxIcon(n.look, hour ?? 12)} size={11} />
+      {deg(n.temp)}
+    </span>
+  );
+}
+
 // (plan 173) the world's clock — the town's hour, not the machine's —, Do-not-disturb's moon, a dot on a call
 export function StatusBar() {
   const w = useWorld();
@@ -152,11 +171,14 @@ export function StatusBar() {
   const dnd = useHud((h) => h.me?.status === "dnd");
   const onCall = useHud((h) => h.phone.onCall);
   const hour = typeof w?.worldHour === "function" ? w.worldHour() : null;
+  const wx = usePhone((p) => p.settings.installed.includes("weather"));
   return (
     <div className={s.sb}>
       <span data-status-clock>{hour === null || !Number.isFinite(hour) ? hhmm(now) : clockOf(hour)}</span>
       <span className={s.sbR}>
         {onCall && <i className={s.sbCall} role="img" aria-label={tr("phOnCall")} />}
+        {/* (plan 173 phase 9) the weather's mark, while Weather is on the phone */}
+        {wx && <WxMark w={w as never} hour={hour} />}
         {dnd && (
           <span className={s.sbDnd} role="img" aria-label={tr("phDnd")}>
             <Ic n="moon" size={11} fill />
