@@ -275,6 +275,7 @@ export function LampCrime() {
   const left = o ? o.until - Date.now() : 0;
   const cond = useHud((s) => s.crime?.cond ?? -1);
   const deliver = useHud((s) => s.crime?.deliver ?? null);
+  const track = useHud((s) => s.crime?.track ?? null);
   return (
     <>
       {o && (
@@ -283,7 +284,15 @@ export function LampCrime() {
           style={{ left: 36, top: errand ? 250 : 30, width: 340 }}
           data-lamp-crime-order={o.id}
         >
-          <div className="l-cap">{pt ? "Encomenda · o contato" : "To order · the contact"}</div>
+          <div className="l-cap" data-crime-hot={o.hot ? 1 : 0}>
+            {o.hot
+              ? pt
+                ? "Encomenda quente · Nico"
+                : "Hot order · Nico"
+              : pt
+                ? "Encomenda · Nico"
+                : "To order · Nico"}
+          </div>
           <div className="l-errand-line">{orderName(o, pt)}</div>
           <div className="l-errand-what">
             {deliver
@@ -299,9 +308,24 @@ export function LampCrime() {
                   ? "Leve ao desmanche, sem um arranhão"
                   : "To the chop shop, not a scratch on it"
                 : pt
-                  ? `Ache o carro · ${orderWhere(o, true)}`
-                  : `Find the car · ${orderWhere(o, false)}`}
+                  ? `${o.seen ? "É aquele" : "Ache o carro"} · ${orderWhere(o, true)}`
+                  : `${o.seen ? "That's the one" : "Find the car"} · ${orderWhere(o, false)}`}
           </div>
+          {track && !track.pulled && (
+            <div
+              className="l-errand-what"
+              style={{ color: "#e0705e" }}
+              data-crime-track={track.pulling ? "pulling" : "in"}
+            >
+              {track.pulling
+                ? pt
+                  ? "Arrancando o rastreador…"
+                  : "Pulling the tracker…"
+                : pt
+                  ? `Rastreador: pare e aperte B · ${clock(track.until - Date.now())}`
+                  : `Tracker: stop and press B · ${clock(track.until - Date.now())}`}
+            </div>
+          )}
           <div className="l-errand-row">
             <span className={left < 60_000 ? "late" : left < 180_000 ? "soon" : ""} data-crime-clock="">
               {clock(left)}

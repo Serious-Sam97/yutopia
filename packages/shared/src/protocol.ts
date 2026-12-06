@@ -324,6 +324,9 @@ export interface ClientMessages {
   "crime:wiretry": { id: string; a: number; b: number };
   "crime:wiretap": { id: string };
   "crime:snip": { id: string };
+  // (plan 170 phase 9) my order's car looked at (it's marked from now); a hot car's tracker pulled from under the seat
+  "crime:seen": { id: string };
+  "crime:track": Record<string, never>;
   "crime:fence": Record<string, never>;
   // (plan 153) the lockpick out at a car's door (knelt there; the break-in's from now), out of picks (its alarm) or given
   // up; the burner out or put away (a black candybar in the hand)
@@ -1202,6 +1205,8 @@ export interface ServerMessages {
     done?: "open" | "out";
   };
   "crime:glass": { id: string; x: number; y: number };
+  // (plan 170 phase 9) the burner buzzed: a text from Nico (its line comes as a toast)
+  "crime:buzz": Record<string, never>;
   // (plan 170 phase 8) what came of the wires: a spark (wrong pair), or the dash lamp — then the coughs to tap on
   // (`start` ms from now, each `coughs` ms after; `blink`: an immobiliser to wait out first); a tap that landed (how
   // many so far), one that flooded it (ms), it's running

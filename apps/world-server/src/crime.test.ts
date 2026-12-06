@@ -15,9 +15,12 @@ import {
   FENCE_CUT,
   FENCE_ID,
   goodWorth,
+  HOT,
   hasPhone,
   nerveOf,
   npcWallet,
+  orderBase,
+  SEEN,
   SHOUTS,
   wealthOf,
 } from "@yutopia/shared/crime";
@@ -611,7 +614,7 @@ test("a car to order (rank 2): locked till picked, hotwired, delivered to the ch
   // (plan 153 phase 5: Dino looked it over, then it was pulled into the shed)
   assert.deepEqual(a.stages, ["look", "pull"]);
   await waitFor(() => (a.money?.cash ?? 0) > cash0, 3000);
-  assert.equal((a.money?.cash ?? 0) - cash0, payAt(450, 2));
+  assert.equal((a.money?.cash ?? 0) - cash0, payAt(o.pay, 2));
   assert.equal(a.money?.why, "pay:criminal");
   // chopped: out of it, the car back home and made new
   await waitFor(() => !me(a.room).busy.startsWith("drive:"), 3000);
@@ -985,4 +988,86 @@ test("(170) the lock's other ways: the window — anyone's, at once, its alarm, 
   assert.equal((told.blink ?? 0) > 0, !lockOf(o.kind, o.obj).old);
   await waitFor(() => b.crime?.wired.includes(o.obj) ?? false);
   a.room.send("crime:drop", {});
+});
+
+test("(170) orders: paid by the car, no marker till it's looked at; a hot one — its owner by it (seen: a call; a gun on them: none), its tracker pulled", async () => {
+  const a = await person(14951, 14951);
+  await hiredAtTheContact(a);
+  const { r, q } = await schemaOf(a);
+  assert.ok(r.crime && r.law);
+  r.crime.hotFor = () => true;
+  // (the list made again on the room's next think)
+  await sleep(700);
+  await r.jobs?.done(q, "criminal", 0, 120);
+  const board = () => a.board as CrimeBoard | null;
+  // (asked till the list's been made again — all hot: none of them a Thief's)
+  await waitFor(() => {
+    a.room.send("crime:board", {});
+    return board() !== null && board()?.orders.length === 0;
+  }, 6000);
+  await r.jobs?.done(q, "criminal", 0, RANK_XP[2] + 10);
+  a.board = null;
+  a.room.send("crime:board", {});
+  await waitFor(() => (board()?.orders.length ?? 0) > 1, 4000);
+  const { fromSchema } = await import("./WorldRoom.ts");
+  const poseOf = (obj: string) => parkedPose(fromSchema(r.state.objects.get(obj) as never));
+  const doorOf = (obj: string) => {
+    const pose = poseOf(obj);
+    return { x: pose.x + Math.cos(pose.a) * 3.4, y: pose.y + Math.sin(pose.a) * 3.4 };
+  };
+  for (const o of board()?.orders ?? []) {
+    const spec = lockOf(o.kind, o.obj);
+    const pose = poseOf(o.obj);
+    assert.equal(o.hot, true);
+    assert.equal(o.pay, orderBase(o.kind, spec.old, spec.pins, Math.hypot(pose.x - FENCE.x, pose.y - FENCE.y), true));
+    assert.ok(o.pay >= 200 && o.pay <= 900);
+    assert.ok(o.x % SEEN.blur === 0 && o.y % SEEN.blur === 0 && !o.seen, "only whereabouts");
+  }
+  const [o1, o2] = board()?.orders ?? [];
+  const mine = () => board()?.orders.find((o) => o.mine);
+  // the first: its owner by it — the door worked under their eyes: a call at once
+  a.room.send("crime:order", { id: o1.id });
+  await waitFor(() => a.crime?.order === o1.id && !!mine());
+  assert.ok(Math.abs((mine()?.until ?? 0) - Date.now() - HOT.ms) < 5000, "a ten-minute clock");
+  const owner1 = `crook:owner:${o1.id}`;
+  await waitFor(() => !!npc(a.room, owner1), 3000);
+  const d1 = doorOf(o1.obj);
+  await standAt(a, d1.x, d1.y);
+  a.room.send("crime:seen", { id: o1.id });
+  await waitFor(() => mine()?.seen === true, 3000);
+  assert.ok(Math.abs((mine()?.x ?? 0) - poseOf(o1.obj).x) <= 1, "marked: its true place");
+  a.room.send("crime:picking", { id: o1.obj });
+  await waitFor(() => a.toasts.some((t) => t.includes("saw you")) && npc(a.room, owner1)?.act === "phone", 3000);
+  await waitFor(() => lawStars(me(a.room).law) >= 1, 4000);
+  a.room.send("crime:pickfail", { id: o1.obj, gaveUp: true });
+  a.room.send("crime:drop", {});
+  await waitFor(() => a.crime?.order === "");
+  r.law.ease(q, 5);
+  // the second: a gun on its owner first — hands up, no call; in through the window, wired, driven: the tracker
+  a.room.send("crime:order", { id: o2.id });
+  await waitFor(() => a.crime?.order === o2.id);
+  const owner2 = `crook:owner:${o2.id}`;
+  await waitFor(() => !!npc(a.room, owner2), 3000);
+  const d2 = doorOf(o2.obj);
+  await standAt(a, d2.x, d2.y);
+  await gunOut(a);
+  const at = npc(a.room, owner2);
+  const seenBefore = a.toasts.filter((t) => t.includes("saw you")).length;
+  const aim = aimAt(a, at.x, at.y, 2600);
+  await waitFor(() => npc(a.room, owner2)?.act === "hands", 3000);
+  a.room.send("crime:window", { id: o2.obj });
+  await waitFor(() => a.toasts.some((t) => t.includes("The window's gone")), 3000);
+  await wireByFeel(a, o2.obj);
+  await aim.catch(() => {});
+  assert.equal(a.toasts.filter((t) => t.includes("saw you")).length, seenBefore, "no call with the gun on them");
+  await lower(a);
+  a.room.send("car:enter", { id: o2.obj, seat: 0 });
+  const vid = `car:${o2.obj}`;
+  await waitFor(() => me(a.room).busy === `drive:${vid}`, 4000);
+  await waitFor(() => !!a.crime?.track && !a.crime.track.pulled, 3000);
+  assert.ok(a.toasts.some((t) => t.includes("it's tracked")));
+  a.room.send("crime:track", {});
+  await waitFor(() => a.crime?.track?.pulled === true, 3000);
+  assert.ok(a.toasts.some((t) => t.includes("The tracker's out")));
+  r.crime.hotFor = null;
 });

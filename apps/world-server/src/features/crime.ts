@@ -31,6 +31,7 @@ import {
   goodsWorth,
   goodWorth,
   HOLDUP_CAP,
+  HOT,
   hash01,
   hasPhone,
   inChopYard,
@@ -41,11 +42,13 @@ import {
   npcWallet,
   ORDER_KINDS,
   ORDER_MS,
-  ORDER_PAY,
   ORDER_RANK,
   ORDER_XP,
   ORDERS,
   OWN_CALL,
+  OWNER_ID,
+  OWNER_LINES,
+  orderBase,
   orderPay,
   PICK,
   PICK_BUSY,
@@ -53,6 +56,7 @@ import {
   SACK,
   SEARCH_ACT,
   SEARCH_MS,
+  SEEN,
   SHOTGUN,
   sackFill,
   TAKE_REACH,
@@ -136,6 +140,8 @@ export interface CrimeHooks {
   keptOf?: ((uid: number) => CrimeKept | null) | null;
   dayKept?: ((day: number, d: CrimeDay) => void) | null;
   dayOf?: ((day: number) => CrimeDay | null) | null;
+  /** (plan 170 phase 9; the tests') which listed cars are hot orders, said outright */
+  hotFor?: ((objId: string) => boolean) | null;
 }
 
 interface Rec {
@@ -163,6 +169,8 @@ interface Rec {
   /** (plan 170 phase 8) under the dash of a car: the pair found, the coughs' zero (server ms), taps landed, flooded
    *  till; the snips at an alarm (the car, done at) */
   wire: { id: string; zero: number; coughs: readonly number[]; taps: number; flood: number } | null;
+  /** (plan 170 phase 9) a hot car driven off: its tracker — the police told at `until` unless it's pulled */
+  track: { obj: string; until: number; pulled: boolean; pulling: number; told: boolean } | null;
   snip: { id: string; until: number } | null;
   /** (plan 153) a delivery at the chop shop */
   deliver: Deliver | null;
@@ -193,6 +201,12 @@ interface Order {
   y: number;
   uid: number;
   until: number;
+  /** (plan 170 phase 9) what it pays whole; hot: its owner about, a tracker in it; looked at by its taker */
+  pay: number;
+  hot: boolean;
+  seen: boolean;
+  /** a hot car's owner: their name; a gun's been on them till; they've called; gone for good */
+  owner?: { name: string; at: number; held: number; called: boolean; gone: boolean; by?: number; callAt?: number };
 }
 
 registerFeature((room: WorldRoom) => {
@@ -216,6 +230,7 @@ registerFeature((room: WorldRoom) => {
         picks: LOCK.picks,
         slim: null,
         wire: null,
+        track: null,
         snip: null,
         deliver: null,
         sent: "",
@@ -383,6 +398,7 @@ registerFeature((room: WorldRoom) => {
     search: r.search ? { npc: r.search.id, until: r.search.until } : null,
     picked: [...r.picked],
     picks: r.picks,
+    track: r.track ? { until: r.track.until, pulled: r.track.pulled, pulling: r.track.pulling || undefined } : null,
     slim: r.slim ? { until: r.slim.until, ms: LOCK.slimMs * T } : null,
     wired: [...r.wired],
     held: fear
@@ -420,6 +436,18 @@ registerFeature((room: WorldRoom) => {
     if (c) room.send(c, "crime", self);
   };
 
+  const OWNER_NAMES = ["Mr Hale", "Ms Brandt", "Mr Okafor", "Ms Lindqvist", "Mr Varga", "Ms Duarte"] as const;
+  const OWNER_LOOK = JSON.stringify({
+    gender: "masculine",
+    skin: "#c99b78",
+    hair: "short",
+    hairColor: "#3a2c20",
+    top: "shirt",
+    topColor: "#5b6b7a",
+    bottom: "trousers",
+    bottomColor: "#2f2f33",
+    shoes: "loafers",
+  });
   // ── the contact and the fence (the plan's own NPCs, like the law's officers) ──
   const contactLevel = () => spaceStoreyOf(CONTACT.key, CONTACT.storey)?.index ?? -1;
   const makeNpc = (id: string, name: string, role: string, look: string, at: { x: number; y: number; a: number }) => {
@@ -552,7 +580,7 @@ registerFeature((room: WorldRoom) => {
         [best, bd] = [`p:${q.sid}`, d];
     }
     for (const n of room.state.npcs.values()) {
-      if (!n.id.startsWith("place:") || n.level !== p.level || n.car) continue;
+      if ((!n.id.startsWith("place:") && !n.id.startsWith(OWNER_ID)) || n.level !== p.level || n.car) continue;
       if (!aimedAt(p.x, p.y, yaw, n.x, n.y)) continue;
       const d = Math.hypot(n.x - p.x, n.y - p.y);
       if (d < bd && seen(p.level, eye, npcEye(n.level, n.x, n.y))) [best, bd] = [`n:${n.id}`, d];
@@ -572,6 +600,8 @@ registerFeature((room: WorldRoom) => {
 
   /** A townsperson at gunpoint, AIM_MS on: by temper — or a robbery, at their till. */
   const npcAimed = (p: Player, id: string, now: number) => {
+    // (plan 170 phase 9: a hot car's owner — hands up, and no call while the gun's on them)
+    if (id.startsWith(OWNER_ID)) return ownerAimed(p, id, now);
     const h = room.npcMind?.held(id);
     if (!h || h.mode === "flee" || h.mode === "down" || till.holds(h.key) || draws.has(h.key)) return;
     if (fear.has(h.key)) return;
@@ -883,6 +913,9 @@ registerFeature((room: WorldRoom) => {
       }
     // (plan 170 phase 0: one nobody took that's out being driven is off the list)
     orders = orders.filter((o) => o.uid >= 0 && room.state.objects.has(o.obj) && (o.uid > 0 || !vehicleOf(o.obj)));
+    // (the tests' word on which are hot: those listed otherwise, not taken, listed again)
+    const hf = hooks.hotFor;
+    if (hf) orders = orders.filter((o) => o.uid !== 0 || o.hot === hf(o.obj));
     if (orders.length >= ORDERS) return;
     const cars = (room.carSeat?.orderable() ?? []).filter(
       (c) => ORDER_KINDS.includes(carKindOf(c.model)) && !orders.some((o) => o.obj === c.id),
@@ -890,18 +923,193 @@ registerFeature((room: WorldRoom) => {
     // (the same pick for a while: shuffled by the hour)
     const hour = Math.floor(now / 3_600_000);
     cars.sort((a, b) => hash01(`${a.id}:${hour}`) - hash01(`${b.id}:${hour}`));
-    for (const c of cars.slice(0, ORDERS - orders.length))
-      orders.push({
+    for (const c of cars.slice(0, ORDERS - orders.length)) {
+      const kind = carKindOf(c.model);
+      const spec = lockOf(kind, c.id);
+      const hot = hooks.hotFor ? hooks.hotFor(c.id) : hash01(`hot:${c.id}:${hour}`) < HOT.share;
+      const o: Order = {
         id: `o${(++seq).toString(36)}`,
         obj: c.id,
-        kind: carKindOf(c.model),
+        kind,
         colour: c.colour,
         where: whereOf(c.x, c.y),
         x: Math.round(c.x),
         y: Math.round(c.y),
         uid: 0,
         until: 0,
-      });
+        pay: orderBase(kind, spec.old, spec.pins, Math.hypot(c.x - FENCE.x, c.y - FENCE.y), hot),
+        hot,
+        seen: false,
+      };
+      if (hot)
+        o.owner = {
+          name: OWNER_NAMES[Math.floor(hash01(`owner:${c.id}`) * OWNER_NAMES.length)],
+          at: now,
+          held: 0,
+          called: false,
+          gone: false,
+        };
+      orders.push(o);
+      texted(o);
+    }
+  };
+  /** (plan 170 phase 9, F6a) Nico's text when a car comes onto the list: to those it's open to — the burner buzzes */
+  const texted = (o: Order) => {
+    const col = CAR_COLOUR_NAMES[o.colour] ?? ["", ""];
+    const [ken, kpt] = kindName(o.kind);
+    const mins = Math.round((o.hot ? HOT.ms : ORDER_MS) / 60_000);
+    for (const p of room.state.players.values()) {
+      if (p.bot || !hired(p) || rankNow(p) < (o.hot ? HOT.rank : ORDER_RANK)) continue;
+      const c = clientOf(p.sid);
+      if (!c) continue;
+      room.send(c, "crime:buzz", {});
+      say(
+        p,
+        `Nico: ${col[0]} ${ken}${o.where ? `, by the ${o.where}` : ""}, ${fmtMoney(o.pay)}, ${mins} min${o.hot ? " — hot: the owner's about, and it's tracked" : ""}.`,
+        `Nico: ${kpt} ${col[1]}${o.where ? `, perto de ${o.where}` : ""}, ${fmtMoney(o.pay)}, ${mins} min${o.hot ? " — quente: o dono tá por perto, e tem rastreador" : ""}.`,
+      );
+    }
+  };
+  // ── (plan 170 phase 9) a hot car's owner: by it a while, away a while; sees a break-in (a call at once) unless a
+  // gun's on them — then their hands are up, and they call once they've been let go a while ──
+  const ownerNpc = (o: Order) => room.state.npcs.get(`${OWNER_ID}${o.id}`);
+  const ownerThere = (o: Order, now: number) => {
+    if (!o.owner || o.owner.gone) return false;
+    if (o.owner.held) return true;
+    // (by it from the listing, then away a while, and back)
+    return (now - o.owner.at) % ((HOT.there + HOT.away) * T) < HOT.there * T;
+  };
+  const ownerCalls = (o: Order, p: Player, kind: "breakin" | "holdup" | "theft") => {
+    const n = ownerNpc(o);
+    if (!o.owner || o.owner.called) return;
+    o.owner.called = true;
+    room.law?.filed?.(kind, { uid: p.uid, name: p.name }, { level: 0, x: n?.x ?? o.x, y: n?.y ?? o.y }, o.owner.name);
+  };
+  /** the taker at its door, or off in it: seen by its owner, if they're there and no gun's on them */
+  const ownerSees = (o: Order, p: Player, kind: "breakin" | "theft") => {
+    const n = ownerNpc(o);
+    const now = Date.now();
+    if (!n || !o.owner || o.owner.called || now < o.owner.held) return;
+    if (Math.hypot(n.x - p.x, n.y - p.y) > HOT.sees) return;
+    npcSay(n, lineFor(o.id, OWNER_LINES.mine));
+    n.act = "phone";
+    ownerCalls(o, p, kind);
+    say(
+      p,
+      `${o.owner.name} saw you — they're calling it in.`,
+      `${o.owner.name} viu você — tá ligando pra polícia.`,
+      "warn",
+    );
+  };
+  const ownerAimed = (p: Player, id: string, now: number) => {
+    const o = orders.find((q) => `${OWNER_ID}${q.id}` === id);
+    const n = o ? ownerNpc(o) : undefined;
+    if (!o?.owner || !n || o.owner.called) return;
+    if (!o.owner.held) {
+      npcSay(n, lineFor(o.id, OWNER_LINES.held));
+      room.law?.crime("holdup", p, { quiet: true });
+    }
+    o.owner.held = now + HOT.held * T;
+    n.act = "hands";
+    o.owner.by = p.uid;
+  };
+  const ownerTick = (now: number) => {
+    for (const o of orders) {
+      if (!o.owner) continue;
+      const id = `${OWNER_ID}${o.id}`;
+      const n = room.state.npcs.get(id);
+      const there = o.uid >= 0 && ownerThere(o, now) && !o.owner.gone;
+      if (there && !n) {
+        const ob = room.state.objects.get(o.obj);
+        if (!ob) continue;
+        const pose = parkedPose(fromSchema(ob));
+        makeNpc(id, o.owner.name, "The owner\x1fO dono", OWNER_LOOK, {
+          x: pose.x + Math.cos(pose.a + Math.PI / 2) * 2.4,
+          y: pose.y + Math.sin(pose.a + Math.PI / 2) * 2.4,
+          a: pose.a - Math.PI / 2,
+        });
+      } else if (!there && n) room.state.npcs.delete(id);
+      if (!n || !there) continue;
+      // (a gun on them still: held on; let go — a while, then their call, and they're gone)
+      const by = o.owner.by;
+      const holder = by ? playerOfUid(by) : undefined;
+      if (o.owner.held && holder && aims.get(holder.sid)?.target === `n:${id}`) o.owner.held = now + HOT.held * T;
+      if (o.owner.held && now >= o.owner.held) {
+        if (n.act === "hands") {
+          n.act = "phone";
+          o.owner.held = now - 1;
+          o.owner.callAt = now + HOT.call * T;
+        }
+        const at = o.owner.callAt ?? 0;
+        if (at && now >= at) {
+          if (holder) ownerCalls(o, holder, "holdup");
+          o.owner.gone = true;
+          room.state.npcs.delete(id);
+        }
+      }
+      // (their car driven off before their eyes)
+      const v = vehicleOf(o.obj);
+      if (v && !o.owner.called && !(o.owner.held && now < o.owner.held)) {
+        const p = o.uid > 0 ? playerOfUid(o.uid) : undefined;
+        if (p) ownerSees(o, p, "theft");
+        o.owner.gone = true;
+        room.state.npcs.delete(id);
+      }
+    }
+    // (an order gone: its owner with it)
+    for (const n of [...room.state.npcs.values()])
+      if (n.id.startsWith(OWNER_ID) && !orders.some((o) => `${OWNER_ID}${o.id}` === n.id)) room.state.npcs.delete(n.id);
+  };
+  // ── (plan 170 phase 9) a hot car's tracker: from the first time its taker drives it — the police told where it is
+  // unless it's pulled from under the seat (at a stop, 2 s) in time ──
+  const trackTick = (r: Rec, p: Player, now: number) => {
+    const o = r.order ? orders.find((q) => q.id === r.order) : undefined;
+    if (!o?.hot) {
+      if (r.track) r.track = null;
+      return;
+    }
+    const v = vehicleOf(o.obj);
+    const driving = !!v && v.seats.split("|")[0] === p.sid;
+    if (!r.track) {
+      if (!driving) return;
+      r.track = { obj: o.obj, until: now + HOT.tracker * T, pulled: false, pulling: 0, told: false };
+      say(
+        p,
+        "Nico: it's tracked. Stop somewhere and pull it from under the seat (B) — you have three minutes.",
+        "Nico: tem rastreador. Pare em algum lugar e arranque de baixo do banco (B) — você tem três minutos.",
+        "warn",
+      );
+      return sync(r.uid, true);
+    }
+    const k = r.track;
+    if (k.pulled) return;
+    if (k.pulling) {
+      if (!driving || !v || Math.hypot(v.vx, v.vz) > 1.5) {
+        k.pulling = 0;
+        sync(r.uid, true);
+      } else if (now >= k.pulling) {
+        k.pulling = 0;
+        k.pulled = true;
+        say(p, "The tracker's out — and under your heel.", "O rastreador saiu — e foi pro chão.");
+        sync(r.uid, true);
+      }
+      return;
+    }
+    if (!k.told && now >= k.until) {
+      k.told = true;
+      room.law?.filed?.(
+        "theft",
+        { uid: p.uid, name: p.name },
+        { level: 0, x: v?.x ?? p.x, y: v?.z ?? p.y },
+        "the car's tracker",
+      );
+      say(
+        p,
+        "The tracker talked — the police know where the car is.",
+        "O rastreador falou — a polícia sabe onde o carro está.",
+        "warn",
+      );
+    }
   };
   /** (plan 153 phase 6) the contact's tips: today's fattest till, a mark with a fat wallet */
   let tipsFor: { day: number; tips: NonNullable<CrimeBoard["tips"]> } | null = null;
@@ -938,7 +1146,7 @@ registerFeature((room: WorldRoom) => {
     orders:
       hired(p) && rankNow(p) >= ORDER_RANK
         ? orders
-            .filter((o) => !o.uid || o.uid === p.uid)
+            .filter((o) => (!o.uid || o.uid === p.uid) && (!o.hot || rankNow(p) >= HOT.rank))
             .map(
               (o): CrimeOrder => ({
                 id: o.id,
@@ -946,11 +1154,14 @@ registerFeature((room: WorldRoom) => {
                 kind: o.kind,
                 colour: o.colour,
                 where: o.where,
-                x: o.x,
-                y: o.y,
-                pay: ORDER_PAY,
+                // (no marker till it's been looked at: only near the truth)
+                x: o.seen ? o.x : Math.round(o.x / SEEN.blur) * SEEN.blur,
+                y: o.seen ? o.y : Math.round(o.y / SEEN.blur) * SEEN.blur,
+                pay: o.pay,
                 mine: o.uid === p.uid,
                 until: o.until,
+                hot: o.hot,
+                seen: o.seen,
               }),
             )
         : [],
@@ -983,7 +1194,7 @@ registerFeature((room: WorldRoom) => {
         stage: "look",
         at: now,
         pct: Math.round(cond * 100),
-        base: orderPay(ORDER_PAY, cond),
+        base: orderPay(o.pay, cond),
         kind: o.kind,
         x: v.x,
         y: v.z,
@@ -1377,7 +1588,8 @@ registerFeature((room: WorldRoom) => {
     o.uid = p.uid;
     // (plan 170 phase 7: a fresh set of picks with the job — Nico's, free)
     r.picks = LOCK.picks;
-    o.until = Date.now() + ORDER_MS;
+    if (o.hot && rankNow(p) < HOT.rank) return sendBoard(p);
+    o.until = Date.now() + (o.hot ? HOT.ms : ORDER_MS);
     r.order = o.id;
     sync(p.uid, true);
     sendBoard(p);
@@ -1397,11 +1609,38 @@ registerFeature((room: WorldRoom) => {
     if (o) {
       o.uid = 0;
       o.until = 0;
+      o.seen = false;
       forget(r, o.obj);
     }
     r.order = "";
+    r.track = null;
     sync(p.uid, true);
     sendBoard(p);
+  });
+  // (plan 170 phase 9) my order's car looked at: marked from now — its true place on the list
+  room.onMessage("crime:seen", (client: WorldClient, m: { id?: string }) => {
+    const p = room.state.players.get(client.sessionId);
+    const o = p ? orders.find((q) => q.id === m?.id && q.uid === p.uid) : undefined;
+    if (!p || !o || o.seen) return;
+    const v = vehicleOf(o.obj);
+    const ob = room.state.objects.get(o.obj);
+    const at = v ? { x: v.x, y: v.z } : ob ? parkedPose(fromSchema(ob)) : null;
+    if (!at || Math.hypot(at.x - p.x, at.y - p.y) > SEEN.reach + 8) return;
+    o.seen = true;
+    o.x = Math.round(at.x);
+    o.y = Math.round(at.y);
+    sendBoard(p);
+  });
+  // (plan 170 phase 9) the tracker pulled from under the seat: at its wheel, stopped — 2 s
+  room.onMessage("crime:track", (client: WorldClient) => {
+    const p = room.state.players.get(client.sessionId);
+    const r = p ? recs.get(p.uid) : undefined;
+    if (!p || !r?.track || r.track.pulled || r.track.pulling) return;
+    const v = vehicleOf(r.track.obj);
+    if (!v || v.seats.split("|")[0] !== p.sid) return;
+    if (Math.hypot(v.vx, v.vz) > 1.5) return say(p, "Not while it's moving.", "Não com o carro andando.", "warn");
+    r.track.pulling = Date.now() + HOT.pullMs * T;
+    sync(p.uid, true);
   });
   /** the car of my order, by its object: near enough to work its door */
   const myLockedCar = (p: Player, id: unknown) => {
@@ -1447,6 +1686,7 @@ registerFeature((room: WorldRoom) => {
     };
     lockTell(p, r, o.obj, [], o);
     room.law?.crime("breakin", p, { car: o.obj });
+    ownerSees(o, p, "breakin");
   });
   const unpick = (p: Player) => {
     const r = recs.get(p.uid);
@@ -1525,6 +1765,7 @@ registerFeature((room: WorldRoom) => {
     room.carSeat?.alarm(o.obj);
     room.law?.crime("breakin", p, { car: o.obj });
     room.broadcast("crime:glass", { id: o.obj, x: pose.x, y: pose.y });
+    ownerSees(o, p, "breakin");
     sync(p.uid, true);
     say(
       p,
@@ -1544,6 +1785,7 @@ registerFeature((room: WorldRoom) => {
     if (rankNow(p) < LOCK.slimRank || !lockOf(o.kind, o.obj).old)
       return say(p, "No rod to feel for in this door.", "Essa porta não tem haste pra fisgar.", "warn");
     if (!r.picking) room.law?.crime("breakin", p, { car: o.obj });
+    ownerSees(o, p, "breakin");
     r.picking = o.obj;
     p.busy = PICK_BUSY;
     r.slim = { id: o.obj, until: Date.now() + LOCK.slimMs * T };
@@ -1707,6 +1949,7 @@ registerFeature((room: WorldRoom) => {
       fear.step(now);
       drawTick(now);
       deliverStep(now);
+      ownerTick(now);
       if (now - thinkAt < 250) return;
       fear.think(now, Math.min(1, (now - thinkAt) / 1000));
       thinkAt = now;
@@ -1723,6 +1966,7 @@ registerFeature((room: WorldRoom) => {
           changes(p, r);
           // (knelt at a door walked away from, or the door's car gone: up again)
           if (r.picking && (p.busy !== PICK_BUSY || !myLockedCar(p, r.picking))) unpick(p);
+          trackTick(r, p, now);
           // (the snips through the horn's wire)
           if (r.snip && (p.act !== SNIP_ACT || now >= r.snip.until)) {
             if (p.act === SNIP_ACT && now >= r.snip.until) {

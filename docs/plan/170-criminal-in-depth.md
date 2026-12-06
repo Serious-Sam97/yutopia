@@ -355,3 +355,19 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Left: an alarm brings no owner running (hot orders: phase 9) and no call of its own beyond the break-in's
   witnesses; a car whose glass was shot out (not butted) starts without wires (nobody's `picked`); under the dash
   and under the bonnet have no clips (18), the coughs are the old starter sounds (17).
+- **Phase 9 — orders** (2026-12-06, F6a). **Nico texts** when a car comes onto the list (`crime:buzz`, the burner's
+  rattle, his line: colour, kind, where, the price, the clock). **Paid by the car** (`orderBase`: the kind — hatch
+  §260 … SUV §620 —, its age, its lock's pins, how far from the yard; §200–900; the flat §450 gone). **No marker**:
+  the list gives a car's place only to the nearest 40 m till its taker has looked at it a second within 30 m
+  (`crime:seen`, checked by distance) — then it's marked, its true place the waypoint's. **Hot orders** (rank 3,
+  one in three, half as much again, a 10 min clock): **the owner's by it** (`crook:owner:<order>`, there 3 min, away
+  2) — a door worked, a window butted or the car driven off within 16 m of them is seen and **called in at once**
+  (`LawHooks.filed`); **a gun on them**: hands up and no call while it's held (25 s on from the last of it), their
+  own call 30 s after they're let go; and **a tracker** from the first time it's driven: pulled from under the seat
+  at a stop (B, 2 s) within 3 min, or the police are told where the car is. The order card says hot, "that's the
+  one" once seen, the tracker's clock.
+  Tests: world-server (pay by `orderBase`, whereabouts only till seen, hot orders hidden from a Thief, the owner's
+  call at the door, hands up under the gun and no call through a window and the wires, the tracker pulled).
+  Left: the owner's a figure of the plan's own (not one of the town's people: no fear of phase 2, no wallet to
+  take, never in the car); the tracker's told once; tips have no waypoint yet (14); "looked at" is the car on screen
+  within 30 m, not the eye's line.

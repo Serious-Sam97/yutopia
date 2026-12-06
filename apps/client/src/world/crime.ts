@@ -1,5 +1,5 @@
 import type { ServerMessages } from "@yutopia/shared";
-import { type CrimeSelf, SHOUTS } from "@yutopia/shared/crime";
+import { type CrimeSelf, SEEN, SHOUTS } from "@yutopia/shared/crime";
 import { fmtMoney, rankOf } from "@yutopia/shared/jobs";
 import { WIRE } from "@yutopia/shared/lock";
 import { lang } from "@/lib/i18n";
@@ -67,6 +67,8 @@ export function crimeMessages(room: Room, c: CrimeHost) {
   room.onMessage("crime:lockfeel", (m: ServerMessages["crime:lockfeel"]) => {
     hud.set({ lockFeel: { ...m, seq: (hud.get().lockFeel?.seq ?? 0) + 1 } });
   });
+  // (plan 170 phase 9) the burner buzzed: a text from Nico (its line comes as a toast)
+  room.onMessage("crime:buzz", () => void import("./crime-sound").then((s) => s.buzz()));
   room.onMessage("crime:wirefeel", (m: ServerMessages["crime:wirefeel"]) => wireFelt(m));
   room.onMessage("crime:glass", (m: ServerMessages["crime:glass"]) => {
     const me = mine(room);
@@ -140,7 +142,10 @@ function orderWay(c: CrimeHost | null = host) {
     to = car?.mine
       ? { x: CHOP_YARD.x, y: CHOP_YARD.y, name: P ? "Desmanche" : "Chop shop" }
       : // (its spot rounded: the map's route isn't searched again for every metre it's driven)
-        { x: Math.round((car?.x ?? o.x) / 5) * 5, y: Math.round((car?.y ?? o.y) / 5) * 5, name: orderName(o, P) };
+        o.seen
+        ? { x: Math.round((car?.x ?? o.x) / 5) * 5, y: Math.round((car?.y ?? o.y) / 5) * 5, name: orderName(o, P) }
+        : // (plan 170 phase 9: not looked at yet — only whereabouts, no marker on it)
+          { x: o.x, y: o.y, name: `${orderName(o, P)} ${P ? "(por aqui)" : "(about here)"}` };
   }
   const key = to ? `${to.x},${to.y}|${to.name}` : "";
   if (key === wayKey) return;
@@ -218,13 +223,42 @@ export function crimeTick(c: CrimeHost) {
     }
   }
   if (h.crimeWire !== null && performance.now() - wireSeen.at > 300) hud.set({ crimeWire: null });
-  if (h.crime?.order) orderWay(c);
+  if (h.crime?.order) {
+    orderWay(c);
+    lookFor(c);
+  }
   // (those I took from just now, forgotten after a while)
   const now = performance.now();
   for (const [k, at] of taken) if (now - at > TAKEN_MS) taken.delete(k);
 }
 
 let beatAt = 0;
+/** (plan 170 phase 9) my order's car, not marked yet: looked at a second within 30 m — the server's told */
+let lookSince = 0;
+let lookAsked = 0;
+function lookFor(c: CrimeHost) {
+  const self = hud.get().crime;
+  const o = self?.order ? hud.get().crimeBoard?.orders.find((q) => q.id === self.order) : undefined;
+  if (!o || o.seen || !c.tp) {
+    lookSince = 0;
+    return;
+  }
+  const now = performance.now();
+  const car = carOf(c, o.obj);
+  const s = car && Math.hypot(car.x - c.me.x, car.y - c.me.y) <= SEEN.reach ? c.tp.project(car.x, car.y, 0.8) : null;
+  const w = typeof window === "undefined" ? 0 : window.innerWidth;
+  const hgt = typeof window === "undefined" ? 0 : window.innerHeight;
+  const on = !!s && s.x > w * 0.15 && s.x < w * 0.85 && s.y > hgt * 0.1 && s.y < hgt * 0.9;
+  if (!on) {
+    lookSince = 0;
+    return;
+  }
+  if (!lookSince) lookSince = now;
+  if (now - lookSince >= SEEN.ms && now - lookAsked > 1500) {
+    lookAsked = now;
+    c.send("crime:seen", { id: o.id });
+  }
+}
 /** (plan 170 phase 2) a held-up townsperson's acts: hands up, on their knees, on their face */
 const HELD_ACTS = ["hands", "law-kneel", "prone"];
 
@@ -235,6 +269,12 @@ export function crimeKey(c: Pick<CrimeHost, "room" | "send" | "cars">, e: Keyboa
   const me = mine(c.room);
   // (plan 170 phase 5: B at the till I'm robbing — the drill on its safe; else B is whatever it was)
   if (e.code === "KeyB") {
+    // (plan 170 phase 9: at the wheel of a hot car, its tracker still in it — pulled from under the seat)
+    const tr = hud.get().crime?.track;
+    if (tr && !tr.pulled && !tr.pulling && c.cars?.inCar()) {
+      c.send("crime:track", {});
+      return true;
+    }
     if (hud.get().crime?.bag?.safe !== 1 || hud.get().crime?.drill || !me || me.busy) return false;
     c.send("crime:safe", {});
     return true;

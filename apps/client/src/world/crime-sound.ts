@@ -179,3 +179,9 @@ export const glass = () => {
   hiss(6400, 2, 0.32, 0.5);
   hiss(3200, 4, 0.2, 0.9);
 };
+
+/** (plan 170 phase 9) the burner buzzing on a text: two short rattles */
+export const buzz = () => {
+  hiss(180, 6, 0.16, 0.22, 0, "lowpass");
+  hiss(180, 6, 0.16, 0.22, 0.26, "lowpass");
+};

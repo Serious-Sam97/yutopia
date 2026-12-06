@@ -400,6 +400,52 @@ export const ORDER_RANK = 2;
 export const ORDER_MS = 20 * 60_000;
 /** An order's pay (§, base: by rank and the economy's scale) at full condition; its XP. */
 export const ORDER_PAY = 450;
+/** (plan 170 phase 9, F6a) What an order pays, whole: by the kind, its age, its lock, how far it is from the yard —
+ *  §200–900; a hot one half as much again. */
+export const KIND_PAY: Record<string, number> = {
+  hatch: 260,
+  sedan: 320,
+  estate: 340,
+  pickup: 300,
+  van: 420,
+  offroad: 620,
+};
+export function orderBase(kind: string, old: boolean, pins: number, dist: number, hot: boolean): number {
+  const n = (KIND_PAY[kind] ?? 300) * (old ? 0.85 : 1.15) + (pins - 3) * 25 + Math.min(120, dist * 0.08);
+  return Math.max(200, Math.min(900, Math.round((n * (hot ? HOT.pay : 1)) / 10) * 10));
+}
+/** Hot orders (rank 3): one in three of the list — the owner's by it (there a while, away a while: a wait, or a gun on
+ *  them), a ten-minute clock, a tracker to pull (under the seat, at a stop) within three minutes of driving off or the
+ *  police are told where it is. */
+export const HOT = {
+  rank: 3,
+  share: 0.34,
+  pay: 1.5,
+  ms: 10 * 60_000,
+  tracker: 3 * 60_000,
+  pullMs: 2000,
+  /** the owner: by the car this long, away this long; sees a break-in within; held this long once a gun's been on
+   *  them; their call this long after they're let go */
+  there: 180_000,
+  away: 120_000,
+  sees: 16,
+  held: 25_000,
+  call: 30_000,
+} as const;
+export const OWNER_ID = "crook:owner:";
+export const OWNER_LINES = {
+  mine: [
+    ["Hey! That's my car!", "Ei! Esse carro é meu!"],
+    ["Get away from it! I'm calling the police!", "Sai de perto! Vou chamar a polícia!"],
+  ],
+  held: [
+    ["Take it — just take it.", "Leva — pode levar."],
+    ["The keys are in my coat… please.", "A chave tá no casaco… por favor."],
+  ],
+} as const;
+/** No marker on an order's car till it's been looked at: within this far, this long; till then its place is only
+ *  this near the truth. */
+export const SEEN = { reach: 30, ms: 1000, blur: 40 } as const;
 export const ORDER_XP = 30;
 /** A car's condition (0–1) from its damage (car/damage.ts): its dents, what's come off, fire. */
 export function condition(d: { zones: readonly number[]; wreck: number; fire: number }): number {
@@ -473,6 +519,10 @@ export interface CrimeOrder {
   /** taken by me (its time left: until, ms) */
   mine: boolean;
   until: number;
+  /** (plan 170 phase 9) hot: its owner about, a tracker in it; seen: I've looked at it — `x`,`y` are true (till then
+   *  only near) */
+  hot?: boolean;
+  seen?: boolean;
 }
 /** The burner (crime:board): the contact's list, my rank's reach. */
 export interface CrimeBoard {
@@ -518,6 +568,8 @@ export interface CrimeSelf {
   /** cars I may open (picked) / start (hotwired): object or vehicle ids */
   picked: string[];
   wired: string[];
+  /** (plan 170 phase 9) a hot car's tracker: the police told at `until` unless it's pulled (`pulling`: done at) */
+  track?: { until: number; pulled: boolean; pulling?: number } | null;
   /** (plan 170 phase 7) the picks left of my set; the slim jim feeling for the rod (done at) */
   picks?: number;
   slim?: { until: number; ms: number } | null;
