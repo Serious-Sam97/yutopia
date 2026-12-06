@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ROOM_NAME, spaceGroundOf, spaceStoreyOf } from "@yutopia/shared";
-import { FLATS, parkedPose, parseDamage } from "@yutopia/shared/car";
+import { CAR_FLAGS, FLATS, parkedPose, parseDamage } from "@yutopia/shared/car";
 import { BUILDINGS, heightAt, STATION } from "@yutopia/shared/grounds";
 import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
 import {
@@ -886,4 +886,81 @@ test("(169 phase 8, F4a) the spike strip: only from a police car's boot; a car o
   await waitFor(() => (parseDamage(v.dmg).parts & (FLATS[0] | FLATS[1] | FLATS[2] | FLATS[3])) !== 0, 8000);
   await waitFor(() => s.state !== "drive", 15_000);
   assert.equal(s.npc.car, "");
+});
+test("(169 phase 9, F5a) a unit takes a police car to a suspect far off — at the wheel, lights on — and is out of it on foot near them", async () => {
+  const a = await person(14771, 14771);
+  const o = await person(14772, 14771);
+  await onPoliceDuty(o);
+  await standAt(a, FIELD.x, FIELD.z);
+  await standAt(o, FIELD.x + 3, FIELD.z);
+  const { r, q } = await schemaOf(a);
+  await waitFor(() => !!r.npcDrivers, 5000);
+  process.env.YUTOPIA_LAW_COPS = "1";
+  try {
+    r.law?.crime("robbery", q);
+    await waitFor(() => (a.law?.stars ?? 0) >= 4, 3000);
+    const units = () => [0, 1, 2, 3].map((i) => npc(a.room, `cop:${i}`)).filter(Boolean);
+    await waitFor(() => units().some((n) => !!n.car && n.seat === 0), 15_000);
+    const driver = units().find((n) => !!n.car);
+    const v = r.state.vehicles.get(driver.car);
+    assert.ok(v);
+    assert.equal(v.role, "police");
+    await waitFor(() => (v.fl & CAR_FLAGS.siren) !== 0, 5000);
+    // there: out, on foot, near
+    await waitFor(() => units().some((n) => !n.car && Math.hypot(n.x - me(a.room).x, n.y - me(a.room).y) < 60), 80_000);
+  } finally {
+    process.env.YUTOPIA_LAW_COPS = "0";
+  }
+});
+test("(169 phase 9, F6a) a roadblock at 4★: two of the fleet's cars across the lane ahead of a wanted driver, a strip before them; not under 4★, not standing still, not twice in a row", async () => {
+  const a = await person(14773, 14773);
+  const o = await person(14774, 14773);
+  await onPoliceDuty(o);
+  await standAt(a, FIELD.x, FIELD.z);
+  await standAt(o, FIELD.x + 3, FIELD.z);
+  const { r, q } = await schemaOf(a);
+  const oq = (await schemaOf(o)).q;
+  await waitFor(() => !!r.npcDrivers && !!r.carSeat, 5000);
+  // (a car rolling down a lane: a townsperson's, taken as the wanted driver's own)
+  const s = r.law?.life?.spawn("stolencar", oq);
+  assert.ok(s);
+  const v = r.state.vehicles.get(s.npc.car);
+  assert.ok(v);
+  await waitFor(() => v.vx * Math.cos(v.a) + v.vz * Math.sin(v.a) > 1.2, 30_000);
+  const fleet = () =>
+    [...r.state.objects.values()]
+      .filter((c) => c.kind === "car" && c.props.includes('"police"'))
+      .map((c) => ({ id: c.id, x: c.x, y: c.y }));
+  q.busy = `drive:${s.npc.car}`;
+  try {
+    const fast = () => {
+      v.vx = Math.cos(v.a) * 14;
+      v.vz = Math.sin(v.a) * 14;
+    };
+    fast();
+    assert.equal(r.law?.roadblock?.(q.uid), false, "no stars, no roadblock");
+    r.law?.crime("robbery", q);
+    await waitFor(() => (a.law?.stars ?? 0) >= 4, 3000);
+    v.vx = 0;
+    v.vz = 0;
+    assert.equal(r.law?.roadblock?.(q.uid), false, "standing still");
+    fast();
+    const before = fleet();
+    const at = { x: v.x, z: v.z, a: v.a };
+    assert.equal(r.law?.roadblock?.(q.uid), true);
+    const moved = fleet().filter((c) => {
+      const b = before.find((k) => k.id === c.id);
+      return b && Math.hypot(c.x - b.x, c.y - b.y) > 0.5;
+    });
+    assert.equal(moved.length, 2);
+    await waitFor(() => (o.board?.strips?.length ?? 0) >= 1);
+    const st = o.board?.strips?.[0];
+    assert.ok(st);
+    const ahead = (st.x - at.x) * Math.cos(at.a) + (st.y - at.z) * Math.sin(at.a);
+    assert.ok(ahead > 40, `ahead ${ahead}`);
+    fast();
+    assert.equal(r.law?.roadblock?.(q.uid), false, "one at a time");
+  } finally {
+    q.busy = "";
+  }
 });

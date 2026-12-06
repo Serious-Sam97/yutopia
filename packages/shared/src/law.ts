@@ -757,3 +757,102 @@ export function overStrip(st: LawStrip, c: CarAt2): [boolean, boolean, boolean, 
     hit(-STRIP.base, -STRIP.track),
   ];
 }
+
+// ── (plan 169 phase 9, F5a, F6a) NPC units ──
+export const UNITS = {
+  /** a suspect this far off (m) and a unit takes a car to them (one parked within `car` m of it); out of it this
+   *  near where they're known to be (m) */
+  drive: 90,
+  car: 60,
+  out: 28,
+  /** a sidearm: only at 3★ and over, against an armed suspect who's been told and hasn't given up; a round every so
+   *  long (ms), this likely to hit a standing one (halved at a run), this much off their health */
+  gunStars: 3,
+  gunEvery: 1300,
+  gunHit: 0.34,
+  gunHurt: 12,
+  gunReach: 28,
+  /** a roadblock: at 4★ and over, the suspect driving above this (m/s): two cars across the road this far ahead (m),
+   *  a strip before them; again no sooner (ms); the cars home again after (ms) */
+  blockStars: 4,
+  blockSpeed: 8,
+  blockAhead: 150,
+  blockEvery: 75_000,
+  blockLife: 180_000,
+} as const;
+/** What the units say, by the moment (EN, PT): one of each by a roll. */
+export const UNIT_LINES = {
+  hands: [
+    ["Police! Hands up!", "Polícia! Mãos ao alto!"],
+    ["Police! Show me your hands!", "Polícia! Mostre as mãos!"],
+    ["Stop right there! Hands where I can see them!", "Parado aí! Mãos onde eu possa ver!"],
+    ["Don't move! Hands up, now!", "Não se mexa! Mãos ao alto, agora!"],
+  ],
+  kneel: [
+    ["Police! On your knees, hands on your head!", "Polícia! De joelhos, mãos na cabeça!"],
+    ["Down on your knees! Hands behind your head!", "De joelhos! Mãos atrás da cabeça!"],
+    ["On the ground! On your knees, now!", "No chão! De joelhos, agora!"],
+  ],
+  wheel: [
+    ["Police! Hands on the wheel!", "Polícia! Mãos no volante!"],
+    ["Engine off! Hands on the wheel!", "Desligue o motor! Mãos no volante!"],
+    ["Driver! Keep your hands where I can see them!", "Motorista! Mãos onde eu possa ver!"],
+  ],
+  arrest: [
+    ["You're under arrest. Walk.", "Você está preso. Ande."],
+    ["That's it. You're coming with me.", "Acabou. Você vem comigo."],
+    ["Cuffs are on. Let's go.", "Algemado. Vamos."],
+    ["Under arrest. Don't make it worse.", "Preso. Não piore as coisas."],
+  ],
+  askFoot: [
+    ["Seen someone run through here?", "Viu alguém passar correndo por aqui?"],
+    ["Anyone come by here in a hurry?", "Passou alguém com pressa por aqui?"],
+    ["We're looking for someone. Seen anybody?", "Estamos procurando alguém. Viu alguma coisa?"],
+  ],
+  askCar: [
+    ["Seen a car come through here, fast?", "Viu um carro passar por aqui, correndo?"],
+    ["A car, going fast. Which way?", "Um carro, em alta velocidade. Para que lado?"],
+    ["Did a car just tear through here?", "Um carro passou voando por aqui agora?"],
+  ],
+  lost: [
+    ["Lost visual. Checking the area.", "Perdi contato visual. Verificando a área."],
+    ["Suspect's out of sight. Searching.", "Suspeito fora de vista. Procurando."],
+    ["They can't have gone far.", "Não pode ter ido longe."],
+    ["Dispatch, I've lost them. Sweeping the block.", "Central, perdi o suspeito. Varrendo o quarteirão."],
+  ],
+  found: [
+    ["There! I have eyes on them!", "Ali! Estou vendo o suspeito!"],
+    ["Got them! Suspect in sight!", "Achei! Suspeito à vista!"],
+    ["Dispatch, suspect located!", "Central, suspeito localizado!"],
+  ],
+  rolling: [
+    ["Dispatch, unit rolling.", "Central, viatura em deslocamento."],
+    ["On my way, lights and siren.", "A caminho, luzes e sirene."],
+    ["Copy. Responding code 3.", "Copiado. Deslocando em código 3."],
+  ],
+  arrived: [
+    ["On scene. Going on foot.", "No local. Seguindo a pé."],
+    ["Unit on scene.", "Viatura no local."],
+    ["I'm out of the car. Moving in.", "Desembarquei. Avançando."],
+  ],
+  gun: [
+    ["Drop the weapon! Drop it!", "Largue a arma! Largue!"],
+    ["Gun! Put it down, now!", "Arma! Abaixe isso, agora!"],
+    ["Last warning! Drop it!", "Último aviso! Largue!"],
+  ],
+  shots: [
+    ["Shots fired! Shots fired!", "Disparos! Disparos!"],
+    ["Returning fire!", "Revidando!"],
+    ["Suspect is armed! Engaging!", "Suspeito armado! Reagindo!"],
+  ],
+  block: [
+    ["Roadblock's up ahead of them.", "Bloqueio montado à frente."],
+    ["All units, road's closed ahead. Strip's down.", "Atenção, pista fechada à frente. Tapete na pista."],
+    ["They're coming to the block.", "Estão chegando no bloqueio."],
+  ],
+} as const satisfies Record<string, readonly (readonly [string, string])[]>;
+export type UnitLine = keyof typeof UNIT_LINES;
+export const unitLine = (k: UnitLine, roll: number): readonly [string, string] => {
+  const l = UNIT_LINES[k];
+  return l[Math.min(l.length - 1, Math.floor(Math.max(0, roll) * l.length))];
+};

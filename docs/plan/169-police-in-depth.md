@@ -398,3 +398,23 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: the strip isn't a held thing nor by rank (phase 11's kit); the PIT is the handbrake's spin on the hit
   client, not grip taken off in Jolt; tyres shot as a step of the ladder; NPC units' own strips (phase 9); not
   seen live.
+
+### Phase 9 — NPC units (F5a, F6a)
+
+- Shared `UNITS` (drive past 90 m, out of the car 28 m off, sidearm from 3★ against a gun in hand, roadblock from
+  4★ at 8 m/s and up, 150 m ahead, one every 75 s, 180 s standing) and `UNIT_LINES`: 43 lines in 13 moments, both
+  tongues, `unitLine(k, roll)`.
+- A unit whose suspect is past 90 m takes a parked police car of the fleet (`npcDrivers.start`, seated `cop:<n>`,
+  `npcDrivers.siren` — lights and tone on the Vehicle's flags), follows them while they move, gets out 28 m off and
+  goes on on foot; the car goes home when the unit is back at its post or dropped. A unit in a car isn't hittable.
+- Sidearm: from 3★, against a suspect with a gun in hand, in 28 m — `arms:shot` for everyone, 0.34 a shot, 12 a hit
+  through `survival.hurt`. Under that, the taser as before.
+- Roadblock: two of the fleet's free cars set across the lane 150 m ahead of a 4★ driver (`carSeat.place`), a spike
+  strip 14 m before them owned by no one (`road.lay(null, …)`), all home after 180 s. `law.roadblock(uid)` for
+  the tests.
+- Lines said at: hands, found, lost, gun, shots, block, arrived, cuffs, led, booked, taser, run, car.
+- Tests: world-server law 20 green (a unit at the wheel with its lights on, then on foot near; the roadblock's
+  three refusals and its two cars and strip), shared 8.
+- Left: units inside buildings and upstairs, the suspect walked to the unit's own car and driven in (still led on
+  foot), cover behind the car doors, 5★'s own answer, a unit's car hit or blocked on the way (it drives as the
+  town does).

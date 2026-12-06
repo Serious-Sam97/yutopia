@@ -1,6 +1,7 @@
 import { ANIM, isSpaceLevel, overFloor, sameStreet, spaceFloor, spaceGroundOf } from "@yutopia/shared";
 import { hasPower } from "@yutopia/shared/admin";
 import { parkedPose } from "@yutopia/shared/car";
+import { nearestLane, pointOn } from "@yutopia/shared/car/lanes";
 import { bearingOf, de, placeName } from "@yutopia/shared/cases";
 import { nightness } from "@yutopia/shared/dark";
 import { BUILDINGS, STATION, wayAt } from "@yutopia/shared/grounds";
@@ -68,11 +69,15 @@ import {
   SHOUT_GIVEUP_MS,
   SHOUT_MS,
   STRIKES_A_DAY,
+  STRIP,
   searchAfter,
   starsAfter,
   TASER,
   tackles,
+  UNITS,
   UNITS_ALWAYS_AT,
+  type UnitLine,
+  unitLine,
   unitsFor,
   type Wanted,
   WHEEL_STOPPED,
@@ -145,6 +150,8 @@ export interface LawHooks {
   stops?: LawStops;
   /** (plan 169 phase 8) the PIT, the spike strips (features/law-road.ts) */
   road?: LawRoad;
+  /** (plan 169 phase 9; the tests') a roadblock laid ahead of a wanted driver, as the units' think would */
+  roadblock?: (uid: number) => boolean;
   /** (plan 169 phase 5; the tests') an officer's tackle of someone, as the tick lands one */
   tackle?: (officer: Player, to: { sid?: string; npc?: string }) => void;
 }
@@ -265,6 +272,13 @@ interface Cop {
   /** cuffing someone (their uid) till then; booked at (cuffed, then taken in) */
   cuffing: { uid: number; until: number } | null;
   bookAt: number;
+  /** (plan 169 phase 9) at the wheel of a police car (its vehicle, its object), where it's driving them to; their
+   *  sidearm's last round; had their target in sight last think */
+  car?: string;
+  carObj?: string;
+  driveTo?: { x: number; y: number };
+  gunAt?: number;
+  sawAt?: number;
   /** (plan 152) the shout at their target (its uid, when): the tase only after it, and only if they run or draw */
   shout: { uid: number; at: number } | null;
   /** (plan 152) inside the station (the storey's level) or out on the land (0) */
@@ -1820,6 +1834,11 @@ registerFeature((room: WorldRoom) => {
     };
   };
   const dropCop = (c: Cop) => {
+    if (c.car) {
+      room.npcDrivers?.siren(c.npc.id, false);
+      room.npcDrivers?.leave(c.npc.id);
+    }
+    if (c.carObj) room.npcCars?.home(c.carObj);
     room.state.npcs.delete(c.npc.id);
     const k = cops.indexOf(c);
     if (k >= 0) cops.splice(k, 1);
@@ -1827,7 +1846,7 @@ registerFeature((room: WorldRoom) => {
   room.npcShots.push({
     hittable: (id) => {
       const c = cops.find((q) => q.npc.id === id);
-      return !!c && c.downUntil <= Date.now();
+      return !!c && !c.car && c.downUntil <= Date.now();
     },
     hurt: (id, n, by) => {
       const c = cops.find((q) => q.npc.id === id);
@@ -1965,6 +1984,184 @@ registerFeature((room: WorldRoom) => {
       } else if (!c.pts.length) goTo(c, DOOR_OUT, now);
     }
   };
+  // ── (plan 169 phase 9, F5a) the units drive the fleet: a police car parked near, lights and siren, to the road
+  // nearest where the suspect's known to be; out of it there, on foot from then ──
+  const line = (n: Npc, k: UnitLine, now: number) => {
+    const [en, pt] = unitLine(k, Math.random());
+    say2(n, en, pt, now);
+  };
+  const policeCars = () => {
+    const out: { id: string; x: number; y: number }[] = [];
+    for (const o of room.state.objects.values()) {
+      if (o.kind !== "car" || !o.props.includes('"police"')) continue;
+      const def = fromSchema(o);
+      if (def.props?.role !== "police" || def.props?.driven) continue;
+      const at = parkedPose(def);
+      out.push({ id: o.id, x: at.x, y: at.y });
+    }
+    return out;
+  };
+  const leaveCar = (c: Cop, now: number, said = true) => {
+    const drivers = room.npcDrivers;
+    const w = drivers?.where(c.npc.id);
+    drivers?.siren(c.npc.id, false);
+    drivers?.leave(c.npc.id);
+    c.car = "";
+    c.driveTo = undefined;
+    c.npc.car = "";
+    c.npc.seat = -1;
+    if (w) {
+      const side = { x: w.x - Math.sin(w.a) * 1.7, y: w.z + Math.cos(w.a) * 1.7 };
+      const open = room.gridFor(0, 0).nearestOpen(side.x, side.y, 5) ?? side;
+      Object.assign(c.npc, { x: open.x, y: open.y, level: 0, a: ANIM.idle });
+    }
+    c.pts = [];
+    if (said) line(c.npc, "arrived", now);
+  };
+  const driveTo = (c: Cop, x: number, y: number, now: number): boolean => {
+    const drivers = room.npcDrivers;
+    if (!drivers) return false;
+    const g = drivers.graph();
+    const at = nearestLane(g, x, y, 140);
+    if (!at) return false;
+    const pt = pointOn(g.lanes[at.lane].r, at.s);
+    const job = { k: "to" as const, x: pt.x, z: pt.z, a: pt.a };
+    if (c.car) {
+      drivers.setJob(c.npc.id, job);
+      c.driveTo = { x, y };
+      return true;
+    }
+    const n = c.npc;
+    const car = policeCars()
+      .map((q) => ({ q, d: Math.hypot(q.x - n.x, q.y - n.y) }))
+      .filter((q) => q.d < UNITS.car)
+      .sort((a, b) => a.d - b.d)[0]?.q;
+    const v = car ? drivers.start(n.id, car.id, job) : null;
+    if (!car || !v) return false;
+    c.car = v.id;
+    c.carObj = car.id;
+    c.driveTo = { x, y };
+    n.car = v.id;
+    n.seat = 0;
+    n.act = "";
+    n.held = "";
+    c.pts = [];
+    drivers.siren(n.id, true);
+    drivers.rush(n.id, 60);
+    line(n, "rolling", now);
+    return true;
+  };
+  /** at the wheel: where the car is; there, or put out of it: on foot. True while driving. */
+  const driving = (c: Cop, kx: number, ky: number, now: number): boolean => {
+    if (!c.car) return false;
+    const drivers = room.npcDrivers;
+    const w = drivers?.where(c.npc.id);
+    if (!drivers || !w) {
+      // (parked by the driver's own arriving, or pulled out of it)
+      c.car = "";
+      c.driveTo = undefined;
+      c.npc.car = "";
+      c.npc.seat = -1;
+      drivers?.siren(c.npc.id, false);
+      line(c.npc, "arrived", now);
+      return false;
+    }
+    c.npc.x = w.x;
+    c.npc.y = w.z;
+    if (Math.hypot(w.x - kx, w.z - ky) < UNITS.out) {
+      leaveCar(c, now);
+      return false;
+    }
+    // (they've moved on: after them)
+    if (c.driveTo && Math.hypot(c.driveTo.x - kx, c.driveTo.y - ky) > 60) driveTo(c, kx, ky, now);
+    drivers.rush(c.npc.id, 10);
+    return true;
+  };
+  /** (F6a) a sidearm: at 3★ and over, against an armed suspect told and not giving up — a round now and then */
+  const fire = (c: Cop, p: Player, d: number, now: number) => {
+    const n = c.npc;
+    c.gunAt = now;
+    n.held = "revolver";
+    n.act = "law-aim";
+    n.actAt = now;
+    n.yaw = yawByte(p.x - n.x, p.y - n.y, n.yaw);
+    const o = { x: n.x, y: n.y, z: npcZ(0, n.x, n.y, 0) + 1.4 };
+    const tz = overFloor(p.level, p.z) + 1.0;
+    const r = recs.get(p.uid);
+    const hit = Math.random() < UNITS.gunHit * ((r?.pace ?? 0) > RUN_SPEED ? 0.5 : 1) * (d > 15 ? 0.7 : 1);
+    const yaw = Math.atan2(p.y - n.y, p.x - n.x) + (hit ? 0 : (Math.random() < 0.5 ? 1 : -1) * 0.07);
+    const msg = {
+      sid: n.id,
+      gun: "revolver",
+      ox: o.x,
+      oy: o.y,
+      oz: o.z,
+      yaw,
+      pitch: Math.atan2(tz - o.z, d),
+      seed: Math.floor(Math.random() * 65535),
+      spread: 0,
+    };
+    for (const cl of room.clients as WorldClient[]) {
+      const q = room.state.players.get(cl.sessionId);
+      if (q && sameStreet(q.level, 0) && Math.hypot(q.x - o.x, q.y - o.y) < 160) room.send(cl, "arms:shot", msg);
+    }
+    if (hit) {
+      room.survival?.hurt(p.sid, UNITS.gunHurt);
+      room.fightAt.set(p.sid, now);
+    }
+  };
+  // ── (F6a) a roadblock at 4★: two of the fleet's cars across the road ahead of a suspect driving, a strip before
+  // them; home again after ──
+  const blocks: { cars: string[]; until: number }[] = [];
+  const blockAt = new Map<number, number>();
+  const roadblock = (r: Rec, p: Player, now: number) => {
+    const drivers = room.npcDrivers;
+    const v = p.busy.startsWith("drive:") ? room.state.vehicles.get(p.busy.slice(6)) : undefined;
+    if (!drivers || !v || r.stars < UNITS.blockStars || Math.hypot(v.vx, v.vz) < UNITS.blockSpeed) return false;
+    if (now - (blockAt.get(r.uid) ?? 0) < UNITS.blockEvery * T) return false;
+    const g = drivers.graph();
+    const at = nearestLane(
+      g,
+      v.x + Math.cos(v.a) * UNITS.blockAhead,
+      v.z + Math.sin(v.a) * UNITS.blockAhead,
+      70,
+      undefined,
+      v.a,
+    );
+    const used = new Set(cops.map((c) => c.carObj).filter(Boolean));
+    const cars = policeCars().filter((q) => !used.has(q.id) && !blocks.some((b) => b.cars.includes(q.id)));
+    if (!at || cars.length < 2) return false;
+    blockAt.set(r.uid, now);
+    const pt = pointOn(g.lanes[at.lane].r, at.s);
+    // (side by side across the road, nose to tail, each turned across it)
+    const sx = -Math.sin(pt.a);
+    const sz = Math.cos(pt.a);
+    const two = cars.slice(0, 2);
+    two.forEach((car, i) => {
+      const k = i ? 2.6 : -2.6;
+      room.carSeat?.place(car.id, pt.x + sx * k, pt.z + sz * k, pt.a + Math.PI / 2);
+    });
+    blocks.push({ cars: two.map((q) => q.id), until: now + UNITS.blockLife * T });
+    // (the strip 14 m before them, across the whole road)
+    const bx = pt.x - Math.cos(pt.a) * 14;
+    const bz = pt.z - Math.sin(pt.a) * 14;
+    hooks.road?.lay(null, bx - sx * (STRIP.len / 2), bz - sz * (STRIP.len / 2), pt.a + Math.PI / 2);
+    const first = cops.find((c) => c.target === r.uid);
+    if (first) line(first.npc, "block", now);
+    return true;
+  };
+  hooks.roadblock = (uid) => {
+    const r = recs.get(uid);
+    const p = r ? playerOf(uid) : undefined;
+    return !!r && !!p && roadblock(r, p, Date.now());
+  };
+  const blocksTick = (now: number) => {
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      if (now < blocks[i].until) continue;
+      for (const id of blocks[i].cars) room.npcCars?.home(id);
+      blocks.splice(i, 1);
+    }
+  };
   const thinkCop = (c: Cop, now: number) => {
     const n = c.npc;
     if (c.downUntil > now) return;
@@ -1981,6 +2178,8 @@ registerFeature((room: WorldRoom) => {
     const r = c.target ? recs.get(c.target) : undefined;
     const p = r ? playerOf(r.uid) : undefined;
     if (!r || !p || r.jail || (r.stars <= 0 && r.cuffedBy !== n.id)) {
+      // (plan 169 phase 9: nobody to go after — out of the car where it is; it's home again once they are)
+      if (c.car) leaveCar(c, now, false);
       c.target = 0;
       c.cuffing = null;
       c.shout = null;
@@ -2049,6 +2248,19 @@ registerFeature((room: WorldRoom) => {
     // (plan 169 phase 2: near where they're known to be — themselves while seen, else the circle's middle)
     const kx = r.seenNow ? p.x : r.cx;
     const ky = r.seenNow ? p.y : r.cy;
+    // (plan 169 phase 9: at the wheel — nothing else till they're there; far off and a car near: taken, lights on)
+    if (driving(c, kx, ky, now)) return;
+    if (r.stars >= UNITS.blockStars) roadblock(r, p, now);
+    if (
+      c.level === 0 &&
+      !r.cuffedBy &&
+      Math.hypot(n.x - kx, n.y - ky) > UNITS.drive &&
+      now - c.hopAt > 6000 &&
+      driveTo(c, kx, ky, now)
+    ) {
+      c.hopAt = now;
+      return;
+    }
     if (c.level === 0 && Math.hypot(n.x - kx, n.y - ky) > 70 && now - c.hopAt > 6000 && !seenFrom(p, n.x, n.y)) {
       c.hopAt = now;
       const a0 = Math.atan2(n.y - ky, n.x - kx);
@@ -2063,6 +2275,10 @@ registerFeature((room: WorldRoom) => {
     // (plan 169 phase 2: what this unit sees — its cone; told over the radio while any officer has them in sight)
     const seen = spots(r, p, copEyes(c)) || (r.seenNow && d < OFFICER_SEES);
     const helpless = !!p.downAt || r.hands || r.tased > now;
+    // (plan 169 phase 9: said as they're found and as they're lost)
+    if (seen && !c.sawAt && now - n.sayAt > 5000) line(n, "found", now);
+    if (!seen && !r.seenNow && c.sawAt && now - n.sayAt > 5000) line(n, "lost", now);
+    c.sawAt = seen ? now : 0;
     // (nobody has them in sight: the unit doesn't know where they are — it searches the circle: to where they were
     // last seen, then on the way they were going, then spot after spot of it, looking about, asking people)
     if (!r.seenNow && !seen && !r.cuffedBy) {
@@ -2088,7 +2304,7 @@ registerFeature((room: WorldRoom) => {
       }
       if (seen && w.speed <= WHEEL_STOPPED && (!c.shout || c.shout.uid !== r.uid)) {
         c.shout = { uid: r.uid, at: now };
-        say2(n, "Police! Hands on the wheel!", "Polícia! Mãos no volante!", now);
+        line(n, "wheel", now);
       }
       if (d > 1.6) goTo(c, { x: p.x, y: p.y }, now);
       return;
@@ -2111,7 +2327,7 @@ registerFeature((room: WorldRoom) => {
         cuffDone(r, p, n.id);
         r.led = n.id;
         c.bookAt = now + NPC_WALK_MS * T;
-        say2(n, "You're under arrest. Walk.", "Você está preso. Ande.", now);
+        line(n, "arrest", now);
       }
       return;
     }
@@ -2122,9 +2338,9 @@ registerFeature((room: WorldRoom) => {
     if (seen && d < TASER.range - 1.5 && !helpless) {
       if (!c.shout || c.shout.uid !== r.uid) {
         c.shout = { uid: r.uid, at: now };
-        if (r.stars >= KNEEL_STARS)
-          say2(n, "Police! On your knees, hands on your head!", "Polícia! De joelhos, mãos na cabeça!", now);
-        else say2(n, "Police! Hands up!", "Polícia! Mãos ao alto!", now);
+        // (F6a: a gun on them at 3★ and over — told to drop it first)
+        const armedOne = r.stars >= UNITS.gunStars && forceOn(r, p).armed;
+        line(n, armedOne ? "gun" : r.stars >= KNEEL_STARS ? "kneel" : "hands", now);
         n.yaw = yawByte(p.x - n.x, p.y - n.y, n.yaw);
         // (the taser drawn on them while they're told: its laser's dot on them)
         n.act = "law-aim";
@@ -2134,6 +2350,18 @@ registerFeature((room: WorldRoom) => {
         n.act = "law-aim";
         n.actAt = now;
         const flees = r.pace > RUN_SPEED || !!p.gun;
+        // (F6a: the sidearm — 3★ and over, armed, told, a gun still in their hand: a round now and then)
+        if (
+          r.stars >= UNITS.gunStars &&
+          !!p.gun &&
+          since >= SHOUT_MS * T &&
+          d < UNITS.gunReach &&
+          now - (c.gunAt ?? 0) > UNITS.gunEvery
+        ) {
+          if (!c.gunAt || now - c.gunAt > 8000) line(n, "shots", now);
+          fire(c, p, d, now);
+          return;
+        }
         if (since >= SHOUT_MS * T && (flees || since >= SHOUT_GIVEUP_MS * T) && now - c.taseAt > 3500) {
           c.taseAt = now;
           const o = { x: n.x, y: n.y, z: npcZ(0, n.x, n.y, 0) + 1.3 };
@@ -2183,13 +2411,7 @@ registerFeature((room: WorldRoom) => {
       if (!at.said) {
         at.said = true;
         const near = room.npcMind?.lookers(0, n.x, n.y, SEARCH.ask)[0];
-        if (near)
-          say2(
-            n,
-            r.desc.car ? "Seen a car come through here, fast?" : "Seen someone run through here?",
-            r.desc.car ? "Viu um carro passar por aqui, correndo?" : "Viu alguém passar correndo por aqui?",
-            now,
-          );
+        if (near) line(n, r.desc.car ? "askCar" : "askFoot", now);
       }
     } else if (!c.pts.length) goTo(c, at, now);
   };
@@ -2239,6 +2461,13 @@ registerFeature((room: WorldRoom) => {
       taken.set(r.uid, (taken.get(r.uid) ?? 0) + 1);
     }
     for (const c of cops) thinkCop(c, now);
+    blocksTick(now);
+    // (a unit home again: its car put back in its bay)
+    for (const c of cops)
+      if (!c.target && !c.car && c.carObj && Math.hypot(c.npc.x - c.post.x, c.npc.y - c.post.y) < 3) {
+        room.npcCars?.home(c.carObj);
+        c.carObj = "";
+      }
   };
 
   const cuffTick = (now: number) => {

@@ -26,7 +26,7 @@ export interface LawRoad {
   tick(now: number): void;
   strips(): LawStrip[];
   /** (the tests') a strip laid at a spot along `a` by `officer` */
-  lay(officer: Player, x: number, y: number, a: number): LawStrip;
+  lay(officer: Player | null, x: number, y: number, a: number): LawStrip;
   dispose(): void;
 }
 
@@ -51,7 +51,8 @@ export function lawRoad(room: WorldRoom, D: RoadDeps): LawRoad {
     return p && D.wanted(p.uid) ? { sid: first } : null;
   };
   const lay: LawRoad["lay"] = (officer, x, y, a) => {
-    const st = { id: `st${++seq}`, x, y, a, by: officer.sid, at: Date.now() };
+    // (nobody's: a roadblock's — gone with its time)
+    const st = { id: `st${++seq}`, x, y, a, by: officer?.sid ?? "", at: Date.now() };
     strips.push(st);
     D.changed();
     return st;
@@ -105,7 +106,10 @@ export function lawRoad(room: WorldRoom, D: RoadDeps): LawRoad {
     if (now - at < 100) return;
     at = now;
     for (let i = strips.length - 1; i >= 0; i--)
-      if (now - strips[i].at > STRIP.life * D.T || !room.state.players.has(strips[i].by)) {
+      if (
+        now - strips[i].at > (strips[i].by ? STRIP.life : 180_000) * D.T ||
+        (strips[i].by && !room.state.players.has(strips[i].by))
+      ) {
         strips.splice(i, 1);
         D.changed();
       }

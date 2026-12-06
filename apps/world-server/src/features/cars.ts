@@ -291,7 +291,7 @@ registerFeature((room: WorldRoom) => {
   };
   // (plan 143: an NPC's seat on the wire is "*" — who, their Npc's `car` and `seat` say; their ids too long for 18 of them)
   // (plan 169 phase 4: a cuffed NPC suspect in the back — features/law-life.ts's "sus:")
-  const isNpc = (sid: string) => sid.startsWith("place:") || sid.startsWith("sus:");
+  const isNpc = (sid: string) => sid.startsWith("place:") || sid.startsWith("sus:") || sid.startsWith("cop:");
   const seatsStr = (l: Live) => l.seats.map((s) => (isNpc(s) ? "*" : s)).join("|");
   const place = (p: Player, l: Live, i: number) => {
     const v = l.veh;

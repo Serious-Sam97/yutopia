@@ -286,6 +286,12 @@ export class NpcDrivers {
     if (job.k === "line") job.next = this.firstStop(r, job.stops);
     if (job.k !== "halt") this.plan(r);
   }
+  /** (plan 169 phase 9) Lights and siren on their car (an NPC unit's), or off. */
+  siren(who: string, on: boolean): void {
+    if (on) this.sirenOn.add(who);
+    else this.sirenOn.delete(who);
+  }
+  private sirenOn = new Set<string>();
   /** (plan 169 phase 7) Held where they are (a traffic stop: eased to a stop, the hazards on) for `ms` more. */
   hold(who: string, ms: number): void {
     if (this.riders.has(who)) this.pulled.set(who, Date.now() + ms);
@@ -745,6 +751,7 @@ export class NpcDrivers {
     if (r.braking) fl |= CAR_FLAGS.brake;
     if (r.back) fl |= CAR_FLAGS.reverse;
     if (now < r.hornUntil) fl |= CAR_FLAGS.horn;
+    if (this.sirenOn.has(r.who)) fl |= CAR_FLAGS.siren | CAR_FLAGS.sirenTone;
     if (r.job.k === "halt" || (this.pulled.get(r.who) ?? 0) > now) fl |= CAR_FLAGS.hazard;
     // (its indicator round a junction's turn)
     const sg = r.head.segs[0]?.k === "link" ? r.head.segs[0] : r.head.segs[1]?.k === "link" ? r.head.segs[1] : null;

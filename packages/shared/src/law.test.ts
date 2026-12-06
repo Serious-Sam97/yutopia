@@ -26,6 +26,9 @@ import {
   stopPay,
   tackles,
   temperBy,
+  UNIT_LINES,
+  UNITS,
+  unitLine,
 } from "./law.ts";
 
 test("(plan 169 phase 2) sight: a cone ahead by the hour, a beam's reach at night, heard all round up close", () => {
@@ -150,4 +153,18 @@ test("(169 phase 8) a PIT is a front quarter on a rear quarter at speed; a strip
   assert.deepEqual(overStrip(st, s), [true, true, false, false]);
   assert.deepEqual(overStrip(st, { ...s, x: 2 * STRIP.base }), [false, false, true, true]);
   assert.deepEqual(overStrip(st, { ...s, x: 10 }), [false, false, false, false]);
+});
+test("(169 phase 9) the units' lines: forty and more, each in both tongues, short enough for the wire; a roll picks within the moment", () => {
+  const all = Object.values(UNIT_LINES).flat();
+  assert.ok(all.length >= 40, `${all.length}`);
+  for (const [en, pt] of all) {
+    assert.ok(en.length > 3 && pt.length > 3);
+    assert.ok(Buffer.byteLength(en) < 120 && Buffer.byteLength(pt) < 120);
+  }
+  for (const k of Object.keys(UNIT_LINES) as (keyof typeof UNIT_LINES)[]) {
+    assert.deepEqual(unitLine(k, 0), UNIT_LINES[k][0]);
+    assert.deepEqual(unitLine(k, 0.9999), UNIT_LINES[k][UNIT_LINES[k].length - 1]);
+    assert.deepEqual(unitLine(k, 1), UNIT_LINES[k][UNIT_LINES[k].length - 1]);
+  }
+  assert.ok(UNITS.drive > UNITS.out && UNITS.blockStars > UNITS.gunStars);
 });
