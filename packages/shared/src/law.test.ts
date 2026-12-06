@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CALL, callLine, callPriority, callUnits, inSight, type LawCall, responsePay, SIGHT } from "./law.ts";
+import {
+  CALL,
+  CRIMES,
+  callLine,
+  callPriority,
+  callUnits,
+  inSight,
+  type LawCall,
+  OFFENCE_KINDS,
+  OFFENCES,
+  offenceBy,
+  responsePay,
+  SIGHT,
+  temperBy,
+} from "./law.ts";
 
 test("(plan 169 phase 2) sight: a cone ahead by the hour, a beam's reach at night, heard all round up close", () => {
   const o = { x: 0, y: 0, yaw: 0 };
@@ -60,4 +74,19 @@ test("(169 phase 3) a call's priority, its units, the response's pay, the radio'
     }
   assert.match(callLine({ ...call, state: "taken" }, "Unit 7", 0)[0], /10-4, Unit 7 en route/);
   assert.match(callLine({ ...call, state: "closed", end: "gone" }, "", 0.9)[1], /Rua Principal/);
+});
+test("(169 phase 4) what the townspeople do by the hour; a temper by what they did, the force shown, how many", () => {
+  const seen = new Set<string>();
+  for (let i = 0; i < 100; i++) seen.add(offenceBy(i / 100, false));
+  assert.ok(!seen.has("trespass"), "no trespass by day");
+  assert.ok(seen.has("shoplift") && seen.has("brawl") && seen.has("face"));
+  assert.equal(offenceBy(0.999, true), "trespass");
+  for (const k of OFFENCE_KINDS) assert.ok(OFFENCES[k].crime in CRIMES);
+  assert.equal(temperBy(0.1, "vandal", false, 1), "comply");
+  assert.equal(temperBy(0.5, "vandal", false, 1), "run");
+  assert.equal(temperBy(0.95, "vandal", false, 1), "fight");
+  // (armed: fewer give up; a taser shown and a second officer: more do)
+  assert.equal(temperBy(0.4, "holdup", false, 1), "run");
+  assert.equal(temperBy(0.4, "holdup", true, 2), "comply");
+  assert.equal(temperBy(0.75, "holdup", false, 1), "fight");
 });

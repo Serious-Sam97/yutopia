@@ -27,6 +27,12 @@ export const CRIMES = {
   hitrun: { stars: 2, name: ["Hit and run", "Atropelamento"] },
   /** a load taken from its runner (plan 145 F8a) */
   stolen: { stars: 1, name: ["Theft", "Furto"] },
+  /** (plan 169 phase 4) what the townspeople get up to, laid for the officers on duty */
+  brawl: { stars: 1, name: ["Brawl", "Briga"] },
+  shoplift: { stars: 1, name: ["Shoplifting", "Furto em loja"] },
+  vandal: { stars: 1, name: ["Vandalism", "Vandalismo"] },
+  trespass: { stars: 1, name: ["Trespassing", "Invasão"] },
+  face: { stars: 2, name: ["Wanted person", "Procurado"] },
 } as const;
 export type CrimeKind = keyof typeof CRIMES;
 export const MAX_STARS = 5;
@@ -250,6 +256,9 @@ export interface LawCall {
   sceneAt?: number;
   closedAt?: number;
   pay?: number;
+  /** (plan 169 phase 4) an NPC suspect's (its Npc's id; `uid` 0); what's known of them ("en\x1fpt") */
+  npc?: string;
+  known?: string;
 }
 /** (plan 169 phase 3) A call's life: open → taken (en route) → on scene → closed — by an arrest, a ticket, a warning,
  *  the suspect gone, or nothing to it. */
@@ -444,4 +453,70 @@ export interface LawSaw {
   kind: CrimeKind;
   name: string;
   until: number;
+}
+
+// ── (plan 169 phase 4, F1a) the townspeople offend: work for an officer with no criminal online ──
+/** What they do: the crime it's called in as, whether they're armed, how often by day and by night (weights), the act
+ *  their body plays at it (the client's NPC acts). */
+export const OFFENCES = {
+  brawl: { crime: "brawl", armed: false, day: 3, night: 6, act: "brawl" },
+  shoplift: { crime: "shoplift", armed: false, day: 5, night: 1, act: "" },
+  holdup: { crime: "holdup", armed: true, day: 1, night: 3, act: "draw" },
+  face: { crime: "face", armed: false, day: 3, night: 2, act: "" },
+  vandal: { crime: "vandal", armed: false, day: 2, night: 4, act: "spray" },
+  trespass: { crime: "trespass", armed: false, day: 0, night: 4, act: "" },
+} as const satisfies Record<string, { crime: CrimeKind; armed: boolean; day: number; night: number; act: string }>;
+export type Offence = keyof typeof OFFENCES;
+export const OFFENCE_KINDS = Object.keys(OFFENCES) as Offence[];
+/** Which, by a roll (0…1) and the hour's side. */
+export function offenceBy(roll: number, night: boolean): Offence {
+  const w: number[] = OFFENCE_KINDS.map((k) => (night ? OFFENCES[k].night : OFFENCES[k].day));
+  let at = Math.max(0, Math.min(0.9999, roll)) * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < w.length; i++) {
+    at -= w[i];
+    if (at < 0) return OFFENCE_KINDS[i];
+  }
+  return "brawl";
+}
+export const LIFE = {
+  /** one laid every so long for the officers on duty (ms: least, most), this many alive at most */
+  every: [120_000, 240_000],
+  alive: 2,
+  /** how far from the officer it's laid (m: least, most) */
+  far: [70, 150],
+  /** an officer this near, and they answer (their temper rolled) */
+  near: 12,
+  /** on the run: how fast (m/s), for how long before they tire (ms), then at a walk; lost this far behind (m) */
+  run: 4.2,
+  wind: 22_000,
+  lost: 85,
+  /** nobody came in this long (ms): gone */
+  wait: 5 * 60_000,
+  /** a tased one stays down (ms); a cell's time an NPC sits (ms a star) */
+  down: 5000,
+  cell: 30_000,
+} as const;
+export type Temper = "comply" | "run" | "fight";
+/** How a suspect answers an officer, by a roll (0…1): comply 45%, run 43% (the 8% who'd drive off run, on foot),
+ *  fight 12% — moved by what they did (armed: likelier to fight; a brawler too), by force shown (a taser or a gun in
+ *  the officer's hand: likelier to comply), by how many officers are there. */
+export function temperBy(roll: number, kind: Offence, shown: boolean, officers: number): Temper {
+  let comply = 0.45;
+  let fight = 0.12;
+  if (OFFENCES[kind].armed) {
+    comply -= 0.15;
+    fight += 0.18;
+  }
+  if (kind === "brawl") fight += 0.08;
+  if (shown) {
+    comply += 0.15;
+    fight -= 0.05;
+  }
+  if (officers >= 2) {
+    comply += 0.12;
+    fight -= 0.04;
+  }
+  fight = Math.max(0.02, fight);
+  comply = Math.min(0.85, comply);
+  return roll < comply ? "comply" : roll > 1 - fight ? "fight" : "run";
 }

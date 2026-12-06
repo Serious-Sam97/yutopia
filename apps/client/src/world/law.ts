@@ -521,6 +521,50 @@ function carNear(c: LawHost): string | null {
   return best ?? c.cars?.loadBackNear(SEAT_REACH)?.id ?? null;
 }
 
+/** (plan 169 phase 4) E on an NPC suspect ("sus:<n>", features/law-life.ts): by how they stand (their `act`) — hands
+ *  up or down: cuffed; cuffed: led (again: let go; held: uncuffed), put in a car's back, booked at the desk. */
+function npcPrompt(c: LawHost, me: PlayerOf, ground: number, P: boolean): Prompt | null {
+  let best: { id: string; name: string; act: string; actWith: string } | null = null;
+  let bd = 6.5;
+  c.room?.state.npcs?.forEach((n, id) => {
+    if (!id.startsWith("sus:") || id.endsWith(":b") || n.level !== me.level || n.car) return;
+    const d = Math.hypot(n.x - me.x, n.y - me.y);
+    if (d < bd) {
+      bd = d;
+      best = { id, name: n.name, act: n.act, actWith: n.actWith };
+    }
+  });
+  if (!best) return null;
+  const { id, name, act, actWith } = best as { id: string; name: string; act: string; actWith: string };
+  if (act === "hands" || act === "down") {
+    if (bd > CUFF_REACH || hud.get().lawCuffing?.sid === id) return null;
+    return { objectId: `law:cuff|${id}`, kind: "law:cuff", label: `${P ? "Algemar" : "Cuff"} ${name}` };
+  }
+  if (act !== "cuffed") return null;
+  if (c.level === ground && near(c.me, STATION_AT.booking, BOOK_REACH) && bd <= BOOK_REACH)
+    return { objectId: `law:book|${id}`, kind: "law:book", label: `${P ? "Fichar" : "Book"} ${name}` };
+  const car = carNear(c);
+  if (car && bd <= SEAT_REACH + 3)
+    return {
+      objectId: `law:seat|${id}|${car}`,
+      kind: "law:seat",
+      label: P ? `Pôr ${name} no banco de trás` : `Put ${name} in the back`,
+    };
+  if (bd > 3) return null;
+  const mine = actWith === c.room?.sessionId;
+  return {
+    objectId: `law:lead|${id}`,
+    kind: "law:lead",
+    label: mine
+      ? P
+        ? `Soltar ${name} · segure E: tirar as algemas`
+        : `Let go of ${name} · hold E: uncuff`
+      : P
+        ? `Conduzir ${name} · segure E: tirar as algemas`
+        : `Lead ${name} · hold E: uncuff`,
+  };
+}
+
 /** What E does for an officer here, if anything. */
 export function lawPrompt(c: LawHost): Prompt | null {
   const room = c.room;
@@ -560,7 +604,7 @@ export function lawPrompt(c: LawHost): Prompt | null {
         label: `${P ? "Fichar" : "Book"} ${(q as PlayerOf).name}`,
       };
   }
-  if (!q) return null;
+  if (!q) return npcPrompt(c, me, ground, P);
   const p = q as PlayerOf;
   lawBits(p.law, qb);
   const name = p.name;
@@ -629,7 +673,7 @@ export function lawAct(c: LawHost, kind: string, id: string): boolean {
   if (kind === "law:kit") c.send("law:kit", {});
   else if (kind === "law:cuff") {
     c.send("law:cuff", { sid });
-    const q = c.room?.state.players.get(sid);
+    const q = c.room?.state.players.get(sid) ?? c.room?.state.npcs?.get(sid);
     const now = performance.now();
     hud.set({ lawCuffing: { sid, name: q?.name ?? "", at: now, until: now + CUFF_MS, what: "cuff" } });
   } else if (kind === "law:drag") {
@@ -652,7 +696,7 @@ export function lawAct(c: LawHost, kind: string, id: string): boolean {
     c.send("law:book", { sid });
     // (at the desk: the booking act's 3 s — the height chart, the camera)
     if (c.level === stationLevel()) {
-      const q = c.room?.state.players.get(sid);
+      const q = c.room?.state.players.get(sid) ?? c.room?.state.npcs?.get(sid);
       const now = performance.now();
       hud.set({ lawCuffing: { sid, name: q?.name ?? "", at: now, until: now + BOOK_ACT_MS, what: "book" } });
     }

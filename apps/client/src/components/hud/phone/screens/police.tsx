@@ -75,6 +75,7 @@ export function PoliceBoard() {
                 {pick(c.where, pt)} · {c.name} · {ago(now - c.at, pt)}
                 {/* (plan 153: a shop's alarm comes in both languages, "en\x1fpt") */}
                 {c.by ? ` · ${pt ? "por" : "by"} ${pick(c.by, pt)}` : ""}
+                {c.known ? ` · ${pick(c.known, pt)}` : ""}
                 {c.takers?.length ? ` · ${c.takers.map((t) => t.name).join(", ")}` : ""}
               </div>
             </div>

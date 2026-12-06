@@ -282,3 +282,29 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Tests: shared "(169 phase 3)" (priority, units, pay, lines); law.test.ts "(169 phase 3)" — 12 green.
 - Left: ticket, warned and false as ends wait for the stop (phase 7) and NPC offenders (phase 4); the terminal's E
   (phase 10); the GPS line is the waypoint's own.
+
+### Phase 4 — NPC offenders (done; the two at the wheel left)
+
+- Shared: `CRIMES` + brawl, shoplift, vandal, trespass (1★), face (2★); `OFFENCES` (the crime it's called in as,
+  armed, day and night weights, the body's act), `offenceBy(roll, night)`, `LIFE` (every 2–4 min, two alive at
+  most, 70–150 m off, answered within 12 m, a run at 4.2 m/s winded after 22 s, lost 85 m behind, gone unanswered
+  in 5 min), `temperBy(roll, kind, shown, officers)` → comply / run / fight (45 / 43 / 12, moved by an armed job, a
+  brawl, a taser or gun shown, a second officer). `LawCall.npc`, `.known` (what's known: the top's colour, on foot,
+  armed).
+- `features/law-life.ts` (made by law.ts, handed its calls, bookings, acts): a suspect is an Npc `sus:<n>` — its
+  `act` says how it stands (the offence's own, `hands`, `down`, `cuffed` with `actWith` whoever leads). A brawl has
+  its second, a hold-up its victim with their hands up (both off once an officer's there). Comply: hands up. Run:
+  the navmesh's way off from the officer, winded to a walk, giving up with the officer on them. Fight: a shove that
+  puts the officer down, twice, then off; armed: the gun on the officer 6 s, then off. Tased or shot: down, then
+  hands up. Nothing's laid with nobody on duty (`YUTOPIA_LAW_LIFE=0`: none by the timer).
+- The law's own messages work on one (`law:cuff`, `law:lead`, `law:uncuff` — let go: closed "warned" — `law:seat`,
+  `law:book`): cuffed in the cuffs' time; led at the officer's back, through doors with them; told to a car's door
+  they get in the back as it pulls off (`npcCars.seat`, cars.ts counts `sus:` as an NPC's seat) and step out when
+  it's parked; booked at the desk — on the record (`uid` 0), paid by the stars (+ XP), the call closed "arrest", sat
+  in the cell 30 s a star, gone. Tasing or hurting one is the job, not a strike.
+- Client: the NPC's acts drawn (`cuffed`/led by the law's own pose, `brawl`, `spray`); E on one by how they stand
+  (cuff, lead / let go / uncuff, put in the back, book); the MDT's row says what's known.
+- Tests: shared "(169 phase 4)"; law.test.ts "(169 phase 4, F1a)" — 13 green.
+- Left: the stolen car and the drunk driver (the stop's and the pursuit's: phases 7–8); the shoplifter isn't laid at
+  a till's door nor the trespasser in a yard (any open street spot near the officer); an armed suspect doesn't
+  fire; the temper isn't hashed by the day; the description isn't broken by a change (NPCs don't change).

@@ -650,3 +650,49 @@ test("(169 phase 3) a call's life: open, taken by one (a second refused, a drop 
   await waitFor(() => (o.money?.bank ?? 0) >= before + (last().pay ?? 0) + 1, 3000);
   await waitFor(() => o.board?.calls.find((c) => c.id === id)?.state === "closed");
 });
+test("(169 phase 4, F1a) a townsperson offends: a call with no player suspect; they give up, are cuffed, led, booked at the desk — paid, on the record, the call closed", async () => {
+  const o = await person(14711, 14711);
+  const got: LawCall[] = [];
+  o.room.onMessage("law:call", (m: LawCall) => got.push(m));
+  await onPoliceDuty(o);
+  const b = STATION.booking;
+  await standAt(o, b.x, b.z, inside());
+  const { r, q } = await schemaOf(o);
+  const life = r.law?.life;
+  assert.ok(life);
+  // (laid by hand, by the desk — the timer's own are out on the street)
+  const s = life.spawn("vandal", q, { x: b.x - 1.5, y: b.z });
+  assert.ok(s);
+  s.npc.level = inside();
+  await waitFor(() => got.some((c) => c.npc === s.id));
+  const call = () => got.filter((c) => c.npc === s.id).at(-1) as LawCall;
+  assert.equal(call().kind, "vandal");
+  assert.equal(call().uid, 0);
+  assert.ok((call().known ?? "").includes("top, on foot\x1fblusa"));
+  // an officer near: they answer — whatever their temper, a taser ends it with their hands up
+  await waitFor(() => s.state !== "at", 3000);
+  if (s.state !== "up") {
+    for (const sh of r.npcShots) if (sh.hittable(s.id)) sh.stun?.(s.id, 100, q.x, q.y);
+    assert.equal(s.state, "down");
+    await waitFor(() => s.state === "up", 4000);
+    Object.assign(s.npc, { x: b.x - 1.5, y: b.z, level: inside() });
+  }
+  assert.equal(s.npc.act, "hands");
+  // not tased for it: no strike
+  assert.equal(o.law?.strikes ?? 0, 0);
+  o.room.send("law:take", { id: call().id });
+  o.room.send("law:cuff", { sid: s.id });
+  await waitFor(() => s.state === "cuffed", 3000);
+  assert.equal(s.npc.act, "cuffed");
+  o.room.send("law:lead", { sid: s.id });
+  await waitFor(() => s.led === o.room.sessionId && s.npc.actWith === o.room.sessionId);
+  const before = o.money?.bank ?? 0;
+  o.room.send("law:book", { sid: s.id });
+  await waitFor(() => s.state === "cell", 4000);
+  await waitFor(() => call().state === "closed");
+  assert.equal(call().end, "arrest");
+  await waitFor(() => (o.money?.bank ?? 0) > before, 3000);
+  await waitFor(() => !!o.board?.records.some((x) => x.name === s.npc.name && x.uid === 0));
+  // their time sat: gone
+  await waitFor(() => !r.state.npcs.has(s.id), 6000);
+});

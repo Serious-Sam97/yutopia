@@ -80,6 +80,7 @@ import { config } from "../config.ts";
 import { Npc, type Player } from "../schema.ts";
 import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
+import { type LawLife, lawLife } from "./law-life.ts";
 
 // The law and the police (docs/plan/146-police.md). A crime is something the server itself saw happen — its own hit
 // (features/arms.ts), its own jack or theft (features/cars.ts), a boot broken into, shots heard — never a client's
@@ -128,6 +129,8 @@ export interface LawHooks {
    *  come */
   kept?: ((uid: number, k: LawKept) => void) | null;
   keptOf?: ((uid: number) => LawKept | null) | null;
+  /** (plan 169 phase 4) the townspeople's offences (features/law-life.ts) */
+  life?: LawLife;
 }
 
 /** One of us the law knows of — by user, so a reconnect keeps it. */
@@ -558,6 +561,8 @@ registerFeature((room: WorldRoom) => {
       if (onDuty(by) && (kind === "hurt" || kind === "down" || kind === "shots" || kind === "officer")) {
         if (victim && (recs.get(victim.uid)?.stars ?? 0) > 0) return;
         if (kind === "shots") return;
+        // (plan 169 phase 4: an NPC suspect hurt by an officer is the job too — the ladder's rules are phase 6's)
+        if (o.npc && hooks.life?.on(o.npc)) return;
         // (once for a burst: a strike for downing someone with no stars, or for any NPC hurt)
         if ((kind === "down" || o.npc) && now - r.strikeAt > REPEAT_MS * T) {
           r.strikeAt = now;
@@ -780,8 +785,9 @@ registerFeature((room: WorldRoom) => {
         onScene.get(call.id)?.delete(t.uid);
         tellCall(call, t.name);
       }
+      // (an NPC suspect's: closed by features/law-life.ts — what became of them)
       const r = recs.get(call.uid);
-      if (!r || (r.stars <= 0 && !r.jail)) {
+      if (!call.npc && (!r || (r.stars <= 0 && !r.jail))) {
         closeCall(call, "gone", now);
         continue;
       }
@@ -799,7 +805,7 @@ registerFeature((room: WorldRoom) => {
         }
       }
       // (nobody on scene in its time: gone)
-      if (call.state !== "scene" && now - call.at > CALL.life * T) closeCall(call, "gone", now);
+      if (!call.npc && call.state !== "scene" && now - call.at > CALL.life * T) closeCall(call, "gone", now);
     }
   };
 
@@ -1074,6 +1080,46 @@ registerFeature((room: WorldRoom) => {
   });
 
   // ── an officer's: the cuffs (held), off; the lead; the car's back; booking ──
+  // ── (plan 169 phase 4, F1a) the townspeople offend (features/law-life.ts): its calls, its bookings ──
+  const life = lawLife(room, {
+    T,
+    onDuty,
+    officers,
+    whereIs,
+    call(o) {
+      const call: LawCall = {
+        ...o,
+        id: `n${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
+        at: Date.now(),
+        where: whereIs(o.x, o.y),
+        priority: callPriority(o.kind, o.stars),
+        state: "open",
+        takers: [],
+      };
+      calls.push(call);
+      if (calls.length > 40) calls.splice(0, calls.length - 40);
+      tellCall(call);
+      return call;
+    },
+    endCall(id, end) {
+      const call = calls.find((c) => c.id === id);
+      if (call) closeCall(call, end, Date.now());
+    },
+    booked(name, charges, stars, officer) {
+      const now = Date.now();
+      records.push({ uid: 0, name, charges, stars, by: officer.name, at: now });
+      if (records.length > 60) records.splice(0, records.length - 60);
+      void room.jobs?.done(officer, "police", PAY_A_STAR * stars, XP_A_STAR * stars, `arrest:${name}`);
+      say(officer.sid, `${name} booked: ${stars} ★.`, `${name} fichado: ${stars} ★.`);
+      pushBoard(true);
+    },
+    act,
+    say,
+    night: () => night() > 0.5,
+    inside: () => lv("inside"),
+    cellAt: (i) => CELL_SPOTS[i % CELL_SPOTS.length],
+  });
+  hooks.life = life;
   const suspectFor = (client: WorldClient, sid: unknown, reach: number) => {
     const me = room.state.players.get(client.sessionId);
     const q = room.state.players.get(String(sid ?? ""));
@@ -1083,6 +1129,7 @@ registerFeature((room: WorldRoom) => {
     return { me, q, r: rec(q.uid, q.name) };
   };
   room.on("law:cuff", (client, m) => {
+    if (life.take("cuff", client, m ?? {})) return;
     const s = suspectFor(client, m?.sid, CUFF_REACH + 0.4);
     if (!s) return;
     const { me, q, r } = s;
@@ -1114,6 +1161,7 @@ registerFeature((room: WorldRoom) => {
     pushBoard(true);
   };
   room.on("law:uncuff", (client, m) => {
+    if (life.take("uncuff", client, m ?? {})) return;
     const s = suspectFor(client, m?.sid, 3);
     if (!s || !s.r.cuffedBy) return;
     s.r.cuffedBy = "";
@@ -1124,6 +1172,7 @@ registerFeature((room: WorldRoom) => {
     pushBoard(true);
   });
   room.on("law:lead", (client, m) => {
+    if (life.take("lead", client, m ?? {})) return;
     const s = suspectFor(client, m?.sid, 3);
     if (!s || !s.r.cuffedBy) return;
     s.r.led = s.r.led === client.sessionId ? "" : client.sessionId;
@@ -1133,6 +1182,7 @@ registerFeature((room: WorldRoom) => {
     sync(s.q.uid, true);
   });
   room.on("law:seat", (client, m) => {
+    if (life.take("seat", client, m ?? {})) return;
     const s = suspectFor(client, m?.sid, 6);
     // (out on the road — a live vehicle — or parked: the car thing itself, its id what car:enter takes)
     const id = String(m?.car ?? "");
@@ -1149,6 +1199,7 @@ registerFeature((room: WorldRoom) => {
     sync(s.q.uid, true);
   });
   room.on("law:book", (client, m) => {
+    if (life.take("book", client, m ?? {})) return;
     const me = room.state.players.get(client.sessionId);
     const q = room.state.players.get(String(m?.sid ?? ""));
     if (!me || !q || !onDuty(me)) return;
@@ -1338,7 +1389,12 @@ registerFeature((room: WorldRoom) => {
       } else if (hit.npc) {
         for (const s of room.npcShots) if (s.hittable(hit.npc)) s.stun?.(hit.npc, TASER.drop, by.x, by.y);
         who = hit.npc;
-        if (officer && !hit.npc.startsWith("cop:") && now - rec(officer.uid).strikeAt > REPEAT_MS * T) {
+        if (
+          officer &&
+          !hit.npc.startsWith("cop:") &&
+          !life.on(hit.npc) &&
+          now - rec(officer.uid).strikeAt > REPEAT_MS * T
+        ) {
           rec(officer.uid).strikeAt = now;
           strike(officer, ["tased someone in town", "deu choque em alguém na cidade"]);
         }
@@ -2182,6 +2238,7 @@ registerFeature((room: WorldRoom) => {
 
   return {
     tick(dt, now) {
+      life.tick(dt, now);
       cuffTick(now);
       dragTick(now);
       bookingTick(now);
@@ -2247,6 +2304,7 @@ registerFeature((room: WorldRoom) => {
       acts.delete(p.sid);
     },
     dispose() {
+      life.dispose();
       room.law = null;
       if (room.transport) room.transport.onStolen = null;
       for (const c of [...cops]) dropCop(c);

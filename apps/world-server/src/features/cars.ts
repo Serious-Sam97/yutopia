@@ -1,4 +1,14 @@
-import { ANIM, bayId, CAR_COLOURS, faceByte, JOB_ACT_MS, levelMap, lotLayout, quarterOf, quarterYaw } from "@yutopia/shared";
+import {
+  ANIM,
+  bayId,
+  CAR_COLOURS,
+  faceByte,
+  JOB_ACT_MS,
+  levelMap,
+  lotLayout,
+  quarterOf,
+  quarterYaw,
+} from "@yutopia/shared";
 import { isBikeKind, RACKS } from "@yutopia/shared/bike";
 import {
   addHole,
@@ -280,7 +290,8 @@ registerFeature((room: WorldRoom) => {
     return { x: v.x + ca * lx - sa * lz, z: v.z + sa * lx + ca * lz };
   };
   // (plan 143: an NPC's seat on the wire is "*" — who, their Npc's `car` and `seat` say; their ids too long for 18 of them)
-  const isNpc = (sid: string) => sid.startsWith("place:");
+  // (plan 169 phase 4: a cuffed NPC suspect in the back — features/law-life.ts's "sus:")
+  const isNpc = (sid: string) => sid.startsWith("place:") || sid.startsWith("sus:");
   const seatsStr = (l: Live) => l.seats.map((s) => (isNpc(s) ? "*" : s)).join("|");
   const place = (p: Player, l: Live, i: number) => {
     const v = l.veh;

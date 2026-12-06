@@ -347,6 +347,11 @@ export class GroundsLife {
       // (plan 147) held up: their hands up (the law's own pose); a clerk at the till filling the bag; one who drew: a
       // revolver out, aimed at whoever held them up (the server turns them to face them)
       ...(act === "hands" ? { law: LAW.hands } : {}),
+      // (plan 169 phase 4) an NPC suspect: cuffed (led: an officer's hand on them), at a brawl (fists, each on their
+      // own beat), spraying a wall (the marker's pose)
+      ...(act === "cuffed" ? { law: LAW.cuffed | (n.actWith ? LAW.led : 0) } : {}),
+      ...(act === "brawl" ? { swing: crewSwing(n.actAt ?? 0) } : {}),
+      ...(act === "spray" ? { busy: "whiteboard" } : {}),
       ...(act === "fill" ? { crime: "fill", actAt: n.actAt ?? 0 } : {}),
       // (plan 153: a wad held out to whoever's holding them up; the fence counting what he's cleaned)
       ...(act === "wad" || act === "count" ? { crime: act, actAt: n.actAt ?? 0 } : {}),
