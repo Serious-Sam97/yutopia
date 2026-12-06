@@ -172,3 +172,19 @@ export function treeAt<T extends { x: number; z: number }>(
 /** A vehicle's back near the saw (its logs sawn as a load). */
 export const backBySaw = (b: { x: number; z: number }): boolean =>
   Math.hypot(b.x - SAW.x, b.z - SAW.y) <= SAW_LOAD_REACH;
+
+// ── (plan 171 phase 0) the hard hat ──
+const hatLooks = new Map<string, { base: object; out: object }>();
+/** A builder on duty wears the yard's hard hat over whatever's on their head (Player.jobs: the jobs on duty,
+ *  comma-joined). The same object while nothing's changed (the people's rebuild is by it). */
+export function hardHatLook<T extends object>(sid: string, jobs: string | undefined, base: T): T {
+  if (!jobs || !jobs.split(",").includes("builder")) {
+    if (hatLooks.size) hatLooks.delete(sid);
+    return base;
+  }
+  const was = hatLooks.get(sid);
+  if (was && was.base === base) return was.out as T;
+  const out = { ...base, accessory: "hardhat", accessoryColor: "#f2c230" } as T;
+  hatLooks.set(sid, { base, out });
+  return out;
+}

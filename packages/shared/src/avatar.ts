@@ -104,6 +104,8 @@ export const AVATAR_OPTIONS = {
     "flatcap",
     "visor",
     "hairclip",
+    // (plan 171 phase 0: the builders' — Rui's, the crew's, anyone's on duty at a site)
+    "hardhat",
   ],
   eyewear: ["none", "glasses", "round", "sunglasses", "aviators", "cateye", "halfrim", "goggles"],
   // one more thing: round the neck, on the ears, the wrist, the back…

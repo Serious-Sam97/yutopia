@@ -10,17 +10,17 @@ import {
   type WorldObjectDef,
 } from "@yutopia/shared";
 import { hasPower } from "@yutopia/shared/admin";
-import { type BlueprintData, BLUEPRINT_MAX_BYTES, blueprintBuild, blueprintWhy } from "@yutopia/shared/blueprints";
+import { BLUEPRINT_MAX_BYTES, type BlueprintData, blueprintBuild, blueprintWhy } from "@yutopia/shared/blueprints";
 import {
   type Bill,
-  type BoardContract,
   BOARD_MAX,
+  type BoardContract,
   BUNDLE,
   type BuilderSelf,
   billTotal,
   CHOP_FORGET,
-  type Contract,
   CONTRACT_RANK,
+  type Contract,
   CREW_AFTER,
   CREW_EVERY,
   contractPay,
@@ -53,8 +53,8 @@ import {
   nailsFor,
   PILE_CAR,
   PILE_REACH,
-  PLANKS_PER_LOG,
   type PieceWork,
+  PLANKS_PER_LOG,
   payFor,
   pieceNeed,
   pieceReady,
@@ -65,26 +65,27 @@ import {
   SAW,
   SAW_MS,
   type SawRun,
+  type Site,
   SMASH_BACK,
   SMASH_HITS,
   SMASH_REACH,
   STANDS_MS,
   SWING_GAP,
-  type Site,
   siteNeed,
   siteTab,
   TIMBER_AT,
   TIMBER_STACK,
+  type Timber,
   TOOL_NAME,
   TOOL_RACK,
   TOOL_REACH,
   TOOLS,
-  type Timber,
   type TreeFall,
   thingBill,
   townHouse,
-  twoStoreyHouse,
+  treeProtected,
   treeSize,
+  twoStoreyHouse,
   underFallTo,
   wallBill,
   wallMaterial,
@@ -113,10 +114,10 @@ import {
   onOf,
   placeOnWall,
   roomsAfterWalls,
+  type StructOp,
   type Structure,
   supportEditWhy,
   viewOf,
-  type StructOp,
   type Wall,
   type XY,
 } from "@yutopia/shared/structure";
@@ -470,31 +471,29 @@ registerFeature((room: WorldRoom) => {
 
   // ── the foreman (the job's desk is his spot: jobs.ts) ──
   const rui = new Npc();
-  {
-    rui.id = FOREMAN_ID;
-    rui.kind = "folk";
-    Object.assign(rui, { x: FOREMAN.x, y: FOREMAN.y, z: heightAt(FOREMAN.x, FOREMAN.y), level: 0, a: ANIM.idle });
-    rui.yaw = faceByte(Math.cos(FOREMAN.a), Math.sin(FOREMAN.a));
-    rui.name = FOREMAN.name;
-    rui.role = "The foreman\x1fO mestre de obras";
-    rui.look = JSON.stringify({
-      gender: "masculine",
-      skin: "#c79a74",
-      hair: "short",
-      hairColor: "#3b2a1e",
-      top: "flannel",
-      topColor: "#8a3b2a",
-      outer: "vest",
-      outerColor: "#e0a21c",
-      bottom: "jeans",
-      bottomColor: "#2f3e57",
-      shoes: "boots",
-      hat: "hardhat",
-      hatColor: "#f2c230",
-    });
-    rui.mood = "";
-    room.state.npcs.set(FOREMAN_ID, rui);
-  }
+  rui.id = FOREMAN_ID;
+  rui.kind = "folk";
+  Object.assign(rui, { x: FOREMAN.x, y: FOREMAN.y, z: heightAt(FOREMAN.x, FOREMAN.y), level: 0, a: ANIM.idle });
+  rui.yaw = faceByte(Math.cos(FOREMAN.a), Math.sin(FOREMAN.a));
+  rui.name = FOREMAN.name;
+  rui.role = "The foreman\x1fO mestre de obras";
+  rui.look = JSON.stringify({
+    gender: "masculine",
+    skin: "#c79a74",
+    hair: "short",
+    hairColor: "#3b2a1e",
+    top: "flannel",
+    topColor: "#8a3b2a",
+    outer: "vest",
+    outerColor: "#e0a21c",
+    bottom: "jeans",
+    bottomColor: "#2f3e57",
+    shoes: "boots",
+    hat: "hardhat",
+    hatColor: "#f2c230",
+  });
+  rui.mood = "";
+  room.state.npcs.set(FOREMAN_ID, rui);
   const ruiSay = (line: readonly [string, string], now: number) => {
     rui.say = wire(biOf({ en: line[0], pt: line[1] }));
     rui.sayAt = now;
@@ -716,7 +715,25 @@ registerFeature((room: WorldRoom) => {
     const rank = isBuilder(p) ? rankNow(p) : 0;
     const of = t.s <= SAPLING_MAX ? 2 : hitsFor(t, rank);
     let ch = chops.get(cell);
-    if (!ch || now - ch.at > CHOP_FORGET) ch = { k: 0, at: now, yaw: null, timber: false };
+    if (!ch || now - ch.at > CHOP_FORGET) {
+      ch = { k: 0, at: now, yaw: null, timber: false };
+      // (plan 171 phase 0, F8a: the town's trees and a home's are nobody's to fell; any tree's a builder's on duty —
+      // else the first blow is vandalism, to whoever sees it)
+      const kept = treeProtected(t.x, t.z, HOME_LOTS);
+      if (kept || !onDuty(p)) {
+        room.law?.crime("vandal", p);
+        say(
+          p,
+          kept
+            ? "That tree's the town's: felling it is a crime."
+            : "Felling's a builder's work, on duty: this is a crime.",
+          kept
+            ? "Essa árvore é da cidade: derrubar é crime."
+            : "Derrubar é trabalho de construtor em serviço: isso é crime.",
+          "warn",
+        );
+      }
+    }
     ch.k += 1 / of;
     ch.at = now;
     chops.set(cell, ch);
@@ -1124,7 +1141,15 @@ registerFeature((room: WorldRoom) => {
         void room.money?.change(p.uid, 0, c.escrow ?? 0, "pay:builder", c.title[0]);
         void room.jobs?.done(p, "builder", 0, c.xp);
       } else void room.jobs?.done(p, "builder", c.pay, c.xp, c.title[0]);
-      say(p, `Contract done: ${c.title[0]}.`, `Contrato concluído: ${c.title[1]}.`);
+      // (plan 171 phase 0: off duty nothing's paid — said, not left to be found out)
+      if (onDuty(p)) say(p, `Contract done: ${c.title[0]}.`, `Contrato concluído: ${c.title[1]}.`);
+      else
+        say(
+          p,
+          `Contract done: ${c.title[0]} — but you're off duty: nothing's paid. Go on duty with Rui first.`,
+          `Contrato concluído: ${c.title[1]} — mas você está fora de serviço: nada foi pago. Entre em serviço com o Rui antes.`,
+          "warn",
+        );
     }
     if (c.kind === "post" && "uid" in c.for) {
       const owner = playerOf(c.for.uid);
@@ -1260,7 +1285,12 @@ registerFeature((room: WorldRoom) => {
     }
     return null;
   };
-  const piled = (p: Player, c: Contract, n: number) => {
+  const piled = (p: Player, c: Contract, got: number) => {
+    // (plan 171 phase 0: a pile takes what it needs — what's over goes back to who brought it, not into the air)
+    const room0 = Math.max(0, siteNeed(c.pieces) - (c.pile ?? 0));
+    const n = Math.min(got, room0);
+    if (got > n) give(p, "planks", got - n);
+    if (n <= 0) return say(p, "The pile's got all it needs.", "A pilha já tem tudo que precisa.");
     c.pile = (c.pile ?? 0) + n;
     boardDirty = true;
     dirty();

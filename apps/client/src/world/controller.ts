@@ -100,6 +100,7 @@ import { loadThemes } from "./art/themes-load";
 import { mixer } from "./audio";
 import type { BuildController } from "./build/controller";
 import { builderMessages, builderSwing, builderTick } from "./builder";
+import { hardHatLook } from "./builder-math";
 import { crimeMessages, crimeTick, maskedLook } from "./crime";
 import { Arrival } from "./ctl/arrival";
 import { Whiteboards } from "./ctl/boards";
@@ -3275,7 +3276,8 @@ export class WorldController {
       if (k.charm !== "none") charm = k.charm;
     }
     // (plan 170 phase 12) a covered face: the mask over their look
-    look = maskedLook(sid, look);
+    // (plan 171 phase 0) a builder on duty: the hard hat — under the mask, if there's one
+    look = maskedLook(sid, hardHatLook(sid, p.jobs, look));
     return {
       name: p.name,
       // focusing: headphones on

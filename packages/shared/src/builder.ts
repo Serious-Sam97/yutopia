@@ -5,16 +5,28 @@
 // the sledgehammer (F5a — knocked down, some planks back), the stumps' regrowth (F6a — 3 days, a sapling first) and the
 // builders' yard by the woods (F7a). The world-server decides all of it (features/builder.ts); the client draws.
 
-import { BUILDERS_YARD, CROWN_REACH, PINE_H, pineVariant, type Tree, type TreeCut } from "./grounds.ts";
 import type { BlueprintData, BlueprintThing } from "./blueprints.ts";
-import { type Flight, flightHole, flightTop } from "./structure/flights.ts";
 import type { WorldObjectDef } from "./catalog.ts";
+import { BUILDERS_YARD, CROWN_REACH, PINE_H, pineVariant, TOWN, type Tree, type TreeCut } from "./grounds.ts";
 import type { Economy } from "./jobs.ts";
 import { isOpening } from "./openings.ts";
+import { type Flight, flightHole, flightTop } from "./structure/flights.ts";
 import type { StructOp } from "./structure/ops.ts";
 import type { Floor, Roof, Slab, Structure, Wall, XY } from "./structure/types.ts";
 
 export { BUILDERS_YARD };
+
+/** (plan 171 phase 0, F8a) A tree nobody may fell: the town's (its streets, squares and gardens) and one on a home's
+ *  lot. Felling one is vandalism — and so is any tree felled by someone who isn't a builder on duty. */
+export function treeProtected(
+  x: number,
+  z: number,
+  lots: readonly { x0: number; z0: number; x1: number; z1: number }[],
+) {
+  if (x >= TOWN.x0 && x <= TOWN.x1 && z >= TOWN.z0 && z <= TOWN.z1) return true;
+  for (const l of lots) if (x >= l.x0 - 2 && x <= l.x1 + 2 && z >= l.z0 - 2 && z <= l.z1 + 2) return true;
+  return false;
+}
 
 // ── places (F7a) ─────────────────────────────────────────────────────────────
 /** The foreman: at the site office's door, Main Street before him — the job's desk (jobs.ts builder's place). */
@@ -308,7 +320,8 @@ export const HAMMER_REACH = 3.2;
 export function nailsFor(bill: Bill, rank = 0): number {
   return Math.max(2, Math.round(hammerMs(bill, rank) / (SWING_MS * 0.75)));
 }
-/** (plan 154) A hammering stands still: a blow from further than this from where its first was (m) starts over. */
+/** (plan 154) A hammering stands still: a blow from further than this from where its first nail went in (m) drops
+ *  its bar — the nails already in the piece stay (the server's `Self.nail`: where they stood, not the piece's count). */
 export const HAMMER_ROOT = 1.2;
 
 // ── breaking (phase 6, F5a) ──────────────────────────────────────────────────

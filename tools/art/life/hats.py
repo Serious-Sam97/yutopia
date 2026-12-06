@@ -374,6 +374,8 @@ KINDS = {
     # the eyes; the face cover: a bandana tied over the nose, its corner hanging off the chin)
     "balaclava": {"cut": (-0.092, -0.078, -0.07), "thick": 0.003, "fabric": "knit", "room": 0.3, "mask": "balaclava"},
     "facecover": {"cut": (-0.1, -0.05, -0.04), "thick": 0.0015, "fabric": "linen", "room": 0.8, "mask": "face"},
+    # (plan 171 phase 0: the builder's hard hat — a shell stood off the head, a lip all round, a short peak)
+    "hardhat": {"cut": (0.092, 0.06, 0.04), "thick": 0.004, "fabric": "twill", "room": 1.6, "bucket": (0.012, 0.2), "brim": (0.034, 1.15), "hard": True},
 }
 
 LOOKS = {
@@ -557,6 +559,14 @@ def build(kind):
         parts.append(("upper", sv, sf))
     if k.get("knot"):
         parts += bandana_knot(k, edge, azs)
+    if k.get("hard"):
+        # (plan 171: a moulded shell — nothing sewn; a rib over the crown, front to back)
+        parts = [q for q in parts if q[0] != "stitch"]
+        for az in (0.0, math.pi):
+            ia = int(round(az / (2 * math.pi) * len(azs))) % len(azs)
+            rib = np.vstack([top, np.array([R[i][ia] for i in range(len(R))])])
+            rv, rf = tubes_along([rib], 0.007, nr=6, flat=0.45, up=lambda p: out_of(p))
+            parts.append(("upper", rv, rf))
     return parts
 
 

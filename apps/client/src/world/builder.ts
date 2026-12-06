@@ -1,6 +1,6 @@
 import { inLot, isOpening, lotFloors, lotOfFloor, lotWhy, type ServerMessages } from "@yutopia/shared";
 import type { BuilderSelf, ContractPiece } from "@yutopia/shared/builder";
-import { backPoint, BOOT_REACH, STOPPED } from "@yutopia/shared/transport";
+import { BOOT_REACH, backPoint, STOPPED } from "@yutopia/shared/transport";
 import { lang } from "@/lib/i18n";
 import { mixer } from "./audio";
 import {
@@ -12,10 +12,10 @@ import {
   HARDWARE_SELLS,
   isToolKind,
   LOG_KINDS,
-  pieceAt,
-  pieceName,
   PILE_CAR,
   PILE_REACH,
+  pieceAt,
+  pieceName,
   pileAt,
   rooted,
   SAW,
@@ -341,7 +341,8 @@ export function builderSwingNow(c: BuilderHost): boolean {
   swungAt = now;
   swings.set(room.sessionId, now);
   // (F3a: hammering roots me while the blows come)
-  if (tool === "hammer") rooted.until = now + SWING_MS + 300;
+  // (plan 171 phase 0: only once the server has a nail of mine in it — a refused blow, a short pile, left me rooted)
+  if (tool === "hammer" && hud.get().builder?.hammer) rooted.until = now + SWING_MS + 300;
   if (!aim) return true;
   if (aim.kind === "chop") c.send("builder:chop", { cell: aim.cell });
   else if (aim.kind === "hammer") c.send("builder:hammer", { piece: aim.piece.id });

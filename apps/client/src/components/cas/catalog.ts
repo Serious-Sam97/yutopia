@@ -364,6 +364,7 @@ const NAMES: Record<string, Record<string, [string, string]>> = {
     flatcap: ["Flat cap", "Boina inglesa"],
     visor: ["Visor", "Viseira"],
     hairclip: ["Hair clip", "Presilha"],
+    hardhat: ["Hard hat", "Capacete de obra"],
   },
   eyewear: {
     none: ["No glasses", "Sem óculos"],

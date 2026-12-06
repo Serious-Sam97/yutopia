@@ -162,7 +162,7 @@ export const JOBS: Record<JobId, JobDef> = {
     ],
     perks: [
       ["Build and demolish contracts", "Contratos de obra e demolição"],
-      ["Post contracts · fell trees faster", "Publicar contratos · derrubar árvores mais rápido"],
+      ["Take posted jobs · fell trees faster", "Pegar obras publicadas · derrubar árvores mais rápido"],
       ["Fell trees faster", "Derrubar árvores mais rápido"],
       ["Fell trees faster", "Derrubar árvores mais rápido"],
       ["Fell trees fastest", "Derrubar árvores no máximo"],

@@ -237,3 +237,22 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
     lot). The woods' and a full site's frame time on a prod build; memcheck over a fell-saw-build-demolish life.
     Live on the offline world by day; stills: a notch, a hung tree, the cart loaded, the saw mid-cut, a wall at
     each stage, the scaffold, Rui's round, a wall coming down, the stock board, a stand's regrowth.
+
+## Progress
+
+
+### Phase 0 — what breaks (2026-12-06)
+
+- The hard hat exists: `tools/art/life/hats.py` kind `hardhat` (a moulded shell stood off the head, a lip all round,
+  a short peak, a rib over the crown; no stitching) → `hat-hardhat.glb` for both bodies; a wardrobe accessory
+  (`avatar.ts`, the catalogue's name); Rui's and the crew's now draw; **a builder on duty wears it** over whatever's
+  on their head (`builder-math` `hardHatLook`, read by `controller.avatarState` from `Player.jobs`).
+- Off duty, a finished contract says nothing was paid and why. A blow the server refused no longer roots (rooted only
+  while a nail of mine is in). A pile takes what it needs; what's over goes back to who brought it. Rank 2's perk
+  says what it gates (taking posted jobs). `HAMMER_ROOT`'s comment says what it is.
+- Who may fell (F8a): shared `treeProtected` — the town's box and a home's lot; a protected tree, or any tree under
+  someone who isn't a builder on duty: the first blow is `vandal` to whoever sees it, and said. (Stands: phase 17.)
+- `grounds-town.test` was green already (the yard's three chunks allowed since plan 148).
+- Checks: shared builder/jobs green (avatar's "one style" red at HEAD, not this), client 16, world-server
+  `builder.test.ts` 6.
+
