@@ -147,7 +147,6 @@ import { activePad } from "../pads";
 import type { FramePerf } from "../perf";
 import { Arms3 } from "./arms3d";
 import { HIDDEN_LAYER } from "./below-cull";
-import { OccQuery } from "./occ-query";
 import { type FadeGroup, World3 } from "./build";
 import { BuildLayer } from "./build3d";
 import { facadeWindows, inOutline, type Outline, outlineSlabs } from "./campus";
@@ -158,6 +157,7 @@ import { FollowCam } from "./follow-cam";
 import { type GameScene3, GamesIn3D, HAND_SIT, HAND_STAND } from "./games3d";
 import { Hands1P, handsDoing } from "./hands1p";
 import { HomeLots3 } from "./lots3d";
+import { OccQuery } from "./occ-query";
 
 const tmpWallDir = new Vector3();
 
@@ -1028,6 +1028,8 @@ export class ThirdPersonView {
       this.drawsAcc += info.render.calls - before;
     };
   }
+  /** how many times each person's pose went NaN and was made again (said the first few) */
+  private posesBroken = new Map<string, number>();
   private closeSeen = new Map<string, number>(); // (plan 123) when each close act was first drawn (tp/close-in.ts)
 
   // input
@@ -3780,6 +3782,32 @@ void main() {
             hop: this.onHop,
           },
         );
+        // (a pose gone NaN draws nothing and stays so — its springs keep it: made again from scratch next frame, and
+        // said, with what they were doing, so its cause can be found)
+        if (p3.poseBroken()) {
+          const n = (this.posesBroken.get(b.id) ?? 0) + 1;
+          this.posesBroken.set(b.id, n);
+          if (n <= 3)
+            console.warn(
+              "[person] pose went NaN — made again",
+              JSON.stringify({
+                me: b.id === meId,
+                a: b.a,
+                z: b.z,
+                mv: b.mv,
+                verb: b.verb,
+                jump: b.jump,
+                flow: (b as { flow?: unknown }).flow,
+                swim: b.swim,
+                sk: b.sk,
+              }),
+            );
+          this.scene.remove(p3.root);
+          p3.dispose();
+          this.people3.delete(b.id);
+          this.hits.delete(b.id);
+          continue;
+        }
         // (plan 105: a skater's tilt is the ramp's — the seats' reset of it would stand her upright on every ramp)
         if (!p3.skating)
           this.seats.rideSeat(

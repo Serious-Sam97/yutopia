@@ -1,4 +1,14 @@
-import { drinkAs, faceOf, type HeldKind, heldState, isDrink, isHeld, isSocial, JOB_ACT_MS, SOCIAL_MS } from "@yutopia/shared";
+import {
+  drinkAs,
+  faceOf,
+  type HeldKind,
+  heldState,
+  isDrink,
+  isHeld,
+  isSocial,
+  JOB_ACT_MS,
+  SOCIAL_MS,
+} from "@yutopia/shared";
 import { AIM_BLADE, BEAM } from "@yutopia/shared/beam";
 import { LAW } from "@yutopia/shared/law";
 import { flowOfCode, KH_FEEL, KH_MOVE, unpackMv } from "@yutopia/shared/move";
@@ -51,9 +61,10 @@ import {
   RACK_HAND,
   RACK_REACH,
 } from "./ak-hold";
+import { swingPose } from "./builder-poses";
 import { charmFor } from "./charm3d";
+import * as crimeProps from "./crime-props";
 import { cuffChain, cuffRing } from "./cuffs3d";
-import { taserDot, taserLaser } from "./taser3d";
 import {
   DB_CARRY,
   DB_CELL,
@@ -83,10 +94,7 @@ import {
 } from "./guns3d";
 import { levelHands } from "./level3d";
 import { type LongSpec, longHold, longInHand, type SlingSpec } from "./long-hold";
-import { swingPose } from "./builder-poses";
-import * as crimeProps from "./crime-props";
 import type { PersonIn } from "./person-in";
-import { type HandTool, TOOL_LEN } from "./tools3d";
 import {
   at,
   type BodyFrame,
@@ -151,7 +159,9 @@ import {
   snLoadAt,
 } from "./sniper-hold";
 import { Sparkles } from "./sparkles";
+import { taserDot, taserLaser } from "./taser3d";
 import { thrown } from "./thrown";
+import { type HandTool, TOOL_LEN } from "./tools3d";
 
 type Chars = NonNullable<ReturnType<typeof chars>>;
 type SwimM = NonNullable<ReturnType<Chars["swimNow"]>>;
@@ -1204,6 +1214,22 @@ export class Person3D {
     return this.model.ready;
   }
 
+  /** A pose gone non-finite (a NaN let into a bone or a spring, e.g. from a move's time): such a body draws nothing
+   *  — and its springs keep the NaN, so it never comes back by itself (the user's 12-03 "invisible" on a roof). */
+  poseBroken(): boolean {
+    const r = this.root.position;
+    if (!Number.isFinite(r.x + r.y + r.z)) return true;
+    if (!this.model.ready) return false;
+    for (const k in this.model.bones) {
+      const b = this.model.bones[k as keyof typeof this.model.bones];
+      if (!b) continue;
+      const p = b.position;
+      const q = b.quaternion;
+      if (!Number.isFinite(p.x + p.y + p.z + q.x + q.y + q.z + q.w)) return true;
+    }
+    return false;
+  }
+
   /** Step and pose them; `given` poses them with someone else's motion (my hands with my body's). */
   update(p: PersonIn, dt: number, seen: Seen, given?: MotionOut) {
     p = atPiano(p);
@@ -2088,6 +2114,19 @@ export class Person3D {
       const k = Math.sin(t * 5.5) * 0.05;
       set(L, 0.09, 1.13 + k, 0.4, -0.6, -1, -0.3);
       set(R, -0.09, 1.13 - k, 0.4, -0.6, -1, -0.3);
+    } else if (this.lawWas === "button") {
+      // (plan 170 phase 18: the left hand still up — the right slid down out of sight, feeling under the counter)
+      const t = performance.now() / 1000 + this.model.seed * 7;
+      const s = Math.sin(t * 1.3) * 0.015;
+      const creep = Math.sin(t * 2.1) * 0.02;
+      set(L, 0.27, 1.66 + s, 0.07, -1, -0.45, -0.1);
+      set(R, -0.2, 0.86 + creep, 0.3 + creep, -0.7, -0.6, -0.5);
+    } else if (this.lawWas === "freeze") {
+      // (frozen: the hands half up before the chest, the palms out, shaking)
+      const t = performance.now() / 1000 + this.model.seed * 7;
+      const j = Math.sin(t * 17) * 0.006;
+      set(L, 0.2, 1.3 + j, 0.24, 0.7, -1, -0.2);
+      set(R, -0.2, 1.3 - j, 0.24, -0.7, -1, -0.2);
     } else if (this.lawWas === "cuffs") {
       set(L, 0.06, 0.97, -0.19, -0.75, -0.25, -0.9);
       set(R, -0.06, 0.97, -0.19, -0.75, -0.25, -0.9);
@@ -2104,19 +2143,6 @@ export class Person3D {
       // (plan 152 F2a: the right hand on their arm, a step ahead and to the right; the left at rest)
       set(R, -0.2, 1.28, 0.52, -0.6, -1, -0.4);
       set(L, 0.2, 0.95, 0.05, 0.6, -1, -0.2);
-    } else if (this.lawWas === "button") {
-      // (plan 170 phase 18: the left hand still up — the right slid down out of sight, feeling under the counter)
-      const t = performance.now() / 1000 + this.model.seed * 7;
-      const s = Math.sin(t * 1.3) * 0.015;
-      const creep = Math.sin(t * 2.1) * 0.02;
-      set(L, 0.27, 1.66 + s, 0.07, -1, -0.45, -0.1);
-      set(R, -0.2, 0.86 + creep, 0.3 + creep, -0.7, -0.6, -0.5);
-    } else if (this.lawWas === "freeze") {
-      // (frozen: the hands half up before the chest, the palms out, shaking)
-      const t = performance.now() / 1000 + this.model.seed * 7;
-      const j = Math.sin(t * 17) * 0.006;
-      set(L, 0.2, 1.3 + j, 0.24, 0.7, -1, -0.2);
-      set(R, -0.2, 1.3 - j, 0.24, -0.7, -1, -0.2);
       L.w = 0;
     } else if (this.lawWas === "guard") {
       // (plan 152: into a car's back — the right hand over their head at the door's top, the left on their shoulder)
