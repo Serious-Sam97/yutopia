@@ -781,6 +781,8 @@ export interface HudState {
     build: import("@yutopia/shared/jobs").Economy["costs"]["build"];
     shops: boolean;
   } | null;
+  /** (plan 171 phase 6) the yard's stock */
+  builderStock: import("@yutopia/shared/builder").YardStock | null;
   builderAboard: Record<string, number>;
   buildCost: { bill: import("@yutopia/shared/builder").Bill; money: number; why: string | null } | null;
   buildHammer: { at: number; until: number } | null;
@@ -1026,6 +1028,7 @@ const initial: HudState = {
   builderLean: "",
   builderBoard: null,
   builderCosts: null,
+  builderStock: null,
   builderAboard: {},
   buildCost: null,
   buildHammer: null,

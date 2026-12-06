@@ -1258,6 +1258,8 @@ export interface ServerMessages {
   "builder:debris": Debris[];
   "builder:aboard": Record<string, number>;
   "builder:costs": { build: Economy["costs"]["build"]; shops: boolean };
+  /** (plan 171 phase 6) the yard's stock, as it changes */
+  "builder:stock": import("./builder.ts").YardStock;
   // (plan 154) "Timber!" and its line; the saw's run (everyone's); the building sites (fence, scaffold, pile)
   "builder:timber": Timber;
   "builder:notch": import("./builder.ts").NotchSeen;

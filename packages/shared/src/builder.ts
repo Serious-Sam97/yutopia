@@ -580,6 +580,14 @@ export const BUNDLE = 6;
 /** (plan 154 F1a) The yard buys spare planks: § each (by the Economy's builder pay), so many at a time at most. */
 export const YARD_PLANK = 3;
 export const YARD_BUYS_MAX = 60;
+/** (plan 171 phase 6) The yard's stock: its piles are counts — what selling adds to and a site's order takes from. */
+export interface YardStock {
+  logs: number;
+  planks: number;
+  bricks: number;
+  glass: number;
+}
+export const YARD_STOCK_START: YardStock = { logs: 0, planks: 60, bricks: 200, glass: 40 };
 
 // ── Portuguese for the board (plan 154) ──────────────────────────────────────
 const AREA_PT: Record<string, string> = {

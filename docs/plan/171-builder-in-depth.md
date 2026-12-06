@@ -333,3 +333,16 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: one wood (logs don't carry their tree's kind: no birch or dead-wood planks); the log isn't rolled on with a
   cant hook, dogged with a lever or turned between passes (acts: phase 21); no sawdust, no guard, the blade doesn't
   hurt; one bench.
+
+### Phase 6 — planks and the yard's stock
+
+- The saw's planks never go into a pocket: they come off onto the **outfeed** and are tied there in bundles (6) as
+  there are enough — laid things, carried on the shoulder or loaded on a bed as before; what's over waits on the
+  outfeed for the next run (saved).
+- **The yard's stock** (`YardStock`: logs, planks, bricks, glass — saved, told as `builder:stock`): a bundle or a
+  log brought to the yard's piles and sold (E there, or the phone's button) adds to it and pays; the phone's
+  builder screen shows the counts. (A site's order takes from it: phase 12.)
+- Tests: world-server — no planks in the pack after a run, a bundle on the outfeed, sold: the stock's six up.
+- Left: planks already in a pack stay planks (a costs-on wall on your own lot still takes them from the pack till
+  phase 16; `builder:bundle` ties them); the piles in the yard aren't drawn by their counts; no board by Rui's door
+  (the phone has it); the cart.

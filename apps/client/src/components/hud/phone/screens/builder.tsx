@@ -23,6 +23,7 @@ export function BuilderBoard() {
   const w = useWorld();
   const board = useHud((h) => h.builderBoard);
   const self = useHud((h) => h.builder);
+  const stock = useHud((h) => h.builderStock);
   const job = useHud((h) => h.jobs.find((j) => j.job === "builder"));
   useEffect(() => {
     w?.send("builder:board", {});
@@ -122,9 +123,19 @@ export function BuilderBoard() {
           <div className={s.col}>
             <div className={s.sub} style={{ whiteSpace: "normal" }}>
               {pt
-                ? `Corte árvores com o machado, leve as toras à serra (no ombro ou numa caminhonete) e saem tábuas. As obras esperam tábuas na pilha: leve no bolso, ou amarre feixes na pilha de madeira do pátio e leve no ombro ou numa caminhonete. Tijolos e vidro ficam por conta do mestre de obras. O pátio compra tábuas que sobrarem (§${YARD_PLANK} cada).`
-                : `Fell trees with the axe, take the logs to the saw (on your shoulder or in a pickup's back) for planks. Sites want planks on their pile: bring them in your pack, or tie bundles at the yard's timber stack and carry them or load a pickup. Bricks and glass are on the foreman's tab. The yard buys spare planks (§${YARD_PLANK} each).`}
+                ? `Derrube com o machado (a boca, depois o corte de trás), desgalhe e trace o tronco deitado, leve as toras à serra e passe-as na alavanca: as tábuas saem em feixes na saída da serra. As obras esperam feixes na pilha (no ombro ou numa caminhonete). O pátio compra feixes (§${YARD_PLANK} a tábua) e toras: é o estoque dele.`
+                : `Fell with the axe (the face, then the back cut), limb and buck the lying trunk, take the logs to the saw and feed them through on the lever: the planks come off in bundles on the outfeed. Sites want bundles on their pile (on your shoulder or in a pickup). The yard buys bundles (§${YARD_PLANK} a plank) and logs: that's its stock.`}
             </div>
+            {stock && (
+              <div
+                className={s.sub}
+                data-builder-stock={`${stock.logs}/${stock.planks}/${stock.bricks}/${stock.glass}`}
+              >
+                {pt
+                  ? `Estoque do pátio: ${stock.logs} toras · ${stock.planks} tábuas · ${stock.bricks} tijolos · ${stock.glass} vidros`
+                  : `Yard stock: ${stock.logs} logs · ${stock.planks} planks · ${stock.bricks} bricks · ${stock.glass} glass`}
+              </div>
+            )}
           </div>
           <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
             {btn(pt ? "A serra" : "The saw", () => waypoint(SAW.x, SAW.y, pt ? "A serra" : "The saw"))}
@@ -135,7 +146,8 @@ export function BuilderBoard() {
             {btn(pt ? "Os feixes" : "The bundles", () =>
               waypoint(TIMBER_STACK.x, TIMBER_STACK.y, pt ? "Pilha de madeira" : "Timber stack"),
             )}
-            {job.onDuty && btn(pt ? "Vender tábuas" : "Sell planks", () => w.send("builder:sell", {}), false, "sell")}
+            {job.onDuty &&
+              btn(pt ? "Vender ao pátio" : "Sell to the yard", () => w.send("builder:sell", {}), false, "sell")}
           </div>
         </div>
       </div>

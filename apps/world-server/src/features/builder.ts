@@ -91,6 +91,8 @@ import {
   XP,
   YARD_BUYS_MAX,
   YARD_PLANK,
+  YARD_STOCK_START,
+  type YardStock,
 } from "@yutopia/shared/builder";
 import {
   BACK_COUNTS,
@@ -283,6 +285,9 @@ interface Saved {
   seq: number;
   /** (plan 154) who lives in each town house built */
   homes?: Record<string, { name: string; look: string; x: number; y: number }>;
+  /** (plan 171 phase 6) the yard's piles, and the loose planks on the saw's outfeed */
+  stock?: YardStock;
+  outfeed?: number;
 }
 
 registerFeature((room: WorldRoom) => {
@@ -308,6 +313,22 @@ registerFeature((room: WorldRoom) => {
   // (plan 171 phase 5) the saw under someone's hand
   let mill: { uid: number; run: MillRun; feed: boolean; at: number } | null = null;
   let millAt = 0;
+  // (plan 171 phase 6) the yard's piles; the planks loose on the outfeed (a bundle's tied when there are enough)
+  const stock: YardStock = { ...YARD_STOCK_START };
+  let outfeed = 0;
+  const stockChanged = () => {
+    room.broadcastMsg("builder:stock", stock);
+    dirty();
+  };
+  /** planks off the saw: onto the outfeed, tied in bundles there — never into a pocket */
+  const toOutfeed = (n: number): number => {
+    outfeed += n;
+    const b = Math.floor(outfeed / BUNDLE);
+    outfeed -= b * BUNDLE;
+    if (b > 0) room.transport?.lay("timber", b, SAW.x + 2.2, SAW.y);
+    dirty();
+    return b;
+  };
   let ruiAt = 0;
   let ruiActUntil = 0;
   // (null till first laid: a room's own set laid over whatever the process's Grounds had — a sandbox's in tests)
@@ -364,6 +385,9 @@ registerFeature((room: WorldRoom) => {
     for (const c of Array.isArray(r.contracts) ? r.contracts : [])
       if (c && typeof c.id === "string" && Array.isArray(c.pieces)) contracts.set(c.id, { ...c, by: 0, takenAt: 0 });
     for (const [k, at] of Object.entries(r.plots ?? {})) if (Number.isFinite(at)) plots.set(k, Number(at));
+    for (const k of ["logs", "planks", "bricks", "glass"] as const)
+      if (Number.isFinite(r.stock?.[k])) stock[k] = Math.max(0, Math.floor(Number(r.stock?.[k])));
+    if (Number.isFinite(r.outfeed)) outfeed = Math.max(0, Math.min(BUNDLE - 1, Math.floor(Number(r.outfeed))));
     for (const [k, h] of Object.entries(r.homes ?? {}))
       if (h && typeof h.name === "string" && Number.isFinite(h.x) && Number.isFinite(h.y))
         residents.set(k, { name: h.name, look: String(h.look ?? ""), x: Number(h.x), y: Number(h.y), at: 0 });
@@ -378,6 +402,8 @@ registerFeature((room: WorldRoom) => {
       plots: Object.fromEntries(plots),
       seq,
       homes: Object.fromEntries([...residents].map(([k, r]) => [k, { name: r.name, look: r.look, x: r.x, y: r.y }])),
+      stock,
+      outfeed,
     };
     if (!config.offline) void api.putBuilder(rec).catch((e) => console.warn("[builder] save:", (e as Error).message));
   };
@@ -456,6 +482,8 @@ registerFeature((room: WorldRoom) => {
     if (cl) room.send(cl, "builder", self);
   };
   const sendBoard = (p: Player) => {
+    const scl = clientOf(p);
+    if (scl) room.send(scl, "builder:stock", stock);
     const cl = clientOf(p);
     if (!cl) return;
     const rank = rankNow(p);
@@ -1076,16 +1104,18 @@ registerFeature((room: WorldRoom) => {
     saw = null;
     if (run.logs > 0) room.transport?.lay("log", run.logs, SAW.x - 1.6, SAW.y - 1.2);
     if (run.planks > 0) {
+      // (phase 6: tied in bundles on the outfeed — what's over waits there for the next run's)
+      const b = toOutfeed(run.planks);
       if (p) {
-        give(p, "planks", run.planks);
         say(
           p,
-          `${run.planks} planks${run.binds ? ` — ${run.binds} scorched in a bind` : ""}.`,
-          `${run.planks} tábuas${run.binds ? ` — ${run.binds} queimada(s) numa travada` : ""}.`,
+          `${run.planks} planks${run.binds ? ` — ${run.binds} scorched in a bind` : ""}: ${b} bundle${b === 1 ? "" : "s"} tied on the outfeed${outfeed ? `, ${outfeed} loose there` : ""}.`,
+          `${run.planks} tábuas${run.binds ? ` — ${run.binds} queimada(s) numa travada` : ""}: ${b} feixe${b === 1 ? "" : "s"} amarrado${b === 1 ? "" : "s"} na saída${outfeed ? `, ${outfeed} soltas lá` : ""}.`,
         );
         if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.saw * Math.ceil(run.planks / PLANKS_PER_LOG));
-      } else room.survival?.drop("planks", run.planks, SAW.x, SAW.y, 0, 0, uid);
+      }
     }
+    void uid;
     room.broadcastMsg("builder:mill", millSeen());
     if (p) sendSelf(p, true);
     void now;
@@ -1657,11 +1687,32 @@ registerFeature((room: WorldRoom) => {
       return say(p, "Sell planks at the builders' yard.", "Venda tábuas no pátio dos construtores.", "warn");
     if (!onDuty(p))
       return say(p, "Go on duty with the foreman first.", "Entre em serviço com o mestre de obras primeiro.", "warn");
+    // (plan 171 phase 6: a bundle on the shoulder, a log — onto the yard's piles: its stock)
+    const h = room.transport?.hands(p);
+    if (h?.cargo === "timber" || h?.cargo === "log") {
+      room.transport?.takeHands(p);
+      const logs = h.cargo === "log";
+      const k = logs ? h.n : h.n * BUNDLE;
+      if (logs) stock.logs += k;
+      else stock.planks += k;
+      stockChanged();
+      const worth = logs ? k * YARD_PLANK * 2 : k * YARD_PLANK;
+      void room.jobs?.done(p, "builder", worth, 0, logs ? `${k} logs` : `${k} planks`).then((paid) => {
+        say(
+          p,
+          `The yard took ${k} ${logs ? "log" : "plank"}${k === 1 ? "" : "s"} for §${paid}.`,
+          `O pátio comprou ${k} ${logs ? "tora" : "tábua"}${k === 1 ? "" : "s"} por §${paid}.`,
+        );
+      });
+      return;
+    }
     const inv = invOf(p);
     const n = inv ? Math.min(YARD_BUYS_MAX, count(inv, "planks")) : 0;
-    if (!inv || n <= 0) return say(p, "You've no planks.", "Você não tem tábuas.", "warn");
+    if (!inv || n <= 0) return say(p, "Bring a bundle of planks.", "Traga um feixe de tábuas.", "warn");
     takeStack(inv, "planks", n);
     room.survival?.changed(p.sid);
+    stock.planks += n;
+    stockChanged();
     void room.jobs?.done(p, "builder", n * YARD_PLANK, 0, `${n} planks`).then((paid) => {
       say(p, `The yard took ${n} planks for §${paid}.`, `O pátio comprou ${n} tábuas por §${paid}.`);
     });
@@ -2176,7 +2227,7 @@ registerFeature((room: WorldRoom) => {
         const { run } = mill;
         mill = null;
         saw = null;
-        if (run.planks > 0) room.survival?.drop("planks", run.planks, SAW.x, SAW.y, 0, 0, p.uid);
+        if (run.planks > 0) toOutfeed(run.planks);
         if (run.logs > 0) room.transport?.lay("log", run.logs, SAW.x - 1.6, SAW.y - 1.2);
         room.broadcastMsg("builder:mill", millSeen());
       }

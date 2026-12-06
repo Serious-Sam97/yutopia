@@ -15,6 +15,7 @@ import {
   HARDWARE_SELLS,
   isToolKind,
   LOG_KINDS,
+  LOG_PILE,
   leanOf,
   leanSeen,
   PILE_CAR,
@@ -109,6 +110,7 @@ export function builderMessages(room: Room, c: BuilderHost) {
   });
   room.onMessage("builder:aboard", (m: ServerMessages["builder:aboard"]) => hud.set({ builderAboard: m }));
   room.onMessage("builder:costs", (m: ServerMessages["builder:costs"]) => hud.set({ builderCosts: m }));
+  room.onMessage("builder:stock", (m: ServerMessages["builder:stock"]) => hud.set({ builderStock: m }));
 }
 
 /** What changed of mine, in the feed (the server's own toasts say the sums and the refusals) */
@@ -594,6 +596,23 @@ export function builderPrompt(c: BuilderHost): Prompt | null {
   const at = { x: c.me.x, y: c.me.y };
   const dSaw = Math.hypot(at.x - SAW.x, at.y - SAW.y);
   // (plan 154 F1a) a bundle of planks: onto a site's pile, or into a pickup's bed
+  // (plan 171 phase 6: a bundle or a log brought to the yard's piles — sold, it's the yard's stock)
+  if (
+    (held === "load_timber" && Math.hypot(at.x - TIMBER_STACK.x, at.y - TIMBER_STACK.y) < TIMBER_STACK.r + 1.5) ||
+    (held === "load_log" && Math.hypot(at.x - LOG_PILE.x, at.y - LOG_PILE.y) < 4)
+  )
+    return {
+      objectId: "builder:sell",
+      kind: "builder:sell",
+      label:
+        held === "load_log"
+          ? P
+            ? "Vender a tora ao pátio"
+            : "Sell the log to the yard"
+          : P
+            ? "Vender o feixe ao pátio"
+            : "Sell the bundle to the yard",
+    };
   if (held === "load_timber") {
     if (siteNear(at.x, at.y, PILE_REACH))
       return {
@@ -755,5 +774,6 @@ export function builderAct(c: BuilderHost, kind: string, id: string): boolean {
   else if (kind === "builder:buy") c.send("builder:buy", { what: arg === "glass" ? "glass" : "bricks" });
   else if (kind === "builder:deliver") c.send("builder:deliver", arg ? { car: arg } : {});
   else if (kind === "builder:bundle") c.send("builder:bundle", {});
+  else if (kind === "builder:sell") c.send("builder:sell", {});
   return true;
 }

@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { BASE_HOME_LOTS, lotFloors, ROOM_NAME } from "@yutopia/shared";
 import {
   type BoardContract,
+  BUNDLE,
   type BuilderSelf,
   FOREMAN,
   FOREMAN_ID,
@@ -18,6 +19,7 @@ import {
   type Timber,
   TOOL_RACK,
   type TreeFall,
+  YARD_STOCK_START,
 } from "@yutopia/shared/builder";
 import { CHUNK, heightAt, type Tree, treeCellKey, treesIn } from "@yutopia/shared/grounds";
 import { count, type Inventory } from "@yutopia/shared/inventory";
@@ -307,8 +309,23 @@ test("hired by the foreman, the rack's tools; a tree felled with the axe falls, 
     a.room.send("builder:feed", { on: (a.self?.mill?.rate ?? 0) < 0.7 });
     await sleep(120);
   }
-  await waitFor(() => has(a, "planks") >= PLANKS_PER_LOG, 4000);
+  // (phase 6: never into a pocket — tied in a bundle on the outfeed; sold, it's the yard's stock)
+  // biome-ignore lint/suspicious/noExplicitAny: decoded schema state
+  const bundles = (): any[] => [...a.room.state.drops.values()].filter((d: any) => d.item === "load:timber");
+  await waitFor(() => bundles().length > 0, 6000);
+  assert.equal(has(a, "planks"), 0);
   assert.equal(me(a.room).held, "");
+  // biome-ignore lint/suspicious/noExplicitAny: the stock as sent
+  let stock: any = null;
+  // biome-ignore lint/suspicious/noExplicitAny: the stock as sent
+  a.room.onMessage("builder:stock", (m: any) => (stock = m));
+  const bd = bundles()[0];
+  await standAt(a, bd.x, bd.y);
+  a.room.send("dark:pick", { id: bd.id });
+  await waitFor(() => me(a.room).held === "load_timber");
+  await standAt(a, FOREMAN.x + 1, FOREMAN.y + 1);
+  a.room.send("builder:sell", {});
+  await waitFor(() => stock?.planks === YARD_STOCK_START.planks + BUNDLE);
 });
 
 test("a town plot's house on contract: taken off the board, hammered piece by piece in turn, paid", async () => {
