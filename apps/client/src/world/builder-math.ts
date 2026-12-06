@@ -188,3 +188,9 @@ export function hardHatLook<T extends object>(sid: string, jobs: string | undefi
   hatLooks.set(sid, { base, out });
   return out;
 }
+
+// ── (plan 171 phase 1) the axe's swing: shared felling.ts's numbers (a copy: the page's) ──
+/** A swing's draw (ms): under `min` a tap, past `max` no stronger. */
+export const DRAW = { min: 400, max: 900 } as const;
+/** Where on a trunk a blow may land (m above its foot). */
+export const CUT_H = { min: 0.25, max: 1.5 } as const;

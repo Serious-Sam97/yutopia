@@ -94,6 +94,17 @@ import {
   YARD_PLANK,
 } from "@yutopia/shared/builder";
 import {
+  BACK_COUNTS,
+  type Cut,
+  cutDepth,
+  drawPower,
+  fallLine,
+  HINGE_AT,
+  lineSet,
+  newCut,
+  blow as strike,
+} from "@yutopia/shared/felling";
+import {
   BUILDINGS,
   HOME_LOTS,
   heightAt,
@@ -212,9 +223,11 @@ interface Chop {
   at: number;
   yaw: number | null;
   timber: boolean;
+  /** (plan 171 phase 1) where it's been cut: the face, the back, the run of clean blows */
+  cut: Cut;
 }
 interface Self {
-  chop: { cell: string; hits: number; of: number } | null;
+  chop: BuilderSelf["chop"];
   chopAt: number;
   sawUntil: number;
   sawFrom: number;
@@ -243,6 +256,9 @@ interface Saved {
   /** (plan 154) who lives in each town house built */
   homes?: Record<string, { name: string; look: string; x: number; y: number }>;
 }
+
+/** (plan 171 phase 1) the way a tree leans — its own, by its cell (rad) */
+const leanOf = (ci: number, cj: number): number => ((((ci * 73856093) ^ (cj * 19349663)) >>> 0) % 6283) / 1000;
 
 registerFeature((room: WorldRoom) => {
   const cuts = new Map<string, number>(); // cell → when felled
@@ -699,6 +715,7 @@ registerFeature((room: WorldRoom) => {
     const now = Date.now();
     const s = selfOf(p.uid);
     if (now - s.swingAt < SWING_GAP) return;
+    const before = s.swingAt;
     // (the cell's own spelling — "01,2" is 1,2: one tree, one cut, never felled twice under another name)
     const [ci, cj] = String(m?.cell ?? "")
       .split(",")
@@ -716,7 +733,7 @@ registerFeature((room: WorldRoom) => {
     const of = t.s <= SAPLING_MAX ? 2 : hitsFor(t, rank);
     let ch = chops.get(cell);
     if (!ch || now - ch.at > CHOP_FORGET) {
-      ch = { k: 0, at: now, yaw: null, timber: false };
+      ch = { k: 0, at: now, yaw: null, timber: false, cut: newCut() };
       // (plan 171 phase 0, F8a: the town's trees and a home's are nobody's to fell; any tree's a builder's on duty —
       // else the first blow is vandalism, to whoever sees it)
       const kept = treeProtected(t.x, t.z, HOME_LOTS);
@@ -734,14 +751,37 @@ registerFeature((room: WorldRoom) => {
         );
       }
     }
-    ch.k += 1 / of;
+    // (plan 171 phase 1, F1a: where the blow lands — the side its feller stands at, the height under the crosshair —
+    // and how hard: drawn and let go. A client that says neither swings as before: level, an ordinary blow.)
+    const drawn = Number(m?.draw);
+    const power = Number.isFinite(drawn) ? drawPower(Math.max(0, Math.min(drawn, now - before))) : 1;
+    const hit = strike(ch.cut, of, {
+      side: Math.atan2(p.y - t.z, p.x - t.x),
+      h: Number.isFinite(Number(m?.h)) ? Number(m?.h) : 0.8,
+      power,
+      now,
+    });
+    ch.k = Math.min(1, cutDepth(ch.cut));
     ch.at = now;
     chops.set(cell, ch);
-    const done = ch.k >= 1 - 1e-6;
+    const done = hit.done;
+    room.broadcastMsg("builder:notch", {
+      cell,
+      x: t.x,
+      z: t.z,
+      r: treeSize(t).r,
+      face: ch.cut.face,
+      back: ch.cut.back,
+      last: hit.kind,
+      rhythm: hit.rhythm,
+      k: ch.k,
+      by: p.sid,
+    });
     // ("Timber!": the swing before the last — its way fixed now, its line on the ground for everyone)
-    if (!done && !ch.timber && t.s > SAPLING_MAX && ch.k + TIMBER_AT / of >= 1 - 1e-6) {
+    const downAt = ch.cut.back && ch.cut.back.k >= BACK_COUNTS ? HINGE_AT : 1;
+    if (!done && !ch.timber && t.s > SAPLING_MAX && ch.k + TIMBER_AT / of >= downAt - 1e-6) {
       ch.timber = true;
-      ch.yaw = fallYaw(t, p.x, p.y, (Math.random() - 0.5) * 0.5);
+      ch.yaw = fallLine(ch.cut, leanOf(ci, cj), Math.random() * 2 - 1).yaw;
       const len = fallReach(t, ch.yaw, inTheWay(cell));
       const tm: Timber = { cell, x: t.x, z: t.z, yaw: ch.yaw, len, at: now };
       room.broadcastMsg("builder:timber", tm);
@@ -749,11 +789,21 @@ registerFeature((room: WorldRoom) => {
       for (const q of players())
         if (q.level === 0 && Math.hypot(q.x - t.x, q.y - t.z) < h + 8) say(q, "Timber!", "Olha a árvore!", "warn");
     }
-    s.chop = done ? null : { cell, hits: Math.min(of - 1, Math.round(ch.k * of)), of };
+    s.chop = done
+      ? null
+      : {
+          cell,
+          hits: Math.min(of - 1, Math.round(ch.k * of)),
+          of,
+          k: ch.k,
+          last: hit.kind,
+          rhythm: hit.rhythm,
+          set: lineSet(ch.cut),
+        };
     s.chopAt = now;
     if (done) {
       chops.delete(cell);
-      fell(p, cell, t, now, ch.yaw);
+      fell(p, cell, t, now, ch.yaw ?? fallLine(ch.cut, leanOf(ci, cj), Math.random() * 2 - 1).yaw);
     }
     sendSelf(p);
     // (whoever else is at this tree: their bar moves on too)

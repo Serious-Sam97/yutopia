@@ -772,6 +772,8 @@ export interface HudState {
    *  (its transport key); the build view's ghost's bill (what it'd cost — null: nothing to pay or costs off); a piece
    *  being hammered here (the build view's, F4a: since, till — performance.now ms) */
   builder: import("@yutopia/shared/builder").BuilderSelf | null;
+  /** (plan 171 phase 1) the axe drawn back: 0 not, 1 a full draw */
+  builderDraw: number;
   builderBoard: { contracts: import("@yutopia/shared/builder").BoardContract[]; rank: number } | null;
   builderCosts: {
     build: import("@yutopia/shared/jobs").Economy["costs"]["build"];
@@ -1018,6 +1020,7 @@ const initial: HudState = {
   crimeTexts: [],
   lockFeel: null,
   builder: null,
+  builderDraw: 0,
   builderBoard: null,
   builderCosts: null,
   builderAboard: {},

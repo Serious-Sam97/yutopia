@@ -350,7 +350,8 @@ export interface ClientMessages {
   // glass at Hardware; the board asked for, a contract taken or given up; a piece hammered (my build's), a sledge's
   // swing (a demolition's piece, or a wall / an opening on a lot I may edit); an owner's blueprint posted as a job
   "builder:hold": { tool: Tool | null };
-  "builder:chop": { cell: string };
+  /** (plan 171 phase 1: where on the trunk — m above its foot — and how long the swing was drawn, ms) */
+  "builder:chop": { cell: string; h?: number; draw?: number };
   "builder:saw": Record<string, never>;
   "builder:millload": { car: string };
   "builder:tools": Record<string, never>;
@@ -1250,6 +1251,7 @@ export interface ServerMessages {
   "builder:costs": { build: Economy["costs"]["build"]; shops: boolean };
   // (plan 154) "Timber!" and its line; the saw's run (everyone's); the building sites (fence, scaffold, pile)
   "builder:timber": Timber;
+  "builder:notch": import("./builder.ts").NotchSeen;
   "builder:sawrun": SawRun;
   "builder:sites": Site[];
   // (plan 149) my case as I know it (null: none); an offer (a client with a case: null, gone); the War Room's wall (to

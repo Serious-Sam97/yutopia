@@ -30,6 +30,7 @@
     "./crime": "./src/crime.ts",
     "./lock": "./src/lock.ts",
     "./builder": "./src/builder.ts",
+    "./felling": "./src/felling.ts",
     "./cases": "./src/cases.ts",
     "./glyphs": "./src/glyphs.ts",
     "./christmas": "./src/christmas.ts",

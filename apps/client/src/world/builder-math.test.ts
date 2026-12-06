@@ -1,27 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import * as B from "@yutopia/shared/builder";
-import * as P from "./tp/builder-poses";
 import { BASE_HOME_LOTS } from "@yutopia/shared";
+import * as B from "@yutopia/shared/builder";
 import { LOG_KINDS as SHARED_LOG_KINDS } from "@yutopia/shared/transport";
 import {
   BLOW_AT,
-  FALL_MS,
-  LIE_MS,
-  backBySaw,
   BUNDLE,
+  backBySaw,
+  FALL_MS,
   FOREMAN_ID,
   HAMMER_REACH,
   HARDWARE,
   HARDWARE_SELLS,
   inRing,
+  LIE_MS,
   LOG_KINDS,
   LOG_PILE,
+  PILE_CAR,
+  PILE_REACH,
   pieceAt,
   pieceDist,
   pieceReady,
-  PILE_CAR,
-  PILE_REACH,
   pileAt,
   ROW_NAME,
   SAW,
@@ -38,6 +37,7 @@ import {
   treeAt,
   YARD_PLANK,
 } from "./builder-math";
+import * as P from "./tp/builder-poses";
 
 // (plan 148) the builder's sums on my side.
 
@@ -167,4 +167,11 @@ test("the axe's tree is the nearest ahead within reach", () => {
 test("a vehicle's back by the saw", () => {
   assert.ok(backBySaw({ x: SAW.x + 3, z: SAW.y + 4 }));
   assert.ok(!backBySaw({ x: SAW.x + 6, z: SAW.y + 4 }));
+});
+
+test("the axe's draw and reach up the trunk are shared's (plan 171 phase 1)", async () => {
+  const F = await import("@yutopia/shared/felling");
+  const M = await import("./builder-math");
+  assert.deepEqual({ ...M.DRAW }, { ...F.DRAW });
+  assert.deepEqual({ ...M.CUT_H }, { ...F.CUT_H });
 });

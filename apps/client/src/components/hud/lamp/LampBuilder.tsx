@@ -18,6 +18,8 @@ export function LampBuilder() {
   const buildHammer = useHud((s) => s.buildHammer);
   const errand = useHud((s) => !!s.transport?.run);
   const order = useHud((s) => !!s.crime?.order);
+  // (plan 171 phase 1) the axe drawn back: its meter — let go at the top for the hardest blow
+  const draw = useHud((s) => s.builderDraw);
   const [, tick] = useState(0);
   // (when the hammer's act began: the server says only till when)
   const sawFrom = useRef<{ key: string; at: number }>({ key: "", at: 0 });
@@ -31,10 +33,32 @@ export function LampBuilder() {
   const now = Date.now();
   const c = self?.contract ?? null;
   let bar: { label: string; k: number } | null = null;
-  if (self?.chop && self.chop.of > 0)
+  if (draw > 0) bar = { label: pt ? "Machado puxado — solte para golpear" : "Axe drawn — let go to strike", k: draw };
+  else if (self?.chop && self.chop.of > 0)
     bar = {
-      label: pt ? `Cortando · ${self.chop.hits}/${self.chop.of}` : `Chopping · ${self.chop.hits}/${self.chop.of}`,
-      k: self.chop.hits / self.chop.of,
+      // (plan 171 phase 1: how far through, how the last blow landed, whether the cuts set its line)
+      label: `${pt ? "Cortando" : "Chopping"} · ${Math.round((self.chop.k ?? self.chop.hits / self.chop.of) * 100)}%${
+        self.chop.last
+          ? ` · ${
+              self.chop.last === "glance"
+                ? pt
+                  ? "de raspão"
+                  : "glanced"
+                : self.chop.rhythm
+                  ? pt
+                    ? "no ritmo!"
+                    : "in time!"
+                  : self.chop.last === "back"
+                    ? pt
+                      ? "corte de trás"
+                      : "back cut"
+                    : pt
+                      ? "na boca"
+                      : "in the notch"
+            }`
+          : ""
+      }${self.chop.set ? (pt ? " · linha marcada" : " · line set") : ""}`,
+      k: self.chop.k ?? self.chop.hits / self.chop.of,
     };
   else if (self && self.sawUntil > now) {
     // (a run of several logs takes longer than one: the bar from when this run began, as the hammer's)

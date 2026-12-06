@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ROOM_NAME } from "@yutopia/shared";
+import { BASE_HOME_LOTS, lotFloors, ROOM_NAME } from "@yutopia/shared";
 import {
   type BoardContract,
   type BuilderSelf,
@@ -13,14 +13,13 @@ import {
   SAW,
   type SawRun,
   type Site,
-  starterHouse,
   SWING_GAP,
+  starterHouse,
   type Timber,
   TOOL_RACK,
   type TreeFall,
 } from "@yutopia/shared/builder";
 import { CHUNK, heightAt, type Tree, treeCellKey, treesIn } from "@yutopia/shared/grounds";
-import { BASE_HOME_LOTS, lotFloors } from "@yutopia/shared";
 import { count, type Inventory } from "@yutopia/shared/inventory";
 import { type MoneyNote, parseEconomy } from "@yutopia/shared/jobs";
 import { Client, type Room } from "colyseus.js";
@@ -168,6 +167,46 @@ function woodsTrees(n = 1): Tree[] {
 }
 const woodsTree = () => woodsTrees(1)[0];
 
+test("(171) a face cut, then a back cut opposite: down at the hinge, along the face — each blow's notch told", async () => {
+  const a = await person(14871, 14871);
+  await hired(a);
+  const t = woodsTrees(3)[2];
+  const cell = treeCellKey(t);
+  // biome-ignore lint/suspicious/noExplicitAny: the notch as sent
+  let seen: any = null;
+  // biome-ignore lint/suspicious/noExplicitAny: the notch as sent
+  a.room.onMessage("builder:notch", (m: any) => {
+    if (m.cell === cell) seen = m;
+  });
+  a.room.send("builder:hold", { tool: "axe" });
+  await waitFor(() => me(a.room).held === "axe");
+  // the face, from the west of it (its side: π), at knee height
+  await standAt(a, t.x - 1.4, t.z);
+  for (let k = 0; k < 30 && (seen?.face?.k ?? 0) < 0.4; k++) {
+    a.room.send("builder:chop", { cell, h: 0.6 });
+    await sleep(560);
+  }
+  assert.ok(
+    seen?.face && Math.abs(Math.cos(seen.face.side) + 1) < 0.05 && Math.abs(seen.face.h - 0.6) < 1e-6,
+    "the face",
+  );
+  assert.equal(seen.back, null);
+  assert.equal(a.falls.length, 0);
+  // a blow too high for the notch glances
+  a.room.send("builder:chop", { cell, h: 1.4 });
+  await waitFor(() => seen.last === "glance");
+  await sleep(560);
+  // round to the east: the back cut
+  await standAt(a, t.x + 1.4, t.z);
+  for (let k = 0; k < 30 && !a.falls.length; k++) {
+    a.room.send("builder:chop", { cell, h: 0.7 });
+    await sleep(560);
+  }
+  assert.equal(a.falls[0]?.cell, cell, "it fell");
+  assert.ok(seen.back && seen.k < 0.97, "at the hinge, not cut through");
+  assert.ok(Math.cos(a.falls[0].yaw) < -0.95, "along the face: to the west, away from the back cut's feller");
+});
+
 test("hired by the foreman, the rack's tools; a tree felled with the axe falls, its stump laid, its logs to the saw", async () => {
   const a = await person(14801, 14801);
   assert.ok(a.room.state.npcs?.get(FOREMAN_ID), "the foreman at the yard");
@@ -182,7 +221,7 @@ test("hired by the foreman, the rack's tools; a tree felled with the axe falls, 
     await sleep(560);
   }
   assert.equal(a.falls[0]?.cell, cell, "it fell");
-  assert.ok(Math.cos(a.falls[0].yaw) > 0.5, "away from its feller");
+  // (plan 171 phase 1: cut from one side only it goes where its lean says — the line's the face and back cuts')
   await waitFor(() => a.cuts[cell] === "stump");
   // its logs, along its line, once it's lain
   // biome-ignore lint/suspicious/noExplicitAny: decoded schema state

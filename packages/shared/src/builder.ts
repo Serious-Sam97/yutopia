@@ -431,7 +431,16 @@ export interface BuilderSelf {
   /** the contract I took (its pieces, for the ghosts and their markers) */
   contract: (BoardContract & { pieces: ContractPiece[] }) | null;
   /** a tree under my axe: its cell, swings so far, to fell it */
-  chop: { cell: string; hits: number; of: number } | null;
+  chop: {
+    cell: string;
+    hits: number;
+    of: number;
+    /** (plan 171 phase 1) how far through (0–1); how my last blow landed; whether the cuts set the line */
+    k?: number;
+    last?: "face" | "back" | "glance";
+    rhythm?: boolean;
+    set?: boolean;
+  } | null;
   /** sawing a log: till when (ms) — (plan 154) since when, how many logs */
   sawUntil: number;
   sawFrom?: number;
@@ -439,6 +448,20 @@ export interface BuilderSelf {
   /** hammering a piece: which, till when (plan 154 F3a: its blows go on while they come — the nails in, of those it
    *  takes) */
   hammer: { piece: string; until: number; nails?: number; of?: number } | null;
+}
+/** (plan 171 phase 1) A tree's notches after a blow (`builder:notch`, to everyone): the trunk (its foot and radius), the
+ *  face and the back cut (the side from the trunk, the height, how deep), how the blow landed and whose it was. */
+export interface NotchSeen {
+  cell: string;
+  x: number;
+  z: number;
+  r: number;
+  face: { side: number; h: number; k: number } | null;
+  back: { side: number; h: number; k: number } | null;
+  last: "face" | "back" | "glance";
+  rhythm: boolean;
+  k: number;
+  by: string;
 }
 /** A tree falling (`builder:fall`, to everyone near): its cell, which way, when it began. */
 export interface TreeFall {

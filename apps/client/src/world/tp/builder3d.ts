@@ -5,6 +5,7 @@ import {
   fallRest,
   LOG_PILE,
   type Material,
+  type NotchSeen,
   pieceReady,
   pileAt,
   SAW,
@@ -673,8 +674,64 @@ export class Builder3 {
     this.sound("crack", m.x, m.z);
   }
 
+  // ── (plan 171 phase 1) a tree's notches: the face and the back cut, pale wood showing in the bark, deeper as they
+  // are cut — gone when it falls, or left alone a while ──
+  private notches = new Map<string, { g: Group; until: number }>();
+  private notchMat: MeshStandardMaterial | null = null;
+  private notchGeo: BufferGeometry | null = null;
+  notch(m: NotchSeen) {
+    let n = this.notches.get(m.cell);
+    if (!n) {
+      n = { g: new Group(), until: 0 };
+      n.g.position.set(m.x, this.ground(m.x, m.z), m.z);
+      this.root.add(n.g);
+      this.notches.set(m.cell, n);
+    }
+    n.until = performance.now() + 120_000;
+    this.notchMat ??= new MeshStandardMaterial({ color: 0xe6cb94, roughness: 0.9 });
+    // (a wedge: its mouth at the bark, its point in the wood)
+    this.notchGeo ??= new CylinderGeometry(0.5, 0.5, 1, 3, 1).rotateX(Math.PI / 2).rotateZ(Math.PI / 2);
+    for (const [i, c] of [m.face, m.back].entries()) {
+      let w = n.g.children[i] as Mesh | undefined;
+      if (!w) {
+        w = new Mesh(this.notchGeo, this.notchMat);
+        n.g.add(w);
+      }
+      w.visible = !!c;
+      if (!c) continue;
+      const deep = Math.min(1.5, 0.25 + c.k * 1.6) * m.r;
+      w.scale.set(m.r * 1.9, 0.07 + Math.min(0.3, c.k * 0.45), deep * 2);
+      w.position.set(Math.cos(c.side) * (m.r + 0.015 - deep * 0.5), c.h, Math.sin(c.side) * (m.r + 0.015 - deep * 0.5));
+      w.rotation.set(0, -c.side + Math.PI / 2, 0);
+    }
+    // (a blow that bit: the crown shaken — needles and snow drift down round the trunk; past 70% it creaks)
+    if (m.last !== "glance") {
+      const top = n.g.position.y + 2.2 + Math.random() * 1.6;
+      for (let i = 0; i < 4; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = 0.4 + Math.random() * 1.1;
+        const f = new Mesh(this.dustGeo, this.chipMats.dust);
+        f.position.set(m.x + Math.cos(a) * d, top, m.z + Math.sin(a) * d);
+        this.root.add(f);
+        this.chips.push({ m: f, v: new Vector3(0, -0.4 - Math.random() * 0.5, 0), t: 0, life: 1.6 });
+      }
+    }
+    if (m.k > 0.7 && performance.now() - this.creakAt > 2500) {
+      this.creakAt = performance.now();
+      this.sound("creak", m.x, m.z);
+    }
+  }
+  private creakAt = 0;
+  private dropNotch(cell: string) {
+    const n = this.notches.get(cell);
+    if (!n) return;
+    n.g.removeFromParent();
+    this.notches.delete(cell);
+  }
+
   // ── a felled tree ──
   fall(f: TreeFall) {
+    this.dropNotch(f.cell);
     const tree = this.tp.around.grounds?.treeCopy({ x: f.x, z: f.z, y: f.y, kind: f.kind, s: f.s, ry: f.ry });
     if (!tree) return;
     const pivot = new Group();
@@ -924,6 +981,7 @@ export class Builder3 {
     }
     // "Timber!"'s lines: pulsing, gone in time
     this.timberMat.opacity = 0.45 + 0.35 * (0.5 + 0.5 * Math.sin(now / 120));
+    for (const [k, n] of this.notches) if (now > n.until) this.dropNotch(k);
     for (const [k, t] of this.timbers)
       if (now > t.until) {
         t.mesh.removeFromParent();

@@ -7,6 +7,8 @@ import {
   BLOW_AT,
   BUNDLE,
   backBySaw,
+  CUT_H,
+  DRAW,
   HAMMER_REACH,
   HARDWARE,
   HARDWARE_SELLS,
@@ -78,6 +80,10 @@ export function builderMessages(room: Room, c: BuilderHost) {
   });
   room.onMessage("builder:debris", (m: ServerMessages["builder:debris"]) => {
     void ensure3d(c).then((b) => b?.debris(m));
+  });
+  // (plan 171 phase 1) a tree's notches, as they're cut
+  room.onMessage("builder:notch", (m: ServerMessages["builder:notch"]) => {
+    b3?.notch(m);
   });
   room.onMessage("builder:timber", (m: ServerMessages["builder:timber"]) => {
     void ensure3d(c).then((b) => b?.timber(m));
@@ -208,7 +214,7 @@ function otherBlow(sid: string, held: string) {
 /** What a swing of the tool in my hands is at now: a tree (the axe), my contract's piece (the hammer, the sledge's
  *  demolition), a wall or a door/window of a lot I may edit (the sledge), or null. */
 type Aim =
-  | { kind: "chop"; cell: string; x: number; y: number; z: number; label: string }
+  | { kind: "chop"; cell: string; x: number; y: number; z: number; label: string; h: number }
   | { kind: "hammer"; piece: ContractPiece }
   | { kind: "smash"; piece: ContractPiece }
   | { kind: "wall"; wall: string; level: number; x: number; y: number; z: number }
@@ -227,7 +233,22 @@ function aimOf(c: BuilderHost, tool: ToolKind): Aim | null {
         if (G.hasChunk(cx + dx, cz + dz)) near.push(...G.groundsChunk(cx + dx, cz + dz).trees);
     const t = treeAt(near, at.x, at.y, lookYaw(c), TOOL_REACH_AXE);
     if (!t) return null;
-    return { kind: "chop", cell: G.treeCellKey(t), x: t.x, y: t.z, z: t.y + 1, label: treeName(t.kind, t.s) };
+    // (plan 171 phase 1: the height the crosshair's at on this trunk — else a level blow; the chips fly from the
+    // bark on my side of it)
+    const tp = c.tp;
+    const onIt = !!tp?.aimOn && Math.hypot(tp.aimHit.x - t.x, tp.aimHit.z - t.z) < 1.1;
+    const h = Math.max(CUT_H.min, Math.min(CUT_H.max, onIt && tp ? tp.aimHit.y - t.y : 0.8));
+    const side = Math.atan2(at.y - t.z, at.x - t.x);
+    const r = 0.3 * t.s;
+    return {
+      kind: "chop",
+      cell: G.treeCellKey(t),
+      x: t.x + Math.cos(side) * r,
+      y: t.z + Math.sin(side) * r,
+      z: t.y + h,
+      label: treeName(t.kind, t.s),
+      h,
+    };
   }
   if (tool === "hammer") {
     const p = pieceAt(self?.contract ?? null, at.x, at.y, at.z, HAMMER_REACH, false);
@@ -319,7 +340,7 @@ let swungAt = -1e9;
 let missAt = -1e9;
 /** A swing of the tool in my hands (the left button, or E on its prompt): at what it's on — told the server — or at
  *  the air. False: no tool, or too soon. */
-export function builderSwingNow(c: BuilderHost): boolean {
+export function builderSwingNow(c: BuilderHost, draw?: number): boolean {
   const tool = heldOf(c);
   if (!isToolKind(tool)) return false;
   const now = performance.now();
@@ -344,7 +365,9 @@ export function builderSwingNow(c: BuilderHost): boolean {
   // (plan 171 phase 0: only once the server has a nail of mine in it — a refused blow, a short pile, left me rooted)
   if (tool === "hammer" && hud.get().builder?.hammer) rooted.until = now + SWING_MS + 300;
   if (!aim) return true;
-  if (aim.kind === "chop") c.send("builder:chop", { cell: aim.cell });
+  // (plan 171 phase 1: the axe lands where the crosshair is on the trunk, as hard as it was drawn)
+  if (aim.kind === "chop")
+    c.send("builder:chop", { cell: aim.cell, h: aim.h, ...(draw === undefined ? {} : { draw: Math.round(draw) }) });
   else if (aim.kind === "hammer") c.send("builder:hammer", { piece: aim.piece.id });
   else if (aim.kind === "smash") c.send("builder:smash", { piece: aim.piece.id });
   else if (aim.kind === "wall") c.send("builder:smash", { wall: aim.wall, level: aim.level });
@@ -375,22 +398,45 @@ export function builderMouse(c: BuilderHost, e: MouseEvent): boolean {
   if (!upHooked) {
     upHooked = true;
     window.addEventListener("mouseup", (u) => {
-      if (u.button === 0) holding = false;
+      if (u.button !== 0) return;
+      holding = false;
+      // (plan 171 phase 1: the axe let go — the blow, as hard as it was drawn)
+      if (drawAt > 0 && host && heldOf(host) === "axe") builderSwingNow(host, performance.now() - drawAt);
+      drawAt = 0;
+      if (hud.get().builderDraw) hud.set({ builderDraw: 0 });
     });
     window.addEventListener("blur", () => {
       holding = false;
+      drawAt = 0;
+      if (hud.get().builderDraw) hud.set({ builderDraw: 0 });
     });
+  }
+  // (plan 171 phase 1, F1a: the axe is drawn back while the button's held and swung when it's let go)
+  if (heldOf(c) === "axe") {
+    if (performance.now() - swungAt >= SWING_MS) drawAt = performance.now();
+    return true;
   }
   return builderSwingNow(c);
 }
 let holding = false;
 let upHooked = false;
+/** (plan 171 phase 1) since when the axe has been drawn back (0: it isn't) */
+let drawAt = 0;
 /** Each frame: the left button still held with a tool in my hands — the next swing when this one's through. */
 function holdTick(c: BuilderHost) {
   if (!holding) return;
   const h = hud.get();
   if (!isToolKind(heldOf(c)) || h.build.on || h.panel.kind || h.menu || c.cars?.inCar()) {
     holding = false;
+    return;
+  }
+  // (the axe: drawn, not swung on — the HUD's meter fills to a full draw)
+  if (heldOf(c) === "axe") {
+    if (drawAt > 0) {
+      const k = Math.min(1, (performance.now() - drawAt) / DRAW.max);
+      if (Math.abs(k - hud.get().builderDraw) > 0.04 || (k === 1 && hud.get().builderDraw !== 1))
+        hud.set({ builderDraw: k });
+    }
     return;
   }
   if (performance.now() - swungAt >= SWING_MS + 20) builderSwingNow(c);

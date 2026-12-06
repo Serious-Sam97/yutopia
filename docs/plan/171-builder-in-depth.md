@@ -256,3 +256,24 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Checks: shared builder/jobs green (avatar's "one style" red at HEAD, not this), client 16, world-server
   `builder.test.ts` 6.
 
+### Phase 1 — the swing
+
+- Shared `felling.ts` (pure, `felling.test.ts`): a swing's power by its draw (`DRAW` 0.4–0.9 s: a tap 0.35, 0.5 →
+  1.25); a blow lands at a side (where its feller stands) and a height (`CUT_H`); the first opens the **face**
+  notch, blows on a notch (±0.6 rad, ±0.3 m) are clean, one opposite the face opens the **back cut**, anything else
+  **glances** (a third of a bite); a third clean blow in time (0.5–1.7 s apart) bites a quarter more. `Cut` holds the
+  two notches; `comesDown`, `lineSet`, `fallLine`, `barberChair` are phase 2's, written here.
+- Server `builder:chop {cell, h, draw}`: the side is the server's (where the player stands), the draw capped by the
+  time since their last swing; the tree's `Chop.cut`; a tree falls by its cuts (cut through, or at the hinge with a
+  back cut) along `fallLine` — its own lean (`leanOf`, by its cell) when the cuts don't set the line. `builder:notch`
+  to everyone after each blow; `BuilderSelf.chop` says how far, how the last blow landed, whether the line's set.
+- Client: the axe is **drawn while the button's held and swung when it's let go** (a meter; the hammer and the sledge
+  swing on as before); the blow's height is the crosshair's on the trunk; chips fly from the bark on my side at that
+  height; the notches drawn in the trunk (pale wedges, deeper and taller as cut: `Builder3.notch`), needles and snow
+  shaken down by a blow that bit, a creak past 70%; the bar says the % and "in the notch / glanced / in time! / back
+  cut · line set".
+- Tests: shared 5 new; world-server "(171) a face cut, then a back cut…"; the old "away from its feller" is gone (a
+  one-sided cut goes where the tree leans).
+- Left: the crown itself doesn't shudder (the trees are the land's instances); a glance doesn't jar the hands (no
+  clip yet: phase 21); the notch is a wedge of pale wood, not cut into the model.
+
