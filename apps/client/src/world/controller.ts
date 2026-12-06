@@ -1706,7 +1706,9 @@ export class WorldController {
         const ready = this.G ? this.G.landReady(pos.x + o.x, pos.y + o.y) : true;
         st.ground = had === undefined || ready ? this.grid.groundAt(pos.x, pos.y, 0) : had;
         this.npcGround.set(id, st.ground);
-        st.z = Math.max(st.ground, n.z ?? 0);
+        // (a z of 0 is "not said" — put down where they are by the server, not walked there: on the land. On land
+        // below zero — a lair's hollow — the 0 had them lying 4 m up in the air: plan 172's taken)
+        st.z = n.z ? Math.max(st.ground, n.z) : st.ground;
       }
       if (this.level === home) model.upsertAvatar(`npc:${id}`, st);
       else if (model.hasAvatar(`npc:${id}`)) model.removeAvatar(`npc:${id}`);

@@ -414,7 +414,8 @@ const CASE: Record<string, CaseClip> = {
   "case-dust": { id: "pickbend", w: 0.7, bend: true, secs: 2.8 },
   "case-rhyme": { id: "idle-proud", w: 1, secs: 4.2 },
 };
-/** When a bending clip is lowest (s), found once: its hips' lift's lowest. */
+/** When a bending clip is furthest bent (s), found once: its spine's pitch at its most (26's pick-up bends at the
+ *  waist — its hips hardly drop: by their lift its "lowest" was its first frame, stood leaning back). */
 function lowest(id: string): number {
   const key = `${id}:low`;
   const m = marks.get(key);
@@ -422,10 +423,10 @@ function lowest(id: string): number {
   const c = clip(id) as MocapClip;
   const n = Math.max(2, Math.round(c.dur * 30));
   let a = 0;
-  let y = Infinity;
+  let y = -Infinity;
   for (let i = 0; i <= n; i++) {
-    const l = sampleClip(P as MocapPack, c, (i / n) * c.dur).lift[1];
-    if (l < y) {
+    const l = sampleClip(P as MocapPack, c, (i / n) * c.dur).pose.spine?.[0] ?? 0;
+    if (l > y) {
       y = l;
       a = (i / n) * c.dur;
     }
