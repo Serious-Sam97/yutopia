@@ -204,3 +204,33 @@ export function lockStep(S: LockState, K: LockSecret, inp: LockInput, now: numbe
 /** How far round the plug's gone (0–1 of its hair's turn): a little a set pin, a little more at a false set. */
 export const plugTurn = (sets: number, pins: number, falseOn: boolean): number =>
   Math.min(1, sets / Math.max(1, pins) + (falseOn ? 0.5 / Math.max(1, pins) : 0));
+
+// ── (phase 8) the wire ───────────────────────────────────────────────────────
+/** Under the dash: four wires, a pair of them the ignition's (touched together: a dash lamp — any other pair, a
+ *  spark); then the starter's wire tapped as the engine coughs — twice an old car, three times a new one, after its
+ *  immobiliser's blink's waited out. A tap off the cough floods it. The pair's the server's. */
+export const WIRE = {
+  wires: 4,
+  /** the coughs after the pair's found (ms on), old cars and new */
+  old: [1100, 2300] as readonly number[],
+  fresh: [1100, 2300, 3500] as readonly number[],
+  /** a new car's immobiliser: blinking this long first */
+  blink: 2500,
+  /** a tap counts from this long before a cough to this long after (the hand's own lag in it) */
+  early: 150,
+  late: 650,
+  flood: 4000,
+  /** the snips (rank 3) under the bonnet: this long, and the alarm's dead */
+  snipRank: 3,
+  snipMs: 3000,
+  snipReach: 4.5,
+} as const;
+export const SNIP_ACT = "crime-snip";
+/** The ignition's pair for a seed (a < b). */
+export function wirePair(seed: string): [number, number] {
+  const a = Math.floor(hash(`wa:${seed}`) * WIRE.wires);
+  const b = (a + 1 + Math.floor(hash(`wb:${seed}`) * (WIRE.wires - 1))) % WIRE.wires;
+  return a < b ? [a, b] : [b, a];
+}
+/** Whether a tap `at` lands on the cough due at `due`. */
+export const tapOn = (at: number, due: number): boolean => at >= due - WIRE.early && at <= due + WIRE.late;

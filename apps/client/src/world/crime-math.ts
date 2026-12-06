@@ -21,10 +21,8 @@ export const CONTACT_ID = "crook:contact";
 export const FENCE_ID = "crook:fence";
 export const TAKE_REACH = 2.2;
 export const BAG_REACH = 7;
-export const HOTWIRE_MS = 3000;
-/** shared crime.ts TAKE_MS (the handover), HOTWIRE_BEATS, CHOP_INSIDE, PICK_BUSY */
+/** shared crime.ts TAKE_MS (the handover), CHOP_INSIDE, PICK_BUSY */
 export const TAKE_MS = 1200;
-export const HOTWIRE_BEATS = [0.4, 0.62, 0.84] as const;
 export const CHOP_INSIDE = { x: 522, z: -226.6, a: Math.PI / 2 } as const;
 export const PICK_BUSY = "picklock";
 export const ORDER_RANK = 2;
@@ -50,17 +48,6 @@ export const KIND_NAMES: Record<string, readonly [string, string]> = {
   pickup: ["pickup", "picape"],
 };
 
-/** (plan 153) the hotwire's beat at `k` (0–1): the wires stripped, two coughs, it catches (shared crime.ts wireBeat) */
-export type WireBeat = "strip" | "cough1" | "cough2" | "catch";
-export function wireBeat(k: number): WireBeat {
-  return k < HOTWIRE_BEATS[0] ? "strip" : k < HOTWIRE_BEATS[1] ? "cough1" : k < HOTWIRE_BEATS[2] ? "cough2" : "catch";
-}
-/** …where the beat `k` is in starts: let go, it drops back there (shared crime.ts beatStart) */
-export function beatStart(k: number): number {
-  let s = 0;
-  for (const b of HOTWIRE_BEATS) if (k >= b) s = b;
-  return s;
-}
 /** (plan 153 F1a) the sack's size for its § (shared crime.ts sackFill) */
 export const sackFill = (n: number): number => Math.max(0, Math.min(1, Math.sqrt(Math.max(0, n) / 1500)));
 /** (plan 170 phase 6) the sprint's share with the sack on me (shared crime.ts sackSlow) */

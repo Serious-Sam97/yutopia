@@ -366,21 +366,6 @@ export const BAG_MAX_MS = 40_000;
 /** The lockpick: the pins to set, by the job's rank (1–5: fewer as you rank up), and the sweet spot's width
  *  (0–1 of the pick's turn). The client plays it; the server's told it's open (no anticheat for now). */
 export const PICK = { pins: [4, 4, 3, 3, 2] as const, sweet: [0.1, 0.12, 0.14, 0.16, 0.18] as const, reach: 2.4 };
-/** The hotwire: held this long under the dash, then it starts. */
-export const HOTWIRE_MS = 3000;
-/** (plan 153 phase 4) …in three beats: the wires stripped, two coughs of the starter, then it catches. Let go: a spark
- *  and back to the start of the beat you were in. */
-export const HOTWIRE_BEATS = [0.4, 0.62, 0.84] as const;
-export type WireBeat = "strip" | "cough1" | "cough2" | "catch";
-export function wireBeat(k: number): WireBeat {
-  return k < HOTWIRE_BEATS[0] ? "strip" : k < HOTWIRE_BEATS[1] ? "cough1" : k < HOTWIRE_BEATS[2] ? "cough2" : "catch";
-}
-/** Where a beat starts (0–1): let go, it drops back there. */
-export function beatStart(k: number): number {
-  let s = 0;
-  for (const b of HOTWIRE_BEATS) if (k >= b) s = b;
-  return s;
-}
 /** (plan 153 F3a) The lockpick's picks are free each try; a failure (out of picks) sets off the car's alarm. The kneel
  *  at the door: busy this while picking. */
 export const PICK_BUSY = "picklock";

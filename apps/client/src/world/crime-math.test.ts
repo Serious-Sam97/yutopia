@@ -4,7 +4,6 @@ import * as C from "@yutopia/shared/crime";
 import {
   BAG_REACH,
   bagShare,
-  beatStart,
   CAR_COLOUR_NAMES,
   CHOP_AT,
   CHOP_INSIDE,
@@ -15,8 +14,6 @@ import {
   FENCE_ID,
   FENCE_REACH,
   fenceClean,
-  HOTWIRE_BEATS,
-  HOTWIRE_MS,
   KIND_NAMES,
   ORDER_RANK,
   orderName,
@@ -28,7 +25,6 @@ import {
   TAKE_MS,
   TAKE_REACH,
   takeTarget,
-  wireBeat,
   wireNeeded,
 } from "./crime-math";
 
@@ -49,9 +45,7 @@ test("the copies agree with shared crime.ts (and grounds.ts CHOP_SHOP)", () => {
   assert.equal(FENCE_ID, C.FENCE_ID);
   assert.equal(TAKE_REACH, C.TAKE_REACH);
   assert.equal(BAG_REACH, C.BAG_REACH);
-  assert.equal(HOTWIRE_MS, C.HOTWIRE_MS);
   assert.equal(TAKE_MS, C.TAKE_MS);
-  assert.deepEqual(HOTWIRE_BEATS, C.HOTWIRE_BEATS);
   assert.deepEqual(CHOP_INSIDE, C.CHOP_INSIDE);
   assert.equal(PICK_BUSY, C.PICK_BUSY);
   assert.equal(ORDER_RANK, C.ORDER_RANK);
@@ -112,20 +106,6 @@ test("whose cash: the nearest held up on my floor, not one just taken", () => {
     takeTarget(me, npcs, players, (k) => k !== "p:s1"),
     null,
   );
-});
-
-test("(153) the hotwire's three beats: strip, two coughs, it catches; let go, back to the beat's start", () => {
-  assert.equal(wireBeat(0), "strip");
-  assert.equal(wireBeat(0.39), "strip");
-  assert.equal(wireBeat(0.5), "cough1");
-  assert.equal(wireBeat(0.7), "cough2");
-  assert.equal(wireBeat(0.9), "catch");
-  for (const k of [0, 0.2, 0.45, 0.63, 0.95]) {
-    assert.equal(wireBeat(k), C.wireBeat(k));
-    assert.equal(beatStart(k), C.beatStart(k));
-  }
-  assert.equal(beatStart(0.3), 0);
-  assert.equal(beatStart(0.7), HOTWIRE_BEATS[1]);
 });
 
 test("(153) the sack grows with what's in it, and the order's place is named in my language", () => {

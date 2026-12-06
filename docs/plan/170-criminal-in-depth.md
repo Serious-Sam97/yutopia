@@ -338,3 +338,20 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Left: picks are a count on the record (not an item, not kept: a fresh five with each order); the broken pane isn't
   drawn on the parked car, no glass on the seat; the slim jim has no clip; plan 153's lockpick e2e is void (the
   panel's another game) — a new one in phase 20.
+- **Phase 8 — alarms and the wire** (2026-12-06, F4a). **The alarm** is 30 s (it was 20), drawn and heard on any
+  car whose alarm's going (the town's cars had none shown: only owned ones were), set off by a window, by the last
+  pick, and now by **any bent pick in a new car's lock**. **The snips** (`crime:snip`, rank 3): 3 s under the bonnet
+  (`crime-snip`), and it's dead (`carSeat.quiet`); it dies too when the car starts. **The hot-wire** is the
+  server's (`lock.ts` `WIRE`, `wirePair`, `tapOn`): four wires, two touched together (`crime:wiretry`) — a spark, or
+  the dash lamp when it's the ignition's pair (seeded as the lock is); then the starter's wire tapped
+  (`crime:wiretap`) on each cough — two an old car, three a new one after its **immobiliser's blink** (2.5 s) —,
+  a tap counting from 150 ms before a cough to 650 after; **off it, flooded** (4 s, then the coughs again).
+  `crime:wire` — a start the client declared — is gone; a car whose window I broke is mine to wire too. Client: the
+  hold-F ring replaced by a card under the dash (the four wires on 1–4, a spark, the dash lamp, the immobiliser's
+  LED, a pip a tap; F on the coughs — the keys taken while it's up), E "Cut the alarm" by my order's car.
+  Tests: world-server (a tap with no pair found refused; the car wired by touch and by the coughs; a stranger in
+  through the window wires it — a flood first; the snips refused to one not hired, a Wheelman's 3 s); client
+  (`crime-keys.test.ts`: the card through a spark, the pair, taps, a flood, done).
+  Left: an alarm brings no owner running (hot orders: phase 9) and no call of its own beyond the break-in's
+  witnesses; a car whose glass was shot out (not butted) starts without wires (nobody's `picked`); under the dash
+  and under the bonnet have no clips (18), the coughs are the old starter sounds (17).

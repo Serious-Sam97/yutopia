@@ -3,7 +3,7 @@
 import { fmtMoney } from "@yutopia/shared/jobs";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
-import { wireNow } from "@/world/crime-keys";
+import type { WireCard } from "@/world/crime-keys";
 import { BAG_REACH, bagShare, FENCE_AT, orderName, orderWhere, TAKE_MS } from "@/world/crime-math";
 import { clock, lawBits } from "@/world/law-math";
 import { useHud } from "@/world/store";
@@ -323,42 +323,93 @@ export function LampCrime() {
           </div>
         </div>
       )}
-      {wire !== null && (
-        <div className="absolute l-crime-wire" data-crime-wire={wire}>
-          <svg viewBox="0 0 64 64" width="64" height="64">
-            <title>{pt ? "Ligação direta" : "Hotwire"}</title>
-            <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,.18)" strokeWidth="6" />
-            <circle
-              cx="32"
-              cy="32"
-              r="26"
-              fill="none"
-              stroke="#f3d27a"
-              strokeWidth="6"
-              strokeDasharray={`${(wire * 163.4).toFixed(1)} 163.4`}
-              transform="rotate(-90 32 32)"
-            />
-          </svg>
-          <span data-crime-beat={wireNow.beat}>
-            <span className="l-key sm">F</span>{" "}
-            {wire >= 1
-              ? pt
-                ? "pegou…"
-                : "it caught…"
-              : wireNow.beat === "strip"
-                ? pt
-                  ? "segure: desencapar os fios"
-                  : "hold: strip the wires"
-                : wireNow.beat === "catch"
-                  ? pt
-                    ? "segure: quase pegando"
-                    : "hold: it's catching"
-                  : pt
-                    ? "segure: dando partida"
-                    : "hold: crank it"}
-          </span>
-        </div>
-      )}
+      {wire !== null && <WireCardView wire={wire} pt={pt} />}
     </>
+  );
+}
+
+// (plan 170 phase 8) under the dash: the four wires (1–4: two touched together — a spark, or the dash lamp), then the
+// starter's wire tapped (F) on each cough; the immobiliser's blink to wait out, a flood to sit through
+const WIRES = ["#c8423a", "#e3c341", "#4f9d5a", "#3f74c9"] as const;
+function WireCardView({ wire, pt }: { wire: WireCard; pt: boolean }) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => tick((n) => n + 1), 60);
+    return () => clearInterval(id);
+  }, []);
+  const now = performance.now();
+  const spark = now - wire.sparkAt < 260;
+  const cough = now - wire.coughAt < 300;
+  const found = wire.stage !== "find";
+  const blinkOn = wire.stage === "blink" && Math.floor(now / 220) % 2 === 0;
+  const line =
+    wire.stage === "find"
+      ? pt
+        ? "encoste dois fios"
+        : "touch two wires together"
+      : wire.stage === "blink"
+        ? pt
+          ? "imobilizador — espere apagar"
+          : "immobiliser — wait it out"
+        : wire.stage === "flood"
+          ? pt
+            ? "afogou — espere"
+            : "flooded — wait"
+          : wire.stage === "done"
+            ? pt
+              ? "pegou"
+              : "it caught"
+            : pt
+              ? "toque o fio do arranque quando tossir"
+              : "tap the starter wire as it coughs";
+  return (
+    <div
+      className="absolute l-crime-wire"
+      data-crime-wire={wire.stage}
+      data-crime-wire-taps={wire.taps}
+      style={{ transform: cough ? "translateX(-50%) translateY(2px)" : undefined }}
+    >
+      <svg viewBox="0 0 150 64" width="150" height="64">
+        <title>{pt ? "Ligação direta" : "Hotwire"}</title>
+        <rect x="1" y="1" width="148" height="62" rx="8" fill="rgba(10,9,8,.72)" stroke="rgba(255,255,255,.18)" />
+        {WIRES.map((col, i) => {
+          const held = wire.sel.includes(i);
+          return (
+            <g key={col} transform={`translate(${16 + i * 24} 0)`}>
+              <path
+                d={`M0 6 C ${held ? 10 : -4} 22, ${held ? -8 : 4} 34, ${held ? 6 : 0} ${held ? 40 : 46}`}
+                stroke={col}
+                strokeWidth={held ? 5 : 4}
+                fill="none"
+                strokeLinecap="round"
+                opacity={found && !held ? 0.35 : 1}
+              />
+              <text x="0" y="60" textAnchor="middle" fill="#efe9dc" fontSize="9" opacity={found ? 0.3 : 0.85}>
+                {i + 1}
+              </text>
+            </g>
+          );
+        })}
+        {spark && <circle cx="52" cy="40" r="9" fill="#fff6c8" opacity="0.9" />}
+        {/* the dash lamp, the immobiliser's LED, the coughs tapped */}
+        <circle cx="116" cy="16" r="6" fill={found ? "#f3d27a" : "#3a352c"} />
+        <circle cx="134" cy="16" r="3.5" fill={blinkOn ? "#ff5a4a" : "#3a2420"} />
+        {Array.from({ length: wire.need }, (_, i) => (
+          <rect
+            // biome-ignore lint/suspicious/noArrayIndexKey: taps are only a count
+            key={i}
+            x={108 + i * 12}
+            y="34"
+            width="9"
+            height="14"
+            rx="2"
+            fill={i < wire.taps ? "#8fd28a" : cough && i === wire.taps ? "#f3d27a" : "rgba(255,255,255,.16)"}
+          />
+        ))}
+      </svg>
+      <span>
+        <span className="l-key sm">{found ? "F" : "1–4"}</span> {line}
+      </span>
+    </div>
   );
 }

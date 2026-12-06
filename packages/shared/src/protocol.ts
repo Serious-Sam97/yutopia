@@ -320,7 +320,10 @@ export interface ClientMessages {
   "crime:lock": { pin: number; lift: number; tension: number };
   "crime:window": { id: string };
   "crime:slim": { id: string };
-  "crime:wire": { id: string };
+  // (plan 170 phase 8) under the dash: two wires touched together; the starter's wire tapped; the snips at an alarm
+  "crime:wiretry": { id: string; a: number; b: number };
+  "crime:wiretap": { id: string };
+  "crime:snip": { id: string };
   "crime:fence": Record<string, never>;
   // (plan 153) the lockpick out at a car's door (knelt there; the break-in's from now), out of picks (its alarm) or given
   // up; the burner out or put away (a black candybar in the hand)
@@ -1199,6 +1202,19 @@ export interface ServerMessages {
     done?: "open" | "out";
   };
   "crime:glass": { id: string; x: number; y: number };
+  // (plan 170 phase 8) what came of the wires: a spark (wrong pair), or the dash lamp — then the coughs to tap on
+  // (`start` ms from now, each `coughs` ms after; `blink`: an immobiliser to wait out first); a tap that landed (how
+  // many so far), one that flooded it (ms), it's running
+  "crime:wirefeel": {
+    id: string;
+    spark?: boolean;
+    start?: number;
+    coughs?: number[];
+    blink?: number;
+    taps?: number;
+    flood?: number;
+    done?: boolean;
+  };
   // (plan 170 phase 2) someone's shout near (its line); pepper spray in my eyes
   "crime:shout": { sid: string; line: number };
   "crime:spray": { ms: number; npc: string };

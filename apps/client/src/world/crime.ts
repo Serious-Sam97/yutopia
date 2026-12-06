@@ -1,9 +1,10 @@
 import type { ServerMessages } from "@yutopia/shared";
 import { type CrimeSelf, SHOUTS } from "@yutopia/shared/crime";
-import { fmtMoney } from "@yutopia/shared/jobs";
+import { fmtMoney, rankOf } from "@yutopia/shared/jobs";
+import { WIRE } from "@yutopia/shared/lock";
 import { lang } from "@/lib/i18n";
 import type { WorldController } from "./controller";
-import { wiredNow, wireSeen } from "./crime-keys";
+import { wiredNow, wireFelt, wireSeen } from "./crime-keys";
 import {
   CHOP_YARD,
   FENCE_AT,
@@ -66,6 +67,7 @@ export function crimeMessages(room: Room, c: CrimeHost) {
   room.onMessage("crime:lockfeel", (m: ServerMessages["crime:lockfeel"]) => {
     hud.set({ lockFeel: { ...m, seq: (hud.get().lockFeel?.seq ?? 0) + 1 } });
   });
+  room.onMessage("crime:wirefeel", (m: ServerMessages["crime:wirefeel"]) => wireFelt(m));
   room.onMessage("crime:glass", (m: ServerMessages["crime:glass"]) => {
     const me = mine(room);
     if (me && Math.hypot(me.x - m.x, me.y - m.y) < 40) void import("./crime-sound").then((s) => s.glass());
@@ -294,6 +296,18 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
       };
     }
   }
+  // (plan 170 phase 8) my order's car, its alarm going: the snips under the bonnet (a Wheelman's)
+  const ord = hud.get().crime?.order;
+  const mineCar = ord ? hud.get().crimeBoard?.orders.find((o) => o.id === ord) : undefined;
+  const rank = rankOf(hud.get().jobs.find((j) => j.job === "criminal")?.xp ?? 0);
+  if (mineCar && rank >= WIRE.snipRank && !me.busy && !me.act && c.cars?.alarmGoing(mineCar.obj)) {
+    if (Math.hypot(c.me.x - mineCar.x, c.me.y - mineCar.y) <= WIRE.snipReach)
+      return {
+        objectId: `crime:snip|${mineCar.obj}`,
+        kind: "crime:snip",
+        label: P ? "Cortar o alarme (alicate)" : "Cut the alarm (snips)",
+      };
+  }
   // someone held up, a gun on them
   if (!me.gun) return null;
   const npcs: { id: string; act: string; level: number; x: number; y: number; name: string }[] = [];
@@ -331,6 +345,7 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
 export function crimeAct(c: CrimeHost, kind: string, id: string): boolean {
   if (!kind.startsWith("crime:")) return false;
   if (kind === "crime:fence") c.send("crime:fence", {});
+  else if (kind === "crime:snip") c.send("crime:snip", { id: id.slice("crime:snip|".length) });
   else if (kind === "crime:search") {
     const npc = id.slice("crime:search|".length);
     taken.set(`n:${npc}`, performance.now());

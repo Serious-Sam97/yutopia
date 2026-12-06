@@ -476,6 +476,8 @@ export class WorldRoom extends Room<WorldState> {
     /** (plan 153) a parked car moved (the chop shop's winch), its alarm set off (a failed lockpick) */
     place(objId: string, x: number, z: number, a: number): void;
     alarm(objId: string): void;
+    /** (plan 170 phase 8) its alarm cut (the snips), or dead as it starts */
+    quiet(objId: string): void;
   } | null = null;
   /** (plan 147) features/crime.ts: hold-ups, robberies, cars to order, the fence */
   crime: import("./features/crime.ts").CrimeHooks | null = null;

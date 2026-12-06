@@ -1,4 +1,4 @@
-import { ANIM, lotsOf, overFloor, sameStreet, seatByte, spaceStoreyOf } from "@yutopia/shared";
+import { ANIM, lotsOf, overFloor, type ServerMessages, sameStreet, seatByte, spaceStoreyOf } from "@yutopia/shared";
 import { hasPower } from "@yutopia/shared/admin";
 import { AIM_BLADE } from "@yutopia/shared/beam";
 import { carKindOf, parkedPose, parseDamage } from "@yutopia/shared/car";
@@ -74,6 +74,10 @@ import {
   lockStep,
   newLockState,
   plugTurn,
+  SNIP_ACT,
+  tapOn,
+  WIRE,
+  wirePair,
 } from "@yutopia/shared/lock";
 import { byteToYaw, faceByte, MV_AIM } from "@yutopia/shared/move";
 import { biOf } from "@yutopia/shared/npc";
@@ -156,6 +160,10 @@ interface Rec {
   lock: { id: string; K: LockSecret; S: LockState } | null;
   picks: number;
   slim: { id: string; until: number } | null;
+  /** (plan 170 phase 8) under the dash of a car: the pair found, the coughs' zero (server ms), taps landed, flooded
+   *  till; the snips at an alarm (the car, done at) */
+  wire: { id: string; zero: number; coughs: readonly number[]; taps: number; flood: number } | null;
+  snip: { id: string; until: number } | null;
   /** (plan 153) a delivery at the chop shop */
   deliver: Deliver | null;
   sent: string;
@@ -207,6 +215,8 @@ registerFeature((room: WorldRoom) => {
         lock: null,
         picks: LOCK.picks,
         slim: null,
+        wire: null,
+        snip: null,
         deliver: null,
         sent: "",
         look: "",
@@ -1463,7 +1473,11 @@ registerFeature((room: WorldRoom) => {
       now,
     );
     if (!feel.length) return;
-    if (feel.includes("bent")) r.picks = Math.max(0, r.picks - 1);
+    if (feel.includes("bent")) {
+      r.picks = Math.max(0, r.picks - 1);
+      // (plan 170 phase 8: a new car feels it — its alarm)
+      if (!lockOf(o.kind, o.obj).old) room.carSeat?.alarm(o.obj);
+    }
     if (feel.includes("open")) {
       r.picked.add(o.obj);
       lockTell(p, r, o.obj, feel, o, "open");
@@ -1506,6 +1520,8 @@ registerFeature((room: WorldRoom) => {
       return say(p, "Something hard to break it with: a gun out.", "Algo duro pra quebrar: uma arma na mão.", "warn");
     unpick(p);
     brokeIn.add(o.obj);
+    // (in it, no key: theirs to wire)
+    rec(p.uid).picked.add(o.obj);
     room.carSeat?.alarm(o.obj);
     room.law?.crime("breakin", p, { car: o.obj });
     room.broadcast("crime:glass", { id: o.obj, x: pose.x, y: pose.y });
@@ -1533,16 +1549,81 @@ registerFeature((room: WorldRoom) => {
     r.slim = { id: o.obj, until: Date.now() + LOCK.slimMs * T };
     sync(p.uid, true);
   });
-  room.onMessage("crime:wire", (client: WorldClient, m: { id?: string }) => {
-    const p = room.state.players.get(client.sessionId);
-    if (!p || p.downAt || typeof m?.id !== "string") return;
-    // (only a car on their own order — its object or the vehicle it's now — and one at a time)
+  // ── (plan 170 phase 8, F4a) the wire: under the dash of the car on my order — the ignition's pair found by touch
+  // (the server's: a spark, or the dash lamp), then the starter's wire tapped on the coughs (timed here) ──
+  const wireCar = (p: Player, id: unknown) => {
+    if (p.downAt || typeof id !== "string") return null;
     const r = rec(p.uid);
-    const o = orders.find((q) => q.id === r.order && q.uid === p.uid);
-    const v = room.state.vehicles.get(m.id);
-    if (!o || (m.id !== o.obj && v?.obj !== o.obj)) return;
-    r.wired.add(m.id);
+    // (a car I got into — picked, or its window broken by me: on the list still)
+    const obj = room.state.vehicles.get(id)?.obj || id;
+    const o = orders.find((q) => q.obj === obj && q.uid >= 0);
+    if (!o || !r.picked.has(o.obj)) return null;
+    return { r, o };
+  };
+  const wireTell = (p: Player, m: ServerMessages["crime:wirefeel"]) => {
+    const c = clientOf(p.sid);
+    if (c) room.send(c, "crime:wirefeel", m);
+  };
+  room.onMessage("crime:wiretry", (client: WorldClient, m: { id?: string; a?: number; b?: number }) => {
+    const p = room.state.players.get(client.sessionId);
+    const w = p ? wireCar(p, m?.id) : null;
+    if (!p || !w) return;
+    const { r, o } = w;
+    if (r.wired.has(o.obj) || r.wired.has(m.id as string)) return;
+    const now = Date.now();
+    if (r.wire && now < r.wire.flood) return;
+    const [a, b] = [Number(m.a) | 0, Number(m.b) | 0].sort((x, y) => x - y);
+    const pair = wirePair(`${SALT}:${o.obj}:${day(now)}`);
+    if (a !== pair[0] || b !== pair[1]) {
+      r.wire = null;
+      return wireTell(p, { id: m.id as string, spark: true });
+    }
+    const fresh = !lockOf(o.kind, o.obj).old;
+    const blink = fresh ? WIRE.blink : 0;
+    const coughs = fresh ? WIRE.fresh : WIRE.old;
+    r.wire = { id: m.id as string, zero: now + blink, coughs, taps: 0, flood: 0 };
+    wireTell(p, { id: r.wire.id, start: blink, coughs: [...coughs], blink });
+  });
+  room.onMessage("crime:wiretap", (client: WorldClient, m: { id?: string }) => {
+    const p = room.state.players.get(client.sessionId);
+    const w = p ? wireCar(p, m?.id) : null;
+    if (!p || !w?.r.wire || w.r.wire.id !== m?.id) return;
+    const { r, o } = w;
+    const L = w.r.wire;
+    const now = Date.now();
+    if (now < L.flood) return;
+    if (!tapOn(now, L.zero + L.coughs[L.taps])) {
+      // (off the cough: flooded — the coughs again once it's cleared)
+      L.flood = now + WIRE.flood;
+      L.zero = L.flood;
+      L.taps = 0;
+      return wireTell(p, { id: L.id, flood: WIRE.flood, start: WIRE.flood, coughs: [...L.coughs] });
+    }
+    L.taps++;
+    if (L.taps < L.coughs.length) return wireTell(p, { id: L.id, taps: L.taps });
+    r.wire = null;
+    r.wired.add(L.id);
+    // (it's running: its alarm dies)
+    room.carSeat?.quiet(o.obj);
+    wireTell(p, { id: L.id, taps: L.taps, done: true });
     sync(p.uid, true);
+  });
+  // (rank 3) the snips under the bonnet of a car whose alarm's going: 3 s, and it's dead
+  room.onMessage("crime:snip", (client: WorldClient, m: { id?: string }) => {
+    const p = room.state.players.get(client.sessionId);
+    if (!p || !free(p) || p.busy || p.act || p.level !== 0 || typeof m?.id !== "string") return;
+    const ob = room.state.objects.get(m.id);
+    if (!ob || !hired(p)) return;
+    if (rankNow(p) < WIRE.snipRank)
+      return say(p, "The snips are a Wheelman's.", "O alicate é coisa de Piloto de fuga.", "warn");
+    const def = fromSchema(ob);
+    const pose = parkedPose(def);
+    if (Math.hypot(pose.x - p.x, pose.y - p.y) > WIRE.snipReach) return;
+    if (!(Number(def.props?.alarmAt) > 0)) return;
+    const r = rec(p.uid);
+    r.snip = { id: m.id, until: Date.now() + WIRE.snipMs * T };
+    p.act = SNIP_ACT;
+    p.actAt = Date.now();
   });
   // the fence: what's hot, clean (a cut kept), into cash — (F4a) not while the police are after you
   room.onMessage("crime:fence", async (client: WorldClient) => {
@@ -1642,6 +1723,15 @@ registerFeature((room: WorldRoom) => {
           changes(p, r);
           // (knelt at a door walked away from, or the door's car gone: up again)
           if (r.picking && (p.busy !== PICK_BUSY || !myLockedCar(p, r.picking))) unpick(p);
+          // (the snips through the horn's wire)
+          if (r.snip && (p.act !== SNIP_ACT || now >= r.snip.until)) {
+            if (p.act === SNIP_ACT && now >= r.snip.until) {
+              room.carSeat?.quiet(r.snip.id);
+              say(p, "Cut — the alarm's dead.", "Cortado — o alarme morreu.");
+            }
+            if (p.act === SNIP_ACT) p.act = "";
+            r.snip = null;
+          }
           // (the slim jim's found the rod)
           if (r.slim && now >= r.slim.until && r.picking === r.slim.id) {
             r.picked.add(r.slim.id);

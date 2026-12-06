@@ -213,7 +213,7 @@ registerFeature((room: WorldRoom) => {
   // ── (plan 93 S9) lock and alarm: a car with an owner locked from outside by its keys (the owner, or whoever's
   // lent them today); locked, its doors and boot open to nobody else — a stranger's try, a shot, a hard knock set
   // its alarm off (20 s: `props.alarmAt`, every client whoops and flashes it), its owner told if they're here ──
-  const ALARM_MS = 20_000;
+  const ALARM_MS = 30_000; // (plan 170 phase 8: 30 s of horn and lamps)
   const alarm = (id: string, why: "door" | "boot" | "shot" | "knock") => {
     const o = room.state.objects.get(id);
     if (!o) return;
@@ -2463,6 +2463,13 @@ registerFeature((room: WorldRoom) => {
       room.state.objects.set(objId, toSchema({ ...def, ...spot }));
     },
     alarm: (objId) => alarm(objId, "door"),
+    quiet: (objId) => {
+      const o = room.state.objects.get(objId);
+      if (!o) return;
+      const def = fromSchema(o);
+      if (!def.props?.alarmAt) return;
+      room.state.objects.set(objId, toSchema({ ...def, props: { ...(def.props ?? {}), alarmAt: 0 } }));
+    },
   };
   room.carShot = {
     seatOf(sid) {

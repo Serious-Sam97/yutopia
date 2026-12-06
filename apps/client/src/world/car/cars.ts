@@ -214,6 +214,8 @@ import { WarmModel } from "./warm-model";
 // MOTORS' panel, with the cars (the world page's panels are full): docs/plan/43-the-spot.md
 extraPanels.motors = DealerPanel;
 // a car's roof over the ground (m): a flier higher passes over it (world-server cars.ts CAR_H)
+/** (plan 170 phase 8) a car alarm's 30 s (features/cars.ts ALARM_MS) */
+const ALARM_SHOWN = 30_000;
 const CAR_ROOF = 1.5;
 // (the showroom's door: Main Street's side of the old shut shop, its middle)
 const MOTORS_DOOR = { x: 493, z: -396.6 };
@@ -1868,7 +1870,8 @@ export class Cars {
     const live = new Set<string>();
     for (const [id, p] of this.parked) {
       const pr = this.propsOf(id);
-      if (!pr?.ownerId) continue;
+      // (plan 170 phase 8: the town's cars have alarms too — one going is drawn and heard whoever's it is)
+      if (!pr || (!pr.ownerId && now - (Number(pr.alarmAt) || 0) >= ALARM_SHOWN)) continue;
       const locked = !!pr.locked;
       let s = this.lockSeen.get(id);
       if (!s) {
@@ -1881,7 +1884,7 @@ export class Cars {
         const d = Math.hypot(me.x - p.pose.x, me.y - p.pose.z);
         if (c && c.state === "running" && d < 30) this.chirp(c, s.n, Math.max(0.05, 1 - d / 30));
       }
-      const alarmOn = now - (Number(pr.alarmAt) || 0) < 20_000;
+      const alarmOn = now - (Number(pr.alarmAt) || 0) < ALARM_SHOWN;
       // (a flash: 0.25 s on, 0.2 off, each)
       const u = this.time - s.flash;
       const flash = u < s.n * 0.45 && u % 0.45 < 0.25;
@@ -2155,6 +2158,10 @@ export class Cars {
     return true;
   }
   /** (plan 147) the last car:enter I sent: asked again once its lock's picked (crime:locked → the lockpick's game) */
+  /** (plan 170 phase 8) whether parked car `id`'s alarm is going */
+  alarmGoing(id: string): boolean {
+    return Date.now() - (Number(this.propsOf(id)?.alarmAt) || 0) < ALARM_SHOWN;
+  }
   private lastEnter: { id: string; seat: number; via?: number } | null = null;
   /** (plan 147 F6a) The lockpick won on car `id`: in again the way I tried it (the server's told it's picked first). */
   enterAgain(id: string): boolean {
@@ -6252,13 +6259,13 @@ export class Cars {
       c.steer = 0;
       c.hand = 1;
     }
-    // (plan 147 F6a) a car I picked open (the contact's list), not started yet: no key — F held under the dash wires it
-    // (crime-keys.ts, its ring); till then no engine and no throttle, and F isn't a pump's
+    // (plan 147 F6a) a car I picked open (the contact's list), not started yet: no key — under the dash, its wires
+    // (crime-keys.ts: plan 170 phase 8); till then no engine and no throttle, and F isn't a pump's
     const wireObj =
       m.seat === 0 && !bike && !getting
         ? String((room.state.vehicles?.get(m.vid) as VehWire | undefined)?.obj ?? "")
         : "";
-    const wiring = !!wireObj && hotwire(wireObj, this.input.held("KeyF"), dt, (id) => room.send("crime:wire", { id }));
+    const wiring = !!wireObj && hotwire(wireObj, (t, msg) => room.send(t, msg));
     if (wiring) {
       c.up = 0;
       c.down = 0;

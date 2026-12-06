@@ -24,7 +24,7 @@ import {
 import { heightAt } from "@yutopia/shared/grounds";
 import { type MoneyNote, payAt, RANK_XP } from "@yutopia/shared/jobs";
 import { type LawSelf, lawStars } from "@yutopia/shared/law";
-import { LOCK, lockOf } from "@yutopia/shared/lock";
+import { LOCK, lockOf, WIRE } from "@yutopia/shared/lock";
 import { MV_AIM, packMv, yawToByte } from "@yutopia/shared/move";
 import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
 import { townCast } from "@yutopia/shared/npc/town";
@@ -85,6 +85,44 @@ interface Person {
   stages: string[];
   /** (plan 170 phase 7) what the lock's panel was told */
   feels: LockTold[];
+  /** (plan 170 phase 8) what came of the wires */
+  wires: WireTold[];
+}
+type WireTold = ServerMessages["crime:wirefeel"];
+/** (plan 170 phase 8) a car wired as a hand would: pairs of wires tried till the dash lamp, then the starter's wire
+ *  tapped on each cough — once off it first (a flood), to see it clear. */
+async function wireByFeel(p: Person, id: string, flood = false) {
+  p.wires.length = 0;
+  let found: WireTold | undefined;
+  for (let a = 0; a < 4 && !found; a++)
+    for (let b = a + 1; b < 4 && !found; b++) {
+      const n = p.wires.length;
+      p.room.send("crime:wiretry", { id, a, b });
+      await waitFor(() => p.wires.length > n, 2000);
+      const m = p.wires[n];
+      if (m.coughs) found = m;
+      else assert.equal(m.spark, true);
+    }
+  assert.ok(found?.coughs, "the pair found by touch");
+  let zero = Date.now() + (found.start ?? 0);
+  if (flood) {
+    // (a tap before the first cough: flooded — it comes round again)
+    const n = p.wires.length;
+    p.room.send("crime:wiretap", { id });
+    await waitFor(() => p.wires.length > n, 2000);
+    assert.equal(p.wires[n].flood, WIRE.flood);
+    zero = Date.now() + WIRE.flood;
+    p.room.send("crime:wiretap", { id });
+  }
+  for (const [i, c] of found.coughs.entries()) {
+    await sleep(Math.max(0, zero + c + 120 - Date.now()));
+    const n = p.wires.length;
+    p.room.send("crime:wiretap", { id });
+    await waitFor(() => p.wires.length > n, 2000);
+    assert.equal(p.wires[n].taps, i + 1, `tap ${i + 1} on its cough`);
+  }
+  assert.equal(p.wires.at(-1)?.done, true);
+  return found;
 }
 type LockTold = ServerMessages["crime:lockfeel"];
 /** (plan 170 phase 7) a lock picked as a hand would: each pin tried for the stiff one, that one lifted to its click — a
@@ -147,9 +185,13 @@ async function person(uid: number, sandbox: number): Promise<Person> {
     inv: false,
     stages: [],
     feels: [],
+    wires: [],
   };
   room.onMessage("crime:lockfeel", (m: LockTold) => {
     who.feels.push(m);
+  });
+  room.onMessage("crime:wirefeel", (m: WireTold) => {
+    who.wires.push(m);
   });
   room.onMessage("crime", (m: CrimeSelf) => {
     who.crime = m;
@@ -550,7 +592,11 @@ test("a car to order (rank 2): locked till picked, hotwired, delivered to the ch
   a.room.send("jobs:duty", { job: "criminal", on: false });
   await sleep(200);
   assert.equal(r.jobs?.onDuty(q, "criminal"), true);
-  a.room.send("crime:wire", { id: objId });
+  // (plan 170 phase 8) no key: the wires — never a start the client declares
+  a.room.send("crime:wiretap", { id: objId });
+  await sleep(200);
+  assert.ok(!a.crime?.wired.includes(objId) && a.wires.length === 0);
+  await wireByFeel(a, objId);
   await waitFor(() => a.crime?.wired.includes(objId) ?? false);
   // driven to the chop shop's yard (put there: the drive's the client's), stopped
   const v = r.state.vehicles?.get(vid);
@@ -925,5 +971,18 @@ test("(170) the lock's other ways: the window — anyone's, at once, its alarm, 
   assert.equal(r.crime.lock(o.obj, (await schemaOf(b)).q), "", "open to anyone now");
   assert.equal(r.crime.lock(o.obj, q), "");
   await waitFor(() => Math.abs((a.crime?.cond ?? 0) - cond * (1 - LOCK.window)) < 0.011, 3000);
+  // (plan 170 phase 8) the alarm going: the snips are a Wheelman's — 3 s under the bonnet (a tenth here), and it's dead
+  await lower(b);
+  b.room.send("crime:snip", { id: o.obj });
+  await sleep(300);
+  assert.ok(alarmOf(o.obj) > 0, "not hired: no snips");
+  a.room.send("crime:snip", { id: o.obj });
+  await waitFor(() => me(a.room).act === "crime-snip", 2000);
+  await waitFor(() => alarmOf(o.obj) === 0 && me(a.room).act === "", 3000);
+  // in through the window, no key: theirs to wire — a new car's immobiliser first, three coughs; a tap off them floods
+  const told = await wireByFeel(b, o.obj, true);
+  assert.equal(told.coughs?.length, lockOf(o.kind, o.obj).old ? 2 : 3);
+  assert.equal((told.blink ?? 0) > 0, !lockOf(o.kind, o.obj).old);
+  await waitFor(() => b.crime?.wired.includes(o.obj) ?? false);
   a.room.send("crime:drop", {});
 });

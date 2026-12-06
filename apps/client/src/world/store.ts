@@ -758,7 +758,7 @@ export interface HudState {
   crime: import("@yutopia/shared/crime").CrimeSelf | null;
   crimeBoard: import("@yutopia/shared/crime").CrimeBoard | null;
   crimeAimed: { by: string; sid: string; until: number } | null;
-  crimeWire: number | null;
+  crimeWire: import("./crime-keys").WireCard | null;
   /** (plan 170 phase 2) pepper spray in my eyes till (Date.now) */
   crimeSpray: number;
   // (plan 170 phase 7) what the lock under my pick last told (the server's: never its answer), counted
