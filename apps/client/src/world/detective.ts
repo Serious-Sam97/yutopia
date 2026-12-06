@@ -520,7 +520,11 @@ export function casePrompt(c: CaseHost): Prompt | null {
   if ((v.stage === "found" || v.stage === "won") && !v.freed)
     for (const t of v.taken)
       if (npcNear(c, t.npc, FREE_R - 0.2))
-        return { objectId: `case:free|${t.npc}`, kind: "case:free", label: `${P ? "Libertar" : "Free"} ${t.name}` };
+        return {
+          objectId: `case:free|${t.npc}`,
+          kind: "case:free",
+          label: `${P ? "Soltar" : "Cut free"} ${t.name}${P ? " (6 s, fique junto)" : " (6 s, stay by them)"}`,
+        };
   // the rhyme near the Hollow Man (its page found)
   if (v.rhyme) {
     let near = false;

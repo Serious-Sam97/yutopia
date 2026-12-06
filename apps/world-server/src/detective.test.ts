@@ -21,6 +21,9 @@ process.env.YUTOPIA_INTERNAL_SECRET = "test";
 // (offers at once)
 process.env.YUTOPIA_CASE_OFFER_MS = "0";
 process.env.YUTOPIA_CASE_AWAY_MS = "500";
+// (plan 172 phases 8, 9: the verse's reading and the freeing take their time — short here)
+process.env.YUTOPIA_CASE_RHYME_MS = "200";
+process.env.YUTOPIA_CASE_FREE_MS = "200";
 process.env.YUTOPIA_DETECTIVE_RANKS = "off";
 
 const PORT = 34000 + Math.floor(Math.random() * 100);

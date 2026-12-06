@@ -485,3 +485,25 @@ phase, with what's still left.
   for any pair, not worded from the two cards; no map card for places; a photo isn't what's pinned (the card is, its
   photo a mark on it); "sharp" isn't judged (near and in frame are); the frame is the lens's width by bearing, not a
   projection of the thing's own height; none of it seen in the browser.
+
+### Phases 8, 9, 10 (rest) — the lair by night and day, each its own way, the wrong kit
+
+- **By night it's out**: unwoken, it ranges 25–80 m about its lair (a new leg every 15 s) and sees a quarter
+  farther — it may find you first. **By day** it keeps within and sees a quarter less far: you go in.
+- **The taken are cut free**: a held act of six seconds beside them (`YUTOPIA_CASE_FREE_MS`); struck, it stops; walk
+  off, they're left half untied.
+- **Each its own way** (`MOVES`, in `creatureStep`): the Shadowed lunges (twice as often under half); the Moth
+  **swoops** — the lunge from 16 m, a shorter tell; the Hollow doesn't lunge: it **grasps** from 4.2 m (0.8 s wound
+  up, its crouch the tell — step back out of it, or put a round in it once it's bare: that breaks it), and under
+  half it **blinks** — suddenly behind you, a beat before it turns; the Drowned doesn't lunge: 1.7× in water, 0.75×
+  on dry ground (`waterAt` under it).
+- **The wrong kit** (a wrong theory): whatever is another creature's weakness burns the shroud a third as fast and
+  neither shies nor slows it. **The verse** is read: four seconds (`YUTOPIA_CASE_RHYME_MS`), the reader near and
+  not struck — a blow starts it over; the wrong theory's verse thins it at a third for as long as the right one
+  would still it.
+- **Left:** the lair is still a point with the taken beside it — no cellar, culvert or boathouse to go into, no
+  approach whose signs thicken, no radio hiss; the Shadowed doesn't split in two or put lamps out; the Hollow has no
+  voice from where it isn't and its stare doesn't stop a sprint; the Moth isn't drawn to a lit torch, has no dust,
+  doesn't take the light; the Drowned has no pull under and floods nothing; the beam needn't be held three seconds
+  unbroken; no hit-stop; the grasp deals a blow, it doesn't drag; the wrong "who" changes nothing at the rescue.
+  The freeing has no clip (a message and a wait). None of it seen live.

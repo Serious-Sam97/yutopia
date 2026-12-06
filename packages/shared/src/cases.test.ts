@@ -6,6 +6,7 @@ import {
   answer,
   bearingOf,
   bothOf,
+  CASE,
   CASE_KINDS,
   type CaseRun,
   type CaseWorld,
@@ -28,6 +29,7 @@ import {
   lairOf,
   liftClean,
   lostFacts,
+  MOVES,
   membersOf,
   NEEDS,
   NOTICE,
@@ -40,6 +42,7 @@ import {
   pinFacts,
   plantCalled,
   QUESTION_IDS,
+  RANGE,
   RHYMES,
   reopen,
   type Statement,
@@ -52,6 +55,7 @@ import {
   WEAKNESS_NAME,
   WEAKNESSES,
   WEAKS_OF,
+  WRONG_BURN,
   weakOf,
   writtenCase,
   xpWon,
@@ -772,4 +776,104 @@ test("plan 172: conclusions — two cards joined and read; one thing's doing sho
   );
   assert.ok(!run.pins.includes("k1") && !run.pins.includes("k3"));
   assert.deepEqual(run.links.what, []);
+});
+
+test("plan 172: each its own way — the hollow's grasp (broken by a round that bites) and its blink under half; the moth's swoop from farther; the drowned quick in water, slow out; by night it ranges; the wrong kit burns a third and doesn't slow it", () => {
+  const lair = { x: 0, y: 0 };
+  const mk = (
+    def: (typeof CREATURES)[keyof typeof CREATURES],
+    over: Partial<Parameters<typeof creatureStep>[0]> = {},
+  ) =>
+    ({
+      ...{ x: 0, y: 0, yaw: 0, s: "stalk", at: 0, sh: 100, hp: def.hp, hitAt: -1e6, still: 0, woke: true, lAt: 0 },
+      ...over,
+    }) as Parameters<typeof creatureStep>[0];
+  const run = (
+    b: Parameters<typeof creatureStep>[0],
+    def: (typeof CREATURES)[keyof typeof CREATURES],
+    prey: { id: string; x: number; y: number }[],
+    ms: number,
+    t0: number,
+    burn: boolean | number = false,
+    env = {},
+  ) => {
+    let hit: string | null = null;
+    const states = new Set<string>();
+    for (let t = t0; t < t0 + ms; t += 50) {
+      hit = creatureStep(b, def, lair, prey, burn, 0.05, t, null, env) ?? hit;
+      states.add(b.s);
+    }
+    return { hit, states };
+  };
+  // the hollow: no lunge; a grasp from past its arm
+  const H = CREATURES.hollow;
+  const g = MOVES.hollow.grasp;
+  assert.ok(g && g.from > H.reach && !MOVES.hollow.lunge);
+  let b = mk(H);
+  let r = run(b, H, [{ id: "a", x: g.from - 0.4, y: 0 }], g.tellMs + 300, 100_000);
+  assert.ok(r.states.has("crouch") && !r.states.has("lunge"));
+  assert.equal(r.hit, "a", "still in its grasp: taken");
+  assert.equal(b.last, "grasp");
+  // stepped back out of it in the tell: nothing
+  b = mk(H);
+  run(b, H, [{ id: "a", x: g.from - 0.4, y: 0 }], 200, 100_000);
+  assert.ok(b.wind && b.gr);
+  r = run(b, H, [{ id: "a", x: g.from * 1.6 + b.x, y: 0 }], g.tellMs + 200, 100_200);
+  assert.equal(r.hit, null);
+  // a round that bites breaks it
+  b = mk(H, { sh: 0 });
+  run(b, H, [{ id: "a", x: g.from - 0.4, y: 0 }], 200, 100_000, 1);
+  b.wind ||= 100_000;
+  b.gr = true;
+  assert.equal(creatureShot(b, 10), "hurt");
+  assert.equal(b.wind, 0);
+  // under half: suddenly behind you
+  const bl = MOVES.hollow.blink;
+  assert.ok(bl);
+  b = mk(H, { hp: H.hp * 0.4, back: true });
+  run(b, H, [{ id: "a", x: 12, y: 0 }], 100, 200_000);
+  assert.ok(Math.abs(b.x - (12 + bl.behind)) < 0.6 && Math.abs(b.y) < 0.6, `behind: ${b.x}`);
+  assert.equal(b.s, "emerge");
+  // over half it walks
+  b = mk(H);
+  run(b, H, [{ id: "a", x: 12, y: 0 }], 100, 200_000);
+  assert.ok(b.x < 2);
+  // the moth swoops from where the shadowed wouldn't lunge
+  const far = (MOVES.shadowed.lunge?.from ?? 0) + 4;
+  assert.ok(far <= (MOVES.moth.lunge?.from ?? 0));
+  b = mk(CREATURES.moth, { lAt: -1e6 });
+  assert.ok(run(b, CREATURES.moth, [{ id: "a", x: far, y: 0 }], 400, 300_000).states.has("crouch"));
+  b = mk(CREATURES.shadowed, { lAt: -1e6 });
+  assert.ok(!run(b, CREATURES.shadowed, [{ id: "a", x: far, y: 0 }], 400, 300_000).states.has("crouch"));
+  // the drowned: no lunge; water and dry ground
+  const D = CREATURES.drowned;
+  const go = (wet: boolean | undefined) => {
+    const q = mk(D);
+    run(q, D, [{ id: "a", x: 20, y: 0 }], 1000, 400_000, false, wet === undefined ? {} : { wet });
+    return q.x;
+  };
+  assert.ok(go(true) > go(undefined) && go(undefined) > go(false));
+  // by night, unwoken, it's out and ranging; by day it keeps to its lair — and sees less far
+  b = mk(D, { woke: false, s: "lurk" });
+  run(b, D, [], 20_000, 500_000, false, { night: true });
+  assert.ok(Math.hypot(b.x, b.y) > 5 && Math.hypot(b.x, b.y) <= RANGE.r1 + 1, "out, within its range");
+  b = mk(D, { woke: false, s: "lurk" });
+  run(b, D, [], 20_000, 500_000, false, { night: false });
+  assert.equal(Math.hypot(b.x, b.y), 0);
+  const edge = CASE.sight * 0.9;
+  b = mk(D, { woke: false, s: "lurk" });
+  run(b, D, [{ id: "a", x: edge, y: 0 }], 200, 600_000, false, { night: false });
+  assert.ok(!b.woke, "by day, not from there");
+  run(b, D, [{ id: "a", x: edge, y: 0 }], 200, 600_000, false, { night: true });
+  assert.ok(b.woke, "by night, it's seen you");
+  // the wrong kit: a third of the burn, and it isn't slowed or shied
+  const S = CREATURES.shadowed;
+  const right = mk(S, { lAt: 1e12 });
+  const wrong = mk(S, { lAt: 1e12 });
+  const rr = run(right, S, [{ id: "a", x: 20, y: 0 }], 1000, 700_000, 1);
+  const rw = run(wrong, S, [{ id: "a", x: 20, y: 0 }], 1000, 700_000, WRONG_BURN);
+  assert.ok(Math.abs((100 - wrong.sh) * 3 - (100 - right.sh)) < 0.5, `${wrong.sh} ${right.sh}`);
+  assert.ok(wrong.x > right.x, "not slowed");
+  assert.ok(!rw.states.has("recoil") && !rw.states.has("flinch"));
+  assert.ok(rr.states.has("recoil") || rr.states.has("flinch"));
 });

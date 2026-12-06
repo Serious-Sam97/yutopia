@@ -2672,7 +2672,11 @@ export interface CreatureBody {
   la?: number;
   lu?: number;
   lAt?: number;
-  last?: "blow" | "lunge";
+  last?: "blow" | "lunge" | "grasp";
+  /** (plan 172 phase 9, the rest) the blow wound up is a grasp (the hollow's: from farther, broken by a round that
+   *  bites); when it last blinked behind someone */
+  gr?: boolean;
+  blAt?: number;
 }
 // ── ranks (plan 172 phase 15, F11a): tools and kinds of case ────────────────────────────────────────────────────
 /** The rank that opens each: the torch's UV, the Tracking Room, the meter and the recorder (and Vortex's cases), the
@@ -2721,6 +2725,37 @@ export const FIGHT = {
   savedAfter: 0.5,
   losses: 2,
 } as const;
+/** (plan 172 phase 9, the rest) Each its own way of coming at you: a **lunge** (the Shadowed's, from the dark — twice
+ *  as often under half its health; the Moth's **swoop**, from farther and quicker to come), the Hollow's **grasp** (no
+ *  lunge: a reach from past arm's length, wound up longer, broken by a round that bites) and, under half, its
+ *  **blink** (suddenly behind you: a beat before it moves); the Drowned doesn't lunge — it's fast in water and slow
+ *  on dry ground. */
+export const MOVES: Record<
+  CreatureKind,
+  {
+    lunge: { from: number; min: number; tellMs: number; everyMs: number } | null;
+    grasp?: { from: number; tellMs: number };
+    blink?: { from: number; everyMs: number; behind: number; beatMs: number };
+    wet?: number;
+    dry?: number;
+  }
+> = {
+  shadowed: {
+    lunge: { from: FIGHT.lungeFrom, min: FIGHT.lungeMin, tellMs: FIGHT.lungeTellMs, everyMs: FIGHT.lungeEveryMs },
+  },
+  hollow: {
+    lunge: null,
+    grasp: { from: 4.2, tellMs: 800 },
+    blink: { from: 7, everyMs: 9000, behind: 2.5, beatMs: 500 },
+  },
+  moth: { lunge: { from: 16, min: 5, tellMs: 600, everyMs: 5000 } },
+  drowned: { lunge: null, wet: 1.7, dry: 0.75 },
+};
+/** (plan 172 phase 8) By night it's out of its lair, ranging this far, and sees farther; by day it keeps within */
+export const RANGE = { r0: 25, r1: 80, legMs: 15_000, nightSight: 1.25, daySight: 0.75 } as const;
+/** (plan 172 phase 9) The wrong thing on it (a theory's wrong kit) burns its shroud a third as fast, and doesn't
+ *  slow it */
+export const WRONG_BURN = 1 / 3;
 const setState = (b: CreatureBody, s: CreatureState, now: number) => {
   if (b.s !== s) {
     b.s = s;
@@ -2735,17 +2770,20 @@ export function creatureStep(
   def: CreatureDef,
   lair: { x: number; y: number },
   prey: { id: string; x: number; y: number }[],
-  burning: boolean,
+  burn: boolean | number,
   dt: number,
   now: number,
   lure: { x: number; y: number } | null = null,
+  env: { night?: boolean; wet?: boolean } = {},
 ): string | null {
   if (b.s === "gone") return null;
   const fleeing = (b.fled ?? 0) > now;
-  b.sh = Math.max(
-    0,
-    Math.min(100, b.sh + (burning || now < b.still ? -CASE.burn : CASE.regrow * (fleeing ? 2 : 1)) * dt),
-  );
+  // (plan 172 phase 9) how hard it burns: its weakness whole, the wrong thing a third (and that doesn't slow it)
+  const k = now < b.still ? 1 : typeof burn === "number" ? burn : burn ? 1 : 0;
+  const burning = typeof burn === "number" ? burn >= 1 : burn;
+  const mv = MOVES[def.kind];
+  const pace = env.wet === undefined ? 1 : env.wet ? (mv.wet ?? 1) : (mv.dry ?? 1);
+  b.sh = Math.max(0, Math.min(100, b.sh + (k > 0 ? -CASE.burn * k : CASE.regrow * (fleeing ? 2 : 1)) * dt));
   const move = (a: number, speed: number) => {
     b.x += Math.cos(a) * speed * dt;
     b.y += Math.sin(a) * speed * dt;
@@ -2758,7 +2796,8 @@ export function creatureStep(
     return null;
   }
   let best: (typeof prey)[number] | null = null;
-  let bd: number = CASE.sight;
+  let bd: number =
+    CASE.sight * (env.night === undefined ? 1 : env.night ? RANGE.nightSight : b.woke ? 1 : RANGE.daySight);
   for (const q of prey) {
     const d = Math.hypot(q.x - b.x, q.y - b.y);
     if (d < bd && Math.hypot(q.x - lair.x, q.y - lair.y) < CASE.leash) {
@@ -2769,6 +2808,22 @@ export function creatureStep(
   // out of its lair the first time it sees one of them
   if (!b.woke) {
     if (!best) {
+      // (plan 172 phase 8) by night it's out, ranging about its lair — and may find you first
+      if (env.night) {
+        const leg = Math.floor(now / RANGE.legMs);
+        const th = leg * 2.399963;
+        const R = RANGE.r0 + (RANGE.r1 - RANGE.r0) * ((leg * 0.618034) % 1);
+        const tx = lair.x + Math.cos(th) * R;
+        const ty = lair.y + Math.sin(th) * R;
+        const d = Math.hypot(tx - b.x, ty - b.y);
+        setState(b, "stalk", now);
+        if (d > 1) {
+          const a = Math.atan2(ty - b.y, tx - b.x);
+          move(a, def.speed * 0.5 * pace);
+          b.yaw = a;
+        }
+        return null;
+      }
       setState(b, "lurk", now);
       return null;
     }
@@ -2841,15 +2896,18 @@ export function creatureStep(
   if (b.wind) {
     const t = prey.find((q) => q.id === b.aim);
     if (t) b.yaw = Math.atan2(t.y - b.y, t.x - b.x);
-    if (now - b.wind < CASE.windupMs) {
-      setState(b, "windup", now);
+    const grasp = !!b.gr && !!mv.grasp;
+    if (now - b.wind < (grasp ? (mv.grasp?.tellMs ?? 0) : CASE.windupMs)) {
+      setState(b, grasp ? "crouch" : "windup", now);
       return null;
     }
     b.wind = 0;
+    b.gr = false;
     b.hitAt = now;
-    b.last = "blow";
+    b.last = grasp ? "grasp" : "blow";
     setState(b, "strike", now);
-    return t && Math.hypot(t.x - b.x, t.y - b.y) <= def.reach * CASE.reachSlack ? t.id : null;
+    const reach = grasp ? (mv.grasp?.from ?? def.reach) : def.reach;
+    return t && Math.hypot(t.x - b.x, t.y - b.y) <= reach * CASE.reachSlack ? t.id : null;
   }
   if (b.s === "strike" && now - b.at < CASE.strikeMs) return null;
   if (!best) {
@@ -2870,14 +2928,35 @@ export function creatureStep(
   if (bd <= def.reach) {
     if (now - b.hitAt >= def.every) {
       b.wind = now;
+      b.gr = false;
       b.aim = best.id;
       setState(b, "windup", now);
     } else setState(b, "stalk", now);
     return null;
   }
+  const half = b.hp <= def.hp * 0.5;
+  // (the hollow) under half: it stops walking and is suddenly behind you — a beat, then it turns
+  if (mv.blink && half && slow === 1 && bd >= mv.blink.from && now - (b.blAt ?? 0) >= mv.blink.everyMs) {
+    b.blAt = now;
+    b.x = best.x + Math.cos(a) * mv.blink.behind;
+    b.y = best.y + Math.sin(a) * mv.blink.behind;
+    b.yaw = a + Math.PI;
+    b.hitAt = Math.max(b.hitAt, now - def.every + mv.blink.beatMs);
+    setState(b, "emerge", now);
+    return null;
+  }
+  // (the hollow) the grasp: from past arm's length, wound up longer — step back out of it, or put a round in it
+  if (mv.grasp && slow === 1 && bd <= mv.grasp.from && now - b.hitAt >= def.every) {
+    b.wind = now;
+    b.gr = true;
+    b.aim = best.id;
+    setState(b, "crouch", now);
+    return null;
+  }
   // (plan 172 phase 9) the lunge: crouched for (the tell), then its line fixed where they stood
-  if (b.lw) {
-    if (now - b.lw < FIGHT.lungeTellMs) {
+  const lg = mv.lunge;
+  if (b.lw && lg) {
+    if (now - b.lw < lg.tellMs) {
       setState(b, "crouch", now);
       return null;
     }
@@ -2888,13 +2967,19 @@ export function creatureStep(
     setState(b, "lunge", now);
     return null;
   }
-  if (slow === 1 && bd >= FIGHT.lungeMin && bd <= FIGHT.lungeFrom && now - (b.lAt ?? 0) >= FIGHT.lungeEveryMs) {
+  if (
+    lg &&
+    slow === 1 &&
+    bd >= lg.min &&
+    bd <= lg.from &&
+    now - (b.lAt ?? 0) >= lg.everyMs * (def.kind === "shadowed" && half ? 0.5 : 1)
+  ) {
     b.lw = now;
     setState(b, "crouch", now);
     return null;
   }
   setState(b, "stalk", now);
-  const step = Math.min(bd - def.reach * 0.8, def.speed * slow * dt);
+  const step = Math.min(bd - def.reach * 0.8, def.speed * slow * pace * dt);
   b.x += Math.cos(a) * step;
   b.y += Math.sin(a) * step;
   return null;
@@ -2903,6 +2988,12 @@ export function creatureStep(
 export function creatureShot(b: CreatureBody, n: number): "spark" | "hurt" | "killed" {
   if (b.s === "gone") return "spark";
   if (b.sh > 15) return "spark";
+  // (plan 172 phase 9) a round that bites breaks a grasp being wound up
+  if (b.wind && b.gr) {
+    b.hitAt = b.wind;
+    b.wind = 0;
+    b.gr = false;
+  }
   b.hp -= n;
   if (b.hp <= 0) {
     b.hp = 0;

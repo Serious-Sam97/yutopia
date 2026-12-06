@@ -63,14 +63,16 @@ import {
   type Verdict,
   viewOf,
   WAR_ROOM,
+  type Weakness,
   WRITTEN_MAX,
+  WRONG_BURN,
   type WrittenCase,
   weakOf,
   writtenCase,
   xpWon,
 } from "@yutopia/shared/cases";
 import { type Ray, rayMeets } from "@yutopia/shared/dark";
-import { BUILDINGS, CHUNK, heightAt, LAMPS, POND, treesIn } from "@yutopia/shared/grounds";
+import { BUILDINGS, CHUNK, heightAt, LAMPS, POND, treesIn, waterAt } from "@yutopia/shared/grounds";
 import { addStack, addWeapon, count, takeStack, takeWeapon } from "@yutopia/shared/inventory";
 import { CITY_ARRIVAL, JOBS, rankOf } from "@yutopia/shared/jobs";
 import { byteToYaw, faceByte } from "@yutopia/shared/move";
@@ -131,6 +133,9 @@ interface Out {
   rhymeAt: number;
   /** (plan 172 phase 10) since when every detective's been far off it (0: someone's near, or no fight yet) */
   awayAt: number;
+  /** (plan 172 phase 9) a verse being read at it (by whom, since); the wrong verse's thinning till */
+  reading?: { sid: string; at: number };
+  rhymed?: number;
 }
 interface Offer {
   def: CaseDef;
@@ -1419,6 +1424,31 @@ registerFeature((room: WorldRoom) => {
       return !!w && w.level === p.level && Math.hypot(w.x - p.x, w.y - p.y) <= CASE.freeR;
     });
     if (!near) return;
+    // (plan 172 phase 8) a held act: six seconds of cutting and unpicking — it'll interrupt, while it lives
+    if (freeMs > 0 && !freeing.has(p.uid)) {
+      freeing.set(p.uid, { sid: p.sid, at: Date.now() });
+      return say(p, bi("You start on the knots. Stay with it.", "Você começa nos nós. Não saia daí."));
+    }
+    if (freeMs > 0) return;
+    freed(run, p);
+  });
+  const freeing = new Map<number, { sid: string; at: number }>();
+  const freeTick = (now: number) => {
+    for (const [uid, f] of freeing) {
+      if (now - f.at < freeMs) continue;
+      freeing.delete(uid);
+      const p = room.state.players.get(f.sid);
+      const run = p ? caseFor(p) : null;
+      if (!p || !run || run.freed) continue;
+      const near = run.def.taken.some((t) => {
+        const w = room.npcMind?.where(t.npc);
+        return !!w && w.level === p.level && Math.hypot(w.x - p.x, w.y - p.y) <= CASE.freeR + 0.5;
+      });
+      if (near) freed(run, p);
+      else say(p, bi("You left them half untied.", "Você deixou a pessoa meio desamarrada."), "warn");
+    }
+  };
+  const freed = (run: CaseRun, p: Player) => {
     run.freed = true;
     for (const t of run.def.taken) {
       const w = room.npcMind?.where(t.npc);
@@ -1451,7 +1481,7 @@ registerFeature((room: WorldRoom) => {
       say(p, bi(`${names} free. Now the thing that took them.`, `${names} livre. Agora, a coisa que levou.`));
     }
     touched(run);
-  });
+  };
 
   // ── God mode's cases (phase 5): admins write them ──
   const sendWritten = (p: Player) => {
@@ -1534,12 +1564,22 @@ registerFeature((room: WorldRoom) => {
     if (!onPage && !onCard) return say(p, bi("You don't know its rhyme.", "Você não sabe a cantiga dele."), "warn");
     if (Math.hypot(o.body.x - p.x, o.body.y - p.y) > CASE.rhymeR)
       return say(p, bi("It's too far to hear you.", "Está longe demais para ouvir você."), "warn");
-    const now = Date.now();
+    // (plan 172 phase 9) read aloud, start to end: four seconds without being struck
+    if (o.reading?.sid === p.sid) return;
+    o.reading = { sid: p.sid, at: Date.now() };
+    if (rhymeMs > 0) say(p, bi("You start the verse. Don't stop.", "Você começa o verso. Não pare."));
+  });
+  const rhymeSaid = (o: Out, p: Player, now: number) => {
+    const run = o.run;
     const rh = RHYMES[run.def.creature.kind];
     for (const q of players())
       if (q.level === 0 && Math.hypot(q.x - p.x, q.y - p.y) < 25)
         say(q, bi(`${p.name}: “${rh[0]}”`, `${p.name}: “${rh[1]}”`));
-    if (weakOf(run.def) !== "rhyme") return;
+    if (weakOf(run.def) !== "rhyme") {
+      // (the wrong theory's verse: it thins it a little, a while — a third)
+      o.rhymed = now + CASE.stillMs;
+      return;
+    }
     if (now - o.rhymeAt < CASE.rhymeEveryMs)
       return say(
         p,
@@ -1548,7 +1588,10 @@ registerFeature((room: WorldRoom) => {
       );
     o.rhymeAt = now;
     o.body.still = now + CASE.stillMs;
-  });
+  };
+  const envMs = (k: string, d: number) => (process.env[k] !== undefined ? Number(process.env[k]) || 0 : d);
+  const rhymeMs = envMs("YUTOPIA_CASE_RHYME_MS", 4000);
+  const freeMs = envMs("YUTOPIA_CASE_FREE_MS", 6000);
 
   // ── each tick: offers, the creatures, views, the agency's arrivals, lapses ──
   const litFlares = (x: number, y: number, r: number, now: number) => {
@@ -1560,17 +1603,24 @@ registerFeature((room: WorldRoom) => {
     }
     return best;
   };
-  const burning = (o: Out, now: number) => {
+  /** How hard it burns: its weakness on it, 1; (plan 172 phase 9) something else that's another's weakness — the
+   *  wrong theory's kit — a third; nothing, 0 */
+  const burning = (o: Out, now: number): number => {
     const w = weakOf(o.run.def);
-    if (w === "rhyme") return now < o.body.still;
-    if (w === "flare") return !!litFlares(o.body.x, o.body.y, CASE.flareR, now);
+    const on: Record<Weakness, boolean> = {
+      rhyme: now < o.body.still || now < (o.rhymed ?? 0),
+      flare: !!litFlares(o.body.x, o.body.y, CASE.flareR, now),
+      beam: false,
+      uv: false,
+    };
     for (const q of players()) {
       if (q.level !== 0 || q.hp <= 0) continue;
       const d = Math.hypot(q.x - o.body.x, q.y - o.body.y);
-      if (w === "beam" && q.focused && d <= 16 && facing(q, o.body.x, o.body.y, 0.3)) return true;
-      if (w === "uv" && q.torch && uv.has(q.sid) && d <= 10 && facing(q, o.body.x, o.body.y, 0.45)) return true;
+      if (q.focused && d <= 16 && facing(q, o.body.x, o.body.y, 0.3)) on.beam = true;
+      if (q.torch && uv.has(q.sid) && d <= 10 && facing(q, o.body.x, o.body.y, 0.45)) on.uv = true;
     }
-    return false;
+    if (on[w]) return 1;
+    return on.rhyme || on.flare || on.beam || on.uv ? WRONG_BURN : 0;
   };
   /** (plan 172 phase 10) A fight lost to it — a detective down (`down`), or all of them gone a minute: it moves to a
    *  second lair, whole again, the taken with it, and the trail to say which way; lost twice, the taken's gone and
@@ -1647,7 +1697,17 @@ registerFeature((room: WorldRoom) => {
         .filter((q) => q.level === 0 && q.hp > 0 && !q.downAt)
         .map((q) => ({ id: q.sid, x: q.x, y: q.y }));
       const lure = def.weak === "flare" ? litFlares(o.body.x, o.body.y, CASE.lure, now) : null;
-      const hit = creatureStep(o.body, def, lairOf(o.run), prey, burning(o, now), dt, now, lure);
+      // (plan 172 phases 8, 9) by night it's out and ranging; the Drowned quick in water, slow out of it
+      const night = !(room.state.hour >= 7 && room.state.hour < 18);
+      const wet = !!waterAt(o.body.x, o.body.y);
+      const hit = creatureStep(o.body, def, lairOf(o.run), prey, burning(o, now), dt, now, lure, { night, wet });
+      // a verse being read: done when its time's up — the reader still near, and not struck meanwhile
+      if (o.reading && now - o.reading.at >= rhymeMs) {
+        const rd = o.reading;
+        o.reading = undefined;
+        const q = room.state.players.get(rd.sid);
+        if (q && Math.hypot(o.body.x - q.x, o.body.y - q.y) <= CASE.rhymeR + 4) rhymeSaid(o, q, now);
+      }
       // (plan 172 phase 10) lost: all of them far off it for a minute, once it's woken and hurt or has hurt
       const nearest = prey.reduce((m, q) => Math.min(m, Math.hypot(q.x - o.body.x, q.y - o.body.y)), Infinity);
       const fought = !!o.body.woke && ((o.run.hurt ?? 0) > 0 || o.body.hp < def.hp);
@@ -1659,7 +1719,25 @@ registerFeature((room: WorldRoom) => {
       }
       if (hit) {
         // (phase 9: a lunge lands harder than a blow)
-        const n = Math.round(def.hit * (o.body.last === "lunge" ? FIGHT.lungeHit : 1));
+        const n = Math.round(def.hit * (o.body.last === "lunge" ? FIGHT.lungeHit : o.body.last === "grasp" ? 0.8 : 1));
+        // (phases 8, 9: struck, a verse being read starts over, a cutting-free stops)
+        if (o.reading?.sid === hit) {
+          o.reading = undefined;
+          const q = room.state.players.get(hit);
+          if (q)
+            say(q, bi("It breaks the verse in your mouth. Again.", "Ela corta o verso na sua boca. De novo."), "warn");
+        }
+        for (const [uid, f] of freeing)
+          if (f.sid === hit) {
+            freeing.delete(uid);
+            const q = room.state.players.get(hit);
+            if (q)
+              say(
+                q,
+                bi("It's on you — the knots will have to wait.", "Ela está em você — os nós vão ter que esperar."),
+                "warn",
+              );
+          }
         room.survival?.hurt(hit, n);
         o.run.hurt = (o.run.hurt ?? 0) + n;
         const struck = room.state.players.get(hit);
@@ -1858,6 +1936,7 @@ registerFeature((room: WorldRoom) => {
   return {
     tick(dt, now) {
       if (outs.size) creaturesTick(dt, now);
+      if (freeing.size) freeTick(now);
       if (now - viewsAt >= 500) {
         viewsAt = now;
         if (outs.size) viewsTick();
