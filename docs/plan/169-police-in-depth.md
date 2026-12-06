@@ -244,3 +244,22 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   and the search starts fresh where they come back in.
 - `Rec.priors` is there for the cell's time (phase 10).
 - Test: law.test.ts "(169 phase 1, F11a) kept" — 10 green.
+
+### Phase 2 — sight and the search (done 2026-12-06)
+
+- Shared `inSight(o, s, night, beam)` + `SIGHT`: a 140° cone, 55 m by day easing to 30 m at night, 55 m again down a
+  50° beam (a player's torch on; a unit's always), 12 m all round. The server's ray after it, as before.
+- The description (`Rec.desc`): the car they drove ("" on foot) and what they wore when last seen or reported.
+  Changed unseen, an officer or a unit further than `DESC_CLOSE` (8 m) doesn't know them; close, they're known and
+  described anew.
+- Last seen: place, heading, pace — the circle drifts on along the heading 20 s (2.2 m/s on foot, 9 in a car).
+- Stars fall one at a time: each its own wait (out of the circle 12 + 4★ s, in it 90 + 30★ s), the last clears.
+- Units no longer know where the suspect is: with nobody seeing them they search (`search`) — the last-seen place,
+  30 m on along the heading, then spot after spot of the circle, turning about at each (the cone sweeps), a word
+  asked of someone near; their drop-off is by the circle, not by the suspect. A unit told over the radio (any
+  officer has them in sight) closes in as before.
+- `LawSelf`: `seen`, `starIn` (ms till the next star), `last`, `known`. HUD: the falling star blinks its last 10 s;
+  under the stars IN SIGHT / LOST VISUAL / THEY DON'T KNOW YOU; a cross on the radar where I was last seen.
+- Tests: shared `law.test.ts` (the cone), law.test.ts "(169 phase 2)" — 11 green.
+- Left: the plates' sight is still the 55 m circle; the spotlight is phase 12's; units don't yet look into
+  buildings (phase 9).

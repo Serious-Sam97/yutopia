@@ -243,6 +243,19 @@ function Radar() {
         g.lineWidth = 2 / PX_M;
         g.stroke();
       }
+      // (plan 169 phase 2) where I was last seen: a cross — the search starts there
+      const ll = hud.get().law?.last;
+      if (ll && Math.hypot(ll.x - me.x, ll.y - me.y) < reach + 20) {
+        const k = 5 / PX_M;
+        g.beginPath();
+        g.moveTo(ll.x - k, ll.y - k);
+        g.lineTo(ll.x + k, ll.y + k);
+        g.moveTo(ll.x + k, ll.y - k);
+        g.lineTo(ll.x - k, ll.y + k);
+        g.strokeStyle = "rgba(255,236,230,.95)";
+        g.lineWidth = 2.5 / PX_M;
+        g.stroke();
+      }
       // (plan 152 phase 1) on duty with the police: every wanted one's search circle and the last few minutes' calls'
       // pins; wanted: the police near me (officers on duty, the NPC units and the station's staff) — red and blue
       const H = hud.get();

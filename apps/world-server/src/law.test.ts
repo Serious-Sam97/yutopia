@@ -542,3 +542,54 @@ test("(169 phase 1, F11a) kept: gone while wanted the stars wait; the cell's clo
   await waitFor(() => (s3.law?.jail ?? 1) === 0, 12000);
   await waitFor(() => written[14692]?.jailLeft === 0, 3000);
 });
+
+test("(169 phase 2) sight is a cone and a memory: behind an officer unseen, ahead seen; the stars fall one at a time; a change of clothes unseen isn't known till close", async () => {
+  const o = await person(14695, 14695);
+  const s = await person(14696, 14695);
+  const { r, q } = await schemaOf(s);
+  await onPoliceDuty(o);
+  const face = async (p: Person, yaw: number) => {
+    const at = me(p.room);
+    p.room.send("pos", { x: at.x, y: at.y, z: heightAt(at.x, at.y), yaw, a: 0, seq: 0, mv: 0 });
+    await sleep(150);
+  };
+  await standAt(o, FIELD.x, FIELD.z);
+  await face(o, 0); // (east: +x)
+  await standAt(s, FIELD.x + 6, FIELD.z);
+  r.law?.crime("theft", q);
+  await waitFor(() => (s.law?.stars ?? 0) === 2);
+  await waitFor(() => s.law?.seen === true);
+  // 30 m behind the officer: not seen (the cone) — where they were last seen kept, a star counting down
+  await standAt(s, FIELD.x - 30, FIELD.z);
+  await waitFor(() => s.law?.seen === false);
+  assert.ok(s.law?.last, "the last-seen mark");
+  assert.ok((s.law?.starIn ?? 0) > 0, "counting down");
+  assert.equal(s.law?.stars, 2);
+  // 30 m ahead: seen again
+  await standAt(s, FIELD.x + 30, FIELD.z);
+  await waitFor(() => s.law?.seen === true);
+  assert.equal(s.law?.known, true);
+  // behind again, and a change of clothes there: ahead at 30 m they aren't known — the officer looks past them
+  await standAt(s, FIELD.x - 30, FIELD.z);
+  await waitFor(() => s.law?.seen === false);
+  q.avatar = `${q.avatar}~`;
+  await standAt(s, FIELD.x + 30, FIELD.z);
+  await sleep(1500);
+  assert.equal(s.law?.seen, false, "not known at 30 m");
+  assert.equal(s.law?.known, false);
+  // (checked close: known, whatever they wear — and described anew)
+  await standAt(s, FIELD.x + 6, FIELD.z);
+  await waitFor(() => s.law?.seen === true);
+  await waitFor(() => s.law?.known === true);
+  // far off and unseen: the stars fall one at a time (scaled: 2 s, then 1.6 s)
+  await standAt(s, FIELD.x - 320, FIELD.z);
+  const seen: number[] = [];
+  const t0 = Date.now();
+  while (Date.now() - t0 < 9000 && (s.law?.stars ?? 0) > 0) {
+    const n = s.law?.stars ?? 0;
+    if (seen[seen.length - 1] !== n) seen.push(n);
+    await sleep(100);
+  }
+  assert.deepEqual(seen, [2, 1], `one at a time: ${seen}`);
+  assert.equal(s.law?.stars, 0);
+});

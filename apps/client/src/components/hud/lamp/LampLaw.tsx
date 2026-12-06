@@ -1,6 +1,6 @@
 "use client";
 
-import { REPORT_MS, STRIKES_A_DAY, TASER } from "@yutopia/shared/law";
+import { REPORT_MS, STAR_BLINK_MS, STRIKES_A_DAY, TASER } from "@yutopia/shared/law";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { clock, crimeName } from "@/world/law-math";
@@ -16,14 +16,42 @@ import { CrimeCards } from "./LampCrime";
 export function LawStars() {
   const stars = useHud((s) => s.law?.stars ?? 0);
   const flash = useHud((s) => !!s.law?.flash);
+  // (plan 169 phase 2: they fall one at a time — the one going blinks its last ten seconds; unseen, said so, and
+  // whether they still know what I look like)
+  const seen = useHud((s) => !!s.law?.seen);
+  const starIn = useHud((s) => s.law?.starIn ?? 0);
+  const at = useHud((s) => s.lawAt ?? 0);
+  const known = useHud((s) => s.law?.known ?? true);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!stars || seen || !starIn) return;
+    const id = setInterval(() => tick((n) => n + 1), 500);
+    return () => clearInterval(id);
+  }, [stars, seen, starIn]);
   if (!stars) return null;
+  const left = starIn ? Math.max(0, starIn - (performance.now() - at)) : 0;
+  const going = !seen && starIn > 0 && left <= STAR_BLINK_MS;
+  const P = lang() === "pt";
   return (
-    <div className={`l-law-stars${flash ? " flash" : ""}`} data-lamp-stars={stars}>
+    <div className={`l-law-stars${flash && !going ? " flash" : ""}`} data-lamp-stars={stars}>
       {[0, 1, 2, 3, 4].map((i) => (
-        <b key={i} className={i < stars ? "" : "o"}>
+        <b key={i} className={i < stars ? (going && i === stars - 1 ? "going" : "") : "o"}>
           ★
         </b>
       ))}
+      <i className={seen ? "seen" : ""} data-lamp-sight={seen ? "seen" : known ? "lost" : "unknown"}>
+        {seen
+          ? P
+            ? "À VISTA"
+            : "IN SIGHT"
+          : known
+            ? P
+              ? "SEM CONTATO VISUAL"
+              : "LOST VISUAL"
+            : P
+              ? "NÃO TE RECONHECEM"
+              : "THEY DON'T KNOW YOU"}
+      </i>
     </div>
   );
 }

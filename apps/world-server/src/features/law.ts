@@ -19,12 +19,15 @@ import {
   CUFF_REACH,
   circleR,
   circleShift,
+  DESC_CLOSE,
   DRAG_MS,
   DRAG_REACH,
   DRAG_STIFF,
+  DRIFT,
   dispatchLine,
   FIRED_MS,
   HANDS_MIN_MS,
+  inSight,
   jailMs,
   KNEEL_STARS,
   type LawBoard,
@@ -46,6 +49,7 @@ import {
   REPEAT_MS,
   REPORT_MS,
   RUN_SPEED,
+  SEARCH,
   SEAT_REACH,
   SHOTS_HEARD,
   SHOUT_GIVEUP_MS,
@@ -160,6 +164,16 @@ interface Rec {
   ox: number;
   oy: number;
   shiftAt: number;
+  /** (plan 169 phase 2) as last seen: when, where, heading (a unit vector) and how fast; the car they drove ("" on
+   *  foot) and what they wore; seen right now; a unit's search spots are laid in the circle from these */
+  desc: { car: string; look: string };
+  lastAt: number;
+  lastX: number;
+  lastY: number;
+  hx: number;
+  hy: number;
+  hv: number;
+  seenNow: boolean;
   /** (plan 169 phase 1) kept by the API: read once when they come (`loaded`), what was last written (`kept`); their
    *  bookings this week (the cell's time by them: phase 10) */
   loaded: boolean;
@@ -216,6 +230,9 @@ interface Cop {
   level: number;
   /** (plan 152 F3a) the faded walk in: the fade sent at */
   fadeAt: number;
+  /** (plan 169 phase 2) searching: whose circle, the spot it's going to look at (the k-th), till when; there, looking
+   *  about till; asked someone there */
+  search?: { uid: number; x: number; y: number; k: number; until: number; lookUntil: number; said: boolean } | null;
 }
 
 const day = (now: number) => Math.floor(now / 86_400_000);
@@ -279,6 +296,14 @@ registerFeature((room: WorldRoom) => {
         shiftAt: 0,
         ordered: false,
         booked: null,
+        desc: { car: "", look: "" },
+        lastAt: 0,
+        lastX: 0,
+        lastY: 0,
+        hx: 0,
+        hy: 0,
+        hv: 0,
+        seenNow: false,
         loaded: false,
         kept: "",
         priors: 0,
@@ -310,6 +335,42 @@ registerFeature((room: WorldRoom) => {
   const eyes = (level: number, x: number, y: number, z: number) => ({ x, y, z: overFloor(level, z) + EYE });
   const sees = (level: number, a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) =>
     room.sight?.(level, a, b) ?? true;
+  // ── (plan 169 phase 2) sight is a cone and a memory ──
+  /** what they'd be described by, now: the car they drive ("" on foot), what they wear */
+  const descOf = (p: Player) => ({ car: p.busy.startsWith("drive:") ? p.busy.slice(6) : "", look: p.avatar });
+  /** still as described? (a car left, another taken, a change of clothes: not them, to a unit that isn't close) */
+  const asDescribed = (r: Rec, p: Player) => {
+    const d = descOf(p);
+    return d.car === r.desc.car && d.look === r.desc.look;
+  };
+  /** seen by this one — an officer (a player: their facing, their torch) or a unit (theirs always lit at night) — as
+   *  the cone has it, the ray clear, and known for who they are (as described, or checked close) */
+  const spots = (
+    r: Rec,
+    p: Player,
+    o: { x: number; y: number; yaw: number; beam: boolean; eye: { x: number; y: number; z: number } },
+  ) =>
+    inSight(o, p, night(), o.beam) &&
+    sees(p.level, o.eye, eyes(p.level, p.x, p.y, p.z)) &&
+    (asDescribed(r, p) || Math.hypot(o.x - p.x, o.y - p.y) <= DESC_CLOSE);
+  const officerEye = (o: Player) => ({
+    x: o.x,
+    y: o.y,
+    yaw: byteToYaw(o.yaw),
+    beam: !!o.torch,
+    eye: eyes(o.level, o.x, o.y, o.z),
+  });
+  /** seen: the circle on them, the description fresh, the way they're going noted */
+  const sighted = (r: Rec, p: Player, now: number) => {
+    place(r, p.x, p.y, p.level, now);
+    r.seenAt = now;
+    r.desc = descOf(p);
+    const w = wheelOf(p);
+    const v = w ? w.speed : r.pace;
+    const yaw = byteToYaw(p.yaw);
+    const [hx, hy] = w && w.speed > 0.5 ? [w.v.vx / w.speed, w.v.vz / w.speed] : [Math.cos(yaw), Math.sin(yaw)];
+    Object.assign(r, { lastAt: now, lastX: p.x, lastY: p.y, hx, hy, hv: v > 0.6 ? (w ? DRIFT.car : DRIFT.foot) : 0 });
+  };
   /** the ground's height under an NPC on its floor (the land's, out on it) */
   const npcZ = (level: number, x: number, y: number, z: number) =>
     (room.gridFor(0, level).onLand(x, y) ? room.groundOf(0, level, x, y) : 0) + z;
@@ -377,6 +438,10 @@ registerFeature((room: WorldRoom) => {
     // (the circle where it was done — an officer seeing them moves it; plan 152: never centred on them)
     place(r, pd.x, pd.y, pd.level, now);
     r.seenAt = now;
+    // (plan 169 phase 2: seen at it — described as they are now; no way they were heading known yet)
+    const who = playerOf(pd.uid);
+    if (who) r.desc = descOf(who);
+    Object.assign(r, { lastAt: now, lastX: pd.x, lastY: pd.y, hv: 0 });
     const call: LawCall = {
       id: pd.id,
       kind: pd.kind,
@@ -683,6 +748,14 @@ registerFeature((room: WorldRoom) => {
       charges: r.charges,
       booked: r.jail ? r.booked : null,
       kneel: kneels(r, p),
+      // (plan 169 phase 2)
+      seen: r.stars > 0 && r.seenNow,
+      starIn:
+        r.stars > 0 && !r.seenNow && !r.cuffedBy
+          ? Math.max(0, Math.round(((out ? lostAfter(r.stars) : searchAfter(r.stars)) * T - (now - r.seenAt)) / T))
+          : 0,
+      last: r.stars > 0 && !r.seenNow && r.lastAt ? { x: Math.round(r.lastX), y: Math.round(r.lastY) } : null,
+      known: r.stars > 0 ? asDescribed(r, p) : true,
     };
   };
   // (plan 152: any storey of a building in the circle counts — upstairs is no way out of it)
@@ -708,7 +781,7 @@ registerFeature((room: WorldRoom) => {
     else if (!kn && p.act === "law-kneel") act(p, "", "", 0);
     const self = selfOf(r, p);
     // (the clocks left change every send: not a change)
-    const s = JSON.stringify({ ...self, jailLeft: 0, firedLeft: 0 });
+    const s = JSON.stringify({ ...self, jailLeft: 0, firedLeft: 0, starIn: self.starIn ? 1 : 0, last: null });
     if (s === r.sent && !now && t - r.sentAt < 5000) return;
     r.sent = s;
     r.sentAt = t;
@@ -1338,6 +1411,8 @@ registerFeature((room: WorldRoom) => {
     y: c.npc.y,
     z: (c.level === 0 ? npcZ(0, c.npc.x, c.npc.y, 0) : 0) + EYE,
   });
+  /** (plan 169 phase 2) a unit's eyes: where it faces; its torch lit at night */
+  const copEyes = (c: Cop) => ({ x: c.npc.x, y: c.npc.y, yaw: byteToYaw(c.npc.yaw), beam: true, eye: copEye(c) });
   /** does `p` see this spot (their eyes to a standing body's chest there)? */
   const seenFrom = (p: Player, x: number, y: number) =>
     Math.hypot(p.x - x, p.y - y) < 120 && sees(0, eyes(p.level, p.x, p.y, p.z), { x, y, z: npcZ(0, x, y, 0) + 1.2 });
@@ -1462,19 +1537,33 @@ registerFeature((room: WorldRoom) => {
     }
     // far: dropped off near them by a car (the chase's drive skipped) — only out of their sight, both where they are
     // and where they're set down
-    if (c.level === 0 && d > 70 && now - c.hopAt > 6000 && !seenFrom(p, n.x, n.y)) {
+    // (plan 169 phase 2: near where they're known to be — themselves while seen, else the circle's middle)
+    const kx = r.seenNow ? p.x : r.cx;
+    const ky = r.seenNow ? p.y : r.cy;
+    if (c.level === 0 && Math.hypot(n.x - kx, n.y - ky) > 70 && now - c.hopAt > 6000 && !seenFrom(p, n.x, n.y)) {
       c.hopAt = now;
-      const a0 = Math.atan2(n.y - p.y, n.x - p.x);
+      const a0 = Math.atan2(n.y - ky, n.x - kx);
       for (const k of [0, 0.7, -0.7, 1.4, -1.4, 2.4, -2.4, Math.PI]) {
-        const at = room.gridFor(0, 0).nearestOpen(p.x + Math.cos(a0 + k) * 35, p.y + Math.sin(a0 + k) * 35, 10);
+        const at = room.gridFor(0, 0).nearestOpen(kx + Math.cos(a0 + k) * 35, ky + Math.sin(a0 + k) * 35, 10);
         if (!at || seenFrom(p, at.x, at.y)) continue;
         Object.assign(n, { x: at.x, y: at.y });
         c.pts = [];
         break;
       }
     }
-    const seen = d < OFFICER_SEES && sees(0, copEye(c), eyes(p.level, p.x, p.y, p.z));
+    // (plan 169 phase 2: what this unit sees — its cone; told over the radio while any officer has them in sight)
+    const seen = spots(r, p, copEyes(c)) || (r.seenNow && d < OFFICER_SEES);
     const helpless = !!p.downAt || r.hands || r.tased > now;
+    // (nobody has them in sight: the unit doesn't know where they are — it searches the circle: to where they were
+    // last seen, then on the way they were going, then spot after spot of it, looking about, asking people)
+    if (!r.seenNow && !seen && !r.cuffedBy) {
+      n.held = "taser";
+      if (n.act === "law-aim") n.act = "";
+      c.cuffing = null;
+      search(c, r, now);
+      return;
+    }
+    c.search = null;
     n.held = "taser";
     // (F1a) at a stopped car's wheel: dragged out at the door
     const w = wheelOf(p);
@@ -1554,6 +1643,46 @@ registerFeature((room: WorldRoom) => {
     if (n.act === "law-aim" && now - n.actAt > 900) n.act = "";
     // (closing in: at a walk once they've been told and stand still — no need to run at them)
     if (d > 1.4) goTo(c, { x: p.x, y: p.y }, now);
+  };
+  /** (plan 169 phase 2) a unit with nobody in sight: the last-seen place first, then on along their heading, then a
+   *  spot of the circle after another (each looked over from where it stands: turned about), a word asked of
+   *  whoever's near */
+  const search = (c: Cop, r: Rec, now: number) => {
+    const n = c.npc;
+    const at = c.search;
+    const there = at && Math.hypot(n.x - at.x, n.y - at.y) < 3;
+    if (!at || at.uid !== r.uid || now >= at.until || (there && now >= at.lookUntil)) {
+      const k = at && at.uid === r.uid ? at.k + 1 : 0;
+      let to: { x: number; y: number };
+      if (k === 0 && r.lastAt) to = { x: r.lastX, y: r.lastY };
+      else if (k === 1 && r.hv > 0) to = { x: r.lastX + r.hx * 30, y: r.lastY + r.hy * 30 };
+      else {
+        const a = Math.random() * Math.PI * 2;
+        const q = Math.sqrt(Math.random()) * circleR(r.stars) * 0.8;
+        to = { x: r.cx + Math.cos(a) * q, y: r.cy + Math.sin(a) * q };
+      }
+      const open = room.gridFor(0, 0).nearestOpen(to.x, to.y, 12) ?? to;
+      c.search = { uid: r.uid, x: open.x, y: open.y, k, until: now + 40_000, lookUntil: 0, said: false };
+      goTo(c, open, now);
+      return;
+    }
+    if (there) {
+      // (looking about: a quarter turn a tick — its cone sweeps the place)
+      c.pts = [];
+      if (!at.lookUntil) at.lookUntil = now + 2500;
+      n.yaw = (n.yaw + 40) & 255;
+      if (!at.said) {
+        at.said = true;
+        const near = room.npcMind?.lookers(0, n.x, n.y, SEARCH.ask)[0];
+        if (near)
+          say2(
+            n,
+            r.desc.car ? "Seen a car come through here, fast?" : "Seen someone run through here?",
+            r.desc.car ? "Viu um carro passar por aqui, correndo?" : "Viu alguém passar correndo por aqui?",
+            now,
+          );
+      }
+    } else if (!c.pts.length) goTo(c, at, now);
   };
   /** (plan 152 F7a) NPC units: idle, two posted (when under two of us on duty); someone wanted, a unit a star (up to
    *  four in all) — at 4★ and over even with players on duty. Each wanted one gets their units, the nearest first. */
@@ -1775,31 +1904,31 @@ registerFeature((room: WorldRoom) => {
       }
       if (r.stars > 0 && p && !r.cuffedBy) {
         // an officer sees them: the circle on them
-        const at = eyes(p.level, p.x, p.y, p.z);
+        // (plan 169 phase 2: the cone, by the hour, a torch's beam; known by their description or from close)
         const seenBy =
-          cops0.some(
-            (o) =>
-              o.uid !== p.uid &&
-              sameStreet(o.level, p.level) &&
-              Math.hypot(o.x - p.x, o.y - p.y) <= OFFICER_SEES &&
-              sees(p.level, eyes(o.level, o.x, o.y, o.z), at),
-          ) ||
-          cops.some(
-            (c) =>
-              c.downUntil <= now &&
-              c.npc.level === p.level &&
-              Math.hypot(c.npc.x - p.x, c.npc.y - p.y) <= OFFICER_SEES &&
-              sees(p.level, copEye(c), at),
-          );
-        if (seenBy) {
-          place(r, p.x, p.y, p.level, now);
-          r.seenAt = now;
-        } else if (
-          !inCircle(r, p) ? now - r.seenAt > lostAfter(r.stars) * T : now - r.seenAt > searchAfter(r.stars) * T
-        ) {
-          clear(r);
+          cops0.some((o) => o.uid !== p.uid && sameStreet(o.level, p.level) && spots(r, p, officerEye(o))) ||
+          cops.some((c) => c.downUntil <= now && c.npc.level === p.level && spots(r, p, copEyes(c)));
+        const was = r.seenNow;
+        r.seenNow = seenBy;
+        if (seenBy) sighted(r, p, now);
+        else {
+          // (just lost: the circle drifts on the way they were going, a while)
+          if (r.hv > 0 && now - r.lastAt < DRIFT.ms * T) {
+            r.cx += r.hx * r.hv * 0.5;
+            r.cy += r.hy * r.hv * 0.5;
+          }
+          // (the stars fall one at a time: each its own wait, the last taking the rest with it)
+          if (!inCircle(r, p) ? now - r.seenAt > lostAfter(r.stars) * T : now - r.seenAt > searchAfter(r.stars) * T) {
+            if (r.stars > 1) {
+              r.stars--;
+              r.seenAt = now;
+              sync(r.uid, true);
+              pushBoard(true);
+            } else clear(r);
+          }
         }
-      }
+        if (was !== seenBy) sync(r.uid, true);
+      } else r.seenNow = false;
       if (p) sync(r.uid);
     }
     // NPC officers (F3a, plan 152 F7a)

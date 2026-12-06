@@ -63,7 +63,7 @@ export function lawMessages(room: Room, c: LawHost) {
     // (plan 152: the server's clocks as time left — mine from now, never compared with its own)
     const now = Date.now();
     const L = { ...m, jail: m.jail ? now + m.jailLeft : 0, fired: m.fired ? now + m.firedLeft : 0 };
-    hud.set({ law: L });
+    hud.set({ law: L, lawAt: performance.now() });
     news(was, L);
   });
   room.onMessage("law:board", (m: ServerMessages["law:board"]) => hud.set({ lawBoard: m }));

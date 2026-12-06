@@ -61,6 +61,43 @@ export const REPORT_MS = 12_000;
 export const circleR = (stars: number) => 60 + 30 * stars;
 /** An officer sees a wanted suspect this far (with the server's sight): the circle moves to them. */
 export const OFFICER_SEES = 55;
+/** (plan 169 phase 2) Sight: a cone ahead (140°) — 55 m by day, 30 m at night, 55 m again down a torch's or a
+ *  spotlight's beam (50°) — and 12 m all round (heard: steps, a breath). The ray is the server's. */
+export const SIGHT = {
+  cone: (140 * Math.PI) / 180,
+  day: OFFICER_SEES,
+  night: 30,
+  near: 12,
+  beam: OFFICER_SEES,
+  beamCone: (50 * Math.PI) / 180,
+} as const;
+/** Is `s` within what `o` (facing `yaw`, rad) can see — `night` 0 day … 1 night, `beam` a torch or spotlight on? */
+export function inSight(
+  o: { x: number; y: number; yaw: number },
+  s: { x: number; y: number },
+  night: number,
+  beam = false,
+): boolean {
+  const dx = s.x - o.x;
+  const dy = s.y - o.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= SIGHT.near) return true;
+  let off = Math.atan2(dy, dx) - o.yaw;
+  off = Math.abs(Math.atan2(Math.sin(off), Math.cos(off)));
+  if (off > SIGHT.cone / 2) return false;
+  const k = Math.max(0, Math.min(1, night));
+  const reach = beam && off <= SIGHT.beamCone / 2 ? SIGHT.beam : SIGHT.day + (SIGHT.night - SIGHT.day) * k;
+  return d <= reach;
+}
+/** (plan 169 phase 2) what the units go by: on foot or the car they were in, what they wore — changed unseen, the
+ *  units pass them by till they're seen at it again or checked this close (m) */
+export const DESC_CLOSE = 8;
+/** …the circle drifts on the way they were heading when last seen, this fast (m/s), this long (ms) */
+export const DRIFT = { foot: 2.2, car: 9, ms: 20_000 } as const;
+/** …a star's last seconds, blinking (ms) */
+export const STAR_BLINK_MS = 10_000;
+/** …a unit searching: a new spot of the circle to look at this often (ms), a word asked of someone this near (m) */
+export const SEARCH = { every: 9000, ask: 6 } as const;
 /** Out of the circle and unseen by any officer this long (ms): the stars flash, then go. */
 export const lostAfter = (stars: number) => 12_000 + 4000 * stars;
 /** In the circle but unseen this long: they go too (the search gives up). */
@@ -247,6 +284,12 @@ export interface LawSelf {
   booked: { by: string; charges: CrimeKind[]; stars: number } | null;
   /** (plan 152) kneeling (hands up at 3★+, or ordered) */
   kneel: boolean;
+  /** (plan 169 phase 2) seen by an officer right now; unseen: ms till the next star falls (0: not counting), where I
+   *  was last seen; do they still have my description (false: changed car or clothes unseen) */
+  seen?: boolean;
+  starIn?: number;
+  last?: { x: number; y: number } | null;
+  known?: boolean;
 }
 /** (plan 152) A booking on the record (the MDT's records): who, for what, by whom, when */
 export interface LawRecord {

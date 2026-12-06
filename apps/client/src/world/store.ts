@@ -731,6 +731,8 @@ export interface HudState {
   /** (plan 146) my own law as the server last told it (stars, circle, cuffs, the cell); the police board (everyone's);
    *  a crime I saw (R reports it till its `until`, server ms); my cuffing someone (an officer: whom, done at — ms) */
   law: import("@yutopia/shared/law").LawSelf | null;
+  /** (plan 169 phase 2) when it came (performance.now): its clocks (a star's fall) run from then */
+  lawAt?: number;
   lawBoard: import("@yutopia/shared/law").LawBoard | null;
   lawSaw: import("@yutopia/shared/law").LawSaw | null;
   /** (plan 152: `what` — the cuffs, a drag out of a car, a booking) */

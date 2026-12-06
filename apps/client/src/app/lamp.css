@@ -918,6 +918,25 @@ html.lamp-ui .auth button[type="submit"].deck-btn {
 .lamp .l-law-stars.flash b:not(.o) {
   animation: l-law-flash 0.5s steps(1, end) infinite;
 }
+/* (plan 169 phase 2) the star about to fall: its last ten seconds; under them, whether I'm seen */
+.lamp .l-law-stars {
+  flex-wrap: wrap;
+}
+.lamp .l-law-stars b.going {
+  animation: l-law-flash 0.28s steps(1, end) infinite;
+}
+.lamp .l-law-stars i {
+  flex-basis: 100%;
+  text-align: right;
+  font: 600 10px / 1.4 var(--f-sans);
+  letter-spacing: 0.14em;
+  font-style: normal;
+  color: rgba(239, 233, 220, 0.7);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+.lamp .l-law-stars i.seen {
+  color: #f0564a;
+}
 @keyframes l-law-flash {
   50% {
     color: rgba(239, 233, 220, 0.18);
