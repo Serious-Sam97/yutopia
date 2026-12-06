@@ -402,3 +402,12 @@ happens if you get out early or the car is wrecked.
   1989 voicemail); the call shows and says the page's — Portuguese by a pt-BR voice, English by an en-US one, a man's
   name first where the browser has one, any of the language else (`voiceFor`, waiting for Chrome's late list); his
   texts after a decline go in the page's language. (Not heard here: the preview browser has no voices.)
+- **Phase 7 (Apps as manifests, the Store) — 2026-12-06.** `components/hud/phone/apps.ts`: every app one manifest
+  (`id, name, icon, kind: base | optional | job, tint, badge, cat, desc, soon`); Home (`homeApps(settings)`: on the
+  phone, in my order), Settings → Home screen, the route (`canOpen`: an optional app not installed opens Home) and
+  the Store read it. **The Store installs and removes**: GET puts it in `settings.installed` (kept in the account;
+  the API and shared now drop repeats — Pest found them kept), on Home, and a notice says so ("Added to your Home
+  screen", the Store's mark in the app's tint); Remove asks, then takes it off Home and out of the order. Weather and
+  Car are listed SOON till phases 9 and 10 make them; Tape Deck, Snake '89 and the Horoscope stay SOON. The old
+  "Maps · GPS" coming-soon row is gone (Maps is built in). Pest: installed kept, deduped, removed.
+  `e2e/phone-store.spec.ts` (install → Home → reload → still there → remove) runs at phase 11, Weather made.

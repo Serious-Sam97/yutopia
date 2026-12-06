@@ -80,6 +80,8 @@ const IC = {
   // (plan 144) the Bank (a columned front), the Jobs (a briefcase)
   bank: "M3.5 9.5 12 4.5l8.5 5M5 9.5h14M6.5 10v7M10 10v7M14 10v7M17.5 10v7M4 19.5h16",
   briefcase: "M4 8h16v11H4zM9 8V5.5h6V8M4 13h16M11 12.5h2v2h-2z",
+  cloud: "M7 18.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.2A3.5 3.5 0 0 0 7 18.5z",
+  car: "M4 16v-3.5l2-5h12l2 5V16M4 16h16v2.5h-2.5V16M6.5 16v2.5H4M4 12.5h16M7.5 14h.01M16.5 14h.01",
 } as const;
 export type IconName = keyof typeof IC;
 

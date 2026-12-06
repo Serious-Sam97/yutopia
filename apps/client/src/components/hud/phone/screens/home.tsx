@@ -5,8 +5,9 @@ import { type Key, useTr } from "@/lib/i18n";
 import type { AppId } from "@/world/phone/store";
 import { usePhone } from "@/world/phone/store";
 import { useWorld } from "../../ctx";
+import { appDef, homeApps } from "../apps";
 import s from "../phone.module.css";
-import { cx, growFrom, Ic, type IconName, NpcFace, PFace, vortexUrl, Wallpaper, when } from "../ui";
+import { cx, growFrom, Ic, NpcFace, PFace, vortexUrl, Wallpaper, when } from "../ui";
 
 // The boot (once a session, over the screen) and the home screen: Reminders, the round grid, the badges.
 
@@ -23,29 +24,6 @@ export function Boot() {
       <div className={s.by}>M. VEX SYSTEMS · 1989 / 20XX</div>
     </div>
   );
-}
-
-export type HomeApp = { id: AppId; icon: IconName | "vortex" };
-const APPS: HomeApp[] = [
-  { id: "phone", icon: "phone" },
-  { id: "messages", icon: "messages" },
-  { id: "camera", icon: "camera" },
-  { id: "gallery", icon: "gallery" },
-  { id: "vortex", icon: "vortex" },
-  { id: "store", icon: "store" },
-  { id: "maps", icon: "maps" },
-  { id: "bank", icon: "bank" },
-  { id: "jobs", icon: "briefcase" },
-  { id: "settings", icon: "settings" },
-];
-
-/** (plan 173) Home's apps in my order (Settings → Home screen): the ones I placed, then the rest as they come. */
-export function homeApps(order: readonly string[]): HomeApp[] {
-  const at = (id: string) => {
-    const i = order.indexOf(id);
-    return i < 0 ? order.length + APPS.findIndex((a) => a.id === id) : i;
-  };
-  return [...APPS].sort((a, b) => at(a.id) - at(b.id));
 }
 
 // (plan 173, look A) Home: the Reminders card — what you missed, newest first, Enter goes to it — over a grid of
@@ -66,7 +44,8 @@ export function Home() {
   const [pointed, setPointed] = useState<AppId | null>(null);
   const ph = w?.phone;
   const order = usePhone((p) => p.settings.order);
-  const apps = useMemo(() => homeApps(order), [order]);
+  const installed = usePhone((p) => p.settings.installed);
+  const apps = useMemo(() => homeApps({ order, installed }), [order, installed]);
   const pages = Math.max(1, Math.ceil(apps.length / PER_PAGE));
   const shown = apps.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
   // (the pointed app: the one the focus is on — useNav marks it, a frame on)
@@ -91,7 +70,7 @@ export function Home() {
     });
   }, [ph, page, pages, shown.length]);
   if (!ph) return null;
-  const badge: Partial<Record<AppId, number>> = { messages: unread, phone: missed, vortex: vortexUnread };
+  const badge = { unread, missed, vortex: vortexUnread };
   return (
     <>
       <Wallpaper id={wp} />
@@ -103,14 +82,15 @@ export function Home() {
               key={a.id}
               type="button"
               className={cx(s.app4, s[`t_${a.id}`])}
+              style={a.tint ? { background: a.tint } : undefined}
               data-app={a.id}
               data-app-i={i}
               data-nav-start={i === 0 ? "" : undefined}
-              aria-label={t(`app_${a.id}` as Key)}
+              aria-label={t(a.name)}
               onClick={(e) => {
                 growFrom(e.currentTarget);
                 if (a.id === "camera") ph.camera.open();
-                else ph.open(a.id);
+                else ph.open(a.id as AppId);
               }}
             >
               {a.icon === "vortex" ? (
@@ -119,12 +99,12 @@ export function Home() {
               ) : (
                 <Ic n={a.icon} size={24} />
               )}
-              {(badge[a.id] ?? 0) > 0 && <em className={s.badge4}>{badge[a.id]}</em>}
+              {a.badge && badge[a.badge] > 0 && <em className={s.badge4}>{badge[a.badge]}</em>}
             </button>
           ))}
         </div>
         <div className={s.appName} data-app-name>
-          {pointed ? t(`app_${pointed}` as Key) : " "}
+          {pointed ? t(appDef(pointed)?.name ?? (`app_${pointed}` as Key)) : " "}
         </div>
         <div className={s.dots}>
           {Array.from({ length: pages }, (_, i) => (
@@ -221,4 +201,4 @@ function Reminders() {
     </section>
   );
 }
-const isApp = (a: string): a is AppId => APPS.some((x) => x.id === a);
+const isApp = (a: string): a is AppId => !!appDef(a) && !appDef(a)?.soon;

@@ -189,7 +189,9 @@ export function parsePhoneSettings(x: unknown): PhoneSettings {
     vibrate: typeof o.vibrate === "boolean" ? o.vibrate : d.vibrate,
     favourites: ids(o.favourites, 12),
     installed: Array.isArray(o.installed)
-      ? o.installed.filter((s): s is string => typeof s === "string" && /^[a-z0-9-]{1,32}$/.test(s)).slice(0, 40)
+      ? [
+          ...new Set(o.installed.filter((s): s is string => typeof s === "string" && /^[a-z0-9-]{1,32}$/.test(s))),
+        ].slice(0, 40)
       : [],
     order: Array.isArray(o.order)
       ? [...new Set(o.order.filter((s): s is string => typeof s === "string" && /^[a-z0-9-]{1,32}$/.test(s)))].slice(

@@ -86,7 +86,7 @@ class Phone
                 ? (int) max(0, min(100, round($in['volume'] / 10) * 10)) : $d['volume'],
             'vibrate' => is_bool($in['vibrate'] ?? null) ? $in['vibrate'] : $d['vibrate'],
             'favourites' => $ids($in['favourites'] ?? [], 12),
-            'installed' => array_slice(array_values(array_filter((array) ($in['installed'] ?? []), fn ($s) => is_string($s) && preg_match('/^[a-z0-9-]{1,32}$/', $s))), 0, 40),
+            'installed' => array_slice(array_values(array_unique(array_filter((array) ($in['installed'] ?? []), fn ($s) => is_string($s) && preg_match('/^[a-z0-9-]{1,32}$/', $s)))), 0, 40),
             // (plan 173) Home's order: app ids
             'order' => array_slice(array_values(array_unique(array_filter((array) ($in['order'] ?? []), fn ($s) => is_string($s) && preg_match('/^[a-z0-9-]{1,32}$/', $s)))), 0, 40),
             'shareLocation' => ($in['shareLocation'] ?? null) === true,

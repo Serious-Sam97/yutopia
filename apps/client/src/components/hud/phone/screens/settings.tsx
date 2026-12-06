@@ -4,12 +4,12 @@ import { CASE_IDS, CASES, RINGTONES, type Ringtone, TEXT_TONES, WALLPAPERS } fro
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Key, useTr } from "@/lib/i18n";
 import { previewRing, textTone, ui } from "@/world/phone/sounds";
-import { phone, top, usePhone } from "@/world/phone/store";
+import { type AppId, phone, top, usePhone } from "@/world/phone/store";
 import { useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
+import { APPS, type AppDef, homeApps, onPhone } from "../apps";
 import s from "../phone.module.css";
 import { cx, Head, Ic, type IconName, navItems, PFace, Toggle, vortexUrl, Wallpaper } from "../ui";
-import { homeApps } from "./home";
 
 // Settings (wallpaper, sounds, the case, theme, text size, vibrate, sleep
 // mode = Do-not-disturb, about), the Vortex Store (a shell for now: the
@@ -441,8 +441,9 @@ export function HomeOrder() {
   const w = useWorld();
   const ph = w?.phone;
   const order = usePhone((p) => p.settings.order);
+  const installed = usePhone((p) => p.settings.installed);
   const wp = usePhone((p) => p.settings.wallpaper);
-  const apps = useMemo(() => homeApps(order), [order]);
+  const apps = useMemo(() => homeApps({ order, installed }), [order, installed]);
   const [held, setHeld] = useState<string | null>(null);
   const live = useRef({ held });
   live.current = { held };
@@ -453,7 +454,7 @@ export function HomeOrder() {
         if (n === "left" || n === "right") return true;
         if (n !== "up" && n !== "down") return false;
         const h = live.current.held;
-        const ids = homeApps(phone.get().settings.order).map((a) => a.id as string);
+        const ids = homeApps(phone.get().settings).map((a) => a.id as string);
         const i = ids.indexOf(h ?? "");
         const j = i + (n === "up" ? -1 : 1);
         if (i < 0 || j < 0 || j >= ids.length) return true;
@@ -500,7 +501,7 @@ export function HomeOrder() {
                   ui("tap", 0.4);
                 }}
               >
-                <span className={cx(s.app4, s[`t_${a.id}`])}>
+                <span className={cx(s.app4, s[`t_${a.id}`])} style={a.tint ? { background: a.tint } : undefined}>
                   {a.icon === "vortex" ? (
                     // biome-ignore lint/performance/noImgElement: inline SVG data URL
                     <img alt="" src={vortexUrl("smug")} draggable={false} />
@@ -508,7 +509,7 @@ export function HomeOrder() {
                     <Ic n={a.icon} size={15} />
                   )}
                 </span>
-                {t(`app_${a.id}` as Key)}
+                {t(a.name)}
                 <em>{held === a.id ? "↑ ↓" : i < 12 ? "" : `${Math.floor(i / 12) + 1}`}</em>
               </button>
             ))}
@@ -607,20 +608,55 @@ export function About() {
 }
 
 // ── the Vortex Store (a shell: the storefront and what's coming) ───────────
-const COMING = [
-  { id: "maps", icon: "maps" as IconName, bg: "linear-gradient(150deg,#4d5a5c,#2c3436)", cat: "tools" },
-  { id: "tape", icon: "music" as IconName, bg: "linear-gradient(150deg,#ffb35c,#b5562f)", cat: "music" },
-  { id: "snake", icon: "play" as IconName, bg: "linear-gradient(150deg,#8aa04a,#3d5a1a)", cat: "games" },
-  { id: "horoscope", icon: "star" as IconName, bg: "linear-gradient(150deg,#a98bff,#4b1aa0)", cat: "weird" },
-];
+// (plan 173 phase 7) The Store: the optional apps — get one (it's on Home, a notice says so), open it, remove it
+// (asked first); the ones not made yet are listed, SOON. Kept in the account (settings.installed).
 export function Store() {
   const t = useTr();
   const w = useWorld();
   const ph = w?.phone;
   const st = usePhone((p) => p.settings);
   const [cat, setCat] = useState("all");
-  const [asked, setAsked] = useState<string[]>([]);
+  const [sure, setSure] = useState<string | null>(null);
+  useEffect(() => {
+    if (!sure) return;
+    const id = setTimeout(() => setSure(null), 4000);
+    return () => clearTimeout(id);
+  }, [sure]);
   if (!ph) return null;
+  const optional = APPS.filter((a) => a.kind === "optional" && (cat === "all" || a.cat === cat));
+  const mine = optional.filter((a) => onPhone(a, st));
+  const more = optional.filter((a) => !onPhone(a, st));
+  const install = (a: AppDef) => {
+    ph.setSettings({ installed: [...new Set([...st.installed, a.id])] });
+    ui("connect", 0.5);
+    ph.notify({ kind: "app", title: t(a.name), body: t("phAddedApp"), app: a.id, mark: "store", tint: a.tint });
+  };
+  const remove = (a: AppDef) => {
+    if (sure !== a.id) return setSure(a.id);
+    setSure(null);
+    ph.setSettings({
+      installed: st.installed.filter((x) => x !== a.id),
+      order: st.order.filter((x) => x !== a.id),
+    });
+    ui("back", 0.5);
+  };
+  const tile = (a: AppDef) => (
+    <span className={cx(s.tile, s[`t_${a.id}`])} style={a.tint ? { background: a.tint } : undefined}>
+      <Ic n={a.icon === "vortex" ? "store" : a.icon} />
+    </span>
+  );
+  const row = (a: AppDef, right: React.ReactNode) => (
+    <div key={a.id} className={s.sapp} data-store-app={a.id}>
+      {tile(a)}
+      <div style={{ minWidth: 0, flex: 1 }}>
+        <div className={s.nm}>{t(a.name)}</div>
+        <div className={s.sub} style={{ whiteSpace: "normal" }}>
+          {a.desc ? t(a.desc) : ""}
+        </div>
+      </div>
+      {right}
+    </div>
+  );
   return (
     <>
       <Wallpaper id={st.wallpaper} dim />
@@ -629,52 +665,69 @@ export function Store() {
         <div className={s.scroll}>
           <div className={s.feat}>
             <div className={s.orb} />
-            <small>{t("phSoon")}</small>
             <b>{t("phStoreFeature")}</b>
             <span>{t("phStoreBy")}</span>
           </div>
           <div className={s.chips}>
-            {(["all", "games", "tools", "music", "weird"] as const).map((c) => (
+            {(["all", "tools", "games", "music", "weird"] as const).map((c) => (
               <button key={c} type="button" className={cx(cat === c && s.on)} onClick={() => setCat(c)} data-nav>
                 {t(`cat_${c}` as Key)}
               </button>
             ))}
           </div>
-          <div className={s.glass} style={{ borderRadius: 16 }}>
-            {(cat === "all" || cat === "tools") && (
-              <div className={s.sapp}>
-                <span className={cx(s.tile, s.t_messages)}>
-                  <Ic n="messages" />
-                </span>
-                <div>
-                  <div className={s.nm}>{t("app_messages")}</div>
-                  <div className={s.sub}>{t("phInstalled")}</div>
-                </div>
-                <button type="button" className={s.get} data-nav onClick={() => ph.open("messages")}>
-                  {t("phOpen")}
-                </button>
+          {mine.length > 0 && (
+            <>
+              <div className={s.sec}>{t("phOnPhone")}</div>
+              <div className={s.glass} style={{ borderRadius: 16 }}>
+                {mine.map((a) =>
+                  row(
+                    a,
+                    <span style={{ display: "flex", gap: 6, flex: "none" }}>
+                      <button
+                        type="button"
+                        className={s.get}
+                        data-nav
+                        data-store-open={a.id}
+                        onClick={() => ph.open(a.id as AppId)}
+                      >
+                        {t("phOpen")}
+                      </button>
+                      <button
+                        type="button"
+                        className={cx(s.get, s.later, sure === a.id && s.srowBad)}
+                        data-nav
+                        data-store-remove={a.id}
+                        onClick={() => remove(a)}
+                      >
+                        {sure === a.id ? t("phRemoveAppSure") : t("phRemoveApp")}
+                      </button>
+                    </span>,
+                  ),
+                )}
               </div>
-            )}
-            {COMING.filter((a) => cat === "all" || a.cat === cat).map((a) => (
-              <div key={a.id} className={s.sapp}>
-                <span className={s.tile} style={{ background: a.bg }}>
-                  <Ic n={a.icon} />
-                </span>
-                <div style={{ minWidth: 0 }}>
-                  <div className={s.nm}>{t(`store_${a.id}` as Key)}</div>
-                  <div className={s.sub}>{t(`store_${a.id}_d` as Key)}</div>
-                </div>
-                <button
-                  type="button"
-                  className={cx(s.get, s.later)}
-                  data-nav
-                  onClick={() => setAsked((x) => [...new Set([...x, a.id])])}
-                >
-                  {asked.includes(a.id) ? "✓" : t("phSoon")}
-                </button>
+            </>
+          )}
+          {more.length > 0 && (
+            <>
+              <div className={s.sec}>{t("phMoreApps")}</div>
+              <div className={s.glass} style={{ borderRadius: 16 }}>
+                {more.map((a) =>
+                  row(
+                    a,
+                    a.soon ? (
+                      <button type="button" className={cx(s.get, s.later)} disabled data-store-soon={a.id}>
+                        {t("phSoon")}
+                      </button>
+                    ) : (
+                      <button type="button" className={s.get} data-nav data-store-get={a.id} onClick={() => install(a)}>
+                        {t("phInstall")}
+                      </button>
+                    ),
+                  ),
+                )}
               </div>
-            ))}
-          </div>
+            </>
+          )}
         </div>
       </div>
     </>

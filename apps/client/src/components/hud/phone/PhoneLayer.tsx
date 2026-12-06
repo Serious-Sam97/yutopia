@@ -7,6 +7,7 @@ import { prefs } from "@/lib/prefs";
 import { phone, top, usePhone } from "@/world/phone/store";
 import { useHud } from "@/world/store";
 import { useWorld } from "../ctx";
+import { canOpen } from "./apps";
 import s from "./phone.module.css";
 import { CallScreen } from "./screens/call";
 import { Gps, GpsHud } from "./screens/gps";
@@ -177,7 +178,10 @@ function BootVeil() {
 
 function Route() {
   const sc = usePhone(top);
+  const installed = usePhone((p) => p.settings.installed);
   const arg = sc.arg ?? "";
+  // (plan 173 phase 7) an app not on the phone (removed, never installed): Home
+  if (!canOpen(sc.app, { installed })) return <Home />;
   switch (sc.app) {
     case "boot":
       return <Boot />;

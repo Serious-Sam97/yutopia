@@ -82,6 +82,15 @@ it('keeps the volume in tens and Home\'s order (plan 173)', function () {
     expect($res->json('settings.volume'))->toBe(100);
 });
 
+it('keeps the Store\'s apps in the account: installed, removed, kept over a new session (plan 173)', function () {
+    [$ana] = phonePeople();
+    $res = $this->actingAs($ana)->putJson('/api/phone', ['settings' => ['installed' => ['weather', 'car', 'weather', 'Bad App', ['x']]]])->assertOk();
+    expect($res->json('settings.installed'))->toBe(['weather', 'car']);
+    expect($this->actingAs($ana)->getJson('/api/phone')->json('settings.installed'))->toBe(['weather', 'car']);
+    $this->actingAs($ana)->putJson('/api/phone', ['settings' => ['installed' => ['car']]])->assertOk();
+    expect($this->actingAs($ana)->getJson('/api/phone')->json('settings.installed'))->toBe(['car']);
+});
+
 it('lets a job\'s person text someone in their own thread, read-only (plan 173)', function () {
     [$ana] = phonePeople();
     internalCall($this, 'POST', '/api/internal/phone/npc-text', ['user_id' => $ana->id, 'who' => 'nico', 'name' => 'Nico', 'body' => 'A red Ken by the diner.', 'pt' => 'Um Ken vermelho perto do diner.', 'app' => 'burner'])->assertOk();
