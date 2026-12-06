@@ -1,15 +1,14 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { type Key, useTr } from "@/lib/i18n";
 import type { AppId } from "@/world/phone/store";
 import { usePhone } from "@/world/phone/store";
-import { useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
-import { cx, hhmm, Ic, type IconName, useNow, vortexUrl, Wallpaper } from "../ui";
+import { cx, growFrom, Ic, type IconName, PFace, vortexUrl, Wallpaper, when } from "../ui";
 
-// The boot (once a session) and the home screen: a clock and where you are,
-// the 3×3 grid (GTA's), the badges.
+// The boot (once a session, over the screen) and the home screen: Reminders, the round grid, the badges.
 
 export function Boot() {
   const t = useTr();
@@ -40,65 +39,136 @@ const APPS: { id: AppId; icon: IconName | "vortex" }[] = [
   { id: "settings", icon: "settings" },
 ];
 
+// (plan 173, look A) Home: the Reminders card — what you missed, newest first, Enter goes to it — over a grid of
+// round icons, four across, no labels: the pointed one's name under them (GTA VI's), twelve a page.
+const PER_PAGE = 12;
+const COLS = 4;
 export function Home() {
   const t = useTr();
   const w = useWorld();
-  const now = useNow();
   const wp = usePhone((p) => p.settings.wallpaper);
   const unread = usePhone((p) => p.threads.reduce((n, x) => n + (x.muted || x.kind === "vortex" ? 0 : x.unread), 0));
   const vortexUnread = usePhone((p) => p.threads.find((x) => x.kind === "vortex")?.unread ?? 0);
   const missed = usePhone(
     (p) => p.threads.filter((x) => x.unread > 0 && x.last?.kind === "call" && x.last.from !== p.me.uid).length,
   );
-  const room = useHud((h) => h.me?.areaName || h.worldName);
-  const near = useHud((h) => h.heardBy.length);
+  const sel = usePhone((p) => p.sel);
+  const [page, setPage] = useState(0);
+  const [pointed, setPointed] = useState<AppId | null>(null);
   const ph = w?.phone;
+  const pages = Math.max(1, Math.ceil(APPS.length / PER_PAGE));
+  const shown = APPS.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
+  // (the pointed app: the one the focus is on — useNav marks it, a frame on)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read again whenever the focus or the page moves
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>("[data-screen] [data-nav-on]");
+    setPointed((el?.dataset.app as AppId | undefined) ?? null);
+  }, [sel, page]);
+  // (← on a page's first column, → on its last: the page before, the next)
+  useEffect(() => {
+    if (!ph || pages < 2) return;
+    return ph.navFirst((n) => {
+      if (n !== "left" && n !== "right") return false;
+      const el = document.querySelector<HTMLElement>("[data-screen] [data-nav-on]");
+      const i = Number(el?.dataset.appI ?? -1);
+      if (i < 0) return false;
+      const col = i % COLS;
+      if (n === "right" && (col === COLS - 1 || i === shown.length - 1) && page < pages - 1) setPage(page + 1);
+      else if (n === "left" && col === 0 && page > 0) setPage(page - 1);
+      else return false;
+      return true;
+    });
+  }, [ph, page, pages, shown.length]);
   if (!ph) return null;
   const badge: Partial<Record<AppId, number>> = { messages: unread, phone: missed, vortex: vortexUnread };
-  const date = now.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
   return (
     <>
       <Wallpaper id={wp} />
       <div className={s.content}>
-        <div className={cx(s.widget, s.glass)}>
-          <div className={s.t}>{hhmm(now)}</div>
-          <div className={s.d}>{date}</div>
-          <div className={s.w}>
-            <span style={{ color: "var(--cya)" }}>
-              <Ic n="maps" size={14} />
-            </span>
-            {(near ? t("phNearby").replace("{n}", String(near)) : t("phNearbyNone")).replace("{room}", room)}
-          </div>
-          {/* (plan 87: the flashlight button gone — the torch is an item, lit from the left hand: key 1) */}
-        </div>
-        <div className={s.grid} data-cols="3">
-          {APPS.map((a) => (
+        <Reminders />
+        <div className={s.grid4}>
+          {shown.map((a, i) => (
             <button
               key={a.id}
               type="button"
-              className={s.app}
-              data-nav
+              className={cx(s.app4, s[`t_${a.id}`])}
               data-app={a.id}
-              onClick={() => (a.id === "camera" ? ph.camera.open() : ph.open(a.id))}
+              data-app-i={i}
+              data-nav-start={i === 0 ? "" : undefined}
+              aria-label={t(`app_${a.id}` as Key)}
+              onClick={(e) => {
+                growFrom(e.currentTarget);
+                if (a.id === "camera") ph.camera.open();
+                else ph.open(a.id);
+              }}
             >
-              <span className={cx(s.tile, s[`t_${a.id}`])}>
-                {a.icon === "vortex" ? (
-                  // biome-ignore lint/performance/noImgElement: inline SVG data URL
-                  <img alt="" src={vortexUrl("smug")} draggable={false} />
-                ) : (
-                  <Ic n={a.icon} size={30} />
-                )}
-              </span>
-              {t(`app_${a.id}` as Key)}
-              {(badge[a.id] ?? 0) > 0 && <span className={s.badge}>{badge[a.id]}</span>}
+              {a.icon === "vortex" ? (
+                // biome-ignore lint/performance/noImgElement: inline SVG data URL
+                <img alt="" src={vortexUrl("smug")} draggable={false} />
+              ) : (
+                <Ic n={a.icon} size={24} />
+              )}
+              {(badge[a.id] ?? 0) > 0 && <em className={s.badge4}>{badge[a.id]}</em>}
             </button>
           ))}
         </div>
+        <div className={s.appName} data-app-name>
+          {pointed ? t(`app_${pointed}` as Key) : " "}
+        </div>
         <div className={s.dots}>
-          <i className={s.on} />
-          <i />
+          {Array.from({ length: pages }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the pages are their numbers
+            <i key={i} className={cx(i === page && s.on)} />
+          ))}
         </div>
       </div>
     </>
+  );
+}
+
+// What you missed (plan 173, Notices): unread threads and missed calls, newest first — three shown, the rest counted.
+function Reminders() {
+  const t = useTr();
+  const w = useWorld();
+  const ph = w?.phone;
+  const me = usePhone((p) => p.me.uid);
+  const threads = usePhone((p) => p.threads);
+  const items = threads.filter((x) => x.unread > 0 && !x.muted && x.last && x.last.from !== me);
+  const total = items.reduce((n, x) => n + x.unread, 0);
+  if (!ph) return null;
+  return (
+    <section className={cx(s.rem, s.glass)} data-reminders>
+      <h3>
+        {t("phReminders")}
+        {total > 0 && <small className={s.remN}>{t("phRemNew").replace("{n}", String(total))}</small>}
+      </h3>
+      {items.length === 0 && <p className={s.remNone}>{t("phRemNone")}</p>}
+      {items.slice(0, 3).map((x) => {
+        const m = x.last as NonNullable<typeof x.last>;
+        const name = ph.threadName(x);
+        const line =
+          m.kind === "call"
+            ? t(m.call?.video ? "phMissedVideo" : "phMissed")
+            : m.kind === "photo"
+              ? t("phPhoto")
+              : m.body;
+        return (
+          <button
+            key={x.id}
+            type="button"
+            className={s.ri}
+            data-soft={t("phSoftOpen")}
+            onClick={() => ph.openThread(x.id)}
+          >
+            <PFace avatar={ph.avatarOf(x.kind === "direct" ? (x.members[0] ?? 0) : m.from)} name={name} size={28} />
+            <span className={s.riT}>
+              <b>{name}</b>
+              <span className={cx(m.kind === "call" && s.riBad)}>{line}</span>
+            </span>
+            <time>{when(m.at)}</time>
+          </button>
+        );
+      })}
+    </section>
   );
 }

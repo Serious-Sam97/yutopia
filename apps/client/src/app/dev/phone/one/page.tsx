@@ -27,7 +27,7 @@ function stand(): unknown {
 
 function fakeWorld(): Any {
   const base: Any = {
-    session: { user: { id: ME.uid, name: ME.name }, avatar: {} },
+    session: { user: { id: ME.uid, name: ME.name }, avatar: {}, world: { name: "Yutopia Demo" } },
     me: { x: 0, y: 0 },
     level: "0",
     room: null,
@@ -44,6 +44,7 @@ function fakeWorld(): Any {
     photoTilt() {},
     flashPerson() {},
     togglePhone() {},
+    worldHour: () => 13 + 52 / 60, // (the town's 13:52, as the mocks)
   };
   return new Proxy(base, { get: (t, k) => (k in t ? t[k as string] : stand()) });
 }

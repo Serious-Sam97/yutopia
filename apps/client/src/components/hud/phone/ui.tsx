@@ -9,6 +9,8 @@ import { type NavRect, navPlace } from "@/world/phone/nav";
 import { ui } from "@/world/phone/sounds";
 import type { PhotoRef } from "@/world/phone/store";
 import { phone, usePhone } from "@/world/phone/store";
+import { useHud } from "@/world/store";
+import { useWorld } from "../ctx";
 import { Face } from "../Face";
 import s from "./phone.module.css";
 
@@ -133,12 +135,23 @@ export function dayLabel(at: number): string {
 export const secs = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 
 // ── the OS's chrome ────────────────────────────────────────────────────────
+// (plan 173) the world's clock — the town's hour, not the machine's —, Do-not-disturb's moon, a dot on a call
 export function StatusBar() {
-  const now = useNow();
+  const w = useWorld();
+  const now = useNow(5000);
+  const dnd = useHud((h) => h.me?.status === "dnd");
+  const onCall = useHud((h) => h.phone.onCall);
+  const hour = typeof w?.worldHour === "function" ? w.worldHour() : null;
   return (
     <div className={s.sb}>
-      <span>{hhmm(now)}</span>
+      <span data-status-clock>{hour === null || !Number.isFinite(hour) ? hhmm(now) : clockOf(hour)}</span>
       <span className={s.sbR}>
+        {onCall && <i className={s.sbCall} role="img" aria-label={tr("phOnCall")} />}
+        {dnd && (
+          <span className={s.sbDnd} role="img" aria-label={tr("phDnd")}>
+            <Ic n="moon" size={11} fill />
+          </span>
+        )}
         <span className={s.bars}>
           <i style={{ height: 4 }} />
           <i style={{ height: 6 }} />
@@ -152,6 +165,11 @@ export function StatusBar() {
       </span>
     </div>
   );
+}
+/** an hour of the day (0–24, fractional) as hh:mm */
+export function clockOf(h: number): string {
+  const m = Math.floor((((h % 24) + 24) % 24) * 60);
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
 export function Wallpaper({ id, dim }: { id: string; dim?: boolean }) {
@@ -261,6 +279,7 @@ export function navRects(items: HTMLElement[]): NavRect[] {
 }
 const memory = new Map<string, number>(); // a screen's key → where the focus was
 let selEl: HTMLElement | null = null;
+let restored = ""; // the screen whose place was put back (till then its first draw's 0 isn't remembered)
 
 function enterOn(it: HTMLElement) {
   if (it instanceof HTMLSelectElement) {
@@ -332,7 +351,7 @@ export function useNav(root: RefObject<HTMLDivElement | null>, ph: Phone | null,
     const at = Math.min(sel, items.length - 1);
     const it = items[at];
     selEl = it ?? null;
-    memory.set(key, at);
+    if (restored === key) memory.set(key, at);
     if (it) {
       it.dataset.navOn = "";
       if (kbd) it.classList.add(s.navSel);
@@ -351,8 +370,22 @@ export function useNav(root: RefObject<HTMLDivElement | null>, ph: Phone | null,
   }, [root]);
   useEffect(() => {
     selEl = null;
-    phone.set({ sel: memory.get(key) ?? 0 });
-  }, [key]);
+    // (where you were on it; new, where it says to start — Home's first app — or the top)
+    const el = root.current;
+    const start = el ? navItems(el).findIndex((x) => x.hasAttribute("data-nav-start")) : -1;
+    phone.set({ sel: memory.get(key) ?? Math.max(0, start) });
+    restored = key;
+  }, [key, root]);
+}
+
+// (plan 173: motion) an app grows from its icon: the icon's middle, in the screen's own px, for .content's origin
+export function growFrom(icon: HTMLElement) {
+  const root = icon.closest<HTMLElement>("[data-screen]");
+  if (!root) return;
+  const r = root.getBoundingClientRect();
+  const k = r.width / (root.offsetWidth || 1);
+  const b = icon.getBoundingClientRect();
+  root.style.setProperty("--from", `${(b.left + b.width / 2 - r.left) / k}px ${(b.top + b.height / 2 - r.top) / k}px`);
 }
 
 // The soft keys (plan 173): one line at the foot of the screen — what Enter, Backspace and the option do here.

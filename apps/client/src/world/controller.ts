@@ -2530,6 +2530,10 @@ export class WorldController {
     this.tp?.setHour(this.hour);
   }
   private hour = spHour(Date.now());
+  /** (plan 173) the town's hour now (0–24): the phone's clock */
+  worldHour(): number {
+    return this.hour;
+  }
 
   // ── third person (world/tp, its own chunk) ─────────────────────────────────
   // The only view (iso retired: docs/plan/50-the-volume.md, phase 7): a three.js

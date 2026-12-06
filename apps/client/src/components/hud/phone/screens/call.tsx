@@ -311,7 +311,7 @@ function VideoCall({ name, uid }: { name: string; uid: number }) {
   const myCam = ph?.calls.myCamera() ?? null;
   if (!ph || !c) return null;
   return (
-    <div style={{ position: "absolute", inset: 0 }} data-video-call>
+    <div className={s.night} style={{ position: "absolute", inset: 0 }} data-video-call>
       <VideoSlot el={theirs} className={s.far} />
       {!theirs && (
         <div
@@ -327,7 +327,7 @@ function VideoCall({ name, uid }: { name: string; uid: number }) {
         </div>
       )}
       <div className={s.vname}>
-        <div className={s.nm} style={{ fontSize: 18 }}>
+        <div className={s.nm} style={{ fontSize: "calc(18px * var(--ts, 1))" }}>
           {name}
         </div>
         <div className={s.sub} style={{ color: "var(--cya)" }}>

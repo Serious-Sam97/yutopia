@@ -63,7 +63,7 @@ export function Settings() {
                 {t("phYourId")}
               </div>
               <div className={cx(s.idNum, s.holoText)}>{me.uid}</div>
-              <div className={s.sub} style={{ whiteSpace: "normal", fontSize: 11 }}>
+              <div className={s.sub} style={{ whiteSpace: "normal", fontSize: "calc(11px * var(--ts, 1))" }}>
                 {t("phYourIdHint")}
               </div>
             </div>
@@ -129,10 +129,21 @@ export function Settings() {
             )}
             {row("info", "#2c2840", t("phAbout"), chev(""), () => ph.go({ app: "settings", view: "about" }))}
           </div>
-          <p className={s.sub} style={{ whiteSpace: "normal", fontSize: 11, margin: "8px 6px", lineHeight: 1.4 }}>
+          <p
+            className={s.sub}
+            style={{ whiteSpace: "normal", fontSize: "calc(11px * var(--ts, 1))", margin: "8px 6px", lineHeight: 1.4 }}
+          >
             {t("phSleepHint")}
           </p>
-          <p className={s.sub} style={{ whiteSpace: "normal", fontSize: 11, margin: "0 6px 8px", lineHeight: 1.4 }}>
+          <p
+            className={s.sub}
+            style={{
+              whiteSpace: "normal",
+              fontSize: "calc(11px * var(--ts, 1))",
+              margin: "0 6px 8px",
+              lineHeight: 1.4,
+            }}
+          >
             {t("gpsShareHint")}
           </p>
         </div>
@@ -378,11 +389,11 @@ export function About() {
   return (
     <>
       <Wallpaper id="orb" />
-      <div className={s.content}>
+      <div className={cx(s.content, s.night)}>
         <Head title={t("phAbout")} ph={ph} />
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", marginTop: 20 }}>
           <div className={s.orb} style={{ width: 90, height: 90 }} />
-          <div className={cx(s.wm, s.holoText)} style={{ fontSize: 24, marginTop: 34 }}>
+          <div className={cx(s.wm, s.holoText)} style={{ fontSize: "calc(24px * var(--ts, 1))", marginTop: 34 }}>
             VORTEX
           </div>
           <p className={s.empty} style={{ padding: "16px 12px" }}>

@@ -59,29 +59,67 @@ function phoneScreen(): Texture | null {
   c.height = 256;
   const g = c.getContext("2d");
   if (!g) return null;
+  // (plan 173, look A: the phone's Home as others see it — the portal wallpaper, the Reminders card, four round
+  // icons a row in their colours)
   const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "#3a0a5e");
-  grad.addColorStop(0.55, "#7a1f8a");
-  grad.addColorStop(1, "#ff2d95");
+  grad.addColorStop(0, "#1a0633");
+  grad.addColorStop(1, "#0a0118");
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 256);
-  g.fillStyle = "#ffb3e0";
+  const glow = (x: number, y: number, r: number, col: string) => {
+    const rg = g.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, col);
+    rg.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = rg;
+    g.fillRect(0, 0, 128, 256);
+  };
+  glow(26, 0, 110, "rgba(90,27,122,0.95)");
+  glow(128, 256, 100, "rgba(11,75,90,0.9)");
+  // the Reminders card
+  g.fillStyle = "rgba(255,255,255,0.14)";
   g.beginPath();
-  g.arc(64, 82, 26, 0, Math.PI * 2);
+  g.roundRect(9, 22, 110, 62, 10);
   g.fill();
+  g.fillStyle = "rgba(231,220,255,0.85)";
+  g.fillRect(17, 30, 38, 4);
+  for (let r = 0; r < 2; r++) {
+    g.fillStyle = r ? "#7a3bdc" : "#ff2d95";
+    g.beginPath();
+    g.arc(23, 47 + r * 22, 6, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = "rgba(246,242,255,0.8)";
+    g.fillRect(34, 43 + r * 22, 52, 4);
+    g.fillStyle = "rgba(196,185,230,0.6)";
+    g.fillRect(34, 50 + r * 22, 70, 3);
+  }
+  // the round grid, four a row
+  const ICONS = [
+    "#14d6b4",
+    "#ff4fa3",
+    "#a86bff",
+    "#ffb35c",
+    "#3ec5ff",
+    "#ff2d95",
+    "#ff8a3d",
+    "#4fd18b",
+    "#ffd25c",
+    "#7a3bdc",
+    "#00e5d0",
+    "#4b4f6b",
+  ];
+  ICONS.forEach((col, i) => {
+    g.fillStyle = col;
+    g.beginPath();
+    g.arc(22 + (i % 4) * 28, 112 + Math.floor(i / 4) * 30, 10, 0, Math.PI * 2);
+    g.fill();
+  });
+  // the pointed one's ring, and the glass's sheen
   g.strokeStyle = "#00e5d0";
-  g.lineWidth = 5;
+  g.lineWidth = 2.5;
   g.beginPath();
-  g.arc(64, 82, 41, 0, Math.PI * 2);
+  g.arc(50, 112, 13.5, 0, Math.PI * 2);
   g.stroke();
-  g.fillStyle = "rgba(255,255,255,0.75)";
-  for (let r = 0; r < 2; r++)
-    for (let i = 0; i < 3; i++) {
-      g.beginPath();
-      g.roundRect(22 + i * 31, 150 + r * 32, 22, 22, 6);
-      g.fill();
-    }
-  g.fillStyle = "rgba(255,255,255,0.18)";
+  g.fillStyle = "rgba(255,255,255,0.12)";
   g.beginPath();
   g.moveTo(6, 6);
   g.lineTo(42, 6);

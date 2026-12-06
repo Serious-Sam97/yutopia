@@ -2,6 +2,7 @@
 
 import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTr } from "@/lib/i18n";
+import { prefs } from "@/lib/prefs";
 import { phone, top, usePhone } from "@/world/phone/store";
 import { useHud } from "@/world/store";
 import { useWorld } from "../ctx";
@@ -59,7 +60,7 @@ function PhoneLayerInner() {
     <div
       className={cx(s.layer, theme === "light" && s.light)}
       // (plan 173: every font of the sheet is calc(px × --ts): Text size moves them all)
-      style={{ fontSize: 14, ["--ts" as never]: textSize === "small" ? 0.9 : textSize === "large" ? 1.16 : 1 }}
+      style={{ fontSize: 14, ["--ts" as never]: textSize === "small" ? 0.98 : textSize === "large" ? 1.24 : 1.1 }}
       data-phone
     >
       {camera ? <Viewfinder /> : open ? <PhoneDock /> : <Peek />}
@@ -84,6 +85,16 @@ function PhoneDock() {
   useNav(root, ph, key);
   const car = useHud((h) => !!h.phone.car);
   const place = useDockPlace(car, settings.size);
+  // (plan 173: motion) deeper: the app grows from its icon; back: it slides in from the left; reduced motion: fades
+  // (sticky till the depth changes again: a re-render mustn't swap the animation and replay it)
+  const lastDepth = useRef(depth);
+  const dirRef = useRef<"fwd" | "back" | "same">("same");
+  if (depth !== lastDepth.current) {
+    dirRef.current = depth > lastDepth.current ? "fwd" : "back";
+    lastDepth.current = depth;
+  }
+  const dir = dirRef.current;
+  const rm = prefs().reducedMotion;
   const mobile = typeof window !== "undefined" && window.matchMedia?.("(max-width: 640px)").matches;
   if (!ph) return null;
   return (
@@ -96,7 +107,7 @@ function PhoneDock() {
     >
       <div className={cx(s.phone, settings.case === "vortex" && s.vortexCase)} style={caseVars(settings.case) as never}>
         <span className={s.vol} />
-        <div className={s.screen} ref={root} data-screen={key}>
+        <div className={s.screen} ref={root} data-screen={key} data-dir={dir} data-rm={rm ? "" : undefined}>
           <span className={s.punch} />
           {screen.app !== "boot" && <StatusBar />}
           <Route />

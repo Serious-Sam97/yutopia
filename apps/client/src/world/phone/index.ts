@@ -270,7 +270,16 @@ export class Phone {
   }
   private lockedOut = false;
 
+  // something on the screen that takes a move first (Home's pages at the grid's edge): true, taken
+  private navFirstFn: ((n: Nav) => boolean) | null = null;
+  navFirst(f: (n: Nav) => boolean) {
+    this.navFirstFn = f;
+    return () => {
+      if (this.navFirstFn === f) this.navFirstFn = null;
+    };
+  }
   nav(n: Nav) {
+    if (this.navFirstFn?.(n)) return;
     if (n === "back" && this.navs.size === 0) return this.back();
     for (const f of this.navs) f(n);
   }

@@ -179,7 +179,7 @@ function Bubble({ children, data }: { children: ReactNode; data?: string }) {
         padding: "7px 10px",
         borderRadius: "12px 12px 12px 3px",
         background: "rgba(255,255,255,.09)",
-        fontSize: 13,
+        fontSize: "calc(13px * var(--ts, 1))",
         lineHeight: 1.35,
         whiteSpace: "normal",
       }}

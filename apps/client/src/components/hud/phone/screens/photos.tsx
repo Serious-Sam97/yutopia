@@ -131,8 +131,8 @@ export function PhotoView({ id }: { id: number }) {
         // biome-ignore lint/performance/noImgElement: a photo from the API
         <img alt="" src={p.url} />
       )}
-      <div style={{ padding: "12px 16px", font: "11.5px/1.5 var(--font-body)", color: "var(--dim)" }}>
-        <b style={{ color: "#fff", font: "600 13px var(--font-body)", display: "block" }}>
+      <div className={s.photoMeta}>
+        <b>
           {mine ? "" : `${ph.nameOf(p.owner)} · `}
           {video ? t("phVideos").replace(/s$/, "") : p.selfie ? "Selfie" : t("app_camera")} ·{" "}
           {t(`filter_${p.filter}` as Key)}
@@ -154,7 +154,7 @@ export function PhotoView({ id }: { id: number }) {
             rel="noreferrer"
             data-nav
             className={s.cbtnWrap}
-            style={{ fontSize: 10 }}
+            style={{ fontSize: "calc(10px * var(--ts, 1))" }}
           >
             <b className={s.cbtn} style={{ width: 44, height: 44, background: "rgba(255,255,255,.1)" }}>
               <Ic n="dl" size={19} />
@@ -210,7 +210,7 @@ export function PhotoView({ id }: { id: number }) {
             rel="noreferrer"
             data-nav
             className={s.cbtnWrap}
-            style={{ fontSize: 10 }}
+            style={{ fontSize: "calc(10px * var(--ts, 1))" }}
           >
             <b className={s.cbtn} style={{ width: 44, height: 44, background: "rgba(255,255,255,.1)" }}>
               <Ic n="dl" size={19} />

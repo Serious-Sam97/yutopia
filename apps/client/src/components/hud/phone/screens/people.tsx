@@ -164,7 +164,10 @@ export function AddContact() {
             <Ic n="search" size={18} />
           </button>
         </form>
-        <p className={s.sub} style={{ whiteSpace: "normal", margin: "8px 4px", fontSize: 11.5 }}>
+        <p
+          className={s.sub}
+          style={{ whiteSpace: "normal", margin: "8px 4px", fontSize: "calc(11.5px * var(--ts, 1))" }}
+        >
           {t("phAddHint")}
         </p>
         {err && <p className={s.empty}>{err}</p>}
@@ -181,7 +184,7 @@ export function AddContact() {
             }}
           >
             <PFace avatar={found.avatar} name={found.name} size={72} />
-            <div className={s.nm} style={{ fontSize: 16 }}>
+            <div className={s.nm} style={{ fontSize: "calc(16px * var(--ts, 1))" }}>
               {found.name}
             </div>
             <div className={s.sub}>ID {found.uid}</div>
@@ -245,7 +248,7 @@ export function ContactCard({ uid }: { uid: number }) {
         </Head>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, marginTop: 6 }}>
           <PFace avatar={ph.avatarOf(uid)} name={name} size={96} status={c?.online ? "on" : "off"} />
-          <div className={s.callNm} style={{ fontSize: 22 }}>
+          <div className={s.callNm} style={{ fontSize: "calc(22px * var(--ts, 1))" }}>
             {name}
           </div>
           <div className={cx(s.sub, c?.online && s.subLive)}>{c ? whereOf(c, t) : ""}</div>
@@ -518,7 +521,7 @@ export function VortexCard() {
   return (
     <>
       <Wallpaper id="vortex" />
-      <div className={s.content}>
+      <div className={cx(s.content, s.night)}>
         <Head title="" ph={ph} />
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: 4 }}>
           <VxFace size={128} mood="malicious" />

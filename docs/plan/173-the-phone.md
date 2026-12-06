@@ -315,3 +315,14 @@ happens if you get out early or the car is wrecked.
   wheel and holds the phone at the chest (`cars.ts phoneArm`, eased; a call keeps the body's own ear pose); on a
   bike the hands stay on the bars. The away keys (a use, Tab, the pack) act on foot only — in a seat E and Q are
   the gears.
+- 2026-12-06 — **phase 4 (the look) built.** Look A as tokens on `.layer`, one set a theme (`.light` day: frosted
+  lilac page, ink text; `--btn` for every round and pill button), and a `.night` reset for the screens that stay
+  dark in either theme (a call, a video call, a photo, About, Vortex, the peek, the call pill — all were dark ink on
+  dark in light). Round icons 4 across, 12 a page with real pages (← → at the grid's edge flips, dots under it),
+  the pointed app's name over the dock, **Reminders** on Home (unread threads not muted, up to 3, `data-reminders`).
+  The status bar reads the world's clock (`controller.worldHour`), a DND moon and a dot on a call. Motion: an app
+  grows from its icon (`--from`), back slides, 150–220 ms, reduced motion fades. Text size normal is 1.1 (large
+  1.24, small 0.98); the Store's poster headline is capped so it holds at large. Sheet cleaned: `.widget*`,
+  `.grid`, `.app`, `.soon`, `.hint` gone, inline colours into classes (`subUnread`, `reactReply`, `photoMeta`),
+  the light exceptions last in the file. The phone in the hand (`props.ts phoneScreen`) redrawn in A. Checked:
+  `/dev/phone` dark / light / light-large sheets read by eye, `phone-reach.spec` 31/31, biome + tsc clean.

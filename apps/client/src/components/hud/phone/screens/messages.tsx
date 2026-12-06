@@ -128,8 +128,11 @@ export function Messages() {
                   <div className={s.col}>
                     <div className={s.nm}>{label(th)}</div>
                     <div
-                      className={cx(s.sub, th.unread > 0 && th.last?.kind === "call" && s.subMissed)}
-                      style={th.unread ? { color: "#fff" } : undefined}
+                      className={cx(
+                        s.sub,
+                        th.unread > 0 && s.subUnread,
+                        th.unread > 0 && th.last?.kind === "call" && s.subMissed,
+                      )}
                     >
                       {lastLine(th, me, (u) => ph.nameOf(u), t)}
                     </div>
@@ -225,7 +228,10 @@ export function Thread({ id }: { id: number }) {
           <ThreadIcon th={th} size={36} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className={s.nm}>{label(th)}</div>
-            <div className={cx(s.sub, (contact?.online || inRoom) && s.subLive)} style={{ fontSize: 11 }}>
+            <div
+              className={cx(s.sub, (contact?.online || inRoom) && s.subLive)}
+              style={{ fontSize: "calc(11px * var(--ts, 1))" }}
+            >
               {where}
             </div>
           </div>
@@ -341,7 +347,7 @@ export function Thread({ id }: { id: number }) {
                         {quoted && (
                           <div
                             style={{
-                              fontSize: 11,
+                              fontSize: "calc(11px * var(--ts, 1))",
                               opacity: 0.75,
                               borderLeft: "2px solid currentColor",
                               paddingLeft: 6,
@@ -401,7 +407,7 @@ export function Thread({ id }: { id: number }) {
                             setReacting(null);
                             input.current?.focus();
                           }}
-                          style={{ color: "#fff" }}
+                          className={s.reactReply}
                         >
                           <Ic n="reply" size={18} />
                         </button>
@@ -606,7 +612,7 @@ export function NewThread({ group }: { group: boolean }) {
           </label>
         )}
         <label className={s.srch}>
-          <span style={{ fontSize: 12, color: "var(--mute)" }}>{t("phTo")}</span>
+          <span style={{ fontSize: "calc(12px * var(--ts, 1))", color: "var(--mute)" }}>{t("phTo")}</span>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("phSearchTeam")} data-nav />
         </label>
         <div className={s.scroll}>
