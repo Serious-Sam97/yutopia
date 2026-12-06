@@ -13,6 +13,7 @@ import {
   LAW,
   type LawBoard,
   type LawCall,
+  type LawPlate,
   type LawSaw,
   type LawSelf,
   type LawSheet,
@@ -1130,4 +1131,61 @@ test("(169 phase 11, F10a) the kit by rank: the rack, the strip, priority 3 and 
   } finally {
     process.env.YUTOPIA_LAW_COPS = "0";
   }
+});
+test("(169 phase 12) the patrol car: the plate of the car ahead read by itself; the PA stops it from the word; the spotlight a Sergeant's", async () => {
+  const o = await person(14801, 14801);
+  await onPoliceDuty(o);
+  const { r, q } = await schemaOf(o);
+  await waitFor(() => !!r.npcDrivers, 5000);
+  const plates: (LawPlate | null)[] = [];
+  const pas: { line: number; sid: string }[] = [];
+  const stopped: unknown[] = [];
+  const spots: boolean[] = [];
+  o.room.onMessage("law:plate", (m: LawPlate | null) => plates.push(m));
+  o.room.onMessage("law:pa", (m: { line: number; sid: string }) => pas.push(m));
+  o.room.onMessage("law:stopped", (m: unknown) => stopped.push(m));
+  o.room.onMessage("law:spot", (m: { on: boolean }) => spots.push(m.on));
+  // at the sedan's wheel
+  const car = [...r.state.objects.values()].find(
+    (c) =>
+      c.kind === "car" && c.props.includes('"police"') && !c.props.includes('"offroad"') && !c.props.includes('"van"'),
+  );
+  assert.ok(car);
+  const at = parkedPose({ x: car.x, y: car.y, yaw: car.yaw, props: JSON.parse(car.props) });
+  await standAt(o, at.x + 1.5, at.y, 0);
+  o.room.send("car:enter", { id: car.id, seat: 0 });
+  await waitFor(() => q.busy.startsWith("drive:"), 4000);
+  const mine = r.state.vehicles.get(q.busy.slice(6));
+  assert.ok(mine);
+  // a townsperson's car rolling: mine set down 10 m behind it, going its way
+  const s = r.law?.life?.spawn("stolencar", q);
+  assert.ok(s);
+  const v = r.state.vehicles.get(s.npc.car);
+  assert.ok(v);
+  await waitFor(() => v.vx * Math.cos(v.a) + v.vz * Math.sin(v.a) > 1.2, 30_000);
+  const tail = () => {
+    mine.a = v.a;
+    mine.x = v.x - Math.cos(v.a) * 10;
+    mine.z = v.z - Math.sin(v.a) * 10;
+  };
+  tail();
+  await waitFor(() => {
+    tail();
+    return plates.some((p) => p?.vid === v.id);
+  }, 5000);
+  const read = plates.find((p) => p?.vid === v.id);
+  assert.ok(read && read.plate.length >= 4 && read.model.length > 0);
+  // the PA: heard, and the car ahead is being stopped at once
+  tail();
+  o.room.send("law:pa", { line: 0 });
+  await waitFor(() => pas.some((p) => p.sid === o.room.sessionId && p.line === 0));
+  await waitFor(() => stopped.some((m) => (m as { vid?: string } | null)?.vid === v.id), 3000);
+  // the spotlight: not a Cadet's
+  o.room.send("law:spot", { on: true });
+  await waitFor(() => o.toasts.some((t) => /spotlight is a Sergeant's/.test(t)));
+  await rankUp(o, 3);
+  o.room.send("law:spot", { on: true });
+  await waitFor(() => spots.at(-1) === true);
+  o.room.send("law:spot", { on: false });
+  await waitFor(() => spots.at(-1) === false);
 });

@@ -1,9 +1,9 @@
 import { lampWanted } from "@/lib/lamp";
 import { mixer } from "../audio";
-import type { WorldController } from "../controller";
 import { builderMouse } from "../builder";
+import type { WorldController } from "../controller";
 import { caseKey } from "../detective";
-import { lawHandsKey, lawKey, lawMouse, lawWheelKey } from "../law";
+import { lawHandsKey, lawKey, lawMouse, lawPatrolKey, lawWheelKey } from "../law";
 import { hud } from "../store";
 import { strikeKeys } from "../strike/flag";
 
@@ -177,6 +177,11 @@ export class Input {
     }
     // (plan 152 F1a) wanted at a stopped car's wheel: H puts the hands on it (before the horn's H)
     if (e.code === "KeyH" && !e.repeat && !e.metaKey && !e.ctrlKey && this.c.cars?.inCar() && lawWheelKey(this.c)) {
+      e.preventDefault();
+      return;
+    }
+    // (plan 169 phase 12) at a patrol car's wheel on duty: X the PA, N the spotlight (before the car's own keys)
+    if (!e.metaKey && !e.ctrlKey && this.c.cars?.inCar() && lawPatrolKey(this.c, e)) {
       e.preventDefault();
       return;
     }

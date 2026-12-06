@@ -932,3 +932,23 @@ export const KIT_LINES: [string, string][] = [
   ["The van, a unit sent to a call", "A van, uma viatura mandada a um chamado"],
   ["Orders to the units: block here, stand down", "Ordens às viaturas: bloquear aqui, recolher"],
 ];
+
+// ── (plan 169 phase 12) the patrol car: the plate ahead read by itself, the PA, the spotlight ──
+/** The car ahead read this far; the PA heard this far, a line every so long; its two lines. */
+export const PATROL = {
+  read: 30,
+  pa: 40,
+  paEvery: 2500,
+  lines: [
+    ["Pull over.", "Encoste."],
+    ["Stop the car, now!", "Pare o carro, agora!"],
+  ],
+} as const;
+/** What the terminal says of the car ahead */
+export interface LawPlate {
+  vid: string;
+  plate: string;
+  model: string;
+  /** on the board as stolen */
+  hot: boolean;
+}

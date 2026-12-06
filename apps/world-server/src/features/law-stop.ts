@@ -13,6 +13,7 @@ import {
   factBy,
   type LawCall,
   type LawStop,
+  PATROL,
   STOP,
   STOP_FACTS,
   STOP_MANNERS,
@@ -21,7 +22,7 @@ import {
   stopPay,
 } from "@yutopia/shared/law";
 import type { Player, Vehicle } from "../schema.ts";
-import type { WorldClient, WorldRoom } from "../WorldRoom.ts";
+import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import type { LawLife } from "./law-life.ts";
 
 export interface StopDeps {
@@ -167,11 +168,56 @@ export function lawStops(room: WorldRoom, D: StopDeps): LawStops {
     tell(null, s.officer);
   };
 
+  /** the car ahead of `mine` within `reach`, going its way (`driven`: with someone at its wheel) */
+  const ahead = (mine: Vehicle, reach: number, driven = true): Vehicle | null => {
+    let best: Vehicle | null = null;
+    let bd = reach;
+    for (const v of room.state.vehicles.values()) {
+      if (v === mine || v.role === "police") continue;
+      const dx = v.x - mine.x;
+      const dz = v.z - mine.z;
+      const d = Math.hypot(dx, dz);
+      // (ahead of me, and going my way)
+      if (d >= bd || dx * Math.cos(mine.a) + dz * Math.sin(mine.a) < 2) continue;
+      if (Math.cos(v.a - mine.a) < 0.3 || (driven && !driverOf(v))) continue;
+      best = v;
+      bd = d;
+    }
+    return best;
+  };
+  const read = new Map<string, string>();
+  // (phase 12) the PA: "Pull over" / "Stop the car, now" from a patrol car's wheel, heard 40 m — the car ahead in
+  // that reach is being stopped from the word (no 2 s of lights)
+  const paAt = new Map<string, number>();
+  room.on("law:pa", (client, m) => {
+    const o = room.state.players.get(client.sessionId);
+    const mine = o?.busy.startsWith("drive:") ? room.state.vehicles.get(o.busy.slice(6)) : undefined;
+    if (!o || !D.onDuty(o) || mine?.role !== "police") return;
+    const now = Date.now();
+    if (now - (paAt.get(o.sid) ?? 0) < PATROL.paEvery * D.T) return;
+    paAt.set(o.sid, now);
+    const line = Number(m?.line) === 1 ? 1 : 0;
+    room.broadcast("law:pa", { x: Math.round(mine.x), y: Math.round(mine.z), line, sid: o.sid });
+    const v = ahead(mine, PATROL.pa);
+    if (v && !stops.has(o.sid)) begin(o, v);
+  });
   const tick: LawStops["tick"] = (now) => {
     if (now - at < 250) return;
     at = now;
     const drivers = room.npcDrivers;
     // ── the lights behind someone: 2 s of it and they're being pulled over ──
+    // ── (phase 12) the terminal aboard: the plate of the car ahead read by itself, once a car ──
+    for (const o of D.officers()) {
+      const mine = o.busy.startsWith("drive:") ? room.state.vehicles.get(o.busy.slice(6)) : undefined;
+      const v = mine?.role === "police" ? ahead(mine, PATROL.read, false) : null;
+      if ((read.get(o.sid) ?? "") === (v?.id ?? "")) continue;
+      read.set(o.sid, v?.id ?? "");
+      const c = clientOf(o.sid);
+      if (!c) continue;
+      const ob = v ? room.state.objects.get(v.obj) : undefined;
+      const model = ob ? String(fromSchema(ob).props?.model ?? "") : "";
+      room.send(c, "law:plate", v ? { vid: v.id, plate: D.plate(v), model: model || v.kind, hot: D.hot(v.obj) } : null);
+    }
     for (const o of D.officers()) {
       if (stops.has(o.sid) || !o.busy.startsWith("drive:")) {
         behind.delete(o.sid);
@@ -182,19 +228,7 @@ export function lawStops(room: WorldRoom, D: StopDeps): LawStops {
         behind.delete(o.sid);
         continue;
       }
-      let best: Vehicle | null = null;
-      let bd: number = STOP.behind;
-      for (const v of room.state.vehicles.values()) {
-        if (v === mine || v.role === "police") continue;
-        const dx = v.x - mine.x;
-        const dz = v.z - mine.z;
-        const d = Math.hypot(dx, dz);
-        // (ahead of me, and going my way)
-        if (d >= bd || dx * Math.cos(mine.a) + dz * Math.sin(mine.a) < 2) continue;
-        if (Math.cos(v.a - mine.a) < 0.3 || !driverOf(v)) continue;
-        best = v;
-        bd = d;
-      }
+      const best = ahead(mine, STOP.behind);
       const b = behind.get(o.sid);
       if (!best) behind.delete(o.sid);
       else if (!b || b.vid !== best.id) behind.set(o.sid, { vid: best.id, since: now });

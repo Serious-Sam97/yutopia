@@ -455,3 +455,18 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: cuffs, torch, radio and ticket pad as things worn and held (the belt is phase 15's); the spotlight (phase
   12); a rack gun kept if the room dies while it's out (the record of what was issued is in memory); "hold" as an
   order.
+
+### Phase 12 — the patrol car (the plate, the PA, the spotlight's sight; its beam drawn and the cage left)
+
+- Shared `PATROL` (the car ahead read at 30 m, the PA heard 40 m, a line every 2.5 s, its two lines), `LawPlate`.
+- **The terminal aboard**: at a patrol car's wheel the car ahead going my way is read by itself, once a car —
+  `law:plate` (plate, model, on the board as stolen) → a line on the lamp (law-stop.ts `ahead`, the stop's own
+  reckoning shared).
+- **The PA** (X at the wheel; again within 4 s the second line): `law:pa` to everyone, printed for those within
+  40 m; the car ahead in that reach is being stopped from the word — no 2 s of lights.
+- **The spotlight** (N; Sergeant): `law:spot` — the officer's sight is a beam from the wheel (55 m at night down its
+  50°), as the torch's on foot.
+- Test: world-server "(169 phase 12)".
+- Left: the beam drawn (a light on the car — `three-shadow-light-no-map` says to do it with care); it follows the
+  car's heading, not the camera; the PA's two lines recorded (phase 14); the boot's cones and cartridges (the taser
+  reloads anywhere as before); the suspect seen through the cage; a name's record at the terminal (phase 16).

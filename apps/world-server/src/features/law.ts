@@ -341,6 +341,8 @@ registerFeature((room: WorldRoom) => {
   >();
   /** (plan 152) the bookings on record (the MDT's records; the room's memory) */
   const records: LawRecord[] = [];
+  /** (phase 12) officers with the patrol car's spotlight on (their sids) */
+  const spot = new Set<string>();
   const rankNow = (p: Player) => rankOf(room.jobs?.of(p.uid).find((j) => j.job === "police")?.xp ?? 0);
   /** (plan 169 phase 10) the evidence cage: what was taken at a booking, a shelf each (round the cage's 24) */
   const evidence: LawEvidence[] = [];
@@ -458,7 +460,8 @@ registerFeature((room: WorldRoom) => {
     x: o.x,
     y: o.y,
     yaw: byteToYaw(o.yaw),
-    beam: !!o.torch,
+    // (phase 12: a Sergeant's spotlight from a patrol car's wheel is a beam too)
+    beam: !!o.torch || (spot.has(o.sid) && o.busy.startsWith("drive:")),
     eye: eyes(o.level, o.x, o.y, o.z),
   });
   /** seen: the circle on them, the description fresh, the way they're going noted */
@@ -1848,6 +1851,18 @@ registerFeature((room: WorldRoom) => {
         : "Sem espaço: libere lugar na maleta.",
       got.length ? "info" : "warn",
     );
+  });
+  // (phase 12) the spotlight: a Sergeant's, at a patrol car's wheel — sight down its beam at night as by day
+  room.on("law:spot", (client, m) => {
+    const p = room.state.players.get(client.sessionId);
+    if (!p || !onDuty(p)) return;
+    const v = p.busy.startsWith("drive:") ? room.state.vehicles.get(p.busy.slice(6)) : undefined;
+    if (v?.role !== "police") return;
+    if (rankNow(p) < KIT.spotlight)
+      return say(client.sessionId, "The spotlight is a Sergeant's.", "O holofote é de Sargento.", "warn");
+    if (m?.on) spot.add(p.sid);
+    else spot.delete(p.sid);
+    room.send(client, "law:spot", { on: spot.has(p.sid) });
   });
   // (F10a: the fleet by rank — the SUV a Sergeant's, the van a Lieutenant's; cars.ts asks)
   hooks.carRank = (p, model) => (p.admin || rankNow(p) >= carRank(model) ? 0 : carRank(model));

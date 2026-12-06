@@ -12,6 +12,7 @@ import {
   type Found,
   LAW,
   type LawSelf,
+  PATROL,
   REPORT_MS,
   SEAT_REACH,
   STOP,
@@ -134,6 +135,25 @@ export function lawMessages(room: Room, c: LawHost) {
   room.onMessage("law:window", (m: ServerMessages["law:window"]) => {
     hud.set({ lawWindow: { what: m.what, until: performance.now() + m.ms, sid: m.sid, officer: m.officer } });
     ratchet(0.8);
+  });
+  // (plan 169 phase 12) the patrol car: the plate ahead read by the terminal; the PA heard; my spotlight
+  room.onMessage("law:plate", (m: ServerMessages["law:plate"]) => {
+    if (!m) return;
+    const P = pt();
+    lampFeed(
+      `${P ? "Placa" : "Plate"} ${m.plate} · ${m.model} · ${m.hot ? (P ? "ROUBADO" : "STOLEN") : P ? "nada consta" : "clean"}`,
+      m.hot ? "warn" : "info",
+    );
+  });
+  room.onMessage("law:pa", (m: ServerMessages["law:pa"]) => {
+    const me = mine(room);
+    if (!me || me.level !== 0 || Math.hypot(me.x - m.x, me.y - m.y) > PATROL.pa) return;
+    const l = PATROL.lines[m.line === 1 ? 1 : 0];
+    lampFeed(`${pt() ? "Megafone" : "PA"}: “${l[pt() ? 1 : 0]}”`, m.sid === room.sessionId ? "info" : "warn");
+  });
+  room.onMessage("law:spot", (m: ServerMessages["law:spot"]) => {
+    patrol.spot = m.on;
+    lampFeed(m.on ? (pt() ? "Holofote ligado." : "Spotlight on.") : pt() ? "Holofote desligado." : "Spotlight off.");
   });
   room.onMessage("law:sheet", (m: ServerMessages["law:sheet"]) =>
     hud.set({ lawSheet: m, panel: { kind: "law-sheet", objectId: m.sid } }),
@@ -492,6 +512,24 @@ export function lawWheelKey(c: Pick<LawHost, "room">): boolean {
   if (!bits.hands && (!v || Math.hypot(v.vx, v.vz) > WHEEL_STOPPED)) return false;
   c.room?.send("law:hands", { up: !bits.hands });
   if (!bits.hands) lampFeed(pt() ? "Mãos no volante." : "Hands on the wheel.");
+  return true;
+}
+
+/** (plan 169 phase 12) my patrol car's own: the spotlight on, the PA's last word (performance.now) */
+const patrol = { spot: false, paAt: 0 };
+/** At a patrol car's wheel on duty: X the PA ("Pull over"; again within 4 s: "Stop the car, now"), N the spotlight.
+ *  True if taken. */
+export function lawPatrolKey(c: Pick<LawHost, "room" | "send">, e: KeyboardEvent): boolean {
+  if ((e.code !== "KeyX" && e.code !== "KeyN") || e.repeat) return false;
+  const me = mine(c.room);
+  if (!me || !onPolice(me) || !me.busy.startsWith("drive:")) return false;
+  if (c.room?.state.vehicles?.get(me.busy.slice(6))?.role !== "police") return false;
+  if (e.code === "KeyN") c.send("law:spot", { on: !patrol.spot });
+  else {
+    const now = performance.now();
+    c.send("law:pa", { line: now - patrol.paAt < 4000 ? 1 : 0 });
+    patrol.paAt = now;
+  }
   return true;
 }
 
