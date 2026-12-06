@@ -7,6 +7,7 @@ import { ItemThumb } from "./build/thumbs";
 import { useWorld } from "./ctx";
 import { Face, STATUS_COLOR } from "./Face";
 import { Icon, type IconName } from "./icons";
+import { PersonPhone } from "./PersonPhone";
 
 const TABS: { key: SideTab; label: Key; icon: IconName }[] = [
   { key: "people", label: "people", icon: "people" },
@@ -194,6 +195,7 @@ function PeopleTab() {
             >
               {following === p.uid ? t("unfollow") : t("follow")}
             </button>
+            <PersonPhone uid={p.uid} compact />
           </div>
         )}
       </li>

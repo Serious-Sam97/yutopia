@@ -7,6 +7,7 @@ import { emoteUrl } from "@/world/art/emotes";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "./ctx";
 import { Icon } from "./icons";
+import { PersonPhone } from "./PersonPhone";
 
 // Click someone in the world → who they are, where, and what you can do with them.
 export function PersonCard() {
@@ -69,6 +70,9 @@ export function PersonCard() {
           {/* biome-ignore lint/performance/noImgElement: inline SVG data URL */}
           <img alt="" src={emoteUrl("wave")} className="w-6 h-6" draggable={false} />
         </button>
+      </div>
+      <div className="flex gap-2 mt-2" data-person-phone>
+        <PersonPhone uid={uid} />
       </div>
       {myCar && (
         <div className="mt-2 pt-2" style={{ borderTop: "1px solid var(--edge)" }}>

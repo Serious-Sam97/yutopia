@@ -16,6 +16,7 @@ import { PHONE_STRINGS } from "@/lib/i18n-phone";
 import { lampWanted } from "@/lib/lamp";
 import type { WorldController } from "../controller";
 import { panOf } from "../ear";
+import { actionOf } from "../input/bindings";
 import { hud, type Notice } from "../store";
 import { Calls } from "./call";
 import { Camera } from "./camera";
@@ -36,6 +37,7 @@ addStrings(PHONE_STRINGS, PHONE_CHUNK);
 export { phone, usePhone } from "./store";
 
 export type Nav = "up" | "down" | "left" | "right" | "enter" | "back" | "opt";
+const WASD = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]); // (a car's too, whatever the walk's are)
 const NAV_KEYS: Record<string, Nav> = {
   ArrowUp: "up",
   ArrowDown: "down",
@@ -238,6 +240,16 @@ export class Phone {
       if (!e.repeat) this.setOpen(false);
       return true;
     }
+    // (plan 173: letters on a list = search) a letter that isn't a walk key (nor R, the option) goes to the screen's
+    // search field — it takes the focus with that letter, and every key is the field's from there
+    if (this.typeFn && /^Key[A-Z]$/.test(e.code) && e.code !== "KeyR" && !WASD.has(e.code)) {
+      const b = this.ctl.walker?.controls.b;
+      const act = b ? actionOf(b, e.code) : null;
+      if (act !== "up" && act !== "down" && act !== "left" && act !== "right") {
+        if (!e.repeat) this.typeFn(e.key);
+        return true;
+      }
+    }
     const n: Nav | undefined = NAV_KEYS[k] ?? (e.code === "KeyR" ? "opt" : undefined);
     if (!n) return false;
     // (held: our own repeat for the arrows; the rest act once)
@@ -312,6 +324,15 @@ export class Phone {
   }
   private lockedOut = false;
 
+  // a list's search field (Contacts, Maps): the letters typed on the list
+  private typeFn: ((c: string) => void) | null = null;
+  typeTo(f: (c: string) => void) {
+    this.typeFn = f;
+    return () => {
+      if (this.typeFn === f) this.typeFn = null;
+    };
+  }
+
   // something on the screen that takes a move first (Home's pages at the grid's edge): true, taken
   private navFirstFn: ((n: Nav) => boolean) | null = null;
   navFirst(f: (n: Nav) => boolean) {
@@ -375,16 +396,19 @@ export class Phone {
   }
 
   // ── the team ─────────────────────────────────────────────────────────────
-  async loadContacts(force = false) {
+  private contactsLoading: Promise<void> | null = null;
+  loadContacts(force = false): Promise<void> {
     const p = phone.get();
-    if (!force && Date.now() - p.contactsAt < 8000) return;
+    // (a load under way, or a fresh list: that one — the people list asks for each row at once)
+    if (!force && Date.now() - p.contactsAt < 8000) return this.contactsLoading ?? Promise.resolve();
     phone.set({ contactsAt: Date.now() });
-    try {
-      const contacts = await phoneApi.contacts();
-      phone.set({ contacts });
-    } catch {
-      // keep what we had; the people in this room still show from the world
-    }
+    this.contactsLoading = phoneApi.contacts().then(
+      (contacts) => phone.set({ contacts }),
+      () => {
+        // keep what we had; the people in this room still show from the world
+      },
+    );
+    return this.contactsLoading;
   }
   contact(uid: number) {
     return phone.get().contacts.find((c) => c.uid === uid) ?? null;

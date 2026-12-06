@@ -367,8 +367,8 @@ test("the phone's screens (shots)", async ({ page }) => {
   };
   await go({ app: "home" }, "home");
   await go({ app: "messages" }, "messages", 1500);
-  await go({ app: "contacts" }, "contacts", 1500);
-  await go({ app: "phone" }, "recents", 1500);
+  await go({ app: "phone" }, "contacts", 1500);
+  await go({ app: "phone", arg: "recents" }, "recents", 1500);
   await go({ app: "phone", arg: "keypad" }, "keypad");
   await go({ app: "gallery" }, "gallery", 1500);
   await go({ app: "settings" }, "settings");

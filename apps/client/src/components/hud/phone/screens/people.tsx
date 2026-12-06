@@ -1,7 +1,7 @@
 "use client";
 
 import { SECRET_NUMBERS } from "@yutopia/shared/phone";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTr } from "@/lib/i18n";
 import { dtmf } from "@/world/phone/sounds";
 import type { Contact } from "@/world/phone/store";
@@ -10,9 +10,8 @@ import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
 import { cx, Head, Ic, PFace, secs, VxFace, Wallpaper, when } from "../ui";
 
-// Contacts (the people you added by their user id, and where each of them is
-// right now), adding someone, one person's card, the Phone app (Recents ·
-// Favourites · Keypad) and Vortex's card.
+// The Phone app (plan 173 phase 6: Contacts · Recents · Keypad — the people you added by their user id, favourites
+// on top, and where each of them is right now), adding someone, one person's card, and Vortex's card.
 
 function whereOf(c: Contact, t: ReturnType<typeof useTr>): string {
   if (c.uid === 0) return t("phVortexWhere");
@@ -20,28 +19,47 @@ function whereOf(c: Contact, t: ReturnType<typeof useTr>): string {
   return c.area || "Yutopia";
 }
 
-export function Contacts() {
+// (plan 173 phase 6) the Phone app's first tab: favourites pinned on top, then who's in this space, then the rest
+// and Vortex. Letters typed on it search (Phone.typeTo); the option key on a row calls them.
+function ContactList() {
   const t = useTr();
   const w = useWorld();
   const ph = w?.phone;
   const contacts = usePhone((p) => p.contacts);
-  const wp = usePhone((p) => p.settings.wallpaper);
+  const favs = usePhone((p) => p.settings.favourites);
   const space = w?.session?.world.name ?? "";
   const [q, setQ] = useState("");
+  const field = useRef<HTMLInputElement>(null);
   useEffect(() => {
     void ph?.loadContacts(true);
   }, [ph]);
+  useEffect(
+    () =>
+      ph?.typeTo((c) => {
+        setQ((x) => x + c);
+        field.current?.focus();
+      }),
+    [ph],
+  );
   if (!ph) return null;
   const match = (c: Contact) => !q || c.name.toLowerCase().includes(q.toLowerCase());
-  const here = contacts.filter((c) => c.here && c.online && match(c));
-  const rest = contacts.filter((c) => !(c.here && c.online) && c.uid !== 0 && match(c));
+  const fav = favs.map((u) => contacts.find((c) => c.uid === u)).filter((c): c is Contact => !!c && match(c));
+  const isFav = (c: Contact) => favs.includes(c.uid);
+  const here = contacts.filter((c) => c.here && c.online && !isFav(c) && match(c));
+  const rest = contacts.filter((c) => !(c.here && c.online) && c.uid !== 0 && !isFav(c) && match(c));
+  const vortex = !q || "vortex".includes(q.toLowerCase());
   const row = (c: Contact) => (
     <button
       key={c.uid}
       type="button"
       className={s.row}
       data-nav
+      data-opt={t("phCall")}
       onClick={() => ph.go({ app: "contacts", view: "card", arg: String(c.uid) })}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        ph.calls.start([c.uid]);
+      }}
       data-contact={c.uid}
     >
       <PFace
@@ -54,41 +72,51 @@ export function Contacts() {
         <div className={s.nm}>{c.name}</div>
         <div className={cx(s.sub, c.online && s.subLive)}>{whereOf(c, t)}</div>
       </div>
+      {isFav(c) && (
+        <span className={s.favMark}>
+          <Ic n="star" size={13} fill />
+        </span>
+      )}
     </button>
   );
+  const nobody = !fav.length && !here.length && !rest.length && !vortex;
   return (
     <>
-      <Wallpaper id={wp} dim />
-      <div className={s.content}>
-        <Head title={t("app_contacts")} ph={ph}>
-          <button
-            type="button"
-            className={s.act}
-            data-nav
-            aria-label={t("phAddContact")}
-            title={t("phAddContact")}
-            onClick={() => ph.go({ app: "contacts", view: "add" })}
-            data-add-contact
-          >
-            <Ic n="plus" size={15} w={2.2} />
-          </button>
-        </Head>
-        <label className={s.srch}>
-          <Ic n="search" size={15} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("phSearchTeam")} data-nav />
-        </label>
-        <div className={s.scroll}>
-          {here.length > 0 && (
-            <>
-              <div className={s.sec}>{t("phInSpace").replace("{space}", space)}</div>
-              <div className={cx(s.list, s.glass)}>{here.map(row)}</div>
-            </>
-          )}
-          {!contacts.length && !q && <p className={s.empty}>{t("phNoContacts")}</p>}
-          {here.length > 0 && rest.length > 0 && <div className={s.sec}>{t("phElsewhere")}</div>}
-          <div className={cx(s.list, s.glass)} style={here.length && !rest.length ? { marginTop: 8 } : undefined}>
+      <label className={s.srch}>
+        <Ic n="search" size={15} />
+        <input
+          ref={field}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={t("phSearchTeam")}
+          data-nav
+          data-search
+        />
+      </label>
+      <div className={s.scroll}>
+        {fav.length > 0 && (
+          <>
+            <div className={s.sec}>{t("phFavourites")}</div>
+            <div className={cx(s.list, s.glass)} data-favs>
+              {fav.map(row)}
+            </div>
+          </>
+        )}
+        {here.length > 0 && (
+          <>
+            <div className={s.sec}>{t("phInSpace").replace("{space}", space)}</div>
+            <div className={cx(s.list, s.glass)}>{here.map(row)}</div>
+          </>
+        )}
+        {!contacts.length && !q && <p className={s.empty}>{t("phNoContacts")}</p>}
+        {q && nobody && <p className={s.empty}>{t("phNobody")}</p>}
+        {(fav.length > 0 || here.length > 0) && (rest.length > 0 || vortex) && (
+          <div className={s.sec}>{t("phElsewhere")}</div>
+        )}
+        {(rest.length > 0 || vortex) && (
+          <div className={cx(s.list, s.glass)}>
             {rest.map(row)}
-            {(!q || "vortex".includes(q.toLowerCase())) && (
+            {vortex && (
               <button type="button" className={s.row} data-nav onClick={() => ph.open("vortex")}>
                 <VxFace size={34} />
                 <div className={s.col}>
@@ -98,7 +126,7 @@ export function Contacts() {
               </button>
             )}
           </div>
-        </div>
+        )}
       </div>
     </>
   );
@@ -224,6 +252,12 @@ export function ContactCard({ uid }: { uid: number }) {
   const fav = usePhone((p) => p.settings.favourites.includes(uid));
   const tone = usePhone((p) => p.settings.tones[String(uid)]);
   const wp = usePhone((p) => p.settings.wallpaper);
+  const [sure, setSure] = useState(false);
+  useEffect(() => {
+    if (!sure) return;
+    const t = setTimeout(() => setSure(false), 4000);
+    return () => clearTimeout(t);
+  }, [sure]);
   if (!ph) return null;
   const name = c?.name ?? ph.nameOf(uid);
   const inRoom = w?.personByUid(uid);
@@ -272,11 +306,14 @@ export function ContactCard({ uid }: { uid: number }) {
         </div>
         <div className={cx(s.list, s.glass)}>
           {c ? (
+            // (plan 173: Remove asks — the second press within 4 s removes)
             <button
               type="button"
-              className={s.srow}
+              className={cx(s.srow, sure && s.srowBad)}
               data-nav
+              data-remove-contact={sure ? "sure" : ""}
               onClick={() => {
+                if (!sure) return setSure(true);
                 void ph.removeContact(uid);
                 ph.back();
               }}
@@ -284,7 +321,7 @@ export function ContactCard({ uid }: { uid: number }) {
               <span className={s.si} style={{ background: "#5a2433" }}>
                 <Ic n="trash" />
               </span>
-              {t("phRemoveContact")}
+              {t(sure ? "phRemoveSure" : "phRemoveContact")}
             </button>
           ) : (
             <button type="button" className={s.srow} data-nav onClick={() => void ph.addContact(uid)}>
@@ -320,28 +357,51 @@ export function PhoneApp({ tab }: { tab: string }) {
   const t = useTr();
   const w = useWorld();
   const ph = w?.phone;
-  const [cur, setCur] = useState(tab);
+  const [cur, setCur] = useState(TABS.includes(tab as Tab) ? (tab as Tab) : "contacts");
   const wp = usePhone((p) => p.settings.wallpaper);
   if (!ph) return null;
   return (
     <>
       <Wallpaper id={wp} dim />
       <div className={s.content}>
-        <Head title={t("app_phone")} ph={ph} />
+        <Head title={t("app_phone")} ph={ph}>
+          {cur === "contacts" && (
+            <button
+              type="button"
+              className={s.act}
+              data-nav
+              aria-label={t("phAddContact")}
+              title={t("phAddContact")}
+              onClick={() => ph.go({ app: "contacts", view: "add" })}
+              data-add-contact
+            >
+              <Ic n="plus" size={15} w={2.2} />
+            </button>
+          )}
+        </Head>
         <div className={s.seg}>
-          {(["recents", "favourites", "keypad"] as const).map((x) => (
-            <button key={x} type="button" className={cx(cur === x && s.on)} onClick={() => setCur(x)} data-nav>
-              {t(x === "recents" ? "phRecents" : x === "favourites" ? "phFavourites" : "phKeypad")}
+          {TABS.map((x) => (
+            <button
+              key={x}
+              type="button"
+              className={cx(cur === x && s.on)}
+              onClick={() => setCur(x)}
+              data-nav
+              data-phone-tab={x}
+            >
+              {t(x === "contacts" ? "app_contacts" : x === "recents" ? "phRecents" : "phKeypad")}
             </button>
           ))}
         </div>
+        {cur === "contacts" && <ContactList />}
         {cur === "recents" && <Recents />}
-        {cur === "favourites" && <Favourites />}
         {cur === "keypad" && <Keypad />}
       </div>
     </>
   );
 }
+const TABS = ["contacts", "recents", "keypad"] as const;
+type Tab = (typeof TABS)[number];
 
 function Recents() {
   const t = useTr();
@@ -386,37 +446,6 @@ function Recents() {
                 </div>
               </div>
               <div className={s.tm}>{when(r.at)}</div>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function Favourites() {
-  const t = useTr();
-  const w = useWorld();
-  const ph = w?.phone;
-  const favs = usePhone((p) => p.settings.favourites);
-  const contacts = usePhone((p) => p.contacts);
-  if (!ph) return null;
-  if (!favs.length) return <p className={s.empty}>{t("phNoFavourites")}</p>;
-  return (
-    <div className={s.scroll}>
-      <div className={cx(s.list, s.glass)}>
-        {favs.map((uid) => {
-          const c = contacts.find((x) => x.uid === uid);
-          return (
-            <button key={uid} type="button" className={s.row} data-nav onClick={() => ph.calls.start([uid])}>
-              <PFace avatar={ph.avatarOf(uid)} name={ph.nameOf(uid)} size={34} status={c?.online ? "on" : "off"} />
-              <div className={s.col}>
-                <div className={s.nm}>{ph.nameOf(uid)}</div>
-                <div className={s.sub}>{c?.online ? (c.area ?? "") : t("phOfflineNow")}</div>
-              </div>
-              <span className={s.round}>
-                <Ic n="phone" size={15} />
-              </span>
             </button>
           );
         })}

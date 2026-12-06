@@ -3050,6 +3050,16 @@
 .riMark[data-k="app"] {
   background: linear-gradient(150deg, #2fe0d0, #008f86);
 }
+/* (plan 173 phase 6) a favourite's star on its row; Remove asking again */
+.favMark {
+  margin-left: auto;
+  color: #ffd36b;
+  display: grid;
+  place-items: center;
+}
+.srowBad {
+  color: #ff6b81;
+}
 
 /* ── the light theme's exceptions, last so they win ───────────────────── */
 /* (plan 173) light: ink where the page is light — the status bar on an app, a picked tab, figures */
@@ -3068,6 +3078,9 @@
 }
 .light .moneyRow b {
   color: var(--txt);
+}
+.light .favMark {
+  color: #d08a00;
 }
 .light .soft {
   background: rgba(255, 255, 255, 0.85);

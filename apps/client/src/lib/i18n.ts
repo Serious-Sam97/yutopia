@@ -332,6 +332,11 @@ const D = {
   cardAnswer: ["Answer", "Atender"],
   cardDecline: ["Decline", "Recusar"],
   phoneMark: ["Phone: {n} new", "Celular: {n} novas"],
+  // (plan 173 phase 6) a person in the world, by the phone
+  personText: ["Text", "Mensagem"],
+  personCall: ["Call", "Ligar"],
+  personAdd: ["Add contact", "Adicionar contato"],
+  personAdded: ["In your contacts", "Nos seus contatos"],
   standup: ["Standup", "Daily"],
   standupStart: ["Start standup", "Começar daily"],
   standupNext: ["Next", "Próximo"],

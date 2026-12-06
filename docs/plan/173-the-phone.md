@@ -341,3 +341,11 @@ happens if you get out early or the car is wrecked.
   contract, the client in their own name (`world-server/src/job-texts.ts`, one a person a player every 2.5 s; the
   feed's toasts stay). Both languages (`meta.pt`). Their face is the job's mark in its tint (`NpcFace`, shared
   `JOB_PEOPLE`). The car's alarm is a notice (`cars.ts host.notify`). A player on a call shows ☎ by their name.
+- **Phase 6.1 (Phone with Contacts) — 2026-12-06.** One app, tabs **Contacts · Recents · Keypad** (Contacts first;
+  the Home grid lost its Contacts icon — `contacts` without a view opens this tab). **Favourites on top** (their star
+  on the row), then who's in this space, then the rest and Vortex. **Type-to-search**: a letter on the list that
+  isn't a walk key (nor R, the option) goes to the search field (`Phone.typeTo`), every key the field's from there.
+  The option key on a contact's row calls them. A contact's card: Text · Call · Video · Go to; **Remove asks** (the
+  second press within 4 s). **A person in the world** — their card and the people list — gets Text · Call · Add
+  contact (`PersonPhone.tsx`; the phone's chunk loads on the first press; `loadContacts` shares a load under way).
+  The keypad took its digits since phase 0.

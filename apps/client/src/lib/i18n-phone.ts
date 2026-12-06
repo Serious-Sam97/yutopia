@@ -186,6 +186,7 @@ export const PHONE_STRINGS = {
   phAdded: ["In your contacts", "Nos seus contatos"],
   phNobody: ["Nobody with that ID.", "Ninguém com esse ID."],
   phRemoveContact: ["Remove contact", "Remover contato"],
+  phRemoveSure: ["Press again to remove", "Aperte de novo para remover"],
   phNoContacts: [
     "No contacts yet. Tap + and type someone's ID (it's in their phone's Settings).",
     "Nenhum contato ainda. Toque em + e digite o ID da pessoa (fica nos Ajustes do celular dela).",

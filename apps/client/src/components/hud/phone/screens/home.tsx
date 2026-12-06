@@ -30,7 +30,6 @@ const APPS: { id: AppId; icon: IconName | "vortex" }[] = [
   { id: "messages", icon: "messages" },
   { id: "camera", icon: "camera" },
   { id: "gallery", icon: "gallery" },
-  { id: "contacts", icon: "contacts" },
   { id: "vortex", icon: "vortex" },
   { id: "store", icon: "store" },
   { id: "maps", icon: "maps" },

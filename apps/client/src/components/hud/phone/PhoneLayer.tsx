@@ -13,7 +13,7 @@ import { Gps, GpsHud } from "./screens/gps";
 import { Boot, Home } from "./screens/home";
 import { Messages, NewThread, Thread } from "./screens/messages";
 import { Bank, Jobs } from "./screens/money";
-import { AddContact, ContactCard, Contacts, PhoneApp, VortexCard } from "./screens/people";
+import { AddContact, ContactCard, PhoneApp, VortexCard } from "./screens/people";
 import { Gallery, PhotoView, SendTo, Viewfinder } from "./screens/photos";
 import { About, CasePick, Settings, Sounds, Store, Wallpapers } from "./screens/settings";
 import { caseVars, cx, Ic, PFace, SoftKeys, StatusBar, secs, useNav, VxFace } from "./ui";
@@ -189,9 +189,9 @@ function Route() {
     case "contacts":
       if (sc.view === "card") return <ContactCard uid={Number(arg)} key={arg} />;
       if (sc.view === "add") return <AddContact />;
-      return <Contacts />;
+      return <PhoneApp tab="contacts" />;
     case "phone":
-      return <PhoneApp tab={arg || "recents"} />;
+      return <PhoneApp tab={arg || "contacts"} />;
     case "gallery":
       if (sc.view === "photo") return <PhotoView id={Number(arg)} key={arg} />;
       if (sc.view === "send") return <SendTo id={Number(arg)} />;
