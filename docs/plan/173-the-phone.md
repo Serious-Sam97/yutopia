@@ -326,3 +326,18 @@ happens if you get out early or the car is wrecked.
   `.grid`, `.app`, `.soon`, `.hint` gone, inline colours into classes (`subUnread`, `reactReply`, `photoMeta`),
   the light exceptions last in the file. The phone in the hand (`props.ts phoneScreen`) redrawn in A. Checked:
   `/dev/phone` dark / light / light-large sheets read by eye, `phone-reach.spec` 31/31, biome + tsc clean.
+- 2026-12-06 — **phase 5 (notices) built.** One way in, `Phone.notify()`: on the desktop HUD a card over the
+  minimap (`lamp/LampPhone.tsx`, in the feed's column above its lines: a face or the app's mark, who, the line;
+  5 s, three at most, newest on top), the phone out — a banner slides down inside its screen, the old shell (narrow,
+  touch) — the peek as before. **A call is a card** that stays while it rings (`↑ Answer · ⌫ Decline`), the phone
+  doesn't come up; answered from the card it goes to the ear (`CallView.ear`, Player.phone "call"), ↑ again opens
+  it. **The phone's mark** by the map: one badge count (unread texts and missed calls not muted + notices not seen),
+  it shakes while ringing. **Do-not-disturb holds**: the world-server doesn't ring a dnd callee — a missed call at
+  once (`features/phone.ts`, + rooms.test); no card, no tone, the count only. **Reminders** holds unread threads and
+  the notices kept (`settings.notices`, the newest 30 — shared `parseNotices`, the API's `cleanNotices`, Pest);
+  Recents opened reads the missed calls. **The jobs' people text you** as their own threads (API kind `npc`, keyed
+  `npc:<who>:<uid>`, no migration — the columns fit; read-only, 422 on a reply; Pest): Nico's car offers and
+  warnings, Dispatch's word and each load taken, the desk sergeant's calls to the officers on duty, the foreman's
+  contract, the client in their own name (`world-server/src/job-texts.ts`, one a person a player every 2.5 s; the
+  feed's toasts stay). Both languages (`meta.pt`). Their face is the job's mark in its tint (`NpcFace`, shared
+  `JOB_PEOPLE`). The car's alarm is a notice (`cars.ts host.notify`). A player on a call shows ☎ by their name.

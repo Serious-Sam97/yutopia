@@ -110,6 +110,16 @@ export default function PhoneOne() {
         theme: q.get("theme") === "light" ? "light" : "dark",
         textSize: q.get("text") ?? "normal",
         favourites: [2, 3],
+        // (plan 173) a kept notice: Reminders shows it with the threads
+        notices: [
+          {
+            k: "car",
+            t: "YT-4417",
+            b: "Your car YT-4417: its alarm — someone tried a door",
+            at: NOW - 6 * 60_000,
+            seen: false,
+          },
+        ],
       };
       const answers: Record<string, (...a: unknown[]) => unknown> = {
         me: () => ({ settings }),

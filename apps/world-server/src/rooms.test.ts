@@ -2290,6 +2290,16 @@ test("the phone: calls ring across spaces, answer, the line, hang up; declined, 
   ana.room.send("call:decline", { id: (last(ana, "call:ring") as { id: string }).id });
   await waitFor(() => last(caio, "call:update")?.end === "declined");
   await waitFor(() => me(ana)?.ringing === false);
+  // (plan 173) Ana on do-not-disturb: Caio's call doesn't ring her — it's a missed call, at once
+  const rings = ana.msgs["call:ring"]?.length ?? 0;
+  ana.room.send("status", { status: "dnd" });
+  await waitFor(() => me(ana)?.status === "dnd");
+  caio.room.send("call:start", { to: [80], video: false });
+  await waitFor(() => last(caio, "call:update")?.end === "missed");
+  assert.equal(ana.msgs["call:ring"]?.length ?? 0, rings, "no ring on do-not-disturb");
+  assert.equal(me(ana)?.ringing, false);
+  ana.room.send("status", { status: "online" });
+  await waitFor(() => me(ana)?.status === "online");
   // nobody by that id in Yutopia
   caio.room.send("call:start", { to: [999], video: false });
   await waitFor(() => last(caio, "call:update")?.end === "unreachable");

@@ -44,6 +44,27 @@ export interface PhoneHud {
   onCall: boolean; // a call going on
   camera: boolean; // the viewfinder is up (the HUD steps aside)
   car?: boolean; // (plan 173) I'm in a vehicle: the phone smaller, lower in the corner
+  /** (plan 173) who's ringing me (the call card over the minimap: ↑ answer · Backspace decline) */
+  caller?: { name: string; avatar: string; video: boolean; group: number } | null;
+  /** (plan 173) the notices' cards over the minimap, newest last (three at most, 5 s each) */
+  cards?: Notice[];
+  /** (plan 173) do-not-disturb: no card, no tone, no ring — the mark's count only */
+  quiet?: boolean;
+}
+
+/** (plan 173) one notice — a text, a missed call, a job's order, the car's alarm, a new app — from the phone's notify() */
+export interface Notice {
+  id: number;
+  kind: "text" | "missed" | "vortex" | "job" | "car" | "app" | "info";
+  title: string;
+  body: string;
+  /** a person's look (Face) — none: the app's mark instead */
+  avatar?: string;
+  /** the app's mark: a phone icon's name and its tint */
+  mark?: string;
+  tint?: string;
+  at: number;
+  thread?: number;
 }
 
 export type PanelKind =

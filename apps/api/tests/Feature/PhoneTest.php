@@ -57,6 +57,35 @@ it('keeps phone settings, cleaned', function () {
     $this->actingAs($ana)->getJson('/api/phone')->assertJsonPath('settings.theme', 'light');
 });
 
+it('keeps the notices for Reminders, cleaned and the newest 30 (plan 173)', function () {
+    [$ana] = phonePeople();
+    $many = array_map(fn ($i) => ['k' => 'job', 't' => "Order {$i}", 'b' => str_repeat('x', 300), 'at' => 1000 + $i, 'seen' => $i % 2 === 0], range(1, 40));
+    $many[] = ['k' => 'evil', 't' => 'no', 'b' => 'no', 'at' => 1];
+    $many[] = ['k' => 'car', 't' => 'Your car', 'b' => 'Its alarm', 'at' => 99, 'app' => 'Car!'];
+    $res = $this->actingAs($ana)->putJson('/api/phone', ['settings' => ['notices' => $many, 'size' => 'large']])->assertOk();
+    $n = $res->json('settings.notices');
+    expect($n)->toHaveCount(29) // the last 30 sent, the bad kind dropped
+        ->and($n[0]['t'])->toBe('Order 13')
+        ->and(mb_strlen($n[0]['b']))->toBe(160)
+        ->and($n[28])->toBe(['k' => 'car', 't' => 'Your car', 'b' => 'Its alarm', 'at' => 99, 'seen' => false])
+        ->and($res->json('settings.size'))->toBe('large');
+});
+
+it('lets a job\'s person text someone in their own thread, read-only (plan 173)', function () {
+    [$ana] = phonePeople();
+    internalCall($this, 'POST', '/api/internal/phone/npc-text', ['user_id' => $ana->id, 'who' => 'nico', 'name' => 'Nico', 'body' => 'A red Ken by the diner.', 'pt' => 'Um Ken vermelho perto do diner.', 'app' => 'burner'])->assertOk();
+    internalCall($this, 'POST', '/api/internal/phone/npc-text', ['user_id' => $ana->id, 'who' => 'nico', 'name' => 'Nico', 'body' => 'Hurry.'])->assertOk();
+    internalCall($this, 'POST', '/api/internal/phone/npc-text', ['user_id' => $ana->id, 'who' => 'Nico!', 'name' => 'Nico', 'body' => 'x'])->assertStatus(422);
+    $t = collect($this->actingAs($ana)->getJson('/api/phone/threads')->json('threads'))->firstWhere('kind', 'npc');
+    expect($t['name'])->toBe('Nico')->and($t['npc'])->toBe('nico')->and($t['unread'])->toBe(2)
+        ->and($t['last']['body'])->toBe('Hurry.')
+        ->and(pushed($ana->id, 'message'))->toHaveCount(2);
+    $first = $this->actingAs($ana)->getJson("/api/phone/threads/{$t['id']}/messages")->json('messages.0');
+    expect($first['meta'])->toBe(['pt' => 'Um Ken vermelho perto do diner.', 'who' => 'nico', 'app' => 'burner'])
+        ->and($first['user_id'])->toBeNull();
+    $this->actingAs($ana)->postJson("/api/phone/threads/{$t['id']}/messages", ['body' => 'ok'])->assertStatus(422);
+});
+
 it('lists only the people you added, with where they are in the world', function () {
     [$ana, $bia, $caio, $stranger] = phonePeople();
     internalCall($this, 'POST', '/api/internal/presence', ['people' => [['user_id' => $bia->id, 'name' => 'Bia', 'area' => 'lounge', 'area_name' => 'Lounge', 'status' => 'away']]]);

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Thread extends Model
 {
     // everyone: the one thread every account is in (was a space's own thread)
-    public const KINDS = ['direct', 'group', 'everyone', 'vortex'];
+    public const KINDS = ['direct', 'group', 'everyone', 'vortex', 'npc'];
 
     protected $fillable = ['kind', 'name', 'direct_key', 'created_by', 'last_message_at'];
 

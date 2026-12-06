@@ -15,6 +15,7 @@ import {
   Track,
 } from "livekit-client";
 import { tr } from "@/lib/i18n";
+import { lampWanted } from "@/lib/lamp";
 import { mixer } from "../audio";
 import { hud } from "../store";
 import type { Phone } from ".";
@@ -109,7 +110,8 @@ export class Calls {
     this.stopSounds();
     void mixer.resume();
     this.ph.ctl.send("call:answer", { id: c.id });
-    this.set({ phase: "live", startedAt: Date.now(), camOn: c.video });
+    // (plan 173: answered from the card, the phone away: to the ear without the screen — ↑ again opens it)
+    this.set({ phase: "live", startedAt: Date.now(), camOn: c.video, ear: !phone.get().open });
     ui("connect", 0.6);
   }
 
@@ -192,8 +194,12 @@ export class Calls {
     });
     if (!this.ph.sleeping())
       this.ringer = new Ringer(this.ph.ringtoneFor(m.from), 0.9, 0, phone.get().settings.vibrate);
-    // the phone comes up by itself, GTA-style
-    this.showCall();
+    // (plan 173 F5a) on the desktop a call is a card over the minimap — ↑ answers, Backspace declines — and the phone
+    // stays put (opened, it's on the call's screen); the old shell's phone still comes up by itself
+    if (lampWanted() && !phone.get().open) {
+      const p = phone.get();
+      phone.set({ stack: [...p.stack.filter((s) => s.app !== "call" && s.app !== "boot"), { app: "call" as const }] });
+    } else this.showCall();
   }
 
   onUpdate(m: ServerMessages["call:update"]) {

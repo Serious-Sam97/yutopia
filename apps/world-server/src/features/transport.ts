@@ -133,6 +133,7 @@ import {
   warmth,
 } from "@yutopia/shared/transport";
 import { WORN } from "@yutopia/shared/worn";
+import { jobText } from "../job-texts.ts";
 import { Drop, type Player, type Vehicle } from "../schema.ts";
 import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
@@ -551,6 +552,8 @@ registerFeature((room: WorldRoom) => {
   const dispatch = (p: Player, what: DispatchSays) => {
     const [en, pt] = dispatchLine(room.state.hour, what, Math.random());
     say(p, en, pt);
+    // (plan 173: and on the phone — Dispatch's thread)
+    jobText(p.uid, "dispatch", en.replace(/^[^“]*“|”$/g, ""), pt.replace(/^[^“]*“|”$/g, ""));
     const at = room.npcMind?.passOf?.("depot");
     if (at) npcSay(at.key, en.replace(/^[^“]*“|”$/g, ""), pt.replace(/^[^“]*“|”$/g, ""));
   };
@@ -1624,6 +1627,7 @@ registerFeature((room: WorldRoom) => {
     dirty = true;
     const [len, lpt] = loadLines(l);
     say(p, `Taken: ${len}.`, `Pegou: ${lpt}.`);
+    jobText(p.uid, "dispatch", `Yours: ${len}.`, `Sua: ${lpt}.`);
     // (plan 168 phase 15) the dispatcher: the shift's first load; the backpack with the first food, the fleet's keys
     // with the first cargo
     if (!dispatchOnce(p, "first")) {

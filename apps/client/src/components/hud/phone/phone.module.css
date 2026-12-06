@@ -2995,6 +2995,62 @@
   color: #8fd28a;
 }
 
+/* (plan 173) a notice with the phone out: down from the top of its screen, over everything; gone in 4 s */
+.inBanner {
+  z-index: 24;
+  color: var(--txt);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  animation: inBanner 0.24s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+@keyframes inBanner {
+  from {
+    translate: 0 -120%;
+    opacity: 0;
+  }
+}
+/* (plan 173) a job's person: their job's mark in its tint */
+.npcFace {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+/* (plan 173) a read-only thread's foot */
+.noReply {
+  margin: 6px 10px 10px;
+  padding: 9px 12px;
+  border-radius: 14px;
+  background: var(--glass);
+  border: 1px solid var(--hair);
+  color: var(--dim);
+  font: 500 calc(11.5px * var(--ts, 1)) / 1.35 var(--font-body);
+  text-align: center;
+}
+/* (plan 173) a kept notice in Reminders: its kind's mark */
+.riMark {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: linear-gradient(150deg, #a23cf0, #7a3bdc);
+}
+.riMark[data-k="car"] {
+  background: linear-gradient(150deg, #ff6b7d, #e8173c);
+}
+.riMark[data-k="job"] {
+  background: linear-gradient(150deg, #ffc35c, #d8892a);
+}
+.riMark[data-k="app"] {
+  background: linear-gradient(150deg, #2fe0d0, #008f86);
+}
+
 /* ── the light theme's exceptions, last so they win ───────────────────── */
 /* (plan 173) light: ink where the page is light — the status bar on an app, a picked tab, figures */
 .light .screen:not([data-screen^="home|"]):not(:has(.night, .call, .viewer)) .sb {
@@ -3027,7 +3083,8 @@
 .light .call,
 .light .viewer,
 .light .peek,
-.light .pill {
+.light .pill,
+.light .inBanner {
   --glass: rgba(255, 255, 255, 0.075);
   --hair: rgba(255, 255, 255, 0.14);
   --btn: rgba(255, 255, 255, 0.14);

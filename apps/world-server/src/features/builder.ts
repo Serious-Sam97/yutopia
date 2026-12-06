@@ -175,6 +175,7 @@ import {
 import { api } from "../api.ts";
 import { wire } from "../cast.ts";
 import { config } from "../config.ts";
+import { jobText } from "../job-texts.ts";
 import { landCuts } from "../land.ts";
 import { Npc, type Player } from "../schema.ts";
 import { fromSchema, toSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
@@ -1682,11 +1683,13 @@ registerFeature((room: WorldRoom) => {
     sendSelf(p);
     const down = c.kind === "demolish";
     const short = down ? 0 : Math.max(0, siteNeed(c.pieces) - (c.pile ?? 0));
-    say(
-      p,
-      `Took it: ${c.title[0]}. Take a ${down ? "sledgehammer" : "hammer"} to the plot${short ? ` — and ${short} planks to its pile` : ""}.`,
-      `Pegou: ${c.title[1]}. Leve ${down ? "a marreta" : "o martelo"} ao lote${short ? ` — e ${short} tábuas pra pilha` : ""}.`,
-    );
+    const [ten, tpt] = [
+      `${c.title[0]}. Take a ${down ? "sledgehammer" : "hammer"} to the plot${short ? ` — and ${short} planks to its pile` : ""}.`,
+      `${c.title[1]}. Leve ${down ? "a marreta" : "o martelo"} ao lote${short ? ` — e ${short} tábuas pra pilha` : ""}.`,
+    ];
+    say(p, `Took it: ${ten}`, `Pegou: ${tpt}`);
+    // (plan 173: the foreman's text — the contract on the phone)
+    jobText(p.uid, "foreman", `It's yours: ${ten}`, `É sua: ${tpt}`);
   });
   room.on("builder:drop", (client) => {
     const p = room.state.players.get(client.sessionId);

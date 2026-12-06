@@ -268,8 +268,19 @@ registerFeature((room: WorldRoom) => {
     };
     calls.set(c.id, c);
     callOf.set(p.uid, c.id);
-    const reachable = to.filter((u) => hub.has(u) && !callOf.has(u));
+    // (plan 173) do-not-disturb holds: their phone doesn't ring — the call is in their Recents as missed, and on their
+    // phone's mark as a count, nothing more
+    const quiet = to.filter((u) => hub.has(u) && !callOf.has(u) && playerOf(u)?.p.status === "dnd");
+    const reachable = to.filter((u) => hub.has(u) && !callOf.has(u) && !quiet.includes(u));
     for (const u of reachable) ring(c, u);
+    if (!reachable.length && quiet.length) {
+      // (members that never rang: the log takes them as not answered — a missed call each)
+      for (const u of quiet) {
+        const x = playerOf(u);
+        c.members.set(u, { uid: u, name: x?.p.name ?? "", avatar: x?.p.avatar ?? "", space: "", state: "ringing" });
+      }
+      return end(c, "missed");
+    }
     if (!reachable.length) {
       // a one-to-one call: say why it didn't ring
       const busy = to.some((u) => hub.has(u));

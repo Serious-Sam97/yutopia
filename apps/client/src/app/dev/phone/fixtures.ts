@@ -127,6 +127,11 @@ export const MSGS: Record<number, Msg[]> = {
     }),
   ],
   104: [msg({ id: 41, thread: 104, from: 4, body: "Bom dia, cidade ☕", at: NOW - 5 * 60 * MIN })],
+  // (plan 173) a job's person: Nico's offers, read-only
+  105: [
+    msg({ id: 51, thread: 105, from: null, body: "Red Ken by the diner, §900, 20 min.", at: NOW - 9 * MIN }),
+    msg({ id: 52, thread: 105, from: null, body: "Hot one: the owner's about. It's tracked.", at: NOW - 3 * MIN }),
+  ],
 };
 
 const last = (id: number) => MSGS[id]?.[MSGS[id].length - 1] ?? null;
@@ -154,6 +159,18 @@ export const THREADS: Thread[] = [
     muted: false,
     readAt: {},
     who: {},
+  },
+  {
+    id: 105,
+    kind: "npc",
+    name: "Nico",
+    members: [],
+    unread: 1,
+    last: last(105),
+    muted: false,
+    readAt: {},
+    who: {},
+    npc: "nico",
   },
   {
     id: 102,
@@ -234,6 +251,11 @@ export const SHOTS: Shot[] = [
     id: "vortex-thread",
     label: "Messages · Vortex",
     stack: [H, { app: "messages" }, { app: "messages", view: "thread", arg: "103" }],
+  },
+  {
+    id: "npc-thread",
+    label: "Messages · Nico (a job's person)",
+    stack: [H, { app: "messages" }, { app: "messages", view: "thread", arg: "105" }],
   },
   { id: "new", label: "New message", stack: [H, { app: "messages" }, { app: "messages", view: "new" }] },
   {

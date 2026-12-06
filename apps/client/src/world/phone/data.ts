@@ -2,6 +2,7 @@
 
 import type { PhoneSettings } from "@yutopia/shared/phone";
 import { API, api, getToken } from "@/lib/api";
+import { lang } from "@/lib/i18n";
 import type { Contact, Msg, PhotoRef, Thread } from "./store";
 
 // Yutopia's API keeps everything the phone remembers (apps/api PhoneController):
@@ -18,7 +19,7 @@ interface MsgIn {
   kind: Msg["kind"];
   body: string | null;
   photo: PhotoIn | null;
-  meta: { end?: string; secs?: number; video?: boolean; from?: number } | null;
+  meta: { end?: string; secs?: number; video?: boolean; from?: number; pt?: string; who?: string; app?: string } | null;
   reactions: Record<string, number[]> | null;
   reply_to: number | null;
   at: number;
@@ -47,6 +48,8 @@ interface ThreadIn {
   muted: boolean;
   read: Record<string, number>;
   who?: Record<string, { name: string; avatar: string }>;
+  /** (plan 173) a job's person's thread: who (shared JOB_PEOPLE) */
+  npc?: string | null;
 }
 
 // (the API signs the file's path; relative to its origin)
@@ -63,7 +66,8 @@ export function msgOf(m: MsgIn): Msg {
     thread: m.thread_id,
     from: m.user_id,
     kind: m.kind,
-    body: m.body ?? "",
+    // (plan 173: a job's person writes in both languages — the Portuguese in meta.pt)
+    body: (m.meta?.pt && lang() === "pt" ? m.meta.pt : m.body) ?? "",
     photo: m.photo ? photoOf(m.photo) : null,
     call:
       m.kind === "call" && m.meta
@@ -85,6 +89,7 @@ export function threadOf(t: ThreadIn): Thread {
     muted: t.muted,
     readAt: t.read ?? {},
     who: t.who ?? {},
+    ...(t.npc ? { npc: t.npc } : {}),
   };
 }
 

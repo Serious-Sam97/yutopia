@@ -225,6 +225,8 @@ Route::middleware('internal')->prefix('internal')->group(function () {
     Route::post('/vortex', [InternalController::class, 'vortex']);
     Route::get('/games/{gameId}', [InternalController::class, 'game'])->whereNumber('gameId');
     Route::post('/phone/calls', [PhoneController::class, 'callLog']);
+    // (plan 173) a job's person texts someone (their own thread)
+    Route::post('/phone/npc-text', [PhoneController::class, 'npcText']);
     // the GPS: who someone's contacts are (only they see where someone sharing is)
     Route::get('/phone/contacts/{userId}', [PhoneController::class, 'contactIds'])->whereNumber('userId');
     // pets belong to a person; those out in the world, everyone's (the world-server's start)

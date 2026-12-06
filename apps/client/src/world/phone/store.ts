@@ -73,7 +73,7 @@ export interface Msg {
 
 export interface Thread {
   id: number;
-  kind: "direct" | "group" | "everyone" | "vortex";
+  kind: "direct" | "group" | "everyone" | "vortex" | "npc";
   name: string; // groups and everyone's; a direct one is named after the other person
   members: number[]; // user ids (not me)
   unread: number;
@@ -81,6 +81,8 @@ export interface Thread {
   muted: boolean;
   readAt: Record<string, number>; // uid → the last message id they've read
   who: Record<string, { name: string; avatar: string }>; // its members (people not in my contacts too)
+  /** (plan 173) a job's person's thread: who (shared JOB_PEOPLE) — read-only, their face the job's mark */
+  npc?: string;
 }
 
 export interface CallView {
@@ -98,6 +100,8 @@ export interface CallView {
   level: number; // the far voice's level (the waveform), 0..1
   talk?: number[]; // who's speaking right now (a call of three or more lights them up)
   vortex?: { line: string; mood: string }; // a call with Vortex: what he's saying
+  /** (plan 173) answered from the card with the phone away: at the ear, no screen */
+  ear?: boolean;
 }
 
 export interface CameraState {
@@ -152,6 +156,8 @@ export interface PhoneState {
   recents: Recent[];
   call: CallView | null;
   peek: Peek | null;
+  /** (plan 173) a notice while it's out: a banner slides down inside its screen */
+  banner: (Omit<Peek, "kind"> & { kind: string }) | null;
   camera: CameraState | null;
   vortexTyping: boolean; // he's writing back
   note: string; // a short line at the bottom of the phone ("Saved", "Couldn't send"…)
@@ -204,6 +210,7 @@ const initial: PhoneState = {
   recents: [],
   call: null,
   peek: null,
+  banner: null,
   camera: null,
   vortexTyping: false,
   note: "",

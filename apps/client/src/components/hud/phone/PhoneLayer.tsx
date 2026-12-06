@@ -2,6 +2,7 @@
 
 import { Component, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTr } from "@/lib/i18n";
+import { useLamp } from "@/lib/lamp";
 import { prefs } from "@/lib/prefs";
 import { phone, top, usePhone } from "@/world/phone/store";
 import { useHud } from "@/world/store";
@@ -56,6 +57,8 @@ function PhoneLayerInner() {
   const camera = usePhone((p) => !!p.camera);
   const theme = usePhone((p) => p.settings.theme);
   const textSize = usePhone((p) => p.settings.textSize);
+  // (plan 173: on the desktop HUD the notices are cards over the minimap — the phone doesn't peek up)
+  const lamp = useLamp();
   return (
     <div
       className={cx(s.layer, theme === "light" && s.light)}
@@ -63,7 +66,7 @@ function PhoneLayerInner() {
       style={{ fontSize: 14, ["--ts" as never]: textSize === "small" ? 0.98 : textSize === "large" ? 1.24 : 1.1 }}
       data-phone
     >
-      {camera ? <Viewfinder /> : open ? <PhoneDock /> : <Peek />}
+      {camera ? <Viewfinder /> : open ? <PhoneDock /> : lamp ? null : <Peek />}
       {!camera && <GpsHud />}
       {!open && <CallPill />}
       <FlashFx />
@@ -112,6 +115,7 @@ function PhoneDock() {
           {screen.app !== "boot" && <StatusBar />}
           <Route />
           <BootVeil />
+          <InBanner />
           {note && <div className={s.note}>{note}</div>}
           {!mobile && screen.app !== "boot" && <SoftKeys home={depth <= 1} />}
           <button
@@ -211,6 +215,39 @@ function Route() {
     default:
       return <Home />;
   }
+}
+
+// ── (plan 173) a notice while it's out: the banner slides down inside the screen; Enter on a text's goes to it ──
+function InBanner() {
+  const w = useWorld();
+  const b = usePhone((x) => x.banner);
+  if (!b || !w?.phone) return null;
+  const ph = w.phone;
+  return (
+    <button
+      type="button"
+      className={cx(s.banner, s.inBanner)}
+      key={b.key}
+      data-nav-skip
+      data-phone-banner={b.kind}
+      onClick={() => {
+        phone.set({ banner: null });
+        if (b.thread !== undefined) void ph.openThread(b.thread);
+      }}
+    >
+      {b.avatar === "vortex" ? (
+        <VxFace size={30} />
+      ) : b.avatar ? (
+        <PFace avatar={b.avatar} name={b.title} size={30} />
+      ) : (
+        <Ic n={b.kind === "job" ? "briefcase" : b.kind === "car" ? "bell" : "info"} size={20} />
+      )}
+      <div style={{ minWidth: 0, textAlign: "left", flex: 1 }}>
+        <div className={s.nm}>{b.title}</div>
+        <div className={s.sub}>{b.body}</div>
+      </div>
+    </button>
+  );
 }
 
 // ── a text while it's away: it peeks up with a banner ─────────────────────

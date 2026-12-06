@@ -100,6 +100,43 @@ export interface PhoneSettings {
   favourites: number[]; // user ids (0: Vortex)
   installed: string[]; // apps from the Store (built-ins aren't listed)
   shareLocation: boolean; // the GPS: my contacts see me on their map (off unless I turn it on)
+  /** (plan 173) the notices kept for Reminders — a job's order, the car's alarm, a new app; texts and calls are
+   *  their threads — the newest last, 30 at most */
+  notices: PhoneNotice[];
+}
+
+/** (plan 173) a notice kept: its kind, title, line, when (ms), seen yet, the app it opens */
+export interface PhoneNotice {
+  k: "job" | "car" | "app" | "info";
+  t: string;
+  b: string;
+  at: number;
+  seen: boolean;
+  app?: string;
+}
+export const NOTICE_KINDS = ["job", "car", "app", "info"] as const;
+export const NOTICES_MAX = 30;
+export function parseNotices(v: unknown): PhoneNotice[] {
+  if (!Array.isArray(v)) return [];
+  const out: PhoneNotice[] = [];
+  for (const x of v.slice(-NOTICES_MAX)) {
+    if (!x || typeof x !== "object") continue;
+    const o = x as Record<string, unknown>;
+    if (!(NOTICE_KINDS as readonly unknown[]).includes(o.k) || typeof o.t !== "string" || typeof o.b !== "string")
+      continue;
+    const at = Number(o.at);
+    if (!Number.isFinite(at) || at < 0) continue;
+    const n: PhoneNotice = {
+      k: o.k as PhoneNotice["k"],
+      t: o.t.slice(0, 80),
+      b: o.b.slice(0, 160),
+      at,
+      seen: !!o.seen,
+    };
+    if (typeof o.app === "string" && /^[a-z0-9-]{1,32}$/.test(o.app)) n.app = o.app;
+    out.push(n);
+  }
+  return out;
 }
 
 export const DEFAULT_PHONE: PhoneSettings = {
@@ -116,6 +153,7 @@ export const DEFAULT_PHONE: PhoneSettings = {
   favourites: [],
   installed: [],
   shareLocation: false,
+  notices: [],
 };
 
 // Anything from storage or the wire, made safe (unknown fields dropped, bad values defaulted).
@@ -144,6 +182,7 @@ export function parsePhoneSettings(x: unknown): PhoneSettings {
       ? o.installed.filter((s): s is string => typeof s === "string" && /^[a-z0-9-]{1,32}$/.test(s)).slice(0, 40)
       : [],
     shareLocation: o.shareLocation === true,
+    notices: parseNotices(o.notices),
   };
 }
 
@@ -196,3 +235,15 @@ export function preview(text: string, n = 60): string {
   const t = text.replace(/\s+/g, " ").trim();
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 }
+
+// (plan 173) the jobs' people who text you — each their own thread (the API's kind "npc", keyed by who): the name
+// shown, the job's app it opens, its mark's tint (the client draws their face as the job's mark)
+export const JOB_PEOPLE = {
+  nico: { name: ["Nico", "Nico"], job: "criminal", tint: "#8a2b3a" },
+  dispatch: { name: ["Dispatch", "Despacho"], job: "transport", tint: "#d8892a" },
+  desk: { name: ["Desk sergeant", "Sargento de plantão"], job: "police", tint: "#2f6ea8" },
+  foreman: { name: ["Rui, the foreman", "Rui, o mestre de obras"], job: "builder", tint: "#b5762f" },
+  client: { name: ["Your client", "Seu cliente"], job: "detective", tint: "#5a4a7a" },
+} as const;
+export type JobPerson = keyof typeof JOB_PEOPLE;
+export const isJobPerson = (x: unknown): x is JobPerson => typeof x === "string" && x in JOB_PEOPLE;

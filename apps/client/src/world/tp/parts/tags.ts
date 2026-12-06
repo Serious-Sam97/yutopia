@@ -1,4 +1,5 @@
 import { EMOTES, type Emote, WANTS, type Want } from "@yutopia/shared";
+import { onCallState } from "@yutopia/shared/phone";
 import { tr } from "@/lib/i18n";
 import { lampWanted } from "@/lib/lamp";
 import { emoteUrl } from "../../art/emotes";
@@ -51,8 +52,9 @@ export class Tags {
       const label =
         b.busy === "god"
           ? `${b.name} · ${tr("godBuilding")}`
-          : b.npc && b.phone === "call"
-            ? `\u260e\ufe0e ${b.name}`
+          : (b.npc && b.phone === "call") || (!b.npc && !b.pet && onCallState(b.phone))
+            ? // (plan 173: a player on a call — at the ear, the earbud, a video — shows it by the name too)
+              `\u260e\ufe0e ${b.name}`
             : b.name;
       if (t.name.textContent !== label) t.name.textContent = label;
       const dot = b.pet

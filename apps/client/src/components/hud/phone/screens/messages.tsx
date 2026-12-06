@@ -10,7 +10,7 @@ import { usePhone } from "@/world/phone/store";
 import { useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
-import { cx, dayLabel, Head, hhmm, Ic, PFace, secs, Thumb, VxFace, Wallpaper, when } from "../ui";
+import { cx, dayLabel, Head, hhmm, Ic, NpcFace, PFace, secs, Thumb, VxFace, Wallpaper, when } from "../ui";
 
 // Messages: threads (1:1, groups, the space's #thread, Vortex), a thread with
 // its bubbles, and starting a new one. The API keeps them (world/phone/data.ts).
@@ -45,6 +45,7 @@ export function ThreadIcon({ th, size = 38 }: { th: ThreadT; size?: number }) {
   const w = useWorld();
   const ph = w?.phone;
   if (th.kind === "vortex") return <VxFace size={size} mood="sideeye" />;
+  if (th.kind === "npc") return <NpcFace who={th.npc} size={size} />;
   if (th.kind === "everyone")
     return (
       <span className={s.grp} style={{ width: size, height: size }}>
@@ -192,19 +193,23 @@ export function Thread({ id }: { id: number }) {
   const byId = useMemo(() => new Map((msgs ?? []).map((m) => [m.id, m])), [msgs]);
   if (!ph || !th) return null;
   const vortex = th.kind === "vortex";
+  // (plan 173) a job's person: read-only — no one answers there
+  const npc = th.kind === "npc";
   const other = th.kind === "direct" ? th.members[0] : null;
   const contact = other ? (contacts.find((c) => c.uid === other) ?? null) : null;
   const stranger = th.kind === "direct" && !!other && !contact;
   const inRoom = other ? people.find((p) => p.uid === other) : null;
   const where = vortex
     ? t("phVortexWhere")
-    : th.kind === "direct"
-      ? stranger
-        ? t("phNotContact")
-        : contact?.online
-          ? contact.area || "Yutopia"
-          : t("phOfflineNow")
-      : t("phMembers").replace("{n}", String(th.members.length + 1));
+    : npc
+      ? t("phNpcWhere")
+      : th.kind === "direct"
+        ? stranger
+          ? t("phNotContact")
+          : contact?.online
+            ? contact.area || "Yutopia"
+            : t("phOfflineNow")
+        : t("phMembers").replace("{n}", String(th.members.length + 1));
   const lastMine = [...(msgs ?? [])].reverse().find((m) => m.from === me && m.id > 0);
   const readBy = lastMine
     ? Object.entries(th.readAt).filter(([u, upto]) => Number(u) !== me && upto >= lastMine.id).length
@@ -383,7 +388,7 @@ export function Thread({ id }: { id: number }) {
                           ))}
                       </div>
                     )}
-                    {reacting === m.id && !m.pending && !vortex && (
+                    {reacting === m.id && !m.pending && !vortex && !npc && (
                       <div className={s.reactBar} style={{ alignSelf: mine ? "flex-end" : "flex-start" }}>
                         {EMOTES.map((e) => (
                           <button
@@ -449,7 +454,13 @@ export function Thread({ id }: { id: number }) {
           </div>
         )}
         {tray && !vortex && <PhotoTray thread={id} onClose={() => setTray(false)} />}
+        {npc && (
+          <div className={s.noReply} data-no-reply>
+            {t("phNpcNoReply")}
+          </div>
+        )}
         <form
+          style={npc ? { display: "none" } : undefined}
           className={s.comp}
           onSubmit={(e) => {
             e.preventDefault();

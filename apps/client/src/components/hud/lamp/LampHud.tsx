@@ -14,6 +14,7 @@ import { HotCash, LampCrime } from "./LampCrime";
 import { LampDetective } from "./LampDetective";
 import { LampErrand, LampStamp } from "./LampErrand";
 import { LampLaw, LawStars } from "./LampLaw";
+import { PhoneCards, PhoneMark } from "./LampPhone";
 import { LampPrompt } from "./LampPrompt";
 import { LampWheel } from "./LampWheel";
 
@@ -79,6 +80,7 @@ export function LampHud() {
           <Place />
           <Subtitle />
           <Feed />
+          <PhoneMark />
           <RadioName />
           <BigMessage />
           <LampWheel />
@@ -725,13 +727,14 @@ function Feed() {
     })),
     ...feed.map((f) => ({ id: `f${f.id}`, text: f.text, tone: f.tone, item: f.item })),
   ].slice(-4);
-  if (!lines.length) return null;
+  // (plan 173: the phone's cards on top of the column — its call card, its notices)
   return (
     <div
       className="absolute"
       style={{ left: 36, bottom: 318, width: 310, display: "flex", flexDirection: "column", gap: 6 }}
       data-lamp-feed=""
     >
+      <PhoneCards />
       {lines.map((l) => (
         <div key={l.id} className={`l-feed ${l.tone === "gold" ? "gold" : l.tone === "warn" ? "warn" : ""}`}>
           {l.item && (

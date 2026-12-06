@@ -108,6 +108,7 @@ import { inStrikeCompound } from "@yutopia/shared/strike/land";
 import { api } from "../api.ts";
 import { wire } from "../cast.ts";
 import { config } from "../config.ts";
+import { jobText } from "../job-texts.ts";
 import { Drop, Npc, type Player } from "../schema.ts";
 import { fromSchema, seatFacing, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { crimeFear, moodOf, type Victim } from "./crime-fear.ts";
@@ -1105,11 +1106,11 @@ registerFeature((room: WorldRoom) => {
       const c = clientOf(p.sid);
       if (!c) continue;
       room.send(c, "crime:buzz", {});
-      say(
-        p,
-        `Nico: ${col[0]} ${ken}${o.where ? `, by the ${o.where}` : ""}, ${fmtMoney(o.pay)}, ${mins} min${o.hot ? " — hot: the owner's about, and it's tracked" : ""}.`,
-        `Nico: ${kpt} ${col[1]}${o.where ? `, perto de ${o.where}` : ""}, ${fmtMoney(o.pay)}, ${mins} min${o.hot ? " — quente: o dono tá por perto, e tem rastreador" : ""}.`,
-      );
+      const en = `${col[0]} ${ken}${o.where ? `, by the ${o.where}` : ""}, ${fmtMoney(o.pay)}, ${mins} min${o.hot ? " — hot: the owner's about, and it's tracked" : ""}.`;
+      const pt = `${kpt} ${col[1]}${o.where ? `, perto de ${o.where}` : ""}, ${fmtMoney(o.pay)}, ${mins} min${o.hot ? " — quente: o dono tá por perto, e tem rastreador" : ""}.`;
+      say(p, `Nico: ${en}`, `Nico: ${pt}`);
+      // (plan 173: and on the phone, his thread)
+      jobText(p.uid, "nico", en, pt);
     }
   };
   // ── (plan 170 phase 9) a hot car's owner: by it a while, away a while; sees a break-in (a call at once) unless a
@@ -2155,6 +2156,8 @@ registerFeature((room: WorldRoom) => {
     if (!c) return;
     room.send(c, "crime:nicosaid", t);
     room.send(c, "crime:buzz", {});
+    // (plan 173: a warning reaches the phone — his thread; what he says at his table is said there)
+    if (t.topic === "warn") jobText(p.uid, "nico", t.en, t.pt);
   };
   room.onMessage("crime:nico", (client: WorldClient, m: { topic?: string }) => {
     const p = room.state.players.get(client.sessionId);

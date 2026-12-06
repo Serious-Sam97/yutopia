@@ -253,6 +253,9 @@ export const api = {
   // a call that ended (features/phone.ts): written into the thread, for Recents and "missed"
   phoneCall: (c: { from: number; to: number[]; end: string; secs: number; video: boolean; answered: number[] }) =>
     call("POST", "/phone/calls", c),
+  /** (plan 173) a job's person texts someone (their own thread) */
+  npcText: (t: { user_id: number; who: string; name: string; body: string; pt: string; app: string }) =>
+    call("POST", "/phone/npc-text", t),
   // how the game ran for the players (features/perf.ts): a minute's reports at a time
   perfReports: (reports: PerfRow[]) => call<{ saved: number }>("POST", "/perf-reports", { reports }),
   // the GPS: someone's phone book (only they see where someone sharing is)

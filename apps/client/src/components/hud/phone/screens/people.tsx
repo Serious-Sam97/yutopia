@@ -351,6 +351,8 @@ function Recents() {
   const me = usePhone((p) => p.me.uid);
   useEffect(() => {
     void ph?.loadRecents();
+    // (plan 173: the missed calls seen here are off the badge)
+    ph?.seeMissed();
   }, [ph]);
   if (!ph) return null;
   if (!recents.length) return <p className={s.empty}>{t("phNoRecents")}</p>;

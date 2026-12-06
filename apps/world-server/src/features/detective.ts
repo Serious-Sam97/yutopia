@@ -91,6 +91,7 @@ import { biOf } from "@yutopia/shared/npc";
 import { bi } from "@yutopia/shared/say";
 import { api } from "../api.ts";
 import { config } from "../config.ts";
+import { jobText } from "../job-texts.ts";
 import { Creature, type Player } from "../schema.ts";
 import type { WorldClient, WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
@@ -650,6 +651,10 @@ registerFeature((room: WorldRoom) => {
         `Caso aceito: ${o.def.title[1]}. Vá à cena — as pistas tocam quando você está perto.`,
       ),
     );
+    // (plan 173: the client's text — their words on the phone, in their own name)
+    const hirer = o.def.people.find((pe) => pe.role === "client");
+    const said = hirer?.says[0];
+    if (hirer && said) jobText(p.uid, "client", said.a[0], said.a[1], { name: hirer.name.split(" ")[0] });
     touched(run);
     sendCase(p, true);
   });

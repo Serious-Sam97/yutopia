@@ -1,6 +1,6 @@
 "use client";
 
-import { CASES, isCase } from "@yutopia/shared/phone";
+import { CASES, isCase, isJobPerson, JOB_PEOPLE } from "@yutopia/shared/phone";
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useState } from "react";
 import { lang, tr } from "@/lib/i18n";
 import { type VortexMood, vortexSvg } from "@/world/art/vortex/vortexArt";
@@ -226,6 +226,20 @@ export function PFace({
   if (avatar === "vortex") return <VxFace size={size} />;
   const color = status === "on" ? "online" : status === "away" ? "away" : status === "call" ? "dnd" : undefined;
   return <Face avatar={avatar} name={name} size={size} status={status === "off" ? undefined : color} />;
+}
+
+/** (plan 173) a job's person: their job's mark in its tint (Nico, Dispatch, the desk sergeant, the foreman, a client) */
+export function NpcFace({ who, size = 38 }: { who?: string; size?: number }) {
+  const p = isJobPerson(who) ? JOB_PEOPLE[who] : null;
+  return (
+    <span
+      className={s.npcFace}
+      style={{ width: size, height: size, background: p?.tint ?? "#4b3a68" }}
+      data-npc-face={who ?? ""}
+    >
+      <Ic n="briefcase" size={size * 0.48} />
+    </span>
+  );
 }
 
 // ── a screen's header ──────────────────────────────────────────────────────

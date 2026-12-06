@@ -121,6 +121,7 @@ import { inStrikeCompound } from "@yutopia/shared/strike/land";
 import { dutyLook, inUniform, NPC_OFFICER_LOOK } from "@yutopia/shared/uniform";
 import { api, type LawKept } from "../api.ts";
 import { config } from "../config.ts";
+import { jobText } from "../job-texts.ts";
 import { Npc, type Player } from "../schema.ts";
 import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
@@ -626,9 +627,17 @@ registerFeature((room: WorldRoom) => {
     };
     calls.push(call);
     if (calls.length > 40) calls.splice(0, calls.length - 40);
+    const [we, wp] = call.where.split("\x1f");
     for (const o of officers()) {
       const c = clientOf(o.sid);
       if (c) room.send(c, "law:call", call);
+      // (plan 173: the desk texts it to the officers on duty — their phone's record of the call)
+      jobText(
+        o.uid,
+        "desk",
+        `${CRIMES[call.kind].name[0]} — ${we ?? ""}. Priority ${call.priority ?? 1}.`,
+        `${CRIMES[call.kind].name[1]} — ${wp ?? we ?? ""}. Prioridade ${call.priority ?? 1}.`,
+      );
     }
     radio(call);
     sync(pd.uid, true);

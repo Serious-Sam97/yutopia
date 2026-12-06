@@ -1139,3 +1139,118 @@ html.lamp-ui .auth button[type="submit"].deck-btn {
   align-items: center;
   box-shadow: 0 0 18px rgba(138, 77, 255, 0.45);
 }
+
+/* (plan 173) the phone over the map: its notices' cards, the call's, its mark */
+.lamp .l-pcard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(10, 4, 22, 0.86);
+  border-left: 3px solid #ff2d95;
+  border-radius: 3px;
+  padding: 8px 10px;
+  color: #f2f2f2;
+  animation: l-pcard-in 0.22s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+.lamp .l-pcard.k-vortex,
+.lamp .l-pcard.k-app {
+  border-left-color: #00e5d0;
+}
+.lamp .l-pcard.k-car,
+.lamp .l-pcard.k-missed {
+  border-left-color: var(--l-red);
+}
+.lamp .l-pcard.k-job {
+  border-left-color: var(--l-gold);
+}
+.lamp .l-pcall {
+  border-left-color: #00c08a;
+  padding: 10px 12px;
+}
+@keyframes l-pcard-in {
+  from {
+    translate: -24px 0;
+    opacity: 0;
+  }
+}
+.lamp .l-pface {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+}
+.lamp .l-pface .l-pmark {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  box-shadow: 0 0 0 2px rgba(10, 4, 22, 0.9);
+}
+.lamp .l-pmark {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.lamp .l-ptext {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+.lamp .l-ptext b {
+  font: 700 14px / 1.2 var(--f-sans);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lamp .l-ptext > span {
+  font: 500 13px / 1.3 var(--f-sans);
+  color: #d8d2e8;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lamp .l-ptext .l-pkeys {
+  margin-top: 4px;
+  font: 600 12px / 1.4 var(--f-sans);
+  color: #f2f2f2;
+}
+.lamp .l-phone {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 14px;
+  background: rgba(10, 4, 22, 0.8);
+  color: #f2f2f2;
+  font: 700 12px / 1 var(--f-sans);
+  box-shadow: 0 0 0 1px rgba(255, 45, 149, 0.55);
+}
+.lamp .l-phone b {
+  color: #ff5aae;
+}
+.lamp .l-phone.ring {
+  animation: l-phone-ring 0.5s ease-in-out infinite;
+  box-shadow:
+    0 0 0 1px #00c08a,
+    0 0 12px rgba(0, 192, 138, 0.6);
+}
+@keyframes l-phone-ring {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  25% {
+    rotate: -12deg;
+  }
+  75% {
+    rotate: 12deg;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lamp .l-pcard,
+  .lamp .l-phone.ring {
+    animation: none;
+  }
+}

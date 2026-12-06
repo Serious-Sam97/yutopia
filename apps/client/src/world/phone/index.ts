@@ -1,12 +1,22 @@
 "use client";
 
 import { hearingGain } from "@yutopia/shared";
-import { type PhoneSettings, type PhoneState, parsePhoneSettings, type Ringtone } from "@yutopia/shared/phone";
-import { addStrings, tr } from "@/lib/i18n";
+import {
+  isJobPerson,
+  JOB_PEOPLE,
+  NOTICES_MAX,
+  type PhoneNotice,
+  type PhoneSettings,
+  type PhoneState,
+  parsePhoneSettings,
+  type Ringtone,
+} from "@yutopia/shared/phone";
+import { addStrings, lang, tr } from "@/lib/i18n";
 import { PHONE_STRINGS } from "@/lib/i18n-phone";
+import { lampWanted } from "@/lib/lamp";
 import type { WorldController } from "../controller";
 import { panOf } from "../ear";
-import { hud } from "../store";
+import { hud, type Notice } from "../store";
 import { Calls } from "./call";
 import { Camera } from "./camera";
 import { liveOf, phoneApi } from "./data";
@@ -62,14 +72,10 @@ export class Phone {
     this.gps = new Gps(this);
     // the HUD's summary of it (the dock's key, the badge)
     this.offs.push(
-      phone.subscribe(() => {
-        const p = phone.get();
-        const badge = p.threads.reduce((n, t) => n + (t.muted ? 0 : t.unread), 0);
-        const h = hud.get().phone;
-        const ringing = p.call?.phase === "incoming";
-        const onCall = !!p.call && p.call.phase !== "ended";
-        if (h.open !== p.open || h.badge !== badge || h.ringing !== ringing || h.onCall !== onCall)
-          hud.set({ phone: { ...h, open: p.open, badge, ringing, onCall } });
+      phone.subscribe(() => this.summary()),
+      // (do-not-disturb is my status: the mark's count only while it's on)
+      hud.subscribe(() => {
+        if (!!hud.get().phone.quiet !== this.sleeping()) this.summary();
       }),
     );
     this.offs.push(ctl.onFrame(() => this.frame()));
@@ -78,6 +84,40 @@ export class Phone {
     this.contactsTimer = setInterval(() => {
       if (phone.get().open) void this.loadContacts();
     }, 20_000);
+  }
+
+  // The HUD's summary of it (plan 173: one badge count everywhere — unread texts and missed calls not muted, and
+  // notices not yet seen; the caller for the call card; do-not-disturb)
+  private summary() {
+    const p = phone.get();
+    const badge =
+      p.threads.reduce((n, t) => n + (t.muted ? 0 : t.unread), 0) + p.settings.notices.filter((n) => !n.seen).length;
+    const h = hud.get().phone;
+    const ringing = p.call?.phase === "incoming";
+    const onCall = !!p.call && p.call.phase !== "ended";
+    const quiet = this.sleeping();
+    const c = ringing ? p.call : null;
+    const first = c?.peers.find((x) => x.uid === c.from) ?? c?.peers[0];
+    const caller =
+      c && first && !c.vortex
+        ? {
+            name: first.name || this.nameOf(first.uid),
+            avatar: first.avatar || this.avatarOf(first.uid),
+            video: c.video,
+            group: Math.max(0, c.peers.length - 1),
+          }
+        : c?.vortex
+          ? { name: "Vortex", avatar: "{}", video: false, group: 0 }
+          : null;
+    const same =
+      h.open === p.open &&
+      h.badge === badge &&
+      h.ringing === ringing &&
+      h.onCall === onCall &&
+      !!h.quiet === quiet &&
+      (h.caller?.name ?? "") === (caller?.name ?? "") &&
+      (h.caller?.group ?? 0) === (caller?.group ?? 0);
+    if (!same) hud.set({ phone: { ...h, open: p.open, badge, ringing, onCall, quiet, caller } });
   }
 
   destroy() {
@@ -108,6 +148,8 @@ export class Phone {
           ? [{ app: "home" }, { app: "messages" }, { app: "messages", view: "thread", arg: String(peek.thread) }]
           : p.stack;
       if (peek?.thread) void this.loadMessages(peek.thread);
+      // (out now: the ear's call goes on in the hand — put away again, the earbud)
+      if (p.call?.ear) phone.set({ call: { ...p.call, ear: false } });
       if (!p.booted) {
         // the first time this session: the portal plays over the screen — Home is there under it, keys and all
         // (plan 173: no boot in the way)
@@ -137,7 +179,7 @@ export class Phone {
     let s: PhoneState = "";
     if (p.camera) s = p.camera.mode === "selfie" ? "selfie" : "photo";
     else if (c && c.phase === "live" && !c.vortex)
-      s = c.camOn || c.video ? "video" : !p.open ? "bud" : c.speaker ? "text" : "call";
+      s = c.camOn || c.video ? "video" : !p.open ? (c.ear ? "call" : "bud") : c.speaker ? "text" : "call";
     else if (c && c.phase === "live") s = p.open ? "call" : "bud";
     else if (p.open) s = "text";
     if (this.lastPose === s) return;
@@ -407,6 +449,11 @@ export class Phone {
   }
   threadName(t: Thread): string {
     if (t.kind === "vortex") return "Vortex";
+    // (plan 173) a job's person: their name in my language (a client is named as they are)
+    if (t.kind === "npc" && isJobPerson(t.npc)) {
+      const n = JOB_PEOPLE[t.npc].name;
+      return t.name === n[0] ? n[lang() === "pt" ? 1 : 0] : t.name;
+    }
     if (t.kind === "direct") return this.nameOf(t.members[0] ?? 0);
     return t.name;
   }
@@ -596,28 +643,132 @@ export class Phone {
   arrived(m: Msg) {
     const t = this.thread(m.thread);
     if (t?.muted) return;
-    const sleeping = this.sleeping();
-    if (!sleeping) textTone(phone.get().settings.textTone, 0.9);
     const missed = m.kind === "call";
     const body =
       m.kind === "photo" ? tr("phPhoto") : missed ? tr(m.call?.video ? "phMissedVideo" : "phMissed") : m.body;
+    // (plan 173) a job's person: their name, the job's mark
+    if (t?.kind === "npc") {
+      const p = isJobPerson(t.npc) ? JOB_PEOPLE[t.npc] : null;
+      return this.notify({
+        kind: "job",
+        title: this.threadName(t),
+        body,
+        mark: "briefcase",
+        tint: p?.tint,
+        thread: m.thread,
+      });
+    }
     const title =
       t && t.kind !== "direct" && t.kind !== "vortex"
         ? `${this.nameOf(m.from)} · ${this.threadName(t)}`
         : this.nameOf(m.from);
-    this.peek({
+    this.notify({
       kind: m.from === null ? "vortex" : missed ? "missed" : "text",
       title,
       body,
       avatar: this.avatarOf(m.from),
+      mark: m.from === null ? "vortex" : missed ? "phone" : "messages",
       thread: m.thread,
     });
+  }
+
+  // ── (plan 173) notices: one way in ─────────────────────────────────────────
+  // A text, a missed call, a job's order, the car's alarm, a new app. Do-not-disturb: no card, no tone — the mark's
+  // count only (a kept notice counts). The phone out: a banner slides down inside its screen. Away on the desktop
+  // HUD: a card over the minimap (5 s, three at most); on the old shell (narrow, touch): the phone peeks up.
+  // Kinds other than texts and calls are kept for Reminders (their threads are the record of those).
+  private cardId = 1;
+  notify(n: {
+    kind: Notice["kind"];
+    title: string;
+    body: string;
+    avatar?: string;
+    mark?: string;
+    tint?: string;
+    thread?: number;
+    app?: string;
+    silent?: boolean;
+  }) {
+    if (n.kind === "job" || n.kind === "car" || n.kind === "app" || n.kind === "info") {
+      if (n.thread === undefined)
+        this.keepNotice({ k: n.kind, t: n.title, b: n.body, at: Date.now(), seen: false, app: n.app });
+    }
+    if (this.sleeping()) return;
+    if (!n.silent) textTone(phone.get().settings.textTone, 0.9);
+    const p = phone.get();
+    const avatar = n.avatar === "vortex" ? undefined : n.avatar;
+    if (p.open) {
+      phone.set({
+        banner: {
+          key: Date.now(),
+          kind: n.kind,
+          title: n.title,
+          body: n.body,
+          avatar: n.avatar ?? "",
+          thread: n.thread,
+          at: Date.now(),
+        },
+      });
+      if (this.peekTimer) clearTimeout(this.peekTimer);
+      this.peekTimer = setTimeout(() => phone.set({ banner: null }), 4200);
+      return;
+    }
+    if (lampWanted()) {
+      const card: Notice = {
+        id: this.cardId++,
+        kind: n.kind,
+        title: n.title,
+        body: n.body,
+        avatar,
+        mark: n.mark,
+        tint: n.tint,
+        at: Date.now(),
+        thread: n.thread,
+      };
+      hud.set((s) => ({ phone: { ...s.phone, cards: [...(s.phone.cards ?? []), card].slice(-3) } }));
+      // (the last one tapped open goes straight to it: ↑)
+      if (n.thread !== undefined)
+        phone.set({
+          peek: {
+            key: card.id,
+            kind: peekKind(n.kind),
+            title: n.title,
+            body: n.body,
+            avatar: n.avatar ?? "{}",
+            thread: n.thread,
+            at: card.at,
+          },
+        });
+      setTimeout(() => {
+        hud.set((s) => ({ phone: { ...s.phone, cards: (s.phone.cards ?? []).filter((c) => c.id !== card.id) } }));
+        if (phone.get().peek?.key === card.id) phone.set({ peek: null });
+      }, 5000);
+      return;
+    }
+    this.peek({ kind: peekKind(n.kind), title: n.title, body: n.body, avatar: n.avatar ?? "{}", thread: n.thread });
   }
   peek(p: Omit<NonNullable<ReturnType<typeof phone.get>["peek"]>, "key" | "at">) {
     if (phone.get().open) return;
     phone.set({ peek: { ...p, key: Date.now(), at: Date.now() } });
     if (this.peekTimer) clearTimeout(this.peekTimer);
     this.peekTimer = setTimeout(() => phone.set({ peek: null }), 4200);
+  }
+  /** a notice kept for Reminders (the account's phone settings: the newest 30) */
+  private keepNotice(n: PhoneNotice) {
+    const notices = [...phone.get().settings.notices, n].slice(-NOTICES_MAX);
+    this.setSettings({ notices });
+  }
+  /** Reminders opened one (or Home was looked at): seen — off the badge */
+  seeNotice(at: number) {
+    const s = phone.get().settings;
+    if (!s.notices.some((n) => n.at === at && !n.seen)) return;
+    this.setSettings({ notices: s.notices.map((n) => (n.at === at ? { ...n, seen: true } : n)) });
+  }
+  /** the missed calls seen (Phone's Recents opened): their threads read */
+  seeMissed() {
+    const me = phone.get().me.uid;
+    for (const t of phone.get().threads)
+      if (t.unread > 0 && t.last?.kind === "call" && t.last.from !== me && t.unread === 1) this.markRead(t.id);
   }
 
   async setMuted(thread: number, muted: boolean) {
@@ -645,8 +796,13 @@ export class Phone {
   remind(uid: number, name: string) {
     this.note(tr("phRemindSet"));
     setTimeout(() => {
-      this.peek({ kind: "info", title: tr("phRemind").replace("{name}", name), body: "☎", avatar: this.avatarOf(uid) });
-      textTone(phone.get().settings.textTone, 0.8);
+      this.notify({
+        kind: "info",
+        title: tr("phRemind").replace("{name}", name),
+        body: "☎",
+        avatar: this.avatarOf(uid),
+        mark: "phone",
+      });
     }, 10 * 60_000);
   }
   // the keypad's secret numbers (shared SECRET_NUMBERS): the lore
@@ -777,4 +933,9 @@ function mergeMsgs(list: Msg[]): Msg[] {
   const by = new Map<number, Msg>();
   for (const m of list) by.set(m.id, m);
   return [...by.values()].sort((a, b) => (a.id < 0 || b.id < 0 ? a.at - b.at : a.id - b.id)).slice(-400);
+}
+
+/** (plan 173) a notice's kind as the old shell's peek knows it */
+function peekKind(k: Notice["kind"]): "text" | "missed" | "vortex" | "info" {
+  return k === "text" || k === "missed" || k === "vortex" ? k : "info";
 }

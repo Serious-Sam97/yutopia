@@ -6,7 +6,7 @@ import type { AppId } from "@/world/phone/store";
 import { usePhone } from "@/world/phone/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
-import { cx, growFrom, Ic, type IconName, PFace, vortexUrl, Wallpaper, when } from "../ui";
+import { cx, growFrom, Ic, type IconName, NpcFace, PFace, vortexUrl, Wallpaper, when } from "../ui";
 
 // The boot (once a session, over the screen) and the home screen: Reminders, the round grid, the badges.
 
@@ -126,15 +126,22 @@ export function Home() {
   );
 }
 
-// What you missed (plan 173, Notices): unread threads and missed calls, newest first — three shown, the rest counted.
+// What you missed (plan 173, Notices): unread threads and missed calls, and the notices not yet seen (a job's order,
+// the car's alarm, a new app) — newest first, three shown, the rest counted. Enter goes to it.
 function Reminders() {
   const t = useTr();
   const w = useWorld();
   const ph = w?.phone;
   const me = usePhone((p) => p.me.uid);
   const threads = usePhone((p) => p.threads);
-  const items = threads.filter((x) => x.unread > 0 && !x.muted && x.last && x.last.from !== me);
-  const total = items.reduce((n, x) => n + x.unread, 0);
+  const notices = usePhone((p) => p.settings.notices);
+  const unread = threads.filter((x) => x.unread > 0 && !x.muted && x.last && x.last.from !== me);
+  const unseen = notices.filter((n) => !n.seen);
+  const total = unread.reduce((n, x) => n + x.unread, 0) + unseen.length;
+  const items = [
+    ...unread.map((x) => ({ at: x.last?.at ?? 0, th: x, n: null })),
+    ...unseen.map((n) => ({ at: n.at, th: null, n })),
+  ].sort((a, b) => b.at - a.at);
   if (!ph) return null;
   return (
     <section className={cx(s.rem, s.glass)} data-reminders>
@@ -143,8 +150,35 @@ function Reminders() {
         {total > 0 && <small className={s.remN}>{t("phRemNew").replace("{n}", String(total))}</small>}
       </h3>
       {items.length === 0 && <p className={s.remNone}>{t("phRemNone")}</p>}
-      {items.slice(0, 3).map((x) => {
-        const m = x.last as NonNullable<typeof x.last>;
+      {items.slice(0, 3).map(({ th: x, n }) => {
+        if (n)
+          return (
+            <button
+              key={`n${n.at}`}
+              type="button"
+              className={s.ri}
+              data-soft={t("phSoftOpen")}
+              data-notice={n.k}
+              onClick={() => {
+                ph.seeNotice(n.at);
+                if (n.app && isApp(n.app)) ph.open(n.app);
+              }}
+            >
+              <span className={s.riMark} data-k={n.k}>
+                <Ic
+                  n={n.k === "car" ? "bell" : n.k === "job" ? "briefcase" : n.k === "app" ? "store" : "info"}
+                  size={15}
+                />
+              </span>
+              <span className={s.riT}>
+                <b>{n.t}</b>
+                <span className={cx(n.k === "car" && s.riBad)}>{n.b}</span>
+              </span>
+              <time>{when(n.at)}</time>
+            </button>
+          );
+        if (!x?.last) return null;
+        const m = x.last;
         const name = ph.threadName(x);
         const line =
           m.kind === "call"
@@ -160,7 +194,11 @@ function Reminders() {
             data-soft={t("phSoftOpen")}
             onClick={() => ph.openThread(x.id)}
           >
-            <PFace avatar={ph.avatarOf(x.kind === "direct" ? (x.members[0] ?? 0) : m.from)} name={name} size={28} />
+            {x.kind === "npc" ? (
+              <NpcFace who={x.npc} size={28} />
+            ) : (
+              <PFace avatar={ph.avatarOf(x.kind === "direct" ? (x.members[0] ?? 0) : m.from)} name={name} size={28} />
+            )}
             <span className={s.riT}>
               <b>{name}</b>
               <span className={cx(m.kind === "call" && s.riBad)}>{line}</span>
@@ -172,3 +210,4 @@ function Reminders() {
     </section>
   );
 }
+const isApp = (a: string): a is AppId => APPS.some((x) => x.id === a);

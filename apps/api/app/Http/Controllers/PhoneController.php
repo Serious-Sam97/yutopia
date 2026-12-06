@@ -126,6 +126,8 @@ class PhoneController extends Controller
         $user = $request->user();
         $t = $this->visible($threadId, $user);
         abort_if($t->kind === 'vortex', 422, 'Text Vortex through /vortex.');
+        // (plan 173) the jobs' people text you; nobody reads what's sent back
+        abort_if($t->kind === 'npc', 422, 'No one answers there.');
         $data = $request->validate([
             'body' => ['nullable', 'string', 'max:'.Message::MAX_TEXT],
             'photo_id' => ['nullable', 'integer'],
@@ -407,6 +409,31 @@ class PhoneController extends Controller
             'kind' => 'call',
             'meta' => ['end' => $data['end'], 'secs' => $data['secs'], 'video' => $data['video'], 'from' => $from->id],
         ]);
+
+        return response()->json(['message' => $this->phone->shapeMessage($m)]);
+    }
+
+    /**
+     * (plan 173, the world-server) a job's person texts someone: Nico's offer, Dispatch's run, the sergeant's call,
+     * the foreman's contract, the client's word. Both languages: the body in English, `meta.pt` the Portuguese.
+     */
+    public function npcText(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'user_id' => ['required', 'integer'],
+            'who' => ['required', 'string', 'regex:/^[a-z]{2,16}$/'],
+            'name' => ['required', 'string', 'max:40'],
+            'body' => ['required', 'string', 'max:'.Message::MAX_TEXT],
+            'pt' => ['nullable', 'string', 'max:'.Message::MAX_TEXT],
+            'app' => ['nullable', 'string', 'regex:/^[a-z0-9-]{1,32}$/'],
+        ]);
+        $user = User::find($data['user_id']);
+        if (! $user) {
+            return response()->json(['ok' => false]);
+        }
+        $t = $this->phone->npc($user, $data['who'], $data['name']);
+        $meta = array_filter(['pt' => $data['pt'] ?? null, 'who' => $data['who'], 'app' => $data['app'] ?? null], fn ($v) => $v !== null);
+        $m = $this->phone->post($t, null, ['kind' => 'text', 'body' => $data['body'], 'meta' => $meta]);
 
         return response()->json(['message' => $this->phone->shapeMessage($m)]);
     }

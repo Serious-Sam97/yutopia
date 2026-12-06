@@ -24,7 +24,7 @@ class Phone
     public const DEFAULTS = [
         'case' => 'walnut', 'wallpaper' => 'portal', 'lockWallpaper' => 'portal', 'ringtone' => 'citypop',
         'textTone' => 'pop', 'tones' => [], 'theme' => 'dark', 'textSize' => 'normal', 'vibrate' => true,
-        'favourites' => [], 'installed' => [], 'shareLocation' => false,
+        'favourites' => [], 'installed' => [], 'shareLocation' => false, 'size' => 'normal', 'notices' => [],
     ];
 
     private const CASES = ['walnut', 'cream', 'rust', 'olive', 'graphite', 'brass', 'vortex'];
@@ -84,7 +84,27 @@ class Phone
             'favourites' => $ids($in['favourites'] ?? [], 12),
             'installed' => array_slice(array_values(array_filter((array) ($in['installed'] ?? []), fn ($s) => is_string($s) && preg_match('/^[a-z0-9-]{1,32}$/', $s))), 0, 40),
             'shareLocation' => ($in['shareLocation'] ?? null) === true,
+            'notices' => $this->cleanNotices($in['notices'] ?? []),
         ];
+    }
+
+    /** (plan 173) the notices kept for Reminders (shared phone.ts parseNotices): the newest 30, each trimmed. */
+    private function cleanNotices(mixed $v): array
+    {
+        $out = [];
+        foreach (array_slice(array_values(is_array($v) ? $v : []), -30) as $n) {
+            if (! is_array($n) || ! in_array($n['k'] ?? null, ['job', 'car', 'app', 'info'], true)
+                || ! is_string($n['t'] ?? null) || ! is_string($n['b'] ?? null) || ! is_numeric($n['at'] ?? null) || $n['at'] < 0) {
+                continue;
+            }
+            $x = ['k' => $n['k'], 't' => mb_substr($n['t'], 0, 80), 'b' => mb_substr($n['b'], 0, 160), 'at' => (int) $n['at'], 'seen' => (bool) ($n['seen'] ?? false)];
+            if (is_string($n['app'] ?? null) && preg_match('/^[a-z0-9-]{1,32}$/', $n['app'])) {
+                $x['app'] = $n['app'];
+            }
+            $out[] = $x;
+        }
+
+        return $out;
     }
 
     // ── people ──────────────────────────────────────────────────────────────
@@ -172,6 +192,21 @@ class Phone
         return $t;
     }
 
+    /**
+     * (plan 173) a job's person texting someone — Nico, Dispatch, the desk sergeant, the foreman, the client — their
+     * own thread, named, kept like Vortex's: in Messages after a reload. Read-only (no one answers there).
+     */
+    public function npc(User $user, string $who, string $name): Thread
+    {
+        $t = Thread::firstOrCreate(
+            ['direct_key' => 'npc:'.$who.':'.$user->id],
+            ['kind' => 'npc', 'name' => mb_substr($name, 0, 60), 'created_by' => $user->id],
+        );
+        ThreadMember::firstOrCreate(['thread_id' => $t->id, 'user_id' => $user->id]);
+
+        return $t;
+    }
+
     /** A group with these people (a call between them reuses the same one). */
     public function group(User $creator, array $uids, ?string $name, bool $byKey = false): Thread
     {
@@ -234,6 +269,7 @@ class Phone
             'everyone' => $t->name ?: config('yutopia.world_name'),
             'group' => $t->name ?: User::whereIn('id', array_slice($members, 0, 3))->pluck('name')->map(fn ($n) => strtok((string) $n, ' '))->implode(', '),
             'vortex' => 'Vortex',
+            'npc' => (string) $t->name,
             default => '',
         };
 
@@ -254,6 +290,8 @@ class Phone
             'last' => $last ? $this->shapeMessage($last) : null,
             'muted' => (bool) ($member?->muted ?? false),
             'read' => (object) $read,
+            // (plan 173) a job's person: who they are (their face, their job's mark)
+            'npc' => $t->kind === 'npc' ? explode(':', (string) $t->direct_key)[1] ?? '' : null,
         ];
     }
 

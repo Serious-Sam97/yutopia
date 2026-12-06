@@ -495,6 +495,8 @@ export interface CarsHost {
   /** the Grounds' own vehicles (the shuttle, the visitor's car), eased */
   ai(): { id: string; kind: string; x: number; z: number; a: number; shown: boolean; v?: number; h?: number }[];
   toast(text: string): void;
+  /** (plan 173) a notice through the phone (a card over the minimap; kept for Reminders) — its chunk fetched if need be */
+  notify?(n: { kind: "car"; title: string; body: string; mark: string; tint: string }): void;
   chars(): typeof import("../chars") | null;
   /** the pets' chunk, if it's in (their models: pets in the seats) */
   pets(): Pets | null;
@@ -908,6 +910,8 @@ export function attachCars(c: any, G: typeof GroundsModule): Cars {
   return new Cars(
     {
       room: () => c.room,
+      notify: (n: { kind: "car"; title: string; body: string; mark: string; tint: string }) =>
+        void c.ensurePhone().then((ph: { notify(n: unknown): void } | null) => ph?.notify(n)),
       walk: (to: { x: number; y: number }) => c.walkTo(to, undefined, true),
       walking: () => !!c.path?.length,
       openPack: () => {
@@ -1235,8 +1239,13 @@ export class Cars {
         room.onMessage("spot:no", (m: { why: string }) => host.toast(spotNo(m.why))),
         // (plan 93 S9) my car's alarm went off: my phone tells me
         room.onMessage("car:alarm", (m: { why: string; plate: string }) => {
-          mixer.blip("pop");
-          toast(`📱 ${t(`carAlarm_${m.why}`).replace("{plate}", m.plate)}`, "warn");
+          const line = t(`carAlarm_${m.why}`).replace("{plate}", m.plate);
+          // (plan 173: through the phone — a card over the minimap, kept in Reminders; the feed's toast without it)
+          if (host.notify) host.notify({ kind: "car", title: m.plate, body: line, mark: "car", tint: "#c0392b" });
+          else {
+            mixer.blip("pop");
+            toast(`📱 ${line}`, "warn");
+          }
         }),
         room.onMessage("car:bought", () => {
           if (hud.get().panel.kind === "motors") hud.set({ panel: { kind: null } });

@@ -111,6 +111,11 @@ export const PHONE_STRINGS = {
   phOfflineNow: ["Not in Yutopia", "Fora do Yutopia"],
   phOnCallNow: ["On a call", "Em uma ligação"],
   phVortexWhere: ["Somewhere in the walls", "Em algum lugar nas paredes"],
+  // (plan 173) the jobs' people, notices, Reminders
+  phNpcWhere: ["Work", "Trabalho"],
+  phNpcNoReply: ["They text you; no one reads replies here.", "Eles te mandam mensagem; ninguém lê respostas aqui."],
+  phCarAlarm: ["Car alarm", "Alarme do carro"],
+  phRemSeen: ["Seen", "Visto"],
   phCall: ["Call", "Ligar"],
   phVideo: ["Video", "Vídeo"],
   phText: ["Text", "Mensagem"],

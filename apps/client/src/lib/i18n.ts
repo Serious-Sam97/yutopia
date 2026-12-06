@@ -326,6 +326,12 @@ const D = {
   ],
   inYutopia: ["in Yutopia", "no Yutopia"],
   minimap: ["Map", "Mapa"],
+  // (plan 173) the phone's cards over the minimap, its mark
+  cardCall: ["Calling you", "Te ligando"],
+  cardVideo: ["Video call", "Chamada de vídeo"],
+  cardAnswer: ["Answer", "Atender"],
+  cardDecline: ["Decline", "Recusar"],
+  phoneMark: ["Phone: {n} new", "Celular: {n} novas"],
   standup: ["Standup", "Daily"],
   standupStart: ["Start standup", "Começar daily"],
   standupNext: ["Next", "Próximo"],

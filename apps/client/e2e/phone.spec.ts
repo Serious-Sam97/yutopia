@@ -116,7 +116,19 @@ test("the phone: out with P, the grid by keyboard, walking with it, others see i
   await expect(page.locator("[data-phone-open]")).toHaveCount(0);
   await page.keyboard.press("ArrowUp");
   await expect(page.locator("[data-phone-open]")).toBeVisible();
-  // (the arrows don't walk: ↑ held out of the pocket moves the focus, not me)
+  // (the arrows don't walk: ↑ held out of the pocket moves the focus, not me — measured once the S walk above has
+  // settled: the body coasts ~1.5 s after the key's let go)
+  await expect
+    .poll(
+      async () => {
+        const a = (await world(page, (w) => w.meAt())) as { x: number; y: number };
+        await page.waitForTimeout(300);
+        const b = (await world(page, (w) => w.meAt())) as { x: number; y: number };
+        return Math.hypot(b.x - a.x, b.y - a.y);
+      },
+      { timeout: 8000 },
+    )
+    .toBeLessThan(0.01);
   const still = (await world(page, (w) => w.meAt())) as { x: number; y: number };
   await page.keyboard.down("ArrowUp");
   await page.waitForTimeout(500);
