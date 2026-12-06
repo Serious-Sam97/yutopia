@@ -289,4 +289,20 @@ happens if you get out early or the car is wrecked.
   marker unchanged.
 - 2026-12-06 — **phase 1 (three looks) mocked:** `design/phone173/` — A Vortex Mobile, B Daylight, C Street, each
   as Home, a thread, on foot, in a car (`sheet-looks.jpg`). Sizes corrected while mocking: 44 % of the view's
-  height was smaller than today's 434 px — now 52 % (460–680 px), 40 % in a vehicle. Awaiting the look's choice.
+  height was smaller than today's 434 px — now 52 % (460–680 px), 40 % in a vehicle.
+- 2026-12-06 — **look A, Vortex Mobile, chosen** (I'd recommended C). Phase 1's second set (every app in the chosen
+  look) is drawn by `/dev/phone` itself as phase 4 lands, not as separate HTML; phases 2–11 straight through (F13a).
+- 2026-12-06 — **phase 2 (the keys) built.** The pointer stays locked with the phone out (`setOpen` keeps mouse look
+  on a fine pointer; a touch screen keeps the old way); the lock let go while it's out puts it away. The phone's keys
+  are taken first (`ctl/input.ts onPhoneKey`, registered before every other handler — the dark's R reload and quick
+  slots no longer fire under it): arrows, Enter, Backspace, **R the option** (a `contextmenu` on the focused thing;
+  `data-opt` names it), P away; LMB select, RMB back (a gun out: away, the aim goes on), MMB the option, the wheel
+  steps the list (`wheelTo` for a screen's own). ↑ takes it out or answers a ring; Backspace declines a ring.
+  The arrows are gone from driving (`car/controls.ts`) and from the camera's default keys, and stripped from saved
+  bindings (`PHONE_CODES`). Focus by place (`nav.ts navPlace` + tests): every button, field and `[data-nav]` is a
+  target, up/down wrap, left/right fall to reading order; arrows held repeat after 350 ms every 70 ms; a screen
+  remembers where you were; Enter on a field types in it (↑/↓ leave it), on a `<select>` steps it. Away by
+  itself: Tab, a use, the pack, B, O, swimming, a Strike match. The soft keys line (⏎ · ⌫ · R) replaces the hint.
+  `e2e/phone-reach.spec.ts` walks all 31 screens of `/dev/phone` by the arrows (dev server): every control reached.
+  **Dropped:** letters = search — WASD walks with the phone out, so letters stay the world's; search is the field
+  at the top (Enter types in it). Karts keep their arrows (their own game).

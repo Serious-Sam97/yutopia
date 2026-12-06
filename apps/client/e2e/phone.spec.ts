@@ -39,8 +39,11 @@ test("the phone: out with P, the grid by keyboard, walking with it, others see i
   // puts a mark by the minimap)
   await expect(page.getByRole("complementary", { name: "Chat" })).toHaveCount(0);
 
+  // (plan 173 F1a) taking it out doesn't take the camera: the mouse look stays as it was
+  const looked = await world(page, (w) => w.tp.mouseLook.looking);
   await page.keyboard.press("p");
   await expect(page.locator("[data-phone-boot]")).toBeVisible();
+  expect(await world(page, (w) => w.tp.mouseLook.looking)).toBe(looked);
   await expect(page.locator("[data-app=messages]")).toBeVisible({ timeout: 6000 });
   await shot(page, "phone-home");
   // others see it out
@@ -63,15 +66,10 @@ test("the phone: out with P, the grid by keyboard, walking with it, others see i
   // (Ana's window in front again: Bia's opened over it)
   await page.bringToFront();
   await page.waitForTimeout(500);
-  // (right until Messages is the one)
+  // (right until Messages is the one — plan 173: the focus by place, marked data-nav-on)
   const selApp = () =>
-    page.evaluate(() => {
-      const items = [...document.querySelectorAll<HTMLElement>("[data-phone] [data-nav]")].filter(
-        (x) => x.offsetParent !== null,
-      );
-      return items[(window as any).__phone.get().sel]?.dataset.app ?? null;
-    });
-  for (let i = 0; i < 4 && (await selApp()) !== "messages"; i++) await page.keyboard.press("ArrowRight");
+    page.evaluate(() => document.querySelector<HTMLElement>("[data-phone] [data-nav-on]")?.dataset.app ?? null);
+  for (let i = 0; i < 8 && (await selApp()) !== "messages"; i++) await page.keyboard.press("ArrowRight");
   expect(await selApp()).toBe("messages");
   await page.keyboard.press("Enter");
   await expect.poll(async () => (await ph(page)).stack.at(-1).app).toBe("messages");
@@ -111,8 +109,21 @@ test("the phone: out with P, the grid by keyboard, walking with it, others see i
   expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(0.3);
   expect((await ph(page)).open).toBe(true);
 
-  // Esc puts it away
+  // (plan 173) the soft keys say what Enter and Backspace do here
+  await expect(page.locator("[data-soft-keys]")).toContainText("Away");
+  // Esc puts it away (a free pointer's way); ↑ takes it out again, P puts it away
   await page.keyboard.press("Escape");
+  await expect(page.locator("[data-phone-open]")).toHaveCount(0);
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator("[data-phone-open]")).toBeVisible();
+  // (the arrows don't walk: ↑ held out of the pocket moves the focus, not me)
+  const still = (await world(page, (w) => w.meAt())) as { x: number; y: number };
+  await page.keyboard.down("ArrowUp");
+  await page.waitForTimeout(500);
+  await page.keyboard.up("ArrowUp");
+  const still2 = (await world(page, (w) => w.meAt())) as { x: number; y: number };
+  expect(Math.hypot(still2.x - still.x, still2.y - still.y)).toBeLessThan(0.05);
+  await page.keyboard.press("p");
   await expect(page.locator("[data-phone-open]")).toHaveCount(0);
   await bia.close();
 });

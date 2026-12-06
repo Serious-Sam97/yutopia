@@ -14,7 +14,7 @@ import { Bank, Jobs } from "./screens/money";
 import { AddContact, ContactCard, Contacts, PhoneApp, VortexCard } from "./screens/people";
 import { Gallery, PhotoView, SendTo, Viewfinder } from "./screens/photos";
 import { About, CasePick, Settings, Sounds, Store, Wallpapers } from "./screens/settings";
-import { caseVars, cx, Ic, PFace, StatusBar, secs, useNav, VxFace } from "./ui";
+import { caseVars, cx, Ic, PFace, SoftKeys, StatusBar, secs, useNav, VxFace } from "./ui";
 
 // Vortex Mobile on screen (docs/plan/21-cellphone.md): the phone slides up
 // bottom-right while you keep walking (P, or the dock's phone key), peeks up
@@ -84,33 +84,25 @@ function PhoneDock() {
   const mobile = typeof window !== "undefined" && window.matchMedia?.("(max-width: 640px)").matches;
   if (!ph) return null;
   return (
-    <>
-      {!mobile && (
-        <div className={s.hint}>
-          <span>{t("phHint")}</span>
+    <section className={s.dock} aria-label={t("phMobile")} data-phone-open>
+      <div className={cx(s.phone, settings.case === "vortex" && s.vortexCase)} style={caseVars(settings.case) as never}>
+        <span className={s.vol} />
+        <div className={s.screen} ref={root} data-screen={key}>
+          <span className={s.punch} />
+          {screen.app !== "boot" && <StatusBar />}
+          <Route />
+          {note && <div className={s.note}>{note}</div>}
+          {!mobile && screen.app !== "boot" && <SoftKeys home={depth <= 1} />}
+          <button
+            type="button"
+            data-nav-skip
+            className={s.homeInd}
+            aria-label={t("phPutAway")}
+            onClick={() => (screen.app === "home" ? ph.setOpen(false) : ph.home())}
+          />
         </div>
-      )}
-      <section className={s.dock} aria-label={t("phMobile")} data-phone-open>
-        <div
-          className={cx(s.phone, settings.case === "vortex" && s.vortexCase)}
-          style={caseVars(settings.case) as never}
-        >
-          <span className={s.vol} />
-          <div className={s.screen} ref={root} data-screen={key}>
-            <span className={s.punch} />
-            {screen.app !== "boot" && <StatusBar />}
-            <Route />
-            {note && <div className={s.note}>{note}</div>}
-            <button
-              type="button"
-              className={s.homeInd}
-              aria-label={t("phPutAway")}
-              onClick={() => (screen.app === "home" ? ph.setOpen(false) : ph.home())}
-            />
-          </div>
-        </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }
 

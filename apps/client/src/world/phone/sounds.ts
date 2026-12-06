@@ -362,7 +362,8 @@ export type Ui =
   | "error"
   | "end"
   | "connect"
-  | "toggle";
+  | "toggle"
+  | "tick"; // (plan 173) the focus moved
 export function ui(kind: Ui, gain = 1) {
   const ctx = ready();
   if (!ctx) return;
@@ -373,6 +374,9 @@ export function ui(kind: Ui, gain = 1) {
   switch (kind) {
     case "tap":
       sweep(ctx, out, "sine", 1800, 1200, t, 0.03, 0.05);
+      break;
+    case "tick":
+      sweep(ctx, out, "sine", 2400, 2100, t, 0.015, 0.035);
       break;
     case "toggle":
       sweep(ctx, out, "sine", 1200, 1700, t, 0.04, 0.06);

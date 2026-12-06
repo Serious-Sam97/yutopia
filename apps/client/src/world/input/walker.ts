@@ -346,6 +346,10 @@ export class Walker {
   get under(): boolean {
     return !!this.body.swim?.under;
   }
+  /** (plan 173) in the water at all — the phone goes away */
+  swimming(): boolean {
+    return !!this.body.swim;
+  }
   /** out on the land (stamina drains), as of the last frame */
   outside = false;
   /** my torch focused: on, aiming, out on the land, battery left (docs/plan/30-the-dark.md D4) */

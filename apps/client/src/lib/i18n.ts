@@ -296,8 +296,8 @@ const D = {
   spatialAudio: ["Spatial audio", "Áudio espacial"],
   controls: ["Controls", "Controles"],
   controlsHelp: [
-    "WASD / arrows to walk · click to walk there · Shift to run · X to interact · P phone · 1–8 emotes · M mic · V camera · T 3D · C third / first person · Z mouse look (3D) · Esc closes",
-    "WASD / setas para andar · clique para ir até lá · Shift para correr · X para interagir · P celular · 1–8 reações · M microfone · V câmera · T 3D · C terceira / primeira pessoa · Z olhar com o mouse (3D) · Esc fecha",
+    "WASD to walk · click to walk there · Shift to run · X to interact · P or ↑ phone · 1–8 emotes · M mic · V camera · T 3D · C third / first person · Z mouse look (3D) · Esc closes",
+    "WASD para andar · clique para ir até lá · Shift para correr · X para interagir · P ou ↑ celular · 1–8 reações · M microfone · V câmera · T 3D · C terceira / primeira pessoa · Z olhar com o mouse (3D) · Esc fecha",
   ],
   micBlocked: [
     "Microphone blocked for this site — click the icon left of the address, allow Microphone, then reload.",

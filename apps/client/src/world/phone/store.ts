@@ -156,6 +156,8 @@ export interface PhoneState {
   vortexTyping: boolean; // he's writing back
   note: string; // a short line at the bottom of the phone ("Saved", "Couldn't send"…)
   gps: GpsView;
+  /** (plan 173) the soft keys' line: what Enter and the option do on what's pointed at ("" — nothing) */
+  soft: { enter: string; opt: string };
 }
 
 // The GPS (docs/plan/37-the-gps.md, world/phone/gps.ts): where I'm going, the
@@ -203,6 +205,7 @@ const initial: PhoneState = {
   camera: null,
   vortexTyping: false,
   note: "",
+  soft: { enter: "", opt: "" },
   gps: {
     target: null,
     mode: "foot",

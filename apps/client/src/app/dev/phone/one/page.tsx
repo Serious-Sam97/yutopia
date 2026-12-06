@@ -68,11 +68,40 @@ export default function PhoneOne() {
     const shot = SHOTS.find((x) => x.id === (q.get("s") ?? "home")) ?? SHOTS[1];
     let off: (() => void) | null = null;
     (async () => {
-      const [{ Phone, phone }, { PhoneLayer }, { phoneApi }] = await Promise.all([
+      const [{ Phone, phone }, { PhoneLayer }, { phoneApi }, { navItems, navRects }, { navPlace }] = await Promise.all([
         import("@/world/phone"),
         import("@/components/hud/phone/PhoneLayer"),
         import("@/world/phone/data"),
+        import("@/components/hud/phone/ui"),
+        import("@/world/phone/nav"),
       ]);
+      // (plan 173 phase 2) the reach check: from where the focus starts, every control by the arrows alone — the
+      // ones never reached, named (e2e/phone-reach.spec.ts)
+      (window as unknown as Any).__reach = () => {
+        const root = document.querySelector<HTMLElement>("[data-screen]");
+        if (!root) return { items: 0, missed: [] };
+        const items = navItems(root);
+        const rects = navRects(items);
+        const seen = new Set<number>([Math.min(phone.get().sel, items.length - 1)]);
+        const todo = [...seen];
+        while (todo.length) {
+          const at = todo.pop() as number;
+          for (const d of ["up", "down", "left", "right"] as const) {
+            const to = navPlace(rects, at, d);
+            if (!seen.has(to)) {
+              seen.add(to);
+              todo.push(to);
+            }
+          }
+        }
+        const missed = items
+          .filter((_, i) => !seen.has(i))
+          .map(
+            (x) =>
+              `${x.tagName.toLowerCase()} ${x.getAttribute("aria-label") ?? x.textContent?.trim().slice(0, 30) ?? ""}`,
+          );
+        return { items: items.length, missed };
+      };
       // the API, answered from the fixtures
       const api = phoneApi as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
       const settings = {

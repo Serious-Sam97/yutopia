@@ -136,9 +136,10 @@ export class CarInput {
   read(pad: Gamepad | null): { c: Controls; switches: Switch[] } {
     const k = this.keys;
     const on = (...c: string[]) => c.some((x) => k.has(x));
-    let up = on("KeyW", "ArrowUp") ? 1 : 0;
-    let down = on("KeyS", "ArrowDown") ? 1 : 0;
-    let steer = (on("KeyD", "ArrowRight") ? 1 : 0) - (on("KeyA", "ArrowLeft") ? 1 : 0);
+    // (plan 173 F4a: WASD drives; the arrows are the phone's — ↑ takes it out)
+    let up = on("KeyW") ? 1 : 0;
+    let down = on("KeyS") ? 1 : 0;
+    let steer = (on("KeyD") ? 1 : 0) - (on("KeyA") ? 1 : 0);
     let hand = on("Space") ? 1 : 0;
     this.horn = on("KeyH");
     this.lookBack = on("KeyB");
@@ -220,10 +221,6 @@ const DRIVE_KEYS = new Set([
   "KeyA",
   "KeyS",
   "KeyD",
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
   "Space",
   // (plan 101: a bike's — stood on the pedals, the weight back and forward)
   "ShiftLeft",

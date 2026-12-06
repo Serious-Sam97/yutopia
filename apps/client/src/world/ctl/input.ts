@@ -4,6 +4,7 @@ import { builderKey, builderMouse } from "../builder";
 import type { WorldController } from "../controller";
 import { crimeKey } from "../crime";
 import { caseKey } from "../detective";
+import { actionOf } from "../input/bindings";
 import { lawHandsKey, lawKey, lawMouse, lawPatrolKey, lawWheelKey } from "../law";
 import { hud } from "../store";
 import { strikeKeys } from "../strike/flag";
@@ -26,6 +27,7 @@ export type InputHost = Pick<
   | "loadPlay"
   | "menu"
   | "phone"
+  | "ensurePhone"
   | "redo"
   | "room"
   | "send"
@@ -146,11 +148,7 @@ export class Input {
       e.preventDefault();
       return this.c.cable.dropCable();
     }
-    // the phone: while it's out it takes the arrows, Enter, Backspace and Esc (WASD still walks)
-    if (hud.get().phone.open && !hud.get().panel.kind && !hud.get().build.on && this.c.phone?.key(e)) {
-      e.preventDefault();
-      return;
-    }
+    // (the phone out: its keys were taken first, onPhoneKey — plan 173)
     if (hud.get().panel.kind && e.key !== "Escape") return;
     // (plan 125 phase 6) the new UI: Esc with nothing open is the pause menu (GTA's); the pointer's let go first
     if (
@@ -270,6 +268,20 @@ export class Input {
       e.preventDefault();
       return;
     }
+    // (plan 173 F4a) ↑ takes the phone out — or answers it ringing; Backspace declines a ring with it away
+    if (!hud.get().phone.open && !hud.get().menu && !hud.get().lamp.wheel && !this.c.god?.on && !e.repeat) {
+      if (e.code === "ArrowUp") {
+        e.preventDefault();
+        if (hud.get().phone.ringing) void this.c.ensurePhone().then((p) => p?.calls.answer());
+        else void this.c.togglePhone(true);
+        return;
+      }
+      if (e.code === "Backspace" && hud.get().phone.ringing) {
+        e.preventDefault();
+        void this.c.ensurePhone().then((p) => p?.calls.decline());
+        return;
+      }
+    }
     // moving and jumping: the keys by where they are on the keyboard (input/bindings.ts)
     if (this.c.walker?.controls.world(e.code)) {
       if (e.code !== "ShiftLeft" && e.code !== "ShiftRight") e.preventDefault();
@@ -311,6 +323,7 @@ export class Input {
   wheelFrom = -1;
 
   onKeyUp = (e: KeyboardEvent) => {
+    this.c.phone?.keyUp(e);
     // (the build camera's keys let go — always, so one held as build mode closes doesn't stick)
     this.c.build?.camKey(e.code, false, e.shiftKey);
     // (a board's keys let go: plan 103)
@@ -343,6 +356,7 @@ export class Input {
 
   onBlur = () => {
     this.tabDown = null;
+    this.c.phone?.stopHold();
     if (hud.get().lamp.wheel) hud.set((s) => ({ lamp: { ...s.lamp, wheel: false } }));
     this.c.walker?.clear();
     this.c.cars?.blur();
@@ -359,8 +373,58 @@ export class Input {
     }
   };
 
+  /** (plan 173) The phone out: its keys before anyone's — the dark's reload on R, a quick slot, the walker's camera
+   *  keys. What puts it away (a use, the wheel, the pack, build, God mode) puts it away and goes on to the world. */
+  onPhoneKey = (e: KeyboardEvent) => {
+    const h = hud.get();
+    if (!this.c.phone || !(h.phone.open || h.phone.camera) || h.panel.kind || h.build.on || h.loading.on) return;
+    const t = e.target as HTMLElement | null;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) {
+      // typing in one of its fields: every key is the field's; ↑ / ↓ leave it (and move on)
+      if (!h.phone.camera && (e.key === "ArrowUp" || e.key === "ArrowDown") && t.closest("[data-phone]")) t.blur();
+      else return;
+    }
+    if (!h.phone.camera && !e.repeat && !e.metaKey && !e.ctrlKey) {
+      const b = this.c.walker?.controls.b;
+      const act = b ? actionOf(b, e.code) : null;
+      if (e.code === "Tab" || act === "use" || act === "inventory" || e.code === "KeyB" || e.code === "KeyO") {
+        this.c.phone.setOpen(false);
+        return;
+      }
+    }
+    if (this.c.phone.key(e)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  };
+  /** (plan 173 F1a) the pointer locked with the phone out: the buttons and the wheel are the phone's */
+  onPhoneMouse = (e: MouseEvent) => {
+    const h = hud.get();
+    if (!this.c.phone || !h.phone.open || h.phone.camera || h.panel.kind || !document.pointerLockElement) return;
+    if (e instanceof WheelEvent) {
+      if (this.c.phone.wheel(e)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
+      return;
+    }
+    if (e.type === "mousedown" ? this.c.phone.mouse(e) : e.button <= 2 && !(e.button === 2 && h.lamp.gun)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  };
+  onPhoneLock = () => {
+    if (document.pointerLockElement) this.c.phone?.lockGained();
+    else this.c.phone?.lockLost();
+  };
+
   bindInput() {
     this.c.loadPlay();
+    // (the phone's first: registered before every other key and mouse handler — plan 173)
+    window.addEventListener("keydown", this.onPhoneKey, true);
+    for (const t of PHONE_MOUSE)
+      window.addEventListener(t, this.onPhoneMouse as EventListener, { capture: true, passive: false });
+    document.addEventListener("pointerlockchange", this.onPhoneLock);
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
     window.addEventListener("mousedown", this.onLawMouse, true);
@@ -387,6 +451,9 @@ export class Input {
   };
 
   unbindInput() {
+    window.removeEventListener("keydown", this.onPhoneKey, true);
+    for (const t of PHONE_MOUSE) window.removeEventListener(t, this.onPhoneMouse as EventListener, true);
+    document.removeEventListener("pointerlockchange", this.onPhoneLock);
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("mousedown", this.onLawMouse, true);
@@ -406,6 +473,8 @@ export class Input {
 /** (plan 125 F4a) the wheel's kind (0-based: key − 1) of what's drawn — dark/index.ts KIND_IDS */
 const WHEEL_OF: Record<string, number> = { revolver: 1, shotgun: 2, ak47: 3, sniper: 3, daybreak: 4 };
 const TAB_TAP_MS = 250; // Tab let go sooner: a tap, the next in reach (the dark's TAB_PEEK_MS)
+
+const PHONE_MOUSE = ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "auxclick", "contextmenu", "wheel"];
 
 const MENU_STEP: Record<string, number> = {
   KeyW: -1,

@@ -25,7 +25,19 @@ addStrings(PHONE_STRINGS, PHONE_CHUNK);
 
 export { phone, usePhone } from "./store";
 
-type Nav = "up" | "down" | "left" | "right" | "enter" | "back";
+export type Nav = "up" | "down" | "left" | "right" | "enter" | "back" | "opt";
+const NAV_KEYS: Record<string, Nav> = {
+  ArrowUp: "up",
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  Enter: "enter",
+  Backspace: "back",
+};
+// (plan 173: an arrow held moves on after this, then every REPEAT_MS — not the system's repeat)
+const HOLD_MS = 350;
+const REPEAT_MS = 70;
+const WHEEL_MS = 70;
 
 export class Phone {
   readonly calls: Calls;
@@ -83,8 +95,10 @@ export class Phone {
     const p = phone.get();
     if (p.open === open) return;
     if (open) {
-      // (mouse look on: the pointer shown while it's out — and locked again when it's put away)
-      this.ctl.tp?.mouseLook.setLook(false);
+      // (plan 173 F1a: the mouse stays the camera — the pointer locked, the phone by keys and the buttons. A touch
+      // screen, or no fine pointer, keeps the old way: the pointer shown while it's out)
+      if (!finePointer()) this.ctl.tp?.mouseLook.setLook(false);
+      this.lockedOut = !!document.pointerLockElement;
       void this.loadContacts();
       // an incoming call or a peeked text opens straight to it
       const peek = p.peek;
@@ -109,6 +123,7 @@ export class Phone {
       }
     } else {
       phone.set({ open: false, peek: null });
+      this.stopHold();
       ui("close", 0.6);
       if (p.camera) this.camera.close();
       const h = hud.get();
@@ -171,8 +186,8 @@ export class Phone {
     ui("back", 0.6);
   }
 
-  // The keyboard, while the phone is out (the controller asks first): true
-  // when the phone took the key.
+  // The keyboard, while the phone is out (ctl/input.ts asks first, before the world's own handlers): true when the
+  // phone took the key. The arrows, Enter, Backspace, R (the option), P (away); WASD and the rest stay the world's.
   key(e: KeyboardEvent): boolean {
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
     const k = e.key;
@@ -181,19 +196,87 @@ export class Phone {
       this.setOpen(false);
       return true;
     }
-    const nav: Record<string, Nav> = {
-      ArrowUp: "up",
-      ArrowDown: "down",
-      ArrowLeft: "left",
-      ArrowRight: "right",
-      Enter: "enter",
-      Backspace: "back",
-    };
-    const n = nav[k];
+    if (e.code === "KeyP") {
+      if (!e.repeat) this.setOpen(false);
+      return true;
+    }
+    const n: Nav | undefined = NAV_KEYS[k] ?? (e.code === "KeyR" ? "opt" : undefined);
     if (!n) return false;
-    if (e.repeat && (n === "enter" || n === "back")) return true;
-    for (const f of this.navs) f(n);
+    // (held: our own repeat for the arrows; the rest act once)
+    if (e.repeat) return true;
+    this.nav(n);
+    if (n === "up" || n === "down" || n === "left" || n === "right") {
+      this.stopHold();
+      const code = e.code;
+      this.hold = {
+        code,
+        t: setTimeout(() => {
+          if (this.hold?.code !== code) return;
+          this.hold.i = setInterval(() => this.nav(n), REPEAT_MS);
+          this.nav(n);
+        }, HOLD_MS),
+      };
+    }
     return true;
+  }
+  /** a key let go (ctl/input.ts): an arrow's repeat stops */
+  keyUp(e: KeyboardEvent) {
+    if (this.hold?.code === e.code) this.stopHold();
+  }
+  stopHold() {
+    if (!this.hold) return;
+    clearTimeout(this.hold.t);
+    if (this.hold.i) clearInterval(this.hold.i);
+    this.hold = null;
+  }
+  private hold: { code: string; t: ReturnType<typeof setTimeout>; i?: ReturnType<typeof setInterval> } | null = null;
+
+  // The mouse, with the pointer locked and the phone out (ctl/input.ts asks first): LMB selects, RMB goes back (with
+  // a gun out it's the aim: the phone goes away and the aim goes on), the wheel's button is the option. true: taken.
+  mouse(e: MouseEvent): boolean {
+    if (phone.get().camera) return false;
+    if (e.type !== "mousedown") return e.button <= 2;
+    if (e.button === 0) this.nav("enter");
+    else if (e.button === 1) this.nav("opt");
+    else if (e.button === 2) {
+      if (hud.get().lamp.gun) {
+        this.setOpen(false);
+        return false;
+      }
+      this.nav("back");
+    } else return false;
+    return true;
+  }
+  // the wheel: a screen's own (Maps' zoom), or one step down or up the list
+  private wheelAt = 0;
+  private wheelOwn: ((dy: number) => boolean) | null = null;
+  wheelTo(f: (dy: number) => boolean) {
+    this.wheelOwn = f;
+    return () => {
+      if (this.wheelOwn === f) this.wheelOwn = null;
+    };
+  }
+  wheel(e: WheelEvent): boolean {
+    if (phone.get().camera) return false;
+    if (this.wheelOwn?.(e.deltaY)) return true;
+    const now = performance.now();
+    if (Math.abs(e.deltaY) < 1 || now - this.wheelAt < WHEEL_MS) return true;
+    this.wheelAt = now;
+    this.nav(e.deltaY > 0 ? "down" : "up");
+    return true;
+  }
+  /** (plan 173) the pointer let go while it was out (Esc, another window): it goes away, the pause menu takes over */
+  lockLost() {
+    if (phone.get().open && this.lockedOut && !document.pointerLockElement) this.setOpen(false);
+  }
+  lockGained() {
+    if (phone.get().open) this.lockedOut = true;
+  }
+  private lockedOut = false;
+
+  nav(n: Nav) {
+    if (n === "back" && this.navs.size === 0) return this.back();
+    for (const f of this.navs) f(n);
   }
   onNav(f: (n: Nav) => void) {
     this.navs.add(f);
@@ -616,6 +699,8 @@ export class Phone {
 
   // ── the world: other phones ringing near me, photo flashes ───────────────
   private frame() {
+    // (plan 173: what puts it away by itself — swimming, a Strike Park match)
+    if (phone.get().open && (this.ctl.walker?.swimming() || hud.get().strike?.me)) this.setOpen(false);
     const room = this.ctl.room;
     const players = room?.state?.players;
     if (!players || !this.ctl.map) return;
@@ -664,6 +749,9 @@ export class Phone {
     this.gps.frame();
   }
 }
+
+const finePointer = () =>
+  typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches && !("ontouchstart" in window);
 
 function sortThreads(ts: Thread[]): Thread[] {
   const byId = new Map<number, Thread>();

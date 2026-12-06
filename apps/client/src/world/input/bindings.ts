@@ -171,7 +171,16 @@ export const plan29Bindings = (): Bindings => ({
 // The world's (docs/plan/56-the-controls.md): the KH keys and pad — F focuses (the lock-on, the
 // user's call). (plan 87: the torch is an item now, lit from the left hand — key 1, the pad's ↑ — so L is gone; the
 // "torch" action is the pad's ↑, the left hand's)
-export const DEFAULT_KEYS: KeyBindings = structuredClone(KH_KEYS);
+// (plan 173 F4a: the arrows are the phone's — ↑ takes it out, the four move on it; the mouse is the camera)
+export const DEFAULT_KEYS: KeyBindings = {
+  ...structuredClone(KH_KEYS),
+  camLeft: [],
+  camRight: [],
+  camUp: [],
+  camDown: [],
+};
+/** (plan 173) the phone's keys: never an action's, whatever was saved */
+export const PHONE_CODES = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 export const DEFAULT_PAD: PadBindings = { ...KH_PAD, torch: 12 };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -204,7 +213,7 @@ export function loadBindings(): Bindings {
         !same(k, PLAN29_KEYS[a]) &&
         !(retired()[a] ?? []).some((r) => same(k, r))
       )
-        base.keys[a] = k;
+        base.keys[a] = k.filter((c) => !PHONE_CODES.has(c));
       const p = saved.pad?.[a];
       if (typeof p === "number" && p !== PLAN29_PAD[a]) base.pad[a] = p;
     }

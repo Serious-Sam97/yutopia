@@ -4661,7 +4661,7 @@ export class Cars {
   private watchKeys() {
     if (this.keysOn || typeof window === "undefined") return;
     this.keysOn = true;
-    const MOVE = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+    const MOVE = new Set(["KeyW", "KeyA", "KeyS", "KeyD"]); // (plan 173: the arrows are the phone's)
     window.addEventListener("keydown", (ev) => MOVE.has(ev.code) && this.moveKeys.add(ev.code));
     window.addEventListener("keyup", (ev) => this.moveKeys.delete(ev.code));
     window.addEventListener("blur", () => this.moveKeys.clear());

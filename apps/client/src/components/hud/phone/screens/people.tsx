@@ -449,14 +449,21 @@ function Keypad() {
         if (e.repeat) return;
         dtmf(e.key);
         setN((x) => (x + e.key).slice(0, 14));
-      } else if (e.key === "Backspace" && n) {
-        e.stopImmediatePropagation();
-        setN((x) => x.slice(0, -1));
       }
     };
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);
-  }, [n]);
+  }, []);
+  // (Backspace — or the right button —: a digit off first, then back; plan 173: the phone's own Back)
+  useEffect(
+    () =>
+      ph?.interceptBack(() => {
+        if (!n) return false;
+        setN((x) => x.slice(0, -1));
+        return true;
+      }),
+    [ph, n],
+  );
   if (!ph) return null;
   return (
     <>

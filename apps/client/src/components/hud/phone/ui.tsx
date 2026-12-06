@@ -5,7 +5,8 @@ import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useState } 
 import { lang, tr } from "@/lib/i18n";
 import { type VortexMood, vortexSvg } from "@/world/art/vortex/vortexArt";
 import type { Phone } from "@/world/phone";
-import { navStep } from "@/world/phone/nav";
+import { type NavRect, navPlace } from "@/world/phone/nav";
+import { ui } from "@/world/phone/sounds";
 import type { PhotoRef } from "@/world/phone/store";
 import { phone, usePhone } from "@/world/phone/store";
 import { Face } from "../Face";
@@ -238,9 +239,65 @@ export function Toggle({ on }: { on: boolean }) {
   return <span className={cx(s.tog, on && s.togOn)} />;
 }
 
-// ── keyboard: arrows move over the screen's [data-nav] things, Enter clicks ─
+// ── keyboard (plan 173): the arrows go to the nearest thing that way, by place; every control of the screen is one
+// (buttons, fields, [data-nav] rows — `data-nav-skip` keeps a thing out); Enter clicks it (a field: typing in it; a
+// <select>: its next option), R / the wheel's button is its option (a `contextmenu` on it: `data-opt` names it in
+// the soft keys, `data-soft` names Enter's). A screen comes back to where you were on it.
+const NAV_Q = "[data-nav], button, input, select, textarea, a[href], [role=button]";
+export function navItems(root: HTMLElement): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(NAV_Q)].filter(
+    (x) =>
+      !x.closest("[data-nav-skip]") &&
+      !(x as HTMLButtonElement).disabled &&
+      x.getClientRects().length > 0 &&
+      getComputedStyle(x).visibility !== "hidden",
+  );
+}
+export function navRects(items: HTMLElement[]): NavRect[] {
+  return items.map((x) => {
+    const r = x.getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  });
+}
+const memory = new Map<string, number>(); // a screen's key → where the focus was
+let selEl: HTMLElement | null = null;
+
+function enterOn(it: HTMLElement) {
+  if (it instanceof HTMLSelectElement) {
+    // (a <select> can't open from the keyboard here: Enter steps it to the next option)
+    const opts = [...it.options].filter((o) => !o.disabled);
+    if (!opts.length) return;
+    const i = opts.findIndex((o) => o.value === it.value);
+    const next = opts[(i + 1) % opts.length] as HTMLOptionElement;
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(it, next.value);
+    it.dispatchEvent(new Event("change", { bubbles: true }));
+    return;
+  }
+  if (
+    it instanceof HTMLTextAreaElement ||
+    (it instanceof HTMLInputElement && !["checkbox", "radio", "button", "submit"].includes(it.type))
+  )
+    return it.focus();
+  it.click();
+}
+function softOf(it: HTMLElement | undefined): { enter: string; opt: string } {
+  if (!it) return { enter: "", opt: "" };
+  const enter =
+    it.closest<HTMLElement>("[data-soft]")?.dataset.soft ??
+    (it instanceof HTMLInputElement || it instanceof HTMLTextAreaElement
+      ? tr("phSoftType")
+      : it instanceof HTMLSelectElement
+        ? tr("phSoftChange")
+        : it.dataset.app
+          ? tr("phSoftOpen")
+          : tr("phSoftSelect"));
+  const opt = it.closest<HTMLElement>("[data-opt]")?.dataset.opt ?? "";
+  return { enter, opt };
+}
+
 export function useNav(root: RefObject<HTMLDivElement | null>, ph: Phone | null, key: string) {
-  const [kbd, setKbd] = useState(false);
+  // (the pointer moving over it — a free pointer, a touch screen —: no keyboard mark till a key)
+  const [kbd, setKbd] = useState(true);
   const sel = usePhone((p) => p.sel);
   useEffect(() => {
     if (!ph) return;
@@ -248,28 +305,42 @@ export function useNav(root: RefObject<HTMLDivElement | null>, ph: Phone | null,
       const el = root.current;
       if (!el) return;
       if (n === "back") return ph.back();
-      const items = [...el.querySelectorAll<HTMLElement>("[data-nav]")].filter((x) => x.offsetParent !== null);
+      const items = navItems(el);
       if (!items.length) return;
       setKbd(true);
-      const cur = Math.min(phone.get().sel, items.length - 1);
-      if (n === "enter") {
-        const it = items[cur];
-        if (it instanceof HTMLInputElement) it.focus();
-        else it?.click();
+      const known = selEl ? items.indexOf(selEl) : -1;
+      const cur = known >= 0 ? known : Math.min(phone.get().sel, items.length - 1);
+      const it = items[cur];
+      if (n === "enter") return it && enterOn(it);
+      if (n === "opt") {
+        it?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
         return;
       }
-      const cols = Number(el.querySelector<HTMLElement>("[data-cols]")?.dataset.cols ?? 1);
-      phone.set({ sel: navStep(cur, n, items.length, cols) });
+      const to = navPlace(navRects(items), cur, n);
+      if (to !== cur) ui("tick", 0.25);
+      phone.set({ sel: to });
     });
   }, [ph, root]);
   useLayoutEffect(() => {
     const el = root.current;
     if (!el) return;
-    const items = [...el.querySelectorAll<HTMLElement>("[data-nav]")];
-    items.forEach((x, i) => {
-      x.classList.toggle(s.navSel, kbd && i === sel);
-    });
-    if (kbd) items[sel]?.scrollIntoView({ block: "nearest" });
+    const items = navItems(el);
+    for (const x of el.querySelectorAll<HTMLElement>("[data-nav-on]")) {
+      x.classList.remove(s.navSel);
+      delete x.dataset.navOn;
+    }
+    const at = Math.min(sel, items.length - 1);
+    const it = items[at];
+    selEl = it ?? null;
+    memory.set(key, at);
+    if (it) {
+      it.dataset.navOn = "";
+      if (kbd) it.classList.add(s.navSel);
+      if (kbd) it.scrollIntoView({ block: "nearest" });
+    }
+    const soft = softOf(it);
+    const was = phone.get().soft;
+    if (was.enter !== soft.enter || was.opt !== soft.opt) phone.set({ soft });
   });
   useEffect(() => {
     const el = root.current;
@@ -278,10 +349,35 @@ export function useNav(root: RefObject<HTMLDivElement | null>, ph: Phone | null,
     el.addEventListener("pointermove", off);
     return () => el.removeEventListener("pointermove", off);
   }, [root]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new screen starts at the top
   useEffect(() => {
-    phone.set({ sel: 0 });
+    selEl = null;
+    phone.set({ sel: memory.get(key) ?? 0 });
   }, [key]);
+}
+
+// The soft keys (plan 173): one line at the foot of the screen — what Enter, Backspace and the option do here.
+export function SoftKeys({ home }: { home: boolean }) {
+  const soft = usePhone((p) => p.soft);
+  return (
+    <div className={s.soft} data-soft-keys data-nav-skip>
+      {soft.enter && (
+        <span>
+          <kbd>⏎</kbd>
+          {soft.enter}
+        </span>
+      )}
+      <span>
+        <kbd>⌫</kbd>
+        {tr(home ? "phSoftAway" : "phBack")}
+      </span>
+      {soft.opt && (
+        <span>
+          <kbd>R</kbd>
+          {soft.opt}
+        </span>
+      )}
+    </div>
+  );
 }
 
 // A photo or a video in a grid or a bubble (a video: its first frame, a play
