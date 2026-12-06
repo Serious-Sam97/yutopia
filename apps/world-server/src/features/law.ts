@@ -89,6 +89,7 @@ import { Npc, type Player } from "../schema.ts";
 import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
 import { type LawLife, lawLife } from "./law-life.ts";
+import { type LawStops, lawStops } from "./law-stop.ts";
 
 // The law and the police (docs/plan/146-police.md). A crime is something the server itself saw happen — its own hit
 // (features/arms.ts), its own jack or theft (features/cars.ts), a boot broken into, shots heard — never a client's
@@ -139,6 +140,8 @@ export interface LawHooks {
   keptOf?: ((uid: number) => LawKept | null) | null;
   /** (plan 169 phase 4) the townspeople's offences (features/law-life.ts) */
   life?: LawLife;
+  /** (plan 169 phase 7) the traffic stops (features/law-stop.ts) */
+  stops?: LawStops;
   /** (plan 169 phase 5; the tests') an officer's tackle of someone, as the tick lands one */
   tackle?: (officer: Player, to: { sid?: string; npc?: string }) => void;
 }
@@ -1145,27 +1148,35 @@ registerFeature((room: WorldRoom) => {
   });
 
   // ── an officer's: the cuffs (held), off; the lead; the car's back; booking ──
+  /** a call the law makes of its own (an NPC's offence, a stop) */
+  const makeCall = (
+    o: Omit<LawCall, "id" | "at" | "where" | "state" | "takers" | "priority">,
+    own?: Player,
+  ): LawCall => {
+    const now = Date.now();
+    const call: LawCall = {
+      ...o,
+      id: `n${now.toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
+      at: now,
+      where: whereIs(o.x, o.y),
+      priority: callPriority(o.kind, o.stars),
+      // (an officer's own — a stop: theirs from the start, on scene)
+      state: own ? "scene" : "open",
+      takers: own ? [{ uid: own.uid, name: own.name }] : [],
+      ...(own ? { takenAt: now, sceneAt: now } : {}),
+    };
+    calls.push(call);
+    if (calls.length > 40) calls.splice(0, calls.length - 40);
+    tellCall(call);
+    return call;
+  };
   // ── (plan 169 phase 4, F1a) the townspeople offend (features/law-life.ts): its calls, its bookings ──
   const life = lawLife(room, {
     T,
     onDuty,
     officers,
     whereIs,
-    call(o) {
-      const call: LawCall = {
-        ...o,
-        id: `n${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
-        at: Date.now(),
-        where: whereIs(o.x, o.y),
-        priority: callPriority(o.kind, o.stars),
-        state: "open",
-        takers: [],
-      };
-      calls.push(call);
-      if (calls.length > 40) calls.splice(0, calls.length - 40);
-      tellCall(call);
-      return call;
-    },
+    call: (o) => makeCall(o),
     endCall(id, end) {
       const call = calls.find((c) => c.id === id);
       if (call) closeCall(call, end, Date.now());
@@ -1191,6 +1202,35 @@ registerFeature((room: WorldRoom) => {
     cellAt: (i) => CELL_SPOTS[i % CELL_SPOTS.length],
   });
   hooks.life = life;
+  // ── (plan 169 phase 7, F2a) the traffic stop (features/law-stop.ts) ──
+  const stops = lawStops(room, {
+    T,
+    onDuty,
+    officers,
+    call: (o, own) => makeCall(o, own),
+    endCall(id, end, pay) {
+      const call = calls.find((c) => c.id === id);
+      if (!call) return;
+      if (pay) {
+        // (a stop's own pay, not the response's by the minute)
+        call.pay = pay.n;
+        void room.jobs?.done(pay.officer, "police", pay.n, CALL.xp, `stop:${id}`);
+      }
+      closeCall(call, end, Date.now());
+    },
+    cite(name, charges, officer) {
+      records.push({ uid: 0, name, charges, stars: 0, by: officer.name, at: Date.now() });
+      if (records.length > 60) records.splice(0, records.length - 60);
+      pushBoard(true);
+    },
+    say,
+    crime: (kind, by) => hooks.crime(kind, by),
+    stars: (uid) => recs.get(uid)?.stars ?? 0,
+    hot: (objId) => plates.has(objId),
+    plate: (v) => plateFor(String(v.obj || v.id), String(v.plate ?? "")),
+    life,
+  });
+  hooks.stops = stops;
   /** (plan 169 phase 6) a player suspect as force meets them */
   const forceOn = (r: Rec, q: Player): ForceOn => ({
     stars: r.stars,
@@ -2555,6 +2595,7 @@ registerFeature((room: WorldRoom) => {
       life.tick(dt, now);
       cuffTick(now);
       tugTick(now);
+      stops.tick(now);
       searchTick(now);
       tackleTick(now);
       dragTick(now);
@@ -2622,6 +2663,7 @@ registerFeature((room: WorldRoom) => {
     },
     dispose() {
       life.dispose();
+      stops.dispose();
       room.law = null;
       if (room.transport) room.transport.onStolen = null;
       for (const c of [...cops]) dropCop(c);

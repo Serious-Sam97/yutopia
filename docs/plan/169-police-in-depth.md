@@ -350,3 +350,31 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Tests: shared "(169 phase 6)"; law.test.ts "(169 phase 6, F3a)" — the suite 16.
 - Left: tyres as a step (phase 8); the taser before any order isn't held against the officer; the ladder's step
   on the HUD is phase 16's.
+
+### Phase 7 — the traffic stop (done; the dash's readouts left)
+
+- Shared: `CRIMES` + stop (a call's kind), evade (1★), dui (2★), nolicence, lamp; `OFFENCES` + stolencar, drunk
+  (phase 4's two at the wheel); `STOP` (25 m behind for 2 s; a player driving on 10 s: evading; the window within
+  4 m), `STOP_FACTS` (clean, nolicence, lamp, wanted, stolen, drunk: the terminal's line, arrestable or not, the
+  charge), `stopEnds(fact)` (what a tap and a hold of E do), `stopPay` (a clean driver warned §15, a true fault
+  cited §25, an arrestable one let off with a ticket §10, with a word nothing, a clean one cited nothing),
+  `factBy` (a townsperson's by a hash of who and the day: 78% clean), `STOP_MANNERS`, `LawStop`.
+- `features/law-stop.ts`: an officer driving a police car with its lights on, the nearest car ahead going their
+  way within 25 m for 2 s → a stop — a call of the officer's own (on scene from the start), `law:stopped` to them
+  as it changes. A townsperson is held (`NpcDrivers.hold`: eased to a stop, the hazards on); a player gets
+  `law:pull` ("PULL OVER") and a star for driving on. On foot at the window: `law:stop {do: licence}` — the
+  driver's word, the terminal's line; then `warn` / `ticket` (a citation on the record; fines off) / `out`
+  (arrestable only). One of law-life's own may drive off at the window once (a quarter of them: 12 s of it, then the
+  lights hold them again). The stop's dropped with the officer 70 m off for 25 s, the car parked, the driver out.
+- law-life: a stolen car and a drunk driver are a townsperson put at the wheel of a town car with nobody's name on
+  it (cars.ts `orderable`, plan 143's driver by `room.npcDrivers`, cruising), the plate in the call's `known`;
+  `afoot` — told out: the car left, they at its door, answering by their temper (the stop's call theirs, the
+  first one closed); `letGo` — sent on: gone.
+- Client: the stop's card (plate, who, pulling over / stopped / the terminal's line), "…has pulled over: walk up
+  to the window", E at the window ("Licence, please"; then the fitting end, held: the other), the driver's big
+  "PULL OVER".
+- Tests: shared "(169 phase 7)"; law.test.ts "(169 phase 7, F2a)" (a real driver held, checked stolen, out on foot)
+  — the suite 17 green. `drivers.test.ts` is red at "a stop" (a bus's) with and without this phase's driver hook.
+- Left: the reasons the car reads out by itself (the speed of the car ahead on the dash, a weave, a red light
+  run), a drunk's weave, the licence as a card with a face, the ticket's act (phase 15), `costs.fines`; a player
+  stopped is only told to pull over and checked (wanted: the drag at the door).

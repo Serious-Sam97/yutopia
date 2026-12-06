@@ -17,7 +17,7 @@ import type { Inventory } from "./inventory.ts";
 import type { Economy, JobId, JobState, MoneyNote } from "./jobs.ts";
 import type { JumpKind } from "./jump.ts";
 import type { KartWire } from "./kart/net.ts";
-import type { LawBoard, LawCall, LawSaw, LawSelf } from "./law.ts";
+import type { LawBoard, LawCall, LawSaw, LawSelf, LawStop } from "./law.ts";
 import type { MediaItem } from "./media.ts";
 import type { VerbKind } from "./move/verbs.ts";
 import type { Command, Move, Needs, Species, Toy, Trick } from "./pets.ts";
@@ -290,6 +290,7 @@ export interface ClientMessages {
   "law:board": Record<string, never>;
   "law:take": { id: string };
   "law:order": Record<string, never>;
+  "law:stop": { vid: string; do: "licence" | "warn" | "ticket" | "out" };
   "law:struggle": Record<string, never>;
   "law:grip": { sid: string };
   "law:search": { sid: string };
@@ -1144,6 +1145,9 @@ export interface ServerMessages {
   "law:shout": { name: string; x: number; y: number; me: boolean };
   "law:window": { what: "cuff" | "lead"; ms: number; sid: string; officer: boolean };
   "law:found": { sid: string; name: string; found: string[] };
+  /** (plan 169 phase 7) my stop as it stands (an officer's; null: none); "PULL OVER" (a driver's) */
+  "law:stopped": LawStop | null;
+  "law:pull": { name: string };
   // (plan 152) the dispatcher heard on a police car's radio near me (en, pt); a mugshot's flash (booked); the screen
   // fading while an NPC officer takes me in (ms)
   "law:radio": { en: string; pt: string; kind: string };

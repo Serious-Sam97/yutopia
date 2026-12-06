@@ -739,6 +739,8 @@ export interface HudState {
   lawSaw: import("@yutopia/shared/law").LawSaw | null;
   /** (plan 169 phase 5) a window open (performance.now till): to struggle in (a suspect's) or hold through (an
    *  officer's: `sid` whose) — Space */
+  /** (plan 169 phase 7) my traffic stop as it stands (an officer's) */
+  lawStop: import("@yutopia/shared/law").LawStop | null;
   lawWindow: { what: "cuff" | "lead"; until: number; sid: string; officer: boolean } | null;
   /** (plan 152: `what` — the cuffs, a drag out of a car, a booking) */
   lawCuffing: {
@@ -992,6 +994,7 @@ const initial: HudState = {
   lawBoard: null,
   lawCall: null,
   lawWindow: null,
+  lawStop: null,
   lawSaw: null,
   lawCuffing: null,
   crime: null,

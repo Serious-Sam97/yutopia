@@ -286,6 +286,10 @@ export class NpcDrivers {
     if (job.k === "line") job.next = this.firstStop(r, job.stops);
     if (job.k !== "halt") this.plan(r);
   }
+  /** (plan 169 phase 7) Held where they are (a traffic stop: eased to a stop, the hazards on) for `ms` more. */
+  hold(who: string, ms: number): void {
+    if (this.riders.has(who)) this.pulled.set(who, Date.now() + ms);
+  }
   /** Floored away for `s` seconds (F10a: shot at) — off a bus's stop, on along its job, fast and waiting for nobody. */
   rush(who: string, s: number): void {
     const r = this.riders.get(who);

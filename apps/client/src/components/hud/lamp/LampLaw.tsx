@@ -1,6 +1,6 @@
 "use client";
 
-import { REPORT_MS, STAR_BLINK_MS, STRIKES_A_DAY, TASER } from "@yutopia/shared/law";
+import { REPORT_MS, STAR_BLINK_MS, STOP_FACTS, STRIKES_A_DAY, TASER } from "@yutopia/shared/law";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { clock, crimeName, pick } from "@/world/law-math";
@@ -79,6 +79,7 @@ export function LampLaw() {
   const cuffing = useHud((s) => s.lawCuffing);
   const call = useHud((s) => s.lawCall);
   const win = useHud((s) => s.lawWindow);
+  const stop = useHud((s) => s.lawStop);
   const taser = useHud((s) => s.held?.kind === "taser");
   const darts = useHud((s) => s.law?.darts ?? 0);
   const w = useWorld();
@@ -113,6 +114,29 @@ export function LampLaw() {
           <div className="l-feed warn l-law-card" data-law-cell="">
             <span className="l-cap">{pt ? "Na cela" : "In the cell"}</span>
             <span className="l-law-clock">{clock(cellLeft)}</span>
+          </div>
+        )}
+        {/* (plan 169 phase 7) my traffic stop: who, the plate, what the terminal said */}
+        {onDuty && stop && (
+          <div
+            className={`l-feed ${stop.fact && stop.fact !== "clean" ? "warn" : "info"} l-law-card`}
+            data-law-stop={stop.state}
+          >
+            <span className="l-cap">
+              {pt ? "Abordagem" : "Traffic stop"} · {stop.plate}
+            </span>
+            <span>
+              {stop.name} ·{" "}
+              {stop.state === "pulled"
+                ? pt
+                  ? "encostando…"
+                  : "pulling over…"
+                : stop.state === "stopped"
+                  ? pt
+                    ? "parado: vá à janela"
+                    : "stopped: go to the window"
+                  : STOP_FACTS[stop.fact ?? "clean"].line[pt ? 1 : 0]}
+            </span>
           </div>
         )}
         {/* (plan 169 phase 5) a window: struggle (mine to break), or hold (mine to keep) */}

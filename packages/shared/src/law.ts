@@ -35,6 +35,13 @@ export const CRIMES = {
   face: { stars: 2, name: ["Wanted person", "Procurado"] },
   /** (plan 169 phase 5) breaking out of the cuffing; a weapon found in the search (a charge, no star of its own) */
   resist: { stars: 1, name: ["Resisting arrest", "Resistência à prisão"] },
+  /** (plan 169 phase 7) the traffic stop's: the stop itself (a call's kind), driving on from one, drunk at the
+   *  wheel, no licence, a dead lamp */
+  stop: { stars: 1, name: ["Traffic stop", "Abordagem"] },
+  evade: { stars: 1, name: ["Evading police", "Fuga da polícia"] },
+  dui: { stars: 2, name: ["Drunk driving", "Embriaguez ao volante"] },
+  nolicence: { stars: 1, name: ["Driving unlicensed", "Dirigir sem habilitação"] },
+  lamp: { stars: 1, name: ["Defective lamp", "Farol queimado"] },
   armed: { stars: 1, name: ["Carrying a weapon", "Porte de arma"] },
 } as const;
 export type CrimeKind = keyof typeof CRIMES;
@@ -471,6 +478,9 @@ export const OFFENCES = {
   face: { crime: "face", armed: false, day: 3, night: 2, act: "" },
   vandal: { crime: "vandal", armed: false, day: 2, night: 4, act: "spray" },
   trespass: { crime: "trespass", armed: false, day: 0, night: 4, act: "" },
+  /** (plan 169 phase 7) at the wheel: a car driven off (its plate on the call), a drunk driver */
+  stolencar: { crime: "theft", armed: false, day: 2, night: 3, act: "" },
+  drunk: { crime: "dui", armed: false, day: 1, night: 4, act: "" },
 } as const satisfies Record<string, { crime: CrimeKind; armed: boolean; day: number; night: number; act: string }>;
 export type Offence = keyof typeof OFFENCES;
 export const OFFENCE_KINDS = Object.keys(OFFENCES) as Offence[];
@@ -607,3 +617,75 @@ export const ARMED_CHARGES: readonly CrimeKind[] = ["shots", "holdup", "robbery"
 export const CLEAN_BONUS = 0.25;
 /** A warning shot: runners this near (m) think again, once. */
 export const WARNING_REACH = 30;
+
+// ── (plan 169 phase 7, F2a) the traffic stop ──
+export const STOP = {
+  /** lights on this near behind (m) for this long (ms): they're being pulled over */
+  behind: 25,
+  hold: 2000,
+  /** a player who drives on this long (ms) past the cue, faster than this (m/s): evading */
+  evade: 10_000,
+  evadeSpeed: 3,
+  /** at the window: on foot this near the car (m), the car this slow (m/s) */
+  window: 4,
+  slow: 0.6,
+  /** the officer this far off (m) this long (ms): the stop's dropped */
+  far: 70,
+  drop: 25_000,
+  /** what it pays (§): a clean driver sent on with a word; a true fault cited; an arrestable one cited instead */
+  warn: 15,
+  ticket: 25,
+  soft: 10,
+} as const;
+/** What the terminal says of a driver. */
+export type StopFact = "clean" | "nolicence" | "lamp" | "wanted" | "stolen" | "drunk";
+export type StopEnd = "warn" | "ticket" | "out";
+export const STOP_FACTS: Record<StopFact, { line: [string, string]; arrest: boolean; charge: CrimeKind | null }> = {
+  clean: { line: ["Licence valid. Nothing on file.", "Habilitação válida. Nada consta."], arrest: false, charge: null },
+  nolicence: { line: ["No valid licence.", "Sem habilitação válida."], arrest: false, charge: "nolicence" },
+  lamp: {
+    line: ["Licence valid. A lamp's out.", "Habilitação válida. Um farol queimado."],
+    arrest: false,
+    charge: "lamp",
+  },
+  wanted: { line: ["WANTED. Take them in.", "PROCURADO. Leve preso."], arrest: true, charge: "face" },
+  stolen: { line: ["The car's reported STOLEN.", "O carro consta como ROUBADO."], arrest: true, charge: "theft" },
+  drunk: {
+    line: ["Slurring, the breath says it: DRUNK.", "Fala arrastada, o hálito confirma: EMBRIAGADO."],
+    arrest: true,
+    charge: "dui",
+  },
+};
+/** What a tap of E does once checked, and what holding it does. */
+export const stopEnds = (f: StopFact): [StopEnd, StopEnd] =>
+  STOP_FACTS[f].arrest ? ["out", "ticket"] : f === "clean" ? ["warn", "ticket"] : ["ticket", "warn"];
+/** What an end pays (§): the right one for what they are — a clean driver warned, a fault cited; an arrestable one
+ *  let off with a ticket a little, with a word nothing; a clean one cited nothing (they'll complain). "out" pays by
+ *  the arrest. */
+export function stopPay(f: StopFact, end: StopEnd): number {
+  if (end === "out") return 0;
+  if (STOP_FACTS[f].arrest) return end === "ticket" ? STOP.soft : 0;
+  if (f === "clean") return end === "warn" ? STOP.warn : 0;
+  return end === "ticket" ? STOP.ticket : STOP.warn;
+}
+/** A townsperson at the wheel, by a hash of who and the day (0…1): mostly clean. */
+export const factBy = (h: number): StopFact => (h < 0.78 ? "clean" : h < 0.9 ? "nolicence" : "lamp");
+/** The driver's manner at the window (EN, PT), by a roll. */
+export const STOP_MANNERS: [string, string][] = [
+  ["Evening, officer. Was I going too fast?", "Boa noite, policial. Eu estava correndo?"],
+  ["Is this going to take long? I'm late.", "Vai demorar? Estou atrasado."],
+  ["I've done nothing. Check all you like.", "Não fiz nada. Pode checar à vontade."],
+  ["Here. It's all in order, you'll see.", "Aqui. Está tudo em ordem, vai ver."],
+  ["Again? You people stopped me last week.", "De novo? Vocês me pararam semana passada."],
+  ["The lamp? I had no idea.", "O farol? Eu nem sabia."],
+];
+export interface LawStop {
+  vid: string;
+  name: string;
+  plate: string;
+  /** pulled over and rolling to a stop; stopped (the licence to ask for); checked (what the terminal said) */
+  state: "pulled" | "stopped" | "checked";
+  fact?: StopFact;
+  x: number;
+  y: number;
+}

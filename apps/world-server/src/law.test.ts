@@ -13,6 +13,7 @@ import {
   type LawCall,
   type LawSaw,
   type LawSelf,
+  type LawStop,
   lawStars,
   plateFor,
 } from "@yutopia/shared/law";
@@ -814,4 +815,42 @@ test("(169 phase 6, F3a) off the ladder: a shot into the surrendered, lethal for
   await waitFor(() => o.toasts.some((t) => /lethal force on an unarmed/.test(t)));
   await waitFor(() => (o.law?.strikes ?? 0) === 2);
   assert.deepEqual(life.force(armed.id), { stars: 3, armed: true, hands: false, cuffed: false });
+});
+test("(169 phase 7, F2a) a car driven off by a townsperson: pulled over, held; the licence at the window — the terminal says stolen; out of the car: theirs to answer on foot", async () => {
+  const o = await person(14751, 14751);
+  await onPoliceDuty(o);
+  await standAt(o, STATION.door.x, STATION.door.z + 6);
+  const { r, q } = await schemaOf(o);
+  const life = r.law?.life;
+  const stops = r.law?.stops;
+  assert.ok(life && stops);
+  await waitFor(() => !!r.npcDrivers, 5000);
+  const s = life.spawn("stolencar", q);
+  assert.ok(s, "a town car near enough to drive off");
+  assert.equal(s.state, "drive");
+  const v = r.state.vehicles.get(s.npc.car);
+  assert.ok(v);
+  const got: (LawStop | null)[] = [];
+  o.room.onMessage("law:stopped", (m: LawStop | null) => got.push(m));
+  assert.equal(stops.begin(q, v), true);
+  assert.equal(stops.begin(q, v), false, "one stop an officer");
+  await waitFor(() => got.at(-1)?.state === "stopped", 15_000);
+  // on foot at the window
+  o.room.send("teleport", { to: { x: v.x + 2, y: v.z + 2, level: 0 } });
+  await waitFor(() => Math.hypot(me(o.room).x - v.x, me(o.room).y - v.z) < 4);
+  const rnd = Math.random;
+  Math.random = () => 0.9;
+  try {
+    o.room.send("law:stop", { vid: v.id, do: "licence" });
+    await waitFor(() => got.at(-1)?.state === "checked", 3000);
+  } finally {
+    Math.random = rnd;
+  }
+  assert.equal(got.at(-1)?.fact, "stolen");
+  assert.ok(o.toasts.some((t) => /reported STOLEN/.test(t)));
+  o.room.send("law:stop", { vid: v.id, do: "out" });
+  await waitFor(() => got.at(-1) === null && s.state !== "drive", 3000);
+  assert.equal(s.npc.car, "");
+  assert.ok(["up", "run", "fight"].includes(s.state));
+  assert.ok(Math.hypot(s.npc.x - v.x, s.npc.y - v.z) < 8);
 });

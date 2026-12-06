@@ -8,6 +8,7 @@ import {
   callLine,
   callPriority,
   callUnits,
+  factBy,
   inSight,
   type LawCall,
   OFFENCE_KINDS,
@@ -16,6 +17,10 @@ import {
   offLadder,
   responsePay,
   SIGHT,
+  STOP,
+  STOP_FACTS,
+  stopEnds,
+  stopPay,
   tackles,
   temperBy,
 } from "./law.ts";
@@ -84,7 +89,7 @@ test("(169 phase 4) what the townspeople do by the hour; a temper by what they d
   for (let i = 0; i < 100; i++) seen.add(offenceBy(i / 100, false));
   assert.ok(!seen.has("trespass"), "no trespass by day");
   assert.ok(seen.has("shoplift") && seen.has("brawl") && seen.has("face"));
-  assert.equal(offenceBy(0.999, true), "trespass");
+  assert.equal(offenceBy(0.999, true), "drunk");
   for (const k of OFFENCE_KINDS) assert.ok(OFFENCES[k].crime in CRIMES);
   assert.equal(temperBy(0.1, "vandal", false, 1), "comply");
   assert.equal(temperBy(0.5, "vandal", false, 1), "run");
@@ -113,4 +118,18 @@ test("(169 phase 6) the ladder: what's off it", () => {
   assert.match(offLadder("gun", { ...sus, armed: true, hands: true })?.[0] ?? "", /surrendered/);
   assert.match(offLadder("taser", { ...sus, cuffed: true })?.[1] ?? "", /algemado/);
   assert.equal(offLadder("taser", { ...sus, hands: true }), null);
+});
+test("(169 phase 7) the stop: what a tap and a hold do by what the terminal said; what each end pays", () => {
+  assert.deepEqual(stopEnds("clean"), ["warn", "ticket"]);
+  assert.deepEqual(stopEnds("lamp"), ["ticket", "warn"]);
+  assert.deepEqual(stopEnds("drunk"), ["out", "ticket"]);
+  assert.equal(stopPay("clean", "warn"), STOP.warn);
+  assert.equal(stopPay("clean", "ticket"), 0);
+  assert.equal(stopPay("nolicence", "ticket"), STOP.ticket);
+  assert.equal(stopPay("stolen", "warn"), 0);
+  assert.equal(stopPay("stolen", "ticket"), STOP.soft);
+  assert.equal(factBy(0.1), "clean");
+  assert.equal(factBy(0.85), "nolicence");
+  assert.equal(factBy(0.95), "lamp");
+  for (const f of Object.values(STOP_FACTS)) if (f.charge) assert.ok(f.charge in CRIMES);
 });

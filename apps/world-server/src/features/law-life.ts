@@ -27,6 +27,7 @@ import {
   OFFICER_WALK,
   type Offence,
   offenceBy,
+  plateFor,
   SEAT_REACH,
   type Temper,
   temperBy,
@@ -60,8 +61,9 @@ export interface Suspect {
   crime: CrimeKind;
   stars: number;
   call: string;
-  /** "at" it, hands "up", on the "run", in a "fight", "down", "cuffed", in the "cell" */
-  state: "at" | "up" | "run" | "fight" | "down" | "cuffed" | "cell";
+  /** "at" it, hands "up", on the "run", in a "fight", "down", "cuffed", in the "cell"; (phase 7) at the wheel:
+   *  "drive" */
+  state: "at" | "up" | "run" | "fight" | "down" | "cuffed" | "cell" | "drive";
   temper: Temper | "";
   bornAt: number;
   /** on the run since; their way; asking for one; asked at; down till; out of the cell at */
@@ -108,6 +110,10 @@ export interface LawLife {
   tackled(id: string, ms: number): void;
   /** (phase 6) one of ours as force meets them (null: not ours); a warning shot of `officer`'s heard */
   force(id: string): ForceOn | null;
+  /** (phase 7) one at the wheel told out of the car by `officer` (their stop's call theirs now): they answer on
+   *  foot — false: not one of ours at a wheel; let go with a word or a ticket: off they drive, out of it */
+  afoot(id: string, officer: Player, call: string): boolean;
+  letGo(id: string): void;
   warned(officer: Player): void;
   dispose(): void;
 }
@@ -180,7 +186,79 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
     n.actWith = withWho;
   };
 
+  /** (phase 7) one at the wheel: a town car with nobody's name on it, not far, driven off by plan 143's driver */
+  const atWheel = (kind: Offence, officer: Player): Suspect | null => {
+    const drivers = room.npcDrivers;
+    const cars = (room.carSeat?.orderable() ?? [])
+      .map((c) => ({ c, d: Math.hypot(c.x - officer.x, c.y - officer.y) }))
+      .filter((q) => q.d > 40 && q.d < 320)
+      .sort((a, b) => a.d - b.d);
+    if (!drivers || !cars.length) return null;
+    const r = Math.random();
+    const car = cars[Math.floor(r * Math.min(3, cars.length))].c;
+    const id = `sus:${++seq}`;
+    const [top, ten, tpt] = pick(TOPS, (r * 29) % 1);
+    const name = pick(NAMES, (r * 31) % 1);
+    const npc = person(id, name, car.x, car.y, top, r);
+    const v = drivers.start(id, car.id, { k: "cruise", roads: null });
+    if (!v) {
+      room.state.npcs.delete(id);
+      return null;
+    }
+    npc.car = v.id;
+    npc.seat = 0;
+    const o = OFFENCES[kind];
+    const stars = CRIMES[o.crime].stars;
+    const plate = plateFor(car.id, String(v.plate ?? ""));
+    const call = D.call({
+      kind: o.crime,
+      uid: 0,
+      npc: id,
+      name,
+      stars,
+      x: Math.round(car.x),
+      y: Math.round(car.y),
+      level: 0,
+      by: "A passer-by\x1fAlguém que passava",
+      known:
+        kind === "drunk"
+          ? `driving all over the road, plate ${plate}\x1fdirigindo em zigue-zague, placa ${plate}`
+          : `driven off just now, plate ${plate}; ${ten} top\x1flevado agora há pouco, placa ${plate}; blusa ${tpt}`,
+    });
+    const s: Suspect = {
+      id,
+      npc,
+      kind,
+      crime: o.crime,
+      stars,
+      call: call.id,
+      state: "drive",
+      temper: "",
+      bornAt: Date.now(),
+      ranAt: 0,
+      pts: [],
+      finding: false,
+      wayAt: 0,
+      until: 0,
+      cuffing: null,
+      led: "",
+      into: "",
+      vid: "",
+      booking: null,
+      other: null,
+      shoves: 0,
+      shoveAt: 0,
+      forced: false,
+      shot: false,
+      warned: false,
+      found: null,
+      searching: null,
+    };
+    all.set(id, s);
+    return s;
+  };
   const spawn: LawLife["spawn"] = (kind, officer, at) => {
+    if (kind === "stolencar" || kind === "drunk") return atWheel(kind, officer);
     const o = OFFENCES[kind];
     const r = Math.random();
     let spot = at;
@@ -272,6 +350,7 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
   };
   const gone = (s: Suspect, end: CallEnd | null) => {
     if (end) D.endCall(s.call, end);
+    if (s.state === "drive") room.npcDrivers?.leave(s.id);
     unseat(s);
     dropOther(s);
     room.state.npcs.delete(s.id);
@@ -282,7 +361,7 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
   const shots: WorldRoom["npcShots"][number] = {
     hittable: (id) => {
       const s = all.get(id);
-      return !!s && s.state !== "cell" && !s.vid;
+      return !!s && s.state !== "cell" && s.state !== "drive" && !s.vid;
     },
     hurt: (id) => {
       const s = all.get(id);
@@ -475,6 +554,23 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
           s.state = "up";
           setAct(n, "hands");
         }
+        continue;
+      }
+      if (s.state === "drive") {
+        // (at the wheel: where the car is; put out of it some other way — jacked, the water — on foot and off;
+        // nobody after them in their time: gone, the car left where it is)
+        const w = room.npcDrivers?.where(s.id);
+        if (!w) {
+          n.car = "";
+          n.seat = -1;
+          s.state = "run";
+          s.ranAt = now;
+          continue;
+        }
+        n.x = w.x;
+        n.y = w.z;
+        if (now - s.bornAt > LIFE.wait * 2 * T && !D.officers().some((o) => Math.hypot(o.x - w.x, o.y - w.z) < 120))
+          gone(s, "gone");
         continue;
       }
       const near = nearest(s);
@@ -701,6 +797,30 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
         if (s.state !== "at" || s.npc.level !== officer.level) continue;
         if (Math.hypot(s.npc.x - officer.x, s.npc.y - officer.y) <= ARREST.order) answer(s, officer, now);
       }
+    },
+    afoot(id, officer, call) {
+      const s = all.get(id);
+      const w = room.npcDrivers?.where(id);
+      if (!s || s.state !== "drive" || !w) return false;
+      room.npcDrivers?.leave(id);
+      // (the stop's call was the officer's own; the one they were called in on is closed by it — one arrest, one call)
+      if (call && call !== s.call) {
+        D.endCall(s.call, "gone");
+        s.call = call;
+      }
+      const n = s.npc;
+      n.car = "";
+      n.seat = -1;
+      const side = { x: w.x - Math.sin(w.a) * 1.7, y: w.z + Math.cos(w.a) * 1.7 };
+      const open = room.gridFor(0, 0).nearestOpen(side.x, side.y, 5) ?? side;
+      Object.assign(n, { x: open.x, y: open.y, level: 0, a: ANIM.idle });
+      s.state = "at";
+      answer(s, officer, Date.now());
+      return true;
+    },
+    letGo(id) {
+      const s = all.get(id);
+      if (s) gone(s, null);
     },
     force(id) {
       const s = all.get(id);

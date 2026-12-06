@@ -2729,6 +2729,10 @@ registerFeature((room: WorldRoom) => {
     live(l, dt, now);
   };
   const keyOf = (who: string) => (who.startsWith("place:") ? who.slice(6) : who);
+  // (plan 169 phase 7: set just below, once made — the law's stops and its own drivers reach them by the room)
+  queueMicrotask(() => {
+    room.npcDrivers = drivers;
+  });
   const drivers = new NpcDrivers(room, {
     out(who, x, z, why) {
       const l = lives.get(keyOf(who));

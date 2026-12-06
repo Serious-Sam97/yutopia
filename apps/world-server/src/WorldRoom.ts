@@ -433,6 +433,8 @@ export class WorldRoom extends Room<WorldState> {
   busWhere: (() => { x: number; z: number } | null) | null = null;
   /** (plan 143) features/cars.ts: what the cast's drivers (features/npc-drive.ts) may do with the world's cars */
   npcCars: import("./npc-cars.ts").NpcCarHub | null = null;
+  /** (plan 169 phase 7) features/npc-life.ts: the cast's drivers — the law's own at a wheel drive by them too */
+  npcDrivers: import("./npc-drive.ts").NpcDrivers | null = null;
   /** (plan 146) features/law.ts: crimes the server saw, the arrest, the cell */
   law: import("./features/law.ts").LawHooks | null = null;
   /** (plan 146 F8a) NPCs a shot or a taser can hit: each feature that plays some says which, and takes the hit */

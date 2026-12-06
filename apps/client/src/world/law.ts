@@ -15,6 +15,9 @@ import {
   type LawSelf,
   REPORT_MS,
   SEAT_REACH,
+  STOP,
+  type StopEnd,
+  stopEnds,
   TASER,
   WHEEL_STOPPED,
 } from "@yutopia/shared/law";
@@ -137,6 +140,18 @@ export function lawMessages(room: Room, c: LawHost) {
       undefined,
       6000,
     );
+  });
+  // (plan 169 phase 7) the traffic stop: mine as it stands (an officer's); "PULL OVER" (a driver's)
+  room.onMessage("law:stopped", (m: ServerMessages["law:stopped"]) => {
+    const was = hud.get().lawStop;
+    hud.set({ lawStop: m });
+    if (m && m.state === "stopped" && was?.state !== "stopped")
+      lampFeed(pt() ? `${m.name} encostou: vá até a janela.` : `${m.name} has pulled over: walk up to the window.`);
+  });
+  room.onMessage("law:pull", () => {
+    const P = pt();
+    lampBig(P ? "ENCOSTE" : "PULL OVER", P ? "Polícia atrás de você" : "Police behind you");
+    radioBlip(0.8);
   });
   // (plan 152) a police car's radio near me: the dispatcher, faintly
   room.onMessage("law:radio", (m: ServerMessages["law:radio"]) => {
@@ -563,6 +578,31 @@ function carNear(c: LawHost): string | null {
   return best ?? c.cars?.loadBackNear(SEAT_REACH)?.id ?? null;
 }
 
+/** (plan 169 phase 7) E at the window of the car I've pulled over: the licence; once checked, the fitting end (held:
+ *  the other one). */
+const END_LABEL: Record<StopEnd, [string, string]> = {
+  warn: ["Send them on with a warning", "Liberar com advertência"],
+  ticket: ["Write a ticket", "Multar"],
+  out: ["Out of the car", "Mandar descer"],
+};
+function stopPrompt(c: LawHost, me: PlayerOf, P: boolean): Prompt | null {
+  const s = hud.get().lawStop;
+  if (!s || c.level !== 0 || s.state === "pulled") return null;
+  const v = c.room?.state.vehicles?.get(s.vid);
+  if (!v || Math.hypot(v.x - me.x, v.z - me.y) > STOP.window) return null;
+  if (s.state === "stopped")
+    return {
+      objectId: `law:stop|${s.vid}|licence`,
+      kind: "law:stop",
+      label: P ? `${s.name}: "Documentos, por favor"` : `${s.name}: "Licence, please"`,
+    };
+  const [tap, held] = stopEnds(s.fact ?? "clean");
+  return {
+    objectId: `law:stop|${s.vid}|${tap}|${held}`,
+    kind: "law:stop",
+    label: `${END_LABEL[tap][P ? 1 : 0]} · ${P ? "segure E" : "hold E"}: ${END_LABEL[held][P ? 1 : 0].toLowerCase()}`,
+  };
+}
 /** (plan 169 phase 5) whom I've searched (asked once each; the server keeps the truth) */
 const searched = new Set<string>();
 /** (plan 169 phase 4) E on an NPC suspect ("sus:<n>", features/law-life.ts): by how they stand (their `act`) — hands
@@ -650,7 +690,7 @@ export function lawPrompt(c: LawHost): Prompt | null {
         label: `${P ? "Fichar" : "Book"} ${(q as PlayerOf).name}`,
       };
   }
-  if (!q) return npcPrompt(c, me, ground, P);
+  if (!q) return stopPrompt(c, me, P) ?? npcPrompt(c, me, ground, P);
   const p = q as PlayerOf;
   lawBits(p.law, qb);
   const name = p.name;
@@ -719,6 +759,10 @@ export function lawPrompt(c: LawHost): Prompt | null {
 export function lawAct(c: LawHost, kind: string, id: string): boolean {
   if (!kind.startsWith("law:")) return false;
   const [, sid = "", car = ""] = id.split("|");
+  if (kind === "law:stop") {
+    c.send("law:stop", { vid: sid, do: (car || "licence") as "licence" | StopEnd });
+    return true;
+  }
   if (kind === "law:kit") c.send("law:kit", {});
   else if (kind === "law:cuff") {
     c.send("law:cuff", { sid });
@@ -763,6 +807,12 @@ export function lawAct(c: LawHost, kind: string, id: string): boolean {
  *  taken. */
 export function lawHold(c: LawHost, kind: string, id: string): boolean {
   if (!kind.startsWith("law:")) return false;
+  if (kind === "law:stop") {
+    // (held: the other end — the licence has none)
+    const [, vid = "", tap = "", held = ""] = id.split("|");
+    c.send("law:stop", { vid, do: (held || tap || "licence") as "licence" | StopEnd });
+    return true;
+  }
   if (kind !== "law:lead") return lawAct(c, kind, id);
   const sid = id.split("|")[1] ?? "";
   leading.delete(sid);
