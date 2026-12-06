@@ -396,7 +396,74 @@ def receipt():
     return build("receipt", [p, *lines])
 
 
-BUILDS = [scarf, glove, phone, keys, hat, post, bark, scale, rag, ash, bulb, page, cigarette, bottle, receipt]
+# ---------------------------------------------------------------- (plan 172 phase 16) the lairs: a place each, its
+# mouth dark — set down a little behind the lair's spot, its front along −y
+DARK = flat("#040404")
+
+
+def hatch():
+    # the Shadowed's: a cellar's bulkhead — a concrete curb, two sloped plank doors, one thrown open on the dark
+    conc = grain("#6f6e6a", "#8d8b85", 9)
+    wood = grain("#3d3128", "#5a4a3c", 16, axis=1)
+    curb = [cube((1.9, 0.14, 0.5), conc, at=(0, 0.8, 0.25)), cube((0.14, 1.6, 0.34), conc, at=(-0.88, 0, 0.17)),
+            cube((0.14, 1.6, 0.34), conc, at=(0.88, 0, 0.17)), cube((1.9, 0.14, 0.16), conc, at=(0, -0.8, 0.08))]  # fmt: skip
+    hole = cube((1.6, 1.5, 0.02), DARK, at=(0, 0, 0.03))
+    shut = cube((0.8, 1.66, 0.05), wood, at=(-0.42, 0, 0.3), rot=rx(-0.2))
+    open_ = cube((0.8, 1.66, 0.05), wood, at=(1.32, 0, 0.62), rot=ry(-1.15))
+    straps = [cube((0.8, 0.06, 0.06), flat("#2a2a2c"), at=(-0.42, y, 0.3 + y * -0.2 + 0.01), rot=rx(-0.2)) for y in (-0.5, 0.5)]
+    return build("hatch", [*curb, hole, shut, open_, *straps], bevel=0.012, noise_amp=0.004)
+
+
+def cave():
+    # the Hollow Man's: a mouth under boulders leant together, black within, roots hanging
+    random.seed(21)
+    rock = grain("#4b4a47", "#7b7972", 5)
+    parts = [cube((1.5, 0.5, 1.5), DARK, at=(0, 0.45, 0.75))]
+    for i in range(9):
+        a = math.pi * i / 8
+        r = 1.25
+        sx = random.uniform(0.5, 0.75)
+        parts.append(ball(1, rock, at=(math.cos(a) * r, 0.35 + random.uniform(-0.1, 0.15), math.sin(a) * r * 1.05 + 0.1),
+                          scale=(sx, random.uniform(0.55, 0.8), random.uniform(0.45, 0.65)), seg=9, rings=6))  # fmt: skip
+    for x in (-1.9, 1.85, 0.3):
+        parts.append(ball(1, rock, at=(x, 0.9, 0.25), scale=(0.6, 0.7, 0.4), seg=9, rings=6))
+    for i in range(5):
+        x = -0.6 + i * 0.3
+        parts.append(cyl(0.012, 0.004, random.uniform(0.3, 0.7), flat("#2c241c"), at=(x, 0.2, 1.25 - 0.2), seg=5))
+    return build("cave", parts, noise_amp=0.05)
+
+
+def barn():
+    # the Lantern Moth's: a shut barn's doors — the frame, two plank doors, one off its latch on the dark, a dead lamp
+    random.seed(5)
+    wood = grain("#5a2f25", "#7a4636", 14, axis=2)
+    trim = grain("#c9c4b8", "#e2ddd0", 20, axis=2)
+    parts = [cube((0.2, 0.2, 3.0), trim, at=(-1.5, 0, 1.5)), cube((0.2, 0.2, 3.0), trim, at=(1.5, 0, 1.5)),
+             cube((3.2, 0.22, 0.22), trim, at=(0, 0, 3.1)), cube((2.8, 0.05, 2.9), DARK, at=(0, 0.12, 1.45))]  # fmt: skip
+    for i in range(5):
+        parts.append(cube((0.27, 0.05, 2.85), wood, at=(-1.26 + i * 0.28, -0.04, 1.44)))
+    for i in range(5):
+        parts.append(cube((0.27, 0.05, 2.85), wood, at=(0.36 + i * 0.26, -0.3 - i * 0.11, 1.44), rot=rz(-0.4)))
+    parts.append(cube((1.5, 0.06, 0.12), trim, at=(-0.7, -0.08, 2.3), rot=ry(0.5)))
+    parts.append(cyl(0.09, 0.14, 0.22, flat("#2b2b2e"), at=(0, -0.25, 3.3), seg=10))
+    parts.append(cyl(0.02, 0.02, 0.3, flat("#2b2b2e"), at=(0, -0.12, 3.32), seg=6, rot=rx(math.pi / 2)))
+    return build("barn", parts, bevel=0.01, noise_amp=0.004)
+
+
+def culvert():
+    # the Drowned's: a culvert's mouth — a headwall, the pipe's ring, black water standing in it
+    conc = grain("#6a6b68", "#8f908b", 7)
+    wall = [cube((3.0, 0.3, 0.5), conc, at=(0, 0.3, 1.9)), cube((0.6, 0.3, 1.7), conc, at=(-1.2, 0.3, 0.85)),
+            cube((0.6, 0.3, 1.7), conc, at=(1.2, 0.3, 0.85)), cube((1.9, 0.3, 0.12), conc, at=(0, 0.3, 0.06))]  # fmt: skip
+    ring = torus(0.9, 0.11, conc, at=(0, 0.12, 0.9), rot=rx(math.pi / 2), seg=20, ring=6)
+    dark = cyl(0.88, 0.88, 0.04, DARK, at=(0, 0.3, 0.9), seg=20, rot=rx(math.pi / 2))
+    water = cube((1.5, 1.4, 0.02), flat("#0d1a20"), at=(0, -0.5, 0.03))
+    stain = cube((0.5, 0.02, 0.9), flat("#3d4a44"), at=(0.2, 0.13, 1.5))
+    return build("culvert", [*wall, ring, dark, water, stain], bevel=0.015, noise_amp=0.006)
+
+
+BUILDS = [scarf, glove, phone, keys, hat, post, bark, scale, rag, ash, bulb, page, cigarette, bottle, receipt,
+          hatch, cave, barn, culvert]  # fmt: skip
 
 
 def main():
@@ -412,8 +479,8 @@ def main():
         info[o.name] = {"tris": tris, "size_m": [round(max(c[k] for c in bb) - min(c[k] for c in bb), 3) for k in (0, 1, 2)]}
     # each on its own spot in the file (the client reads them by name and zeroes their place)
     for i, o in enumerate(objs):
-        o.location.x += (i % 5) * 2.0
-        o.location.y += (i // 5) * 2.0
+        o.location.x += (i % 5) * 6.0
+        o.location.y += (i // 5) * 6.0
     for o in objs:
         o.select_set(True)
     path = os.path.join(OUT, "clues.glb")

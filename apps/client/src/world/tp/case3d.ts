@@ -111,6 +111,14 @@ interface Omen {
   t0: number;
 }
 
+/** (plan 172) The lair's own piece by creature: how far beyond the spot it stands, how deep it's sunk in the land */
+const DENS: Record<string, { prop: string; back: number; sink: number }> = {
+  shadowed: { prop: "hatch", back: 1.4, sink: 0 },
+  hollow: { prop: "cave", back: 4.2, sink: 0.12 },
+  moth: { prop: "barn", back: 4.6, sink: 0.05 },
+  drowned: { prop: "culvert", back: 3.8, sink: 0.1 },
+};
+
 export class Case3 {
   readonly root = new Group();
   private tape: Mesh | null = null;
@@ -434,6 +442,24 @@ export class Case3 {
       m.renderOrder = 4;
       grp.add(m);
     };
+    // (plan 172) the place itself, a little beyond the spot from the scene and facing back at whoever comes:
+    // the nest's hatch, the Hollow's cave mouth, the Moth's shut barn, the Drowned's culvert
+    const den = DENS[kind] ?? DENS.shadowed;
+    const dgeo = this.props?.get(den.prop);
+    if (dgeo && v) {
+      const dx = l.x - v.scene.x;
+      const dz = l.y - v.scene.y;
+      const d = Math.hypot(dx, dz) || 1;
+      const x = l.x + (dx / d) * den.back;
+      const z = l.y + (dz / d) * den.back;
+      const m = new Mesh(dgeo, this.propMat);
+      m.position.set(x, this.ground(x, z) - den.sink, z);
+      m.rotation.y = Math.atan2(-dx, -dz);
+      m.castShadow = den.back > 2;
+      m.receiveShadow = true;
+      m.name = `lair-${den.prop}`;
+      grp.add(m);
+    }
     if (kind === "hollow") {
       for (let i = 0; i < 5; i++) put("bark", i * 1.26, 1.6 + (i % 2));
       // a bundle of sticks, leant together
