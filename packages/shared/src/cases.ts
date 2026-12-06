@@ -738,6 +738,8 @@ export interface Judged {
   /** (plan 155 F2a) how many times it's been pressed (a second only when the first was wrong), the proof given */
   n?: number;
   proof?: string;
+  /** (plan 172) an account told in claims: the one called the lie */
+  claim?: number;
 }
 /** (plan 172 phase 4, the rest) What the client says when it's over and they're told: by how it went */
 export function clientLast(run: CaseRun): L {
@@ -1014,12 +1016,20 @@ export function judge(
   const own = proof === routineProof(st.person.npc);
   if (v === "lie" && (!proof || proof === id || !(own || run.found.includes(proof) || run.heard.includes(proof))))
     return "proof";
-  if (was && was.v === v && (v !== "lie" || was.proof === proof)) return "same";
+  // (plan 172: another claim of the same account under the same proof is something new — the second try was
+  // refused as "same", so a wrong claim called with their routine could never be put right)
+  if (was && was.v === v && (v !== "lie" || (was.proof === proof && was.claim === claim))) return "same";
   // (an account told claim by claim: the lie called is one of them — the false one)
   const right =
     v === st.s.is && (v !== "lie" || (proof === st.s.proof && (st.s.false === undefined || claim === st.s.false)));
   if (was && !was.right) run.wrong++;
-  run.judged[id] = { v, right, n: (was?.n ?? 0) + 1, ...(v === "lie" && proof ? { proof } : {}) };
+  run.judged[id] = {
+    v,
+    right,
+    n: (was?.n ?? 0) + 1,
+    ...(v === "lie" && proof ? { proof } : {}),
+    ...(v === "lie" && claim !== undefined ? { claim } : {}),
+  };
   return right;
 }
 

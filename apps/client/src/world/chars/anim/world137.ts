@@ -11,6 +11,9 @@ import type { FlowIn } from "./flow";
 import { FootPins, type GraphIn, type GraphOut, LocoGraph, type Mood } from "./graph";
 import { GroundFit, type GroundIn, type HandOn } from "./ground";
 import { fitOnModel, type MocapPack } from "./mocap";
+
+export { pinOnModel } from "./mocap";
+
 import { personSet, type Traits } from "./people";
 import { DUCK_S, STROKE, type WaterIn } from "./water";
 

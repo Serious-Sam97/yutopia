@@ -502,6 +502,9 @@ it('keeps the building\'s structure the world-server sends, checked for its shap
         'slabs' => [], 'walls' => [], 'rooms' => []];
     internalCall($this, 'PUT', '/api/internal/world/structure', ['structure' => $s])->assertOk();
     internalCall($this, 'GET', '/api/internal/world')->assertOk()->assertJsonPath('structure.spawn', [3.5, 4.5]);
+    // (plan 172: the late pieces already offered to this world are kept with it — one taken away isn't laid again)
+    internalCall($this, 'PUT', '/api/internal/world/structure', ['structure' => [...$s, 'laid' => ['den', 'rails']]])->assertOk();
+    internalCall($this, 'GET', '/api/internal/world')->assertOk()->assertJsonPath('structure.laid', ['den', 'rails']);
     internalCall($this, 'PUT', '/api/internal/world/structure', ['structure' => [...$s, 'version' => 3]])->assertStatus(422);
     internalCall($this, 'PUT', '/api/internal/world/structure', ['structure' => [...$s, 'floors' => []]])->assertStatus(422);
 });

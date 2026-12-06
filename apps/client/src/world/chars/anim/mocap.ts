@@ -428,6 +428,67 @@ function footOf(pose: Pose, S: "L" | "R", out: Quaternion): Quaternion {
   return out;
 }
 
+/** What the legs' IK needs of a life body `m` (none of another: its legs aren't fitted). */
+function legBody(m: PersonModel): LegBody | null {
+  const tl = m.bone("thighL");
+  const tr = m.bone("thighR");
+  if (!m.isLife || !tl || !tr) return null;
+  const rh = m.restHips;
+  return {
+    restHips: rh,
+    thigh: [tl.position, tr.position],
+    drop: HIP_H - (rh[1] + tl.position.y),
+    thighLen: THIGH,
+    shinLen: SHIN,
+    ankle: ANKLE,
+  };
+}
+
+const _ph = new Quaternion();
+const _pt = new Quaternion();
+const _pk = new Quaternion();
+const _pe = new Euler();
+const _pv = new Vector3();
+/** (plan 172) `pose` (lifted `lift`) with its legs solved again, on body `m`, to the feet of `stood` (lifted
+ *  `stoodLift`): each ankle where that pose has it on this body, each foot turned as it is there, the knees its way —
+ *  the feet kept where she stands under hips an act has turned and moved (`only`: that leg alone, 0 her left). A new
+ *  pose; a body that isn't a life one, null (the caller's own solve). */
+export function pinOnModel(
+  m: PersonModel,
+  pose: Pose,
+  lift: [number, number, number],
+  stood: Pose,
+  stoodLift: [number, number, number],
+  only?: 0 | 1,
+): Pose | null {
+  const B = legBody(m);
+  if (!B) return null;
+  const out = { ...pose };
+  _lift.set(lift[0], lift[1], lift[2]);
+  const q = (j: JointName, o: Quaternion) => {
+    const e = stood[j] ?? [0, 0, 0];
+    return o.setFromEuler(_pe.set(e[0], e[1], e[2], "XYZ"));
+  };
+  for (const s of [0, 1] as const) {
+    if (only !== undefined && s !== only) continue;
+    const S = s === 0 ? "L" : "R";
+    // (where `stood`'s ankle is on this body: its thigh joint under the hips, the thigh and the shin down it)
+    q("hips", _ph);
+    _at
+      .copy(B.thigh[s])
+      .applyQuaternion(_ph)
+      .add(_pv.set(B.restHips[0] + stoodLift[0], B.restHips[1] + stoodLift[1] + B.drop, B.restHips[2] + stoodLift[2]));
+    _pt.copy(_ph).multiply(q(`thigh${S}` as JointName, _pk));
+    _at.add(_pv.set(0, -B.thighLen, 0).applyQuaternion(_pt));
+    _pt.multiply(q(`knee${S}` as JointName, _pk));
+    _at.add(_pv.set(0, -B.shinLen, 0).applyQuaternion(_pt));
+    footOf(stood, S, _fq);
+    kneeWay(stood, s, _pole);
+    legTo(B, out, _lift, s, _at, _pole, _fq, 1, SOFT);
+  }
+  return out;
+}
+
 /** A captured clip's frame on body `m`: its legs solved to the clip's feet (that body's own hips and thighs), a new
  *  pose; a body that isn't a life one (no fitted legs) as the clip has it. */
 export function fitOnModel(
@@ -438,18 +499,10 @@ export function fitOnModel(
   down?: [number, number],
   tilt?: [Quaternion, Quaternion] | null,
 ): Pose {
+  const B = legBody(m);
   const tl = m.bone("thighL");
   const tr = m.bone("thighR");
-  if (!m.isLife || !tl || !tr) return pose;
-  const rh = m.restHips;
-  const B: LegBody = {
-    restHips: rh,
-    thigh: [tl.position, tr.position],
-    drop: HIP_H - (rh[1] + tl.position.y),
-    thighLen: THIGH,
-    shinLen: SHIN,
-    ankle: ANKLE,
-  };
+  if (!B || !tl || !tr) return pose;
   // (the clips' feet are the man's stance: another body's hips are narrower or wider — each foot moved out or in by
   // its own thigh joint's difference, so its legs stand as his do, not splayed)
   const rig = pack?.rig;

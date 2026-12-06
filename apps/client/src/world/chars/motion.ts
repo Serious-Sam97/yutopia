@@ -943,9 +943,17 @@ export class Motion3 {
       const w = m.reduced ? 1 : ease(at / 0.3) * (1 - ease((at - (len - 0.35)) / 0.35));
       if (w > 0 && A) {
         const g = A.together2(what, at / len, CONTACT, m.act.with);
+        // (plan 172: an act that keeps her feet where they stand — as she stood, before it)
+        const stood = g.pin ? { pose: p, lift: [lift[0], lift[1], lift[2]] as Euler3 } : null;
         p = blend(p, g.pose, w);
         // (plan 172: an act that takes the body down — bent to a clue, crouched at the ropes)
         if (g.lift) lifted(g.lift, w);
+        // (the legs solved again to her standing feet under the act's hips: mixed by their angles the feet rose and
+        // slid as the hips turned)
+        // (on her own body where the new runtime has her — its legs are fitted to that body's hips; else the rig's)
+        const own = stood && X && m.w137 ? X.W.pinOnModel(m.w137.model, p, lift, stood.pose, stood.lift) : null;
+        if (own) p = own;
+        else if (stood && H) H.blendLegs({ pose: p, lift }, stood, stood, 0);
         handed(g.hands, w);
       } else if (w > 0)
         p = what === "wave" ? blend(p, emotePose("wave", at).pose, w) : blend(p, togetherPose(what, at / len), w);

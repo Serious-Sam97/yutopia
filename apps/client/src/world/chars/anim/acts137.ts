@@ -448,14 +448,22 @@ function caseOver(old: Act, cs: CaseClip, k: number): Act {
     const low = lowest(cs.id);
     s = sampleClip(P as MocapPack, c, Math.max(0, low * a + (a > 0.98 ? 0.06 * Math.sin(t * 2.1) : 0)));
   } else s = at(cs.id, t) as Sampled;
-  // (the trunk the capture's; the head partly today's — the look at the thing, the look up from the ropes)
-  let pose = mixPose(old.pose, s.pose, cs.w * (cs.bend ? 1 : a), ["hips", "spine", "chest"]);
-  pose = mixPose(pose, s.pose, cs.w * 0.5 * (cs.bend ? 1 : a), ["neck", "head"]);
-  // (the hips down with it: a crouch's whole drop, eased; a bend's as the clip has it)
-  // (stood reading the verse: no drop at all)
-  if (cs.id === "idle-proud") return { ...old, pose };
-  const f = cs.bend ? 1 : a;
-  return { ...old, pose, lift: [s.lift[0] * f * 0.5, s.lift[1] * f, s.lift[2] * f * 0.5] };
+  // (the head partly today's — the look at the thing)
+  if (!cs.bend) {
+    // (stood reading the verse: the chest and the head the proud stand's; the hips and the legs left as they stand —
+    // the hips turned by a capture over legs that aren't its own slid the feet 6 cm)
+    let pose = mixPose(old.pose, s.pose, cs.w * a, ["spine", "chest"]);
+    pose = mixPose(pose, s.pose, cs.w * 0.5 * a, ["neck", "head"]);
+    return { ...old, pose };
+  }
+  // (a bend: the hips' turn and place the capture's whole, the trunk its by the act's share; the feet kept where she
+  // stood — `pin`: the motion solves her legs to them under these hips. Measured on the bones: over today's legs as
+  // they were she hung 10 cm off the ground, the feet 28 cm back; on the capture's own legs they stepped 22 cm into
+  // its stance as the act came in)
+  let pose = mixPose(old.pose, s.pose, 1, ["hips"]);
+  pose = mixPose(pose, s.pose, cs.w, ["spine", "chest"]);
+  pose = mixPose(pose, s.pose, cs.w * 0.5, ["neck", "head"]);
+  return { ...old, pose, lift: [s.lift[0], s.lift[1], s.lift[2]], pin: true };
 }
 
 /** The emotes (as emote2): wave, clap, laugh, cheer ("fire") and a sip ("coffee") captured; the heart, the question

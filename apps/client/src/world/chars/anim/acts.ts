@@ -52,6 +52,8 @@ export interface Act {
   settle?: number;
   /** the right hand up at the mouth (0..1): the body's own reach takes it there */
   sip?: number;
+  /** (plan 172) the feet kept where she stood: the legs solved to them again under this act's hips */
+  pin?: boolean;
 }
 
 const TAU = Math.PI * 2;
@@ -1309,7 +1311,9 @@ function jobAct(what: string, k: number): Act | null {
       // (plan 172, the hands: the right a fist round an upright handle — the palm in, the knuckles ahead; the left
       // laid on the thigh above the knee, palm down, the fingers eased over it)
       R = { at: [-0.1, 0.92 - 0.1 * a, 0.44], w: on, pole: ELBOW_OUT, palm: [1, 0, 0.1], point: [0, -0.25, 1] };
-      L = { at: [0.2, 0.62, 0.2], w: on, pole: ELBOW_OUT, palm: [0, -1, 0.25], point: [0.1, -0.55, 1] };
+      // (on the thigh above the knee, not beside it nor inside it: bent, her feet apart, the knee's 20 cm out from
+      // her middle and ahead of the hip)
+      L = { at: [0.2, 0.6, 0.15], w: on, pole: ELBOW_OUT, palm: [0, -1, 0.25], point: [0.1, -0.55, 1] };
       hl = { fingers: 0.32, index: 0.26, thumb: 0.3 };
       Object.assign(c, { sx: 0.5 * a, nx: 0.22 * a, dy: -0.26 * a, ny: 0.06 * Math.sin(k * TAU * 1.5) * a });
       break;
@@ -1341,7 +1345,9 @@ function jobAct(what: string, k: number): Act | null {
       R = { at: [-0.22, 1.42, 0.5], w: on, pole: ELBOW_DOWN, palm: [0, 0, 1], point: [0, 1, 0] };
       // (the palm out flat, its fingers a little spread by their own weight; the page pinched at its edge)
       hr = { fingers: 0.12, index: 0.04, thumb: -0.1 };
-      hl = { fingers: 0.9, index: 0.6, thumb: 0.75 };
+      // (a sheet's held nearly flat — the fingers behind it, the thumb laid across its face: curled further the
+      // hand was a claw round nothing)
+      hl = { fingers: 0.4, index: 0.32, thumb: 0.95 };
       Object.assign(c, { sx: -0.06 * on, nx: -0.06 * on, ny: 0.04 * Math.sin(k * TAU * 3) * on });
       break;
     }

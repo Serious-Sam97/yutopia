@@ -1144,6 +1144,10 @@ test("the alibi against the routine: a liar whose shift ends in the evening 'wor
       3,
     );
     assert.equal(judge(run, lie.id, "lie", routineProof(liar.npc), 0), false);
+    // (the same claim under the same proof again is nothing new; another claim is the second try — and right)
+    assert.equal(judge(run, lie.id, "lie", routineProof(liar.npc), 0), "same");
+    assert.equal(judge(run, lie.id, "lie", routineProof(liar.npc), lie.false), true);
+    assert.equal(run.judged[lie.id].claim, lie.false);
     const again = newRun(d, 1, "A", 0);
     again.heard.push(lie.id);
     assert.equal(judge(again, lie.id, "lie", routineProof(liar.npc), lie.false), true);

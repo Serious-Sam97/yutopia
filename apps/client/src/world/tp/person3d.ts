@@ -1601,6 +1601,20 @@ export class Person3D {
       const e = this.kneelW * this.kneelW * (3 - 2 * this.kneelW);
       pose = this.C.blend(pose, m.pose, e);
       lift = [lift[0] + (m.lift[0] - lift[0]) * e, lift[1] + (m.lift[1] - lift[1]) * e, lift[2]];
+      // (plan 172: knelt on the ground as it is under her — the pose is a flat floor's: the knee set on the land
+      // under it, the front leg solved again for its foot on the land under that; on a bank the knee hung over it
+      // or went in. Near only, as the standing feet's ground)
+      const X = this.C.w137Now();
+      if (X && seen.groundAt && d < 12 && e > 0.02) {
+        const g = this.groundFn(p, seen.groundAt);
+        const lim = (v: number) => Math.max(-0.3, Math.min(0.3, v)) * e;
+        const knee = lim(g(-0.1, -0.16));
+        const foot = lim(g(0.1, 0.39));
+        const flat: [number, number, number] = [lift[0], lift[1], lift[2]];
+        lift = [lift[0], lift[1] + knee, lift[2]];
+        const own = X.W.pinOnModel(this.model, pose, lift, pose, [flat[0], flat[1] + foot, flat[2]], 0);
+        if (own) pose = own;
+      }
     } else this.kneelW = Math.max(0, this.kneelW - step * 4);
     // in the water (docs/plan/66-the-water.md, phase 4 — signed off on /dev/anim): wading over the
     // walk by how deep (fed afloat too: no pop as the swim takes over), and the swim laid over it —
