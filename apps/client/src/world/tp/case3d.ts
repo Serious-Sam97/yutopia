@@ -545,7 +545,7 @@ export class Case3 {
   draft(w: WrittenCase | null): void {
     if (this.dead) return;
     const sig = w
-      ? JSON.stringify([w.scene, w.lair.x, w.lair.y, w.lair.level, w.lair2, w.trail, w.clues.map((c) => c.at)])
+      ? JSON.stringify([w.scene, w.lair.x, w.lair.y, w.lair.level, w.lair2, w.trail, w.clues.map((c) => c.at), w.plant])
       : "";
     if (sig === this.draftSig) return;
     this.draftSig = sig;
@@ -607,6 +607,11 @@ export class Case3 {
     w.clues.forEach((c, i) => {
       if (set(c.at)) post(c.at.x, c.at.y, 0.8 + i * 0.3, 0.07, 0);
     });
+    // (the false trace: a violet marker and a small ring)
+    if (w.plant && set(w.plant)) {
+      post(w.plant.x, w.plant.y, 1.2, 0.07, 2);
+      ring(w.plant.x, w.plant.y, 0.8, 2);
+    }
     if (set(w.lair)) {
       ring(w.lair.x, w.lair.y, 3, 1);
       post(w.lair.x, w.lair.y, 3, 0.1, 1);

@@ -251,6 +251,19 @@ test("a God-mode case: made safe, solvable, refused when it's missing what it ne
   assert.equal(checkCase(d), null);
   assert.equal(d.clues[0].text[0], "Her scarf.");
   assert.ok(allAnswered(walk(newRun(d, 1, "A", 0))));
+  // (plan 172, what was left) laid as the matrix: two of its kinds of evidence, a false trace with its cause
+  for (const k of ["shadowed", "hollow", "moth", "drowned"] as const) {
+    const m = parseWritten({ ...raw, creature: k, matrix: true, plant: { x: 404, y: -417, level: 0 } });
+    assert.ok(m?.matrix && m.plant);
+    const dm = writtenCase(`m-${k}`, m);
+    assert.ok(dm, `a matrix case of the ${k}`);
+    assert.equal(dm.matrix, true);
+    assert.equal(checkCase(dm), null);
+    const plant = dm.clues.find((c) => c.planted);
+    assert.ok(plant?.cause && dm.clues.some((c) => c.explains === plant.id));
+    assert.equal(dm.clues.filter((c) => c.ev && !c.planted).length, 2);
+  }
+  assert.ok(warnWritten({ ...w, matrix: true }).some((x) => x[0].startsWith("A matrix with no false trace")));
   assert.equal(parseWritten({ ...raw, clues: raw.clues.slice(0, 4) }), null, "five clues");
   assert.equal(parseWritten({ ...raw, creature: "dragon" }), null);
   assert.equal(parseWritten({ ...raw, title: "" }), null);

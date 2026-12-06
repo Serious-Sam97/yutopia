@@ -1,7 +1,7 @@
 {
  "_note": "tools/art/clues/build_clues.py \u2014 one node a prop, resting on y=0, metres; each node offset in the file (zero its x/z)",
  "file": "clues.glb",
- "bytes": 329144,
+ "bytes": 401996,
  "props": {
   "scarf": {
    "tris": 2088,
@@ -132,27 +132,27 @@
    ]
   },
   "cave": {
-   "tris": 1172,
+   "tris": 2984,
    "size_m": [
-    4.937,
-    2.126,
-    2.457
+    5.151,
+    4.126,
+    2.956
    ]
   },
   "barn": {
-   "tris": 2060,
+   "tris": 3896,
    "size_m": [
-    3.203,
-    0.959,
-    3.412
+    4.885,
+    6.682,
+    4.954
    ]
   },
   "culvert": {
-   "tris": 1604,
+   "tris": 2992,
    "size_m": [
-    3.0,
-    1.652,
-    2.258
+    8.907,
+    6.464,
+    4.6
    ]
   }
  }

@@ -415,18 +415,20 @@ def hatch():
 
 
 def cave():
-    # the Hollow Man's: a mouth under boulders leant together, black within, roots hanging
+    # the Hollow Man's: a mouth under boulders leant together, a hollow two strides deep behind it, black at the
+    # back, roots hanging
     random.seed(21)
     rock = grain("#4b4a47", "#7b7972", 5)
-    parts = [cube((1.5, 0.5, 1.5), DARK, at=(0, 0.45, 0.75))]
-    for i in range(9):
-        a = math.pi * i / 8
-        r = 1.25
-        sx = random.uniform(0.5, 0.75)
-        parts.append(ball(1, rock, at=(math.cos(a) * r, 0.35 + random.uniform(-0.1, 0.15), math.sin(a) * r * 1.05 + 0.1),
-                          scale=(sx, random.uniform(0.55, 0.8), random.uniform(0.45, 0.65)), seg=9, rings=6))  # fmt: skip
-    for x in (-1.9, 1.85, 0.3):
-        parts.append(ball(1, rock, at=(x, 0.9, 0.25), scale=(0.6, 0.7, 0.4), seg=9, rings=6))
+    parts = [cube((2.2, 0.3, 1.7), DARK, at=(0, 1.75, 0.85)), cube((2.4, 2.4, 0.02), flat("#161514"), at=(0, 1.1, 0.02))]
+    for k, y in enumerate((0.35, 1.2, 2.05)):
+        for i in range(9):
+            a = math.pi * i / 8
+            r = 1.25 + k * 0.08
+            sx = random.uniform(0.5, 0.75)
+            parts.append(ball(1, rock, at=(math.cos(a) * r, y + random.uniform(-0.1, 0.15), math.sin(a) * r * 1.05 + 0.1),
+                              scale=(sx, random.uniform(0.55, 0.8), random.uniform(0.45, 0.65)), seg=9, rings=6))  # fmt: skip
+    for x, y in ((-1.9, 0.9), (1.85, 0.9), (-1.6, 2.6), (1.5, 2.7), (0, 2.9)):
+        parts.append(ball(1, rock, at=(x, y, 0.3), scale=(0.7, 0.7, 0.5 if y < 2 else 1.1), seg=9, rings=6))
     for i in range(5):
         x = -0.6 + i * 0.3
         parts.append(cyl(0.012, 0.004, random.uniform(0.3, 0.7), flat("#2c241c"), at=(x, 0.2, 1.25 - 0.2), seg=5))
@@ -434,32 +436,60 @@ def cave():
 
 
 def barn():
-    # the Lantern Moth's: a shut barn's doors — the frame, two plank doors, one off its latch on the dark, a dead lamp
+    # the Lantern Moth's: a small barn — plank walls, a tin roof, one door shut and barred, the other swung out on
+    # the dark; a dead lamp over them. 4.4 m wide, 5 m deep, to walk into
     random.seed(5)
     wood = grain("#5a2f25", "#7a4636", 14, axis=2)
     trim = grain("#c9c4b8", "#e2ddd0", 20, axis=2)
-    parts = [cube((0.2, 0.2, 3.0), trim, at=(-1.5, 0, 1.5)), cube((0.2, 0.2, 3.0), trim, at=(1.5, 0, 1.5)),
-             cube((3.2, 0.22, 0.22), trim, at=(0, 0, 3.1)), cube((2.8, 0.05, 2.9), DARK, at=(0, 0.12, 1.45))]  # fmt: skip
+    tin = grain("#4c5157", "#6c7379", 10, axis=1)
+    W, D, H, T = 2.2, 5.0, 3.0, 0.12
+    parts = [cube((0.2, 0.2, H), trim, at=(-1.5, 0, H / 2)), cube((0.2, 0.2, H), trim, at=(1.5, 0, H / 2)),
+             cube((3.2, 0.22, 0.22), trim, at=(0, 0, 3.1)),
+             # the walls: the front's two cheeks and its head, the sides, the back
+             cube((W - 1.6, T, H), wood, at=(-(W + 1.6) / 2, 0.02, H / 2)), cube((W - 1.6, T, H), wood, at=((W + 1.6) / 2, 0.02, H / 2)),
+             cube((2 * W, T, 0.3), wood, at=(0, 0.02, 3.35)),
+             cube((T, D, H + 0.5), wood, at=(-W + T / 2, D / 2, (H + 0.5) / 2)), cube((T, D, H + 0.5), wood, at=(W - T / 2, D / 2, (H + 0.5) / 2)),
+             cube((2 * W, T, H + 0.5), wood, at=(0, D, (H + 0.5) / 2)),
+             # the floor within and the dark at its back
+             cube((2 * W - 0.2, D - 0.1, 0.03), flat("#1a1614"), at=(0, D / 2, 0.02)),
+             cube((2 * W - 0.3, 0.04, H + 0.4), DARK, at=(0, D - 0.1, (H + 0.4) / 2))]  # fmt: skip
+    # the gables, stepped, and the roof's two leaves
+    for y in (0.02, D):
+        for k in range(4):
+            parts.append(cube((2 * W * (1 - (k + 0.5) / 4.4), T, 0.32), wood, at=(0, y, 3.66 + k * 0.32)))
+    sl = math.atan2(1.3, W)
+    ln = math.hypot(1.3, W) + 0.35
+    for sx in (-1, 1):
+        parts.append(cube((ln, D + 0.6, 0.06), tin, at=(sx * (W / 2 + 0.08), D / 2, 3.5 + 0.69), rot=ry(sx * sl)))
+    # the shut door, barred; the other swung out
     for i in range(5):
         parts.append(cube((0.27, 0.05, 2.85), wood, at=(-1.26 + i * 0.28, -0.04, 1.44)))
-    for i in range(5):
-        parts.append(cube((0.27, 0.05, 2.85), wood, at=(0.36 + i * 0.26, -0.3 - i * 0.11, 1.44), rot=rz(-0.4)))
     parts.append(cube((1.5, 0.06, 0.12), trim, at=(-0.7, -0.08, 2.3), rot=ry(0.5)))
+    a = 1.25
+    for i in range(5):
+        d = 0.14 + i * 0.28
+        parts.append(cube((0.27, 0.05, 2.85), wood, at=(1.4 - math.cos(a) * d, -0.05 - math.sin(a) * d, 1.44), rot=rz(a)))
     parts.append(cyl(0.09, 0.14, 0.22, flat("#2b2b2e"), at=(0, -0.25, 3.3), seg=10))
     parts.append(cyl(0.02, 0.02, 0.3, flat("#2b2b2e"), at=(0, -0.12, 3.32), seg=6, rot=rx(math.pi / 2)))
     return build("barn", parts, bevel=0.01, noise_amp=0.004)
 
 
 def culvert():
-    # the Drowned's: a culvert's mouth — a headwall, the pipe's ring, black water standing in it
+    # the Drowned's: a culvert's mouth in a bank — a headwall and its wings, the pipe's ring, black water standing
+    # in it and run out before it, the bank heaped over behind
+    random.seed(8)
     conc = grain("#6a6b68", "#8f908b", 7)
+    earth = grain("#4a4338", "#cfd6da", 3, axis=2)
     wall = [cube((3.0, 0.3, 0.5), conc, at=(0, 0.3, 1.9)), cube((0.6, 0.3, 1.7), conc, at=(-1.2, 0.3, 0.85)),
-            cube((0.6, 0.3, 1.7), conc, at=(1.2, 0.3, 0.85)), cube((1.9, 0.3, 0.12), conc, at=(0, 0.3, 0.06))]  # fmt: skip
+            cube((0.6, 0.3, 1.7), conc, at=(1.2, 0.3, 0.85)), cube((1.9, 0.3, 0.12), conc, at=(0, 0.3, 0.06)),
+            cube((1.6, 0.25, 1.5), conc, at=(-2.1, -0.15, 0.75), rot=rz(-0.6)), cube((1.6, 0.25, 1.5), conc, at=(2.1, -0.15, 0.75), rot=rz(0.6))]  # fmt: skip
     ring = torus(0.9, 0.11, conc, at=(0, 0.12, 0.9), rot=rx(math.pi / 2), seg=20, ring=6)
     dark = cyl(0.88, 0.88, 0.04, DARK, at=(0, 0.3, 0.9), seg=20, rot=rx(math.pi / 2))
     water = cube((1.5, 1.4, 0.02), flat("#0d1a20"), at=(0, -0.5, 0.03))
     stain = cube((0.5, 0.02, 0.9), flat("#3d4a44"), at=(0.2, 0.13, 1.5))
-    return build("culvert", [*wall, ring, dark, water, stain], bevel=0.015, noise_amp=0.006)
+    bank = [ball(1, earth, at=(x, y, 0.2), scale=(sx, sy, sz), seg=12, rings=7)
+            for x, y, sx, sy, sz in ((0, 3.0, 3.4, 2.2, 2.3), (-2.6, 1.7, 1.8, 1.7, 1.5), (2.7, 1.8, 1.9, 1.6, 1.6), (0.4, 3.8, 2.6, 1.5, 1.4))]  # fmt: skip
+    return build("culvert", [*wall, ring, dark, water, stain, *bank], bevel=0.015, noise_amp=0.006)
 
 
 BUILDS = [scarf, glove, phone, keys, hat, post, bark, scale, rag, ash, bulb, page, cigarette, bottle, receipt,

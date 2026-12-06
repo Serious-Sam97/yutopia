@@ -2438,6 +2438,17 @@ export interface WrittenCase {
   weak?: Weakness;
   lair2?: { x: number; y: number; level: number };
   trail?: { x: number; y: number }[];
+  /** (plan 172, what was left) laid as the matrix: clues 2 and 3 are two of its creature's kinds of evidence, "what"
+   *  wants them joined; `plant`: where a false trace lies (a kind that isn't its own), its innocent cause beside it */
+  matrix?: boolean;
+  plant?: { x: number; y: number; level: number };
+}
+/** A written matrix case's two kinds of evidence (those read without the meter or the recorder first) and its false one */
+export function writtenEvidence(k: CreatureKind): { a: Evidence; b: Evidence; plant: Evidence } {
+  const easy = (e: Evidence) => (EV_TOOL[e] === "meter" || EV_TOOL[e] === "recorder" ? 1 : 0);
+  const mine = [...EV_OF[k]].sort((x, y) => easy(x) - easy(y));
+  const others = EVIDENCE.filter((e) => !EV_OF[k].includes(e)).sort((x, y) => easy(x) - easy(y));
+  return { a: mine[0], b: mine[1], plant: others[0] };
 }
 export const WRITTEN_MAX = 40;
 export const WRITTEN_TRAIL = 8;
@@ -2478,6 +2489,10 @@ export function warnWritten(w: WrittenCase): L[] {
   });
   if (w.lair2 && far(w.lair2, w.lair) < 60)
     out.push(["The second lair is too near the first.", "O segundo covil está perto demais do primeiro."]);
+  if (w.matrix && !w.plant)
+    out.push(["A matrix with no false trace: nothing to call.", "Uma matriz sem vestígio falso: nada a desmascarar."]);
+  if (w.matrix && w.plant && far(w.plant, w.scene) > CASE.sceneR + 6)
+    out.push(["The false trace lies outside the scene.", "O vestígio falso está fora da cena."]);
   if (!w.lair2)
     out.push([
       "No second lair: a fight lost, it only mends where it is.",
@@ -2531,6 +2546,8 @@ export function parseWritten(v: unknown): WrittenCase | null {
     truth: cut(o.truth, 600).trim(),
     ...(isWeakness(o.weak) && WEAKS_OF[o.creature].includes(o.weak) ? { weak: o.weak } : {}),
     ...(o.lair2 && typeof o.lair2 === "object" ? { lair2: pt(o.lair2) } : {}),
+    ...(o.matrix === true ? { matrix: true } : {}),
+    ...(o.matrix === true && o.plant && typeof o.plant === "object" ? { plant: pt(o.plant) } : {}),
     ...(Array.isArray(o.trail) && o.trail.length
       ? {
           trail: o.trail.slice(0, WRITTEN_TRAIL).map((q) => {
@@ -2574,6 +2591,11 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
   const sc = w.scene;
   const bearing = bearingOf(w.lair.x - sc.x, w.lair.y - sc.y);
   const dist = (x: number, y: number) => Math.max(10, Math.round(Math.hypot(x - sc.x, y - sc.y) / 10) * 10);
+  const wev = w.matrix ? writtenEvidence(w.creature) : null;
+  const evClue = (i: number, e: Evidence): Clue => ({
+    ...cl(i, EV_CLUE[e].kind, EV_TOOL[e], EV_CLUE[e].name, EV_CLUE[e].text, [`ev:${e}`], EV_CLUE[e].prop),
+    ev: e,
+  });
   const clues: Clue[] = [
     cl(
       0,
@@ -2584,16 +2606,18 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
       ["who"],
       "scarf",
     ),
-    cl(
-      1,
-      "hand",
-      "printkit",
-      ["A handprint", "Uma marca de mão"],
-      ["Dusted: not a person's hand.", "Pó revelador: não é mão de gente."],
-      ["what-a"],
-      "post",
-    ),
-    cl(2, cr.mark.kind, cr.mark.tool, cr.mark.name, cr.mark.text, ["what-b"], cr.mark.prop),
+    wev
+      ? evClue(1, wev.a)
+      : cl(
+          1,
+          "hand",
+          "printkit",
+          ["A handprint", "Uma marca de mão"],
+          ["Dusted: not a person's hand.", "Pó revelador: não é mão de gente."],
+          ["what-a"],
+          "post",
+        ),
+    wev ? evClue(2, wev.b) : cl(2, cr.mark.kind, cr.mark.tool, cr.mark.name, cr.mark.text, ["what-b"], cr.mark.prop),
     cl(
       3,
       cr.trail.kind,
@@ -2633,6 +2657,43 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
       }),
     ),
   ];
+  // (the matrix's false trace: a kind that isn't its creature's, and what really made it, two steps off)
+  if (wev && w.plant) {
+    const pc = EV_CLUE[wev.plant];
+    const cz = EV_CAUSE[wev.plant];
+    clues.push(
+      {
+        id: "c6",
+        kind: pc.kind,
+        x: w.plant.x,
+        y: w.plant.y,
+        z: pc.z,
+        level: w.plant.level,
+        tool: EV_TOOL[wev.plant],
+        name: pc.name,
+        text: pc.text,
+        facts: [`ev:${wev.plant}`],
+        ...(pc.prop ? { prop: pc.prop } : {}),
+        ev: wev.plant,
+        planted: true,
+        cause: "c7",
+      },
+      {
+        id: "c7",
+        kind: "stray",
+        x: w.plant.x + 1.6,
+        y: w.plant.y + 0.8,
+        z: 0,
+        level: w.plant.level,
+        tool: "eye",
+        name: cz.name,
+        text: cz.text,
+        facts: [],
+        ...(cz.prop ? { prop: cz.prop } : {}),
+        explains: "c6",
+      },
+    );
+  }
   const zoneWay = ZONE_WAY[cr.zone];
   const took = tookOf(w.creature);
   const def: CaseDef = {
@@ -2676,7 +2737,7 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
             q: ["Did you hear anything?", "Você ouviu alguma coisa?"],
             a: w.says.heard ? both(w.says.heard) : cr.heard,
             is: "doubt",
-            facts: ["what-b"],
+            facts: wev ? (EV_OF[w.creature].includes("voice") ? ["ev:voice"] : []) : ["what-b"],
           },
           {
             id: "s4",
@@ -2736,6 +2797,7 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
     ],
     creature: { kind: w.creature, lair: { x: w.lair.x, y: w.lair.y, level: w.lair.level, name: lair } },
     ...(w.weak ? { weak: w.weak } : {}),
+    ...(wev ? { matrix: true } : {}),
     ...(w.lair2 ? { places: { d1: { ...w.lair2, name: both(w.decoys[0]) } } } : {}),
     taken: [{ npc: w.taken, name: w.takenName || w.taken }],
     truth: w.truth

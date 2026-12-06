@@ -3,11 +3,13 @@
 import {
   CREATURE_KINDS,
   type CreatureKind,
+  EV_NAME,
   WEAKNESS_NAME,
   WEAKS_OF,
   WRITTEN_TRAIL,
   type WrittenCase,
   warnWritten,
+  writtenEvidence,
 } from "@yutopia/shared/cases";
 import { useEffect, useMemo, useState } from "react";
 import { lang } from "@/lib/i18n";
@@ -385,6 +387,54 @@ export function CaseEditor(_: { objectId: string }) {
                   ))}
                 </select>
               </label>
+              {/* (plan 172, what was left) laid as the matrix: two kinds of evidence, a false trace to call */}
+              <div style={lab} data-case-matrix="">
+                <span style={cap}>{pt ? "Matriz de evidências" : "Evidence matrix"}</span>
+                <label style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+                  <input
+                    type="checkbox"
+                    checked={!!d.matrix}
+                    onChange={(e) =>
+                      set({
+                        ...d,
+                        matrix: e.target.checked || undefined,
+                        plant: e.target.checked ? d.plant : undefined,
+                      })
+                    }
+                  />
+                  {(() => {
+                    const ev = writtenEvidence(d.creature);
+                    const n = (e: typeof ev.a) => EV_NAME[e][pt ? 1 : 0];
+                    return pt
+                      ? `pistas 2 e 3: ${n(ev.a)} + ${n(ev.b)}; falso: ${n(ev.plant)}`
+                      : `clues 2 and 3: ${n(ev.a)} + ${n(ev.b)}; false: ${n(ev.plant)}`;
+                  })()}
+                </label>
+                {d.matrix &&
+                  (d.plant ? (
+                    <>
+                      {spot(d.plant, (q) => set({ ...d, plant: q }))}
+                      <button
+                        type="button"
+                        className={s.btn}
+                        style={dk}
+                        onClick={() => set({ ...d, plant: undefined })}
+                      >
+                        {pt ? "Tirar" : "Remove"}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className={s.btn}
+                      style={dk}
+                      onClick={() => set({ ...d, plant: here() })}
+                      data-case-plant=""
+                    >
+                      {pt ? "Vestígio falso aqui" : "False trace here"}
+                    </button>
+                  ))}
+              </div>
               <div style={lab}>
                 <span style={cap}>
                   {pt ? "Segundo covil (o 1º lugar falso)" : "Second lair (the first decoy's place)"}
