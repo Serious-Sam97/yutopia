@@ -289,6 +289,69 @@ export const POWDER = { min: 900, max: 1900, cap: 2800 } as const;
 export const liftClean = (ms: number) => ms >= POWDER.min && ms <= POWDER.max;
 /** The UV's cells (ms of light; spares at the agency's reception) */
 export const UV_CELLS_MS = 10 * 60_000;
+/** (plan 172 phase 3) The trail past the tape: stretches `gap0`–`gap1` m apart, up to `side` m off the line, till
+ *  `short` of the way (at least `shortMin` m) from the lair; at most `max` */
+export const TRAIL = { gap0: 20, gap1: 40, side: 4, short: 0.3, shortMin: 25, max: 14 } as const;
+/** (phase 3) The stretches of a trail from `from` toward `to`, the first `along0` m out, numbered from `n0` (ids
+ *  `t<n>`): each on open ground, its words the way on from there; the last says it ends. Pure for a given `r`. */
+export function trailStretches(
+  r: () => number,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  along0: number,
+  as: { kind: ClueKind; name: L; prop?: string; tool: ClueTool; level: number },
+  open: (x: number, y: number) => boolean,
+  n0 = 1,
+): Clue[] {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const short = Math.max(TRAIL.shortMin, d * TRAIL.short);
+  const ux = dx / d;
+  const uy = dy / d;
+  const out: Clue[] = [];
+  let along = along0;
+  for (let n = n0; n < n0 + TRAIL.max; n++) {
+    along += TRAIL.gap0 + r() * (TRAIL.gap1 - TRAIL.gap0);
+    if (along > d - short) break;
+    let at = { x: from.x + ux * along, y: from.y + uy * along };
+    for (let i = 0; i < 10; i++) {
+      const side = (r() * 2 - 1) * TRAIL.side;
+      at = { x: from.x + ux * along - uy * side, y: from.y + uy * along + ux * side };
+      if (open(at.x, at.y)) break;
+    }
+    const b = BEARINGS[bearingIndex(to.x - at.x, to.y - at.y)];
+    out.push({
+      id: `t${n}`,
+      level: as.level,
+      kind: as.kind,
+      x: Math.round(at.x * 10) / 10,
+      y: Math.round(at.y * 10) / 10,
+      z: 0,
+      tool: as.tool,
+      name: as.name,
+      text: [`More of it — fainter. It goes on ${b[0]}.`, `Mais disso — mais fraco. Continua para o ${b[1]}.`],
+      facts: ["where-a"],
+      ...(as.prop ? { prop: as.prop } : {}),
+      trail: n,
+    });
+  }
+  const last = out[out.length - 1];
+  if (last)
+    last.text = [
+      `${last.text[0]} And here it stops — the ground's clean past this. It isn't far now.`,
+      `${last.text[1]} E aqui ele acaba — o chão está limpo depois disto. Não está longe agora.`,
+    ];
+  return out;
+}
+/** (phase 3) The trail's next stretch to be picked up (the one after the last found; the scene's trail clue first) */
+export function trailNext(run: CaseRun): string | null {
+  const ts = run.def.clues.filter((c) => c.trail).sort((a, b) => (a.trail ?? 0) - (b.trail ?? 0));
+  if (!ts.length) return null;
+  const first = run.def.clues.find((c) => !c.trail && c.facts.includes("where-a"));
+  if (first && !run.found.includes(first.id)) return null;
+  return ts.find((c) => !run.found.includes(c.id))?.id ?? null;
+}
 /** Does `who` notice clue `c` now (the server's, a few times a second)? `yaw`: the way they face (rad) */
 export function notices(
   c: Pick<Clue, "x" | "y" | "level" | "tool" | "faint">,
@@ -584,6 +647,9 @@ export interface Clue {
   planted?: boolean;
   cause?: string;
   explains?: string;
+  /** (plan 172 phase 3) a stretch of its trail past the tape (1, 2, …: each noticed only once the one before is
+   *  found — the first is the scene's own trail clue) */
+  trail?: number;
 }
 export interface Statement {
   id: string;
@@ -1204,6 +1270,8 @@ export interface CaseWorld {
   vortex?: boolean;
   /** (plan 172 phases 2, 15) false: laid to be named without the meter or the recorder (under rank 4) */
   senior?: boolean;
+  /** (plan 172 phase 15) false: nothing in it needs the torch's UV (under rank 2) */
+  uv?: boolean;
 }
 
 export function rng(seed: number): () => number {
@@ -1483,7 +1551,9 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
   // innocent cause beside it. Under Senior, only what's read without the meter or the recorder is laid (the voice,
   // then, is in a witness's account).
   const senior = w.senior !== false;
-  const readable = (e: Evidence) => senior || (EV_TOOL[e] !== "meter" && EV_TOOL[e] !== "recorder");
+  const uvOk = w.uv !== false;
+  const readable = (e: Evidence) =>
+    (senior || (EV_TOOL[e] !== "meter" && EV_TOOL[e] !== "recorder")) && (uvOk || EV_TOOL[e] !== "uv");
   const mine = EV_OF[creature];
   const laid = shuffled(r, mine.filter(readable));
   const faintOne = laid.length >= 3 ? laid[laid.length - 1] : null;
@@ -1583,7 +1653,7 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
   const shapeB = r() < 0.5;
   let proofId = trail.id;
   if (shapeB) {
-    const uvProof = r() < 0.5;
+    const uvProof = r() < 0.5 && uvOk;
     proofId = add({
       kind: "trace",
       ...nearOpen(2, 7),
@@ -1606,7 +1676,7 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     }).id;
   }
   // (at least one UV clue a case: the red herring under the UV if none)
-  if (!clues.some((c) => c.tool === "uv"))
+  if (uvOk && !clues.some((c) => c.tool === "uv"))
     Object.assign(strayClue, { tool: "uv", name: STRAY_UV.name, text: STRAY_UV.text, prop: STRAY_UV.prop });
   const zoneWay = ZONE_WAY[cr.zone];
   const opp = BEARINGS[(lairBear + 4) % 8];
@@ -1725,13 +1795,21 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
           ]);
     people.push({ npc: wp.npc, name: wp.name, role: "witness", says: says.map((s) => ({ ...s, id: sid() })) });
   }
+  // (plan 172 phase 3, F3a) its trail past the tape: stretches 20–40 m apart toward the lair, each picked up with
+  // what fits its creature, stopping short of it
+  const trailTool: ClueTool = creature === "moth" && uvOk ? "uv" : creature === "hollow" ? "magnifier" : "eye";
+  clues.push(
+    ...trailStretches(
+      r,
+      sceneSpot,
+      lairSpot,
+      Math.hypot(trail.x - sceneSpot.x, trail.y - sceneSpot.y),
+      { kind: cr.trail.kind, name: cr.trail.name, prop: cr.trail.prop, tool: trailTool, level },
+      open,
+    ),
+  );
   // ── the board ──
   const whoOpts = shuffled(r, whoPeople).map((p) => ({ id: p.npc, name: ln(p.name, p.name) }));
-  const dirOf = (s: { x: number; y: number }): L => {
-    const b = BEARINGS[bear(s)];
-    const m = Math.max(10, Math.round(Math.hypot(s.x - sceneSpot.x, s.y - sceneSpot.y) / 10) * 10);
-    return ln(`${b[0]}, ~${m} m from the scene`, `para o ${b[1]}, a ~${m} m da cena`);
-  };
   const questions: Question[] = [
     { id: "who", q: QUESTION_TEXT.who, options: whoOpts, answer: takenP.npc },
     {
@@ -1750,9 +1828,10 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
       id: "where",
       q: QUESTION_TEXT.where,
       options: shuffled(r, [
-        { id: "lair", name: lairName, dir: dirOf(lairSpot) },
-        { id: "d1", name: d1.name, dir: dirOf(d1) },
-        { id: "d2", name: d2.name, dir: dirOf(d2) },
+        // (plan 172 phase 3: the places named, no bearing on them — the trail's followed, or drawn on the map table)
+        { id: "lair", name: lairName },
+        { id: "d1", name: d1.name },
+        { id: "d2", name: d2.name },
       ]),
       answer: "lair",
     },
@@ -2191,6 +2270,8 @@ export interface CaseView {
     faint?: boolean;
     /** (plan 172 phase 1) a print lifted badly: a weaker card */
     partial?: boolean;
+    /** (plan 172 phase 3) a stretch of the trail (0: the scene's own) */
+    trail?: number;
   })[];
   people: {
     npc: string;
@@ -2245,8 +2326,11 @@ export interface CaseView {
   profiles: CreatureKind[];
   /** (plan 172 phase 1) how many clues there were — only on the write-up */
   cluesAll?: number;
+  /** (plan 172 phase 6) the Tracking Room's map table (only while its detective stands in that room): where each
+   *  place "where" names lies */
+  table?: { id: string; x: number; y: number; name: L }[];
 }
-export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = []): CaseView {
+export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = [], table = false): CaseView {
   const d = run.def;
   const found = new Set(run.found);
   // (plan 172 phase 5: the board shows the theory — never whether it's right, till the case is won)
@@ -2278,6 +2362,7 @@ export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = []): Ca
         ...(found.has(c.id) ? { name: c.name, text: c.text, ...(c.ev ? { ev: c.ev } : {}) } : {}),
         ...(c.faint ? { faint: true } : {}),
         ...((run.partial ?? []).includes(c.id) ? { partial: true } : {}),
+        ...(c.trail ? { trail: c.trail } : c.facts.includes("where-a") ? { trail: 0 } : {}),
       })),
     people: d.people.map((p) => ({
       npc: p.npc,
@@ -2332,6 +2417,17 @@ export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = []): Ca
     armed: Object.keys(run.issued ?? {}).map(Number),
     profiles: [...profiles],
     ...(won ? { cluesAll: d.clues.length } : {}),
+    // (plan 172 phase 6) at the Tracking Room's table: where the places the board names are
+    ...(table
+      ? {
+          table: [
+            { id: "lair", ...d.creature.lair },
+            ...Object.entries(d.places ?? {}).map(([id, pl]) => ({ id, ...pl })),
+          ]
+            .filter((pl) => d.questions.find((q) => q.id === "where")?.options.some((o) => o.id === pl.id))
+            .map((pl) => ({ id: pl.id, x: Math.round(pl.x), y: Math.round(pl.y), name: pl.name })),
+        }
+      : {}),
   };
 }
 

@@ -46,11 +46,14 @@ import {
   type QuestionId,
   RHYMES,
   reopen,
+  rng,
   SENIOR_KIT,
   type Spot,
   theoryOf,
   theoryRight,
   toolsFor,
+  trailNext,
+  trailStretches,
   UV_CELLS_MS,
   type Verdict,
   viewOf,
@@ -183,6 +186,7 @@ registerFeature((room: WorldRoom) => {
   const nextOffer = new Map<number, number>();
   const declined = new Map<number, number>();
   let noticeAt = 0;
+  const atTable = new Set<string>();
   const read = new Map<number, CreatureKind[]>();
   const outs = new Map<string, Out>(); // by case id
   const uv = new Set<string>(); // sessions with the torch's UV on
@@ -260,7 +264,9 @@ registerFeature((room: WorldRoom) => {
   // ── sending ──
   /** (plan 155) the case as seen, with where its people are now (rounded: not resent for every step) and their day */
   const seen = (run: CaseRun, to?: number): CaseView => {
-    const v = viewOf(run, read.get(to ?? run.by) ?? []);
+    // (plan 172 phase 6: the map table's places only while they stand in the Tracking Room)
+    const who = playerOf(to ?? run.by);
+    const v = viewOf(run, read.get(to ?? run.by) ?? [], !!who && who.level === room.home && who.area === "tracking");
     for (const pe of v.people) {
       if (pe.npc === "vortex") continue;
       const w = room.npcMind?.where(pe.npc);
@@ -493,6 +499,7 @@ registerFeature((room: WorldRoom) => {
     // (plan 172 phase 15: the kinds their rank is brought; Vortex's from Senior)
     world.vortex = rank >= gate(DET_RANK.senior);
     world.senior = rank >= gate(DET_RANK.senior);
+    world.uv = rank >= gate(DET_RANK.uv);
     const kinds = kindsFor(world).filter((k) => rank >= gate(KIND_RANK[k]));
     if (!kinds.length)
       console.warn(
@@ -706,7 +713,7 @@ registerFeature((room: WorldRoom) => {
     // (plan 172 phase 1) the powder: too little or too much — a partial lift, a weaker card
     const ms = Number(m?.ms);
     const partial = c.tool === "printkit" && Number.isFinite(ms) && !liftClean(ms);
-    if (partial) (run.partial ??= []).push(c.id);
+    if (partial) run.partial = [...(run.partial ?? []), c.id];
     run.found.push(c.id);
     room.send(client, "case:found", {
       clue: c.id,
@@ -727,7 +734,11 @@ registerFeature((room: WorldRoom) => {
     const day = room.state.hour >= 7 && room.state.hour < 18;
     for (const run of new Set(runs.values())) {
       if (run.stage === "won" || run.stage === "lapsed") continue;
-      const left = run.def.clues.filter((c) => !run.found.includes(c.id) && !(run.noticed ?? []).includes(c.id));
+      // (phase 3: a trail's stretch is there to be seen only once the one before it's been found)
+      const nextT = trailNext(run);
+      const left = run.def.clues.filter(
+        (c) => !run.found.includes(c.id) && !(run.noticed ?? []).includes(c.id) && (!c.trail || c.id === nextT),
+      );
       if (!left.length) continue;
       let any = false;
       for (const q of members(run)) {
@@ -736,7 +747,7 @@ registerFeature((room: WorldRoom) => {
         const st = { lit: day || q.torch, uv: q.torch && uv.has(q.sid), held: q.held };
         for (const c of left) {
           if ((run.noticed ?? []).includes(c.id) || !notices(c, who, st)) continue;
-          (run.noticed ??= []).push(c.id);
+          run.noticed = [...(run.noticed ?? []), c.id];
           any = true;
           const cc = clientOf(q);
           if (cc) room.send(cc, "case:notice", { clue: c.id });
@@ -1532,6 +1543,25 @@ registerFeature((room: WorldRoom) => {
     const way = bearingOf(at.x - from.x, at.y - from.y);
     const far = Math.max(50, Math.round(Math.hypot(at.x - from.x, at.y - from.y) / 50) * 50);
     for (const t of run.def.taken) if (!run.freed) room.npcMind?.holdTaken(t.npc, heldAt(run));
+    // (plan 172 phases 3, 10) its trail starts again from the lair it left: the old one's unfound stretches gone
+    // stale, new ones laid toward where it is now
+    if (run.lair2) {
+      const old = run.def.clues.filter((c) => c.trail);
+      const as = old[0] ?? run.def.clues.find((c) => c.facts.includes("where-a"));
+      run.def.clues = run.def.clues.filter((c) => !c.trail || run.found.includes(c.id));
+      if (as)
+        run.def.clues.push(
+          ...trailStretches(
+            rng((now ^ run.by) >>> 0),
+            from,
+            at,
+            0,
+            { kind: as.kind, name: as.name, prop: as.prop, tool: as.tool, level: 0 },
+            fits,
+            Math.max(0, ...old.map((c) => c.trail ?? 0)) + 1,
+          ),
+        );
+    }
     spawn(run, now);
     for (const q of members(run))
       say(
@@ -1774,6 +1804,14 @@ registerFeature((room: WorldRoom) => {
         if (outs.size) viewsTick();
       }
       if (now - noticeAt >= 300) {
+        // (phase 6: into or out of the Tracking Room — the case sent again, with or without the table)
+        for (const q of players()) {
+          const at = q.level === room.home && q.area === "tracking";
+          if (at === atTable.has(q.sid)) continue;
+          if (at) atTable.add(q.sid);
+          else atTable.delete(q.sid);
+          if (runs.has(q.uid)) sendCase(q, true);
+        }
         if (uv.size && noticeAt) cellsTick(now - noticeAt);
         noticeAt = now;
         if (runs.size) noticeTick();
@@ -1793,6 +1831,7 @@ registerFeature((room: WorldRoom) => {
       if (uv.size) room.send(client, "case:uvs", { sids: [...uv] });
     },
     leave(client, p) {
+      atTable.delete(client.sessionId);
       if (uv.delete(client.sessionId)) sendUvs();
       wallSent.delete(client.sessionId);
       offers.delete(p.uid);

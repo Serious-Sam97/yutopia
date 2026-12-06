@@ -4,6 +4,7 @@ import {
   agencyLets,
   allAnswered,
   answer,
+  bearingOf,
   bothOf,
   CASE_KINDS,
   type CaseRun,
@@ -37,8 +38,10 @@ import {
   RHYMES,
   reopen,
   type Statement,
+  TRAIL,
   theoryWrongs,
   toolsFor,
+  trailNext,
   viewOf,
   WEAKNESS_NAME,
   WEAKNESSES,
@@ -92,7 +95,7 @@ test("every kind the world can make is consistent and solvable, and the same see
       assert.deepEqual(generateCase(`k${seed}`, seed, kind, world), d, "pure");
       // (its clues near its scene; the lair isn't the scene)
       for (const c of d.clues)
-        assert.ok(Math.hypot(c.x - d.scene.x, c.y - d.scene.y) <= d.scene.r, `${kind}: ${c.id} near`);
+        if (!c.trail) assert.ok(Math.hypot(c.x - d.scene.x, c.y - d.scene.y) <= d.scene.r, `${kind}: ${c.id} near`);
       assert.ok(allAnswered(walk(newRun(d, 1, "A", 0))));
     }
   // (clues kept out of the buildings: a building just east of every place, none inside it)
@@ -300,12 +303,10 @@ test("(plan 155) fair cases: no giveaways, a UV clue each, shapes that vary, Por
       for (const w of WEAKNESSES) assert.ok(!page.text[0].toLowerCase().includes(WEAKNESS_NAME[w][0].toLowerCase()));
       // the "where" options: only the lair fits the trail's bearing and the confession's kind of place
       const where = d.questions.find((q) => q.id === "where");
-      assert.ok(
-        where?.options.every((o) => o.dir),
-        "each place's bearing",
-      );
-      const trail = d.clues.find((c) => c.facts.includes("where-a"));
-      const lairDir = where?.options.find((o) => o.id === "lair")?.dir?.[0].split(",")[0];
+      // (plan 172 phase 3: no bearing printed on the places — the trail's own words give its way)
+      assert.ok(where?.options.every((o) => !o.dir));
+      const trail = d.clues.find((c) => c.facts.includes("where-a") && !c.trail);
+      const lairDir = bearingOf(d.creature.lair.x - d.scene.x, d.creature.lair.y - d.scene.y)[0];
       assert.ok(trail?.text[0].includes(`the ${lairDir},`), `${kind} ${seed}: the trail's bearing is the lair's`);
       const witnesses = d.people.filter((p) => p.role === "witness");
       const liar = witnesses.findIndex((p) => p.says.some((s) => s.is === "lie"));
@@ -577,4 +578,46 @@ test("plan 172: the search — an unfound thing isn't in the view till it's noti
   assert.equal(liftClean(POWDER.max + 1), false);
   run.partial = ["c2"];
   assert.equal(gradeOf(run).parts.find((q) => q.id === "lifts")?.pts, -3);
+});
+
+test("plan 172: the trail — stretches past the tape toward the lair, in order, stopping short; under rank 2 nothing needs the UV; the map table's places only at the table", () => {
+  let some = 0;
+  for (const kind of kindsFor(world))
+    for (let seed = 1; seed <= 30; seed++) {
+      const d = generateCase(`t${seed}`, seed, kind, world);
+      assert.ok(d);
+      const ts = d.clues.filter((c) => c.trail);
+      const D = Math.hypot(d.creature.lair.x - d.scene.x, d.creature.lair.y - d.scene.y);
+      let last = 0;
+      for (const [i, c] of ts.entries()) {
+        assert.equal(c.trail, i + 1);
+        const along = Math.hypot(c.x - d.scene.x, c.y - d.scene.y);
+        assert.ok(along > last, "each farther on");
+        last = along;
+        assert.ok(
+          Math.hypot(c.x - d.creature.lair.x, c.y - d.creature.lair.y) >= TRAIL.shortMin - TRAIL.side - 1,
+          "short of it",
+        );
+      }
+      if (D > 90) assert.ok(ts.length >= 1, `${kind} ${seed}: a trail of ${D | 0} m has stretches`);
+      some += ts.length;
+      // in order: the next to pick up is the first unfound — and none before the scene's own trail clue
+      const run = newRun(d, 1, "A", 0);
+      assert.equal(trailNext(run), null);
+      const first = d.clues.find((c) => !c.trail && c.facts.includes("where-a"));
+      assert.ok(first);
+      run.found.push(first.id);
+      assert.equal(trailNext(run), ts[0]?.id ?? null);
+      if (ts[0]) {
+        run.found.push(ts[0].id);
+        assert.equal(trailNext(run), ts[1]?.id ?? null);
+      }
+      assert.equal(viewOf(run).table, undefined);
+      const tb = viewOf(run, [], true).table;
+      assert.deepEqual(tb?.map((q) => q.id).sort(), ["d1", "d2", "lair"]);
+      const junior = generateCase(`t${seed}`, seed, kind, { ...world, uv: false, senior: false });
+      if (junior)
+        for (const c of junior.clues) assert.ok(c.tool !== "uv" && c.tool !== "meter" && c.tool !== "recorder");
+    }
+  assert.ok(some > 20, `stretches made: ${some}`);
 });

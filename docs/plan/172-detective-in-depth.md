@@ -433,3 +433,18 @@ phase, with what's still left.
   thing held and turned with the mouse, the crouch clip, the head turning to what's noticed; the meter's needle and
   the recorder's tape scrubbed (both are "hold it, E"); tents and tape as objects everyone sees; noticing is by the
   body's facing, not the camera's ray (no occlusion: a thing behind a wall in the cone is noticed).
+
+### Phases 3, 6, 10 (part) — trails, the map table
+
+- The trail leaves the tape: `trailStretches` (shared) lays stretches 20–40 m apart from the scene toward the lair,
+  a few metres off the line, stopping short of it; ids `t<n>`, picked up in order (`trailNext`) — the server's notice
+  only considers the next one. The tool is the creature's (UV for the moth where the rank has it, the glass for the
+  hollow, the eye otherwise). The "where" answers no longer carry a bearing: the stretches are the bearing.
+- The Tracking Room's map table (rank 3): the view carries the candidate places only while the detective stands at
+  the table; `MindTable.tsx` draws the scene, the stretches found, a ruler along them and how far each place lies
+  off it. A tab in the notebook, shown only there.
+- After a lost fight the unfound stretches of the old trail go stale and new ones are laid from the lair it left
+  toward where it went.
+- **Left:** no crossings (water, roads) or casting about to pick a lost trail up again; the witness's second line
+  isn't drawn on the table; the table is a notebook tab, not a model with pins in the room; stretches are noticed by
+  facing and distance, not by a ray against the land; no sign left in the emptied lair beyond the trail's start.

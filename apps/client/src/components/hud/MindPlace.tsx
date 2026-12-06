@@ -22,6 +22,7 @@ import { caseProgress, GRADE_TINT, stageName } from "@/world/case-math";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "./ctx";
 import { MindBoard } from "./MindBoard";
+import { MindTable } from "./MindTable";
 import s from "./mind.module.css";
 
 // (plan 149) The Mind Place (J; AW2's): the room dimmed, my case's board in a walnut frame. Board: the pins (clues found,
@@ -35,7 +36,7 @@ import s from "./mind.module.css";
 // objectId "wall": the War Room's wall — whoever's case is up there, worked by any detective in the room (the server's
 // caseFor: my own case first, so with one of my own I only look at someone else's); "notebook": opens on the notebook.
 
-type Tab = "board" | "notebook" | "profiles" | "write";
+type Tab = "board" | "notebook" | "profiles" | "write" | "table";
 type Says = CaseView["people"][number]["says"][number];
 
 export function MindPlace({ objectId }: { objectId: string }) {
@@ -142,6 +143,8 @@ export function MindPlace({ objectId }: { objectId: string }) {
     ["profiles", pt ? "Perfis" : "Profiles"],
   ];
   if (v.truth) Tabs.push(["write", pt ? "Relatório" : "Write-up"]);
+  // (plan 172 phase 6) the Tracking Room's map table: only in that room
+  if (v.table) Tabs.push(["table", pt ? "Mesa do mapa" : "Map table"]);
 
   return (
     <div className={s.dim} data-mind={wall ? "wall" : tab} data-mind-case={v.id}>
@@ -215,6 +218,8 @@ export function MindPlace({ objectId }: { objectId: string }) {
             )}
           />
         )}
+
+        {tab === "table" && v.table && <MindTable v={v} L={L} pt={pt} />}
 
         {tab === "notebook" && (
           <div className={s.body}>
@@ -414,13 +419,11 @@ export function MindPlace({ objectId }: { objectId: string }) {
                   )}
                 </div>
               ) : (
-                <>
-                  <div className={`${s.card} ${s.dark}`}>
-                    {pt
-                      ? "Alguma coisa. Ninguém viu direito. O que a cidade conta — compare com as pistas e responda “O que os levou?” no quadro."
-                      : "Something. Nobody's seen it clearly. What the town tells — weigh it against the clues, then answer “What took them?” on the board."}
-                  </div>
-                </>
+                <div className={`${s.card} ${s.dark}`}>
+                  {pt
+                    ? "Alguma coisa. Ninguém viu direito. O que a cidade conta — compare com as pistas e responda “O que os levou?” no quadro."
+                    : "Something. Nobody's seen it clearly. What the town tells — weigh it against the clues, then answer “What took them?” on the board."}
+                </div>
               )}
               {/* (plan 172 phase 2) the matrix: what each leaves — a row filled once its file's been read at the
                   agency's shelf; what I've found ticked along the top */}
