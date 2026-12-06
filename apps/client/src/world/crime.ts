@@ -14,8 +14,8 @@ import {
   type TakePlayer,
   takeTarget,
 } from "./crime-math";
-import { lawBits } from "./law-math";
 import { loadGrounds } from "./grounds-load";
+import { lawBits } from "./law-math";
 import { hud, lampFeed } from "./store";
 
 // (plan 147) The criminal's work on my side: the server's word into the HUD (hot cash, my order, the bag, the cars I
@@ -261,7 +261,9 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
   const at = { x: c.me.x, y: c.me.y, level: c.level };
   const npcs: { id: string; act: string; level: number; x: number; y: number; name: string }[] = [];
   room.state.npcs?.forEach((n, id) => {
-    if (n.act === "hands") npcs.push({ id, act: n.act, level: n.level, x: n.x, y: n.y, name: n.name });
+    // (plan 170 phase 0: only those I hold — someone else's hold-up isn't mine to take from)
+    if (n.act === "hands" && (hud.get().crime?.held?.includes(id) ?? true))
+      npcs.push({ id, act: n.act, level: n.level, x: n.x, y: n.y, name: n.name });
   });
   const players: TakePlayer[] = [];
   room.state.players.forEach((p, sid) => {

@@ -275,6 +275,8 @@ export interface CrimeSelf {
   /** cars I may open (picked) / start (hotwired): object or vehicle ids */
   picked: string[];
   wired: string[];
+  /** (plan 170 phase 0) the townspeople I hold up now (their ids): the take's prompt is mine alone */
+  held?: string[];
 }
 /** To the one held up (a player): who has a gun on them. */
 export interface CrimeAimed {

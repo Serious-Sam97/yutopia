@@ -230,3 +230,16 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
     bare face; a player's hand-over broken). The lockpick's e2e run (written in plan 153, never run). Live on the
     offline world; stills: a kneeling victim, the till with customers down, the lock's panel, under the dash, Dino
     at a broken lamp, the shed's inside, the sack on the ground.
+
+## Progress
+
+**Build started 2026-12-06** (after plan 169), a commit a phase.
+
+- **Phase 0 — what breaks** (2026-12-06). A car on Nico's list is locked from the listing (`CrimeHooks.lock`: every
+  order not done, taken or not — its taker gets the lockpick, anyone else the alarm), and `crime:order` is refused for
+  a car that's out being driven (an untaken order whose car is driven drops off the list); a listed car driven off is
+  `theft` with its plate on the board (`CrimeHooks.listed`, CARS). The victim's own alarm isn't made by someone down
+  (the law's pending alarm carries the NPC; phase 3 replaces the alarm whole). Hired is on duty (F9a): a criminal
+  arrives on duty and `jobs:duty` off is refused. The take's prompt is only for those I hold (`CrimeSelf.held`).
+  protocol.ts's comment set right; "locked town doors at night" struck from plan 147. Test: the order's car locked
+  before the order's taken, on duty and not to be clocked off.

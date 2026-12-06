@@ -154,7 +154,8 @@ registerFeature((room: WorldRoom) => {
             job: j.job,
             xp: j.xp | 0,
             hired: !!j.hired,
-            onDuty: !!j.hired && j.job === "transport" && !!room.transport?.has(uid),
+            // (plan 170 F9a: the hired criminal is always on duty — there's no clocking in to a crime)
+            onDuty: !!j.hired && (j.job === "criminal" || (j.job === "transport" && !!room.transport?.has(uid))),
           })),
       );
       send(uid);
@@ -268,6 +269,14 @@ registerFeature((room: WorldRoom) => {
     if (!p || !j || !isJob(job)) return;
     const on = !!m?.on;
     if (on === j.onDuty) return;
+    // (plan 170 F9a: Nico's people are on till they quit)
+    if (!on && job === "criminal")
+      return say(
+        client,
+        "Nico's people don't clock off — quit, or stay in.",
+        "Gente do Nico não bate ponto — saia de vez, ou fique.",
+        "warn",
+      );
     if (on && !atPlace(room, p, job)) {
       const [en, pt] = placeName(job);
       return say(client, `Go on duty at the ${en}.`, `Entre em serviço no local: ${pt}.`, "warn");

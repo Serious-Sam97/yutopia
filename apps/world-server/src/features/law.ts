@@ -293,7 +293,7 @@ interface Pending {
   until: number;
   done: boolean;
   /** (plan 147) the victim's report, due at `at` */
-  alarm?: { name: string; at: number };
+  alarm?: { name: string; at: number; npc?: string };
 }
 /** An NPC officer (F3a): the law's own, on foot — run by this feature, not the cast's life */
 interface Cop {
@@ -779,7 +779,7 @@ registerFeature((room: WorldRoom) => {
         const ms = (CALL_MS + Math.random() * 2000) * T;
         if (room.npcMind?.phone(n.key, ms)) pd.callers.push({ key: n.key, name: n.name, until: now + ms });
       }
-      if (o.alarm) pd.alarm = { name: o.alarm.name, at: now + o.alarm.ms * T };
+      if (o.alarm) pd.alarm = { name: o.alarm.name, at: now + o.alarm.ms * T, npc: o.npc };
       if (!pd.saw.size && !pd.callers.length && !pd.alarm) return; // (F2a: no witness, no star)
       pd.until = Math.max(pd.until, ...pd.callers.map((c) => c.until + 500), (pd.alarm?.at ?? 0) + 500);
       pending.push(pd);
@@ -3113,7 +3113,11 @@ registerFeature((room: WorldRoom) => {
           break;
         }
       }
-      if (!pd.done && pd.alarm && now >= pd.alarm.at) report(pd, pd.alarm.name);
+      // (plan 170 phase 0: the victim's own call — not from someone down)
+      if (!pd.done && pd.alarm && now >= pd.alarm.at) {
+        if (pd.alarm.npc && room.npcMind?.held(pd.alarm.npc)?.mode === "down") pd.alarm = undefined;
+        else report(pd, pd.alarm.name);
+      }
       if (!pd.done && now > pd.until && !pd.callers.length && !pd.alarm) pd.done = true;
     }
     for (let i = pending.length - 1; i >= 0; i--)

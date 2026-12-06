@@ -308,9 +308,9 @@ export interface ClientMessages {
   // their hands up ordered to their knees
   "law:drag": { sid: string };
   "law:kneel": { sid: string };
-  // (plan 147) the criminal's: take the cash of someone held up (a player's sid, or an NPC's id); a robbery's bag
-  // started on a clerk at their till (their NPC id); the burner's list asked for, an order taken or given up; a car's
-  // lock picked (its object or vehicle id: the lockpick game won), hotwired; what's hot cleaned at the fence
+  // (plan 147) the criminal's: take the cash of someone held up (a player's sid, or an NPC's id — a clerk's bag starts
+  // by the gun on them, no message); the burner's list asked for, an order taken or given up; a car's lock picked,
+  // hotwired; what's hot cleaned at the fence
   "crime:take": { sid?: string; npc?: string };
   "crime:board": Record<string, never>;
   "crime:order": { id: string };

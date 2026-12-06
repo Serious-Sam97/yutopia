@@ -367,8 +367,6 @@ test("a car to order (rank 2): locked till picked, hotwired, delivered to the ch
   await waitFor(() => (board()?.orders.length ?? 0) > 0, 4000);
   const o = board()?.orders[0];
   assert.ok(o);
-  a.room.send("crime:order", { id: o.id });
-  await waitFor(() => a.crime?.order === o.id);
   // its object: the car on the list
   const objId = o.obj;
   const ob = r.state.objects.get(objId);
@@ -377,6 +375,13 @@ test("a car to order (rank 2): locked till picked, hotwired, delivered to the ch
   const pose = parkedPose(fromSchema(ob));
   const door = { x: pose.x + Math.cos(pose.a) * 3.4, y: pose.y + Math.sin(pose.a) * 3.4 };
   await standAt(a, door.x, door.y);
+  // (plan 170 phase 0) listed, not taken yet: locked already — no sitting in it first and taking the order after
+  a.room.send("car:enter", { id: objId, seat: 0 });
+  await waitFor(() => Number(fromSchema(r.state.objects.get(objId) as never).props?.alarmAt) > 0, 3000);
+  assert.ok(!String(me(a.room).busy).startsWith("drive:"));
+  assert.equal(r.crime?.listed(objId), true);
+  a.room.send("crime:order", { id: o.id });
+  await waitFor(() => a.crime?.order === o.id);
   // locked: the lockpick's
   a.room.send("car:enter", { id: objId, seat: 0 });
   await waitFor(() => a.locked.includes(objId));
@@ -385,6 +390,11 @@ test("a car to order (rank 2): locked till picked, hotwired, delivered to the ch
   a.room.send("car:enter", { id: objId, seat: 0 });
   const vid = `car:${objId}`;
   await waitFor(() => me(a.room).busy === `drive:${vid}`, 4000);
+  // (plan 170 phase 0: hired is on duty — nothing to clock into, or out of)
+  assert.equal(r.jobs?.onDuty(q, "criminal"), true);
+  a.room.send("jobs:duty", { job: "criminal", on: false });
+  await sleep(200);
+  assert.equal(r.jobs?.onDuty(q, "criminal"), true);
   a.room.send("crime:wire", { id: objId });
   await waitFor(() => a.crime?.wired.includes(objId) ?? false);
   // driven to the chop shop's yard (put there: the drive's the client's), stopped

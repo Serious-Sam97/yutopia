@@ -104,7 +104,7 @@ them into clean cash.
 ## Progress
 
 **Built 2026-12-02, straight through (F9a); not committed.** Phases 0–5 and 8; 6–7 (burglary, heists) wait for their
-plan (F1b); locked town doors at night (phase 4's last line) wait with burglary — they'd only shut shops on everyone.
+plan (F1b); ~~locked town doors at night (phase 4's last line)~~ struck (plan 170 phase 0): the burglary plan's.
 
 - **Shared** (`packages/shared/src/crime.ts`, subpath `@yutopia/shared/crime`): the contact (CONTACT, upstairs in the Bar
   — its function room is the back room; `JOBS.criminal.place` is `space:bar:1`: `jobLevel` now reads a storey,

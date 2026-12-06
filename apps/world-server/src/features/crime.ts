@@ -97,6 +97,8 @@ export interface CrimeHooks {
   /** a car door tried: "pick" — on its taker's order, not picked yet (the lockpick's); "shut" — someone else's order
    *  (locked: its alarm); "" — open as ever */
   lock(objId: string, p: Player): "" | "pick" | "shut";
+  /** (plan 170 phase 0) a car on the contact's list (taken or not): driven off, it's a theft */
+  listed(objId: string): boolean;
   /** what's hot on them gone: caught (booked), or down */
   lost(uid: number, why: "caught" | "down"): void;
   /** (plan 169 phase 5) the hot cash on them, the bag's with it (a search finds it) */
@@ -261,6 +263,7 @@ registerFeature((room: WorldRoom) => {
     take: r.take ? { npc: r.take.id, until: r.take.until } : null,
     picked: [...r.picked],
     wired: [...r.wired],
+    held: [...holds.values()].filter((h) => h.uid === r.uid && !h.bag && !h.taken).map((h) => h.id),
     cond: condOf(r),
     deliver: r.deliver && r.deliver.stage !== "shut" ? { stage: r.deliver.stage, pct: r.deliver.pct } : null,
   });
@@ -777,7 +780,8 @@ registerFeature((room: WorldRoom) => {
           );
         o.uid = -1;
       }
-    orders = orders.filter((o) => o.uid >= 0 && room.state.objects.has(o.obj));
+    // (plan 170 phase 0: one nobody took that's out being driven is off the list)
+    orders = orders.filter((o) => o.uid >= 0 && room.state.objects.has(o.obj) && (o.uid > 0 || !vehicleOf(o.obj)));
     if (orders.length >= ORDERS) return;
     const cars = (room.carSeat?.orderable() ?? []).filter(
       (c) => ORDER_KINDS.includes(carKindOf(c.model)) && !orders.some((o) => o.obj === c.id),
@@ -1026,12 +1030,14 @@ registerFeature((room: WorldRoom) => {
 
   const hooks: CrimeHooks = {
     lock(objId, p) {
-      // (only once someone's taken it: a car on the list nobody's after is the town's as ever)
-      const o = orders.find((q) => q.obj === objId && q.uid > 0);
+      // (plan 170 phase 0: locked from the listing — it was the town's as ever till taken, so one sat in it and
+      // took the order after: no lock, no wires)
+      const o = orders.find((q) => q.obj === objId && q.uid >= 0);
       if (!o) return "";
       if (o.uid !== p.uid) return "shut";
       return recs.get(p.uid)?.picked.has(objId) ? "" : "pick";
     },
+    listed: (objId) => orders.some((q) => q.obj === objId && q.uid >= 0),
     hotOf(uid) {
       const r = recs.get(uid);
       return r ? Math.round(r.hot + (r.bag?.n ?? 0)) : 0;
@@ -1135,7 +1141,8 @@ registerFeature((room: WorldRoom) => {
     const r = rec(p.uid);
     if (r.order) return say(p, "One car at a time.", "Um carro de cada vez.", "warn");
     const o = orders.find((q) => q.id === m?.id && !q.uid);
-    if (!o) return sendBoard(p);
+    // (plan 170 phase 0: not a car that's out being driven — by them least of all)
+    if (!o || vehicleOf(o.obj)) return sendBoard(p);
     o.uid = p.uid;
     o.until = Date.now() + ORDER_MS;
     r.order = o.id;

@@ -527,7 +527,9 @@ registerFeature((room: WorldRoom) => {
       l = outOf(o.id) ?? undefined;
       if (!l) return no(client, "gone");
       // (plan 146) one of the town's people's own car driven off: car theft
-      if (seat === 0 && room.npcMind?.carOwner(o.id, p.uid)) room.law?.crime("theft", p, { car: l.veh.id });
+      // (plan 170 phase 0: a car on the contact's list too — it carried no heat at all)
+      if (seat === 0 && (room.npcMind?.carOwner(o.id, p.uid) || room.crime?.listed(o.id)))
+        room.law?.crime("theft", p, { car: l.veh.id });
       // (plan 169 phase 0: another player's too — left unlocked, driven off without its keys)
       else if (seat === 0 && Number(def.props?.ownerId) && !mayDrive(def.props, p.uid, Date.now()))
         room.law?.crime("theft", p, { car: l.veh.id });
