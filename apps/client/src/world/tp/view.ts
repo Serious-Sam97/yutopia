@@ -3579,7 +3579,8 @@ void main() {
       this.phoneK += (leanTo - this.phoneK) * (1 - Math.exp(-dt * 10));
       if (this.phoneK < 0.001) this.phoneK = 0;
       const pk = this.phoneK;
-      const d = (v.dist + (ready - v.dist) * r + (Math.min(v.dist, CAM_AIM.back) - v.dist) * a) * (1 - PHONE_LEAN.back * pk);
+      const d =
+        (v.dist + (ready - v.dist) * r + (Math.min(v.dist, CAM_AIM.back) - v.dist) * a) * (1 - PHONE_LEAN.back * pk);
       // (plan 114 F3: the Strike Park's match — the camera on my line of sight, straight behind my head: it sees
       // round no corner my head can't)
       const side = this.centred ? 0 : (CAM_READY.side * r + CAM_AIM.side * a) * this.shoulder + PHONE_LEAN.side * pk;
