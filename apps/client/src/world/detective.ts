@@ -514,6 +514,22 @@ export function casePrompt(c: CaseHost): Prompt | null {
       label: look.ok ? `${P ? "Examinar" : "Examine"} · ${word}` : `${word} · ${NEED_WORD[look.need][L]}`,
     };
   }
+  // (the rest) it's over: the client told, in person
+  if (v.stage === "won" && !v.told && v.client.npc !== "vortex") {
+    const home = c.homeFloor();
+    let by = false;
+    room.state.npcs?.forEach((n: { id: string; x: number; y: number; level: number }) => {
+      if (n.id !== `place:${v.client.npc}`) return;
+      const lv = n.level < 0 ? home : n.level;
+      if (lv === c.level && Math.hypot(n.x - at.x, n.y - at.y) <= ASK_REACH - 0.2) by = true;
+    });
+    if (by)
+      return {
+        objectId: `case:canvass|${v.client.npc}`,
+        kind: "case:canvass",
+        label: `${v.client.name} · ${P ? "contar que acabou" : "tell them it's over"}`,
+      };
+  }
   // a witness to ask (the client's told it already)
   for (const p of v.people) {
     if (!npcNear(c, p.npc, ASK_REACH - 0.2)) continue;

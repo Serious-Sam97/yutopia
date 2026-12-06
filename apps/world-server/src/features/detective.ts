@@ -20,6 +20,7 @@ import {
   type CreatureBody,
   type CreatureKind,
   canvass,
+  clientLast,
   clueOf,
   conclude,
   creatureShot,
@@ -904,6 +905,15 @@ registerFeature((room: WorldRoom) => {
     if (!p) return;
     const run = caseFor(p);
     const key = String(m?.npc ?? "");
+    // (the rest) it's over: the client told, in person — what they say is how it went
+    if (run && run.stage === "won" && !run.told && key !== "vortex" && run.def.client.npc === key && npcNear(p, key)) {
+      run.told = true;
+      const l = clientLast(run);
+      room.npcMind?.sayLine(key, biOf({ en: l[0], pt: l[1] }));
+      act(key, p, run.def.taken.length && !run.freed ? "frown" : "talk");
+      touched(run);
+      return;
+    }
     if (!run || run.stage !== "open" || key === "vortex" || !room.cast.get(key) || !npcNear(p, key)) return;
     const r = canvass(run, key);
     if (r === "known") return;

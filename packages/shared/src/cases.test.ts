@@ -16,6 +16,7 @@ import {
   CREATURES,
   canvass,
   checkCase,
+  clientLast,
   conclude,
   creatureShot,
   creatureStep,
@@ -1044,4 +1045,20 @@ test("plan 172, the rest: the approach — three bands in from 60 m, a sign of i
     assert.equal(new Set(s).size, 3, k);
     for (const e of s) assert.ok(EV_OF[k].includes(e));
   }
+});
+
+test("plan 172, the rest: the client told it's over — what they say is how it went", () => {
+  const d = generateCase("t", 7, "missing", world);
+  assert.ok(d);
+  const run = newRun(d, 1, "A", 0);
+  const held = clientLast(run);
+  if (d.taken.length) {
+    assert.ok(held[0].includes(d.taken[0].name));
+    run.freed = true;
+    assert.notDeepEqual(clientLast(run), held);
+    assert.ok(clientLast(run)[0].includes("came home"));
+  }
+  assert.equal(viewOf(run).told, false);
+  run.told = true;
+  assert.equal(viewOf(run).told, true);
 });

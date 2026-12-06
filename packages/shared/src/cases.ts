@@ -731,6 +731,32 @@ export interface Judged {
   n?: number;
   proof?: string;
 }
+/** (plan 172 phase 4, the rest) What the client says when it's over and they're told: by how it went */
+export function clientLast(run: CaseRun): L {
+  const g = gradeOf(run).letter;
+  const T = run.def.taken.map((t) => t.name).join(", ");
+  if (T && run.freed)
+    return [
+      `${T} came home. I don't know what you did out there, and I won't ask. Thank you.`,
+      `${T} voltou para casa. Não sei o que você fez lá fora, e não vou perguntar. Obrigado.`,
+    ];
+  if (T)
+    return [
+      `It's done, you say. And ${T}? … Go and bring them back. Then tell me it's done.`,
+      `Acabou, você diz. E ${T}? … Vá buscar. Depois me diga que acabou.`,
+    ];
+  if (g === "S" || g === "A")
+    return [
+      "So that's what it was. You were sure, all the way — I could tell. Thank you.",
+      "Então era isso. Você tinha certeza, o tempo todo — dava para ver. Obrigado.",
+    ];
+  if (g === "B")
+    return ["It's over, then. I'll sleep, I think. Thank you.", "Acabou, então. Acho que vou dormir. Obrigado."];
+  return [
+    "It's over — you say. It took long enough, and I heard you weren't sure. Still. It's over.",
+    "Acabou — você diz. Demorou, e ouvi dizer que você não tinha certeza. Enfim. Acabou.",
+  ];
+}
 export interface CaseRun {
   def: CaseDef;
   /** the detective it's theirs (uid) — the helpers who worked on it on the War Room's wall */
@@ -743,6 +769,8 @@ export interface CaseRun {
   heard: string[];
   /** (plan 172 phase 4) the people of the case met on the canvass; the others of the town asked (nothing) */
   met?: string[];
+  /** (the rest) the client told it's over */
+  told?: boolean;
   asked?: string[];
   judged: Record<string, Judged>;
   /** what's pinned on the board (clue and statement ids), and what's linked to each question */
@@ -2729,6 +2757,8 @@ export interface CaseView {
    *  server's: a place each, no names) */
   asked?: string[];
   canvass?: L[];
+  /** (the rest) the client's been told it's over */
+  told?: boolean;
   questions: {
     id: QuestionId;
     q: L;
@@ -2824,6 +2854,7 @@ export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = [], tab
         }),
       })),
     asked: run.asked ?? [],
+    told: !!run.told,
     questions: d.questions.map((q) => {
       const n = NEEDS[q.id].filter((f) => lost.has(f)).length;
       return {
