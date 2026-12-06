@@ -1,5 +1,5 @@
 import type { AvatarLayers, ServerMessages } from "@yutopia/shared";
-import { type CrimeSelf, PLATES, SEEN, SHOUTS } from "@yutopia/shared/crime";
+import { type CrimeSelf, GOODS, PLATES, SEEN, SHOUTS } from "@yutopia/shared/crime";
 import { fmtMoney, rankOf } from "@yutopia/shared/jobs";
 import { WIRE } from "@yutopia/shared/lock";
 import { lang } from "@/lib/i18n";
@@ -154,6 +154,15 @@ function news(was: CrimeSelf | null, now: CrimeSelf) {
   }
   // (cash going in: a rustle as it grows)
   if (was?.bag && now.bag && now.bag.n > was.bag.n) void import("./crime-sound").then((s) => s.rustle());
+  // (plan 170 phase 19: the take, item by item — each thing as it's mine, and about what the fence gives for it)
+  if (was && (now.goods?.length ?? 0) > (was.goods?.length ?? 0))
+    for (const g of (now.goods ?? []).slice(was.goods?.length ?? 0))
+      lampFeed(
+        P
+          ? `Pegou: ${GOODS[g.kind]?.name[1] ?? g.kind}${g.n > 0 ? ` (vale uns ${fmtMoney(g.n)})` : ""}`
+          : `Got: a ${GOODS[g.kind]?.name[0] ?? g.kind}${g.n > 0 ? ` (worth about ${fmtMoney(g.n)})` : ""}`,
+        "gold",
+      );
   // (plan 170 phase 17: the sack zipped as the till's done; the drill for as long as it's on the safe; the fence's
   // notes counted as hot cash comes back clean; the shed's door up for the car, and what's done to it inside)
   if (was?.bag && !now.bag) void import("./crime-sound").then((s) => s.zip());

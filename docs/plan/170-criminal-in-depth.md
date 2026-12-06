@@ -479,3 +479,14 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   filled, the late draw, the shotgun from under, the phone, the lock's kneel were there already.
 - Left: no recorded clips (all posed in code, as the police's); under the dash is the seat's own pose; Dino walks
   round but doesn't point; the sack isn't thrown over the shoulder; the bolt is the run they have.
+
+### Phase 19 — what you're told
+
+- There already, phase by phase: the held one's mood and stance on the card, the till's stage, the button, the
+  shotgun, who's phoning; the lock's and the wire's feel; the order's clock, its "that's the one"; Dino's list and
+  what he pays; the tracker's clock; "no name" under the stars.
+- Added: the card reads the held for me (the worst mood there: press it, keep it steady, ease off); the take item
+  by item — each thing named in the feed as it's mine, with about what the fence gives, and named under the money
+  ("watch ×2 · phone", `crime-math` `GOOD_NAMES`, checked against shared); under a criminal's stars "they have your
+  name" when it isn't an unknown suspect's. A crime nobody reported: no card, no star — nothing's said.
+

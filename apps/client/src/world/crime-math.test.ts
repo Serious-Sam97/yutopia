@@ -121,3 +121,10 @@ test("(153) the sack grows with what's in it, and the order's place is named in 
   assert.equal(orderWhere({ where: "Market", x: 1, y: 2 }, true), "perto de Market");
   assert.equal(orderWhere({ where: "", x: 1.4, y: 2.6 }, false), "1, 3");
 });
+
+test("the goods' names are shared's (plan 170 phase 19)", async () => {
+  const { GOODS } = await import("@yutopia/shared/crime");
+  const { GOOD_NAMES } = await import("./crime-math");
+  assert.deepEqual(Object.keys(GOOD_NAMES).sort(), Object.keys(GOODS).sort());
+  for (const k of Object.keys(GOODS)) assert.deepEqual([...GOOD_NAMES[k]], [...GOODS[k].name]);
+});

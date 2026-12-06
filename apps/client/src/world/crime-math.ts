@@ -115,3 +115,10 @@ export function takeTarget(
   }
   return best;
 }
+
+/** (plan 170 phase 19) shared crime.ts GOODS' names (en, pt): the take named thing by thing */
+export const GOOD_NAMES: Record<string, readonly [string, string]> = {
+  watch: ["watch", "relógio"],
+  phone: ["phone", "celular"],
+  jewellery: ["jewellery", "joias"],
+};

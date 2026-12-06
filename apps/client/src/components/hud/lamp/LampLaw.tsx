@@ -24,6 +24,8 @@ export function LawStars() {
   const known = useHud((s) => s.law?.known ?? true);
   // (plan 170 phase 12: wanted as a description — my face was covered — or by my name)
   const anon = useHud((s) => !!s.law?.anon);
+  // (phase 19: a criminal told which it is — an unknown suspect's stars, or their name on the card)
+  const crook = useHud((s) => s.jobs.some((j) => j.job === "criminal"));
   const [, tick] = useState(0);
   useEffect(() => {
     if (!stars || seen || !starIn) return;
@@ -57,7 +59,7 @@ export function LawStars() {
             : P
               ? "NÃO TE RECONHECEM"
               : "THEY DON'T KNOW YOU"}
-        {anon ? (P ? " · SEM NOME" : " · NO NAME") : ""}
+        {anon ? (P ? " · SEM NOME" : " · NO NAME") : crook ? (P ? " · TÊM SEU NOME" : " · THEY HAVE YOUR NAME") : ""}
       </i>
     </div>
   );

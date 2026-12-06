@@ -4,7 +4,7 @@ import { fmtMoney } from "@yutopia/shared/jobs";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import type { WireCard } from "@/world/crime-keys";
-import { BAG_REACH, bagShare, FENCE_AT, orderName, orderWhere, TAKE_MS } from "@/world/crime-math";
+import { BAG_REACH, bagShare, FENCE_AT, GOOD_NAMES, orderName, orderWhere, TAKE_MS } from "@/world/crime-math";
 import { clock, lawBits } from "@/world/law-math";
 import { useHud } from "@/world/store";
 import { useWorld } from "../ctx";
@@ -111,6 +111,13 @@ export function CrimeCards() {
               {v.taken ? (pt ? " · já entregou" : " · gave it up") : ""}
             </span>
           ))}
+          <span data-crime-read="" style={{ opacity: 0.85 }}>
+            {
+              (READ[MOOD_ORDER.find((m) => victims.some((v) => v.mood === m && !v.taken)) ?? "scared"] ?? READ.scared)[
+                pt ? 1 : 0
+              ]
+            }
+          </span>
           <span>
             <span className="l-key sm">G</span>{" "}
             {victims.every((v) => v.stance !== "freeze")
@@ -269,13 +276,27 @@ export function CrimeCards() {
   );
 }
 
+const NO_GOODS: readonly { kind: string; n: number; at: number }[] = [];
+/** (plan 170 phase 19) how to read whoever's at gunpoint: what the worst of their moods asks of me */
+const READ: Record<string, readonly [string, string]> = {
+  defiant: ["they're weighing it — press: the gun on them, a shout", "está pesando — pressione: a arma nele, um grito"],
+  wary: ["stalling — keep the gun on them", "enrolando — mantenha a arma nele"],
+  scared: ["doing as told — keep it steady", "obedecendo — mantenha firme"],
+  terrified: ["too scared to think — ease off or they bolt", "apavorado demais — alivie ou ele corre"],
+};
+const MOOD_ORDER = ["defiant", "terrified", "wary", "scared"];
 /** what's hot on me: under the money, red, till the fence cleans it */
 export function HotCash() {
   const hot = useHud((s) => s.crime?.hot ?? 0);
   // (plan 170 phase 4: the goods with it — watches, phones, jewellery: counted, the fence prices them)
-  const goods = useHud((s) => s.crime?.goods?.length ?? 0);
+  // (phase 19: named, kind by kind — "watch ×2 · phone")
+  const list = useHud((s) => s.crime?.goods ?? NO_GOODS);
+  const goods = list.length;
   if (hot <= 0 && goods <= 0) return null;
   const pt = lang() === "pt";
+  const kinds = new Map<string, number>();
+  for (const g of list) kinds.set(g.kind, (kinds.get(g.kind) ?? 0) + 1);
+  const named = [...kinds].map(([k, n]) => `${GOOD_NAMES[k]?.[pt ? 1 : 0] ?? k}${n > 1 ? ` ×${n}` : ""}`).join(" · ");
   return (
     <div
       className="l-crime-hot"
@@ -290,7 +311,7 @@ export function HotCash() {
       {goods > 0 && (
         <small data-lamp-goods={goods}>
           {hot > 0 ? " · " : ""}
-          {goods} {pt ? (goods === 1 ? "objeto" : "objetos") : goods === 1 ? "thing" : "things"}
+          {named}
         </small>
       )}
     </div>
