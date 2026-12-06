@@ -742,6 +742,12 @@ registerFeature((room: WorldRoom) => {
     const f = byteToYaw(p.yaw);
     return Math.abs(Math.atan2(Math.sin(a - f), Math.cos(a - f))) <= cone;
   };
+  /** (plan 172 phase 18) The detective's own acts, seen by everyone: shared JOB_ACT_MS their lengths */
+  const acts = (p: Player, what: string) => {
+    p.act = what;
+    p.actAt = Date.now();
+    p.actWith = "";
+  };
   room.on("case:look", (client, m) => {
     const p = ready(client);
     if (!p) return;
@@ -779,6 +785,8 @@ registerFeature((room: WorldRoom) => {
     const partial = c.tool === "printkit" && Number.isFinite(ms) && !liftClean(ms);
     if (partial) run.partial = [...(run.partial ?? []), c.id];
     run.found.push(c.id);
+    // (plan 172 phase 18: bent to it, the hand out — the glass to the eye when that's what's held)
+    acts(p, "case-look");
     room.send(client, "case:found", {
       clue: c.id,
       name: c.name,
@@ -850,6 +858,7 @@ registerFeature((room: WorldRoom) => {
     const run = caseFor(p);
     const c = run ? clueOf(run.def, String(m?.clue ?? "")) : null;
     if (!c || c.level !== p.level || Math.hypot(p.x - c.x, p.y - c.y) > CLUE_REACH.printkit + 0.6) return;
+    acts(p, "case-dust");
     for (const q of players()) {
       if (q === p || q.level !== p.level || Math.hypot(q.x - p.x, q.y - p.y) > DUST_SEEN) continue;
       const qc = clientOf(q);
@@ -1505,6 +1514,7 @@ registerFeature((room: WorldRoom) => {
     // (plan 172 phase 8) a held act: six seconds of cutting and unpicking — it'll interrupt, while it lives
     if (freeMs > 0 && !freeing.has(p.uid)) {
       freeing.set(p.uid, { sid: p.sid, at: Date.now() });
+      acts(p, "case-free");
       return say(p, bi("You start on the knots. Stay with it.", "Você começa nos nós. Não saia daí."));
     }
     if (freeMs > 0) return;
@@ -1679,6 +1689,7 @@ registerFeature((room: WorldRoom) => {
     // (plan 172 phase 9) read aloud, start to end: four seconds without being struck
     if (o.reading?.sid === p.sid) return;
     o.reading = { sid: p.sid, at: Date.now() };
+    acts(p, "case-rhyme");
     if (rhymeMs > 0) say(p, bi("You start the verse. Don't stop.", "Você começa o verso. Não pare."));
   });
   const rhymeSaid = (o: Out, p: Player, now: number) => {

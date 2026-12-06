@@ -192,6 +192,11 @@ export const JOB_ACT_MS: Record<string, number> = {
   refuse: 1700,
   // (the criminal's: each 600 ms longer than its work — features/crime.ts ends the act itself when the work's done,
   // and at the same length features/social.ts ended it first: live, the mask never came on)
+  // (plan 172 phase 18) the detective's: bent to a clue, the brush on a print, the verse read out, the ropes cut
+  "case-look": 1600,
+  "case-dust": 2800,
+  "case-rhyme": 4200,
+  "case-free": 6200,
   // (plan 170 phase 4) kneeling by someone down, going through their pockets
   "crime-search": 3600,
   // (plan 170 phase 5) the drill on a safe under the counter
