@@ -4,6 +4,7 @@ import { Vector3 } from "three";
 import { gfxNow } from "@/lib/graphics";
 import { daylight } from "../../art/daylight";
 import type { LightSource } from "../../art/light";
+import { lampOut } from "../../lamps-out";
 import type { ThirdPersonView } from "../view";
 import { GROUND_POOL } from "./common";
 
@@ -224,7 +225,8 @@ export class Sun {
         const x = l.x;
         const y = l.z;
         const d = Math.hypot(x - t.x, y - t.z);
-        if (d < GROUND_REACH)
+        // (plan 172: the lamps a case has put out)
+        if (d < GROUND_REACH && !lampOut(x, y))
           near.push({ x, y, h: up + g.heightAt(l.x, l.z) + GROUND_LAMP[l.kind].h, c: GROUND_LAMP[l.kind], d });
       }
       // (the Kart Park's stands: lamps under their roofs, floods over the straight — not posts)

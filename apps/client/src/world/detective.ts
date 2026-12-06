@@ -22,6 +22,7 @@ import {
 import { brush, cage, commit, hiss, motif, omenSound, recorded, ring, sting, tell, uvHum, voice } from "./case-sound";
 import type { WorldController } from "./controller";
 import { loadGrounds } from "./grounds-load";
+import { type DarkArea, setLampsOut } from "./lamps-out";
 import { hud, lampBig, lampFeed, lampSay } from "./store";
 
 // (plan 149) The detective's work on my side: the server's word into the HUD (my case, a client's offer, the War Room
@@ -159,8 +160,10 @@ export function caseMessages(room: Room, c: CaseHost) {
     else if (m.k === "flood") {
       hud.set({ caseFlood: hud.get().case?.id ?? "" });
       recorded("under", { gain: 0.35, rate: 0.7 });
-    } else if (m.k === "dark") recorded("bulb", { gain: 0.5 });
-    else if (m.k === "near") {
+    } else if (m.k === "dark") {
+      recorded("bulb", { gain: 0.5 });
+      hud.set({ caseDark: hud.get().case?.id ?? "" });
+    } else if (m.k === "near") {
       const SIGN: Record<string, [string, string]> = {
         cold: ["It's colder here than it should be.", "Está mais frio aqui do que devia."],
         lamps: ["The lamps along here are dead.", "As luzes por aqui estão mortas."],
@@ -322,6 +325,25 @@ export function caseTick(c: TickHost) {
   // (the scene's pictures: while I've a case — or the wall's — out here)
   // (… or a case being written, drawn where it'll be)
   const want = !!v || !!h.caseDraft;
+  // (plan 172, what was left) the lamps truly out: where its dead-lamp evidence lies; round the Moth once it's
+  // taken the light
+  {
+    const out: DarkArea[] = [];
+    if (v) {
+      for (const q of v.clues)
+        if (q.level === 0 && (q.kind === "lamp" || q.prop === "bulb" || q.ev === "lamps"))
+          out.push({ x: q.x, z: q.y, r: 16 });
+      if (h.caseDark === v.id) {
+        let at: { x: number; y: number } | null = null;
+        c.room?.state.creatures?.forEach((k) => {
+          at ??= { x: k.x, y: k.y };
+        });
+        const l = at ?? v.creature.lair;
+        if (l) out.push({ x: l.x, z: l.y, r: 30 });
+      }
+    }
+    setLampsOut(out);
+  }
   if (want && c.tp) ensure3d(c);
   else if (c3 && (!want || !c.tp)) drop3d();
   // (the creatures: once any are sent me)

@@ -800,6 +800,8 @@ export interface HudState {
   /** (the second phases) the Hollow's stare on me till (no sprint); the case whose lair's flooded */
   caseStare: number;
   caseFlood: string;
+  /** (plan 172) the case whose Moth has taken the light: the street lamps round it are out */
+  caseDark: string;
   /** (plan 172 phase 14, the rest) the case being written in the editor: drawn on the land while it's open */
   caseDraft: import("@yutopia/shared/cases").WrittenCase | null;
   caseHold: { until: number; need: number; n: number } | null;
@@ -1049,6 +1051,7 @@ const initial: HudState = {
   caseDust: 0,
   caseStare: 0,
   caseFlood: "",
+  caseDark: "",
   caseDraft: null,
   caseHold: null,
   caseWritten: null,

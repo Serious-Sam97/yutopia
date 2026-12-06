@@ -115,6 +115,7 @@ import {
   WebGLRenderTarget,
 } from "three";
 import { hexOf } from "../grounds-look";
+import { lampOut } from "../lamps-out";
 import { litMaterial } from "../look/lit";
 import { HIDDEN_LAYER } from "./below-cull";
 import {
@@ -4843,7 +4844,9 @@ export class Grounds3 {
     this.glowCards.forEach((c, i) => {
       o.position.set(c.x, c.y, c.z);
       o.lookAt(cam);
-      o.scale.set(c.s * halo, c.s * halo, 1);
+      // (plan 172: a lamp a case has put out has no glow)
+      const k = lampOut(c.x, c.z) ? 0 : c.s * halo;
+      o.scale.set(k, k, 1);
       o.updateMatrix();
       this.cards?.setMatrixAt(i, o.matrix);
     });

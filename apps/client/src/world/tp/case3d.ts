@@ -3,6 +3,7 @@ import { CASE, CAUGHT, type CaseView, type WrittenCase } from "@yutopia/shared/c
 const CASE_FLOOD_R = CAUGHT.floodR;
 
 import type * as GroundsModule from "@yutopia/shared/grounds";
+import type { SolidBox3 } from "@yutopia/shared/shapes";
 import {
   AdditiveBlending,
   BoxGeometry,
@@ -112,12 +113,44 @@ interface Omen {
 }
 
 /** (plan 172) The lair's own piece by creature: how far beyond the spot it stands, how deep it's sunk in the land */
-const DENS: Record<string, { prop: string; back: number; sink: number }> = {
-  shadowed: { prop: "hatch", back: 1.4, sink: 0 },
-  hollow: { prop: "cave", back: 4.2, sink: 0.12 },
-  moth: { prop: "barn", back: 4.6, sink: 0.05 },
-  drowned: { prop: "culvert", back: 3.8, sink: 0.1 },
+// `walls`: what stops a walker there — [x, depth behind the front, half width, half depth, height], the piece's own
+// metres (the barn's walls and its shut door, the cave's flanks and back, the culvert's headwall and bank)
+const DENS: Record<string, { prop: string; back: number; sink: number; walls: number[][] }> = {
+  shadowed: { prop: "hatch", back: 1.4, sink: 0, walls: [] },
+  hollow: {
+    prop: "cave",
+    back: 4.2,
+    sink: 0.12,
+    walls: [
+      [-1.45, 1.3, 0.5, 1.4, 1.5],
+      [1.45, 1.3, 0.5, 1.4, 1.5],
+      [0, 2.7, 1.9, 0.6, 1.7],
+    ],
+  },
+  moth: {
+    prop: "barn",
+    back: 4.6,
+    sink: 0.05,
+    walls: [
+      [-2.14, 2.5, 0.07, 2.5, 3.5],
+      [2.14, 2.5, 0.07, 2.5, 3.5],
+      [0, 5, 2.2, 0.07, 3.5],
+      [-1.9, 0.02, 0.3, 0.07, 3.5],
+      [1.9, 0.02, 0.3, 0.07, 3.5],
+      [-0.72, -0.02, 0.72, 0.06, 3],
+    ],
+  },
+  drowned: {
+    prop: "culvert",
+    back: 3.8,
+    sink: 0.1,
+    walls: [
+      [0, 0.3, 1.5, 0.16, 2.1],
+      [0, 2.8, 3, 2, 1.6],
+    ],
+  },
 };
+const LAIR_KEY = "case:lair";
 
 export class Case3 {
   readonly root = new Group();
@@ -155,6 +188,21 @@ export class Case3 {
   private omens: Omen[] = [];
   // (plan 155) the lair dressed once it's known: by its zone
   private lair: Group | null = null;
+  private lairWalls: SolidBox3[] = [];
+  /** the physics world the lair's walls are in (null: not put yet — Jolt loads late, or it was remade) */
+  private wallsIn: {
+    setStatic(k: string, s: SolidBox3[], layer: "wall"): boolean;
+    remove(k: string): void;
+    settle(): void;
+  } | null = null;
+  private wallsTick() {
+    const w = this.tp.physics?.carWorld ?? null;
+    if (w === this.wallsIn || !this.lairWalls.length) return;
+    this.wallsIn = null;
+    if (!w) return;
+    if (w.setStatic(LAIR_KEY, this.lairWalls, "wall")) w.settle();
+    this.wallsIn = w;
+  }
   private lairSig = "";
   // (plan 172 phase 14, the rest) a case being written, drawn where it'll be
   private draftGrp: Group | null = null;
@@ -230,6 +278,7 @@ export class Case3 {
     this.stepPuffs();
     this.stepOmens(me);
     this.layLair(v);
+    this.wallsTick();
     this.layMore(v);
     if (!v || me.level !== 0) return;
     const t = performance.now() / 1000;
@@ -416,6 +465,9 @@ export class Case3 {
     }
     for (const g of this.lairGeos) g.dispose();
     this.lairGeos.length = 0;
+    this.lairWalls = [];
+    this.wallsIn?.remove(LAIR_KEY);
+    this.wallsIn = null;
     if (!l || !sig) return;
     const grp = new Group();
     grp.name = "case-lair";
@@ -459,6 +511,19 @@ export class Case3 {
       m.receiveShadow = true;
       m.name = `lair-${den.prop}`;
       grp.add(m);
+      // (what stops a walker: the client's own physics — the server takes moves as sent)
+      const a = m.rotation.y;
+      const gy = m.position.y;
+      this.lairWalls = den.walls.map(([bx, by, hx, hz, h]) => ({
+        t: "box" as const,
+        x: x + bx * Math.cos(a) - by * Math.sin(a),
+        y: gy + h / 2,
+        z: z - bx * Math.sin(a) - by * Math.cos(a),
+        hx,
+        hy: h / 2 + 0.3,
+        hz,
+        a,
+      }));
     }
     if (kind === "hollow") {
       for (let i = 0; i < 5; i++) put("bark", i * 1.26, 1.6 + (i % 2));
@@ -910,6 +975,8 @@ export class Case3 {
 
   dispose(): void {
     this.dead = true;
+    this.wallsIn?.remove(LAIR_KEY);
+    this.wallsIn = null;
     for (const d of this.clues.values()) this.dropClue(d);
     this.clues.clear();
     for (const p of this.puffs) {
