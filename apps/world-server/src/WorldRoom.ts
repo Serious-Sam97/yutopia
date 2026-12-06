@@ -680,7 +680,14 @@ export class WorldRoom extends Room<WorldState> {
       objects = info?.objects ?? [];
       // (plan 172) the HQ's pieces that came after this world was made — the agency's cage, the map table: laid
       // once where the built-in studio has them, if the world has none of the kind and the spot's free
-      const late = LATE_PIECES.filter((id) => !objects.some((o) => o.id === id));
+      const offered = new Set(saved.laid ?? []);
+      const late = LATE_PIECES.filter((id) => !offered.has(id) && !objects.some((o) => o.id === id));
+      if (LATE_PIECES.some((id) => !offered.has(id))) {
+        // (offered once: what an admin takes away after stays away)
+        saved.laid = [...new Set([...offered, ...LATE_PIECES])];
+        if (!config.offline)
+          void api.putStructure(saved).catch((e) => console.warn("[world] late pieces' note not saved", e.message));
+      }
       if (late.length) {
         const fresh = finishWorld(base, base.objects, { fresh: true, building: config.building });
         for (const t of attachAll(
@@ -716,6 +723,7 @@ export class WorldRoom extends Room<WorldState> {
       const done = finishWorld(base, base.objects, { fresh: true, building: config.building });
       for (const l of done.log) console.log(`[world] new: ${l}`);
       this.structure = structureFromMap(done.map);
+      this.structure.laid = [...LATE_PIECES];
       // (its doors, windows and hung things fixed to their walls)
       objects = attachAll(this.structure, done.objects, (o) => objLevel(o, done.map)).objects;
       if (info) {

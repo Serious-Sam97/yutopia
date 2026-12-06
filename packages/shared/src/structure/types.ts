@@ -119,6 +119,9 @@ export interface Structure {
   slabs: Slab[];
   walls: Wall[];
   rooms: Room[];
+  /** (plan 172) the built-in pieces that came after this world was made and were offered to it once (laid, or not
+   *  where their spot was taken): never again — one an admin takes away stays away */
+  laid?: string[];
   /** roofs over closed sets of walls (phase 11.7; none in older structures) */
   roofs?: Roof[];
   /** (plan 130) a floor's other layers, by name then floor: "tiles" (floors painted tile by tile — tiles.ts),
