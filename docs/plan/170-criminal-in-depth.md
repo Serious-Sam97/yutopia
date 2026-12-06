@@ -442,3 +442,14 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   room) — `JOBS.criminal.ranks/perks`, no `""` left. **The bigger sack**: from rank 4 the same § slows the sprint
   half as much (`SACK.bigRank/big`, `sackSlow(n, rank)`; the walker reads my rank).
   Tests: shared (the five names, a perk each, `toolsOf` by rank, the sack's drag at 3 and 4); client (its mirror).
+- **Phase 16 — things** (built, typechecked; NOT yet seen live — to be looked at with phase 20's stills).
+  `tools/art/crime/crime.py` → `/life/crime.glb` (0.54 MB, 13.5k triangles; stills checked in Blender): the sack
+  (creased burlap, cord and knot, a patch), the wad, the picks and tension key, the slim jim, the snips, the drill,
+  a pair of plates, the burner; Dino's wares (a watch, a phone, a ring box and a chain); the shed's two-post lift,
+  its shelving (wheels, a door skin, boxes), a till's drawer. `tp/crime-props.ts` `adopt`/`kitThing`: the kit's
+  things in place of the shapes built there (those stay the fallback); `tool()` — the snips, the drill, the plates
+  in the fist for their acts (`Person3D.crimeToolFrame`); `Crime3.dress()`: the wares on Dino's table, and the
+  shed's inside pictured once (a render target) on the opening's plane — the lift, the shelving, a work lamp.
+  Left: no budget test for crime.glb; the slim jim's in the kit but in no hand; the lock's cutaway, the column's
+  wires, the button and the shotgun aren't modelled (the panels are drawn); `Crime3.dispose` lets go of geometry
+  the kit shares (re-uploaded when next drawn).

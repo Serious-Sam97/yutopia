@@ -1937,6 +1937,7 @@ export class Person3D {
     this.lawFrame(p, step, d > 25);
     this.taserDotFrame(this.lawWas === "taser" && this.lawW > 0.6 && d < 30, RS);
     this.sackFrame(p, d > 40);
+    this.crimeToolFrame(p, d > 40);
     this.pickFrame(p, d > 25);
     // away: faded
     const away = p.status === "away";
@@ -2278,6 +2279,46 @@ export class Person3D {
       sk.root.position.set(hw.x, hw.y - 0.06, hw.z);
       sk.root.rotation.set(0, 0, 0);
     }
+  }
+  // (plan 170 phase 16) a tool in the right hand for its act: the snips, the drill, a pair of plates
+  private crimeTool: { key: crimeProps.ToolKind; prop: crimeProps.Prop } | null = null;
+  private crimeToolFrame(p: PersonIn, far: boolean) {
+    const key: crimeProps.ToolKind | "" = far
+      ? ""
+      : p.act === "crime-snip"
+        ? "snips"
+        : p.act === "crime-drill"
+          ? "drill"
+          : p.act === "crime-plates"
+            ? "plates"
+            : "";
+    if ((this.crimeTool?.key ?? "") !== key) {
+      if (this.crimeTool) {
+        this.crimeTool.prop.root.removeFromParent();
+        this.crimeTool.prop.dispose();
+        this.crimeTool = null;
+      }
+      if (key) {
+        const prop = crimeProps.tool(this.mats.prop, key);
+        this.root.add(prop.root);
+        this.crimeTool = { key, prop };
+      }
+    }
+    const tl = this.crimeTool;
+    if (!tl) return;
+    const wr = this.model.bone("wristR");
+    if (!wr) return;
+    this.root.updateMatrixWorld(true);
+    wr.getWorldPosition(hw);
+    this.root.worldToLocal(hw);
+    const t = performance.now() / 1000;
+    tl.prop.root.position.set(hw.x, hw.y - (tl.key === "drill" ? 0.02 : 0), hw.z + 0.05);
+    // (the drill shudders; the snips work; the plates are held up flat)
+    tl.prop.root.rotation.set(
+      tl.key === "drill" ? Math.sin(t * 61) * 0.012 : tl.key === "snips" ? 0.2 + Math.sin(t * 5) * 0.1 : -0.3,
+      0,
+      tl.key === "drill" ? Math.sin(t * 47) * 0.012 : 0,
+    );
   }
   // (plan 153 F2a) knelt at a car's door, the hook pick and the tension wrench in the right hand
   private pickProp: crimeProps.Prop | null = null;
@@ -6202,6 +6243,11 @@ export class Person3D {
     this.dropTool();
     this.dropBag();
     this.dropWad();
+    if (this.crimeTool) {
+      this.crimeTool.prop.root.removeFromParent();
+      this.crimeTool.prop.dispose();
+      this.crimeTool = null;
+    }
     if (this.sackProp) {
       this.sackProp.root.removeFromParent();
       this.sackProp.dispose();

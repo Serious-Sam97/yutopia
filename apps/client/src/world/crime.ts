@@ -255,9 +255,16 @@ function chop3d(c: CrimeHost) {
 }
 
 /** A few times a second: the aimed card's time, the hotwire's ring let go, the order's waypoint at the wheel. */
+let kitAsked = false;
 export function crimeTick(c: CrimeHost) {
   host = c;
   chop3d(c);
+  // (plan 170 phase 16) the criminal's things in the life look: asked for once there's a view to draw them
+  if (!kitAsked && c.tp) {
+    kitAsked = true;
+    const tp = c.tp;
+    void import("./tp/crime-props").then((m) => m.adopt(tp.renderer));
+  }
   const h = hud.get();
   if (h.crimeAimed && Date.now() > h.crimeAimed.until) hud.set({ crimeAimed: null });
   // (plan 153: the heartbeat while it's on me — hands not up yet)

@@ -8,17 +8,23 @@ import {
   CylinderGeometry,
   DoubleSide,
   Group,
+  HemisphereLight,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  PerspectiveCamera,
   PlaneGeometry,
+  PointLight,
   RepeatWrapping,
+  Scene,
   SphereGeometry,
   TorusGeometry,
+  WebGLRenderTarget,
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { CHOP_AT, FENCE_AT } from "../crime-math";
 import { tinted } from "./campus";
+import { kitReady, kitThing } from "./crime-props";
 import type { ThirdPersonView } from "./view";
 
 // (plan 153 phases 5–6) The chop shop as it's seen, loaded when I'm near it (world/crime.ts): a salvage yard round the
@@ -54,9 +60,14 @@ export class Crime3 {
   private doorUp = 0;
   private last = performance.now();
   private dead = false;
+  // (plan 170 phase 16) the shed's inside, seen through the door when it's up: the lift, the shelving, a work lamp —
+  // a picture of them taken once (the shed's a block: nothing's behind its wall to draw), on the opening's own plane
+  private readonly insideMat = new MeshBasicMaterial({ color: 0x050505 });
+  private insideShot: WebGLRenderTarget | null = null;
+  private dressed = 0;
 
   constructor(
-    tp: ThirdPersonView,
+    private readonly tp: ThirdPersonView,
     private readonly G: G,
   ) {
     this.root.name = "chop-shop";
@@ -333,7 +344,7 @@ export class Crime3 {
   private rollUp() {
     const { x, z } = CHOP_AT.door;
     const y = this.ground(x, z);
-    const inside = new Mesh(new PlaneGeometry(DOOR_W, DOOR_H), this.dark);
+    const inside = new Mesh(new PlaneGeometry(DOOR_W, DOOR_H), this.insideMat);
     inside.position.set(x, y + DOOR_H / 2, z + 0.04);
     inside.rotation.y = Math.PI;
     this.root.add(inside);
@@ -362,9 +373,92 @@ export class Crime3 {
     this.merged(rails, x, z - 0.03);
   }
 
+  /** (plan 170 phase 16) The kit's in: Dino's wares on his table — a watch, a phone, a ring box and a chain —, and
+   *  the shed's inside pictured for the opening. Once. */
+  private dress() {
+    this.dressed = kitReady();
+    const tx = FENCE_AT.x - 1.3;
+    const tz = FENCE_AT.y - 0.6;
+    const y = this.ground(tx, tz) + 0.762;
+    for (const [name, dx, dz, ry] of [
+      ["watch", -0.36, -0.14, 0.4],
+      ["phone", 0.02, -0.16, -0.5],
+      ["jewellery", -0.3, 0.12, 0.2],
+    ] as const) {
+      const o = kitThing(name);
+      if (!o) continue;
+      o.position.set(tx + dx, y, tz + dz);
+      o.rotation.y = ry;
+      this.root.add(o);
+    }
+    // the inside: a room the opening's size and 7 m deep, lit by its own lamp, seen from 7 m out in the yard
+    const lift = kitThing("lift");
+    const shelf = kitThing("shelf");
+    if (!lift || !shelf) return;
+    const sc = new Scene();
+    const wall = new MeshStandardMaterial({ color: 0x3b3d3f, roughness: 0.9 });
+    const floor = new MeshStandardMaterial({ color: 0x56544f, roughness: 0.95 });
+    const W = DOOR_W + 2.4;
+    const D = 7;
+    const H = DOOR_H + 0.8;
+    const geos: BufferGeometry[] = [];
+    const box = (w: number, h: number, d: number, x: number, yy: number, z: number, m: MeshStandardMaterial) => {
+      const g = new BoxGeometry(w, h, d);
+      geos.push(g);
+      const me = new Mesh(g, m);
+      me.position.set(x, yy, z);
+      sc.add(me);
+    };
+    box(W, 0.1, D, 0, -0.05, D / 2, floor);
+    box(W, H, 0.1, 0, H / 2, D, wall);
+    box(0.1, H, D, -W / 2, H / 2, D / 2, wall);
+    box(0.1, H, D, W / 2, H / 2, D / 2, wall);
+    box(W, 0.1, D, 0, H, D / 2, wall);
+    // (an oil stain under the lift, the wall's stripe)
+    box(2.2, 0.012, 3.2, 0.1, 0.006, 3.2, new MeshStandardMaterial({ color: 0x2a2826, roughness: 0.6 }));
+    box(W, 0.5, 0.02, 0, 1.2, D - 0.06, new MeshStandardMaterial({ color: 0x8a6a1e, roughness: 0.8 }));
+    lift.position.set(0, 0, 3.2);
+    sc.add(lift);
+    shelf.position.set(-1.9, 0, D - 0.1);
+    shelf.rotation.y = Math.PI;
+    sc.add(shelf);
+    const drawer = kitThing("drawer");
+    if (drawer) {
+      drawer.position.set(2.4, 0.9, D - 0.5);
+      drawer.rotation.y = Math.PI;
+      sc.add(drawer);
+      box(0.9, 0.9, 0.6, 2.4, 0.45, D - 0.45, new MeshStandardMaterial({ color: 0x4b3a26, roughness: 0.85 }));
+    }
+    const bulbG = new SphereGeometry(0.07, 10, 8);
+    geos.push(bulbG);
+    const bulb = new Mesh(bulbG, this.lamp);
+    bulb.position.set(0.6, H - 0.7, 2.6);
+    sc.add(bulb);
+    const pl = new PointLight(0xffd9a0, 60, 14, 1.6);
+    pl.position.copy(bulb.position);
+    sc.add(pl, new HemisphereLight(0x8a94a0, 0x2a2622, 0.5));
+    const cam = new PerspectiveCamera((2 * Math.atan(DOOR_H / 2 / 7) * 180) / Math.PI, DOOR_W / DOOR_H, 0.1, 40);
+    cam.position.set(0, DOOR_H / 2, -7);
+    cam.lookAt(0, DOOR_H / 2, 0);
+    const rt = new WebGLRenderTarget(736, 560);
+    const r = this.tp.renderer;
+    const was = r.getRenderTarget();
+    r.setRenderTarget(rt);
+    r.clear();
+    r.render(sc, cam);
+    r.setRenderTarget(was);
+    for (const g of geos) g.dispose();
+    for (const m of [wall, floor]) m.dispose();
+    this.insideShot = rt;
+    this.insideMat.map = rt.texture;
+    this.insideMat.color.set(0xffffff);
+    this.insideMat.needsUpdate = true;
+  }
+
   /** A frame: the flames flicker; the door rolls up while `open` (the fence's act), down again after. */
   frame(open: boolean) {
     if (this.dead) return;
+    if (!this.dressed && kitReady()) this.dress();
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
@@ -396,6 +490,8 @@ export class Crime3 {
     this.glow.dispose();
     this.lamp.dispose();
     this.dark.dispose();
+    this.insideMat.dispose();
+    this.insideShot?.dispose();
     this.fence?.map?.dispose();
     this.fence?.dispose();
   }
