@@ -33,6 +33,8 @@ class Survivor extends Model
         'planks' => 20, 'bricks' => 20, 'glass' => 10,
         // (plan 149) the detective's kit
         'magnifier' => 1, 'printkit' => 1,
+        // (plan 172) a Senior detective's meter and recorder
+        'meter' => 1, 'recorder' => 1,
         // (plan 151) a food order's pizza slices
         'pizza' => 6,
     ];

@@ -113,6 +113,9 @@ export const HELD = {
     toy: true,
     tool: true,
   },
+  // (plan 172 phase 15) a Senior detective's: the meter and the recorder
+  meter: { label: "Cold meter", uses: 1, first: 0, every: 0, linger: 0, from: ["detective"], toy: true, tool: true },
+  recorder: { label: "Recorder", uses: 1, first: 0, every: 0, linger: 0, from: ["detective"], toy: true, tool: true },
   // (plan 153 F1a) the criminal's loot sack, in the left hand while there's hot cash (its § in Player.heldAt): the
   // server's (features/crime.ts) to give and take — a toy kind, so held.ts's sweep never puts it away
   sack: { label: "Loot sack", uses: 1, first: 0, every: 0, linger: 0, from: ["crime"], toy: true },

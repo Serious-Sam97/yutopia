@@ -263,12 +263,242 @@ export const RHYMES: Record<CreatureKind, L> = {
 // ── the kit (F4a) ────────────────────────────────────────────────────────────────────────────────────────────────
 /** What finds a clue: the eye (walking up to it), the magnifier (held, close), the fingerprint kit (held, close),
  *  the torch's UV (lit, UV on, the beam on it). */
-export const CLUE_TOOLS = ["eye", "magnifier", "printkit", "uv"] as const;
+export const CLUE_TOOLS = ["eye", "magnifier", "printkit", "uv", "meter", "recorder"] as const;
 export type ClueTool = (typeof CLUE_TOOLS)[number];
-export const KIT_ITEMS = ["magnifier", "printkit"] as const;
+/** (plan 172 phase 15: the meter and the recorder are a Senior's — `SENIOR_KIT`) */
+export const KIT_ITEMS = ["magnifier", "printkit", "meter", "recorder"] as const;
 export type KitItem = (typeof KIT_ITEMS)[number];
+export const SENIOR_KIT: readonly KitItem[] = ["meter", "recorder"];
 /** How near a clue has to be to be found with each (m) */
-export const CLUE_REACH: Record<ClueTool, number> = { eye: 2.2, magnifier: 1.6, printkit: 1.4, uv: 7 };
+export const CLUE_REACH: Record<ClueTool, number> = {
+  eye: 2.2,
+  magnifier: 1.6,
+  printkit: 1.4,
+  uv: 7,
+  meter: 2.4,
+  recorder: 3,
+};
+
+// ── the matrix (plan 172 phase 2, F1a) ──────────────────────────────────────────────────────────────────────────
+/** Six kinds of evidence, each read by its tool, each left by exactly two creatures — two true kinds name one. */
+export const EVIDENCE = ["cold", "lamps", "prints", "residue", "voice", "insects"] as const;
+export type Evidence = (typeof EVIDENCE)[number];
+export const EV_TOOL: Record<Evidence, ClueTool> = {
+  cold: "meter",
+  lamps: "eye",
+  prints: "printkit",
+  residue: "uv",
+  voice: "recorder",
+  insects: "magnifier",
+};
+export const EV_OF: Record<CreatureKind, readonly Evidence[]> = {
+  shadowed: ["cold", "lamps", "prints"],
+  hollow: ["cold", "residue", "voice"],
+  moth: ["lamps", "residue", "insects"],
+  drowned: ["prints", "voice", "insects"],
+};
+export const EV_NAME: Record<Evidence, L> = {
+  cold: ["Cold", "Frio"],
+  lamps: ["Dead lamps", "Postes mortos"],
+  prints: ["Prints", "Marcas de mão"],
+  residue: ["Residue", "Resíduo"],
+  voice: ["A voice", "Uma voz"],
+  insects: ["Insects", "Insetos"],
+};
+/** The creatures that leave every one of `evs` (one: named; none: something among them is false) */
+export const fitting = (evs: readonly Evidence[]): CreatureKind[] =>
+  CREATURE_KINDS.filter((k) => evs.every((e) => EV_OF[k].includes(e)));
+const isEvidence = (k: unknown): k is Evidence => typeof k === "string" && (EVIDENCE as readonly string[]).includes(k);
+/** The evidence a fact stands for ("ev:cold" → cold) */
+export const evOf = (fact: string): Evidence | null => {
+  const k = fact.startsWith("ev:") ? fact.slice(3) : "";
+  return isEvidence(k) ? k : null;
+};
+/** What each kind is, found — the same words whatever left it (the creature's never in them) */
+const EV_CLUE: Record<Evidence, { kind: ClueKind; z: number; prop?: string; name: L; text: L; faint: L }> = {
+  cold: {
+    kind: "mark",
+    z: 0,
+    name: ["A place that stays cold", "Um lugar que não esquenta"],
+    text: [
+      "The needle drops and stays down: this patch is colder than the snow round it, and it isn't the wind.",
+      "A agulha cai e fica lá embaixo: este trecho está mais frio que a neve em volta, e não é o vento.",
+    ],
+    faint: [
+      "The needle dips, barely — a little colder here than it should be. It could be nothing.",
+      "A agulha desce, quase nada — um pouco mais frio aqui do que devia. Pode não ser nada.",
+    ],
+  },
+  lamps: {
+    kind: "lamp",
+    z: 1,
+    prop: "post",
+    name: ["A lamp, dead", "Um poste morto"],
+    text: [
+      "The lamp's glass is whole and the filament's gone to grey dust: burnt out from inside, not broken.",
+      "O vidro do poste está inteiro e o filamento virou pó cinza: queimado por dentro, não quebrado.",
+    ],
+    faint: [
+      "The lamp still works — but the filament's sagged and grey at one end, as if something had drawn on it.",
+      "O poste ainda funciona — mas o filamento está caído e cinza numa ponta, como se algo tivesse puxado dele.",
+    ],
+  },
+  prints: {
+    kind: "hand",
+    z: 1,
+    prop: "post",
+    name: ["A hand on the rail", "Uma mão no corrimão"],
+    text: [
+      "Dusted: a hand, pressed hard — and not a person's. No lines in it that the agency's file would know.",
+      "Pó revelador: uma mão, apertada com força — e não de gente. Sem linha nenhuma que o arquivo da agência conheça.",
+    ],
+    faint: [
+      "Dusted: half a palm, smeared. Not enough to say whose — only that it isn't on file.",
+      "Pó revelador: meia palma, borrada. Não dá para dizer de quem — só que não está no arquivo.",
+    ],
+  },
+  residue: {
+    kind: "mark",
+    z: 1,
+    name: ["Something that glows", "Algo que brilha"],
+    text: [
+      "Under the UV: a smear glowing green-white along the wall, dry as chalk. Nothing ordinary leaves that.",
+      "Sob o UV: um borrão brilhando branco-esverdeado ao longo da parede, seco como giz. Nada comum deixa isso.",
+    ],
+    faint: [
+      "Under the UV: a few specks that glow, no more. Easy to take for dust.",
+      "Sob o UV: uns pontinhos que brilham, nada mais. Fácil de tomar por poeira.",
+    ],
+  },
+  voice: {
+    kind: "glitch",
+    z: 1,
+    name: ["Something on the tape", "Algo na fita"],
+    text: [
+      "The recorder, played back: under the hiss, a voice — close to the microphone, and no one was standing there.",
+      "O gravador, tocado de volta: debaixo do chiado, uma voz — colada no microfone, e não havia ninguém ali.",
+    ],
+    faint: [
+      "The recorder, played back: the hiss thickens for a second. A breath, maybe. Maybe the tape.",
+      "O gravador, tocado de volta: o chiado engrossa por um segundo. Um sopro, talvez. Talvez a fita.",
+    ],
+  },
+  insects: {
+    kind: "dust",
+    z: 0,
+    name: ["Dead insects", "Insetos mortos"],
+    text: [
+      "Under the glass: moths, flies, a beetle — dead in a ring a pace across, heads all turned in.",
+      "Na lupa: mariposas, moscas, um besouro — mortos num anel de um passo, as cabeças todas para dentro.",
+    ],
+    faint: [
+      "Under the glass: three or four dead flies in a curve. A ring, if you want it to be one.",
+      "Na lupa: três ou quatro moscas mortas numa curva. Um anel, se você quiser que seja.",
+    ],
+  },
+};
+/** A planted kind's innocent cause, findable beside it (the eye) */
+const EV_CAUSE: Record<Evidence, { prop?: string; name: L; text: L }> = {
+  cold: {
+    name: ["A cellar vent", "Um respiro de porão"],
+    text: [
+      "A grating, low in the wall: the cellar's air comes up through it, cold as a well. That's the cold here.",
+      "Uma grade, baixa na parede: o ar do porão sobe por ela, frio como um poço. É esse o frio daqui.",
+    ],
+  },
+  lamps: {
+    name: ["A fuse box, open", "Uma caixa de fusíveis aberta"],
+    text: [
+      "The lamp's fuse box hangs open, one fuse blackened: an ordinary surge, days ago. That's why it's dead.",
+      "A caixa de fusíveis do poste está aberta, um fusível preto: uma sobrecarga comum, de dias atrás. Por isso está morto.",
+    ],
+  },
+  prints: {
+    name: ["A work glove", "Uma luva de serviço"],
+    prop: "glove",
+    text: [
+      "A rubber work glove, palm worn smooth, dropped by the rail. A hand in that leaves no lines either.",
+      "Uma luva de borracha, a palma gasta e lisa, caída junto ao corrimão. Mão nisso também não deixa linha.",
+    ],
+  },
+  residue: {
+    name: ["A tonic bottle", "Uma garrafa de tônica"],
+    prop: "bottle",
+    text: [
+      "A tonic bottle, tipped over. Tonic glows under UV — the quinine. That's the smear on the wall.",
+      "Uma garrafa de tônica, virada. Tônica brilha no UV — o quinino. É esse o borrão na parede.",
+    ],
+  },
+  voice: {
+    name: ["A radio left on", "Um rádio ligado"],
+    prop: "phone",
+    text: [
+      "A pocket radio in the snow, batteries nearly gone, still whispering a talk station. That's the voice.",
+      "Um rádio de bolso na neve, pilhas quase no fim, ainda sussurrando uma estação de conversa. É essa a voz.",
+    ],
+  },
+  insects: {
+    name: ["A glue trap", "Uma armadilha de cola"],
+    text: [
+      "A ring of fly glue on a board, put down by someone: that's what the insects died round.",
+      "Um anel de cola para moscas numa tábua, posto por alguém: foi em volta disso que os insetos morreram.",
+    ],
+  },
+};
+
+// ── the weakness, two a creature (plan 172 phase 2, F5a): one a case, proven by what it shied from ──────────────
+export const WEAKS_OF: Record<CreatureKind, readonly [Weakness, Weakness]> = {
+  shadowed: ["beam", "flare"],
+  hollow: ["rhyme", "uv"],
+  moth: ["flare", "rhyme"],
+  drowned: ["uv", "beam"],
+};
+/** A case's weakness (a written case, or an old one: the creature's own) */
+export const weakOf = (def: CaseDef): Weakness => def.weak ?? CREATURES[def.creature.kind].weak;
+const WEAK_PROOF: Record<Weakness, { kind: ClueKind; prop?: string; name: L; text: (rhyme: L) => L }> = {
+  beam: {
+    kind: "scratch",
+    prop: "post",
+    name: ["A lamp it went round", "Um poste que ela contornou"],
+    text: () => [
+      "Its trail runs straight — and here bends wide round the one lamp with a shade on it, the one that throws a hard, narrow light. It wouldn't cross that.",
+      "O rastro vem reto — e aqui faz uma curva larga em volta do único poste com cúpula, o que joga uma luz dura e estreita. Aquilo ela não atravessou.",
+    ],
+  },
+  flare: {
+    kind: "scratch",
+    prop: "ash",
+    name: ["A burnt patch", "Um trecho queimado"],
+    text: () => [
+      "Someone had a brazier here: a black round in the snow, still warm. Its trail swerves well clear of it, both ways.",
+      "Alguém teve um braseiro aqui: uma roda preta na neve, ainda morna. O rastro desvia bem longe dela, na ida e na volta.",
+    ],
+  },
+  uv: {
+    kind: "scratch",
+    name: ["A line it stopped at", "Uma linha onde ela parou"],
+    text: () => [
+      "Under the eaves the marks are thick; where the day comes in past the roof they stop on a line, and what's left there is bleached white. The sun's own violet did that.",
+      "Debaixo do beiral as marcas são grossas; onde o dia entra depois do telhado elas param numa linha, e o que sobra ali está desbotado. Foi o violeta do próprio sol.",
+    ],
+  },
+  rhyme: {
+    kind: "torn",
+    prop: "page",
+    name: ["A verse, scratched out", "Um verso, riscado"],
+    text: (rh) => [
+      `A child's rhyme book, the one page clawed through and through — as if the words themselves had hurt. What's left reads: “${rh[0]}”`,
+      `Um livro de cantigas, a única página rasgada de fora a fora — como se as próprias palavras doessem. O que sobra diz: “${rh[1]}”`,
+    ],
+  },
+};
+/** How each weakness hurts, in a line (the board's, once the theory names one) */
+export const HURT_BY: Record<Weakness, L> = {
+  beam: ["A hard, narrow light burns it bare.", "Uma luz dura e estreita a deixa nua."],
+  flare: ["Fire burns it bare.", "O fogo a deixa nua."],
+  uv: ["The violet light makes it solid.", "A luz violeta a torna sólida."],
+  rhyme: ["Its verse, said aloud, holds it still.", "O verso dela, dito em voz alta, a segura."],
+};
 /** The chime (L.A. Noire): within this of a clue not yet found, the client chimes */
 export const CHIME_R = 5;
 
@@ -320,6 +550,13 @@ export interface Clue {
   facts: string[];
   /** (plan 155 F3b) its 3D thing (public/life/clues/clues.glb's node; none: a decal or nothing) */
   prop?: string;
+  /** (plan 172 phase 2) the evidence it is; faint: easy to miss (noticed from half as far); planted: a false one —
+   *  never sent — with an innocent `cause` (the clue that explains it; on that clue, `explains` this one) */
+  ev?: Evidence;
+  faint?: boolean;
+  planted?: boolean;
+  cause?: string;
+  explains?: string;
 }
 export interface Statement {
   id: string;
@@ -369,6 +606,10 @@ export interface CaseDef {
   people: Person[];
   questions: Question[];
   creature: { kind: CreatureKind; lair: Place };
+  /** (plan 172 phase 2) laid by the matrix: "what" is named by two kinds of evidence; its weakness — one of its
+   *  creature's two (none: the creature's own) */
+  matrix?: boolean;
+  weak?: Weakness;
   /** (plan 172 phase 5) the other places "where" offers (by option id): a theory that names one sends you there */
   places?: Record<string, Place>;
   taken: { npc: string; name: string }[];
@@ -417,6 +658,8 @@ export interface CaseRun {
   /** (plan 172 phase 10) fights lost to it; the lair it moved to after the first */
   losses?: number;
   lair2?: Place;
+  /** (plan 172 phase 2) the planted evidence taken for true (strung to "what", its cause not found) */
+  fooled?: boolean;
   /** (plan 172 phase 7) what the armoury issued, by detective (uid) */
   issued?: Record<number, Issued>;
   /** (plan 155 F1b) links that didn't support the question they were strung to, counted as each was answered */
@@ -529,7 +772,20 @@ export function lostFacts(run: CaseRun): Set<string> {
 /** What a question needs linked now (its facts, less those lost) */
 export function needsOf(run: CaseRun, qid: QuestionId): string[] {
   const lost = lostFacts(run);
+  if (run.def.matrix && qid === "what") return [];
   return NEEDS[qid].filter((f) => !lost.has(f));
+}
+/** (plan 172 phase 2) A matrix case's "what" wants two kinds of evidence linked (one, if only one can be had any
+ *  more): how many `have` falls short by */
+export function evShort(run: CaseRun, have: ReadonlySet<string>): number {
+  if (!run.def.matrix) return 0;
+  const lost = lostFacts(run);
+  const can = new Set<string>();
+  for (const c of run.def.clues) for (const f of c.facts) if (evOf(f)) can.add(f);
+  for (const p of run.def.people)
+    for (const s of p.says) for (const f of s.facts) if (evOf(f) && !lost.has(f)) can.add(f);
+  const got = [...have].filter((f) => evOf(f)).length;
+  return Math.max(0, Math.min(2, can.size) - got);
 }
 
 /** (plan 172 phase 5, F2a) A question answered on the board is the **theory's**: any of its options, taken unmarked
@@ -544,9 +800,17 @@ export function answer(run: CaseRun, qid: QuestionId, option: string): "linked" 
   const have = new Set(links.flatMap((id) => pinFacts(run, id)));
   const need = needsOf(run, qid);
   if (!need.every((f) => have.has(f))) return "linked";
+  const matrix = !!run.def.matrix && qid === "what";
+  if (matrix && evShort(run, have) > 0) return "linked";
   run.answers[qid] = option;
   const wanted = new Set(NEEDS[qid]);
-  run.stretch = (run.stretch ?? 0) + links.filter((id) => !pinFacts(run, id).some((f) => wanted.has(f))).length;
+  const wants = (f: string) => (matrix ? !!evOf(f) : wanted.has(f));
+  run.stretch = (run.stretch ?? 0) + links.filter((id) => !pinFacts(run, id).some(wants)).length;
+  // (phase 2) the planted kind strung to "what" with its cause not found: taken for true — on the write-up
+  if (matrix) {
+    const plant = run.def.clues.find((c) => c.planted);
+    if (plant && links.includes(plant.id) && !(plant.cause && run.found.includes(plant.cause))) run.fooled = true;
+  }
   return null;
 }
 /** The board closed: every question has the theory's answer (right or not). */
@@ -566,6 +830,7 @@ export function reopen(run: CaseRun): boolean {
   run.stage = "open";
   run.foundAt = undefined;
   run.tools = false;
+  run.fooled = false;
   return true;
 }
 /** What the theory says (null: not said yet): the creature, its weakness, where — a place when the case knows it. */
@@ -593,7 +858,7 @@ export function toolsFor(
 
 // ── the write-up's grade (plan 155 phase 7) ──────────────────────────────────────────────────────────────────────
 export type GradeLetter = "A" | "B" | "C" | "D";
-export const GRADE_PART_IDS = ["wrong", "verdicts", "stretch", "photos", "hurt", "freed", "lost"] as const;
+export const GRADE_PART_IDS = ["wrong", "verdicts", "stretch", "photos", "hurt", "freed", "lost", "plant"] as const;
 export type GradePartId = (typeof GRADE_PART_IDS)[number];
 export interface Grade {
   letter: GradeLetter;
@@ -612,6 +877,7 @@ export const GRADE_PART_NAME: Record<GradePartId, L> = {
   hurt: ["Damage taken", "Dano sofrido"],
   freed: ["The taken left at its lair", "Quem foi levado deixado no covil"],
   lost: ["Fights lost to it (it moved lair)", "Lutas perdidas para a coisa (mudou de covil)"],
+  plant: ["A false trace taken for true", "Um vestígio falso tomado por verdadeiro"],
 };
 /** The multiplier of the solve's and the facing's pay by grade */
 export const GRADE_PAY: Record<GradeLetter, number> = { A: 1, B: 0.85, C: 0.7, D: 0.55 };
@@ -627,6 +893,8 @@ export function gradeOf(run: CaseRun, saved = !!run.freed): Grade {
       n: run.wrong + (run.reopened ?? 0) + theoryWrongs(run).length,
       pts: -12 * (run.wrong + (run.reopened ?? 0) + theoryWrongs(run).length),
     },
+    // (plan 172 phase 2) the planted evidence taken for true
+    { id: "plant", n: run.fooled ? 1 : 0, pts: run.fooled ? -8 : 0 },
     // (plan 172 phase 10) a fight lost to it
     {
       id: "lost",
@@ -732,12 +1000,36 @@ export function checkCase(def: CaseDef): string | null {
     if (!q) return `no question ${qid}`;
     if (!q.options.some((o) => o.id === q.answer)) return `${qid}: its answer isn't an option`;
     if (new Set(q.options.map((o) => o.id)).size !== q.options.length) return `${qid}: an option twice`;
+    if (def.matrix && qid === "what") continue;
     for (const f of NEEDS[qid]) if (!sources.has(f)) return `${qid}: nothing shows ${f}`;
+  }
+  if (def.matrix) {
+    // (plan 172 phase 2) what's true names one creature — its own; with the plant the set fits none, and the
+    // plant has its cause to find
+    const evs = (planted: boolean) => [
+      ...new Set(
+        [
+          ...def.clues.filter((c) => planted || !c.planted).flatMap((c) => c.facts),
+          ...def.people.flatMap((p) => p.says.flatMap((x) => x.facts)),
+        ]
+          .map(evOf)
+          .filter((e): e is Evidence => !!e),
+      ),
+    ];
+    const truly = evs(false);
+    if (truly.length < 2) return "what: fewer than two kinds of evidence";
+    if (fitting(truly).join() !== def.creature.kind) return "what: its evidence doesn't name it";
+    const plant = def.clues.find((c) => c.planted);
+    if (plant) {
+      if (fitting(evs(true)).length) return "the plant doesn't make the set impossible";
+      if (!plant.cause || !clueOf(def, plant.cause)) return "the plant has no cause to find";
+    }
+    if (!WEAKS_OF[def.creature.kind].includes(weakOf(def))) return "weak: not one of its two";
   }
   const q = (id: QuestionId) => def.questions.find((x) => x.id === id)?.answer;
   if (def.taken.length && q("who") !== def.taken[0].npc) return "who: not the taken";
   if (q("what") !== def.creature.kind) return "what: not the creature";
-  if (q("weak") !== cr.weak) return "weak: not its weakness";
+  if (q("weak") !== weakOf(def)) return "weak: not its weakness";
   if (q("where") !== "lair") return "where: not its lair";
   if (!def.title[0] || !def.brief[0]) return "no title or brief";
   return null;
@@ -748,7 +1040,7 @@ export function checkCase(def: CaseDef): string | null {
 export function giveaways(def: CaseDef): string[] {
   const out: string[] = [];
   const lair = def.creature.lair.name;
-  const weak = WEAKNESS_NAME[CREATURES[def.creature.kind].weak];
+  const weak = WEAKNESS_NAME[weakOf(def)];
   for (const c of def.clues)
     for (const i of [0, 1] as const) {
       const t = c.text[i].toLowerCase();
@@ -866,6 +1158,8 @@ export interface CaseWorld {
   open?: (x: number, y: number) => boolean;
   /** (plan 172 phase 15) false: Vortex brings none of these (under rank 4) — unless there's no one else to */
   vortex?: boolean;
+  /** (plan 172 phases 2, 15) false: laid to be named without the meter or the recorder (under rank 4) */
+  senior?: boolean;
 }
 
 export function rng(seed: number): () => number {
@@ -1141,46 +1435,66 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     facts: ["who"],
     prop: item.prop,
   });
-  // what-a: a hand on the door, the post, the bark — the fingerprint kit's (whose hand: not a person's)
-  const handText: Record<CreatureKind, L> = {
-    shadowed: ln(
-      "Dusted: a hand with no lines at all — smooth as the inside of a glove. Soot where the fingers were.",
-      "Pó revelador: uma mão sem linha nenhuma — lisa como o forro de uma luva. Fuligem onde ficaram os dedos.",
-    ),
-    hollow: ln(
-      "Dusted: a hand far too long, the whorls like tree rings. Sap in the grooves.",
-      "Pó revelador: uma mão comprida demais, as digitais como anéis de árvore. Seiva nos sulcos.",
-    ),
-    moth: ln(
-      "Dusted: no fingers — a fan of fine lines, like a wing pressed to the glass.",
-      "Pó revelador: sem dedos — um leque de linhas finas, como uma asa apertada no vidro.",
-    ),
-    drowned: ln(
-      "Dusted: a small hand, wrinkled as if it had been in water for hours. The print is still wet.",
-      "Pó revelador: uma mão pequena, enrugada como se estivesse na água há horas. A marca ainda está molhada.",
-    ),
-  };
-  add({
-    kind: "hand",
-    ...nearOpen(2, 6),
-    z: 1,
-    tool: "printkit",
-    name: ln("A handprint", "Uma marca de mão"),
-    text: handText[creature],
-    facts: ["what-a"],
-    prop: "post",
+  // (plan 172 phase 2) what: the matrix — its kinds of evidence (one of them faint), and one planted kind with its
+  // innocent cause beside it. Under Senior, only what's read without the meter or the recorder is laid (the voice,
+  // then, is in a witness's account).
+  const senior = w.senior !== false;
+  const readable = (e: Evidence) => senior || (EV_TOOL[e] !== "meter" && EV_TOOL[e] !== "recorder");
+  const mine = EV_OF[creature];
+  const laid = shuffled(r, mine.filter(readable));
+  const faintOne = laid.length >= 3 ? laid[laid.length - 1] : null;
+  for (const e of laid) {
+    const ec = EV_CLUE[e];
+    add({
+      kind: ec.kind,
+      ...nearOpen(2, 9),
+      z: ec.z,
+      tool: EV_TOOL[e],
+      name: ec.name,
+      text: e === faintOne ? ec.faint : ec.text,
+      facts: [`ev:${e}`],
+      ...(ec.prop ? { prop: ec.prop } : {}),
+      ev: e,
+      ...(e === faintOne ? { faint: true } : {}),
+    });
+  }
+  const plantKind = pick(
+    r,
+    EVIDENCE.filter((e) => !mine.includes(e) && readable(e)),
+  );
+  const pc = EV_CLUE[plantKind];
+  const plant = add({
+    kind: pc.kind,
+    ...nearOpen(3, 9),
+    z: pc.z,
+    tool: EV_TOOL[plantKind],
+    name: pc.name,
+    text: pc.text,
+    facts: [`ev:${plantKind}`],
+    ...(pc.prop ? { prop: pc.prop } : {}),
+    ev: plantKind,
+    planted: true,
   });
-  // what-b: the creature's own mark (its tool)
-  add({
-    kind: cr.mark.kind,
-    ...nearOpen(3, 8),
-    z: cr.mark.kind === "mark" ? 1 : 0,
-    tool: cr.mark.tool,
-    name: cr.mark.name,
-    text: cr.mark.text,
-    facts: ["what-b"],
-    prop: cr.mark.prop,
+  const cz = EV_CAUSE[plantKind];
+  const causeAt = (() => {
+    for (let i = 0; i < 12; i++) {
+      const q = near(r, plant, 1.2, 3);
+      if (open(q.x, q.y)) return q;
+    }
+    return near(r, plant, 1.2, 3);
+  })();
+  const cause = add({
+    kind: "stray",
+    ...causeAt,
+    z: 0,
+    tool: "eye",
+    name: cz.name,
+    text: cz.text,
+    facts: [],
+    ...(cz.prop ? { prop: cz.prop } : {}),
+    explains: plant.id,
   });
+  plant.cause = cause.id;
   // where-a: its trail toward the lair (eye) — a bearing, never the place (plan 155)
   const way = BEARINGS[lairBear];
   const trail = add({
@@ -1193,25 +1507,19 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     facts: ["where-a"],
     prop: cr.trail.prop,
   });
-  // weak: a page with its rhyme (eye) — the rhyme only (plan 155); Vortex's a glitch instead
+  // weak (plan 172 phase 2, F5a): one of its two, proven by what it shied from on its way
+  const weak = pick(r, WEAKS_OF[creature]);
   const rhyme = RHYMES[creature];
+  const wp = WEAK_PROOF[weak];
   add({
-    kind: vortex ? "glitch" : "page",
+    kind: wp.kind,
     ...nearOpen(4, 10),
-    z: vortex ? 1 : 0,
+    z: 0,
     tool: "eye",
-    name: vortex ? ln("A glitch in the air", "Uma falha no ar") : ln("A torn page", "Uma página rasgada"),
-    text: vortex
-      ? ln(
-          `*kkzzt* — the air stutters and shows a page: “${rhyme[0]}”`,
-          `*kkzzt* — o ar gagueja e mostra uma página: “${rhyme[1]}”`,
-        )
-      : ln(
-          `A page torn from a children's book, one rhyme on it: “${rhyme[0]}”`,
-          `Uma página arrancada de um livro infantil, com uma cantiga só: “${rhyme[1]}”`,
-        ),
+    name: wp.name,
+    text: wp.text(rhyme),
     facts: ["weak"],
-    ...(vortex ? {} : { prop: "page" }),
+    ...(wp.prop ? { prop: wp.prop } : {}),
   });
   // (plan 155) a red herring: true, and nothing to do with it
   const stray = pick(r, STRAYS);
@@ -1273,7 +1581,25 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     };
   };
   const liarSays: Omit<Statement, "id">[] = [
-    { q: ln("Did you hear anything?", "Você ouviu alguma coisa?"), a: cr.heard, is: "doubt", facts: ["what-b"] },
+    mine.includes("voice")
+      ? {
+          q: ln("Did you hear anything?", "Você ouviu alguma coisa?"),
+          a: ln(
+            "A voice. Close — right by my ear — and when I turned there was nobody. I don't know what I heard.",
+            "Uma voz. Perto — colada no meu ouvido — e quando virei não tinha ninguém. Não sei o que ouvi.",
+          ),
+          is: "doubt",
+          facts: ["ev:voice"],
+        }
+      : {
+          q: ln("Did you hear anything?", "Você ouviu alguma coisa?"),
+          a: ln(
+            "Nothing. That's what I mean — no wind, no dogs. Nothing at all, for a minute.",
+            "Nada. É isso — sem vento, sem cachorro. Nada mesmo, por um minuto.",
+          ),
+          is: "doubt",
+          facts: [],
+        },
     shapeB
       ? {
           q: ln(`Were you out by ${S[0]} last night?`, `Você esteve perto ${de(S[1])} ontem à noite?`),
@@ -1331,9 +1657,17 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
             r() < 0.5
               ? {
                   q: ln("Did you see anything?", "Você viu alguma coisa?"),
-                  a: cr.seen,
+                  a: mine.includes("lamps")
+                    ? ln(
+                        "The lamps. They went out down the street one after another, like something walking under them — and came back on behind it.",
+                        "Os postes. Foram apagando rua abaixo, um depois do outro, como se algo andasse debaixo deles — e acendiam de novo atrás.",
+                      )
+                    : ln(
+                        "Something by the fence, standing too still. I looked again and it wasn't there. I couldn't tell you what.",
+                        "Algo junto à cerca, parado demais. Olhei de novo e não estava. Não sei dizer o quê.",
+                      ),
                   is: "truth" as const,
-                  facts: ["what-a"],
+                  facts: mine.includes("lamps") ? ["ev:lamps"] : [],
                 }
               : {
                   q: ln("Do you know who's missing?", "Você sabe quem sumiu?"),
@@ -1366,7 +1700,7 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
       id: "weak",
       q: QUESTION_TEXT.weak,
       options: WEAKNESSES.map((k) => ({ id: k, name: WEAKNESS_NAME[k] })),
-      answer: cr.weak,
+      answer: weak,
     },
     {
       id: "where",
@@ -1531,11 +1865,13 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     people,
     questions,
     creature: { kind: creature, lair: { ...at(lairSpot), name: lairName } },
+    matrix: true,
+    weak,
     places: { d1: { ...at(d1), name: d1.name }, d2: { ...at(d2), name: d2.name } },
     taken: [{ npc: takenP.npc, name: T }],
     truth: ln(
-      `${cr.name[0]} ${took[0]} ${T} by ${s0} and carried them to ${lairName[0]}. ${cr.lore[0]} ${cr.hurt[0]}`,
-      `${cr.name[1]} ${took[1]} ${T} de perto ${de(s1)} até ${lairName[1]}. ${cr.lore[1]} ${cr.hurt[1]}`,
+      `${cr.name[0]} ${took[0]} ${T} by ${s0} and carried them to ${lairName[0]}. ${cr.lore[0]} ${HURT_BY[weak][0]}`,
+      `${cr.name[1]} ${took[1]} ${T} de perto ${de(s1)} até ${lairName[1]}. ${cr.lore[1]} ${HURT_BY[weak][1]}`,
     ),
     pay: CASE.pay,
     xp: CASE.xp,
@@ -1806,6 +2142,9 @@ export interface CaseView {
     photo: boolean;
     name?: L;
     text?: L;
+    /** (plan 172 phase 2) the evidence it is (found); faint: noticed from half as far */
+    ev?: Evidence;
+    faint?: boolean;
   })[];
   people: {
     npc: string;
@@ -1854,8 +2193,12 @@ export interface CaseView {
   paid?: number;
   /** (plan 172 phase 7) who's drawn their issue at the cage (uids) */
   armed: number[];
+  /** (plan 172 phase 2) laid by the matrix: "what" wants two kinds of evidence */
+  matrix?: boolean;
+  /** (plan 172 phase 2) the creatures' files this detective has read at the agency's shelf (the matrix's rows) */
+  profiles: CreatureKind[];
 }
-export function viewOf(run: CaseRun): CaseView {
+export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = []): CaseView {
   const d = run.def;
   const found = new Set(run.found);
   // (plan 172 phase 5: the board shows the theory — never whether it's right, till the case is won)
@@ -1881,7 +2224,8 @@ export function viewOf(run: CaseRun): CaseView {
       ...(c.prop ? { prop: c.prop } : {}),
       found: found.has(c.id),
       photo: run.photos.includes(c.id),
-      ...(found.has(c.id) ? { name: c.name, text: c.text } : {}),
+      ...(found.has(c.id) ? { name: c.name, text: c.text, ...(c.ev ? { ev: c.ev } : {}) } : {}),
+      ...(c.faint ? { faint: true } : {}),
     })),
     people: d.people.map((p) => ({
       npc: p.npc,
@@ -1915,7 +2259,7 @@ export function viewOf(run: CaseRun): CaseView {
     creature: {
       kind: won ? d.creature.kind : th.kind,
       lair: won ? d.creature.lair : th.lair,
-      weak: won ? CREATURES[d.creature.kind].weak : th.weak,
+      weak: won ? weakOf(d) : th.weak,
     },
     taken: d.taken,
     stage: run.stage,
@@ -1924,11 +2268,17 @@ export function viewOf(run: CaseRun): CaseView {
     by: run.by,
     byName: run.byName,
     helpers: run.helpers,
-    ...(weakPage && found.has(weakPage.id) ? { rhyme: RHYMES[d.creature.kind] } : {}),
+    // (the verse: on what it shied from when its weakness is the rhyme — or the cage's card, the theory saying so)
+    ...((weakPage && found.has(weakPage.id) && weakOf(d) === "rhyme") ||
+    (th.weak === "rhyme" && Object.keys(run.issued ?? {}).length > 0)
+      ? { rhyme: RHYMES[d.creature.kind] }
+      : {}),
+    ...(d.matrix ? { matrix: true } : {}),
     ...(run.stage === "won" ? { truth: d.truth, grade: gradeOf(run), paid: run.paid ?? 0 } : {}),
     ...(run.freed ? { freed: true } : {}),
     pay: d.pay,
     armed: Object.keys(run.issued ?? {}).map(Number),
+    profiles: [...profiles],
   };
 }
 

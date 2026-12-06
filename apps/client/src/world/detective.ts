@@ -1,6 +1,6 @@
 import { elevOf, type ServerMessages } from "@yutopia/shared";
 import type { CaseView } from "@yutopia/shared/cases";
-import { JOBS } from "@yutopia/shared/jobs";
+import { JOBS, rankOf } from "@yutopia/shared/jobs";
 import { lang } from "@/lib/i18n";
 import {
   ASK_REACH,
@@ -16,6 +16,7 @@ import {
   omenAt,
   PHOTO_REACH,
   RHYME_R,
+  SENIOR_KIT,
   WAR_ROOM,
 } from "./case-math";
 import { brush, motif, omenSound, ring, sting, uvHum } from "./case-sound";
@@ -59,6 +60,8 @@ const mine = (room: Room | null | undefined): MeP | undefined =>
 const byteToYaw = (b: number) => ((b & 255) / 256) * 2 * Math.PI;
 const isDetective = () => hud.get().jobs.some((j) => j.job === "detective" && j.hired);
 const onDuty = () => hud.get().jobs.some((j) => j.job === "detective" && j.hired && j.onDuty);
+/** (plan 172 phase 15) my rank as a detective (1–5) */
+const rankMine = () => rankOf(hud.get().jobs.find((j) => j.job === "detective")?.xp ?? 0);
 /** the case I work on: mine, or (in the War Room, a detective with none) the wall's */
 export function workingCase(c: CaseHost): CaseView | null {
   const h = hud.get();
@@ -387,6 +390,8 @@ const NEED_WORD: Record<string, [string, string]> = {
   magnifier: ["too fine for the bare eye", "fino demais para o olho"],
   printkit: ["smooth, and touched — nothing shows", "liso, e tocado — nada aparece"],
   uv: ["only another light would show it", "só outra luz mostraria"],
+  meter: ["the air's wrong here — nothing to see", "o ar está errado aqui — nada a ver"],
+  recorder: ["a hush here, as if something were listening", "um silêncio aqui, como se algo escutasse"],
   eye: ["", ""],
 };
 /** an NPC of the town (a cast key; "vortex": Vortex) within `r` of me on my floor */
@@ -425,7 +430,7 @@ export function casePrompt(c: CaseHost): Prompt | null {
   // the kit at the agency's reception: a detective on duty without it
   const rc = JOBS.detective.place;
   if (rc && c.level === c.homeFloor() && Math.hypot(at.x - rc.x, at.y - rc.y) <= rc.r && onDuty())
-    if (KIT_ITEMS.some((k) => !hasKit(k)))
+    if (KIT_ITEMS.some((k) => !hasKit(k) && (!SENIOR_KIT.includes(k) || rankMine() >= 4)))
       return {
         objectId: "case:kit",
         kind: "case:kit",

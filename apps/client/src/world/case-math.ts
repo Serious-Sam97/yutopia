@@ -5,12 +5,22 @@
 // scene, how a creature reads (shrouded, bare, a shadow only to those not on its case), what's in a photo's frame.
 
 /** shared cases.ts CLUE_TOOLS / CLUE_REACH / CHIME_R / KIT_ITEMS / CREATURE_STATES / WAR_ROOM / AGENCY_ROOMS */
-export type ClueTool = "eye" | "magnifier" | "printkit" | "uv";
-export const CLUE_REACH: Record<ClueTool, number> = { eye: 2.2, magnifier: 1.6, printkit: 1.4, uv: 7 };
+export type ClueTool = "eye" | "magnifier" | "printkit" | "uv" | "meter" | "recorder";
+export const CLUE_REACH: Record<ClueTool, number> = {
+  eye: 2.2,
+  magnifier: 1.6,
+  printkit: 1.4,
+  uv: 7,
+  meter: 2.4,
+  recorder: 3,
+};
 export const CHIME_R = 5;
-export const KIT_ITEMS = ["magnifier", "printkit"] as const;
+export const KIT_ITEMS = ["magnifier", "printkit", "meter", "recorder"] as const;
+/** (plan 172 phase 15) a Senior's (rank 4) */
+export const SENIOR_KIT: readonly string[] = ["meter", "recorder"];
 export type KitItem = (typeof KIT_ITEMS)[number];
-export const isKitItem = (k: unknown): k is KitItem => k === "magnifier" || k === "printkit";
+export const isKitItem = (k: unknown): k is KitItem =>
+  k === "magnifier" || k === "printkit" || k === "meter" || k === "recorder";
 export const CREATURE_STATES = [
   "lurk",
   "stalk",
@@ -124,7 +134,9 @@ export function lookAt(
     best.tool === "eye" ||
     best.tool === "uv" ||
     (best.tool === "magnifier" && hand.held === "magnifier") ||
-    (best.tool === "printkit" && hand.held === "printkit");
+    (best.tool === "printkit" && hand.held === "printkit") ||
+    (best.tool === "meter" && hand.held === "meter") ||
+    (best.tool === "recorder" && hand.held === "recorder");
   return ok ? { id: best.id, ok: true } : { id: best.id, ok: false, need: best.tool };
 }
 

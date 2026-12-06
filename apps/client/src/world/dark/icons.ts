@@ -107,6 +107,11 @@ export const ICON: Record<ItemId, string> = {
     '<svg viewBox="0 0 48 48"><rect x="8" y="6" width="26" height="34" rx="1" fill="rgba(191,224,240,.75)" stroke="#8ab4c8" stroke-width="1.4"/><rect x="14" y="10" width="26" height="34" rx="1" fill="rgba(191,224,240,.9)" stroke="#8ab4c8" stroke-width="1.4"/><path d="M19 16l8-4M19 22l12-6" stroke="#fff" stroke-width="1.6" opacity=".8"/></svg>', // (plan 149 F4a) the detective's kit
   magnifier:
     '<svg viewBox="0 0 48 48"><circle cx="20" cy="20" r="12" fill="rgba(207,230,239,.55)" stroke="#b08a3e" stroke-width="3.5"/><path d="M14 16q4-5 9-4" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/><path d="M29 29l12 12" stroke="#5a3a24" stroke-width="6" stroke-linecap="round"/><path d="M28.5 28.5l3 3" stroke="#b08a3e" stroke-width="7"/></svg>',
+  // (plan 172) the meter and the recorder
+  meter:
+    '<svg viewBox="0 0 48 48"><rect x="13" y="6" width="22" height="36" rx="4" fill="#2b2f36"/><rect x="16" y="10" width="16" height="12" rx="2" fill="#e9e2cf"/><path d="M24 21l-5-8" stroke="#b8322a" stroke-width="1.8"/><circle cx="24" cy="21" r="1.4" fill="#26282c"/><rect x="18" y="28" width="12" height="3" rx="1" fill="#8a9098"/><circle cx="24" cy="36" r="2.2" fill="#6fb1d6"/></svg>',
+  recorder:
+    '<svg viewBox="0 0 48 48"><rect x="5" y="13" width="38" height="24" rx="3" fill="#3a332b"/><rect x="9" y="17" width="30" height="12" rx="2" fill="#1c1c1c"/><circle cx="17" cy="23" r="4" fill="none" stroke="#d8d2c4" stroke-width="1.6"/><circle cx="31" cy="23" r="4" fill="none" stroke="#d8d2c4" stroke-width="1.6"/><rect x="10" y="31" width="5" height="3" fill="#b8322a"/><rect x="17" y="31" width="5" height="3" fill="#8a9098"/><rect x="24" y="31" width="5" height="3" fill="#8a9098"/></svg>',
   printkit:
     '<svg viewBox="0 0 48 48"><rect x="6" y="16" width="36" height="24" rx="3" fill="#26282c"/><rect x="6" y="24" width="36" height="2.5" fill="#8a9098"/><path d="M18 16v-5h12v5" stroke="#1c1c1c" stroke-width="3" fill="none"/><circle cx="33" cy="33" r="4.5" fill="none" stroke="#d8d2c4" stroke-width="1.2"/><path d="M30.5 33q2.5-3 5 0M31 35q2-2 4 0" stroke="#d8d2c4" stroke-width="1" fill="none"/></svg>',
 };

@@ -60,6 +60,8 @@ export const STRINGS: Record<string, readonly [string, string]> = {
   dark_item_glass: ["Glass panes", "Vidros"],
   dark_item_magnifier: ["Magnifier", "Lupa"],
   dark_item_printkit: ["Fingerprint kit", "Kit de digitais"],
+  dark_item_meter: ["Cold meter", "Medidor de frio"],
+  dark_item_recorder: ["Recorder", "Gravador"],
   // (plan 103) the skateboards: named by their shape, the maker and the model (invented: the skate manifest's)
   dark_item_board_vert_classic: ["Vert board (Varlow Comet)", "Skate vertical (Varlow Comet)"],
   dark_item_board_vert_fish: ["Vert board (Varlow Marlin)", "Skate vertical (Varlow Marlin)"],
@@ -385,6 +387,14 @@ export const STRINGS: Record<string, readonly [string, string]> = {
   dark_desc_magnifier: [
     "For the clues too fine for the eye. Hold it from a quick slot near one and look (E).",
     "Para as pistas finas demais para o olho. Segure-a num atalho perto de uma e examine (E).",
+  ],
+  dark_desc_meter: [
+    "A needle that falls where a place stays cold. Hold it from a quick slot and read it (E).",
+    "Uma agulha que cai onde um lugar não esquenta. Segure-o num atalho e leia (E).",
+  ],
+  dark_desc_recorder: [
+    "A tape recorder: played back, what was under the hiss. Hold it from a quick slot and record (E).",
+    "Um gravador de fita: tocado de volta, o que havia sob o chiado. Segure-o num atalho e grave (E).",
   ],
   dark_desc_printkit: [
     "Powder and a brush: whose hand was here. Hold it from a quick slot and dust (E).",

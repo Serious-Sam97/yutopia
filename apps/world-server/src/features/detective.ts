@@ -15,6 +15,7 @@ import {
   CREATURE_STATES,
   CREATURES,
   type CreatureBody,
+  type CreatureKind,
   clueOf,
   creatureShot,
   creatureStep,
@@ -42,6 +43,7 @@ import {
   type QuestionId,
   RHYMES,
   reopen,
+  SENIOR_KIT,
   type Spot,
   theoryOf,
   theoryRight,
@@ -51,6 +53,7 @@ import {
   WAR_ROOM,
   WRITTEN_MAX,
   type WrittenCase,
+  weakOf,
   writtenCase,
   xpWon,
 } from "@yutopia/shared/cases";
@@ -105,6 +108,8 @@ interface Saved {
   runs: CaseRun[];
   written: WrittenCase[];
   seq: number;
+  /** (plan 172 phase 2) the creatures' files each detective has read (uid → kinds) */
+  read?: Record<number, CreatureKind[]>;
 }
 interface Out {
   run: CaseRun;
@@ -155,6 +160,12 @@ const compass = (dx: number, dy: number): L => {
   }
   return best[1];
 };
+const KIT_NAME: Record<KitItem, L> = {
+  magnifier: ["magnifier", "a lupa"],
+  printkit: ["fingerprint kit", "o kit de digitais"],
+  meter: ["cold meter", "o medidor de frio"],
+  recorder: ["recorder", "o gravador"],
+};
 const HOW_TO_FACE: Record<string, L> = {
   rhyme: ["say its rhyme by it (E)", "diga a cantiga perto dele (E)"],
   beam: ["burn it with the focused beam", "queime-o com o facho focado"],
@@ -167,6 +178,7 @@ registerFeature((room: WorldRoom) => {
   const offers = new Map<number, Offer>();
   const nextOffer = new Map<number, number>();
   const declined = new Map<number, number>();
+  const read = new Map<number, CreatureKind[]>();
   const outs = new Map<string, Out>(); // by case id
   const uv = new Set<string>(); // sessions with the torch's UV on
   const sent = new Map<number, string>(); // what each detective was last sent of their case
@@ -226,18 +238,24 @@ registerFeature((room: WorldRoom) => {
       if (run?.def?.id && Number.isFinite(run.by)) runs.set(run.by, run);
     written = (Array.isArray(r.written) ? r.written : []).map(parseWritten).filter((w): w is WrittenCase => !!w);
     seq = Number(r.seq) || 0;
+    for (const [uid, ks] of Object.entries(r.read ?? {}))
+      if (Array.isArray(ks))
+        read.set(
+          Number(uid),
+          ks.filter((k) => k in CREATURES),
+        );
   }
   const save = () => {
     saveAt = 0;
-    const rec: Saved = { v: 1, runs: [...runs.values()], written, seq };
+    const rec: Saved = { v: 1, runs: [...runs.values()], written, seq, read: Object.fromEntries(read) };
     if (!config.offline)
       void api.putDetective(rec).catch((e) => console.warn("[detective] save:", (e as Error).message));
   };
 
   // ── sending ──
   /** (plan 155) the case as seen, with where its people are now (rounded: not resent for every step) and their day */
-  const seen = (run: CaseRun): CaseView => {
-    const v = viewOf(run);
+  const seen = (run: CaseRun, to?: number): CaseView => {
+    const v = viewOf(run, read.get(to ?? run.by) ?? []);
     for (const pe of v.people) {
       if (pe.npc === "vortex") continue;
       const w = room.npcMind?.where(pe.npc);
@@ -469,6 +487,7 @@ registerFeature((room: WorldRoom) => {
     world.people = world.people.filter((q) => !busy.has(q.npc));
     // (plan 172 phase 15: the kinds their rank is brought; Vortex's from Senior)
     world.vortex = rank >= gate(DET_RANK.senior);
+    world.senior = rank >= gate(DET_RANK.senior);
     const kinds = kindsFor(world).filter((k) => rank >= gate(KIND_RANK[k]));
     if (!kinds.length)
       console.warn(
@@ -571,14 +590,16 @@ registerFeature((room: WorldRoom) => {
       return say(p, bi("Go on duty at the reception first.", "Entre em serviço na recepção primeiro."), "warn");
     const inv = invOf(p);
     if (!inv) return;
-    const lack = KIT_ITEMS.filter((t) => count(inv, t) < 1);
+    // (plan 172 phase 15: the meter and the recorder from Senior)
+    const senior = rankNow(p) >= gate(DET_RANK.senior);
+    const lack = KIT_ITEMS.filter((t) => count(inv, t) < 1 && (senior || !SENIOR_KIT.includes(t)));
     if (!lack.length) return say(p, bi("You've the whole kit.", "Você já tem o kit todo."));
     for (const t of lack) {
       const got = room.survival?.gift(p.sid, [{ id: t, n: 1 }]) ?? [];
       if (!got.some((g) => g.id === t && g.n > 0)) room.survival?.drop(t, 1, p.x, p.y, p.level, 0, p.uid);
     }
-    const en = lack.map((t) => (t === "printkit" ? "fingerprint kit" : "magnifier")).join(" and ");
-    const pt = lack.map((t) => (t === "printkit" ? "o kit de digitais" : "a lupa")).join(" e ");
+    const en = lack.map((t) => KIT_NAME[t][0]).join(", ");
+    const pt = lack.map((t) => KIT_NAME[t][1]).join(", ");
     say(p, bi(`Took the ${en}. The UV's on your torch (U).`, `Você pegou ${pt}. O UV fica na sua lanterna (U).`));
   });
   const isKit = (k: unknown): k is KitItem => typeof k === "string" && (KIT_ITEMS as readonly string[]).includes(k);
@@ -598,14 +619,7 @@ registerFeature((room: WorldRoom) => {
     if (p.gun) return say(p, bi("Put the gun away first.", "Guarde a arma primeiro."), "warn");
     const inv = invOf(p);
     if (!inv || count(inv, t) < 1)
-      return say(
-        p,
-        bi(
-          `You haven't a ${t === "printkit" ? "fingerprint kit" : "magnifier"}.`,
-          `Você não tem ${t === "printkit" ? "um kit de digitais" : "uma lupa"}.`,
-        ),
-        "warn",
-      );
+      return say(p, bi(`You haven't the ${KIT_NAME[t][0]}.`, `Você não tem ${KIT_NAME[t][1]}.`), "warn");
     if (room.transport?.hands(p)) return say(p, bi("Put the load down first.", "Largue a carga primeiro."), "warn");
     p.held = t;
     p.heldAt = Date.now();
@@ -642,19 +656,17 @@ registerFeature((room: WorldRoom) => {
     if (!run || !c || run.found.includes(c.id) || p.level !== c.level) return;
     const d = Math.hypot(p.x - c.x, p.y - c.y);
     if (d > CLUE_REACH[c.tool] + 0.4) return;
+    // (plan 172 phase 19: what it's like, never the tool for it)
     if (c.tool === "magnifier" && p.held !== "magnifier")
-      return say(
-        p,
-        bi(
-          "Too fine to make out — look closer, with the magnifier.",
-          "Fino demais para ver — olhe de perto, com a lupa.",
-        ),
-        "warn",
-      );
+      return say(p, bi("Too fine for the bare eye.", "Fino demais para o olho."), "warn");
     if (c.tool === "printkit" && p.held !== "printkit")
+      return say(p, bi("Smooth, and touched — nothing shows.", "Liso, e tocado — nada aparece."), "warn");
+    if (c.tool === "meter" && p.held !== "meter")
+      return say(p, bi("The air's wrong here — nothing to see.", "O ar está errado aqui — nada a ver."), "warn");
+    if (c.tool === "recorder" && p.held !== "recorder")
       return say(
         p,
-        bi("Something here — dust it, with the fingerprint kit.", "Tem algo aqui — passe o pó, com o kit de digitais."),
+        bi("A hush here, as if something were listening.", "Um silêncio aqui, como se algo escutasse."),
         "warn",
       );
     if (c.tool === "uv" && (!p.torch || !uv.has(p.sid) || !facing(p, c.x, c.y, 0.6)))
@@ -847,7 +859,7 @@ registerFeature((room: WorldRoom) => {
    *  UV, if they've none) — once a case each */
   const handTools = (run: CaseRun, only?: Player) => {
     // (plan 172 phases 5, 7: the kit's the theory's — a wrong theory is a wrong kit)
-    const weak = theoryOf(run).weak ?? CREATURES[run.def.creature.kind].weak;
+    const weak = theoryOf(run).weak ?? weakOf(run.def);
     run.tools = true;
     for (const q of only ? [only] : members(run)) {
       const key = `${run.def.id}:${q.uid}`;
@@ -923,6 +935,26 @@ registerFeature((room: WorldRoom) => {
     else say(p, bi("Noted on the board — your theory.", "Anotado no quadro — a sua teoria."));
     touched(run);
   });
+  // ── the shelf (plan 172 phase 2): a creature's file read in the HQ — what it leaves; kept, one's own ──
+  room.on("case:shelf", (client, m) => {
+    const p = ready(client);
+    if (!p) return;
+    const k = String(m?.kind ?? "") as CreatureKind;
+    if (!(k in CREATURES)) return;
+    if (!hired(p) || p.level !== room.home)
+      return say(
+        p,
+        bi("The files are on the agency's shelf, at the HQ.", "As fichas ficam na estante da agência, no QG."),
+        "warn",
+      );
+    const mine = read.get(p.uid) ?? [];
+    if (!mine.includes(k)) {
+      read.set(p.uid, [...mine, k]);
+      dirty();
+    }
+    sendCase(p, true);
+  });
+
   // ── the armoury (plan 172 phase 7, F6a): on a closed theory, at the reception's cage — a revolver, twelve rounds
   // counted, and the theory's preparation (a wrong theory is a wrong kit); all of it back when the case closes ──
   room.on("case:arm", (client) => {
@@ -1084,7 +1116,7 @@ registerFeature((room: WorldRoom) => {
     // (plan 172 phase 5: said as the theory has it — nothing here says whether it's right)
     const th = theoryOf(run);
     const cr = CREATURES[th.kind ?? run.def.creature.kind];
-    const how = HOW_TO_FACE[th.weak ?? cr.weak];
+    const how = HOW_TO_FACE[th.weak ?? weakOf(run.def)];
     const ln = (th.lair ?? run.def.creature.lair).name;
     const T = run.def.taken.map((t) => t.name).join(", ");
     for (const q of members(run))
@@ -1338,9 +1370,12 @@ registerFeature((room: WorldRoom) => {
     const run = caseFor(p);
     const o = run ? outs.get(run.def.id) : undefined;
     if (!run || !o) return;
+    // (plan 172 phases 2, 7: the verse is on what it shied from when that's its weakness — or on the cage's card,
+    // when the theory says the rhyme)
     const page = run.def.clues.find((c) => c.facts.includes("weak"));
-    if (!page || !run.found.includes(page.id))
-      return say(p, bi("You don't know its rhyme.", "Você não sabe a cantiga dele."), "warn");
+    const onPage = !!page && run.found.includes(page.id) && (weakOf(run.def) === "rhyme" || !run.def.matrix);
+    const onCard = theoryOf(run).weak === "rhyme" && !!run.issued?.[p.uid];
+    if (!onPage && !onCard) return say(p, bi("You don't know its rhyme.", "Você não sabe a cantiga dele."), "warn");
     if (Math.hypot(o.body.x - p.x, o.body.y - p.y) > CASE.rhymeR)
       return say(p, bi("It's too far to hear you.", "Está longe demais para ouvir você."), "warn");
     const now = Date.now();
@@ -1348,7 +1383,7 @@ registerFeature((room: WorldRoom) => {
     for (const q of players())
       if (q.level === 0 && Math.hypot(q.x - p.x, q.y - p.y) < 25)
         say(q, bi(`${p.name}: “${rh[0]}”`, `${p.name}: “${rh[1]}”`));
-    if (CREATURES[run.def.creature.kind].weak !== "rhyme") return;
+    if (weakOf(run.def) !== "rhyme") return;
     if (now - o.rhymeAt < CASE.rhymeEveryMs)
       return say(
         p,
@@ -1370,7 +1405,7 @@ registerFeature((room: WorldRoom) => {
     return best;
   };
   const burning = (o: Out, now: number) => {
-    const w = CREATURES[o.run.def.creature.kind].weak;
+    const w = weakOf(o.run.def);
     if (w === "rhyme") return now < o.body.still;
     if (w === "flare") return !!litFlares(o.body.x, o.body.y, CASE.flareR, now);
     for (const q of players()) {
@@ -1431,7 +1466,8 @@ registerFeature((room: WorldRoom) => {
   };
   const creaturesTick = (dt: number, now: number) => {
     for (const o of [...outs.values()]) {
-      const def = CREATURES[o.run.def.creature.kind];
+      // (plan 172 phase 2: its weakness is the case's — one of its two)
+      const def = { ...CREATURES[o.run.def.creature.kind], weak: weakOf(o.run.def) };
       const prey = members(o.run)
         .filter((q) => q.level === 0 && q.hp > 0 && !q.downAt)
         .map((q) => ({ id: q.sid, x: q.x, y: q.y }));

@@ -12,7 +12,11 @@ import {
   checkCase,
   creatureShot,
   creatureStep,
+  EV_OF,
+  EV_TOOL,
+  evOf,
   FIGHT,
+  fitting,
   generateCase,
   giveaways,
   gradeOf,
@@ -33,6 +37,9 @@ import {
   toolsFor,
   viewOf,
   WEAKNESS_NAME,
+  WEAKNESSES,
+  WEAKS_OF,
+  weakOf,
   writtenCase,
   xpWon,
 } from "./cases.ts";
@@ -282,10 +289,11 @@ test("(plan 155) fair cases: no giveaways, a UV clue each, shapes that vary, Por
         d.clues.some((c) => c.facts.length === 0),
         `${kind} ${seed}: a red herring`,
       );
-      // the page gives the rhyme only
+      // (plan 172 phase 2) what it shied from proves the weakness — never by its name; a rhyme's verse is on it
       const page = d.clues.find((c) => c.facts.includes("weak"));
-      assert.ok(page?.text[0].includes(RHYMES[d.creature.kind][0]));
-      assert.ok(!page?.text[0].toLowerCase().includes(WEAKNESS_NAME.flare[0].toLowerCase()));
+      assert.ok(page);
+      if (weakOf(d) === "rhyme") assert.ok(page.text[0].includes(RHYMES[d.creature.kind][0]));
+      for (const w of WEAKNESSES) assert.ok(!page.text[0].toLowerCase().includes(WEAKNESS_NAME[w][0].toLowerCase()));
       // the "where" options: only the lair fits the trail's bearing and the confession's kind of place
       const where = d.questions.find((q) => q.id === "where");
       assert.ok(
@@ -362,7 +370,8 @@ test("(plan 155) stretches and the grade: only what it needs linked is clean; sl
     clean.links[q.id] = clean.pins.filter((id) => {
       const c = d.clues.find((x) => x.id === id);
       const s = d.people.flatMap((p) => p.says).find((x) => x.id === id);
-      return (c?.facts ?? s?.facts ?? []).some((f) => NEEDS[q.id].includes(f));
+      if (c?.planted) return false;
+      return (c?.facts ?? s?.facts ?? []).some((f) => NEEDS[q.id].includes(f) || (q.id === "what" && !!evOf(f)));
     });
     assert.equal(answer(clean, q.id, q.answer), null);
   }
@@ -466,4 +475,67 @@ test("plan 172: a fight lost — on the write-up, the saved share halved, where 
   // (phase 13) the experience by the grade
   const clean = newRun(d, 1, "A", 0);
   assert.ok(xpWon({ ...clean, wrong: 9 }) < xpWon(clean) || gradeOf(clean).letter === "D");
+});
+
+test("plan 172: the matrix — two true kinds name the creature, the plant makes the set impossible and has its cause; laid without the meter under Senior; a weakness of its two, each of the eight proven", () => {
+  const weaks = new Set<string>();
+  for (const senior of [true, false])
+    for (const kind of kindsFor(world))
+      for (let seed = 1; seed <= 40; seed++) {
+        const d = generateCase(`m${seed}`, seed, kind, { ...world, senior });
+        assert.ok(d, `${kind} ${seed}`);
+        assert.equal(d.matrix, true);
+        const facts = (planted: boolean) => [
+          ...d.clues.filter((c) => planted || !c.planted).flatMap((c) => c.facts),
+          ...d.people.flatMap((p) => p.says.flatMap((x) => x.facts)),
+        ];
+        const evs = (planted: boolean) =>
+          [
+            ...new Set(
+              facts(planted)
+                .map(evOf)
+                .filter((e) => !!e),
+            ),
+          ] as (typeof EV_OF.moth)[number][];
+        assert.deepEqual(fitting(evs(false)), [d.creature.kind], `${kind} ${seed}: named`);
+        assert.ok(evs(false).length >= 2);
+        for (const e of evs(false)) assert.ok(EV_OF[d.creature.kind].includes(e));
+        assert.deepEqual(fitting(evs(true)), [], "with the plant: impossible");
+        // never from one clue: no single true kind names it
+        for (const e of evs(false)) assert.ok(fitting([e]).length === 2);
+        const plant = d.clues.find((c) => c.planted);
+        assert.ok(plant?.cause && d.clues.find((c) => c.id === plant.cause)?.explains === plant.id);
+        assert.ok(d.clues.filter((c) => c.faint).length <= 1);
+        if (!senior)
+          for (const c of d.clues) assert.ok(c.tool !== "meter" && c.tool !== "recorder", `${kind} ${seed}: ${c.id}`);
+        else for (const c of d.clues) if (c.ev) assert.equal(c.tool, EV_TOOL[c.ev]);
+        assert.ok(WEAKS_OF[d.creature.kind].includes(weakOf(d)));
+        weaks.add(`${d.creature.kind}:${weakOf(d)}`);
+        // the view never says which is planted
+        const v = viewOf(newRun(d, 1, "A", 0));
+        assert.ok(!JSON.stringify(v).includes("planted"));
+      }
+  assert.equal(weaks.size, 8, [...weaks].join(" "));
+  // the plant strung to "what" with its cause unfound: fooled, on the write-up; the cause found: not
+  const d = generateCase("mf", 5, "missing", world);
+  assert.ok(d);
+  const plant = d.clues.find((c) => c.planted);
+  assert.ok(plant?.cause);
+  for (const withCause of [false, true]) {
+    const run = newRun(d, 1, "A", 0);
+    run.found = d.clues.filter((c) => withCause || c.id !== plant.cause).map((c) => c.id);
+    run.pins = [...run.found];
+    run.links.what = [...run.found];
+    assert.equal(answer(run, "what", d.creature.kind), null);
+    assert.equal(!!run.fooled, !withCause);
+    assert.equal(gradeOf(run).parts.find((q) => q.id === "plant")?.n, withCause ? 0 : 1);
+  }
+  // one kind linked isn't enough
+  const run = newRun(d, 1, "A", 0);
+  const one = d.clues.find((c) => c.ev && !c.planted);
+  assert.ok(one);
+  run.found = [one.id];
+  run.pins = [one.id];
+  run.links.what = [one.id];
+  assert.equal(answer(run, "what", d.creature.kind), "linked");
 });

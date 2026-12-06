@@ -402,6 +402,8 @@ export interface ClientMessages {
   "case:reopen": Record<string, never>;
   /** (plan 172 phase 7) at the agency's cage, on a closed theory: the revolver, its rounds, the theory's kit */
   "case:arm": Record<string, never>;
+  /** (plan 172 phase 2) a creature's file read at the agency's shelf (in the HQ): its row of the matrix */
+  "case:shelf": { kind: string };
   "case:answer": { q: QuestionId; option: string };
   "case:wall": { on: boolean };
   "case:rhyme": Record<string, never>;

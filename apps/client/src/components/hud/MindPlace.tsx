@@ -4,10 +4,15 @@ import {
   type CaseView,
   CREATURE_KINDS,
   CREATURES,
+  EV_NAME,
+  EV_OF,
+  EVIDENCE,
   GRADE_PART_NAME,
+  HURT_BY,
   type Verdict,
   WEAKNESS_NAME,
   WEAKNESSES,
+  WEAKS_OF,
   type Weakness,
 } from "@yutopia/shared/cases";
 import { fmtMoney } from "@yutopia/shared/jobs";
@@ -398,7 +403,7 @@ export function MindPlace({ objectId }: { objectId: string }) {
                   {v.creature.weak && (
                     <div className={s.note}>
                       <b>{pt ? "O que fere: " : "What hurts it: "}</b>
-                      {WEAKNESS_NAME[v.creature.weak][L]}. {CREATURES[v.creature.kind].hurt[L]}
+                      {WEAKNESS_NAME[v.creature.weak][L]}. {HURT_BY[v.creature.weak][L]}
                     </div>
                   )}
                   {v.creature.lair && (
@@ -415,14 +420,77 @@ export function MindPlace({ objectId }: { objectId: string }) {
                       ? "Alguma coisa. Ninguém viu direito. O que a cidade conta — compare com as pistas e responda “O que os levou?” no quadro."
                       : "Something. Nobody's seen it clearly. What the town tells — weigh it against the clues, then answer “What took them?” on the board."}
                   </div>
-                  {CREATURE_KINDS.map((k) => (
-                    <div key={k} className={s.card} data-mind-lore={k}>
-                      <div className={s.name}>{CREATURES[k].name[L]}</div>
-                      <div className={s.note}>{CREATURES[k].lore[L]}</div>
-                    </div>
-                  ))}
                 </>
               )}
+              {/* (plan 172 phase 2) the matrix: what each leaves — a row filled once its file's been read at the
+                  agency's shelf; what I've found ticked along the top */}
+              <div className={s.card} data-mind-matrix="">
+                <div className={s.lane} style={{ marginTop: 0 }}>
+                  {pt ? "O que cada uma deixa" : "What each leaves"}
+                </div>
+                <table style={{ width: "100%", fontSize: 11, borderCollapse: "collapse" }}>
+                  <thead>
+                    <tr>
+                      <th />
+                      {EVIDENCE.map((e) => {
+                        const have = v.clues.some((c) => c.found && c.ev === e);
+                        return (
+                          <th
+                            key={e}
+                            style={{ fontWeight: have ? 700 : 400, opacity: have ? 1 : 0.55, padding: "2px 3px" }}
+                            data-mind-ev={`${e}:${have ? 1 : 0}`}
+                          >
+                            {EV_NAME[e][L]}
+                            {have ? " ✓" : ""}
+                          </th>
+                        );
+                      })}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {CREATURE_KINDS.map((k) => {
+                      const known = v.profiles.includes(k);
+                      return (
+                        <tr key={k} data-mind-profile={`${k}:${known ? 1 : 0}`}>
+                          <td style={{ padding: "3px 4px 3px 0", whiteSpace: "nowrap" }}>
+                            {CREATURES[k].name[L]}
+                            {!known && canAct && (
+                              <button
+                                type="button"
+                                className={s.string}
+                                style={{ marginLeft: 6 }}
+                                onClick={() => send?.("case:shelf", { kind: k })}
+                                data-mind-shelf={k}
+                              >
+                                {pt ? "ler a ficha" : "read its file"}
+                              </button>
+                            )}
+                          </td>
+                          {EVIDENCE.map((e) => (
+                            <td key={e} style={{ textAlign: "center" }}>
+                              {known ? (EV_OF[k].includes(e) ? "●" : "") : "?"}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <div className={s.note} style={{ fontSize: 11 }}>
+                  {pt
+                    ? "Duas marcas verdadeiras nomeiam uma só. Se as que você achou não cabem em nenhuma, uma delas é falsa — ache a causa. As fichas ficam na estante da agência, no QG."
+                    : "Two true kinds name one. If what you've found fits none, one of them is false — find its cause. The files are on the agency's shelf, at the HQ."}
+                </div>
+                {v.profiles.map((k) => (
+                  <div key={k} className={s.note} data-mind-lore={k}>
+                    <b>{CREATURES[k].name[L]}.</b> {CREATURES[k].lore[L]}{" "}
+                    <i>
+                      {pt ? "Cede a: " : "Yields to: "}
+                      {WEAKS_OF[k].map((w) => WEAKNESS_NAME[w][L]).join(pt ? " ou " : " or ")}.
+                    </i>
+                  </div>
+                ))}
+              </div>
               <div className={`${s.card} ${s.dark}`} data-mind-weak="">
                 <div className={s.lane} style={{ marginTop: 0, color: "#f1e7cf" }}>
                   {pt ? "O que pode feri-lo" : "What might hurt it"}

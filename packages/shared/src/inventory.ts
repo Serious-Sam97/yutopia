@@ -87,6 +87,9 @@ export const STACKS = {
   // slot, held from a quick slot (shared held.ts; the UV's the torch's — plan 87)
   magnifier: 1,
   printkit: 1,
+  // (plan 172 phase 15) a Senior's: the meter (cold) and the recorder (a voice under the hiss)
+  meter: 1,
+  recorder: 1,
   // (plan 151) a food order eaten: pizza slices from the pizza boxes (bread's the bakery's — the animals' too)
   pizza: 6,
 } as const;
@@ -279,6 +282,8 @@ export const SIZE: Record<ItemId, [number, number]> = {
   // (plan 149)
   magnifier: [2, 1],
   printkit: [2, 2],
+  meter: [1, 2],
+  recorder: [2, 1],
 };
 /** A thing's cells lying at `r`. */
 export const sizeOf = (id: ItemId, r: 0 | 1): [number, number] => {

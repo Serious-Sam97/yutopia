@@ -388,3 +388,29 @@ phase, with what's still left.
 - **Left:** the cage is the reception's desk, not a model of its own; the torch's lens, the floodlamp, the fire
   bottle and the verse card aren't things (the kit is still flares or a torch); a receptionist at the desk; the
   client's statement judged.
+
+### Phase 2 — the matrix, two weaknesses a creature
+
+- Shared `cases.ts`: `EVIDENCE` (cold, lamps, prints, residue, voice, insects), `EV_TOOL`, `EV_OF` (the plan's table),
+  `fitting()`, `evOf()`. A generated case (`def.matrix`) lays its creature's kinds as clues in the same words
+  whatever left them (`EV_CLUE` — the old 1:1 hand and mark clues are gone from generated cases), one of three
+  **faint** (its weaker text; `Clue.faint`), and one **planted** kind (never in the view) with its innocent cause a
+  clue beside it (`EV_CAUSE`, `explains`). Under Senior (`CaseWorld.senior === false`) nothing needs the meter or
+  the recorder: the voice is in a witness's account, the lamps too.
+- "What" on a matrix case wants two kinds of evidence linked (`evShort`), not what-a/what-b; the plant strung to it
+  with its cause not found is `run.fooled` — −8 on the write-up (the "plant" part). `checkCase` proves each case:
+  the true kinds name its creature alone, with the plant the set fits none, the plant has a cause.
+- **Weakness**: `WEAKS_OF` — two a creature, one a case (`def.weak`, `weakOf(def)`), proven by what it shied from
+  (`WEAK_PROOF`: a shaded lamp gone round, a burnt patch, a daylight line where the marks bleach, a verse clawed
+  through — kinds "scratch" and "torn" used at last). The server's burning, the rhyme, the kit and the lines read
+  `weakOf`. The verse is known from the clawed page when the weakness is the rhyme, or from the cage when the theory
+  says so.
+- New tools **meter** and **recorder** (items: shared `inventory`/`held`, the API's `STACKS`, strings, icons), in
+  the kit from Senior; the server's and the client's look rules; the prompts say what the thing is like.
+- **The notebook's matrix** (Mind Place → profiles): the six kinds along the top (ticked as found), a row a
+  creature — filled only for files read at the agency's shelf (`case:shelf`, in the HQ; kept per detective in the
+  saved record), with its lore and the two things it yields to. The lore of all four is no longer given.
+- **Left:** written (God mode) cases are still the old model (phase 14); the meter and the recorder have no model
+  in the hand (`person3d.ts` is another session's — phase 16) and are "hold, E" like the glass; the shelf is a
+  button in the notebook that works anywhere in the HQ, not a thing in a room; the old lore texts still mention
+  each creature's old marks.
