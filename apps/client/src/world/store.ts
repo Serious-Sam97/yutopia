@@ -759,6 +759,8 @@ export interface HudState {
   crimeBoard: import("@yutopia/shared/crime").CrimeBoard | null;
   crimeAimed: { by: string; sid: string; until: number } | null;
   crimeWire: number | null;
+  /** (plan 170 phase 2) pepper spray in my eyes till (Date.now) */
+  crimeSpray: number;
   /** (plan 148) the builder's: mine as the server last told it (my contract, the chop, the saw, the hammer); the board
    *  and my rank; the build costs as the Economy has them (and whether the shops charge); loose logs aboard each car
    *  (its transport key); the build view's ghost's bill (what it'd cost — null: nothing to pay or costs off); a piece
@@ -1005,6 +1007,7 @@ const initial: HudState = {
   crimeBoard: null,
   crimeAimed: null,
   crimeWire: null,
+  crimeSpray: 0,
   builder: null,
   builderBoard: null,
   builderCosts: null,

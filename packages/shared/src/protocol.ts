@@ -323,6 +323,8 @@ export interface ClientMessages {
   "crime:picking": { id: string };
   "crime:pickfail": { id: string; gaveUp?: boolean };
   "crime:burner": { on: boolean };
+  // (plan 170 phase 2) a shouted line at gunpoint (shared crime.ts SHOUTS' index)
+  "crime:shout": { line: number };
   // (plan 148) the builder's: a tool from the pack into the hands (null: put away); an axe's swing at a tree (its cell);
   // the log in my hands sawn, or the logs aboard a vehicle stopped by the saw; the tools at the yard's rack; bricks or
   // glass at Hardware; the board asked for, a contract taken or given up; a piece hammered (my build's), a sledge's
@@ -1177,6 +1179,9 @@ export interface ServerMessages {
   "crime:board": CrimeBoard;
   "crime:aimed": CrimeAimed;
   "crime:locked": { id: string };
+  // (plan 170 phase 2) someone's shout near (its line); pepper spray in my eyes
+  "crime:shout": { sid: string; line: number };
+  "crime:spray": { ms: number; npc: string };
   // (plan 153) a shop's alarm bell ringing (a robbery: where, how long)
   "crime:bell": { x: number; y: number; level: number; ms: number };
   // (plan 148) the trees cut ("i,j" → stump or sapling: the whole set); mine (my contract, the chop, the saw, the

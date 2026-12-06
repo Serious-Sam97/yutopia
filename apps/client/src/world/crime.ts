@@ -1,5 +1,5 @@
 import type { ServerMessages } from "@yutopia/shared";
-import type { CrimeSelf } from "@yutopia/shared/crime";
+import { type CrimeSelf, SHOUTS } from "@yutopia/shared/crime";
 import { fmtMoney } from "@yutopia/shared/jobs";
 import { lang } from "@/lib/i18n";
 import type { WorldController } from "./controller";
@@ -57,6 +57,17 @@ export function crimeMessages(room: Room, c: CrimeHost) {
     if (hud.get().panel.kind && hud.get().panel.kind !== "lockpick") return;
     if (hud.get().panel.kind !== "lockpick") c.send("crime:picking", { id: m.id });
     hud.set({ panel: { kind: "lockpick", objectId: m.id } });
+  });
+  // (plan 170 phase 2) a shout near: its line in the feed (mine too); pepper spray: blind a while
+  room.onMessage("crime:shout", (m: ServerMessages["crime:shout"]) => {
+    const who = room.state.players.get(m.sid);
+    const l = SHOUTS[m.line];
+    if (!who || !l) return;
+    lampFeed(`${m.sid === room.sessionId ? (pt() ? "Você" : "You") : who.name}: “${pt() ? l[1] : l[0]}”`, "warn");
+  });
+  room.onMessage("crime:spray", (m: ServerMessages["crime:spray"]) => {
+    hud.set({ crimeSpray: Date.now() + m.ms });
+    lampFeed(pt() ? "Spray de pimenta nos olhos!" : "Pepper spray in your eyes!", "warn");
   });
   // (plan 153 phase 3) a shop's alarm bell: rung while it lasts, quieter the further I am
   room.onMessage("crime:bell", (m: ServerMessages["crime:bell"]) => {
@@ -200,6 +211,25 @@ export function crimeTick(c: CrimeHost) {
 }
 
 let beatAt = 0;
+/** (plan 170 phase 2) a held-up townsperson's acts: hands up, on their knees, on their face */
+const HELD_ACTS = ["hands", "law-kneel", "prone"];
+
+/** (plan 170 phase 2) A gun out, on foot, no badge: G shouts — "Hands up!" till someone I hold has them up, then
+ *  "Down!" —, Z "Wallet, now!". True if taken. */
+export function crimeKey(c: Pick<CrimeHost, "room" | "send" | "cars">, e: KeyboardEvent): boolean {
+  if ((e.code !== "KeyG" && e.code !== "KeyZ") || e.repeat) return false;
+  const me = mine(c.room);
+  if (!me || !me.gun || me.busy || me.downAt || c.cars?.inCar()) return false;
+  if (String(me.jobs ?? "").includes("police")) return false;
+  const vs = hud.get().crime?.victims ?? [];
+  if (e.code === "KeyZ") {
+    if (!vs.length) return false;
+    c.send("crime:shout", { line: 2 });
+    return true;
+  }
+  c.send("crime:shout", { line: vs.length && vs.every((v) => v.stance !== "freeze") ? 1 : 0 });
+  return true;
+}
 
 // ── E's prompts: their cash, the fence ──
 const TAKEN_MS = 25_000;
@@ -231,8 +261,8 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
   const npcs: { id: string; act: string; level: number; x: number; y: number; name: string }[] = [];
   room.state.npcs?.forEach((n, id) => {
     // (plan 170 phase 0: only those I hold — someone else's hold-up isn't mine to take from)
-    if (n.act === "hands" && (hud.get().crime?.held?.includes(id) ?? true))
-      npcs.push({ id, act: n.act, level: n.level, x: n.x, y: n.y, name: n.name });
+    if (HELD_ACTS.includes(n.act) && (hud.get().crime?.held?.includes(id) ?? true))
+      npcs.push({ id, act: "hands", level: n.level, x: n.x, y: n.y, name: n.name });
   });
   const players: TakePlayer[] = [];
   room.state.players.forEach((p, sid) => {

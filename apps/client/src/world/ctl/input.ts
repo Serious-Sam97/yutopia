@@ -2,6 +2,7 @@ import { lampWanted } from "@/lib/lamp";
 import { mixer } from "../audio";
 import { builderMouse } from "../builder";
 import type { WorldController } from "../controller";
+import { crimeKey } from "../crime";
 import { caseKey } from "../detective";
 import { lawHandsKey, lawKey, lawMouse, lawPatrolKey, lawWheelKey } from "../law";
 import { hud } from "../store";
@@ -240,6 +241,11 @@ export class Input {
     // (plan 146) R: a crime I saw reported (its card up, no gun out), or the taser's fresh cartridge — before R's
     // camera-behind-me; H: hands up (the dark's first aid takes it first while I'm hurt with one: dark/index.ts)
     if (!e.metaKey && !e.ctrlKey && lawKey(this.c, e)) {
+      e.preventDefault();
+      return;
+    }
+    // (plan 170 phase 2) G / Z with a gun out: the shouts at gunpoint
+    if (!e.metaKey && !e.ctrlKey && crimeKey(this.c, e)) {
       e.preventDefault();
       return;
     }

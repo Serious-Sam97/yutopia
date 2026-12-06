@@ -387,10 +387,14 @@ export class WorldRoom extends Room<WorldState> {
       mode: string;
       act: string;
       work: { building: string; job: string } | null;
+      /** (plan 170 phase 2) what they are (at work or not), where they live, their look's JSON */
+      job?: string;
+      home?: string;
+      look?: string;
     } | null;
     /** (plan 147) hands up (or `act` "fill": the bag at the till), facing (x, y), still for `ms` */
     handsUp(key: string, ms: number, x: number, y: number, act?: string): boolean;
-    runFrom(key: string, x: number, y: number): void;
+    runFrom(key: string, x: number, y: number, far?: number, ms?: number): void;
     /** (plan 147) their own gun out at (x, y) for `ms` (act "draw") */
     draw(key: string, ms: number, x: number, y: number): boolean;
     letGo(key: string): void;

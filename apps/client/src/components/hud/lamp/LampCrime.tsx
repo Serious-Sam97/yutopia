@@ -14,11 +14,28 @@ import { useWorld } from "../ctx";
 // till the fence cleans it); my order's card top left (Transport's errand's look: the car, its clock, where to); and the
 // hotwire's ring at the wheel.
 
+const NONE: NonNullable<import("@yutopia/shared/crime").CrimeSelf["victims"]> = [];
+/** (plan 170 phase 2) how a held person seems, how their body is — the card's words (no bar: read them) */
+const MOOD: Record<string, readonly [string, string]> = {
+  defiant: ["won't be told", "não obedece"],
+  wary: ["wary — stalling", "desconfiado — enrolando"],
+  scared: ["scared", "com medo"],
+  terrified: ["terrified", "apavorado"],
+};
+const STANCE: Record<string, readonly [string, string]> = {
+  freeze: ["standing", "de pé"],
+  hands: ["hands up", "mãos ao alto"],
+  kneel: ["on their knees", "de joelhos"],
+  prone: ["face down", "de bruços"],
+};
+
 /** the cards in the law's column, top middle (LampLaw draws them there) */
 export function CrimeCards() {
   const aimed = useHud((s) => s.crimeAimed);
   const bag = useHud((s) => s.crime?.bag ?? null);
   const take = useHud((s) => s.crime?.take ?? null);
+  const victims = useHud((s) => s.crime?.victims ?? NONE);
+  const spray = useHud((s) => s.crimeSpray);
   const w = useWorld();
   const [far, setFar] = useState(0);
   const [, tick] = useState(0);
@@ -30,10 +47,10 @@ export function CrimeCards() {
   }, [bag, w]);
   // (my hands up already: the card's said its piece; the handover's and the police's clocks)
   useEffect(() => {
-    if (!aimed && !take && !bag) return;
-    const id = setInterval(() => tick((n) => n + 1), take ? 100 : 400);
+    if (!aimed && !take && !bag && spray < Date.now()) return;
+    const id = setInterval(() => tick((n) => n + 1), take || spray > Date.now() ? 100 : 400);
     return () => clearInterval(id);
-  }, [aimed, take, bag]);
+  }, [aimed, take, bag, spray]);
   const pt = lang() === "pt";
   const me = w?.room?.state.players.get(w.room.sessionId);
   const handsUp = !!me && lawBits(me.law ?? 0).hands;
@@ -50,12 +67,50 @@ export function CrimeCards() {
           <span className="l-errand-bar" style={{ width: 120 }}>
             <i
               style={{
-                width: `${Math.round(Math.max(0, Math.min(1, 1 - (take.until - Date.now()) / TAKE_MS)) * 100)}%`,
+                width: `${Math.round(Math.max(0, Math.min(1, 1 - (take.until - Date.now()) / (take.ms || TAKE_MS))) * 100)}%`,
                 background: "#8fd28a",
               }}
             />
           </span>
           <span>{pt ? "fique perto" : "stay close"}</span>
+        </div>
+      )}
+      {/* (plan 170 phase 2) pepper spray: the world white, clearing as it wears off */}
+      {spray > Date.now() && (
+        <div
+          aria-hidden
+          data-crime-spray
+          style={{
+            position: "fixed",
+            inset: 0,
+            pointerEvents: "none",
+            zIndex: 40,
+            background: "radial-gradient(circle, rgba(255,246,230,.97) 30%, rgba(255,214,170,.9) 100%)",
+            opacity: Math.min(1, (spray - Date.now()) / 1500),
+          }}
+        />
+      )}
+      {victims.length > 0 && !bag && (
+        <div className="l-feed l-law-card" data-crime-victims={victims.length}>
+          <span className="l-cap">{pt ? "Na mira" : "At gunpoint"}</span>
+          {victims.slice(0, 3).map((v) => (
+            <span key={v.id} data-crime-victim={v.mood} data-crime-stance={v.stance}>
+              <b>{(w?.room?.state.npcs?.get(v.id)?.name ?? "").split(" ")[0]}</b> —{" "}
+              {(MOOD[v.mood] ?? MOOD.wary)[pt ? 1 : 0]}, {(STANCE[v.stance] ?? STANCE.hands)[pt ? 1 : 0]}
+              {v.taken ? (pt ? " · já entregou" : " · gave it up") : ""}
+            </span>
+          ))}
+          <span>
+            <span className="l-key sm">G</span>{" "}
+            {victims.every((v) => v.stance !== "freeze")
+              ? pt
+                ? "“No chão!”"
+                : "“Down!”"
+              : pt
+                ? "“Mãos pra cima!”"
+                : "“Hands up!”"}{" "}
+            <span className="l-key sm">Z</span> {pt ? "“A carteira!”" : "“Wallet!”"}
+          </span>
         </div>
       )}
       {onMe && aimed && (

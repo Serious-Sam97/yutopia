@@ -249,3 +249,22 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   read once when someone comes (memory wins), written on the think when changed; the day read when the room wakes or
   the day turns. Offline and tests go through `CrimeHooks.kept/keptOf/dayKept/dayOf`. The client's "your hot cash is
   gone (the town restarted)" and its localStorage went.
+- **Phase 2 — fear** (2026-12-06, F1a). The roll is gone (`temperFor`, the 20 s of hands, the three-shot draw by
+  hash). Shared `crime.ts`: `nerveOf` (by job, a little by who), `fearStart/fearRate/fearStep` (the muzzle on them —
+  head, close, a long gun, night more; friends less — and off them), `stanceFor` (freeze → hands → kneel → prone;
+  ordered, sooner), `fearMood`, `handoverMs` (3 s wary … 0.8 s scared, dropped when terrified), `carries`,
+  `wouldDraw`, `wouldBolt`, `SHOUTS`, the pleading and defiant lines. Server `features/crime-fear.ts`: a victim a
+  townsperson, stepped each 250 ms (fear's clock is the law's scale in tests); stands and stares till the fear's
+  past their nerve; the body by stance (acts `freeze`, `hands`, `law-kneel`, `prone` — never up again while the gun's
+  on them); pleads while wary; the hand-over at fear's speed (pulled back if you step off); the muzzle off 1.2 s —
+  the few who carry draw (a revolver: plan 147's shots; pepper spray inside 4.5 m: `crime:spray`, no aim for 4 s) and
+  the drained bolt (`runFrom` with a reach: 45 m, 40 s away). `crime:shout` (a line: fear, each less than the last;
+  "Down!" orders the next stance; "Wallet, now!" starts the hand-over), a shot fired near (once, big: arms →
+  `CrimeHooks.shot`). `CrimeSelf.victims` (stance, mood, taken) and `held` (those who'd hand over).
+  Client: the "At gunpoint" card (who, how they seem, how their body is — words, no bar), G shouts ("Hands up!" till
+  they're up, then "Down!"), Z "Wallet, now!", the spray's white-out, `prone` drawn with the crawl's pose, the take's
+  prompt on kneeling and prone victims. Tests: shared `crime.test.ts` (3), world-server (a hold-up kept up to the
+  hand-over, the bolt and the call; one who won't be told; one who draws when the muzzle drops; no shots through a
+  wall; let go when the robber walks off).
+  Left: others near have no fear of their own yet (the law's callers stand in: phase 3); a shout has no voice (17),
+  no pose (18); the head's reading is the look's pitch, untested.

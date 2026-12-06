@@ -39,46 +39,148 @@ export function aimedAt(ax: number, ay: number, yaw: number, tx: number, ty: num
   const across = Math.abs(-dx * Math.sin(yaw) + dy * Math.cos(yaw));
   return across <= AIM_SLACK + along * 0.03;
 }
-/** An NPC at gunpoint, by temper: hands up (most), runs, or — a few — draws a gun of their own. */
-export type Temper = "comply" | "run" | "draw";
-/** (plan 153 phase 2) What a held-up townsperson weighs: the gun (a long one scares more), how near it is, the dark,
- *  and friends about (more nerve). */
-export interface TemperSay {
-  big: boolean;
-  dist: number;
-  night: boolean;
-  friends: number;
-}
-export const TEMPER_PLAIN: TemperSay = { big: false, dist: 6, night: false, friends: 0 };
-/** Long guns (the shotgun, the AK, the sniper, Daybreak): a held-up person's more likely to do as told. */
+/** Long guns (the shotgun, the AK, the sniper, Daybreak): a held-up person fears them more. */
 export const BIG_GUNS: readonly string[] = ["shotgun", "ak", "sniper", "daybreak"];
-/** Their temper today, as things are (plan 153 phase 2: no longer the same every day, whatever's pointed at them). Plain
- *  (TEMPER_PLAIN): comply 65%, run 25%, draw 10%, as plan 147's. */
-export function temperFor(key: string, day: number, s: TemperSay = TEMPER_PLAIN): Temper {
-  const h = hash01(`temper:${key}:${day}`);
-  const comply = Math.max(
-    0.3,
-    Math.min(
-      0.92,
-      0.65 +
-        (s.big ? 0.12 : 0) +
-        (s.dist < 3.5 ? 0.08 : s.dist > 9 ? -0.08 : 0) -
-        (s.night ? 0.06 : 0) -
-        Math.min(2, s.friends) * 0.06,
-    ),
-  );
-  // (of the rest: a run, more by night; a draw, more with friends near and no big gun on them)
-  const draw = Math.max(0.02, Math.min(0.25, 0.1 + Math.min(2, s.friends) * 0.04 - (s.big ? 0.05 : 0)));
-  return h < comply ? "comply" : h < 1 - draw ? "run" : "draw";
-}
-/** Hands up this long (an NPC), then they let them down — and phone the police. */
-export const HANDS_MS = 20_000;
-/** (plan 153 phase 2) Let go early: the one holding them up this far off, or their gun away this long. */
+/** Let go: the one holding them up this far off (plan 170: the gun away is fear's to answer). */
 export const LET_GO = { far: 12, away: 3000 } as const;
 /** One who draws: shots at the one who held them up, then they run. */
 export const DRAW = { shots: 3, every: 900, first: 600, hit: 0.45, dmg: 14, reach: 25 } as const;
 /** (plan 153 phase 0) A runner's call: once out of the robber's sight (or this far), the phone at the ear this long. */
 export const RUN_CALL = { far: 30, ms: 5000 } as const;
+
+// ── fear (plan 170 phase 2, F1a) ─────────────────────────────────────────────
+// A hold-up isn't one roll any more: a victim's fear (0–1) rises with the muzzle on them and drains when it's off;
+// what they do comes of fear against their nerve, moment by moment. The server steps it (features/crime-fear.ts).
+/** A person's nerve (0.3–0.92) by what they are — a guard, a farmer, a student — and a little by who (their key):
+ *  the same person every day. */
+export const NERVE: Record<string, number> = {
+  guard: 0.85,
+  officer: 0.85,
+  bartender: 0.75,
+  farmer: 0.7,
+  mechanic: 0.68,
+  builder: 0.66,
+  driver: 0.6,
+  cook: 0.55,
+  clerk: 0.5,
+  cashier: 0.42,
+  barista: 0.4,
+  teacher: 0.45,
+  student: 0.36,
+};
+export function nerveOf(key: string, job = ""): number {
+  const base = NERVE[job] ?? 0.5;
+  return Math.max(0.3, Math.min(0.92, base + (hash01(`nerve:${key}`) - 0.5) * 0.2));
+}
+/** What's on a victim this moment. */
+export interface FearIn {
+  /** the muzzle's on them (false: off — looked away, lowered, holstered) */
+  aimed: boolean;
+  /** …at their head */
+  head: boolean;
+  dist: number;
+  big: boolean;
+  night: boolean;
+  friends: number;
+}
+export const FEAR = {
+  /** the jolt as a gun first comes onto them */
+  start: 0.3,
+  /** a second, the muzzle on them / off them */
+  up: 0.12,
+  down: 0.1,
+  /** a shouted line (each less than the last), an order, a shot into the air or the ground (once) */
+  shout: 0.16,
+  order: 0.1,
+  shot: 0.4,
+  /** shouts are heard this far */
+  heard: 20,
+} as const;
+/** The jolt: a gun on them for the first time. */
+export function fearStart(s: FearIn): number {
+  return FEAR.start + (s.big ? 0.1 : 0) + (s.dist < 4 ? 0.1 : s.dist > 9 ? -0.06 : 0) + (s.night ? 0.05 : 0);
+}
+/** Fear a second, as things are: up with the muzzle on them (the head more, close more, a long gun more, the dark
+ *  more; friends about less), down with it off (faster far away, and with friends). */
+export function fearRate(s: FearIn): number {
+  const fr = Math.min(2, Math.max(0, s.friends));
+  if (s.aimed)
+    return (
+      FEAR.up *
+      (s.head ? 1.3 : 1) *
+      (s.dist < 4 ? 1.5 : s.dist > 9 ? 0.7 : 1) *
+      (s.big ? 1.3 : 1) *
+      (s.night ? 1.15 : 1) *
+      (1 - fr * 0.12)
+    );
+  return -(FEAR.down * (s.dist > 8 ? 1.8 : 1) + fr * 0.03);
+}
+export const fearStep = (f: number, s: FearIn, dt: number): number => Math.max(0, Math.min(1, f + fearRate(s) * dt));
+/** What a held person's body does: nothing yet (they stand and stare), hands up, on their knees, face down. */
+export type Stance = "freeze" | "hands" | "kneel" | "prone";
+export const STANCES: readonly Stance[] = ["freeze", "hands", "kneel", "prone"];
+/** …from fear against nerve; `order` asks for the next (0 none, 1 kneel, 2 face down): told, they go down sooner. */
+export function stanceFor(fear: number, nerve: number, order = 0): Stance {
+  const r = fear / Math.max(0.05, nerve);
+  if (r < 0.6) return "freeze";
+  if ((order >= 2 && r >= 1.25) || (fear >= 0.95 && r >= 1.6)) return "prone";
+  if ((order >= 1 && r >= 1) || r >= 1.5) return "kneel";
+  return "hands";
+}
+/** How they seem (the card's word): defiant, wary, scared, terrified. */
+export type FearMood = "defiant" | "wary" | "scared" | "terrified";
+export function fearMood(fear: number, nerve: number): FearMood {
+  const r = fear / Math.max(0.05, nerve);
+  return r < 0.6 ? "defiant" : r < 1 ? "wary" : fear < 0.9 ? "scared" : "terrified";
+}
+/** The hand-over: at the speed of their fear — a stall at 3 s when they're only wary, 0.8 s scared; terrified, they
+ *  drop it (300 ms). */
+export function handoverMs(fear: number, nerve: number): number {
+  if (fear >= 0.9) return 300;
+  const r = fear / Math.max(0.05, nerve);
+  const k = Math.max(0, Math.min(1, (r - 0.6) / 0.9));
+  return Math.round(3000 - 2200 * k);
+}
+/** The muzzle off them this long (ms), and what they think of: bolt (fear drained under their nerve) or — the few who
+ *  carry, with the nerve for it — draw. */
+export const OFF_MS = 1200;
+export type Carry = "" | "revolver" | "spray";
+export function carries(key: string, job = ""): Carry {
+  const h = hash01(`carry:${key}`);
+  if (job === "guard" || job === "officer") return "revolver";
+  if (job === "farmer" || job === "bartender") return h < 0.5 ? "revolver" : "";
+  return h < 0.08 ? "revolver" : h < 0.2 ? "spray" : "";
+}
+/** Whether, the muzzle off them, they go for what they carry. */
+export const wouldDraw = (fear: number, nerve: number, c: Carry): boolean =>
+  c !== "" && (c === "spray" ? nerve >= 0.45 : nerve >= 0.52) && fear / Math.max(0.05, nerve) < 0.8;
+/** Whether they bolt: held, the muzzle off, the fear drained. */
+export const wouldBolt = (fear: number, nerve: number): boolean => fear / Math.max(0.05, nerve) < 0.6;
+/** Pepper spray: this near, blind this long. */
+export const SPRAY = { reach: 4.5, ms: 4000 } as const;
+/** A real run: this far, back to their life after this long. */
+export const BOLT = { far: 45, ms: 40_000 } as const;
+/** The shouted lines (a key each): "Hands up!", "Down!", "Wallet, now!". */
+export const SHOUTS: readonly (readonly [string, string])[] = [
+  ["Hands up!", "Mãos pra cima!"],
+  ["Down! Get down!", "No chão! Deita!"],
+  ["Wallet, now!", "A carteira, agora!"],
+];
+export const SHOUT_EVERY = 1200;
+/** A held person's pleading, while they're only wary. */
+export const PLEAD_LINES: readonly (readonly [string, string])[] = [
+  ["I've got kids…", "Eu tenho filhos…"],
+  ["That's all I have, I swear.", "É tudo o que eu tenho, juro."],
+  ["You don't have to do this.", "Você não precisa fazer isso."],
+  ["Okay, okay… just give me a second.", "Tá, tá… só um segundo."],
+  ["Please. Please.", "Por favor. Por favor."],
+];
+/** One who won't be told (yet). */
+export const DEFY_LINES: readonly (readonly [string, string])[] = [
+  ["You won't shoot.", "Você não vai atirar."],
+  ["Get that thing out of my face.", "Tira isso da minha cara."],
+  ["Really? Here?", "Sério? Aqui?"],
+];
 
 // ── hold-ups (phase 2, F3a) ──────────────────────────────────────────────────
 /** Taking their cash: this near, their hands up; (plan 153) the handover this long — a hand into a pocket, a wad held
@@ -267,7 +369,7 @@ export interface CrimeSelf {
    *  (1 aimed, .5 out, 0 holstered), the police's rough arrival (server ms) */
   bag: { n: number; left: number; x: number; y: number; rate?: number; eta?: number } | null;
   /** (plan 153) a handover under way: from whom (an NPC's id), done at (server ms) */
-  take?: { npc: string; until: number } | null;
+  take?: { npc: string; until: number; ms?: number } | null;
   /** (plan 153 phase 5) my order's car's condition now (0–1; -1: not known — parked, not looked at) */
   cond?: number;
   /** (plan 153 phase 5) a delivery under way: its stage ("look" Dino walks round, "pull" in it goes) and the % named */
@@ -275,8 +377,10 @@ export interface CrimeSelf {
   /** cars I may open (picked) / start (hotwired): object or vehicle ids */
   picked: string[];
   wired: string[];
-  /** (plan 170 phase 0) the townspeople I hold up now (their ids): the take's prompt is mine alone */
+  /** (plan 170 phase 0) the townspeople I hold up now (their ids) who'd hand over: the take's prompt is mine alone */
   held?: string[];
+  /** (plan 170 phase 2) everyone with my gun on them: how their body is, how they seem, whether they've given */
+  victims?: { id: string; stance: Stance; mood: FearMood; taken: boolean }[];
 }
 /** To the one held up (a player): who has a gun on them. */
 export interface CrimeAimed {

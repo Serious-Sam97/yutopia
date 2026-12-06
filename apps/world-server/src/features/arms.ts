@@ -289,6 +289,8 @@ registerFeature((room: WorldRoom) => {
     room.hook("shot", p);
     // (plan 146) shots fired, heard by whoever's near
     room.law?.crime("shots", p);
+    // (plan 170 phase 2: those they hold up hear it)
+    room.crime?.shot(p);
     if (seat) {
       // (the driver: the revolver alone, one-handed, slower than 30 km/h — F7)
       if (seat.seat === 0 && (h.w.id !== "revolver" || seat.speed > CAR_DRIVER_SHOT_V)) return;

@@ -2434,6 +2434,10 @@ registerFeature((room: WorldRoom) => {
           mode: l.mode,
           act: l.npc.act,
           work: w && l.inWork ? { building: w.building, job: w.job } : null,
+          // (plan 170 phase 2: what they are, at work or not — their nerve's; where they live; how they're dressed)
+          job: w?.job ?? "",
+          home: l.place.home ?? "",
+          look: l.npc.look,
         };
       },
       // hands up (or `act`: "fill" — the bag filled at the till), facing whoever holds them up, still for `ms`
@@ -2453,7 +2457,8 @@ registerFeature((room: WorldRoom) => {
         return true;
       },
       // away from (x, y), as from a shot
-      runFrom: (key: string, x: number, y: number) => {
+      // (plan 170 phase 2: `far`, `ms` — a real run: further, and longer before they're back)
+      runFrom: (key: string, x: number, y: number, far = FLEE_M, ms = FLEE_BACK_MS) => {
         const l = lives.get(key);
         if (!l || busyForLaw(l)) return;
         standUp(l);
@@ -2461,12 +2466,16 @@ registerFeature((room: WorldRoom) => {
         l.mode = "flee";
         l.legs = [];
         const d = Math.hypot(l.npc.x - x, l.npc.y - y) || 1;
-        const to = room
-          .gridFor(0, l.npc.level)
-          .nearestOpen(l.npc.x + ((l.npc.x - x) / d) * FLEE_M, l.npc.y + ((l.npc.y - y) / d) * FLEE_M, 6);
+        const g = room.gridFor(0, l.npc.level);
+        // (as far as there's open ground that way: the whole run, or what there is of it)
+        let to: ReturnType<typeof g.nearestOpen> = null;
+        for (const m of [far, far * 0.6, FLEE_M]) {
+          to = g.nearestOpen(l.npc.x + ((l.npc.x - x) / d) * m, l.npc.y + ((l.npc.y - y) / d) * m, 6);
+          if (to) break;
+        }
         if (to) goTo(l, l.npc.level, to);
         setMood(l, "run", 0);
-        l.until = Date.now() + FLEE_BACK_MS;
+        l.until = Date.now() + ms;
       },
       // a gun of their own out at (x, y), still, for `ms` (features/crime.ts fires it)
       draw: (key: string, ms: number, x: number, y: number) => {
@@ -2487,7 +2496,7 @@ registerFeature((room: WorldRoom) => {
       letGo: (key: string) => {
         const l = lives.get(key);
         if (!l || l.mode !== "duck") return;
-        if (["hands", "fill", "draw", "wad"].includes(l.npc.act)) setAct(l, "", 0);
+        if (["hands", "fill", "draw", "wad", "freeze", "law-kneel", "prone"].includes(l.npc.act)) setAct(l, "", 0);
         l.moodUntil = Date.now();
       },
       // (plan 153) turned to whoever holds them up, each think

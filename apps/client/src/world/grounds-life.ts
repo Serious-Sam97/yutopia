@@ -360,6 +360,8 @@ export class GroundsLife {
       // booking camera) drawn by person3d's lawFrame; the taser aimed (the shout first, then the dart)
       ...(act.startsWith("law-") ? { act, actAt: n.actAt ?? 0, actWith: n.actWith ?? "" } : {}),
       ...(act === "law-aim" ? { mv: packMv("still", false, true), focused: true } : {}),
+      // (plan 170 phase 2) held up and told down: on their face (the crawl's pose, still)
+      ...(act === "prone" ? { down: "down" as const } : {}),
     };
   }
   private folkLooks = new Map<string, ReturnType<typeof parseAvatar>>();

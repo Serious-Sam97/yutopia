@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  carries,
+  FEAR,
+  type FearIn,
+  fearMood,
+  fearRate,
+  fearStart,
+  fearStep,
+  handoverMs,
+  nerveOf,
+  stanceFor,
+  wouldBolt,
+  wouldDraw,
+} from "./crime.ts";
+
+// (plan 170) The criminal's sums: fear against nerve.
+const ON: FearIn = { aimed: true, head: false, dist: 6, big: false, night: false, friends: 0 };
+
+test("fear: up with the muzzle on them — the head, close, a long gun, the dark more; friends less — and down with it off", () => {
+  assert.ok(fearRate(ON) > 0);
+  assert.ok(fearRate({ ...ON, head: true }) > fearRate(ON));
+  assert.ok(fearRate({ ...ON, dist: 3 }) > fearRate(ON));
+  assert.ok(fearRate({ ...ON, dist: 11 }) < fearRate(ON));
+  assert.ok(fearRate({ ...ON, big: true }) > fearRate(ON));
+  assert.ok(fearRate({ ...ON, night: true }) > fearRate(ON));
+  assert.ok(fearRate({ ...ON, friends: 2 }) < fearRate(ON));
+  const off = { ...ON, aimed: false };
+  assert.ok(fearRate(off) < 0);
+  assert.ok(fearRate({ ...off, dist: 10 }) < fearRate(off), "drains faster far away");
+  assert.ok(fearRate({ ...off, friends: 2 }) < fearRate(off), "…and with friends about");
+  assert.equal(fearStep(0.99, ON, 10), 1);
+  assert.equal(fearStep(0.05, off, 10), 0);
+  assert.ok(fearStart({ ...ON, big: true, dist: 3 }) > fearStart(ON));
+});
+
+test("nerve: by what they are, the same every day; what they do comes of fear against it", () => {
+  assert.ok(nerveOf("a", "guard") > nerveOf("a", "student"));
+  assert.equal(nerveOf("a", "clerk"), nerveOf("a", "clerk"));
+  for (const k of ["a", "b", "c", "d"]) assert.ok(nerveOf(k) >= 0.3 && nerveOf(k) <= 0.92);
+  // the jolt's enough for the timid, not for the bold
+  assert.equal(stanceFor(FEAR.start, 0.4), "hands");
+  assert.equal(stanceFor(FEAR.start, 0.8), "freeze");
+  // told down, they go sooner; untold, only when it's far past their nerve
+  assert.equal(stanceFor(0.5, 0.5), "hands");
+  assert.equal(stanceFor(0.5, 0.5, 1), "kneel");
+  assert.equal(stanceFor(0.65, 0.5, 2), "prone");
+  assert.equal(stanceFor(0.8, 0.5), "kneel");
+  assert.equal(stanceFor(0.97, 0.5), "prone");
+  assert.equal(fearMood(0.2, 0.6), "defiant");
+  assert.equal(fearMood(0.5, 0.6), "wary");
+  assert.equal(fearMood(0.7, 0.6), "scared");
+  assert.equal(fearMood(0.95, 0.6), "terrified");
+});
+
+test("the hand-over's at the speed of their fear; the muzzle off, the drained bolt and the armed draw", () => {
+  assert.ok(handoverMs(0.35, 0.5) > handoverMs(0.6, 0.5));
+  assert.equal(handoverMs(0.95, 0.5), 300);
+  assert.ok(handoverMs(0.3, 0.5) <= 3000 && handoverMs(0.74, 0.5) >= 800);
+  assert.equal(wouldBolt(0.2, 0.5), true);
+  assert.equal(wouldBolt(0.5, 0.5), false);
+  assert.equal(wouldDraw(0.3, 0.7, "revolver"), true);
+  assert.equal(wouldDraw(0.3, 0.7, ""), false);
+  assert.equal(wouldDraw(0.65, 0.7, "revolver"), false, "still too scared");
+  assert.equal(wouldDraw(0.2, 0.4, "revolver"), false, "not the nerve for it");
+  assert.equal(carries("x", "guard"), "revolver");
+  let armed = 0;
+  for (let i = 0; i < 500; i++) if (carries(`k${i}`)) armed++;
+  assert.ok(armed > 40 && armed < 160, `a few carry: ${armed}/500`);
+});
