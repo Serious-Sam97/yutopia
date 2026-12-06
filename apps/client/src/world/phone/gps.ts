@@ -4,6 +4,7 @@ import type { ServerMessages } from "@yutopia/shared";
 import type { GpsFriend } from "@yutopia/shared/phone";
 import { offRoute, type Place, type RouteMode, route, routeOver } from "@yutopia/shared/route";
 import { grounds, loadGrounds } from "../grounds-load";
+import { hud } from "../store";
 import type { Phone } from ".";
 import { ui } from "./sounds";
 import { type GpsTarget, type GpsView, phone } from "./store";
@@ -29,15 +30,54 @@ export class Gps {
   private guide: import("./gps-guide").Guide | null = null;
   private guideLoading = false;
 
-  constructor(private readonly ph: Phone) {}
+  private off: (() => void) | null = null;
+  private wpSeen: unknown = undefined;
+
+  constructor(private readonly ph: Phone) {
+    // (plan 173: one waypoint) the HUD's — the jobs' buttons, the pause map, the wheel's — is my target and mine is
+    // it; kept over a reload with the way and the map's turn
+    const saved = readSaved();
+    if (saved) this.set({ mode: saved.mode, northUp: saved.northUp });
+    const wp = hud.get().lamp.waypoint;
+    if (!wp && saved?.target) hud.set((h) => ({ lamp: { ...h.lamp, waypoint: wpOf(saved.target as GpsTarget) } }));
+    this.fromWaypoint();
+    this.off = hud.subscribe(() => this.fromWaypoint());
+  }
 
   destroy() {
+    this.off?.();
+    this.off = null;
     this.guide?.destroy();
     this.guide = null;
   }
 
   private set(patch: Partial<GpsView>) {
+    const was = phone.get().gps;
     phone.set((s) => ({ gps: { ...s.gps, ...patch } }));
+    const now = phone.get().gps;
+    if (now.target !== was.target) this.toWaypoint(now.target);
+    if (now.target !== was.target || now.mode !== was.mode || now.northUp !== was.northUp) save(now);
+  }
+  // mine → the HUD's (unless it says the same already)
+  private toWaypoint(t: GpsTarget | null) {
+    const wp = hud.get().lamp.waypoint;
+    if (!t ? !wp : !!wp && wp.x === t.p[0] && wp.y === t.p[1] && wp.name === t.name) return;
+    const next = t ? wpOf(t) : null;
+    this.wpSeen = next;
+    hud.set((h) => ({ lamp: { ...h.lamp, waypoint: next } }));
+  }
+  // the HUD's → mine
+  private fromWaypoint() {
+    const wp = hud.get().lamp.waypoint;
+    if (wp === this.wpSeen) return;
+    this.wpSeen = wp;
+    const t = phone.get().gps.target;
+    if (!wp) {
+      if (t) this.set({ target: null, route: null, at: 0, next: 1, rerouting: false, noRoute: false });
+      return;
+    }
+    if (t && t.p[0] === wp.x && t.p[1] === wp.y && t.name === wp.name) return;
+    this.go({ key: `wp:${wp.x},${wp.y}`, name: wp.name, p: [wp.x, wp.y] }, phone.get().gps.mode, true);
   }
   private where(): [number, number] {
     const w = this.ph.ctl.gpsWhere();
@@ -45,10 +85,10 @@ export class Gps {
   }
 
   // ── going somewhere ──────────────────────────────────────────────────────
-  go(target: GpsTarget, mode: RouteMode = phone.get().gps.mode) {
+  go(target: GpsTarget, mode: RouteMode = phone.get().gps.mode, quiet = false) {
     this.set({ target, mode, arrived: 0, at: 0, next: 1 });
     this.friendAt = target.friend ? target.p : null;
-    ui("tap", 0.5);
+    if (!quiet) ui("tap", 0.5);
     // (the Grounds, loaded for the world: the routes go over them)
     void loadGrounds().then(() => this.reroute());
   }
@@ -185,3 +225,37 @@ export class Gps {
     this.guide.draw(g.route, g.at);
   }
 }
+
+// (plan 173) the target kept over a reload, with the way and the map's turn
+const SAVE_KEY = "yutopia.gps";
+interface Saved {
+  target: GpsTarget | null;
+  mode: RouteMode;
+  northUp: boolean;
+}
+function readSaved(): Saved | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(SAVE_KEY) ?? "null") as Partial<Saved> | null;
+    if (!v || typeof v !== "object") return null;
+    const t = v.target;
+    const target =
+      t && typeof t.name === "string" && Array.isArray(t.p) && t.p.every((n) => Number.isFinite(n))
+        ? {
+            key: String(t.key ?? ""),
+            name: t.name.slice(0, 60),
+            p: [Number(t.p[0]), Number(t.p[1])] as [number, number],
+          }
+        : null;
+    return { target, mode: v.mode === "car" ? "car" : "foot", northUp: v.northUp === true };
+  } catch {
+    return null;
+  }
+}
+function save(g: GpsView) {
+  try {
+    // (a friend's place moves: kept as where they were — a reload goes there)
+    const t = g.target ? { key: g.target.key, name: g.target.name, p: g.target.p } : null;
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ target: t, mode: g.mode, northUp: g.northUp }));
+  } catch {}
+}
+const wpOf = (t: GpsTarget) => ({ x: Math.round(t.p[0] * 10) / 10, y: Math.round(t.p[1] * 10) / 10, name: t.name });

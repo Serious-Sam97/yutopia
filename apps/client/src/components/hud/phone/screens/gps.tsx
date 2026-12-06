@@ -2,7 +2,7 @@
 
 import type { GpsFriend } from "@yutopia/shared/phone";
 import { gpsPlaces, type Place, type Route, routeOver, type Step } from "@yutopia/shared/route";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type MutableRefObject, useEffect, useMemo, useRef, useState } from "react";
 import { type Key, useTr } from "@/lib/i18n";
 import type { WorldController } from "@/world/controller";
 import { layings, loadGrounds } from "@/world/grounds-load";
@@ -11,7 +11,7 @@ import { phone, usePhone } from "@/world/phone/store";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
-import { cx, Ic, PFace } from "../ui";
+import { cx, Ic, navItems, PFace } from "../ui";
 
 // The GPS (docs/plan/37-the-gps.md): the Grounds' site plan under a moving
 // map — me as an arrow, the route, the friends sharing where they are — a
@@ -43,6 +43,8 @@ class PlanTiles {
   private busy = false;
   private worker: Worker | null | undefined = undefined;
   private tick = 0;
+  /** (plan 173) bumped as a tile comes: the map paints again only when something moved */
+  ver = 0;
   constructor(readonly g: Grounds) {}
   /** The tile at level `l` with its corner at (x0, z0): drawn, or asked for (null till it is). */
   get(l: number, x0: number, z0: number): HTMLCanvasElement | null {
@@ -88,6 +90,7 @@ class PlanTiles {
       drawSitePlan(c, { px: L.px, margin: 0, tile: rect, step: L.step }, data ?? undefined);
       t.c = c;
       t.rev = rev;
+      this.ver++;
       this.busy = false;
       this.pump();
     });
@@ -291,8 +294,28 @@ function paint(
   ctx.restore();
 }
 
+// (plan 173) a route's identity in the redraw's signature
+const routeIds = new WeakMap<Route, number>();
+let routeN = 0;
+const routeId = (r: Route | null) => {
+  if (!r) return 0;
+  const id = routeIds.get(r) ?? ++routeN;
+  routeIds.set(r, id);
+  return id;
+};
+// arrows on the map: a step of the screen (px), and how near a place must be to the mark to be it (px)
+const PAN_PX = 36;
+const MARK_PX = 26;
 interface MapProps {
   w: WorldController;
+  /** (plan 173) the view, held by the app (the arrows pan it, Enter marks its middle) */
+  view?: MutableRefObject<View>;
+  /** browsing the map: it's a thing to move to — arrows pan, Enter marks the middle, the option recentres */
+  browse?: boolean;
+  onMark?: () => void;
+  onOpt?: () => void;
+  markLabel?: string;
+  optLabel?: string;
   follow: boolean;
   setFollow?: (f: boolean) => void;
   center?: [number, number] | null; // look here (a place picked), not at me
@@ -316,15 +339,34 @@ interface GpsCar {
 }
 // a lost pet's search circle (m): it wanders off in legs of up to 40
 const LOST_RING = 40;
-function MapCanvas({ w, follow, setFollow, center, small, friends, onFriend, cars, onCar }: MapProps) {
+function MapCanvas({
+  w,
+  follow,
+  setFollow,
+  center,
+  small,
+  friends,
+  onFriend,
+  cars,
+  onCar,
+  view: held,
+  browse,
+  onMark,
+  onOpt,
+  markLabel,
+  optLabel,
+}: MapProps) {
   const img = usePlan();
   const cv = useRef<HTMLCanvasElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
-  const view = useRef<View>({ cx: 0, cz: 0, zoom: small ? 1.6 : 2.2, rot: 0 });
+  const own = useRef<View>({ cx: 0, cz: 0, zoom: small ? 1.6 : 2.2, rot: 0 });
+  const view = held ?? own;
+  const moved = useRef(false);
   const [pos, setPos] = useState<Record<number, [number, number]>>({});
   const [carPos, setCarPos] = useState<Record<string, [number, number, number]>>({});
   const drag = useRef<{ x: number; y: number } | null>(null);
   // (a place picked: the map goes there, once)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the view is a held ref — moved, not watched
   useEffect(() => {
     if (center) {
       view.current.cx = center[0];
@@ -335,6 +377,7 @@ function MapCanvas({ w, follow, setFollow, center, small, friends, onFriend, car
     let raf = 0;
     let lastFriends = 0;
     let last = 0;
+    let painted = "";
     const loop = () => {
       raf = requestAnimationFrame(loop);
       // (the small one in the corner: ten times a second is plenty)
@@ -361,11 +404,35 @@ function MapCanvas({ w, follow, setFollow, center, small, friends, onFriend, car
         v.cx = me.x;
         v.cz = me.z;
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      paint(ctx, W, H, v, img, me, gps.route, gps.at, gps.target?.p ?? null);
-      // (plan 146) the search circle: where the police look for me — translucent red
+      // (plan 173) painted again only when something on it moved: me, the view, the way, a tile come, the police
       const lc = hud.get().law?.circle;
-      if (lc) {
+      const pin = gps.target?.p ?? center ?? null;
+      const sig = [
+        W,
+        H,
+        dpr,
+        Math.round(me.x * 4),
+        Math.round(me.z * 4),
+        Math.round(me.h * 200),
+        Math.round(v.cx * 4),
+        Math.round(v.cz * 4),
+        Math.round(v.zoom * 1000),
+        Math.round(v.rot * 500),
+        routeId(gps.route),
+        Math.round(gps.at),
+        pin ? `${pin[0]},${pin[1]}` : "",
+        lc ? `${lc.x},${lc.y},${lc.r}` : "",
+        img?.ver ?? -1,
+        layings(),
+      ].join("|");
+      const draw = sig !== painted;
+      painted = sig;
+      if (draw) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        paint(ctx, W, H, v, img, me, gps.route, gps.at, pin);
+      }
+      // (plan 146) the search circle: where the police look for me — translucent red
+      if (draw && lc) {
         const [sx, sy] = toScreen(v, W, H, lc.x, lc.y);
         ctx.beginPath();
         ctx.arc(sx, sy, lc.r * v.zoom, 0, Math.PI * 2);
@@ -376,7 +443,7 @@ function MapCanvas({ w, follow, setFollow, center, small, friends, onFriend, car
         ctx.stroke();
       }
       // the friends' faces (DOM, over the map), a few times a second
-      if ((friends || cars) && now - lastFriends > 120) {
+      if ((friends || cars) && (draw || now - lastFriends > 1000) && now - lastFriends > 120) {
         lastFriends = now;
         const next: Record<number, [number, number]> = {};
         for (const f of friends ?? []) next[f.uid] = toScreen(v, W, H, f.x, f.z);
@@ -388,14 +455,30 @@ function MapCanvas({ w, follow, setFollow, center, small, friends, onFriend, car
     };
     loop();
     return () => cancelAnimationFrame(raf);
-  }, [w, img, follow, center, friends, cars, small]);
+  }, [w, img, follow, center, friends, cars, small, view]);
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: the phone's keys drive it (Enter clicks it: useNav)
+    // biome-ignore lint/a11y/useKeyWithClickEvents: as above — the phone's Enter, not the element's
     <div
       ref={wrap}
       className={cx(s.gpsMap, small && s.gpsMini)}
       data-gps-map
+      data-nav={browse ? "" : undefined}
+      data-soft={browse ? markLabel : undefined}
+      data-opt={browse ? optLabel : undefined}
+      onClick={() => {
+        // (a click that wasn't a drag — Enter on it too — marks the middle)
+        if (browse && !moved.current) onMark?.();
+        moved.current = false;
+      }}
+      onContextMenu={(e) => {
+        if (!browse) return;
+        e.preventDefault();
+        onOpt?.();
+      }}
       onPointerDown={(e) => {
         if (small) return;
+        moved.current = false;
         drag.current = { x: e.clientX, y: e.clientY };
         (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
       }}
@@ -405,7 +488,10 @@ function MapCanvas({ w, follow, setFollow, center, small, friends, onFriend, car
         const v = view.current;
         const dx = (e.clientX - d.x) / v.zoom;
         const dy = (e.clientY - d.y) / v.zoom;
-        if (Math.abs(dx) + Math.abs(dy) > 0.5) setFollow?.(false);
+        if (Math.abs(dx) + Math.abs(dy) > 0.5) {
+          setFollow?.(false);
+          moved.current = true;
+        }
         // back through the map's turn
         const c = Math.cos(-v.rot);
         const sn = Math.sin(-v.rot);
@@ -423,6 +509,7 @@ function MapCanvas({ w, follow, setFollow, center, small, friends, onFriend, car
       }}
     >
       <canvas ref={cv} />
+      {browse && !follow && <i className={s.gpsMark} data-gps-mark aria-hidden="true" />}
       {friends?.map((f) => {
         const p = pos[f.uid];
         if (!p) return null;
@@ -583,8 +670,98 @@ export function Gps() {
     ],
     [myCar, held, petsOut, t],
   );
+  // (plan 173) the map as GTA's: its view held here — arrows pan it, Enter marks its middle, the wheel zooms
+  const view = useRef<View>({ cx: 0, cz: 0, zoom: 2.2, rot: 0 });
+  const browse = !gps.target && !picked && !searching;
+  const live = useRef({ browse, places, cars, friends: gps.friends, follow });
+  live.current = { browse, places, cars, friends: gps.friends, follow };
+  useEffect(() => {
+    if (!ph) return;
+    const offs = [
+      ph.navFirst((n) => {
+        if (!live.current.browse || (n !== "up" && n !== "down" && n !== "left" && n !== "right")) return false;
+        if (!document.querySelector("[data-screen] [data-nav-on][data-gps-map]")) return false;
+        const v = view.current;
+        const sx = n === "left" ? -PAN_PX : n === "right" ? PAN_PX : 0;
+        const sy = n === "up" ? -PAN_PX : n === "down" ? PAN_PX : 0;
+        const c = Math.cos(-v.rot);
+        const sn = Math.sin(-v.rot);
+        v.cx += (sx * c - sy * sn) / v.zoom;
+        v.cz += (sx * sn + sy * c) / v.zoom;
+        setFollow(false);
+        return true;
+      }),
+      ph.wheelTo((dy) => {
+        if (Math.abs(dy) < 1) return true;
+        const v = view.current;
+        v.zoom = Math.max(0.4, Math.min(8, v.zoom * (dy < 0 ? 1.15 : 1 / 1.15)));
+        return true;
+      }),
+      ph.typeTo((c) => {
+        setSearching(true);
+        setQ((x) => x + c);
+        requestAnimationFrame(() => document.querySelector<HTMLInputElement>("[data-gps-search]")?.focus());
+      }),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [ph]);
+  // Back closes the card, then the search, before the app
+  useEffect(() => {
+    if (!ph || (!picked && !searching)) return;
+    return ph.interceptBack(() => {
+      if (picked) setPicked(null);
+      else {
+        setSearching(false);
+        setQ("");
+        if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+      }
+      return true;
+    });
+  }, [ph, picked, searching]);
+  // the focus: a card picked → Go; back to browsing → the map
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again when the way ends (the map is a thing to move to)
+  useEffect(() => {
+    const root = document.querySelector<HTMLElement>("[data-screen]");
+    if (!root || searching) return;
+    const its = navItems(root);
+    const at = its.findIndex((x) => x.hasAttribute(picked ? "data-gps-go" : "data-gps-map"));
+    if (at >= 0) phone.set({ sel: at });
+  }, [picked, searching, gps.target]);
+  // (the option's name follows the map: recentre once it's moved, the turn while it follows me)
+  const optLabel = follow ? (gps.northUp ? t("gpsHeadingUp") : t("gpsNorthUp")) : t("gpsRecenter");
+  useEffect(() => {
+    if (!browse || !document.querySelector("[data-screen] [data-nav-on][data-gps-map]")) return;
+    const soft = { enter: t("gpsSoftMark"), opt: optLabel };
+    const was = phone.get().soft;
+    if (was.enter !== soft.enter || was.opt !== soft.opt) phone.set({ soft });
+  }, [browse, optLabel, t]);
   if (!ph || !w) return null;
   const me = w.gpsWhere();
+  // Enter on the map: the place nearest its middle (a car, a friend, a building, a spot), or the spot itself
+  const mark = () => {
+    const v = view.current;
+    const [x, z] = [v.cx, v.cz];
+    const near = MARK_PX / v.zoom;
+    const d = (p: [number, number]) => Math.hypot(p[0] - x, p[1] - z);
+    const f = gps.friends.find((y) => d([y.x, y.z]) < near);
+    if (f) return setPicked({ friend: f });
+    const c = cars.find((y) => d([y.x, y.z]) < near);
+    if (c) return setPicked({ place: carPlace(c) });
+    let best: Place | null = null;
+    for (const p of places) {
+      if (p.kind === "way") continue;
+      const b = p.building;
+      const inside = !!b && x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1;
+      if (inside || d(p.c) < near) if (!best || d(p.c) < d(best.c)) best = p;
+    }
+    if (best) return setPicked({ place: best });
+    const q = (n: number) => Math.round(n * 10) / 10;
+    setPicked({
+      place: { key: `pin:${q(x)},${q(z)}`, name: t("gpsMarked"), kind: "landmark", p: [q(x), q(z)], c: [q(x), q(z)] },
+    });
+  };
   const carPlace = (c: GpsCar): Place => ({ key: c.key, name: c.name, kind: "landmark", p: [c.x, c.z], c: [c.x, c.z] });
   const dist = (p: [number, number]) => Math.hypot(p[0] - me.x, p[1] - me.z);
   const ql = q.trim().toLowerCase();
@@ -634,6 +811,15 @@ export function Gps() {
     <div className={s.gps} data-gps>
       <MapCanvas
         w={w}
+        view={view}
+        browse={browse}
+        onMark={mark}
+        onOpt={() => {
+          if (follow) ph.gps.toggleNorth();
+          else setFollow(true);
+        }}
+        markLabel={t("gpsSoftMark")}
+        optLabel={optLabel}
         follow={follow && !picked}
         setFollow={setFollow}
         center={picked ? pickedP : null}
@@ -842,7 +1028,7 @@ export function Gps() {
 }
 
 // ── away from the phone: the next turn on top, a small map in the corner ───
-export function GpsHud() {
+export function GpsHud({ corner = true }: { corner?: boolean }) {
   const t = useTr();
   const w = useWorld();
   const gps = usePhone((p) => p.gps);
@@ -874,7 +1060,7 @@ export function GpsHud() {
           )}
         </div>
       </div>
-      {gps.target && (
+      {gps.target && corner && (
         <div className={s.gpsCorner} data-gps-corner>
           <MapCanvas w={w} follow small friends={gps.target.friend ? gps.friends : undefined} />
         </div>

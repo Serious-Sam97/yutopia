@@ -67,7 +67,8 @@ function PhoneLayerInner() {
       data-phone
     >
       {camera ? <Viewfinder /> : open ? <PhoneDock /> : lamp ? null : <Peek />}
-      {!camera && <GpsHud />}
+      {/* (plan 173: one waypoint — on the desktop HUD the radar draws its line: no second map in the corner) */}
+      {!camera && <GpsHud corner={!lamp} />}
       {!open && <CallPill />}
       <FlashFx />
     </div>

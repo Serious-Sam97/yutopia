@@ -37,7 +37,8 @@ function fakeWorld(): Any {
     onFrame: () => () => {},
     send: (type: string, msg: unknown) => console.info("[dev/phone] send", type, msg),
     personByUid: () => null,
-    gpsWhere: () => ({ x: 0, z: 0, level: "0" }),
+    gpsWhere: () => ({ x: 0, z: 0, h: 0, level: "0" }),
+    walker: null, // (no walk keys here: every letter types)
     viewCanvas: () => null,
     photoZoom() {},
     photoTurn() {},
@@ -164,6 +165,10 @@ export default function PhoneOne() {
       const world = fakeWorld();
       const ph = new Phone(world as unknown as WorldController);
       world.phone = ph;
+      // (plan 173) the phone's keys and moves, for a check to drive (no world here to hand them on)
+      (window as unknown as Any).__ph = ph;
+      (window as unknown as Any).__hud = hud;
+      (window as unknown as Any).__phone = phone;
       await new Promise((r) => setTimeout(r, 0)); // its own loads (answered above) first
       phone.set({
         me: ME,

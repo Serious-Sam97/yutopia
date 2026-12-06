@@ -366,6 +366,8 @@ export const PHONE_STRINGS = {
   gpsReroute: ["Rerouting…", "Recalculando…"],
   gpsNoRoute: ["No way there from here", "Sem caminho daqui até lá"],
   gpsRecenter: ["Recenter", "Centralizar"],
+  gpsSoftMark: ["Mark", "Marcar"],
+  gpsMarked: ["Marked spot", "Ponto marcado"],
   gpsNorthUp: ["North up", "Norte para cima"],
   gpsHeadingUp: ["Facing up", "Direção para cima"],
   gpsLeft: ["{t} · {d}", "{t} · {d}"],

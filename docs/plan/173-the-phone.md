@@ -371,3 +371,14 @@ happens if you get out early or the car is wrecked.
   (`Face` `expr`; face.test) — the wink a shape made at load from blink's one side (`winkOf`, shared per file; the
   same lid as a blink — /dev/life `?wink=1`). The keys in the viewfinder's line. **Gallery**: ← → between my photos
   (on the back button, or past either end of the actions — as Home's pages), "3 / 12" with ‹ › to click.
+- **Phase 6.5 (Maps) — 2026-12-06.** **The map is a thing to move on** (GTA's pause map, no cursor): browsing (no
+  way, no card, no search) the map is the first stop — arrows pan it under a fixed centre mark (held: the phone's
+  repeat), the wheel zooms (`wheelTo`), Enter marks the middle: a friend, my car or pet, a building it's inside or a
+  spot within 26 px, else "Marked spot" there; the card's Go takes the focus. R recentres, or turns the map (north /
+  heading) while it follows me — the soft key says which. Letters search (`typeTo`); Back closes the card, then the
+  search. **One waypoint**: the GPS's target *is* `hud.lamp.waypoint` both ways (`Gps.toWaypoint` / `fromWaypoint`):
+  a job's button, the pause map or the wheel route the phone, and the phone's Go draws the radar's gold line; ended
+  or arrived on either side, both go. On the desktop HUD the corner map isn't drawn (the radar is it); the turn
+  banner stays. **Kept over a reload**: target, way and north-up in `localStorage` (`yutopia.gps`). **Painted only
+  when something moved**: a signature (me, the view, the route, the police circle, a tile come — `PlanTiles.ver`)
+  — idle, no paint at all (was 33 a second). The dev page exposes `__ph` / `__hud` / `__phone` to drive.
