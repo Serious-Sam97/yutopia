@@ -105,12 +105,13 @@ export const JOBS: Record<JobId, JobDef> = {
       ["Lieutenant", "Tenente"],
       ["Chief", "Delegado"],
     ],
+    // (plan 169 phase 11, F10a: the kit by rank — shared law.ts KIT_LINES says the same at the locker)
     perks: [
-      ["Patrol, calls, arrests", "Patrulha, chamados, prisões"],
-      ["", ""],
-      ["", ""],
-      ["", ""],
-      ["", ""],
+      ["Cuffs, taser, ticket pad; the sedan", "Algemas, taser, bloco de multas; o sedã"],
+      ["The sidearm, the spike strip, priority 3 calls", "A pistola, o tapete de pregos, chamados de prioridade 3"],
+      ["The SUV, the shotgun, the spotlight", "O SUV, a espingarda, o holofote"],
+      ["The van, a unit sent to a call", "A van, uma viatura mandada a um chamado"],
+      ["Orders to the units", "Ordens às viaturas"],
     ],
   },
   criminal: {

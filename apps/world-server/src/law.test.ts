@@ -3,8 +3,9 @@ import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ROOM_NAME, spaceGroundOf, spaceStoreyOf } from "@yutopia/shared";
 import { CAR_FLAGS, FLATS, parkedPose, parseDamage } from "@yutopia/shared/car";
+import { pointOn } from "@yutopia/shared/car/lanes";
 import { BUILDINGS, heightAt, STATION } from "@yutopia/shared/grounds";
-import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
+import { JOBS, type MoneyNote, RANK_XP } from "@yutopia/shared/jobs";
 import {
   ARREST,
   CALL,
@@ -861,6 +862,7 @@ test("(169 phase 8, F4a) the spike strip: only from a police car's boot; a car o
   const o = await person(14761, 14761);
   await onPoliceDuty(o);
   await standAt(o, FIELD.x, FIELD.z);
+  await rankUp(o, 2);
   o.room.send("law:strip", {});
   await waitFor(() => o.toasts.some((t) => /police car's boot/.test(t)));
   await standAt(o, STATION.door.x, STATION.door.z + 6);
@@ -1034,4 +1036,98 @@ test("(169 phase 10, F9a) the booking: the sheet at the desk; a false charge tic
   o.room.send("law:book", { sid: sus.id, charges: sheets[2].charges });
   await waitFor(() => !!o.board?.evidence?.some((e) => e.name === sus.npc.name && /stolen goods/.test(e.what)), 5000);
   assert.ok((o.board?.evidence?.[0].n ?? 0) >= 1);
+});
+/** (plan 169 phase 11) an officer's rank set (their XP at its start) */
+async function rankUp(p: Person, rank: number) {
+  const { r, q } = await schemaOf(p);
+  const j = r.jobs?.of(q.uid).find((k) => k.job === "police");
+  assert.ok(j);
+  j.xp = RANK_XP[rank - 1];
+}
+test("(169 phase 11, F10a) the kit by rank: the rack, the strip, priority 3 and the fleet's SUV closed to a Cadet; an Officer signs the sidearm out and it goes back off duty; a Lieutenant sends a unit, the Chief blocks a road", async () => {
+  const o = await person(14791, 14791);
+  await onPoliceDuty(o);
+  const { r, q } = await schemaOf(o);
+  const k = STATION.rack;
+  await waitFor(() => !!r.survival?.inventory(o.room.sessionId), 5000);
+  const inv = () => r.survival?.inventory(o.room.sessionId);
+  const has = (id: string) => [...(inv()?.quick ?? []), ...(inv()?.pockets ?? [])].some((it) => it?.id === id);
+  // a Cadet
+  await standAt(o, k.x, k.z, inside());
+  o.room.send("law:rack", {});
+  await waitFor(() => o.toasts.some((t) => /Officer's badge/.test(t)));
+  assert.equal(has("revolver"), false);
+  const nos: string[] = [];
+  o.room.onMessage("car:no", (m: { why: string }) => nos.push(m.why));
+  const suv = [...r.state.objects.values()].find(
+    (c) => c.kind === "car" && c.props.includes('"police"') && c.props.includes('"offroad"'),
+  );
+  assert.ok(suv);
+  const at = parkedPose({ x: suv.x, y: suv.y, yaw: suv.yaw, props: JSON.parse(suv.props) });
+  await standAt(o, at.x + 1.5, at.y, 0);
+  // (the tests' people are admins: any car is theirs — not for this)
+  const admin = q.admin;
+  q.admin = false;
+  o.room.send("car:enter", { id: suv.id, seat: 0 });
+  await waitFor(() => nos.length > 0);
+  q.admin = admin;
+  assert.deepEqual(nos, ["rank"]);
+  o.room.send("law:strip", {});
+  await waitFor(() => o.toasts.some((t) => /from Officer up/.test(t)));
+  const call = r.law?.life?.spawn("holdup", q);
+  assert.ok(call);
+  await waitFor(() => !!o.board?.calls.some((c) => c.npc === call.id && c.priority === 3));
+  const id = o.board?.calls.find((c) => c.npc === call.id)?.id;
+  o.room.send("law:take", { id });
+  await waitFor(() => o.toasts.some((t) => /Priority 3 calls go to Officers/.test(t)));
+  // an Officer: the sidearm and its rounds, signed out; back again; and back by itself off duty
+  await rankUp(o, 2);
+  o.room.send("law:take", { id });
+  await waitFor(() => !!o.board?.calls.find((c) => c.id === id)?.takers?.length);
+  await standAt(o, k.x, k.z, inside());
+  o.room.send("law:rack", {});
+  await waitFor(() => has("revolver"));
+  assert.equal(has("shotgun"), false);
+  assert.ok([...(inv()?.pockets ?? []), ...(inv()?.quick ?? [])].some((it) => it?.id === "r38"));
+  o.room.send("law:rack", {});
+  await waitFor(() => !has("revolver"));
+  await rankUp(o, 3);
+  o.room.send("law:rack", {});
+  await waitFor(() => has("revolver") && has("shotgun"));
+  o.room.send("jobs:duty", { job: "police", on: false });
+  await waitFor(() => !has("revolver") && !has("shotgun"), 6000);
+  assert.equal(
+    [...(inv()?.pockets ?? []), ...(inv()?.quick ?? [])].some((it) => it?.id === "r38" || it?.id === "shell"),
+    false,
+  );
+  // a Lieutenant sends a unit; the Chief's orders
+  const pl = JOBS.police.place;
+  assert.ok(pl);
+  await standAt(o, pl.x, pl.y, inside());
+  o.room.send("jobs:duty", { job: "police", on: true });
+  await waitFor(() => !!r.jobs?.onDuty(q, "police"));
+  process.env.YUTOPIA_LAW_COPS = "1";
+  try {
+    o.room.send("law:send", { id });
+    await waitFor(() => o.toasts.some((t) => /Lieutenant's/.test(t)));
+    await rankUp(o, 4);
+    o.room.send("law:send", { id });
+    await waitFor(() => o.toasts.some((t) => /A unit's on its way/.test(t)));
+    await waitFor(() => !!npc(o.room, "cop:0"), 5000);
+    o.room.send("law:units", { order: "block" });
+    await waitFor(() => o.toasts.some((t) => /are the Chief's/.test(t)));
+    await rankUp(o, 5);
+    await waitFor(() => !!r.npcDrivers, 5000);
+    const lane = r.npcDrivers?.graph().lanes[0];
+    assert.ok(lane);
+    const on = pointOn(lane.r, Math.min(8, lane.r.len / 2));
+    await standAt(o, on.x, on.z, 0);
+    o.room.send("law:units", { order: "block" });
+    await waitFor(() => o.toasts.some((t) => /Roadblock going up/.test(t)));
+    await waitFor(() => (o.board?.strips?.length ?? 0) >= 1);
+    o.room.send("law:units", { order: "down" });
+    await waitFor(() => o.toasts.some((t) => /standing down/.test(t)));
+  } finally {
+    process.env.YUTOPIA_LAW_COPS = "0";
+  }
 });

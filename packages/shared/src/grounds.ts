@@ -929,6 +929,8 @@ export const STATION = {
   booking: { x: 521.3, z: -432.4, level: "inside" },
   cell: { x0: 517.2, z0: -445.8, x1: 520.6, z1: -442.4, level: "inside" },
   locker: { x: 533.7, z: -443.8, level: "inside" },
+  // (plan 169 phase 11: before the locked gun rack on the back wall — the layout's u 5.8, v 15.4)
+  rack: { x: 529.2, z: -444.3, level: "inside" },
 } as const;
 /** (plan 147) The chop shop: a salvage yard's shed cut into the woods past the farm's pasture (not in it: the pen's
  *  fence), at the end of a track off the farm lane between the paddock and the pasture. Its door north onto `yard`,

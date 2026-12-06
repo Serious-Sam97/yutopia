@@ -495,6 +495,9 @@ registerFeature((room: WorldRoom) => {
       if (seat === 0) {
         const why = lentWhy(p, def.props);
         if (why) return no(client, why);
+        // (plan 169 phase 11, F10a: the fleet by rank — the SUV a Sergeant's, the van a Lieutenant's)
+        if (def.props?.role === "police" && room.law?.carRank?.(p, String(def.props?.model ?? "")))
+          return no(client, "rank");
       }
       if (seat === 0 && !mayDrive(def.props, p.uid, Date.now())) return notYours(client, def.props);
       const pose = parkedPose(def);

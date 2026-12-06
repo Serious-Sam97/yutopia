@@ -5,7 +5,19 @@ import { nearestLane, pointOn } from "@yutopia/shared/car/lanes";
 import { bearingOf, de, placeName } from "@yutopia/shared/cases";
 import { nightness } from "@yutopia/shared/dark";
 import { BUILDINGS, STATION, wayAt } from "@yutopia/shared/grounds";
-import { CITY_ARRIVAL, fmtMoney } from "@yutopia/shared/jobs";
+import {
+  addStack,
+  addWeapon,
+  carries,
+  count,
+  type StackId,
+  takeStack,
+  takeWeapon,
+  WEAPONS,
+  type Weapon,
+  type WeaponId,
+} from "@yutopia/shared/inventory";
+import { CITY_ARRIVAL, fmtMoney, rankOf } from "@yutopia/shared/jobs";
 import {
   ARMED_CHARGES,
   ARREST,
@@ -27,6 +39,7 @@ import {
   callLine,
   callPriority,
   callUnits,
+  carRank,
   circleR,
   circleShift,
   DESC_CLOSE,
@@ -42,6 +55,7 @@ import {
   HANDS_MIN_MS,
   inSight,
   jailMs,
+  KIT,
   KNEEL_STARS,
   type LawBoard,
   type LawCall,
@@ -66,6 +80,7 @@ import {
   REPEAT_MS,
   REPORT_MS,
   RUN_SPEED,
+  rackIssue,
   responsePay,
   SEARCH,
   SEAT_REACH,
@@ -157,6 +172,12 @@ export interface LawHooks {
   road?: LawRoad;
   /** (plan 169 phase 9; the tests') a roadblock laid ahead of a wanted driver, as the units' think would */
   roadblock?: (uid: number) => boolean;
+  /** (plan 169 phase 11, F10a) the rank short for a fleet car's wheel (0: fine); a unit sent to a place; a roadblock
+   *  where someone stands; the units home */
+  carRank?: (p: Player, model: string | undefined) => number;
+  sendUnit?: (x: number, y: number, uid?: number) => boolean;
+  blockAt?: (x: number, y: number) => boolean;
+  standDown?: () => boolean;
   /** (plan 169 phase 5; the tests') an officer's tackle of someone, as the tick lands one */
   tackle?: (officer: Player, to: { sid?: string; npc?: string }) => void;
 }
@@ -232,6 +253,8 @@ interface Rec {
   loaded: boolean;
   kept: string;
   priors: number;
+  /** (phase 11) what the rack signed out to them: theirs to hand back */
+  issued?: { id: string; n: number; weapon?: boolean }[];
   /** (plan 152) ordered to their knees (hands up); last booked: by whom, for what */
   ordered: boolean;
   booked: { by: string; charges: CrimeKind[]; stars: number } | null;
@@ -263,6 +286,9 @@ interface Pending {
 }
 /** An NPC officer (F3a): the law's own, on foot — run by this feature, not the cast's life */
 interface Cop {
+  /** (plan 169 phase 11) sent to a place by a Lieutenant (till then); stood down by the Chief till */
+  sent?: { x: number; y: number; until: number };
+  heldUntil?: number;
   npc: Npc;
   post: { level: number; x: number; y: number };
   hp: number;
@@ -315,6 +341,7 @@ registerFeature((room: WorldRoom) => {
   >();
   /** (plan 152) the bookings on record (the MDT's records; the room's memory) */
   const records: LawRecord[] = [];
+  const rankNow = (p: Player) => rankOf(room.jobs?.of(p.uid).find((j) => j.job === "police")?.xp ?? 0);
   /** (plan 169 phase 10) the evidence cage: what was taken at a booking, a shelf each (round the cage's 24) */
   const evidence: LawEvidence[] = [];
   let shelf = 0;
@@ -852,6 +879,14 @@ registerFeature((room: WorldRoom) => {
       onScene.get(call.id)?.delete(me.uid);
       return tellCall(call, me.name);
     }
+    // (phase 11, F10a: a priority 3 is an Officer's and up)
+    if ((call.priority ?? 1) >= 3 && rankNow(me) < KIT.p3)
+      return say(
+        client.sessionId,
+        "Priority 3 calls go to Officers and up. Back them up on foot.",
+        "Chamados de prioridade 3 são de Policial para cima. Dê apoio a pé.",
+        "warn",
+      );
     if ((call.takers?.length ?? 0) >= callUnits(call.priority ?? 1))
       return say(client.sessionId, "That call has its units.", "Essa chamada já tem viaturas.", "warn");
     // (one call an officer: the one they had let go of)
@@ -1319,6 +1354,7 @@ registerFeature((room: WorldRoom) => {
     },
     life,
     changed: () => pushBoard(true),
+    rank: (p) => rankNow(p),
   });
   hooks.road = road;
   /** (plan 169 phase 6) a player suspect as force meets them */
@@ -1749,6 +1785,113 @@ registerFeature((room: WorldRoom) => {
     s.r.ordered = true;
     sync(s.q.uid, true);
     pushBoard(true);
+  });
+
+  // ── (plan 169 phase 11, F10a) the gun rack: the sidearm from Officer, the shotgun from Sergeant — a real take
+  // and return (E again puts them back); what's the station's goes back off duty ──
+  const unissue = (p: Player, r: Rec) => {
+    const inv = room.survival?.inventory(p.sid);
+    if (!r.issued?.length) return;
+    if (inv) {
+      for (const it of r.issued) {
+        if (it.weapon) takeWeapon(inv, it.id as WeaponId);
+        else takeStack(inv, it.id as StackId, Math.min(it.n, count(inv, it.id as StackId)));
+      }
+      room.survival?.changed(p.sid);
+    }
+    if (p.gun === "revolver" || p.gun === "shotgun") p.gun = "";
+    r.issued = [];
+  };
+  room.on("law:rack", (client) => {
+    const p = room.state.players.get(client.sessionId);
+    if (!p || !onDuty(p)) return;
+    const k = STATION.rack;
+    if (p.level !== lv(k.level) || Math.hypot(p.x - k.x, p.y - k.z) > KIT.reach) return;
+    const r = rec(p.uid, p.name);
+    if (r.issued?.length) {
+      unissue(p, r);
+      return say(client.sessionId, "Back on the rack.", "De volta ao armeiro.");
+    }
+    const rank = rankNow(p);
+    const want = rackIssue(rank);
+    if (!want.length)
+      return say(
+        client.sessionId,
+        "The rack opens to an Officer's badge.",
+        "O armeiro abre para o distintivo de Policial.",
+        "warn",
+      );
+    const inv = room.survival?.inventory(client.sessionId);
+    if (!inv) return;
+    const got: { id: string; n: number; weapon?: boolean }[] = [];
+    for (const it of want) {
+      if (it.weapon) {
+        // (one of a kind: their own stays theirs — not issued, not taken back)
+        if (carries(inv, it.id as WeaponId)) continue;
+        const mag = WEAPONS[it.id as WeaponId].mag;
+        if (addWeapon(inv, { id: it.id as WeaponId, loaded: mag } as Weapon) === null) got.push(it);
+      } else {
+        const n = addStack(inv, it.id as StackId, it.n);
+        if (n > 0) got.push({ id: it.id, n });
+      }
+    }
+    r.issued = got;
+    room.survival?.changed(client.sessionId);
+    const has = (id: string) => got.some((g) => g.id === id);
+    say(
+      client.sessionId,
+      got.length
+        ? `Signed out: ${[has("revolver") && "the sidearm", has("shotgun") && "the shotgun"].filter(Boolean).join(", ") || "rounds"}. Back on the rack off duty.`
+        : "No room for it: make space in your case.",
+      got.length
+        ? `Retirado: ${[has("revolver") && "a pistola", has("shotgun") && "a espingarda"].filter(Boolean).join(", ") || "munição"}. Volta ao armeiro fora de serviço.`
+        : "Sem espaço: libere lugar na maleta.",
+      got.length ? "info" : "warn",
+    );
+  });
+  // (F10a: the fleet by rank — the SUV a Sergeant's, the van a Lieutenant's; cars.ts asks)
+  hooks.carRank = (p, model) => (p.admin || rankNow(p) >= carRank(model) ? 0 : carRank(model));
+  // (F10a, Lieutenant) a unit sent to a call: the nearest NPC unit with nobody to go after walks (or drives) there
+  room.on("law:send", (client, m) => {
+    const me = room.state.players.get(client.sessionId);
+    const call = calls.find((c) => c.id === m?.id);
+    if (!me || !onDuty(me) || !call || call.state === "closed") return;
+    if (rankNow(me) < KIT.send)
+      return say(client.sessionId, "Sending a unit is a Lieutenant's.", "Mandar uma viatura é de Tenente.", "warn");
+    const ok = hooks.sendUnit?.(call.x, call.y, call.uid) ?? false;
+    say(
+      client.sessionId,
+      ok ? `A unit's on its way ${call.where[0]}.` : "No unit free.",
+      ok ? `Uma viatura a caminho ${call.where[1]}.` : "Nenhuma viatura livre.",
+      ok ? "info" : "warn",
+    );
+  });
+  // (F10a, Chief) orders to the units: block here (a roadblock across the lane where I stand), stand down (home)
+  room.on("law:units", (client, m) => {
+    const me = room.state.players.get(client.sessionId);
+    if (!me || !onDuty(me)) return;
+    if (rankNow(me) < KIT.orders)
+      return say(
+        client.sessionId,
+        "Orders to the units are the Chief's.",
+        "Ordens às viaturas são do Delegado.",
+        "warn",
+      );
+    const ok = m?.order === "block" ? (hooks.blockAt?.(me.x, me.y) ?? false) : (hooks.standDown?.() ?? false);
+    say(
+      client.sessionId,
+      m?.order === "block"
+        ? ok
+          ? "Roadblock going up here."
+          : "No road here, or no cars free."
+        : "Units standing down.",
+      m?.order === "block"
+        ? ok
+          ? "Barreira sendo montada aqui."
+          : "Sem pista aqui, ou sem carros livres."
+        : "Viaturas recolhendo.",
+      ok || m?.order !== "block" ? "info" : "warn",
+    );
   });
 
   // ── the taser (F6a): from the station's locker on duty, aimed and pulled ──
@@ -2237,10 +2380,18 @@ registerFeature((room: WorldRoom) => {
       undefined,
       v.a,
     );
+    if (!at || !layBlock(at, now)) return false;
+    blockAt.set(r.uid, now);
+    const first = cops.find((c) => c.target === r.uid);
+    if (first) line(first.npc, "block", now);
+    return true;
+  };
+  /** two of the fleet's free cars across a lane at a point of it, a strip 14 m before them: false — no two free */
+  const layBlock = (at: { lane: number; s: number }, now: number) => {
+    const g = room.npcDrivers?.graph();
     const used = new Set(cops.map((c) => c.carObj).filter(Boolean));
     const cars = policeCars().filter((q) => !used.has(q.id) && !blocks.some((b) => b.cars.includes(q.id)));
-    if (!at || cars.length < 2) return false;
-    blockAt.set(r.uid, now);
+    if (!g || cars.length < 2) return false;
     const pt = pointOn(g.lanes[at.lane].r, at.s);
     // (side by side across the road, nose to tail, each turned across it)
     const sx = -Math.sin(pt.a);
@@ -2255,8 +2406,37 @@ registerFeature((room: WorldRoom) => {
     const bx = pt.x - Math.cos(pt.a) * 14;
     const bz = pt.z - Math.sin(pt.a) * 14;
     hooks.road?.lay(null, bx - sx * (STRIP.len / 2), bz - sz * (STRIP.len / 2), pt.a + Math.PI / 2);
-    const first = cops.find((c) => c.target === r.uid);
-    if (first) line(first.npc, "block", now);
+    return true;
+  };
+  // (plan 169 phase 11, F10a) the Chief's: a roadblock where they stand; every unit home, the blocks with them
+  hooks.blockAt = (x, y) => {
+    const g = room.npcDrivers?.graph();
+    const at = g ? nearestLane(g, x, y, 30) : null;
+    return !!at && layBlock(at, Date.now());
+  };
+  hooks.standDown = () => {
+    const now = Date.now();
+    for (const b of blocks) b.until = now;
+    for (const c of cops) {
+      c.sent = undefined;
+      if (!c.cuffing && !recs.get(c.target)?.cuffedBy) c.target = 0;
+      c.heldUntil = now + 60_000 * T;
+    }
+    return true;
+  };
+  // (F10a) the Lieutenant's: the nearest unit with nobody to go after sent to a place (one made if none stands)
+  hooks.sendUnit = (x, y) => {
+    if (copsOff()) return false;
+    const now = Date.now();
+    let free = cops
+      .filter((c) => !c.target && !c.sent && c.downUntil <= now)
+      .sort((m, n) => Math.hypot(m.npc.x - x, m.npc.y - y) - Math.hypot(n.npc.x - x, n.npc.y - y))[0];
+    if (!free && cops.length < 4) {
+      free = makeCop(cops.length);
+      cops.push(free);
+    }
+    if (!free) return false;
+    free.sent = { x, y, until: now + 120_000 * T };
     return true;
   };
   hooks.roadblock = (uid) => {
@@ -2287,6 +2467,20 @@ registerFeature((room: WorldRoom) => {
     const r = c.target ? recs.get(c.target) : undefined;
     const p = r ? playerOf(r.uid) : undefined;
     if (!r || !p || r.jail || (r.stars <= 0 && r.cuffedBy !== n.id)) {
+      // (plan 169 phase 11: sent to a call's place by a Lieutenant — there, a look round, till its time is up)
+      if (!c.target && c.sent && now < c.sent.until) {
+        const { x, y } = c.sent;
+        if (c.level !== 0) through(c, true);
+        if (driving(c, x, y, now)) return;
+        const far = Math.hypot(n.x - x, n.y - y);
+        if (far > UNITS.drive && now - c.hopAt > 6000 && driveTo(c, x, y, now)) {
+          c.hopAt = now;
+          return;
+        }
+        if (far > 3 && !c.pts.length) goTo(c, { x, y }, now);
+        return;
+      }
+      c.sent = undefined;
       // (plan 169 phase 9: nobody to go after — out of the car where it is; it's home again once they are)
       if (c.car) leaveCar(c, now, false);
       c.target = 0;
@@ -2543,7 +2737,7 @@ registerFeature((room: WorldRoom) => {
     while (cops.length < want) cops.push(makeCop(cops.length));
     while (cops.length > want) {
       const c = cops[cops.length - 1];
-      if (c.target) break;
+      if (c.target || c.sent) break;
       dropCop(c);
     }
     // who goes after whom: a cuffing or a walk in kept; then the nearest free unit for each one short
@@ -2555,7 +2749,7 @@ registerFeature((room: WorldRoom) => {
     }
     const pairs: { c: Cop; r: Rec; d: number }[] = [];
     for (const c of cops) {
-      if (c.target || c.downUntil > now) continue;
+      if (c.target || c.downUntil > now || (c.heldUntil ?? 0) > now) continue;
       for (const r of wanted) {
         if (r.stars <= 0 || (r.cuffedBy && r.cuffedBy !== c.npc.id)) continue;
         const p = playerOf(r.uid);
@@ -2864,6 +3058,10 @@ registerFeature((room: WorldRoom) => {
         const r = recs.get(p.uid);
         if (r?.own) p.avatar = r.own;
         if (r) r.own = "";
+      }
+      if (!duty) {
+        const r = recs.get(p.uid);
+        if (r?.issued?.length) unissue(p, r);
       }
       // (plan 169 phase 0: what the station issued stays the station's — out of the hands off duty)
       if (!duty && p.held === "taser") {

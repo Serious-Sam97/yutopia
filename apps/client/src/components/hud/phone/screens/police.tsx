@@ -1,6 +1,7 @@
 "use client";
 
-import { callUnits, type LawCall } from "@yutopia/shared/law";
+import { rankOf } from "@yutopia/shared/jobs";
+import { callUnits, KIT, type LawCall } from "@yutopia/shared/law";
 import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { ago, crimeName, pick, starsText } from "@/world/law-math";
@@ -33,6 +34,7 @@ export function PoliceBoard() {
   const board = useHud((h) => h.lawBoard);
   const duty = useHud((h) => h.jobs.some((j) => j.job === "police" && j.hired && j.onDuty));
   const mine = useHud((h) => h.lawCall);
+  const rank = useHud((h) => rankOf(h.jobs.find((j) => j.job === "police")?.xp ?? 0));
   const [, tick] = useState(0);
   useEffect(() => {
     w?.send("law:board", {});
@@ -89,6 +91,16 @@ export function PoliceBoard() {
                     onClick={() => w.send("law:take", { id: c.id })}
                   >
                     {mine?.id === c.id ? (pt ? "Largar" : "Drop") : pt ? "Assumir" : "Take"}
+                  </button>
+                )}
+                {rank >= KIT.send && (
+                  <button
+                    type="button"
+                    className={cx(s.get, s.later)}
+                    data-call-send={c.id}
+                    onClick={() => w.send("law:send", { id: c.id })}
+                  >
+                    {pt ? "Mandar viatura" : "Send a unit"}
                   </button>
                 )}
                 <button
@@ -193,6 +205,17 @@ export function PoliceBoard() {
               )}
             </div>
           ))}
+        </div>
+      )}
+      {/* (plan 169 phase 11, F10a) the Chief's orders to the units */}
+      {duty && rank >= KIT.orders && (
+        <div className={s.atmBtns} style={{ justifyContent: "flex-end", margin: "6px 0" }} data-police-orders>
+          <button type="button" className={s.get} onClick={() => w.send("law:units", { order: "block" })}>
+            {pt ? "Barreira aqui" : "Block here"}
+          </button>
+          <button type="button" className={cx(s.get, s.later)} onClick={() => w.send("law:units", { order: "down" })}>
+            {pt ? "Recolher viaturas" : "Stand down"}
+          </button>
         </div>
       )}
       {/* (plan 152 phase 3) the records: who was booked, for what, by whom, when (the last of them, newest first) */}

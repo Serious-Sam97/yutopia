@@ -5,7 +5,7 @@
 // by the same key, gone by itself in ten minutes.
 
 import { damageString, FLATS, parseDamage } from "@yutopia/shared/car";
-import { type LawStrip, overStrip, PIT, pits, STRIP } from "@yutopia/shared/law";
+import { KIT, type LawStrip, overStrip, PIT, pits, STRIP } from "@yutopia/shared/law";
 import { byteToYaw } from "@yutopia/shared/move";
 import type { Player, Vehicle } from "../schema.ts";
 import type { WorldClient, WorldRoom } from "../WorldRoom.ts";
@@ -21,6 +21,8 @@ export interface RoadDeps {
   life: LawLife;
   /** the board's changed */
   changed(): void;
+  /** (phase 11) their rank in the police (1–5) */
+  rank(p: Player): number;
 }
 export interface LawRoad {
   tick(now: number): void;
@@ -60,6 +62,14 @@ export function lawRoad(room: WorldRoom, D: RoadDeps): LawRoad {
   room.on("law:strip", (client) => {
     const me = room.state.players.get(client.sessionId);
     if (!me || !D.onDuty(me) || me.level !== 0 || me.busy || me.downAt) return;
+    // (phase 11, F10a: the strip is an Officer's)
+    if (D.rank(me) < KIT.strip && !strips.some((s) => s.by === me.sid))
+      return D.say(
+        client.sessionId,
+        "The spike strip is issued from Officer up.",
+        "O tapete de pregos é liberado a partir de Policial.",
+        "warn",
+      );
     // (mine, and I'm by it: taken up)
     const mine = strips.findIndex((s) => s.by === me.sid);
     if (mine >= 0) {

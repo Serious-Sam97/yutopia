@@ -8,8 +8,13 @@ import {
   callLine,
   callPriority,
   callUnits,
+  carRank,
   factBy,
   inSight,
+  JAIL_MAX,
+  jailMs,
+  KIT,
+  KIT_LINES,
   type LawCall,
   OFFENCE_KINDS,
   OFFENCES,
@@ -17,17 +22,16 @@ import {
   offLadder,
   overStrip,
   pits,
+  rackIssue,
   responsePay,
   SIGHT,
   STOP,
   STOP_FACTS,
   STRIP,
+  sheetCharges,
   stopEnds,
   stopPay,
   tackles,
-  jailMs,
-  JAIL_MAX,
-  sheetCharges,
   temperBy,
   UNIT_LINES,
   UNITS,
@@ -181,4 +185,23 @@ test("(169 phase 10) the cell's time by stars and priors, to five minutes; the s
   assert.deepEqual(sheetCharges(["hurt", "robbery", "robbery"], ["hurt"]), { stick: ["hurt"], wrong: ["robbery"] });
   // (none of the true ones ticked: they can't be held on nothing — all of them)
   assert.deepEqual(sheetCharges([], ["hurt"]), { stick: ["hurt"], wrong: [] });
+});
+test("(169 phase 11) the kit by rank: nothing from the rack for a Cadet, the sidearm from Officer, the shotgun from Sergeant; the fleet by rank; every rank's line and perk said", async () => {
+  assert.deepEqual(rackIssue(1), []);
+  assert.deepEqual(
+    rackIssue(2).map((k) => k.id),
+    ["revolver", "r38"],
+  );
+  assert.deepEqual(
+    rackIssue(5).map((k) => k.id),
+    ["revolver", "r38", "shotgun", "shell"],
+  );
+  assert.equal(carRank("sedan"), 1);
+  assert.equal(carRank("offroad"), KIT.shotgun);
+  assert.equal(carRank("van"), KIT.send);
+  assert.equal(carRank(undefined), 1);
+  assert.equal(KIT_LINES.length, 5);
+  const { JOBS } = await import("./jobs.ts");
+  for (const j of Object.values(JOBS).filter((q) => q.id === "police"))
+    for (const [en, pt] of j.perks) assert.ok(en.length > 3 && pt.length > 3, "no empty perk");
 });

@@ -11,6 +11,7 @@ export const STATION_AT = {
   desk: { x: 530.7, z: -432.4 },
   booking: { x: 521.3, z: -432.4 },
   locker: { x: 533.7, z: -443.8 },
+  rack: { x: 529.2, z: -444.3 },
   cell: { x0: 517.2, z0: -445.8, x1: 520.6, z1: -442.4 },
 } as const;
 /** the locker's reach for the taser (the server's: 2.6 m) */

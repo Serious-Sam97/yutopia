@@ -682,6 +682,13 @@ export function lawPrompt(c: LawHost): Prompt | null {
   const ground = stationLevel();
   if (c.level === ground && me.held !== "taser" && near(c.me, STATION_AT.locker, LOCKER_REACH))
     return { objectId: "law:kit", kind: "law:kit", label: P ? "Pegar o taser" : "Take the taser" };
+  // (plan 169 phase 11: the gun rack — the sidearm and the shotgun signed out, and back)
+  if (c.level === ground && near(c.me, STATION_AT.rack, LOCKER_REACH))
+    return {
+      objectId: "law:rack",
+      kind: "law:rack",
+      label: P ? "Armeiro: retirar / devolver" : "Gun rack: sign out / return",
+    };
   // the nearest one wanted or cuffed, on my floor
   let q: PlayerOf | null = null;
   let qs = "";
@@ -786,6 +793,7 @@ export function lawAct(c: LawHost, kind: string, id: string): boolean {
     return true;
   }
   if (kind === "law:kit") c.send("law:kit", {});
+  else if (kind === "law:rack") c.send("law:rack", {});
   else if (kind === "law:cuff") {
     c.send("law:cuff", { sid });
     const q = c.room?.state.players.get(sid) ?? c.room?.state.npcs?.get(sid);

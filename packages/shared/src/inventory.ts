@@ -584,6 +584,12 @@ export function addItemTo(inv: Inventory, slot: number, it: { id: ItemId; n: num
 }
 
 /** Take a slot out (to drop it): the pockets, then the quick slots. */
+/** (plan 169 phase 11) A weapon of that kind taken out, wherever it's carried (the station's, handed back): it, or
+ *  null. */
+export function takeWeapon(inv: Inventory, id: WeaponId): Item | null {
+  const e = slots(inv).find((q) => q.it?.id === id);
+  return e ? removeSlot(inv, e.i) : null;
+}
 export function removeSlot(inv: Inventory, slot: number): Item | null {
   const it = slotAt(inv, slot);
   if (!it) return null;

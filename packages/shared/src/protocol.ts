@@ -285,6 +285,9 @@ export interface ClientMessages {
   "law:seat": { sid: string; car: string };
   "law:book": { sid: string; charges?: string[] };
   "law:sheet": { sid: string };
+  "law:rack": Record<string, never>;
+  "law:send": { id: string };
+  "law:units": { order: "block" | "down" };
   "law:tase": { ox: number; oy: number; oz: number; yaw: number; pitch: number };
   "law:reload": Record<string, never>;
   "law:kit": Record<string, never>;

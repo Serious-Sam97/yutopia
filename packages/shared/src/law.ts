@@ -896,3 +896,39 @@ export const unitLine = (k: UnitLine, roll: number): readonly [string, string] =
   const l = UNIT_LINES[k];
   return l[Math.min(l.length - 1, Math.floor(Math.max(0, roll) * l.length))];
 };
+
+// ── (plan 169 phase 11, F10a) the kit, by rank: from the locker and the rack, back off duty ──
+/** The least rank for each thing; the fleet's cars by their model; what the rack hands over; how near it. */
+export const KIT = {
+  sidearm: 2,
+  strip: 2,
+  p3: 2,
+  shotgun: 3,
+  spotlight: 3,
+  send: 4,
+  orders: 5,
+  cars: { sedan: 1, offroad: 3, van: 4 } as Record<string, number>,
+  rounds: 12,
+  shells: 8,
+  reach: 2.6,
+} as const;
+/** The rank a fleet car asks of who's at its wheel (1: anyone on duty). */
+export const carRank = (model: string | undefined): number => KIT.cars[model ?? ""] ?? 1;
+/** What the gun rack hands an officer of `rank`: weapons (loaded) and their rounds. */
+export function rackIssue(rank: number): { id: string; n: number; weapon?: boolean }[] {
+  const out: { id: string; n: number; weapon?: boolean }[] = [];
+  if (rank >= KIT.sidearm) out.push({ id: "revolver", n: 1, weapon: true }, { id: "r38", n: KIT.rounds });
+  if (rank >= KIT.shotgun) out.push({ id: "shotgun", n: 1, weapon: true }, { id: "shell", n: KIT.shells });
+  return out;
+}
+/** What each rank carries and may do (the locker's card, the offer's perks). */
+export const KIT_LINES: [string, string][] = [
+  ["Cuffs, taser + 2 cartridges, ticket pad; the sedan", "Algemas, taser + 2 cartuchos, bloco de multas; o sedã"],
+  [
+    "The sidearm from the rack, the spike strip, priority 3 calls",
+    "A pistola do armeiro, o tapete de pregos, chamados de prioridade 3",
+  ],
+  ["The SUV, the shotgun, the spotlight", "O SUV, a espingarda, o holofote"],
+  ["The van, a unit sent to a call", "A van, uma viatura mandada a um chamado"],
+  ["Orders to the units: block here, stand down", "Ordens às viaturas: bloquear aqui, recolher"],
+];

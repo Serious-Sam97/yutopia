@@ -437,3 +437,21 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   wall (the furniture is there, undrawn); lying on the bunk, press-ups, the wall phone and bail (off); the desk
   handing things back (nothing is kept from a player but hot cash); NPC prisoners walked out (they sit their time
   and are gone); the sheet has not been seen live yet (phase 18).
+
+### Phase 11 — kit and ranks (F10a; the torch, radio and pad as things in the hand left)
+
+- Shared `KIT` (the least rank for each: sidearm, strip and priority 3 from Officer; shotgun, SUV and spotlight from
+  Sergeant; the van and "send a unit" from Lieutenant; orders from Chief), `carRank(model)`, `rackIssue(rank)`,
+  `KIT_LINES`; `JOBS.police.perks` filled (a test: none empty); `STATION.rack`; `inventory.takeWeapon`.
+- **The rack** (`law:rack`, E before it): signs out the revolver + 12 rounds (Officer), the shotgun + 8 shells
+  (Sergeant) into the case — one of a kind they already own isn't issued, nor taken back; E again returns them; off
+  duty they go back by themselves (`unissue` in the uniform's tick; the gun out of the hand).
+- **Gates**: the strip (`law:strip`) and priority 3 calls (`law:take`) from Officer; the fleet's wheel by rank
+  (`law.carRank` asked by cars.ts → `car:no` "rank").
+- **Lieutenant**: `law:send { id }` — the nearest free unit (one made if none stands) walks or drives to the call's
+  place, two minutes there. **Chief**: `law:units` "block" (two cars and a strip across the lane where they stand),
+  "down" (blocks home, units let go of whom they're after for a minute). Buttons on the MDT by rank.
+- Tests: world-server law 22 green (one flake seen once at a person's joining, green alone and again), shared 10.
+- Left: cuffs, torch, radio and ticket pad as things worn and held (the belt is phase 15's); the spotlight (phase
+  12); a rack gun kept if the room dies while it's out (the record of what was issued is in memory); "hold" as an
+  order.
