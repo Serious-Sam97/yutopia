@@ -27,10 +27,10 @@ import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { asset } from "@/lib/asset";
 import {
   type CreatureClip,
+  type CreatureState,
   clipFallback,
   creatureClip,
   creatureLook,
-  type CreatureState,
   creatureState,
   creatureTone,
   WEAK_COLOR,
@@ -388,7 +388,7 @@ export class CreatureLife {
           next.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Number.POSITIVE_INFINITY);
           next.clampWhenFinished = once;
           // (the wind-up: its strike played slow from the start, so the swing comes when the server's does)
-          next.timeScale = s.s === "windup" && name === "strike" ? 0.55 : 1;
+          next.timeScale = name !== "strike" ? 1 : s.s === "windup" ? 0.55 : s.s === "crouch" ? 0.4 : 1;
           next.fadeIn(0.2).play();
           if (was && was !== next) was.fadeOut(0.2);
         }
@@ -414,7 +414,7 @@ export class CreatureLife {
   /** A creature's state changed: what it sounds like (and the roar's clip once it's out) */
   private heard(s: Seen, to: CreatureState, now: number) {
     if (to === "emerge") this.sound(s, "emerge");
-    else if (to === "windup") this.sound(s, "windup");
+    else if (to === "windup" || to === "crouch") this.sound(s, "windup");
     else if (to === "recoil" || to === "flinch" || to === "stilled") this.sound(s, "hurt");
     else if (to === "gone") this.sound(s, "die");
     if (s.s === "emerge" && to !== "gone" && s.model) {
@@ -614,11 +614,11 @@ export class CreatureLife {
       const state =
         s.s === "gone"
           ? "dissolve"
-          : s.s === "strike"
+          : s.s === "strike" || s.s === "lunge"
             ? "strike"
             : s.s === "recoil"
               ? "burning"
-              : s.s === "lurk"
+              : s.s === "lurk" || s.s === "crouch"
                 ? "lurk"
                 : "stalk";
       out.push({

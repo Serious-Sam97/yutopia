@@ -20,6 +20,7 @@ import {
   creatureStep,
   de,
   em,
+  FIGHT,
   generateCase,
   gradeOf,
   judge,
@@ -27,6 +28,7 @@ import {
   type KitItem,
   kindsFor,
   type L,
+  lairOf,
   newRun,
   parseWritten,
   paySaved,
@@ -36,14 +38,18 @@ import {
   QUESTION_IDS,
   type QuestionId,
   RHYMES,
+  reopen,
   type Spot,
+  theoryOf,
+  theoryRight,
+  toolsFor,
   type Verdict,
   viewOf,
   WAR_ROOM,
   WRITTEN_MAX,
   type WrittenCase,
   writtenCase,
-  toolsFor,
+  xpWon,
 } from "@yutopia/shared/cases";
 import { type Ray, rayMeets } from "@yutopia/shared/dark";
 import { BUILDINGS, CHUNK, heightAt, LAMPS, POND, treesIn } from "@yutopia/shared/grounds";
@@ -103,6 +109,8 @@ interface Out {
   wire: Creature;
   /** (plan 155) when its rhyme last stilled it */
   rhymeAt: number;
+  /** (plan 172 phase 10) since when every detective's been far off it (0: someone's near, or no fight yet) */
+  awayAt: number;
 }
 interface Offer {
   def: CaseDef;
@@ -804,7 +812,8 @@ registerFeature((room: WorldRoom) => {
   /** (plan 155 F7a) "What hurts it?" answered: the agency hands over what it takes (flares; a torch for the beam or the
    *  UV, if they've none) — once a case each */
   const handTools = (run: CaseRun) => {
-    const weak = CREATURES[run.def.creature.kind].weak;
+    // (plan 172 phases 5, 7: the kit's the theory's — a wrong theory is a wrong kit)
+    const weak = theoryOf(run).weak ?? CREATURES[run.def.creature.kind].weak;
     run.tools = true;
     for (const q of members(run)) {
       const key = `${run.def.id}:${q.uid}`;
@@ -872,21 +881,29 @@ registerFeature((room: WorldRoom) => {
         ),
         "warn",
       );
-    if (r === "wrong") {
-      say(
-        p,
-        bi(
-          "That doesn't hold up. (It'll cost you on the write-up.)",
-          "Isso não se sustenta. (Vai custar no relatório.)",
-        ),
-        "warn",
-      );
-      touched(run);
-      return;
-    }
+    // (plan 172 phase 5: taken as the theory's, unmarked; the weakness named, the agency issues that theory's kit;
+    // the last of the four closes the board — the creature's out, where it truly is)
     if (q === "weak") handTools(run);
     if (allAnswered(run)) found(run, Date.now());
-    else say(p, bi("That's it.", "É isso."));
+    else say(p, bi("Noted on the board — your theory.", "Anotado no quadro — a sua teoria."));
+    touched(run);
+  });
+  /** (plan 172 phase 5) the board reopened: the theory thrown out, the creature back in its dark — it costs */
+  room.on("case:reopen", (client) => {
+    const p = ready(client);
+    const run = p ? runs.get(p.uid) : undefined;
+    if (!p || !run || !reopen(run)) return;
+    unspawn(run.def.id);
+    for (const t of run.def.taken) room.npcMind?.holdTaken(t.npc, null);
+    emptySaid.delete(run.def.id);
+    say(
+      p,
+      bi(
+        "The board's open again — the theory's off it. (It'll cost you on the write-up.)",
+        "O quadro está aberto de novo — a teoria saiu dele. (Vai custar no relatório.)",
+      ),
+      "warn",
+    );
     touched(run);
   });
   room.on("case:wall", (client, m) => {
@@ -963,37 +980,61 @@ registerFeature((room: WorldRoom) => {
 
   // ── found: the creature out at its lair, the taken held there (F6b); faced (F1.2a) ──
   const heldAt = (run: CaseRun) => {
-    const l = run.def.creature.lair;
+    const l = lairOf(run);
     return { level: l.level, x: l.x + 1.5, y: l.y + 1 };
   };
   const found = (run: CaseRun, now: number) => {
     run.stage = "found";
     run.foundAt = now;
-    const cr = CREATURES[run.def.creature.kind];
-    const how = HOW_TO_FACE[cr.weak];
-    const ln = run.def.creature.lair.name;
+    // (plan 172 phase 5: said as the theory has it — nothing here says whether it's right)
+    const th = theoryOf(run);
+    const cr = CREATURES[th.kind ?? run.def.creature.kind];
+    const how = HOW_TO_FACE[th.weak ?? cr.weak];
+    const ln = (th.lair ?? run.def.creature.lair).name;
     const T = run.def.taken.map((t) => t.name).join(", ");
     for (const q of members(run))
       say(
         q,
         bi(
-          `Solved on paper: ${cr.name[0]}, at ${ln[0]} — ${T} held there. Face it: ${how[0]}, then shoot. Free ${T} (E beside them).`,
-          `Resolvido no papel: ${cr.name[1]}, ${em(ln[1])} — ${T} está lá. Enfrente: ${how[1]}, depois atire. Liberte ${T} (E ao lado).`,
+          `The board's closed on your theory: ${cr.name[0]}, at ${ln[0]}. Go and face it: ${how[0]}, then shoot. Free ${T} (E beside them).`,
+          `O quadro fechou na sua teoria: ${cr.name[1]}, ${em(ln[1])}. Vá enfrentar: ${how[1]}, depois atire. Liberte ${T} (E ao lado).`,
         ),
       );
     if (!run.tools) handTools(run);
     for (const t of run.def.taken) room.npcMind?.holdTaken(t.npc, heldAt(run));
     spawn(run, now);
   };
+  /** (plan 172 phases 5, 10) a theory with the wrong place: at the place it named there's nothing — said once, there */
+  const emptySaid = new Set<string>();
+  const emptyTick = () => {
+    for (const run of new Set(runs.values())) {
+      if (run.stage !== "found" || theoryRight(run, "where") || emptySaid.has(run.def.id)) continue;
+      const l = theoryOf(run).lair;
+      if (!l) continue;
+      for (const q of members(run)) {
+        if (q.level !== l.level || Math.hypot(q.x - l.x, q.y - l.y) > 14) continue;
+        emptySaid.add(run.def.id);
+        say(
+          q,
+          bi(
+            `Nothing at ${l.name[0]} — old ash, a door left open; whatever was here is long gone. Your theory's wrong somewhere: reopen the board.`,
+            `Nada ${em(l.name[1])} — cinza velha, uma porta aberta; o que esteve aqui já foi. Sua teoria erra em algum ponto: reabra o quadro.`,
+          ),
+          "warn",
+        );
+        break;
+      }
+    }
+  };
   const spawn = (run: CaseRun, now: number) => {
     if (outs.has(run.def.id)) return;
-    const l = run.def.creature.lair;
+    const l = lairOf(run);
     const cr = CREATURES[run.def.creature.kind];
     const body: CreatureBody = { x: l.x, y: l.y, yaw: 0, s: "lurk", at: now, sh: 100, hp: cr.hp, hitAt: 0, still: 0 };
     const wire = new Creature();
     Object.assign(wire, { id: `cr:${run.def.id}`, k: cr.kind, x: l.x, y: l.y, c: run.def.id, at: now });
     room.state.creatures.set(wire.id, wire);
-    outs.set(run.def.id, { run, body, wire, rhymeAt: 0 });
+    outs.set(run.def.id, { run, body, wire, rhymeAt: 0, awayAt: 0 });
     viewsAt = 0;
   };
   const unspawn = (id: string) => {
@@ -1048,7 +1089,7 @@ registerFeature((room: WorldRoom) => {
     const saved = run.freed ? run.def.taken.map((t) => t.name) : [];
     const ms = members(run);
     touched(run);
-    const paid = await payMembers(run, base, run.def.xp, `case:${run.def.id}`);
+    const paid = await payMembers(run, base, xpWon(run), `case:${run.def.id}`);
     run.paid = (run.paid ?? 0) + paid;
     for (const q of ms) {
       const c = clientOf(q);
@@ -1058,6 +1099,8 @@ registerFeature((room: WorldRoom) => {
           pay: q.uid === run.by ? paid : hired(q) ? Math.round(base * HELPER_PAY) : 0,
           truth: run.def.truth,
           saved,
+          // (plan 172 phase 0: who's still at the lair — the card said it of the freed)
+          held: run.freed ? [] : run.def.taken.map((t) => t.name),
           grade,
         });
     }
@@ -1066,8 +1109,8 @@ registerFeature((room: WorldRoom) => {
         say(
           q,
           bi(
-            `${run.def.taken.map((t) => t.name).join(", ")} still at ${run.def.creature.lair.name[0]} — free them (E beside them).`,
-            `${run.def.taken.map((t) => t.name).join(", ")} ainda ${em(run.def.creature.lair.name[1])} — liberte (E ao lado).`,
+            `${run.def.taken.map((t) => t.name).join(", ")} still at ${lairOf(run).name[0]} — free them (E beside them).`,
+            `${run.def.taken.map((t) => t.name).join(", ")} ainda ${em(lairOf(run).name[1])} — liberte (E ao lado).`,
           ),
         );
     touched(run);
@@ -1233,20 +1276,85 @@ registerFeature((room: WorldRoom) => {
     }
     return false;
   };
+  /** (plan 172 phase 10) A fight lost to it — a detective down (`down`), or all of them gone a minute: it moves to a
+   *  second lair, whole again, the taken with it, and the trail to say which way; lost twice, the taken's gone and
+   *  the case closes unpaid. */
+  const awayMs = Number(process.env.YUTOPIA_CASE_AWAY_MS) || FIGHT.awayMs;
+  const lost = (run: CaseRun, now: number, down: boolean) => {
+    run.losses = (run.losses ?? 0) + 1;
+    const from = lairOf(run);
+    const T = run.def.taken.map((t) => t.name).join(", ");
+    unspawn(run.def.id);
+    if (run.losses >= FIGHT.losses) {
+      run.stage = "lapsed";
+      for (const q of members(run))
+        say(
+          q,
+          bi(
+            `It's gone, for good${T ? ` — and ${T} with it` : ""}. The case is closed: nothing's paid.`,
+            `Sumiu de vez${T ? ` — e ${T} junto` : ""}. O caso está encerrado: nada é pago.`,
+          ),
+          "warn",
+        );
+      nextOffer.set(run.by, now + CASE.offerEveryMs);
+      close(run);
+      return;
+    }
+    const to = run.def.places?.d1;
+    if (to && to.level === 0) run.lair2 = to;
+    const at = lairOf(run);
+    const way = bearingOf(at.x - from.x, at.y - from.y);
+    const far = Math.max(50, Math.round(Math.hypot(at.x - from.x, at.y - from.y) / 50) * 50);
+    for (const t of run.def.taken) if (!run.freed) room.npcMind?.holdTaken(t.npc, heldAt(run));
+    spawn(run, now);
+    for (const q of members(run))
+      say(
+        q,
+        run.lair2
+          ? bi(
+              `${down ? "It's had the better of you" : "You left it too long"}: it's moved lair, whole again — its trail goes ${way[0]} from ${from.name[0]}, some ${far} m.${T ? ` ${T} went with it: the rescue pays half now.` : ""}`,
+              `${down ? "Ela levou a melhor" : "Você demorou demais"}: mudou de covil, inteira de novo — o rastro segue para o ${way[1]} a partir ${de(from.name[1])}, uns ${far} m.${T ? ` ${T} foi junto: o resgate agora paga a metade.` : ""}`,
+            )
+          : bi(
+              `${down ? "It's had the better of you" : "You left it too long"}: it's whole again, and waiting.`,
+              `${down ? "Ela levou a melhor" : "Você demorou demais"}: está inteira de novo, à espera.`,
+            ),
+        "warn",
+      );
+    touched(run);
+    dirty();
+  };
   const creaturesTick = (dt: number, now: number) => {
-    for (const o of outs.values()) {
+    for (const o of [...outs.values()]) {
       const def = CREATURES[o.run.def.creature.kind];
       const prey = members(o.run)
         .filter((q) => q.level === 0 && q.hp > 0 && !q.downAt)
         .map((q) => ({ id: q.sid, x: q.x, y: q.y }));
       const lure = def.weak === "flare" ? litFlares(o.body.x, o.body.y, CASE.lure, now) : null;
-      const hit = creatureStep(o.body, def, o.run.def.creature.lair, prey, burning(o, now), dt, now, lure);
+      const hit = creatureStep(o.body, def, lairOf(o.run), prey, burning(o, now), dt, now, lure);
+      // (plan 172 phase 10) lost: all of them far off it for a minute, once it's woken and hurt or has hurt
+      const nearest = prey.reduce((m, q) => Math.min(m, Math.hypot(q.x - o.body.x, q.y - o.body.y)), Infinity);
+      const fought = !!o.body.woke && ((o.run.hurt ?? 0) > 0 || o.body.hp < def.hp);
+      if (!fought || nearest <= FIGHT.awayM) o.awayAt = 0;
+      else if (!o.awayAt) o.awayAt = now;
+      else if (now - o.awayAt >= awayMs) {
+        lost(o.run, now, false);
+        continue;
+      }
       if (hit) {
-        room.survival?.hurt(hit, def.hit);
-        o.run.hurt = (o.run.hurt ?? 0) + def.hit;
+        // (phase 9: a lunge lands harder than a blow)
+        const n = Math.round(def.hit * (o.body.last === "lunge" ? FIGHT.lungeHit : 1));
+        room.survival?.hurt(hit, n);
+        o.run.hurt = (o.run.hurt ?? 0) + n;
+        const struck = room.state.players.get(hit);
+        if (struck && (struck.downAt || struck.hp <= 0)) {
+          dirty();
+          lost(o.run, now, true);
+          continue;
+        }
         dirty();
         const c = room.clients.getById(hit) as WorldClient | undefined;
-        if (c) room.send(c, "dark:hit", { id: o.wire.id, n: def.hit, shot: false });
+        if (c) room.send(c, "dark:hit", { id: o.wire.id, n, shot: false });
         o.wire.hitAt = now;
       }
       const w = o.wire;
@@ -1437,6 +1545,7 @@ registerFeature((room: WorldRoom) => {
         if (outs.size) viewsTick();
       }
       if (now - slowAt >= 1000) {
+        emptyTick();
         slowAt = now;
         slowTick(now);
       }

@@ -12,23 +12,29 @@ import {
   checkCase,
   creatureShot,
   creatureStep,
+  FIGHT,
   generateCase,
   giveaways,
   gradeOf,
   judge,
   kindsFor,
+  lairOf,
   lostFacts,
   NEEDS,
   newRun,
   parseWritten,
   payOf,
+  paySaved,
   QUESTION_IDS,
   RHYMES,
+  reopen,
   type Statement,
+  theoryWrongs,
   toolsFor,
   viewOf,
   WEAKNESS_NAME,
   writtenCase,
+  xpWon,
 } from "./cases.ts";
 
 // Plan 149: a case is consistent and solvable (the guardrail) — every kind the generator makes, walked as a detective
@@ -113,10 +119,21 @@ test("the board: not enough linked costs nothing, a wrong answer counts, a lie n
   run.links.who = [dropped.id];
   const other = who.options.find((o) => o.id !== who.answer);
   assert.ok(other);
-  assert.equal(answer(run, "who", other.id), "wrong");
-  assert.equal(run.wrong, 1);
-  assert.equal(answer(run, "who", who.answer), null);
+  // (plan 172 phase 5: the theory's taken unmarked — a wrong answer isn't refused; it's on the write-up, and a
+  // reopened board costs)
+  assert.equal(answer(run, "who", other.id), null);
+  assert.equal(run.wrong, 0);
   assert.equal(answer(run, "who", who.answer), "done");
+  assert.deepEqual(theoryWrongs(run), ["who"]);
+  assert.equal(viewOf(run).questions.find((q) => q.id === "who")?.answered, other.id);
+  assert.equal(viewOf(run).questions.find((q) => q.id === "who")?.truth, undefined, "not marked");
+  assert.equal(gradeOf(run).parts.find((x) => x.id === "wrong")?.n, 1);
+  assert.equal(reopen(run), true);
+  assert.equal(answer(run, "who", who.answer), null);
+  assert.deepEqual(theoryWrongs(run), []);
+  assert.equal(gradeOf(run).parts.find((x) => x.id === "wrong")?.n, 1, "the reopening's");
+  run.reopened = 0;
+  run.wrong = 1;
   // the witness's lie: unheard, then without proof, then with the wrong clue, then right
   const lie = d.people.flatMap((p) => p.says).find((s) => s.is === "lie");
   assert.ok(lie?.proof);
@@ -212,11 +229,12 @@ test("the creature: out of its lair, stalks, a blow wound up — dodged by stepp
   assert.equal(creatureStep(b, def, lair, P(10), false, 0.1, 9550), "p", "a blow");
   assert.equal(creatureShot(b, 50), "spark", "shrouded");
   for (let t = 0; t < 4; t++) creatureStep(b, def, lair, P(10), true, 0.5, 12000 + t * 500);
-  assert.equal(b.s, "recoil");
+  // (plan 172 phase 9) burned, it shied a moment — then came on all the same
+  assert.notEqual(b.s, "recoil", "it comes on through its weakness");
   assert.ok(b.sh < 15, `bare (${b.sh})`);
   assert.equal(creatureShot(b, 50), "hurt");
   // (plan 155) at half its health: it flees once, its shroud growing back — then comes again
-  assert.equal(creatureShot(b, 40), "hurt");
+  assert.equal(creatureShot(b, def.hp / 2 - 40), "hurt");
   creatureStep(b, def, lair, P(10), false, 0.1, 14000);
   assert.equal(b.s, "flee");
   creatureStep(b, def, lair, P(10), false, 0.1, 14000 + 6100);
@@ -228,11 +246,15 @@ test("the creature: out of its lair, stalks, a blow wound up — dodged by stepp
   const c = { ...b, s: "lurk" as const, x: 0, y: 0, hp: 10, woke: true };
   creatureStep(c, def, lair, [{ id: "p", x: 20, y: 70 }], false, 0.5, 30000);
   assert.equal(c.s, "lurk");
-  // (each weakness its way) the Drowned flinches in the UV and comes on slowly, no blows; the moth goes to a flare
-  const dr = { x: 0, y: 0, yaw: 0, s: "stalk" as const, at: 0, sh: 100, hp: 140, hitAt: 0, still: 0, woke: true };
-  creatureStep(dr, CREATURES.drowned, lair, P(1.5), true, 0.5, 1000);
+  // (each weakness its way) the Drowned flinches in the UV — a moment (plan 172), then her blows are her own again
+  const dr: Parameters<typeof creatureStep>[0] = {
+    ...{ x: 0, y: 0, yaw: 0, s: "stalk", at: 0, sh: 100, hp: 140, hitAt: 0, still: 0, woke: true },
+  };
+  creatureStep(dr, CREATURES.drowned, lair, P(1.5), true, 0.1, 1000);
   assert.equal(dr.s, "flinch");
-  assert.equal((dr as { wind?: number }).wind ?? 0, 0, "no blow wound up");
+  assert.equal(dr.wind ?? 0, 0, "no blow wound up while she flinches");
+  creatureStep(dr, CREATURES.drowned, lair, P(1.5), true, 0.1, 3000);
+  assert.equal(dr.s, "windup", "the UV doesn't stop her");
   const mo = { x: 0, y: 0, yaw: 0, s: "stalk" as const, at: 0, sh: 100, hp: 100, hitAt: 0, still: 0, woke: true };
   creatureStep(mo, CREATURES.moth, lair, P(20), false, 0.5, 1000, { x: -10, y: 0 });
   assert.ok(mo.x < 0, "drawn to the flare");
@@ -376,4 +398,72 @@ test("(plan 155 F7a) the agency's tools: flares for the moth, a torch for the be
   assert.deepEqual(toolsFor(CREATURES.drowned.weak, { flare: 0, torch: 0 }), { flare: 0, torch: 1 });
   assert.deepEqual(toolsFor("beam", { flare: 0, torch: 1 }), { flare: 0, torch: 0 });
   assert.deepEqual(toolsFor(CREATURES.hollow.weak, { flare: 0, torch: 0 }), { flare: 0, torch: 0 });
+});
+
+test("plan 172: the lunge — a crouch, then its line; off the line it goes by, on it it lands; unseen, it mends", () => {
+  const def = CREATURES.shadowed;
+  const lair = { x: 0, y: 0 };
+  const mk = (): Parameters<typeof creatureStep>[0] => ({
+    ...{ x: 0, y: 0, yaw: 0, s: "stalk", at: 0, sh: 100, hp: def.hp, hitAt: 0, still: 0, woke: true, lAt: 0 },
+  });
+  const P = (x: number, y = 0) => [{ id: "p", x, y }];
+  // not yet: it lunged a moment ago
+  const b = mk();
+  creatureStep(b, def, lair, P(7), false, 0.1, 1000);
+  assert.equal(b.s, "stalk");
+  b.x = 0;
+  creatureStep(b, def, lair, P(7), false, 0.1, FIGHT.lungeEveryMs);
+  assert.equal(b.s, "crouch", "the tell");
+  assert.equal(creatureStep(b, def, lair, P(7), false, 0.1, FIGHT.lungeEveryMs + 300), null);
+  assert.equal(b.s, "crouch");
+  let t = FIGHT.lungeEveryMs + FIGHT.lungeTellMs;
+  creatureStep(b, def, lair, P(7), false, 0.05, t);
+  assert.equal(b.s, "lunge");
+  // stood on its line: struck, and harder than a blow
+  let hit: string | null = null;
+  for (let i = 0; i < 20 && !hit; i++) {
+    t += 50;
+    hit = creatureStep(b, def, lair, P(7), false, 0.05, t);
+  }
+  assert.equal(hit, "p");
+  assert.equal(b.last, "lunge");
+  // stepped off it: it goes by
+  const c = mk();
+  creatureStep(c, def, lair, P(7), false, 0.1, FIGHT.lungeEveryMs);
+  t = FIGHT.lungeEveryMs + FIGHT.lungeTellMs;
+  creatureStep(c, def, lair, P(7), false, 0.05, t);
+  hit = null;
+  for (let i = 0; i < 14; i++) {
+    t += 50;
+    hit ??= creatureStep(c, def, lair, P(7, 3), false, 0.05, t);
+  }
+  assert.equal(hit, null, "sidestepped");
+  assert.ok(c.x > 6, `it went by (${c.x})`);
+  // burned: no lunge
+  const d = mk();
+  d.burn = 1;
+  creatureStep(d, def, lair, P(7), true, 0.1, FIGHT.lungeEveryMs);
+  assert.notEqual(d.s, "crouch");
+  // nobody in sight: it mends
+  const e = mk();
+  e.hp = 50;
+  e.back = true;
+  creatureStep(e, def, lair, [], false, 2, 1000);
+  assert.ok(e.hp > 50 && e.hp <= def.hp);
+});
+
+test("plan 172: a fight lost — on the write-up, the saved share halved, where it is now", () => {
+  const d = generateCase("lo", 7, "missing", world);
+  assert.ok(d);
+  const run = newRun(d, 1, "A", 0);
+  const a = gradeOf(run).score;
+  const whole = paySaved(run);
+  run.losses = 1;
+  run.lair2 = { level: 0, x: 5, y: 5, name: ["Elsewhere", "Outro lugar"] };
+  assert.equal(gradeOf(run).score, a - 15);
+  assert.equal(paySaved(run), Math.round(whole * FIGHT.savedAfter));
+  assert.equal(lairOf(run), run.lair2);
+  // (phase 13) the experience by the grade
+  const clean = newRun(d, 1, "A", 0);
+  assert.ok(xpWon({ ...clean, wrong: 9 }) < xpWon(clean) || gradeOf(clean).letter === "D");
 });

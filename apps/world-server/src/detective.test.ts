@@ -20,6 +20,7 @@ process.env.YUTOPIA_WORLD_SECRET = "test";
 process.env.YUTOPIA_INTERNAL_SECRET = "test";
 // (offers at once)
 process.env.YUTOPIA_CASE_OFFER_MS = "0";
+process.env.YUTOPIA_CASE_AWAY_MS = "500";
 
 const PORT = 34000 + Math.floor(Math.random() * 100);
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
@@ -278,8 +279,14 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
   await waitFor(() => cv().pins.length === ids.length);
   for (const q of cv().questions) for (const id of ids) a.room.send("case:link", { q: q.id, id, on: true });
   await waitFor(() => cv().questions.every((q) => q.links.length === ids.length));
+  // (plan 172 phase 5: a wrong answer's taken as the theory's, unmarked — the board's reopened to change it, at a
+  // cost)
   a.room.send("case:answer", { q: "what", option: "moth" });
-  await waitFor(() => cv().wrong === 1, 3000, "a wrong answer counted");
+  await waitFor(() => cv().questions.find((q) => q.id === "what")?.answered === "moth", 3000, "the theory's");
+  assert.equal(cv().wrong, 0, "not marked");
+  assert.equal(cv().creature.kind, "moth", "the board shows the theory");
+  a.room.send("case:reopen", {});
+  await waitFor(() => cv().wrong === 1 && !cv().questions.some((q) => q.answered), 3000, "reopened: it cost");
   const right: Record<string, string> = { who: taken.key, what: "hollow", weak: "rhyme", where: "lair" };
   for (const q of cv().questions) a.room.send("case:answer", { q: q.id, option: right[q.id] });
   await waitFor(() => cv().stage === "found", 4000, "found");
@@ -323,8 +330,15 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
     assert.ok(q);
     return { x: q.x - 5, y: q.y, z: heightAt(q.x - 5, q.y) + 1.2, yaw: 0, pitch: 0 };
   };
+  // (plan 172 phase 10) hurt, then left a while (the test's minute is short): it's whole again, and that's a loss
+  assert.equal(r.cases?.shoot(aim(), 30, () => 60, a.room.sessionId, Date.now())?.kind, "hurt");
+  await standAt(a, lair.x - 6, lair.y + 150, 0);
+  await waitFor(() => at()?.hp === 100 && (at()?.sh ?? 0) > 50, 5000, "moved off, whole again");
+  await standAt(a, lair.x - 6, lair.y, 0);
+  a.room.send("case:rhyme", {});
+  await waitFor(() => (at()?.sh ?? 100) < 15, 8000, "its shroud gone again");
   let last = "";
-  for (let k = 0; k < 6 && last !== "killed"; k++)
+  for (let k = 0; k < 9 && last !== "killed"; k++)
     last = r.cases?.shoot(aim(), 30, () => 60, a.room.sessionId, Date.now())?.kind ?? "miss";
   assert.equal(last, "killed");
   await waitFor(() => !!a.won, 5000, "won");
@@ -333,6 +347,7 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
   await waitFor(() => cv()?.stage === "won", 3000, "kept as won");
   assert.ok(cv().grade && cv().truth, "graded, its truth told");
   assert.ok((cv().grade?.parts.find((q) => q.id === "freed")?.pts ?? 0) < 0, "not freed yet: it costs");
+  assert.equal(cv().grade?.parts.find((q) => q.id === "lost")?.n, 1, "the fight lost once is on the write-up");
   assert.equal(r.state.creatures.size, 0);
   // freed by hand at the lair: the saved share
   const held = r.npcMind?.where(taken.key);

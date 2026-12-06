@@ -145,11 +145,11 @@ export function LampDetective() {
             {fmtMoney(won.pay)}
           </div>
           <div className="l-case-note">{won.truth[L]}</div>
-          {won.saved.length > 0 && (
+          {(won.held?.length ?? 0) > 0 && (
             <div className="l-case-hint">
               {pt
-                ? `${won.saved.join(", ")} ainda ${won.saved.length > 1 ? "estão presos" : "está preso"} na toca — vá até lá e liberte (E): o resgate paga à parte.`
-                : `${won.saved.join(", ")} still held at the lair — go and free them (E): the rescue pays on top.`}
+                ? `${(won.held ?? []).join(", ")} ainda ${(won.held?.length ?? 0) > 1 ? "estão presos" : "está preso"} na toca — vá até lá e liberte (E): o resgate paga à parte.`
+                : `${(won.held ?? []).join(", ")} still held at the lair — go and free them (E): the rescue pays on top.`}
             </div>
           )}
           <div className="l-case-hint">

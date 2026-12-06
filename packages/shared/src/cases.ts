@@ -91,7 +91,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     ],
     weak: "beam",
     zone: "nest",
-    hp: 120,
+    hp: 192,
     speed: 2.6,
     reach: 1.6,
     hit: 18,
@@ -131,7 +131,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     ],
     weak: "rhyme",
     zone: "woods",
-    hp: 160,
+    hp: 256,
     speed: 2.2,
     reach: 2.0,
     hit: 22,
@@ -168,7 +168,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     ],
     weak: "flare",
     zone: "street",
-    hp: 100,
+    hp: 160,
     speed: 3.2,
     reach: 1.8,
     hit: 15,
@@ -208,7 +208,7 @@ export const CREATURES: Record<CreatureKind, CreatureDef> = {
     ],
     weak: "uv",
     zone: "water",
-    hp: 140,
+    hp: 224,
     speed: 2.0,
     reach: 1.8,
     hit: 20,
@@ -369,6 +369,8 @@ export interface CaseDef {
   people: Person[];
   questions: Question[];
   creature: { kind: CreatureKind; lair: Place };
+  /** (plan 172 phase 5) the other places "where" offers (by option id): a theory that names one sends you there */
+  places?: Record<string, Place>;
   taken: { npc: string; name: string }[];
   /** what really happened (the write-up's last page) */
   truth: L;
@@ -408,8 +410,13 @@ export interface CaseRun {
   pins: string[];
   links: Partial<Record<QuestionId, string[]>>;
   answers: Partial<Record<QuestionId, string>>;
-  /** wrong answers on the board — and (F2a) each lie pressed a second time */
+  /** (plan 155 F2a) each lie pressed a second time — (plan 172) the theory's wrong answers are counted at the
+   *  write-up (`theoryWrongs`), a reopened board in `reopened` */
   wrong: number;
+  reopened?: number;
+  /** (plan 172 phase 10) fights lost to it; the lair it moved to after the first */
+  losses?: number;
+  lair2?: Place;
   /** (plan 155 F1b) links that didn't support the question they were strung to, counted as each was answered */
   stretch?: number;
   /** (plan 155) the damage the creature did to its detectives; the taken freed at its lair (F6b) */
@@ -523,27 +530,52 @@ export function needsOf(run: CaseRun, qid: QuestionId): string[] {
   return NEEDS[qid].filter((f) => !lost.has(f));
 }
 
-/** A question answered on the board: "linked" — not enough linked to it yet (no cost); "wrong" (counted); null:
- *  right. Linked facts are those of its links (pins). (plan 155 F1b) Right: each link that showed nothing it needs is
- *  a stretch on the write-up. */
-export function answer(run: CaseRun, qid: QuestionId, option: string): "linked" | "wrong" | "done" | "none" | null {
+/** (plan 172 phase 5, F2a) A question answered on the board is the **theory's**: any of its options, taken unmarked
+ *  once enough is linked to it — "linked": not enough yet (no cost); "done": answered already (the board's reopened to
+ *  change it); null: taken. Nothing says whether it's right: what's wrong in it happens to you, and is on the
+ *  write-up. Each link that showed nothing the question needs is a stretch. */
+export function answer(run: CaseRun, qid: QuestionId, option: string): "linked" | "done" | "none" | null {
   const q = run.def.questions.find((x) => x.id === qid);
   if (!q || !q.options.some((o) => o.id === option)) return "none";
-  if (run.answers[qid] === q.answer) return "done";
+  if (run.answers[qid] !== undefined) return "done";
   const links = run.links[qid] ?? [];
   const have = new Set(links.flatMap((id) => pinFacts(run, id)));
   const need = needsOf(run, qid);
   if (!need.every((f) => have.has(f))) return "linked";
-  if (option !== q.answer) {
-    run.wrong++;
-    return "wrong";
-  }
   run.answers[qid] = option;
   const wanted = new Set(NEEDS[qid]);
   run.stretch = (run.stretch ?? 0) + links.filter((id) => !pinFacts(run, id).some((f) => wanted.has(f))).length;
   return null;
 }
-export const allAnswered = (run: CaseRun) => run.def.questions.every((q) => run.answers[q.id] === q.answer);
+/** The board closed: every question has the theory's answer (right or not). */
+export const allAnswered = (run: CaseRun) => run.def.questions.every((q) => run.answers[q.id] !== undefined);
+/** Whether the theory has a question right (the server's to know — never the board's to show before the write-up). */
+export const theoryRight = (run: CaseRun, qid: QuestionId) =>
+  run.answers[qid] !== undefined && run.answers[qid] === run.def.questions.find((q) => q.id === qid)?.answer;
+/** The questions the theory has wrong. */
+export const theoryWrongs = (run: CaseRun): QuestionId[] =>
+  run.def.questions.filter((q) => run.answers[q.id] !== undefined && run.answers[q.id] !== q.answer).map((q) => q.id);
+/** (plan 172 phase 5) The board reopened: the theory thrown out (its links kept), at a cost on the write-up. Only
+ *  before the creature's beaten. */
+export function reopen(run: CaseRun): boolean {
+  if (run.stage === "won" || run.stage === "lapsed" || !Object.keys(run.answers).length) return false;
+  run.answers = {};
+  run.reopened = (run.reopened ?? 0) + 1;
+  run.stage = "open";
+  run.foundAt = undefined;
+  run.tools = false;
+  return true;
+}
+/** What the theory says (null: not said yet): the creature, its weakness, where — a place when the case knows it. */
+export function theoryOf(run: CaseRun): { kind: CreatureKind | null; weak: Weakness | null; lair: Place | null } {
+  const a = run.answers;
+  const where = a.where;
+  return {
+    kind: isCreatureKind(a.what) ? a.what : null,
+    weak: isWeakness(a.weak) ? a.weak : null,
+    lair: where === undefined ? null : where === "lair" ? run.def.creature.lair : (run.def.places?.[where] ?? null),
+  };
+}
 
 /** (plan 155 F7a) What the agency hands a detective once "What hurts it?" is answered, for what's already in their pack:
  *  flares up to `flares` for a fire-hater, a torch for the beam or the UV if they've none, nothing for the rhyme */
@@ -559,7 +591,7 @@ export function toolsFor(
 
 // ── the write-up's grade (plan 155 phase 7) ──────────────────────────────────────────────────────────────────────
 export type GradeLetter = "A" | "B" | "C" | "D";
-export const GRADE_PART_IDS = ["wrong", "verdicts", "stretch", "photos", "hurt", "freed"] as const;
+export const GRADE_PART_IDS = ["wrong", "verdicts", "stretch", "photos", "hurt", "freed", "lost"] as const;
 export type GradePartId = (typeof GRADE_PART_IDS)[number];
 export interface Grade {
   letter: GradeLetter;
@@ -568,12 +600,16 @@ export interface Grade {
   parts: { id: GradePartId; n: number; pts: number }[];
 }
 export const GRADE_PART_NAME: Record<GradePartId, L> = {
-  wrong: ["Wrong answers (and lies pressed twice)", "Respostas erradas (e mentiras pressionadas duas vezes)"],
+  wrong: [
+    "What the theory had wrong (the board reopened, lies pressed twice)",
+    "O que a teoria errou (quadro reaberto, mentiras pressionadas duas vezes)",
+  ],
   verdicts: ["Statements misjudged", "Depoimentos mal julgados"],
   stretch: ["Stretches on the board", "Ligações forçadas no quadro"],
   photos: ["Clues not photographed", "Pistas sem foto"],
   hurt: ["Damage taken", "Dano sofrido"],
   freed: ["The taken left at its lair", "Quem foi levado deixado no covil"],
+  lost: ["Fights lost to it (it moved lair)", "Lutas perdidas para a coisa (mudou de covil)"],
 };
 /** The multiplier of the solve's and the facing's pay by grade */
 export const GRADE_PAY: Record<GradeLetter, number> = { A: 1, B: 0.85, C: 0.7, D: 0.55 };
@@ -583,7 +619,18 @@ export function gradeOf(run: CaseRun, saved = !!run.freed): Grade {
   const unphoto = run.found.filter((id) => !run.photos.includes(id)).length;
   const hurt = run.hurt ?? 0;
   const parts: Grade["parts"] = [
-    { id: "wrong", n: run.wrong, pts: -12 * run.wrong },
+    // (plan 172 phase 5: what the theory had wrong, each time the board was reopened, a lie pressed twice)
+    {
+      id: "wrong",
+      n: run.wrong + (run.reopened ?? 0) + theoryWrongs(run).length,
+      pts: -12 * (run.wrong + (run.reopened ?? 0) + theoryWrongs(run).length),
+    },
+    // (plan 172 phase 10) a fight lost to it
+    {
+      id: "lost",
+      n: run.losses ?? 0,
+      pts: -15 * (run.losses ?? 0),
+    },
     { id: "verdicts", n: verdicts, pts: -6 * verdicts },
     { id: "stretch", n: run.stretch ?? 0, pts: -Math.min(15, 3 * (run.stretch ?? 0)) },
     { id: "photos", n: unphoto, pts: -Math.min(10, 2 * unphoto) },
@@ -598,13 +645,19 @@ export function gradeOf(run: CaseRun, saved = !!run.freed): Grade {
 /** The pay's parts (F1.2a: the solve pays more than the kill): the solve and the facing (by the grade — plan 155),
  *  the taken saved */
 export const PAY_PARTS = { solve: 0.6, face: 0.25, saved: 0.15 } as const;
+/** (plan 172 phase 13) The case's experience by its grade (it was the same 90 for any) */
+export const GRADE_XP: Record<GradeLetter, number> = { A: 1.25, B: 1, C: 0.75, D: 0.5 };
+export const xpWon = (run: CaseRun): number => Math.round(run.def.xp * GRADE_XP[gradeOf(run).letter]);
 /** The solve and the facing, by the grade */
 export function payWon(run: CaseRun, saved = !!run.freed): number {
   const p = run.def.pay;
   return Math.round(p * (PAY_PARTS.solve + PAY_PARTS.face) * GRADE_PAY[gradeOf(run, saved).letter]);
 }
 /** The saved share (the taken freed) */
-export const paySaved = (run: CaseRun) => Math.round(run.def.pay * PAY_PARTS.saved);
+export const paySaved = (run: CaseRun) =>
+  Math.round(run.def.pay * PAY_PARTS.saved * (run.losses ? FIGHT.savedAfter : 1));
+/** (plan 172 phase 10) Where it is now: its lair, or the one it moved to after a fight lost */
+export const lairOf = (run: CaseRun): Place => run.lair2 ?? run.def.creature.lair;
 export function payOf(run: CaseRun, saved: boolean): number {
   return payWon(run, saved) + (saved ? paySaved(run) : 0);
 }
@@ -1474,6 +1527,7 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     people,
     questions,
     creature: { kind: creature, lair: { ...at(lairSpot), name: lairName } },
+    places: { d1: { ...at(d1), name: d1.name }, d2: { ...at(d2), name: d2.name } },
     taken: [{ npc: takenP.npc, name: T }],
     truth: ln(
       `${cr.name[0]} ${took[0]} ${T} by ${s0} and carried them to ${lairName[0]}. ${cr.lore[0]} ${cr.hurt[0]}`,
@@ -1771,6 +1825,8 @@ export interface CaseView {
     q: L;
     options: { id: string; name: L; dir?: L }[];
     answered?: string;
+    /** (plan 172) the true answer — only once the case is won (the write-up) */
+    truth?: string;
     links: string[];
     /** (plan 155) what it still needs, of what's lost (the board shows it) */
     lost?: number;
@@ -1796,7 +1852,9 @@ export interface CaseView {
 export function viewOf(run: CaseRun): CaseView {
   const d = run.def;
   const found = new Set(run.found);
-  const done = (q: QuestionId) => run.answers[q] === d.questions.find((x) => x.id === q)?.answer;
+  // (plan 172 phase 5: the board shows the theory — never whether it's right, till the case is won)
+  const th = theoryOf(run);
+  const won = run.stage === "won";
   const weakPage = d.clues.find((c) => c.facts.includes("weak"));
   const lost = lostFacts(run);
   return {
@@ -1841,20 +1899,21 @@ export function viewOf(run: CaseRun): CaseView {
         id: q.id,
         q: q.q,
         options: q.options,
-        ...(done(q.id) ? { answered: q.answer } : {}),
+        ...(run.answers[q.id] !== undefined ? { answered: run.answers[q.id] } : {}),
+        ...(won ? { truth: q.answer } : {}),
         links: run.links[q.id] ?? [],
         ...(n ? { lost: n } : {}),
       };
     }),
     pins: run.pins,
     creature: {
-      kind: done("what") ? d.creature.kind : null,
-      lair: done("where") ? d.creature.lair : null,
-      weak: done("weak") ? CREATURES[d.creature.kind].weak : null,
+      kind: won ? d.creature.kind : th.kind,
+      lair: won ? d.creature.lair : th.lair,
+      weak: won ? CREATURES[d.creature.kind].weak : th.weak,
     },
     taken: d.taken,
     stage: run.stage,
-    wrong: run.wrong,
+    wrong: run.wrong + (run.reopened ?? 0) + (won ? theoryWrongs(run).length : 0),
     stretch: run.stretch ?? 0,
     by: run.by,
     byName: run.byName,
@@ -1881,6 +1940,9 @@ export const CREATURE_STATES = [
   "stilled",
   "emerge",
   "flinch",
+  // (plan 172 phase 9) the lunge: its crouch (the tell), the dash
+  "crouch",
+  "lunge",
 ] as const;
 export type CreatureState = (typeof CREATURE_STATES)[number];
 export interface CreatureBody {
@@ -1902,7 +1964,36 @@ export interface CreatureBody {
   back?: boolean;
   /** (plan 155) seen prey once: out of its lair */
   woke?: boolean;
+  /** (plan 172 phase 9) burned without a break since; a lunge crouched for since, its line, dashing till, the last
+   *  one's time; what the last blow was */
+  burn?: number;
+  lw?: number;
+  la?: number;
+  lu?: number;
+  lAt?: number;
+  last?: "blow" | "lunge";
 }
+/** (plan 172 phases 9, 10) The fight, losable: a lunge from past its reach (a crouch first: step off its line), its
+ *  weakness slows it and bares it but it comes on and strikes; out of sight it mends. Lost — a detective down, or
+ *  all of them `awayM` off for `awayMs` once it's woken — it moves lair, whole again. */
+export const FIGHT = {
+  lungeFrom: 9,
+  lungeMin: 3.5,
+  lungeTellMs: 700,
+  lungeSpeed: 14,
+  lungeEveryMs: 6500,
+  lungeHit: 1.5,
+  /** burned: it shies this long (ms), then comes on at this share of its speed */
+  shyMs: 600,
+  burnSlow: 0.5,
+  /** health a second, no one in its sight */
+  heal: 9,
+  awayM: 120,
+  awayMs: 60_000,
+  /** the saved share after a lair lost; losses that close the case */
+  savedAfter: 0.5,
+  losses: 2,
+} as const;
 const setState = (b: CreatureBody, s: CreatureState, now: number) => {
   if (b.s !== s) {
     b.s = s;
@@ -1934,6 +2025,8 @@ export function creatureStep(
   };
   if (now < b.still) {
     b.wind = 0;
+    b.lw = 0;
+    b.lu = 0;
     setState(b, "stilled", now);
     return null;
   }
@@ -1953,6 +2046,7 @@ export function creatureStep(
       return null;
     }
     b.woke = true;
+    b.lAt = now;
     setState(b, "emerge", now);
   }
   if (b.s === "emerge" && now - b.at < CASE.emergeMs) return null;
@@ -1961,6 +2055,8 @@ export function creatureStep(
     b.back = true;
     b.fled = now + CASE.fleeMs;
     b.wind = 0;
+    b.lw = 0;
+    b.lu = 0;
   }
   if ((b.fled ?? 0) > now) {
     setState(b, "flee", now);
@@ -1970,23 +2066,41 @@ export function creatureStep(
     b.yaw = a;
     return null;
   }
-  // its weakness on it: each its way (the beam's and the flare's: it shies off; the UV's: she flinches and comes on,
-  // slowly, no blows)
-  if (burning && best) {
-    b.wind = 0;
-    if (def.weak === "uv") {
-      setState(b, "flinch", now);
-      const a = Math.atan2(best.y - b.y, best.x - b.x);
-      b.yaw = a;
-      if (bd > def.reach) move(a, def.speed * 0.25);
-      return null;
-    }
-    setState(b, "recoil", now);
-    const a = Math.atan2(b.y - best.y, b.x - best.x) + (def.weak === "flare" ? Math.sin(now / 300) * 0.9 : 0);
-    move(a, def.speed * 0.4);
-    b.yaw = a + Math.PI;
+  // (plan 172 phase 9) the dash of a lunge: along its line, whoever's on it struck — sidestepped, it goes by
+  if ((b.lu ?? 0) > now) {
+    setState(b, "lunge", now);
+    const a = b.la ?? b.yaw;
+    b.yaw = a;
+    move(a, FIGHT.lungeSpeed);
+    for (const q of prey)
+      if (Math.hypot(q.x - b.x, q.y - b.y) <= def.r + 0.9) {
+        b.lu = 0;
+        b.hitAt = now;
+        b.last = "lunge";
+        return q.id;
+      }
     return null;
   }
+  // its weakness on it: it shies a moment (each its way), then comes on — slower, no lunge, its blows still its own
+  let slow = 1;
+  if (burning && best) {
+    b.burn ||= now;
+    b.lw = 0;
+    slow = FIGHT.burnSlow;
+    if (now - b.burn < FIGHT.shyMs) {
+      b.wind = 0;
+      if (def.weak === "uv") {
+        setState(b, "flinch", now);
+        b.yaw = Math.atan2(best.y - b.y, best.x - b.x);
+        return null;
+      }
+      setState(b, "recoil", now);
+      const a = Math.atan2(b.y - best.y, b.x - best.x) + (def.weak === "flare" ? Math.sin(now / 300) * 0.9 : 0);
+      move(a, def.speed * 0.4);
+      b.yaw = a + Math.PI;
+      return null;
+    }
+  } else b.burn = 0;
   // (the moth) a lit flare draws it in — to burn
   if (lure && def.weak === "flare" && Math.hypot(lure.x - lair.x, lure.y - lair.y) < CASE.leash) {
     b.wind = 0;
@@ -2006,13 +2120,16 @@ export function creatureStep(
     }
     b.wind = 0;
     b.hitAt = now;
+    b.last = "blow";
     setState(b, "strike", now);
     return t && Math.hypot(t.x - b.x, t.y - b.y) <= def.reach * CASE.reachSlack ? t.id : null;
   }
   if (b.s === "strike" && now - b.at < CASE.strikeMs) return null;
   if (!best) {
-    // home to its lair
+    // home to its lair — and mending, unseen (plan 172)
     const d = Math.hypot(lair.x - b.x, lair.y - b.y);
+    b.lw = 0;
+    b.hp = Math.min(def.hp, b.hp + FIGHT.heal * dt);
     setState(b, "lurk", now);
     if (d > 1) {
       const a = Math.atan2(lair.y - b.y, lair.x - b.x);
@@ -2031,8 +2148,26 @@ export function creatureStep(
     } else setState(b, "stalk", now);
     return null;
   }
+  // (plan 172 phase 9) the lunge: crouched for (the tell), then its line fixed where they stood
+  if (b.lw) {
+    if (now - b.lw < FIGHT.lungeTellMs) {
+      setState(b, "crouch", now);
+      return null;
+    }
+    b.lw = 0;
+    b.lAt = now;
+    b.la = a;
+    b.lu = now + ((bd + 2) / FIGHT.lungeSpeed) * 1000;
+    setState(b, "lunge", now);
+    return null;
+  }
+  if (slow === 1 && bd >= FIGHT.lungeMin && bd <= FIGHT.lungeFrom && now - (b.lAt ?? 0) >= FIGHT.lungeEveryMs) {
+    b.lw = now;
+    setState(b, "crouch", now);
+    return null;
+  }
   setState(b, "stalk", now);
-  const step = Math.min(bd - def.reach * 0.8, def.speed * dt);
+  const step = Math.min(bd - def.reach * 0.8, def.speed * slow * dt);
   b.x += Math.cos(a) * step;
   b.y += Math.sin(a) * step;
   return null;

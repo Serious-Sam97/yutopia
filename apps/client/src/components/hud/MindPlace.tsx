@@ -1,9 +1,9 @@
 "use client";
 
 import {
+  type CaseView,
   CREATURE_KINDS,
   CREATURES,
-  type CaseView,
   GRADE_PART_NAME,
   type Verdict,
   WEAKNESS_NAME,
@@ -562,6 +562,19 @@ export function MindPlace({ objectId }: { objectId: string }) {
           </div>
         )}
 
+        {/* (plan 172 phase 5) the board closes on a theory, unmarked: taking it back is mine to ask, and it's written up */}
+        {tab === "board" && canAct && v.stage !== "won" && v.questions.some((q) => q.answered) && (
+          <div className={s.row} style={{ padding: "0 14px 6px" }} data-mind-theory="">
+            <span style={{ fontSize: 11, opacity: 0.75, flex: 1 }}>
+              {pt
+                ? "É a sua teoria — ninguém a corrige. Se o lugar estiver vazio ou a coisa não ceder, reabra o quadro (conta no relatório)."
+                : "It's your theory — nobody marks it. If the place is empty or the thing won't yield, reopen the board (it goes on the write-up)."}
+            </span>
+            <button type="button" className={s.btn} onClick={() => send?.("case:reopen", {})} data-mind-reopen="">
+              {pt ? "Reabrir o quadro" : "Reopen the board"}
+            </button>
+          </div>
+        )}
         <div className={s.foot}>
           {!canAct
             ? pt

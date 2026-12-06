@@ -5,8 +5,6 @@ import { lang } from "@/lib/i18n";
 import {
   ASK_REACH,
   type ClueAt,
-  chimeEvery,
-  chimeNear,
   creatureState,
   FREE_R,
   type Hand,
@@ -20,7 +18,7 @@ import {
   RHYME_R,
   WAR_ROOM,
 } from "./case-math";
-import { brush, chime, motif, omenSound, ring, sting, uvHum } from "./case-sound";
+import { brush, motif, omenSound, ring, sting, uvHum } from "./case-sound";
 import type { WorldController } from "./controller";
 import { loadGrounds } from "./grounds-load";
 import { hud, lampBig, lampFeed, lampSay } from "./store";
@@ -207,7 +205,6 @@ type Creatures = import("./creatures").CreatureLife;
 let cr: Creatures | null = null;
 let crFor: unknown = null;
 let crLoading = false;
-let chimeAt = 0;
 let omenSec = 0;
 /** (an omen's rhyme before the thing's named: the scene's own creature isn't known to me — any of theirs) */
 const omenKind = (v: CaseView) => ["shadowed", "hollow", "moth", "drowned"][v.id.length % 4];
@@ -296,16 +293,7 @@ export function caseTick(c: TickHost) {
   }
   // the offer's gone by its clock
   if (h.caseOffer && Date.now() > h.caseOffer.until) hud.set({ caseOffer: null });
-  // the chime (on foot, on the scene's floor)
-  if (v && !c.cars?.inCar()) {
-    const hand = handOf(c);
-    const near = chimeNear(v.clues as ClueAt[], hand.at, hand.torch && hand.uv);
-    const now = performance.now();
-    if (near && now >= chimeAt) {
-      chime(1 - near.d / 5);
-      chimeAt = now + chimeEvery(near.d);
-    } else if (!near) chimeAt = 0;
-  }
+  // (plan 172 phase 19: no chime near a clue — it's looked for)
 }
 
 /** (plan 155) The War Room's wall drawn on the real wall, the table's case files and lamp: while I'm in the room */
@@ -387,8 +375,9 @@ const CLUE_WORD: Record<string, [string, string]> = {
   hand: ["A smudge", "Uma mancha"],
 };
 const NEED_WORD: Record<string, [string, string]> = {
-  magnifier: ["too fine to see — hold the magnifier", "fino demais — segure a lupa"],
-  printkit: ["dust it — hold the fingerprint kit", "passe o pó — segure o kit de digitais"],
+  // (plan 172 phase 19: what it is, never the tool for it)
+  magnifier: ["too fine for the bare eye", "fino demais para o olho"],
+  printkit: ["smooth, and touched — nothing shows", "liso, e tocado — nada aparece"],
   uv: ["only another light would show it", "só outra luz mostraria"],
   eye: ["", ""],
 };

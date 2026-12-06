@@ -398,6 +398,8 @@ export interface ClientMessages {
   "case:judge": { id: string; v: Verdict; proof?: string };
   "case:pin": { id: string; on: boolean };
   "case:link": { q: QuestionId; id: string; on: boolean };
+  /** (plan 172 phase 5) the board reopened: the theory off it, at a cost */
+  "case:reopen": Record<string, never>;
   "case:answer": { q: QuestionId; option: string };
   "case:wall": { on: boolean };
   "case:rhyme": Record<string, never>;
@@ -1284,7 +1286,7 @@ export interface ServerMessages {
   "case:offer": { id: string; title: L; brief: L; client: { npc: string; name: string }; until: number } | null;
   "case:wall": CaseView | null;
   "case:found": { clue: string; name: L; text: L };
-  "case:won": { pay: number; truth: L; saved: string[]; grade?: Grade };
+  "case:won": { pay: number; truth: L; saved: string[]; held?: string[]; grade?: Grade };
   "case:uv": { on: boolean };
   // (plan 155) whose torches are on UV (sessions — each sees the others' violet beams); a clue dusted near me (its
   // place: the powder's puff); my taken freed (the saved share paid, § — 0 for a helper)

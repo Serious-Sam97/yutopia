@@ -22,6 +22,8 @@ export const CREATURE_STATES = [
   "stilled",
   "emerge",
   "flinch",
+  "crouch",
+  "lunge",
 ] as const;
 export type CreatureState = (typeof CREATURE_STATES)[number];
 export const WAR_ROOM = "war-room";
@@ -126,8 +128,8 @@ export function lookAt(
   return ok ? { id: best.id, ok: true } : { id: best.id, ok: false, need: best.tool };
 }
 
-/** How a clue of my case is drawn: found — its evidence marker; not yet — a faint glint once near (UV's: only in my
- *  UV beam), or nothing. */
+/** How a clue of my case is drawn: found — its evidence marker; not yet — a faint glint once noticed (UV's: only in
+ *  my UV beam), or nothing. */
 export function clueShown(c: ClueAt, me: Me, hand: Hand): "marker" | "glint" | "uv" | null {
   if (c.level !== me.level) return null;
   if (c.found) return "marker";
@@ -136,8 +138,14 @@ export function clueShown(c: ClueAt, me: Me, hand: Hand): "marker" | "glint" | "
     return hand.torch && hand.uv && d <= CLUE_REACH.uv * 1.3 && offFacing(me, hand.yaw, c.x, c.y) <= UV_CONE * 1.2
       ? "uv"
       : null;
-  return d <= CHIME_R * 1.6 ? "glint" : null;
+  // (plan 172 phases 1, 19: no shimmer for being near — it's noticed: looked toward, close, closer in the dark)
+  return d <= (hand.torch ? NOTICE.lit : NOTICE.dark) && offFacing(me, hand.yaw, c.x, c.y) <= NOTICE.cone
+    ? "glint"
+    : null;
 }
+/** (plan 172) A thing not yet found catches the eye: within (m) with a light on it or without, and this far off the
+ *  way I look (rad) */
+export const NOTICE = { lit: 6, dark: 3, cone: 0.6 } as const;
 
 /** The scene's tape: posts round it (its middle, its reach), every ~`gap` m, at least 8. */
 export function tapeRing(scene: { x: number; y: number; r: number }, gap = 4): { x: number; y: number }[] {
@@ -173,7 +181,8 @@ export type CreatureClip = "idle" | "move" | "strike" | "recoil" | "die" | "stil
  *  flinch, emerge, roar — each falls back to an older one where a model hasn't it: clipFallback) */
 export function creatureClip(s: CreatureState, moving: boolean): CreatureClip {
   if (s === "gone") return "die";
-  if (s === "strike" || s === "windup") return "strike";
+  // (plan 172 phase 9: the lunge has no clip of its own yet — its crouch is the wind-up, slowed; its dash the blow)
+  if (s === "strike" || s === "windup" || s === "crouch" || s === "lunge") return "strike";
   if (s === "recoil") return "recoil";
   if (s === "flinch") return "flinch";
   if (s === "stilled") return "stilled";

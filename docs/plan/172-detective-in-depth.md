@@ -270,3 +270,93 @@ bleached (UV), or a verse is scratched out on a wall, a child's rhyme book torn 
     write-up; memcheck over a case's props and creature (plan 155 Left). Live on the offline world with `mod:hour`;
     stills: the glass's view, a print lifted, a trail under UV, the board with conclusions, the map table, each
     creature's attack, a lair's approach, the write-up.
+
+## Progress
+
+Built 2026-12-06 in one pass, compact: the four changes that turn the case from a checklist into a risk — the theory
+unmarked, the fight losable, less told, the experience by grade. Most of the plan's twenty phases are **not built**;
+each says so below.
+
+### Phase 0 — what breaks (part)
+
+- The won card's hint said "still held at the lair" of those *freed* (it read `saved`). `case:won` now carries
+  `held` (who's still there) and the card reads that.
+- "lapsed" is set at last: a case lost twice (phase 10).
+- **Not done:** the omen's motif before "what" is known (`omenKind` still picks by the id's length); the three
+  giveaways of written cases; off duty at the kill saying why nothing's paid; the client's statement judged; a
+  receptionist at the agency's desk.
+
+### Phase 5 — the board closes on a theory (core)
+
+- `answer()` (shared `cases.ts`) takes any option as the theory's — no "wrong", nothing marked. `allAnswered` is
+  every question holding an answer. `theoryRight`, `theoryWrongs`, `theoryOf` (kind, weakness, lair as *believed*),
+  `reopen` (answers cleared, `reopened++`, the kit taken back, the creature in).
+- The write-up: the "wrong" part = lies pressed twice + boards reopened + what the theory still had wrong at the
+  win. `viewOf` shows the theory's pick as `answered`, the truth only once won; the creature's lore on the board is
+  the theory's.
+- The world plays the theory out: the agency's kit is the theory's weakness (`handTools`), the "go and face it" line
+  names the theory's creature and place, and at the theory's wrong place there's nothing — said once, there
+  (`emptyTick`). The creature itself is where it truly is.
+- `case:reopen` (protocol; the Mind Place's "Reopen the board" under the questions, with the line that nobody marks
+  the theory).
+- **Not built:** conclusion cards joined from two pins; the map card; reopening only on new evidence (it's free to
+  ask, at the grade's cost); photos needing the thing in frame (`inFrame` isn't called); the creature's photo bonus.
+  A wrong "who" changes nothing in the world. A wrong "what" with the right place still finds the true creature —
+  only the kit and the words are wrong.
+
+### Phase 9 — the fight (core, in `creatureStep`; no brains per creature)
+
+- Health ×1.6 (192 / 256 / 160 / 224).
+- **The lunge** (all four, one move): from 3.5–9 m, every 6.5 s, never while burned — a crouch of 0.7 s (state
+  `crouch`, the wind-up's sound), then a dash at 14 m/s along the line to where you stood (`lunge`): on the line it
+  lands at ×1.5 a blow, off it it goes by. `FIGHT` holds the numbers.
+- **The weakness no longer stops it**: burned, it shies 0.6 s (the old recoil / flinch), then comes on at half speed
+  and its blows are its own; it only can't lunge. The rhyme still stills it whole.
+- Out of everyone's sight it mends, 9 hp a second.
+- Client: `crouch` and `lunge` have no clips — the strike played slow, then the strike; the Shadowed's body crouches
+  in its lurk pose (`creatures.ts`, `case-math.ts creatureClip`).
+- **Not built:** a brain each (`creatures/*.ts`); the grasp, the swoop, the pull, the second phases (the split, the
+  blink, the dark, the flood); the weakness worked as a skill (3 s unbroken, UV cells, the verse read 4 s, fire
+  thrown); the wrong weakness at a third; hit-stop; a readable shroud; lamps put out.
+
+### Phase 10 — losing
+
+- Lost: a detective put down by it, or every detective 120 m off it for a minute once the fight's begun (it's hurt,
+  or has hurt). `lost()` (server): `run.losses++`; it moves to `run.lair2` — the generated case's first decoy place
+  (same kind of ground, another bearing) — whole again, the taken with it (`lairOf(run)` everywhere the lair was
+  read), and the detectives are told the bearing and the distance from the old lair, not the name. The saved share
+  halves (`paySaved`), the write-up loses 15 a loss (the "lost" part).
+- Lost twice: the case closes "lapsed", unpaid, the taken back at their place (they can't be removed from the town).
+  The plan said grade D (55%): nothing is paid instead — a kill never happened.
+- A written case has no decoy places kept: it's healed where it is, and that's the loss.
+- **Not built:** the trail starting again from the first lair (it's told as a bearing); the empty lair's sign as a
+  clue; the wrong "who" finding someone else's things. `YUTOPIA_CASE_AWAY_MS` shortens the minute for tests.
+
+### Phases 1, 19 — less told (part)
+
+- No chime near a clue. The glint isn't for being near: it shows on a thing *noticed* — within 6 m with the torch
+  on, 3 m without, and within 0.6 rad of where I look (`clueShown`, `NOTICE`). The prompt at a clue that needs a
+  tool says what the thing is like ("too fine for the bare eye"), never the tool.
+- **Not built — the search itself:** the server still sends every clue's place to its detective (the eye's ray and
+  cone asked of the server, `case:see`, isn't there); the glass as a view, the powder brushed, the thing turned in
+  the hand; cells that run down; the meter and the recorder.
+
+### Phase 13 — the experience by grade
+
+- `xpWon`: A ×1.25, B ×1, C ×0.75, D ×0.5 of the case's experience (was flat).
+- **Not built:** the write-up filed at the desk line by line; S grade; the photo.
+
+### Not built at all
+
+Phases 2 (the matrix), 3 (trails), 4 (canvass, claims, alibis), 6 (the Tracking Room's table), 7 (the armoury: no
+revolver is issued — the gun is still the player's own), 8 (lairs as places, the approach), 11 (nights, the second
+strike), 12 (kinds' own scenes, the offer as a talk), 14 (the editor in God mode), 15 (ranks: `jobs.ts` perks are
+still `""`), 16 (models), 17 (sounds), 18 (clips).
+
+### Checks
+
+- shared `cases.test.ts` 11/11 (the lunge: tell, landed, sidestepped, none while burned, mending; a loss on the
+  write-up, the saved share, `lairOf`, the experience by grade); world-server `detective.test.ts` 2/2 (a wrong
+  answer taken as the theory and shown, reopened at a cost; hurt then left: whole again, "lost" 1 on the write-up;
+  killed, paid, freed); client `case-math.test.ts` green (states agree with shared; noticed, not near); tsc clean
+  in client and world-server.

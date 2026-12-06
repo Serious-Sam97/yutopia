@@ -15,18 +15,18 @@ import {
   creatureClip,
   creatureLook,
   creatureState,
+  creatureTone,
+  FREE_R,
   inFrame,
   isKitItem,
   KIT_ITEMS,
   lookAt,
-  RHYME_R,
-  FREE_R,
-  WEAK_OF,
-  creatureTone,
   omenAt,
-  wayTo,
+  RHYME_R,
   tapeRing,
   WAR_ROOM,
+  WEAK_OF,
+  wayTo,
 } from "./case-math";
 
 test("the copies agree with shared cases.ts", () => {
@@ -110,7 +110,11 @@ test("looking: the right thing in hand, the UV lit and faced", () => {
   });
   // drawn: found — a marker; near — a glint; UV — only in its beam
   assert.equal(clueShown(clue("a", 2, 0, "eye", true), me, bare), "marker");
-  assert.equal(clueShown(clue("a", 4, 0, "eye"), me, bare), "glint");
+  // (plan 172: noticed — looked toward and close; not for being near, and nearer still without a light)
+  assert.equal(clueShown(clue("a", 2, 0, "eye"), me, bare), "glint");
+  assert.equal(clueShown(clue("a", 4, 0, "eye"), me, bare), null, "too far in the dark");
+  assert.equal(clueShown(clue("a", 4, 0, "eye"), me, { ...bare, torch: true }), "glint");
+  assert.equal(clueShown(clue("a", -2, 0, "eye"), me, bare), null, "behind me");
   assert.equal(clueShown(clue("a", 20, 0, "eye"), me, bare), null);
   assert.equal(clueShown(uv, me, bare), null);
   assert.equal(clueShown(uv, me, { held: "", torch: true, uv: true, yaw: 0 }), "uv");
