@@ -96,6 +96,16 @@ export function BuilderBoard() {
                 </div>
                 <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
                   {btn(pt ? "Mostrar" : "Show", () => waypoint(c.x, c.y, title), false, "show")}
+                  {mine &&
+                    c.kind !== "demolish" &&
+                    c.need !== undefined &&
+                    (c.pile ?? 0) < c.need &&
+                    btn(
+                      pt ? "Pedir tábuas ao pátio" : "Order planks",
+                      () => w.send("builder:order", {}),
+                      false,
+                      "order",
+                    )}
                   {mine
                     ? btn(pt ? "Desistir" : "Give up", () => w.send("builder:drop", {}), false, "drop")
                     : !mineId &&

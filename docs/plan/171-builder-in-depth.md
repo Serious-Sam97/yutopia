@@ -373,3 +373,16 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 
 - Nothing of it: the site's scaffold stays the drawn one of plan 154 (not solid, not climbed, not put up as a
   stage), no hoist, and the hammer's reach is still measured on the flat. Left whole.
+
+### Phase 12 — bricks, glass and the order
+
+- **The order**: from my site (the phone's "Order planks"), what the pile still wants comes out of the yard's stock
+  and its own truck leaves it on the pile two minutes on (`builder:order`, `ORDER_MS`), at §4 a bundle off the
+  contract's pay. The yard out: said, and how many are still wanted.
+- **Bricks and glass** are no longer on the foreman's tab from nowhere: a piece's come out of the yard's stock as
+  its last nail goes in; what the yard hasn't got is had in at §2 a brick, §5 a pane, off the pay (`RUSH_PRICE`).
+  Hardware's bricks and glass sold to the yard (with the planks in a pack) restock it, paid.
+- What's docked is said at the end, under the grade.
+- Tests: world-server's house orders its first planks: the stock down, the pile up, the rest carried.
+- Left: the truck isn't seen (no NPC driver, nothing on Transport's board for a player to take); no pallets, hods,
+  crates or a forklift; glass isn't fragile in the hands (nothing carries it).

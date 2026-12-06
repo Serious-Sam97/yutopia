@@ -50,6 +50,8 @@ import {
   MATERIALS,
   NO_BILL,
   nailsFor,
+  ORDER_FEE,
+  ORDER_MS,
   PILE_CAR,
   PILE_REACH,
   type PieceWork,
@@ -59,6 +61,7 @@ import {
   pieceReady,
   pileAt,
   planPieces,
+  RUSH_PRICE,
   refundFor,
   SAPLING_MAX,
   SAW,
@@ -1509,10 +1512,24 @@ registerFeature((room: WorldRoom) => {
           `Vistoria do Rui: nota ${ins.grade} (${Math.round(k * 100)}% do pagamento) — pregos tortos −${ins.bent}, sobra −${ins.waste}, prazo −${ins.late}.`,
           ins.grade === "A" ? undefined : "warn",
         );
+      const off = c.docked ?? 0;
+      if (off)
+        say(
+          p,
+          `§${off} off the pay: deliveries and what the yard was out of.`,
+          `§${off} a menos: entregas e o que faltava no pátio.`,
+          "warn",
+        );
       if (c.kind === "post") {
-        void room.money?.change(p.uid, 0, Math.round((c.escrow ?? 0) * k), "pay:builder", c.title[0]);
+        void room.money?.change(
+          p.uid,
+          0,
+          Math.max(0, Math.round((c.escrow ?? 0) * k) - off),
+          "pay:builder",
+          c.title[0],
+        );
         void room.jobs?.done(p, "builder", 0, c.xp);
-      } else void room.jobs?.done(p, "builder", Math.round(c.pay * k), c.xp, c.title[0]);
+      } else void room.jobs?.done(p, "builder", Math.max(0, Math.round(c.pay * k) - off), c.xp, c.title[0]);
       // (plan 171 phase 0: off duty nothing's paid — said, not left to be found out)
       if (onDuty(p)) say(p, `Contract done: ${c.title[0]}.`, `Contrato concluído: ${c.title[1]}.`);
       else
@@ -1675,6 +1692,59 @@ registerFeature((room: WorldRoom) => {
     if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.saw * Math.max(1, Math.round(n / BUNDLE)));
     for (const q of players()) if (q.uid === c.by) sendSelf(q);
   };
+  // (plan 171 phase 12: planks ordered from the yard's stock — its own truck brings them to the pile, at a fee)
+  const orders: { contract: string; n: number; due: number }[] = [];
+  const orderMs = () => Number(process.env.YUTOPIA_BUILDER_ORDER_MS) || ORDER_MS;
+  room.on("builder:order", (client) => {
+    const p = ready(client);
+    if (!p) return;
+    const c = mineOf(p.uid);
+    if (!c || c.kind === "demolish")
+      return say(p, "No site of yours to order for.", "Você não tem obra pra pedir.", "warn");
+    const coming = orders.filter((o) => o.contract === c.id).reduce((n, o) => n + o.n, 0);
+    const want = Math.max(0, siteNeed(c.pieces) - (c.pile ?? 0) - coming);
+    if (!want) return say(p, "The pile's got (or is getting) all it needs.", "A pilha já tem (ou vai ter) tudo.");
+    const n = Math.min(want, stock.planks);
+    if (n <= 0)
+      return say(p, "The yard's out of planks — saw some.", "O pátio está sem tábuas — serre algumas.", "warn");
+    const now = Date.now();
+    stock.planks -= n;
+    stockChanged();
+    const fee = Math.ceil(n / BUNDLE) * ORDER_FEE;
+    c.docked = (c.docked ?? 0) + fee;
+    orders.push({ contract: c.id, n, due: now + orderMs() });
+    say(
+      p,
+      `${n} planks ordered from the yard — its truck's on the way (§${fee} off the pay).${n < want ? ` The yard had no more: ${want - n} still wanted.` : ""}`,
+      `${n} tábuas pedidas ao pátio — o caminhão dele está a caminho (§${fee} a menos no pagamento).${n < want ? ` O pátio não tinha mais: faltam ${want - n}.` : ""}`,
+    );
+  });
+  const ordersTick = (now: number) => {
+    for (let i = orders.length - 1; i >= 0; i--) {
+      const o = orders[i];
+      if (o.due > now) continue;
+      orders.splice(i, 1);
+      const c = contracts.get(o.contract);
+      // (the site's gone: back to the yard)
+      if (!c) {
+        stock.planks += o.n;
+        stockChanged();
+        continue;
+      }
+      c.pile = (c.pile ?? 0) + o.n;
+      boardDirty = true;
+      dirty();
+      const p = playerOf(c.by);
+      if (p) {
+        say(
+          p,
+          `The yard's truck left ${o.n} planks on your pile.`,
+          `O caminhão do pátio deixou ${o.n} tábuas na sua pilha.`,
+        );
+        sendSelf(p);
+      }
+    }
+  };
   room.on("builder:deliver", (client, m) => {
     const p = ready(client);
     if (!p) return;
@@ -1751,8 +1821,17 @@ registerFeature((room: WorldRoom) => {
     }
     const inv = invOf(p);
     const n = inv ? Math.min(YARD_BUYS_MAX, count(inv, "planks")) : 0;
-    if (!inv || n <= 0) return say(p, "Bring a bundle of planks.", "Traga um feixe de tábuas.", "warn");
+    if (!inv || (n <= 0 && !count(inv, "bricks") && !count(inv, "glass")))
+      return say(p, "Bring a bundle of planks.", "Traga um feixe de tábuas.", "warn");
     takeStack(inv, "planks", n);
+    // (phase 12: and Hardware's bricks and glass in the pack — the yard's stock of them, paid as its planks are)
+    for (const k of ["bricks", "glass"] as const) {
+      const m = count(inv, k);
+      if (!m) continue;
+      takeStack(inv, k, m);
+      stock[k] += m;
+      void room.jobs?.done(p, "builder", m * RUSH_PRICE[k], 0, `${m} ${k}`);
+    }
     room.survival?.changed(p.sid);
     stock.planks += n;
     stockChanged();
@@ -1853,6 +1932,15 @@ registerFeature((room: WorldRoom) => {
       return;
     }
     // (the last nail: it's up)
+    // (plan 171 phase 12: its bricks and glass off the yard's stock — out, the foreman has them in, off the pay)
+    for (const k of ["bricks", "glass"] as const) {
+      const n = q.bill[k];
+      if (!n) continue;
+      const has = Math.min(n, stock[k]);
+      stock[k] -= has;
+      if (n > has) c.docked = (c.docked ?? 0) + (n - has) * RUSH_PRICE[k];
+      if (has) stockChanged();
+    }
     s.nail = null;
     buildPiece(c.work?.[q.id]);
     q.done = true;
@@ -2228,6 +2316,7 @@ registerFeature((room: WorldRoom) => {
     tick(_dt, now) {
       fallsTick(now);
       sawTick(now);
+      ordersTick(now);
       hammerTick(now);
       ruiTick(now);
       residentsTick(now);

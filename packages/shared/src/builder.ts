@@ -402,6 +402,8 @@ export interface Contract {
   /** (plan 171 phases 9, 11) nails bent on it, the blows that went in; how it was graded */
   bent?: number;
   blows?: number;
+  /** (plan 171 phase 12) § off its pay: the yard's deliveries, bricks and glass the yard was out of */
+  docked?: number;
 }
 /** The board as sent (`builder:board`): contracts with their pieces' state, my rank's reach. */
 export interface BoardContract {
@@ -605,6 +607,11 @@ export interface YardStock {
   bricks: number;
   glass: number;
 }
+/** (plan 171 phase 12) An order from a site: the yard's truck brings it this long after (ms), at this a bundle (§,
+ *  off the contract's pay); bricks or glass the yard's out of are had in at this each (§, off the pay). */
+export const ORDER_MS = 120_000;
+export const ORDER_FEE = 4;
+export const RUSH_PRICE = { bricks: 2, glass: 5 } as const;
 export const YARD_STOCK_START: YardStock = { logs: 0, planks: 60, bricks: 200, glass: 40 };
 
 // ── Portuguese for the board (plan 154) ──────────────────────────────────────

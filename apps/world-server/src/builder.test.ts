@@ -45,6 +45,7 @@ process.env.YUTOPIA_BUILDER_STANDS_MS = "0";
 // (plan 154: the town's houses of two storeys; a posted job the crew's after a moment)
 process.env.YUTOPIA_BUILDER_HOUSE = "two";
 process.env.YUTOPIA_BUILDER_CREW_MS = "1";
+process.env.YUTOPIA_BUILDER_ORDER_MS = "400";
 
 const PORT = 33900 + Math.floor(Math.random() * 100); // (its own hundred)
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
@@ -366,8 +367,21 @@ test("a town plot's house on contract: taken off the board, hammered piece by pi
   // planks brought to its pile
   const need = b.self?.contract?.need ?? 0;
   assert.ok(need > 0, "planks wanted");
-  r.survival?.give(me(b.room).sid, "planks", need);
-  await waitFor(() => has(b, "planks") === need);
+  // (plan 171 phase 12: some ordered from the yard's stock — its truck brings them to the pile, at a fee)
+  // biome-ignore lint/suspicious/noExplicitAny: the stock as sent
+  let stock: any = null;
+  // biome-ignore lint/suspicious/noExplicitAny: the stock as sent
+  b.room.onMessage("builder:stock", (m: any) => {
+    stock = m;
+  });
+  b.room.send("builder:order", {});
+  await waitFor(() => b.toasts.some((t) => /ordered from the yard/.test(t)));
+  const ordered = Math.min(need, YARD_STOCK_START.planks);
+  await waitFor(() => stock?.planks === YARD_STOCK_START.planks - ordered);
+  await waitFor(() => (b.self?.contract?.pile ?? 0) === ordered, 4000);
+  const rest = need - ordered;
+  r.survival?.give(me(b.room).sid, "planks", rest);
+  await waitFor(() => has(b, "planks") === rest);
   const pile = pileAt(lot);
   await standAt(b, pile.x, pile.y);
   b.room.send("builder:deliver", {});
