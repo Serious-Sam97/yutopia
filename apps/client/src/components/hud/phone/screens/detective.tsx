@@ -8,8 +8,10 @@ import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
 import { cx } from "../ui";
+import { type BoardPart, useJt } from "./job-words";
 
-// (plan 149) The detective's page in the phone's Jobs app (hired): the case in hand (its title, its stage, how far,
+// (plan 149) The detective's page — Cases, the job's app (plan 173 phase 8: the offer and the case its main screen; the
+// how and the editor a level down, More) (hired): the case in hand (its title, its stage, how far,
 // the Mind Place, the scene or the lair on the map, given up), a client's offer waiting (taken or turned down here as
 // by the client's side), the agency's ways (cases come on duty from the office's clients; the kit at the Lobby's
 // reception; the War Room's wall). Admins: God mode's case editor. The server sends my case when it changes; asked
@@ -18,8 +20,9 @@ import { cx } from "../ui";
 const waypoint = (x: number, y: number, name: string) =>
   hud.set((h) => ({ lamp: { ...h.lamp, waypoint: { x: Math.round(x), y: Math.round(y), name } } }));
 
-export function DetectiveBoard() {
+export function DetectiveBoard({ part = "all" }: { part?: BoardPart }) {
   const w = useWorld();
+  const jt = useJt();
   const v = useHud((h) => h.case);
   const offer = useHud((h) => h.caseOffer);
   const admin = useHud((h) => h.isAdmin);
@@ -46,11 +49,9 @@ export function DetectiveBoard() {
   };
   return (
     <>
-      <div className={s.sec}>
-        {JOBS.detective.name[L]} · {pt ? "o caso" : "the case"}
-      </div>
+      <div className={s.sec}>{jt("jdCase", { job: JOBS.detective.name[L] })}</div>
       <div className={cx(s.glass, s.list)} data-case-board>
-        {offer && offer.until > Date.now() && (
+        {part !== "more" && offer && offer.until > Date.now() && (
           <div className={s.row} style={{ cursor: "default", flexWrap: "wrap" }} data-case-phone-offer={offer.id}>
             <div className={s.col}>
               <div className={s.nm}>
@@ -83,12 +84,12 @@ export function DetectiveBoard() {
               </div>
             ))}
             <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
-              {btn(pt ? "Recusar" : "Turn it down", () => w.send("case:offer", { accept: false }), false, "decline")}
-              {btn(pt ? "Aceitar" : "Take it", () => w.send("case:offer", { accept: true }), true, "accept")}
+              {btn(jt("jdDecline"), () => w.send("case:offer", { accept: false }), false, "decline")}
+              {btn(jt("jdAccept"), () => w.send("case:offer", { accept: true }), true, "accept")}
             </div>
           </div>
         )}
-        {v ? (
+        {part === "more" ? null : v ? (
           <div className={s.row} style={{ cursor: "default", flexWrap: "wrap" }} data-case-phone={v.id}>
             <div className={s.col}>
               <div className={s.nm}>
@@ -104,36 +105,30 @@ export function DetectiveBoard() {
             </div>
             <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
               {v.stage === "found" && v.creature.lair
-                ? btn(pt ? "A toca" : "The lair", () => {
+                ? btn(jt("jdLair"), () => {
                     const lair = v.creature.lair;
                     if (lair) waypoint(lair.x, lair.y, lair.name[L]);
                   })
-                : btn(pt ? "A cena" : "The scene", () => waypoint(v.scene.x, v.scene.y, v.title[L]))}
-              {btn(pt ? "Palácio da Mente" : "Mind Place", () => panel("mind"), true, "mind")}
-              {v.stage !== "won" && btn(pt ? "Desistir" : "Give up", () => w.send("case:drop", {}), false, "drop")}
+                : btn(jt("jdScene"), () => waypoint(v.scene.x, v.scene.y, v.title[L]))}
+              {btn(jt("jdMind"), () => panel("mind"), true, "mind")}
+              {v.stage !== "won" && btn(jt("jaGiveUp"), () => w.send("case:drop", {}), false, "drop")}
             </div>
           </div>
         ) : (
           !offer && (
             <div className={s.sub} style={{ padding: 10, whiteSpace: "normal" }}>
-              {job.onDuty
-                ? pt
-                  ? "Nenhum caso. Um cliente do escritório vem até você com um."
-                  : "No case. A client from the office will come to you with one."
-                : pt
-                  ? "Entre em serviço para os clientes trazerem casos."
-                  : "Go on duty for the clients to bring cases."}
+              {job.onDuty ? jt("jdNoCase") : jt("jdOffDuty")}
             </div>
           )
         )}
-        <div className={s.sub} style={{ padding: "4px 10px 10px", whiteSpace: "normal" }}>
-          {pt
-            ? `Posto ${rank}. O kit (lupa, digitais) na recepção do Lobby. Ache as pistas (o sino), fotografe-as, ouça as pessoas, monte o quadro (J). U: o UV da lanterna.`
-            : `Rank ${rank}. The kit (magnifier, print kit) at the Lobby reception. Find the clues (the chime), photograph them, hear people out, build the board (J). U: the torch's UV.`}
-        </div>
-        {admin && (
+        {part !== "main" && (
+          <div className={s.sub} style={{ padding: "4px 10px 10px", whiteSpace: "normal" }}>
+            {jt("jdHow", { n: rank })}
+          </div>
+        )}
+        {part !== "main" && admin && (
           <div className={s.atmBtns} style={{ justifyContent: "flex-end", padding: "0 10px 10px" }}>
-            {btn(pt ? "Casos escritos" : "Written cases", () => panel("case-editor"), false, "editor")}
+            {btn(jt("jdWritten"), () => panel("case-editor"), false, "editor")}
           </div>
         )}
       </div>

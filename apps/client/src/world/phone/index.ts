@@ -11,7 +11,9 @@ import {
   parsePhoneSettings,
   type Ringtone,
 } from "@yutopia/shared/phone";
+import { APPS } from "@/components/hud/phone/apps";
 import { addStrings, lang, tr } from "@/lib/i18n";
+import { JOB_STRINGS } from "@/lib/i18n-jobs";
 import { PHONE_STRINGS } from "@/lib/i18n-phone";
 import { lampWanted } from "@/lib/lamp";
 import type { WorldController } from "../controller";
@@ -26,6 +28,8 @@ import { Ringer, textTone, ui } from "./sounds";
 import { type AppId, type Msg, type MsgPin, type PhotoRef, phone, type Screen, type Thread, top } from "./store";
 import { VortexLine } from "./vortex";
 
+const jobAppOf = (job: string) => APPS.find((a) => a.job === job);
+
 // The phone's chunk (docs/plan/21-cellphone.md): Vortex Mobile. It loads soon
 // after arriving — texts and calls reach it in the pocket — and holds the
 // phone's state (phone/store.ts), the line to the API (texts, photos,
@@ -33,6 +37,8 @@ import { VortexLine } from "./vortex";
 // everything the world hears of phones: other people's ringtones near you.
 export const PHONE_CHUNK = "yutopia-phone";
 addStrings(PHONE_STRINGS, PHONE_CHUNK);
+// (plan 173 phase 8) the job apps' names on Home, and their boards
+addStrings(JOB_STRINGS, "jobs");
 
 export { phone, usePhone } from "./store";
 
@@ -78,14 +84,44 @@ export class Phone {
       // (do-not-disturb is my status: the mark's count only while it's on)
       hud.subscribe(() => {
         if (!!hud.get().phone.quiet !== this.sleeping()) this.summary();
+        if (hud.get().jobs !== this.jobsSeen) this.jobsMoved();
       }),
     );
+    this.jobsSeen = hud.get().jobs;
+    this.hiredAt = this.jobsSeen.length ? new Set(this.jobsSeen.filter((j) => j.hired).map((j) => j.job)) : null;
     this.offs.push(ctl.onFrame(() => this.frame()));
     void this.loadSettings();
     void this.loadThreads();
     this.contactsTimer = setInterval(() => {
       if (phone.get().open) void this.loadContacts();
     }, 20_000);
+  }
+
+  // (plan 173 phase 8) hired somewhere new: its app arrives on Home, and a notice says so. The first list the server
+  // sends (when the phone came before it) is what I already had.
+  private jobsSeen: readonly { job: string; hired: boolean }[] = [];
+  private hiredAt: Set<string> | null = null;
+  private jobsMoved() {
+    const jobs = hud.get().jobs;
+    this.jobsSeen = jobs;
+    const now = new Set(jobs.filter((j) => j.hired).map((j) => j.job));
+    const was = this.hiredAt;
+    this.hiredAt = now;
+    if (!was) return;
+    for (const job of now) {
+      if (was.has(job)) continue;
+      const a = jobAppOf(job);
+      if (!a) continue;
+      const name = tr(a.name as never);
+      this.notify({
+        kind: "app",
+        title: tr("jaArrived").replace("{app}", name),
+        body: tr("jaArrivedLine"),
+        app: a.id,
+        mark: "store",
+        tint: a.tint,
+      });
+    }
   }
 
   // The HUD's summary of it (plan 173: one badge count everywhere — unread texts and missed calls not muted, and

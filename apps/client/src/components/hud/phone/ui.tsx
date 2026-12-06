@@ -82,6 +82,12 @@ const IC = {
   briefcase: "M4 8h16v11H4zM9 8V5.5h6V8M4 13h16M11 12.5h2v2h-2z",
   cloud: "M7 18.5h10.5a4 4 0 0 0 .4-8 6 6 0 0 0-11.6 1.2A3.5 3.5 0 0 0 7 18.5z",
   car: "M4 16v-3.5l2-5h12l2 5V16M4 16h16v2.5h-2.5V16M6.5 16v2.5H4M4 12.5h16M7.5 14h.01M16.5 14h.01",
+  // (plan 173 phase 8) the job apps: Dispatch (a lorry), the MDT (a badge), Works (a hammer)
+  truck:
+    "M3 6.5h11v10H3zM14 9.5h4l3 3.5v3.5h-7M7 16.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 1 0 0-3.6M17 16.5a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 1 0 0-3.6",
+  shield:
+    "M12 3.5 19 6v5.5c0 4.4-3 7.6-7 9-4-1.4-7-4.6-7-9V6zM12 8.5l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z",
+  hammer: "M14.5 4.5 19.5 9.5 17 12l-5-5zM12.5 9.5 4 18l2 2 8.5-8.5",
 } as const;
 export type IconName = keyof typeof IC;
 

@@ -25,7 +25,13 @@ export type AppId =
   | "jobs"
   // (plan 173) the Store's
   | "weather"
-  | "car";
+  | "car"
+  // (plan 173 phase 8) a job's own, while I have it
+  | "dispatch"
+  | "mdt"
+  | "burner"
+  | "works"
+  | "cases";
 
 // a screen on the stack: an app and where in it (a thread, a contact, a photo…)
 export interface Screen {

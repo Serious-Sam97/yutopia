@@ -411,3 +411,20 @@ happens if you get out early or the car is wrecked.
   Car are listed SOON till phases 9 and 10 make them; Tape Deck, Snake '89 and the Horoscope stay SOON. The old
   "Maps · GPS" coming-soon row is gone (Maps is built in). Pest: installed kept, deduped, removed.
   `e2e/phone-store.spec.ts` (install → Home → reload → still there → remove) runs at phase 11, Weather made.
+- **Phase 8 (one app a job) — 2026-12-06.** **Dispatch** (transport), **MDT** (police), **Burner** (criminal),
+  **Works** (builder), **Cases** (detective) join the manifest as `kind: "job"` with their `job`: on Home only while
+  the server's `hud.jobs` has me hired there (`onPhone`/`homeApps`/`canOpen` take `jobs`; quitting sends the route
+  Home). Each opens on its **main loop** — the board's `part="main"` (Dispatch: my load and the board; MDT: the calls
+  and the wanted; Burner: hot cash and the car list; Works: the contracts; Cases: the offer and the case) under a line
+  with my duty and rank — and a **More** row goes a level down (`view: "more"`, `part="more"`: the fleet; the plates,
+  radio, orders, records, evidence; Nico's texts and what to ask him; the yard; the how and the case editor). More is
+  hidden when there's nothing in it (Dispatch below the Fleet boss, the MDT off duty). The counter's JobDesk shows
+  the whole board (`part="all"`). **The burner** is a matte black candybar while its app is open (its own shell,
+  screen and soft keys). **Hired somewhere new**: a notice "Cases is on your phone" (the first list the server sends
+  is what I had). **The Jobs app** keeps my jobs (rank, XP, pay, duty, quit — and Open, to the job's app), the
+  openings and anyone's own orders; the boards (and the MDT shown to everyone) left it. **Strings**: every board's
+  `pt ? … : …` moved to `lib/i18n-jobs.ts` (`JobKey` in the `Key` union; added by the phone's chunk and by
+  `screens/job-words.ts` where a board loads — `useJt()` fills "{x}"). `jobPlaceNear` takes a null map (the dev page
+  crashed on it). `/dev/phone/one?s=home&jobs=all` is hired at all five with a little on each board.
+  `e2e/phone-jobs.spec.ts` (hired at the HQ → notice + Cases on Home → keys open it → More / Back → the Jobs app's
+  Open → quit, gone) runs at phase 11.

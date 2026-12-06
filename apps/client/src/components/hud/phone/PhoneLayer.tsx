@@ -12,6 +12,7 @@ import s from "./phone.module.css";
 import { CallScreen } from "./screens/call";
 import { Gps, GpsHud } from "./screens/gps";
 import { Boot, Home } from "./screens/home";
+import { JobApp } from "./screens/jobs-apps";
 import { GroupInfo, Messages, NewThread, Thread } from "./screens/messages";
 import { Bank, Jobs } from "./screens/money";
 import { AddContact, ContactCard, PhoneApp, VortexCard } from "./screens/people";
@@ -110,7 +111,12 @@ function PhoneDock() {
       data-phone-open
       data-phone-size={settings.size}
     >
-      <div className={cx(s.phone, settings.case === "vortex" && s.vortexCase)} style={caseVars(settings.case) as never}>
+      {/* (plan 173 phase 8) the burner: a black candybar's shell while its app is open */}
+      <div
+        className={cx(s.phone, settings.case === "vortex" && s.vortexCase, screen.app === "burner" && s.burnerCase)}
+        style={caseVars(screen.app === "burner" ? "graphite" : settings.case) as never}
+        data-burner-shell={screen.app === "burner" ? "" : undefined}
+      >
         <span className={s.vol} />
         <div className={s.screen} ref={root} data-screen={key} data-dir={dir} data-rm={rm ? "" : undefined}>
           <span className={s.punch} />
@@ -179,9 +185,10 @@ function BootVeil() {
 function Route() {
   const sc = usePhone(top);
   const installed = usePhone((p) => p.settings.installed);
+  const jobs = useHud((h) => h.jobs);
   const arg = sc.arg ?? "";
-  // (plan 173 phase 7) an app not on the phone (removed, never installed): Home
-  if (!canOpen(sc.app, { installed })) return <Home />;
+  // (plan 173 phase 7) an app not on the phone (removed, never installed; a job's I've left): Home
+  if (!canOpen(sc.app, { installed, jobs })) return <Home />;
   switch (sc.app) {
     case "boot":
       return <Boot />;
@@ -219,6 +226,12 @@ function Route() {
       return <Bank />;
     case "jobs":
       return <Jobs />;
+    case "dispatch":
+    case "mdt":
+    case "burner":
+    case "works":
+    case "cases":
+      return <JobApp app={sc.app} more={sc.view === "more"} key={`${sc.app}:${sc.view ?? ""}`} />;
     default:
       return <Home />;
   }

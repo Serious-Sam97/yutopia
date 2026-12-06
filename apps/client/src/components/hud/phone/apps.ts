@@ -1,3 +1,4 @@
+import type { JobId, JobState } from "@yutopia/shared/jobs";
 import type { PhoneSettings } from "@yutopia/shared/phone";
 import type { Key } from "@/lib/i18n";
 import type { AppId } from "@/world/phone/store";
@@ -22,6 +23,8 @@ export interface AppDef {
   cat?: "tools" | "games" | "music" | "weird";
   desc?: Key;
   soon?: boolean;
+  /** a job's app: whose */
+  job?: JobId;
 }
 /** apps the Store shows before they're made */
 export type SoonId = "tape" | "snake" | "horoscope";
@@ -37,6 +40,47 @@ export const APPS: readonly AppDef[] = [
   { id: "bank", name: "app_bank", icon: "bank", kind: "base" },
   { id: "jobs", name: "app_jobs", icon: "briefcase", kind: "base" },
   { id: "settings", name: "app_settings", icon: "settings", kind: "base" },
+  // (phase 8) a job's own: on Home while I'm hired there (the server's hud.jobs); its board, main loop first
+  {
+    id: "dispatch",
+    name: "app_dispatch",
+    icon: "truck",
+    kind: "job",
+    job: "transport",
+    tint: "linear-gradient(150deg,#ffc65c,#e08a1e 55%,#8a4a0c)",
+  },
+  {
+    id: "mdt",
+    name: "app_mdt",
+    icon: "shield",
+    kind: "job",
+    job: "police",
+    tint: "linear-gradient(150deg,#6f9bff,#2547a8 55%,#0e1d52)",
+  },
+  {
+    id: "burner",
+    name: "app_burner",
+    icon: "messages",
+    kind: "job",
+    job: "criminal",
+    tint: "linear-gradient(150deg,#4a4a4a,#1b1b1b 60%,#000)",
+  },
+  {
+    id: "works",
+    name: "app_works",
+    icon: "hammer",
+    kind: "job",
+    job: "builder",
+    tint: "linear-gradient(150deg,#ffd76a,#c99a1a 55%,#6b4c08)",
+  },
+  {
+    id: "cases",
+    name: "app_cases",
+    icon: "search",
+    kind: "job",
+    job: "detective",
+    tint: "linear-gradient(150deg,#b89a7a,#6b4d35 55%,#2e2016)",
+  },
   // the Store's
   {
     id: "weather",
@@ -92,16 +136,22 @@ export const APPS: readonly AppDef[] = [
 
 export const appDef = (id: string): AppDef | undefined => APPS.find((a) => a.id === id);
 
-/** On my phone now: the base apps, the optional ones I installed (and are made). */
-export function onPhone(a: AppDef, st: Pick<PhoneSettings, "installed">): boolean {
+/** What decides which apps are on the phone: what I installed, and the jobs I'm hired at. */
+export type OnPhone = Pick<PhoneSettings, "installed"> & { jobs?: readonly Pick<JobState, "job" | "hired">[] };
+
+/** On my phone now: the base apps, the optional ones I installed (and are made), my jobs' own. */
+export function onPhone(a: AppDef, st: OnPhone): boolean {
   if (a.soon) return false;
   if (a.kind === "base") return true;
   if (a.kind === "optional") return st.installed.includes(a.id);
-  return false;
+  return !!a.job && !!st.jobs?.some((j) => j.job === a.job && j.hired);
 }
 
+/** A job's app (its id). */
+export const jobApp = (job: JobId): AppId => (APPS.find((a) => a.job === job)?.id ?? "jobs") as AppId;
+
 /** Home's apps: the ones on the phone, in my order (Settings → Home screen) — the placed first, the rest as listed. */
-export function homeApps(st: Pick<PhoneSettings, "installed" | "order">): AppDef[] {
+export function homeApps(st: OnPhone & Pick<PhoneSettings, "order">): AppDef[] {
   const list = APPS.filter((a) => onPhone(a, st));
   const at = (id: string) => {
     const i = st.order.indexOf(id);
@@ -111,7 +161,7 @@ export function homeApps(st: Pick<PhoneSettings, "installed" | "order">): AppDef
 }
 
 /** Can the route show it (an optional app not installed, or not made yet: Home instead). */
-export function canOpen(id: string, st: Pick<PhoneSettings, "installed">): boolean {
+export function canOpen(id: string, st: OnPhone): boolean {
   const a = appDef(id);
   return !a || onPhone(a, st);
 }

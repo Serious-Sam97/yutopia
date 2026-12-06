@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { type Key, useTr } from "@/lib/i18n";
 import type { AppId } from "@/world/phone/store";
 import { usePhone } from "@/world/phone/store";
+import { useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import { appDef, homeApps } from "../apps";
 import s from "../phone.module.css";
@@ -45,7 +46,8 @@ export function Home() {
   const ph = w?.phone;
   const order = usePhone((p) => p.settings.order);
   const installed = usePhone((p) => p.settings.installed);
-  const apps = useMemo(() => homeApps({ order, installed }), [order, installed]);
+  const jobs = useHud((h) => h.jobs);
+  const apps = useMemo(() => homeApps({ order, installed, jobs }), [order, installed, jobs]);
   const pages = Math.max(1, Math.ceil(apps.length / PER_PAGE));
   const shown = apps.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
   // (the pointed app: the one the focus is on — useNav marks it, a frame on)

@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import type { GodKey } from "./i18n-god";
+import type { JobKey } from "./i18n-jobs";
 import type { PetKey } from "./i18n-pets";
 import type { PhoneKey } from "./i18n-phone";
 
@@ -1135,7 +1136,7 @@ const D = {
   catPets: ["Pets", "Pets"],
 } as const;
 
-export type Key = keyof typeof D | PetKey | PhoneKey | GodKey;
+export type Key = keyof typeof D | PetKey | PhoneKey | GodKey | JobKey;
 
 // Strings that come with a lazy chunk (the pets'): added once it loads; until
 // then a key reads as itself. `tag` names the chunk (kept for the bundle budget).

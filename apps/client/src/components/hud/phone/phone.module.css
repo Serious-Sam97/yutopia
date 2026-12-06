@@ -102,6 +102,22 @@
     0 0 26px rgba(255, 45, 149, 0.35),
     0 30px 70px rgba(0, 0, 0, 0.55);
 }
+/* (plan 173 phase 8) the burner: a matte black candybar, no shine — and its screen a dull green-black */
+.burnerCase {
+  background: linear-gradient(160deg, #262624, #121211 60%, #050505);
+  box-shadow:
+    0 0 0 1.5px rgba(0, 0, 0, 0.8),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 30px 70px rgba(0, 0, 0, 0.6);
+}
+.burnerWall {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    repeating-linear-gradient(0deg, rgba(120, 170, 110, 0.04) 0 1px, transparent 1px 3px),
+    radial-gradient(120% 80% at 50% 0%, #17211a, #0a0e0b 70%);
+}
 .phone::before,
 .phone::after {
   content: "";
@@ -3448,4 +3464,9 @@
   --mute: #8f86b0;
   --cya: #00e5d0;
   color: var(--txt);
+}
+
+/* (plan 173 phase 8) the burner's soft keys: no Vortex purple */
+.burnerCase .soft {
+  background: rgba(8, 12, 9, 0.92);
 }

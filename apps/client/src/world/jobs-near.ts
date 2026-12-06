@@ -25,7 +25,13 @@ export const noteDepots = (d: Depots | null) => {
 
 /** The job whose place I'm at (a little inside its reach: the server's is 0.6 m more), or null. (plan 156 F2a:
  *  Transport's at any depot's window.) */
-export function jobPlaceNear(map: { floor?: number; home?: number }, me: Here, depots = depotsNow): JobId | null {
+export function jobPlaceNear(
+  map: { floor?: number; home?: number } | null,
+  me: Here,
+  depots = depotsNow,
+): JobId | null {
+  // (plan 173: none on the phone's dev page, nor before the map arrives)
+  if (!map) return null;
   for (const id of JOB_IDS)
     for (const pl of jobPlacesOf(id, depots)) {
       const level = jobLevel(pl, homeOf(map));

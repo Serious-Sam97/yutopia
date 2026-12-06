@@ -22,13 +22,10 @@ import { usePhone } from "@/world/phone/store";
 import { hud, useHud } from "@/world/store";
 import { type AtmBtn, AtmMoves, useAtm } from "../../AtmMoves";
 import { useWorld } from "../../ctx";
+import { jobApp } from "../apps";
 import s from "../phone.module.css";
 import { cx, Head, Ic, Wallpaper, when } from "../ui";
-import { BuilderBoard } from "./builder";
-import { CrimeBurner } from "./crime";
-import { DetectiveBoard } from "./detective";
-import { PoliceBoard } from "./police";
-import { TransportBoard, TransportOrders } from "./transport";
+import { TransportOrders } from "./transport";
 
 // (plan 144) The Bank — what I have, the ATM's moves when I'm at one, my statement — and the Jobs: mine (rank, duty,
 // quit) and the town's (where each hires). The server decides every §; these only ask.
@@ -377,6 +374,15 @@ export function Jobs() {
                             type="button"
                             className={cx(s.get, s.later)}
                             data-nav
+                            data-job-open={j.job}
+                            onClick={() => ph.open(jobApp(j.job))}
+                          >
+                            {t("jaOpen")}
+                          </button>
+                          <button
+                            type="button"
+                            className={cx(s.get, s.later)}
+                            data-nav
                             data-job-quit={j.job}
                             onClick={() => setQuitting(j.job)}
                           >
@@ -390,17 +396,9 @@ export function Jobs() {
               </div>
             </>
           )}
-          {/* (plan 145) Transport's board and my load, when I'm hired there; anyone's own orders */}
-          {held.includes("transport") && <TransportBoard />}
+          {/* (plan 173 phase 8) each job's board is its own app now (Dispatch, MDT, the burner, Works, Cases — Open on
+              its row); anyone's own orders (plan 145 F5a) stay here */}
           <TransportOrders />
-          {/* (plan 146) the police's board (the MDT): everyone's, more on duty */}
-          <PoliceBoard />
-          {/* (plan 147) the criminal's burner: hot cash, the contact's cars to order */}
-          {held.includes("criminal") && <CrimeBurner />}
-          {/* (plan 148) the builders' board: the contracts, mine */}
-          {held.includes("builder") && <BuilderBoard />}
-          {/* (plan 149) the detective's case: in hand, offered, the Mind Place */}
-          {held.includes("detective") && <DetectiveBoard />}
           <div className={s.sec}>{t("jbOthers")}</div>
           <div className={cx(s.glass, s.list)}>
             {others.map((id) => {

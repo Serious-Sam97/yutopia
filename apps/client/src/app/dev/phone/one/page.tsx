@@ -162,6 +162,126 @@ export default function PhoneOne() {
         jobs: [{ job: "transport", xp: 340, hired: true, onDuty: true }] as never,
       });
 
+      // (plan 173 phase 8) ?jobs=all: hired at all five (the job apps on Home), each board with a little on it
+      if (q.get("jobs") === "all") {
+        const stop = (name: string, x: number) => ({ name, x, z: 40 });
+        hud.set({
+          jobs: [
+            { job: "transport", xp: 2600, hired: true, onDuty: true },
+            { job: "police", xp: 900, hired: true, onDuty: true },
+            { job: "criminal", xp: 700, hired: true, onDuty: false },
+            { job: "builder", xp: 300, hired: true, onDuty: true },
+            { job: "detective", xp: 120, hired: true, onDuty: true },
+          ] as never,
+          transport: {
+            duty: true,
+            rank: 4,
+            kinds: ["food", "parcels", "cargo"],
+            run: null,
+            board: [
+              {
+                id: "l1",
+                kind: "parcels",
+                from: stop("Post office", 0),
+                to: [stop("Lakeside 4", 80)],
+                cargo: null,
+                n: 3,
+                pay: 64,
+                xp: 30,
+                time: 9 * 60_000,
+                dist: 820,
+                who: "",
+                player: false,
+                needs: null,
+                left: 4 * 60_000,
+                fits: null,
+                mine: false,
+              },
+              {
+                id: "l2",
+                kind: "cargo",
+                from: stop("Depot", 0),
+                to: [stop("Builders' Row", 90)],
+                cargo: null,
+                n: 1,
+                pay: 210,
+                xp: 80,
+                time: 14 * 60_000,
+                dist: 2400,
+                who: "Bia Demo",
+                player: true,
+                needs: null,
+                left: 9 * 60_000,
+                fits: null,
+                mine: false,
+              },
+            ],
+          } as never,
+          lawBoard: {
+            officers: 2,
+            npcOfficers: 1,
+            calls: [
+              {
+                id: "c1",
+                kind: "theft",
+                uid: 9,
+                name: "Rui",
+                stars: 2,
+                x: 10,
+                y: 10,
+                level: 0,
+                where: "by the Café\x1fperto do Café",
+                at: NOW - 90_000,
+                by: "Ana\x1fAna",
+                priority: 2,
+                state: "open",
+              },
+            ],
+            wanted: [{ uid: 9, name: "Rui", stars: 2, x: 10, y: 10, r: 60, seen: false, cuffed: false }],
+            plates: [{ id: "p1", plate: "YT-2210", kind: "hatch", x: 0, y: 0, at: NOW - 600_000, seen: 0 }],
+            records: [],
+            evidence: [],
+          } as never,
+          crime: { hot: 340, order: null } as never,
+          crimeBoard: {
+            ordersAt: 2,
+            orders: [
+              {
+                id: "o1",
+                obj: "car1",
+                kind: "hatch",
+                colour: 2,
+                where: "",
+                x: 0,
+                y: 0,
+                pay: 900,
+                mine: false,
+                until: 0,
+              },
+            ],
+            tips: { till: "Café" },
+          } as never,
+          crimeTexts: [],
+          builderBoard: {
+            rank: 1,
+            contracts: [
+              {
+                id: "b1",
+                kind: "build",
+                title: ["A town house", "Uma casa"],
+                lotName: "Builders' Row 3",
+                pay: 1200,
+                done: 14,
+                of: 60,
+                x: 0,
+                y: 0,
+                need: 40,
+                pile: 12,
+              },
+            ],
+          } as never,
+        });
+      }
       const world = fakeWorld();
       // (plan 173) ?atm=1: stood at a cash machine (the Bank's moves are the ATM's)
       if (q.get("atm")) Object.assign(world, { G: { STREET: [{ key: "atm", kind: "atm", x: 0, z: 0 }] }, level: 0 });

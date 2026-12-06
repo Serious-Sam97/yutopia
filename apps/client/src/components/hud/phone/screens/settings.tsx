@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Key, useTr } from "@/lib/i18n";
 import { previewRing, textTone, ui } from "@/world/phone/sounds";
 import { type AppId, phone, top, usePhone } from "@/world/phone/store";
-import { useHud } from "@/world/store";
+import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import { APPS, type AppDef, homeApps, onPhone } from "../apps";
 import s from "../phone.module.css";
@@ -442,8 +442,9 @@ export function HomeOrder() {
   const ph = w?.phone;
   const order = usePhone((p) => p.settings.order);
   const installed = usePhone((p) => p.settings.installed);
+  const jobs = useHud((h) => h.jobs);
   const wp = usePhone((p) => p.settings.wallpaper);
-  const apps = useMemo(() => homeApps({ order, installed }), [order, installed]);
+  const apps = useMemo(() => homeApps({ order, installed, jobs }), [order, installed, jobs]);
   const [held, setHeld] = useState<string | null>(null);
   const live = useRef({ held });
   live.current = { held };
@@ -454,7 +455,7 @@ export function HomeOrder() {
         if (n === "left" || n === "right") return true;
         if (n !== "up" && n !== "down") return false;
         const h = live.current.held;
-        const ids = homeApps(phone.get().settings).map((a) => a.id as string);
+        const ids = homeApps({ ...phone.get().settings, jobs: hud.get().jobs }).map((a) => a.id as string);
         const i = ids.indexOf(h ?? "");
         const j = i + (n === "up" ? -1 : 1);
         if (i < 0 || j < 0 || j >= ids.length) return true;
