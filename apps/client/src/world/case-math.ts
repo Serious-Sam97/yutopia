@@ -256,7 +256,13 @@ export function wayTo(from: { x: number; y: number }, to: { x: number; y: number
   return pt ? `${m} m a ${WAYS[i][1]}` : `${m} m ${WAYS[i][0]}`;
 }
 /** A grade's letter's colour on the write-up */
-export const GRADE_TINT: Record<string, string> = { A: "#8fd18a", B: "#d9c66b", C: "#e0a35a", D: "#d9634f" };
+export const GRADE_TINT: Record<string, string> = {
+  S: "#f3d27a",
+  A: "#8fd18a",
+  B: "#d9c66b",
+  C: "#e0a35a",
+  D: "#d9634f",
+};
 
 /** A stage said */
 export function stageName(stage: string, pt: boolean): string {

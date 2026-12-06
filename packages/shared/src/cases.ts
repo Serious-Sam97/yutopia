@@ -348,8 +348,9 @@ export function trailStretches(
 export function trailNext(run: CaseRun): string | null {
   const ts = run.def.clues.filter((c) => c.trail).sort((a, b) => (a.trail ?? 0) - (b.trail ?? 0));
   if (!ts.length) return null;
-  const first = run.def.clues.find((c) => !c.trail && c.facts.includes("where-a"));
-  if (first && !run.found.includes(first.id)) return null;
+  // (the scene's own trail clue first — or a later night's, plan 172 phase 11)
+  const firsts = run.def.clues.filter((c) => !c.trail && c.facts.includes("where-a"));
+  if (firsts.length && !firsts.some((c) => run.found.includes(c.id))) return null;
   return ts.find((c) => !run.found.includes(c.id))?.id ?? null;
 }
 /** Does `who` notice clue `c` now (the server's, a few times a second)? `yaw`: the way they face (rad) */
@@ -764,6 +765,11 @@ export interface CaseRun {
   /** (plan 172 phase 5) conclusions drawn on the board; the creature caught on a photograph */
   concl?: Concl[];
   shot?: boolean;
+  /** (plan 172 phase 11) nights gone by unsolved; where it struck again each (the newest last); it's been dark
+   *  since the last morning */
+  nights?: number;
+  strikes?: { x: number; y: number; night: number }[];
+  dark?: boolean;
   /** (plan 172 phase 7) what the armoury issued, by detective (uid) */
   issued?: Record<number, Issued>;
   /** (plan 155 F1b) links that didn't support the question they were strung to, counted as each was answered */
@@ -1071,7 +1077,7 @@ export function toolsFor(
 }
 
 // ── the write-up's grade (plan 155 phase 7) ──────────────────────────────────────────────────────────────────────
-export type GradeLetter = "A" | "B" | "C" | "D";
+export type GradeLetter = "S" | "A" | "B" | "C" | "D";
 export const GRADE_PART_IDS = [
   "wrong",
   "verdicts",
@@ -1083,6 +1089,7 @@ export const GRADE_PART_IDS = [
   "plant",
   "lifts",
   "shot",
+  "nights",
 ] as const;
 export type GradePartId = (typeof GRADE_PART_IDS)[number];
 export interface Grade {
@@ -1104,10 +1111,76 @@ export const GRADE_PART_NAME: Record<GradePartId, L> = {
   lost: ["Fights lost to it (it moved lair)", "Lutas perdidas para a coisa (mudou de covil)"],
   plant: ["A false trace taken for true", "Um vestígio falso tomado por verdadeiro"],
   shot: ["The thing itself, on a photograph", "A própria coisa, numa fotografia"],
+  nights: ["Nights it struck again", "Noites em que atacou de novo"],
   lifts: ["Prints lifted badly", "Digitais mal levantadas"],
 };
 /** The multiplier of the solve's and the facing's pay by grade */
-export const GRADE_PAY: Record<GradeLetter, number> = { A: 1, B: 0.85, C: 0.7, D: 0.55 };
+export const GRADE_PAY: Record<GradeLetter, number> = { S: 1.15, A: 1, B: 0.85, C: 0.7, D: 0.55 };
+/** (plan 172 phase 11) A case lasts three nights: each one unsolved it strikes again — a new scene by morning,
+ *  fresher and nearer its lair (what's still unfound laid again there, plain to see), and the grade lower; after
+ *  the third it's gone. */
+export const NIGHTS = { of: 3, pts: 8, toward: 0.4, short: 60 } as const;
+/** A night gone by on an open case: "gone" — that was the last; else it's struck again (`run.strikes`) */
+export function strikeAgain(
+  run: CaseRun,
+  r: () => number,
+  open?: (x: number, y: number) => boolean,
+): "struck" | "gone" {
+  const n = (run.nights ?? 0) + 1;
+  run.nights = n;
+  if (n >= NIGHTS.of) return "gone";
+  const d = run.def;
+  const from = run.strikes?.[run.strikes.length - 1] ?? d.scene;
+  const to = lairOf(run);
+  const D = Math.hypot(to.x - from.x, to.y - from.y);
+  const t = D > NIGHTS.short ? Math.min(NIGHTS.toward, (D - NIGHTS.short) / D) : 0;
+  const spot = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+  const lay = () => {
+    for (let i = 0; i < 12; i++) {
+      const a = r() * Math.PI * 2;
+      const m = 2 + r() * 4;
+      const q = {
+        x: Math.round((spot.x + Math.cos(a) * m) * 10) / 10,
+        y: Math.round((spot.y + Math.sin(a) * m) * 10) / 10,
+      };
+      if (!open || open(q.x, q.y)) return q;
+    }
+    return { x: Math.round(spot.x * 10) / 10, y: Math.round(spot.y * 10) / 10 };
+  };
+  // what's still unfound of the truth, left again where it struck — fresh, none of it faint
+  const again = d.clues.filter(
+    (c) => !c.trail && !c.planted && !c.explains && c.facts.length && !run.found.includes(c.id) && !/n\d$/.test(c.id),
+  );
+  for (const c of again) {
+    const at = lay();
+    d.clues.push({
+      ...c,
+      id: `${c.id}n${n}`,
+      ...at,
+      level: 0,
+      faint: undefined,
+      text: [`Fresh — last night's. ${c.text[0]}`, `Fresco — desta noite. ${c.text[1]}`],
+    });
+  }
+  // its trail from there: the old one's unfound stretches gone stale
+  const old = d.clues.filter((c) => c.trail);
+  const as = old[0] ?? d.clues.find((c) => c.facts.includes("where-a"));
+  d.clues = d.clues.filter((c) => !c.trail || run.found.includes(c.id));
+  if (as)
+    d.clues.push(
+      ...trailStretches(
+        r,
+        spot,
+        to,
+        0,
+        { kind: as.kind, name: as.name, prop: as.prop, tool: as.tool, level: 0 },
+        open ?? (() => true),
+        Math.max(0, ...old.map((c) => c.trail ?? 0)) + 1,
+      ),
+    );
+  run.strikes = [...(run.strikes ?? []), { x: Math.round(spot.x), y: Math.round(spot.y), night: n }];
+  return "struck";
+}
 /** A run graded: 100 less what each slip cost — A from 85, B 70, C 50, else D */
 export function gradeOf(run: CaseRun, saved = !!run.freed): Grade {
   const verdicts = Object.values(run.judged).filter((j) => !j.right || (j.n ?? 1) > 1).length;
@@ -1137,9 +1210,13 @@ export function gradeOf(run: CaseRun, saved = !!run.freed): Grade {
     { id: "freed", n: saved ? 0 : 1, pts: saved ? 0 : -15 },
     // (plan 172 phase 5) the write-up's bonus: the creature itself on a photograph
     { id: "shot", n: run.shot ? 1 : 0, pts: run.shot ? 5 : 0 },
+    // (plan 172 phase 11) each night it struck again
+    { id: "nights", n: run.nights ?? 0, pts: -NIGHTS.pts * (run.nights ?? 0) },
   ];
   const score = Math.min(100, Math.max(0, 100 + parts.reduce((s, p) => s + p.pts, 0)));
-  const letter: GradeLetter = score >= 85 ? "A" : score >= 70 ? "B" : score >= 50 ? "C" : "D";
+  // (plan 172 phase 13) S: an A closed the first night with the false trace called
+  const s = score >= 85 && !(run.nights ?? 0) && plantCalled(run);
+  const letter: GradeLetter = s ? "S" : score >= 85 ? "A" : score >= 70 ? "B" : score >= 50 ? "C" : "D";
   return { letter, score, parts };
 }
 
@@ -1147,7 +1224,7 @@ export function gradeOf(run: CaseRun, saved = !!run.freed): Grade {
  *  the taken saved */
 export const PAY_PARTS = { solve: 0.6, face: 0.25, saved: 0.15 } as const;
 /** (plan 172 phase 13) The case's experience by its grade (it was the same 90 for any) */
-export const GRADE_XP: Record<GradeLetter, number> = { A: 1.25, B: 1, C: 0.75, D: 0.5 };
+export const GRADE_XP: Record<GradeLetter, number> = { S: 1.4, A: 1.25, B: 1, C: 0.75, D: 0.5 };
 export const xpWon = (run: CaseRun): number => Math.round(run.def.xp * GRADE_XP[gradeOf(run).letter]);
 /** The solve and the facing, by the grade */
 export function payWon(run: CaseRun, saved = !!run.freed): number {
@@ -2473,6 +2550,12 @@ export interface CaseView {
   concl?: Concl[];
   called?: boolean;
   shot?: boolean;
+  /** (plan 172 phase 11) nights gone by, of how many; where it struck again */
+  nights?: { n: number; of: number };
+  strikes?: { x: number; y: number; night: number }[];
+  /** (plan 172 phase 13) once it's over: what wasn't found, the false trace's name */
+  missed?: L[];
+  plant?: L;
   /** (plan 172 phase 4) the canvass: others asked (nothing), and where there's still someone worth asking (the
    *  server's: a place each, no names) */
   asked?: string[];
@@ -2588,6 +2671,15 @@ export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = [], tab
     concl: run.concl ?? [],
     ...(won && d.clues.some((c) => c.planted) ? { called: plantCalled(run) } : {}),
     ...(run.shot ? { shot: true } : {}),
+    nights: { n: run.nights ?? 0, of: NIGHTS.of },
+    ...(run.strikes?.length ? { strikes: run.strikes } : {}),
+    // (plan 172 phase 13) the write-up: what was there and wasn't found; the false trace by name
+    ...(won
+      ? {
+          missed: d.clues.filter((c) => !c.trail && !found.has(c.id) && !/n\d$/.test(c.id)).map((c) => c.name),
+          ...(d.clues.find((c) => c.planted) ? { plant: d.clues.find((c) => c.planted)?.name } : {}),
+        }
+      : {}),
     creature: {
       kind: won ? d.creature.kind : th.kind,
       lair: won ? d.creature.lair : th.lair,

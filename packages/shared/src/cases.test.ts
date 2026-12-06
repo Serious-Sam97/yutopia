@@ -21,6 +21,7 @@ import {
   evOf,
   FIGHT,
   fitting,
+  GRADE_PAY,
   generateCase,
   giveaways,
   gradeOf,
@@ -32,6 +33,7 @@ import {
   MOVES,
   membersOf,
   NEEDS,
+  NIGHTS,
   NOTICE,
   newRun,
   notices,
@@ -45,7 +47,9 @@ import {
   RANGE,
   RHYMES,
   reopen,
+  rng,
   type Statement,
+  strikeAgain,
   TRAIL,
   theoryWrongs,
   toolsFor,
@@ -876,4 +880,59 @@ test("plan 172: each its own way — the hollow's grasp (broken by a round that 
   assert.ok(wrong.x > right.x, "not slowed");
   assert.ok(!rw.states.has("recoil") && !rw.states.has("flinch"));
   assert.ok(rr.states.has("recoil") || rr.states.has("flinch"));
+});
+
+test("plan 172: nights — each one unsolved it strikes again nearer its lair, what's unfound laid there fresh, the trail from there; the third and it's gone; a night costs the grade; S for the first night with the plant called", () => {
+  const d = generateCase("n1", 7, "missing", world);
+  assert.ok(d?.matrix);
+  const run = newRun(d, 1, "A", 0);
+  const r = rng(5);
+  const lair = d.creature.lair;
+  const D0 = Math.hypot(lair.x - d.scene.x, lair.y - d.scene.y);
+  const n0 = d.clues.length;
+  const unfound = d.clues.filter((c) => !c.trail && !c.planted && !c.explains && c.facts.length);
+  run.found.push(unfound[0].id);
+  assert.equal(strikeAgain(run, r), "struck");
+  assert.equal(run.nights, 1);
+  const st = run.strikes?.[0];
+  assert.ok(st);
+  const D1 = Math.hypot(lair.x - st.x, lair.y - st.y);
+  assert.ok(D1 < D0 || D0 <= NIGHTS.short, "nearer its lair");
+  const fresh = d.clues.filter((c) => c.id.endsWith("n1"));
+  assert.equal(fresh.length, unfound.length - 1, "what's unfound, again");
+  for (const c of fresh) {
+    assert.ok(Math.hypot(c.x - st.x, c.y - st.y) <= 7);
+    assert.ok(!c.faint);
+  }
+  // its trail goes on from a fresh trace
+  const tr = fresh.find((c) => c.facts.includes("where-a"));
+  if (tr) {
+    assert.equal(trailNext(run), null);
+    run.found.push(tr.id);
+    assert.ok(trailNext(run));
+  }
+  assert.equal(viewOf(run).nights?.n, 1);
+  assert.equal(gradeOf(run).parts.find((q) => q.id === "nights")?.pts, -NIGHTS.pts);
+  assert.equal(strikeAgain(run, r), "struck");
+  assert.equal(run.strikes?.length, 2);
+  assert.equal(strikeAgain(run, r), "gone");
+  // S: the first night, the plant called, an A's score
+  const clean = walk(newRun(generateCase("n2", 7, "missing", world) as NonNullable<typeof d>, 1, "A", 0));
+  clean.photos = [...clean.found];
+  clean.stretch = 0;
+  clean.freed = true;
+  const plant = clean.def.clues.find((c) => c.planted);
+  assert.ok(plant?.cause);
+  assert.notEqual(gradeOf(clean).letter, "S");
+  assert.ok(conclude(clean, plant.id, plant.cause, 1));
+  assert.equal(gradeOf(clean).letter, "S");
+  assert.ok(GRADE_PAY.S > GRADE_PAY.A);
+  clean.nights = 1;
+  assert.notEqual(gradeOf(clean).letter, "S");
+  // the write-up: what was missed, the plant by name
+  clean.stage = "won";
+  const v = viewOf(clean);
+  assert.deepEqual(v.missed, []);
+  assert.deepEqual(v.plant, plant.name);
+  assert.equal(v.called, true);
 });

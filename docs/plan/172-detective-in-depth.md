@@ -507,3 +507,19 @@ phase, with what's still left.
   doesn't take the light; the Drowned has no pull under and floods nothing; the beam needn't be held three seconds
   unbroken; no hit-stop; the grasp deals a blow, it doesn't drag; the wrong "who" changes nothing at the rescue.
   The freeing has no clip (a message and a wait). None of it seen live.
+
+### Phases 11, 13 — nights, the write-up
+
+- **Three nights.** An open case counts the world's nights (dark seen, then morning; `YUTOPIA_CASE_NIGHT_MS` for a
+  timed night). Each one unsolved it **strikes again** (`strikeAgain`): a new place 40% of the way on toward its
+  lair (never nearer than 60 m), what's still unfound of the truth laid there again — fresh, none of it faint —,
+  the trail starting from there, the old one's unfound stretches gone. Each night costs 8 on the grade. After the
+  third it's gone: the case closes unpaid. The notebook's head says which night it is.
+- **The write-up.** The theory against what was true, line by line; the false trace by name, called or not; what
+  wasn't found; which night it closed on; the creature's photograph. **S**: an A closed the first night with the
+  plant called — pay ×1.15, experience ×1.4.
+- **Left:** nobody new is shaken or taken on a later night (the same taken; no new witness); the town doesn't talk
+  (no NPC lines; the detectives are told); the later scenes have no tape or tents of their own in 3D — their place
+  is said by bearing and distance, the clues are there to be noticed; the write-up isn't filed at the desk (it's the
+  notebook's tab, as it was); claims called aren't listed apart (each statement shows right or wrong once it's
+  over). A timed night wasn't run on the server test (the shared tests walk the three nights).

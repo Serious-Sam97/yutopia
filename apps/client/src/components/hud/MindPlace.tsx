@@ -161,6 +161,10 @@ export function MindPlace({ objectId }: { objectId: string }) {
             <div className={s.sub}>
               {wall ? (pt ? "Parede da Sala de Guerra" : "War Room wall") : pt ? "Palácio da Mente" : "Mind Place"} ·{" "}
               {v.byName} · {stageName(v.stage, pt)} · {Math.round(caseProgress(v) * 100)}%
+              {/* (plan 172 phase 11) the nights left */}
+              {v.nights && v.stage !== "won"
+                ? ` · ${pt ? "noite" : "night"} ${Math.min(v.nights.of, v.nights.n + 1)}/${v.nights.of}`
+                : ""}
             </div>
             <div className={s.title}>{v.title[L]}</div>
           </div>
@@ -642,6 +646,51 @@ export function MindPlace({ objectId }: { objectId: string }) {
                     </div>
                   </div>
                 )}
+                {/* (plan 172 phase 13) the theory against what was true, line by line; what was missed; the plant */}
+                <div style={{ marginTop: 10 }} data-mind-lines="">
+                  {v.questions.map((q) => {
+                    const said = q.options.find((o) => o.id === q.answered)?.name[L] ?? "—";
+                    const was = q.options.find((o) => o.id === q.truth)?.name[L] ?? "—";
+                    const ok = q.answered === q.truth;
+                    return (
+                      <div key={q.id} className={s.row} style={{ marginTop: 3, justifyContent: "space-between" }}>
+                        <span>
+                          {q.q[L]} <b>{said}</b>
+                        </span>
+                        <span className={`${s.chip} ${ok ? s.ok : s.bad}`}>
+                          {ok ? (pt ? "era isso" : "so it was") : `${pt ? "era" : "it was"}: ${was}`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {v.plant && (
+                    <div className={s.note} data-mind-plant="">
+                      {pt ? "O vestígio falso: " : "The false trace: "}
+                      <b>{v.plant[L]}</b> —{" "}
+                      {v.called
+                        ? pt
+                          ? "você viu o que era."
+                          : "you saw it for what it was."
+                        : pt
+                          ? "não foi explicado no quadro."
+                          : "never explained on the board."}
+                    </div>
+                  )}
+                  {v.missed && v.missed.length > 0 && (
+                    <div className={s.note} data-mind-missed="">
+                      {pt ? "Não achado: " : "Not found: "}
+                      {v.missed.map((m) => m[L]).join(" · ")}
+                    </div>
+                  )}
+                  {v.nights && (
+                    <div className={s.note}>
+                      {pt
+                        ? `Fechado na noite ${v.nights.n + 1} de ${v.nights.of}.`
+                        : `Closed on night ${v.nights.n + 1} of ${v.nights.of}.`}
+                      {v.shot ? (pt ? " A coisa foi fotografada." : " The thing was photographed.") : ""}
+                    </div>
+                  )}
+                </div>
                 <div className={s.row}>
                   <span className={`${s.chip} ${s.ok}`}>{fmtMoney(v.paid ?? v.pay)}</span>
                   <span className={s.chip}>

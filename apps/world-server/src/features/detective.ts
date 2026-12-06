@@ -37,6 +37,7 @@ import {
   type L,
   lairOf,
   liftClean,
+  NIGHTS,
   NOTHING,
   newRun,
   notices,
@@ -53,6 +54,7 @@ import {
   rng,
   SENIOR_KIT,
   type Spot,
+  strikeAgain,
   theoryOf,
   theoryRight,
   toolsFor,
@@ -1689,6 +1691,8 @@ registerFeature((room: WorldRoom) => {
     touched(run);
     dirty();
   };
+  const nightMs = Number(process.env.YUTOPIA_CASE_NIGHT_MS) || 0;
+  const nightAt = new Map<string, number>();
   const creaturesTick = (dt: number, now: number) => {
     for (const o of [...outs.values()]) {
       // (plan 172 phase 2: its weakness is the case's — one of its two)
@@ -1844,6 +1848,56 @@ registerFeature((room: WorldRoom) => {
           );
         close(run);
         continue;
+      }
+      // (plan 172 phase 11) a night gone by on an open case: it strikes again — after the third it's gone
+      if (run.stage === "open") {
+        const dark = !(room.state.hour >= 7 && room.state.hour < 18);
+        let morning = false;
+        if (nightMs > 0) {
+          const at = nightAt.get(run.def.id) ?? run.at;
+          if (now - at >= nightMs) {
+            nightAt.set(run.def.id, now);
+            morning = true;
+          }
+        } else if (dark) run.dark = true;
+        else if (run.dark) {
+          run.dark = false;
+          morning = true;
+        }
+        if (morning) {
+          const r = strikeAgain(run, rng((now ^ run.by) >>> 0), fits);
+          const p = playerOf(run.by);
+          if (r === "gone") {
+            for (const q of members(run))
+              say(
+                q,
+                bi(
+                  `Three nights. ${run.def.title[0]}: it's gone — moved on, till it's someone else's case. Nothing's paid.`,
+                  `Três noites. ${run.def.title[1]}: ela se foi — seguiu adiante, até virar caso de outro. Nada é pago.`,
+                ),
+                "warn",
+              );
+            run.stage = "lapsed";
+            nextOffer.set(run.by, now + CASE.offerEveryMs);
+            close(run);
+            continue;
+          }
+          const st = run.strikes?.[run.strikes.length - 1];
+          const way = st ? bearingOf(st.x - run.def.scene.x, st.y - run.def.scene.y) : null;
+          const far = st ? Math.round(Math.hypot(st.x - run.def.scene.x, st.y - run.def.scene.y) / 10) * 10 : 0;
+          for (const q of members(run))
+            say(
+              q,
+              bi(
+                `It was out again last night${way && far ? ` — ${far} m ${way[0]} of where it began` : ""}. Fresh marks there. Night ${run.nights} of ${NIGHTS.of}: the town's talking.`,
+                `Ela saiu de novo esta noite${way && far ? ` — ${far} m para o ${way[1]} de onde começou` : ""}. Marcas frescas lá. Noite ${run.nights} de ${NIGHTS.of}: a cidade comenta.`,
+              ),
+              "warn",
+            );
+          touched(run);
+          dirty();
+          if (p) sendCase(p, true);
+        }
       }
       if (!run.freed)
         for (const t of run.def.taken) {
