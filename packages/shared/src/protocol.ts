@@ -1229,6 +1229,9 @@ export interface ServerMessages {
   // (plan 170 phase 2) someone's shout near (its line); pepper spray in my eyes
   "crime:shout": { sid: string; line: number };
   "crime:spray": { ms: number; npc: string };
+  /** (plan 170 phase 13) I'm being robbed by `by`: the hand-over on its way (`ms` long; mine to break by stepping
+   *  off or dropping my hands) or, down, the search; `ms` 0: over — `end` how ("taken": `n` §; "broken"; "left") */
+  "crime:robbing": { by: string; ms: number; down: boolean; end?: "taken" | "broken" | "left"; n?: number };
   // (plan 153) a shop's alarm bell ringing (a robbery: where, how long)
   "crime:bell": { x: number; y: number; level: number; ms: number };
   // (plan 148) the trees cut ("i,j" → stump or sapling: the whole set); mine (my contract, the chop, the saw, the

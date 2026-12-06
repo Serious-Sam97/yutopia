@@ -413,3 +413,13 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   off).
   Left: no bag of clothes carried (a change is the wheel's outfits, as plan 153's); the back room is a radius, not
   walls; the act has no clip yet (18); a record's booking is by name always (caught, the mask's off).
+- **Phase 13 — robbing a player** (F10a). Not at once any more: hands up, `crime:take` starts **a 2 s hand-over**
+  (`ROB`, `Rec.rob`) the victim may break — a step off (0.8 m) or the hands down (a draw, at their risk; the law's
+  own 1.5 s before hands just up come down) — and the robber lets go by putting the gun up or stepping off; **down,
+  a 3 s search** (`crime-search` on them). The §500 cap and the pair's half hour stay; a take that's broken doesn't
+  spend the pair's window. **Both sides have a card**: the robber's (`CrimeSelf.rob`: whose, the bar, "stay close,
+  the gun on them"), the victim's (`crime:robbing`: who, the bar, "step off, or H — at your risk"; how it ended, the
+  § said). The prompt reads "Search" over someone down.
+  Tests: world-server (begun and broken by the hands down — nothing taken, said; let run — §500 of §700, hot; down —
+  searched by another, what's left; the first robber refused the pair's half hour). `CrimeHooks.robMs` (the tests').
+  Left: a downed player's sack is the Drop it fell as (phase 6), not the search's; no clip for the reach (18).

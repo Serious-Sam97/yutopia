@@ -1187,3 +1187,54 @@ test("(170) the mask: covered unseen, the call's an unknown suspect's — seen p
   a.room.send("crime:mask", {});
   await waitFor(() => a.crime?.mask === "" && a.law?.known === false, 3000);
 });
+
+test("(170) a player robbed: the hand-over theirs to break (the hands down), taken when it's let run; down, searched", async () => {
+  const a = await person(14981, 14981);
+  const b = await person(14982, 14981);
+  const { r } = await schemaOf(a);
+  const told: { by: string; ms: number; down: boolean; end?: string; n?: number }[] = [];
+  b.room.onMessage("crime:robbing", (m: (typeof told)[number]) => told.push(m));
+  a.room.send("mod:pay", { userId: 14982, amount: 700, to: "cash" });
+  await waitFor(() => (b.money?.cash ?? 0) >= 700);
+  await standAt(b, FIELD.x + 30, FIELD.z + 60);
+  await standAt(a, FIELD.x + 30 - 1.2, FIELD.z + 60);
+  await gunOut(a);
+  b.room.send("law:hands", { up: true });
+  await sleep(200);
+  // the hand-over begun — and broken: their hands down
+  assert.ok(r.crime);
+  r.crime.robMs = 4000;
+  a.room.send("crime:take", { sid: b.room.sessionId });
+  await waitFor(() => told.length > 0, 3000);
+  // (hands just up stay up a moment: the law's)
+  await sleep(1500);
+  b.room.send("law:hands", { up: false });
+  await waitFor(() => told.some((t) => t.end === "broken"), 3000);
+  assert.equal(told[0].ms > 0 && told[0].down, false);
+  assert.equal(b.money?.cash, 700);
+  assert.ok(a.toasts.some((t) => t.includes("broke it off")));
+  r.crime.robMs = null;
+  // let run: taken, to the cap — what's left theirs
+  b.room.send("law:hands", { up: true });
+  await sleep(200);
+  a.room.send("crime:take", { sid: b.room.sessionId });
+  await waitFor(() => told.some((t) => t.end === "taken" && t.n === 500), 3000);
+  await waitFor(() => b.money?.cash === 200 && a.crime?.hot === 500 && !a.crime?.rob, 3000);
+  b.room.send("law:hands", { up: false });
+  // down: a search (another's — the pair's half hour holds for the first)
+  const c = await person(14983, 14981);
+  const qb = (await schemaOf(b)).q;
+  r.survival?.hurt(qb.sid, 999);
+  await waitFor(() => me(b.room).downAt > 0, 3000);
+  await standAt(c, me(b.room).x - 1, me(b.room).y);
+  await gunOut(c);
+  c.room.send("crime:take", { sid: b.room.sessionId });
+  await waitFor(() => c.crime?.rob?.down === true, 3000);
+  // (what going down left them of it)
+  await waitFor(() => told.some((t) => t.end === "taken" && (t.n ?? 0) > 0 && t.down), 4000);
+  const got = told.at(-1)?.n ?? 0;
+  await waitFor(() => c.crime?.hot === got && b.money?.cash === 0 && me(c.room).act === "", 3000);
+  // the first robber again: not their pockets twice
+  a.room.send("crime:take", { sid: b.room.sessionId });
+  await waitFor(() => a.toasts.some((t) => t.includes("robbed by you already")), 3000);
+});

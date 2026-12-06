@@ -64,6 +64,7 @@ import {
   PICK_BUSY,
   PLATES,
   PLATES_ACT,
+  ROB,
   RUN_CALL,
   SACK,
   SEARCH_ACT,
@@ -159,6 +160,8 @@ export interface CrimeHooks {
   hotFor?: ((objId: string) => boolean) | null;
   /** (plan 170 phase 12) their face covered, and nobody saw them cover it: the law has no name for what they do */
   masked?: (p: Player) => boolean;
+  /** (plan 170 phase 13; the tests') how long a player's hand-over takes, said outright */
+  robMs?: number | null;
   /** (phase 12) in Nico's back room, a Boss: the stars fall faster */
   lyingLow?: (p: Player) => boolean;
 }
@@ -174,6 +177,17 @@ interface Rec {
   kept: string;
   /** (plan 170 phase 4) someone down being searched: who, done at */
   search: { key: string; id: string; name: string; until: number } | null;
+  /** (phase 13) a player being robbed: the hand-over or, down, the search — where they stood as it began */
+  rob: {
+    sid: string;
+    uid: number;
+    name: string;
+    until: number;
+    ms: number;
+    down: boolean;
+    x: number;
+    y: number;
+  } | null;
   /** the order taken (its id) */
   order: string;
   picked: Set<string>;
@@ -256,6 +270,7 @@ registerFeature((room: WorldRoom) => {
         loaded: false,
         kept: "",
         search: null,
+        rob: null,
         order: "",
         picked: new Set(),
         wired: new Set(),
@@ -437,6 +452,7 @@ registerFeature((room: WorldRoom) => {
       .map((v) => ({ id: v.id, stance: v.stance, mood: moodOf(v), taken: v.taken, phone: !v.noPhone })),
     goods: r.goods.map((g) => ({ kind: g.kind, n: g.n, at: g.at })),
     search: r.search ? { npc: r.search.id, until: r.search.until } : null,
+    rob: r.rob ? { sid: r.rob.sid, name: r.rob.name, until: r.rob.until, ms: r.rob.ms, down: r.rob.down } : null,
     picked: [...r.picked],
     picks: r.picks,
     track: r.track ? { until: r.track.until, pulled: r.track.pulled, pulling: r.track.pulling || undefined } : null,
@@ -1640,7 +1656,7 @@ registerFeature((room: WorldRoom) => {
   const robbedAt = new Map<string, number>();
   const ROB_AGAIN_MS = 30 * 60_000;
   // take the cash of someone held up: hands up, near (F3a: cash on hand, up to §500)
-  room.onMessage("crime:take", async (client: WorldClient, m: { sid?: string; npc?: string }) => {
+  room.onMessage("crime:take", (client: WorldClient, m: { sid?: string; npc?: string }) => {
     const p = room.state.players.get(client.sessionId);
     if (!p || !free(p) || exempt(p)) return;
     const now = Date.now();
@@ -1659,29 +1675,83 @@ registerFeature((room: WorldRoom) => {
       return say(p, `${q.name}'s been robbed by you already.`, `Você já roubou ${q.name}.`, "warn");
     // (their hands up: the law's own H — or down where they lie)
     if (!(room.law?.bound(q.sid) || q.downAt)) return;
-    const w = room.money?.wallet(q.uid);
-    const n = Math.min(HOLDUP_CAP, Math.max(0, Math.floor(w?.cash ?? 0)));
-    if (n <= 0) {
-      say(p, `${q.name} has no cash on them.`, `${q.name} está sem dinheiro.`, "warn");
+    const r = rec(p.uid);
+    if (r.rob || r.search) return;
+    if (Math.floor(room.money?.wallet(q.uid)?.cash ?? 0) <= 0)
+      return say(p, `${q.name} has no cash on them.`, `${q.name} está sem dinheiro.`, "warn");
+    // (plan 170 phase 13, F10a: not at once — a hand-over they may break; down, a search)
+    const down = !!q.downAt;
+    const ms = hooks.robMs ?? (down ? SEARCH_MS : ROB.ms) * T;
+    r.rob = { sid: q.sid, uid: q.uid, name: q.name, until: now + ms, ms, down, x: q.x, y: q.y };
+    if (down) {
+      p.act = SEARCH_ACT;
+      p.actAt = now;
+      p.actWith = q.sid;
+    }
+    const qc = clientOf(q.sid);
+    if (qc) room.send(qc, "crime:robbing", { by: p.name, ms, down });
+    sync(p.uid, true);
+  });
+  const robTick = (r: Rec, now: number) => {
+    const s = r.rob;
+    if (!s) return;
+    const p = playerOfUid(r.uid);
+    const q = room.state.players.get(s.sid);
+    const qc = clientOf(s.sid);
+    const over = (end: "taken" | "broken" | "left", n = 0) => {
+      r.rob = null;
+      if (p?.act === SEARCH_ACT && p.actWith === s.sid) p.act = "";
+      if (qc) room.send(qc, "crime:robbing", { by: p?.name ?? "", ms: 0, down: s.down, end, n });
+      if (p) sync(p.uid, true);
+    };
+    // (the robber's side: the gun put up, a step off, hands up themselves — they let it go)
+    if (
+      !p ||
+      !q ||
+      !free(p) ||
+      !p.gun ||
+      q.level !== p.level ||
+      Math.hypot(q.x - p.x, q.y - p.y) > TAKE_REACH + TAKE_SLACK
+    )
+      return over("left");
+    // (the victim's: a step off, the hands down — a draw, at their risk; one down who's up again)
+    const broke = s.down
+      ? !q.downAt
+      : !room.law?.bound(q.sid) || !!q.downAt || Math.hypot(q.x - s.x, q.y - s.y) > ROB.step;
+    if (broke) {
+      over("broken");
+      say(p, `${s.name} broke it off — nothing taken.`, `${s.name} se soltou — nada levado.`, "warn");
+      say(q, "You broke it off.", "Você se soltou.");
       return;
     }
-    const after = await room.money?.change(q.uid, -n, 0, "robbed", p.name, p.uid);
-    if (!after) return;
-    robbedAt.set(pair, Date.now());
-    const r = rec(p.uid);
-    r.hot += n;
-    r.hotAt = Date.now();
-    sack(p);
-    sync(p.uid, true);
-    say(
-      p,
-      `${fmtMoney(n)} from ${q.name} — hot till the fence cleans it.`,
-      `${fmtMoney(n)} de ${q.name} — quente até o receptador lavar.`,
-    );
-    say(q, `${p.name} took ${fmtMoney(n)} from you.`, `${p.name} levou ${fmtMoney(n)} de você.`, "warn");
-    room.law?.crime("holdup", p, { sid: q.sid });
-    xp(p, XP.holdup, q.name);
-  });
+    if (now < s.until) return;
+    r.rob = null;
+    if (p.act === SEARCH_ACT && p.actWith === s.sid) p.act = "";
+    void (async () => {
+      const w = room.money?.wallet(q.uid);
+      const n = Math.min(HOLDUP_CAP, Math.max(0, Math.floor(w?.cash ?? 0)));
+      const after = n > 0 ? await room.money?.change(q.uid, -n, 0, "robbed", p.name, p.uid) : null;
+      if (!after) {
+        if (qc) room.send(qc, "crime:robbing", { by: p.name, ms: 0, down: s.down, end: "left" });
+        sync(p.uid, true);
+        return;
+      }
+      robbedAt.set(`${p.uid}|${q.uid}`, Date.now());
+      r.hot += n;
+      r.hotAt = Date.now();
+      sack(p);
+      sync(p.uid, true);
+      if (qc) room.send(qc, "crime:robbing", { by: p.name, ms: 0, down: s.down, end: "taken", n });
+      say(
+        p,
+        `${fmtMoney(n)} from ${q.name} — hot till the fence cleans it.`,
+        `${fmtMoney(n)} de ${q.name} — quente até o receptador lavar.`,
+      );
+      say(q, `${p.name} took ${fmtMoney(n)} from you.`, `${p.name} levou ${fmtMoney(n)} de você.`, "warn");
+      room.law?.crime("holdup", p, { sid: q.sid });
+      xp(p, XP.holdup, q.name);
+    })();
+  };
   // (plan 170 phase 2) a shouted line: "Hands up!", "Down!", "Wallet, now!"
   room.onMessage("crime:shout", (client: WorldClient, m: { line?: number }) => {
     const p = room.state.players.get(client.sessionId);
@@ -2193,6 +2263,7 @@ registerFeature((room: WorldRoom) => {
       }
       for (const r of recs.values()) {
         if (r.search) searchTick(r, now);
+        if (r.rob) robTick(r, now);
       }
       // (a sack lying too long, or its Drop gone: forgotten)
       for (const [id, k] of sacks)

@@ -761,6 +761,8 @@ export interface HudState {
   crimeWire: import("./crime-keys").WireCard | null;
   /** (plan 170 phase 2) pepper spray in my eyes till (Date.now) */
   crimeSpray: number;
+  /** (plan 170 phase 13) I'm being robbed: by whom, the hand-over's (or, down, the search's) clock */
+  crimeRobbing: { by: string; at: number; until: number; down: boolean } | null;
   // (plan 170 phase 7) what the lock under my pick last told (the server's: never its answer), counted
   lockFeel: (import("@yutopia/shared").ServerMessages["crime:lockfeel"] & { seq: number }) | null;
   /** (plan 148) the builder's: mine as the server last told it (my contract, the chop, the saw, the hammer); the board
@@ -1010,6 +1012,7 @@ const initial: HudState = {
   crimeAimed: null,
   crimeWire: null,
   crimeSpray: 0,
+  crimeRobbing: null,
   lockFeel: null,
   builder: null,
   builderBoard: null,

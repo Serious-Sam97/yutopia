@@ -250,6 +250,10 @@ export const hasPhone = (key: string): boolean => hash01(`has:phone:${key}`) < 0
 /** The phone asked for after the rest: its own hand-over (ms). Someone down searched: kneeling by them this long. */
 export const PHONE_MS = 900;
 export const SEARCH_MS = 3000;
+/** (plan 170 phase 13, F10a) A player robbed: hands up, the hand-over takes this long — theirs to break (a step
+ *  off, `step` m; the hands down: a draw, at their risk); down, they're searched (SEARCH_MS). The §500 cap and the
+ *  pair's half hour stay. */
+export const ROB = { ms: 2000, step: 0.8 } as const;
 export const SEARCH_ACT = "crime-search";
 /** What all of it comes to (§). */
 export const goodsWorth = (goods: readonly Good[]): number => goods.reduce((a, g) => a + g.n, 0);
@@ -733,6 +737,8 @@ export interface CrimeSelf {
   /** (plan 170 phase 4) the goods on me (the fence prices them), a search of someone down under way */
   goods?: Good[];
   search?: { npc: string; until: number } | null;
+  /** (phase 13) a player I'm robbing: the hand-over (2 s) or, down, the search (3 s) */
+  rob?: { sid: string; name: string; until: number; ms: number; down: boolean } | null;
 }
 /** To the one held up (a player): who has a gun on them. */
 export interface CrimeAimed {

@@ -43,6 +43,9 @@ export function CrimeCards() {
   const victims = useHud((s) => s.crime?.victims ?? NONE);
   const spray = useHud((s) => s.crimeSpray);
   const search = useHud((s) => s.crime?.search ?? null);
+  // (plan 170 phase 13) a player I'm robbing; me, robbed
+  const rob = useHud((s) => s.crime?.rob ?? null);
+  const robbing = useHud((s) => s.crimeRobbing);
   const drill = useHud((s) => s.crime?.drill ?? null);
   const w = useWorld();
   const [far, setFar] = useState(0);
@@ -55,10 +58,10 @@ export function CrimeCards() {
   }, [bag, w]);
   // (my hands up already: the card's said its piece; the handover's and the police's clocks)
   useEffect(() => {
-    if (!aimed && !take && !bag && !drill && spray < Date.now()) return;
-    const id = setInterval(() => tick((n) => n + 1), take || drill || spray > Date.now() ? 100 : 400);
+    if (!aimed && !take && !bag && !drill && !rob && !robbing && spray < Date.now()) return;
+    const id = setInterval(() => tick((n) => n + 1), take || drill || rob || robbing || spray > Date.now() ? 100 : 400);
     return () => clearInterval(id);
-  }, [aimed, take, bag, spray, drill]);
+  }, [aimed, take, bag, spray, drill, rob, robbing]);
   const pt = lang() === "pt";
   const me = w?.room?.state.players.get(w.room.sessionId);
   const handsUp = !!me && lawBits(me.law ?? 0).hands;
@@ -139,6 +142,50 @@ export function CrimeCards() {
         <div className="l-feed gold l-law-card" data-crime-search={search.npc}>
           <span className="l-cap">{pt ? "Revistando" : "Searching"}</span>
           <span>{pt ? "fique junto" : "stay with them"}</span>
+        </div>
+      )}
+      {rob && (
+        <div className="l-feed gold l-law-card" data-crime-rob={rob.sid}>
+          <span className="l-cap">
+            {rob.down ? (pt ? "Revistando" : "Searching") : pt ? "A entrega" : "The hand-over"} · {rob.name}
+          </span>
+          <span className="l-errand-bar" style={{ width: 120 }}>
+            <i
+              style={{
+                width: `${Math.round(Math.max(0, Math.min(1, 1 - (rob.until - Date.now()) / (rob.ms || 1))) * 100)}%`,
+                background: "#e0a53b",
+              }}
+            />
+          </span>
+          <span>{pt ? "fique junto, a arma neles" : "stay close, the gun on them"}</span>
+        </div>
+      )}
+      {robbing && robbing.until > Date.now() - 400 && (
+        <div className="l-feed warn l-law-card" data-crime-robbing={robbing.down ? "down" : "hands"}>
+          <span>
+            <b>{robbing.by}</b>{" "}
+            {robbing.down
+              ? pt
+                ? "está revistando você"
+                : "is going through your pockets"
+              : pt
+                ? "está pegando seu dinheiro"
+                : "is taking your cash"}
+          </span>
+          <span className="l-errand-bar" style={{ width: 120 }}>
+            <i
+              style={{
+                width: `${Math.round(Math.max(0, Math.min(1, (Date.now() - robbing.at) / Math.max(1, robbing.until - robbing.at))) * 100)}%`,
+                background: "#d2604a",
+              }}
+            />
+          </span>
+          {!robbing.down && (
+            <span>
+              {pt ? "um passo pra longe, ou" : "step off, or"} <span className="l-key sm">H</span>{" "}
+              {pt ? "baixe as mãos — por sua conta" : "drop your hands — at your risk"}
+            </span>
+          )}
         </div>
       )}
       {onMe && aimed && (

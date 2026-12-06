@@ -114,6 +114,17 @@ export function crimeMessages(room: Room, c: CrimeHost) {
     hud.set({ crimeSpray: Date.now() + m.ms });
     lampFeed(pt() ? "Spray de pimenta nos olhos!" : "Pepper spray in your eyes!", "warn");
   });
+  // (plan 170 phase 13) I'm being robbed: the card's clock — and how it ended
+  room.onMessage("crime:robbing", (m: ServerMessages["crime:robbing"]) => {
+    const now = Date.now();
+    if (m.ms > 0) {
+      hud.set({ crimeRobbing: { by: m.by, at: now, until: now + m.ms, down: m.down } });
+      heartbeat();
+      return;
+    }
+    hud.set({ crimeRobbing: null });
+    if (m.end === "left") lampFeed(pt() ? `${m.by} largou você.` : `${m.by} let it go.`);
+  });
   // (plan 153 phase 3) a shop's alarm bell: rung while it lasts, quieter the further I am
   room.onMessage("crime:bell", (m: ServerMessages["crime:bell"]) => {
     const until = performance.now() + m.ms;
@@ -423,8 +434,10 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
   });
   // (a townsperson's in `held` while they've something to hand over: no forgetting them a while, as a player is)
   const t = takeTarget(at, npcs, players, (k) => k.startsWith("p:") && now - (taken.get(k) ?? -1e9) < TAKEN_MS);
-  if (!t) return null;
+  // (plan 170 phase 13: a player's hand-over or search on its way — its card's up, no prompt)
+  if (!t || hud.get().crime?.rob) return null;
   const name = t.name.split(" ")[0] || (P ? "eles" : "them");
+  const downed = !!t.sid && !!room.state.players.get(t.sid)?.downAt;
   // (plan 170 phase 4: the rest given, their phone's left to ask for — no call from them then)
   const phone = !!t.npc && !!hud.get().crime?.victims?.find((v) => v.id === t.npc)?.taken;
   return {
@@ -434,9 +447,13 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
       ? P
         ? `Pegar o celular · ${name}`
         : `Take their phone · ${name}`
-      : P
-        ? `Pegar tudo · ${name}`
-        : `Take what they have · ${name}`,
+      : downed
+        ? P
+          ? `Revistar · ${name}`
+          : `Search · ${name}`
+        : P
+          ? `Pegar tudo · ${name}`
+          : `Take what they have · ${name}`,
   };
 }
 
