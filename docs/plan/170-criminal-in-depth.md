@@ -465,3 +465,17 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   before.
 - Left: none picked by ear (titles and lengths only); no recorded voices — the shouted lines and the victims' stay
   as text; the shed's sounds aren't placed (heard by the one delivering, wherever they stand).
+
+### Phase 18 — motion
+
+- The criminal's acts their own poses (`chars/anim/acts.ts` `jobAct`): the search of the downed (knelt, hands into
+  their pockets, the find brought up), the drill (knelt, pushed into the safe, a look over the shoulder), the snips
+  (bent in under the bonnet, felt for, the cut), the plates (knelt at the bumper, the screws turned), the mask (both
+  hands down the face); two new acts the server sets (`JOB_ACT_MS`): `crime-shout` — the muzzle thrust at them with
+  the shout — and `crime-butt`, the butt through a car's window. Knelt for the search, the drill and the plates
+  (`person3d`, the police's kneel).
+- The held: a clerk's hand slid down to the button (the other still up), one frozen (the hands half up, shaking) —
+  `lawFrame` kinds `button`, `freeze` (they had no pose). Hands up, the kneel, face down, the wad held out, the bag
+  filled, the late draw, the shotgun from under, the phone, the lock's kneel were there already.
+- Left: no recorded clips (all posed in code, as the police's); under the dash is the seat's own pose; Dino walks
+  round but doesn't point; the sack isn't thrown over the shoulder; the bolt is the run they have.

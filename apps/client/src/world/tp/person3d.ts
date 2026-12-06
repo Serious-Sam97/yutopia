@@ -845,6 +845,9 @@ type LawKind =
   | "fill"
   | "wad"
   | "count"
+  // (plan 170 phase 18) a clerk's hand drifting to the button under the counter; frozen with a gun on them
+  | "button"
+  | "freeze"
   | "kneel"
   | "cuff"
   | "lead"
@@ -1575,7 +1578,12 @@ export class Person3D {
       lift = [lift[0] + (m.lift[0] - lift[0]) * this.downW, lift[1] + (m.lift[1] - lift[1]) * this.downW, lift[2]];
     } else this.downW = 0;
     // (plan 152: on their knees for the police — the kneel eased in, the hands on the head by lawFrame)
-    if (p.act === "law-kneel" && !p.down && dist < 1e-3) {
+    // (plan 170 phase 18: and knelt at their work — by someone down, at a safe, at a bumper)
+    if (
+      (p.act === "law-kneel" || p.act === "crime-search" || p.act === "crime-drill" || p.act === "crime-plates") &&
+      !p.down &&
+      dist < 1e-3
+    ) {
       const m = this.C.kneelPose();
       this.kneelW = Math.min(1, this.kneelW + step * 2.5);
       const e = this.kneelW * this.kneelW * (3 - 2 * this.kneelW);
@@ -2003,7 +2011,11 @@ export class Person3D {
               ? la
               : p.held === "taser" && ((p.mv ?? 0) & 16) !== 0
                 ? "taser"
-                : p.crime === "fill" || p.crime === "wad" || p.crime === "count"
+                : p.crime === "fill" ||
+                    p.crime === "wad" ||
+                    p.crime === "count" ||
+                    p.crime === "button" ||
+                    p.crime === "freeze"
                   ? p.crime
                   : "";
     this.cuffsFrame(!!(b & LAW_CUFFED) && !far && free);
@@ -2066,6 +2078,19 @@ export class Person3D {
       // (plan 152 F2a: the right hand on their arm, a step ahead and to the right; the left at rest)
       set(R, -0.2, 1.28, 0.52, -0.6, -1, -0.4);
       set(L, 0.2, 0.95, 0.05, 0.6, -1, -0.2);
+    } else if (this.lawWas === "button") {
+      // (plan 170 phase 18: the left hand still up — the right slid down out of sight, feeling under the counter)
+      const t = performance.now() / 1000 + this.model.seed * 7;
+      const s = Math.sin(t * 1.3) * 0.015;
+      const creep = Math.sin(t * 2.1) * 0.02;
+      set(L, 0.27, 1.66 + s, 0.07, -1, -0.45, -0.1);
+      set(R, -0.2, 0.86 + creep, 0.3 + creep, -0.7, -0.6, -0.5);
+    } else if (this.lawWas === "freeze") {
+      // (frozen: the hands half up before the chest, the palms out, shaking)
+      const t = performance.now() / 1000 + this.model.seed * 7;
+      const j = Math.sin(t * 17) * 0.006;
+      set(L, 0.2, 1.3 + j, 0.24, 0.7, -1, -0.2);
+      set(R, -0.2, 1.3 - j, 0.24, -0.7, -1, -0.2);
       L.w = 0;
     } else if (this.lawWas === "guard") {
       // (plan 152: into a car's back — the right hand over their head at the door's top, the left on their shoulder)

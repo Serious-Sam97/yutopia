@@ -1783,7 +1783,13 @@ registerFeature((room: WorldRoom) => {
   // (plan 170 phase 2) a shouted line: "Hands up!", "Down!", "Wallet, now!"
   room.onMessage("crime:shout", (client: WorldClient, m: { line?: number }) => {
     const p = room.state.players.get(client.sessionId);
-    if (p && !exempt(p) && !room.law?.officer(p)) fear.shout(p, Number(m?.line) | 0, Date.now());
+    if (!p || exempt(p) || room.law?.officer(p)) return;
+    fear.shout(p, Number(m?.line) | 0, Date.now());
+    // (plan 170 phase 18: the muzzle thrust at them with it)
+    if (!p.act && p.gun) {
+      p.act = "crime-shout";
+      p.actAt = Date.now();
+    }
   });
   // (plan 170 phase 4) someone down searched: kneeling by them 3 s — all they have, the phone with it
   room.onMessage("crime:search", (client: WorldClient, m: { npc?: string }) => {
@@ -2049,6 +2055,9 @@ registerFeature((room: WorldRoom) => {
     if (!p.gun)
       return say(p, "Something hard to break it with: a gun out.", "Algo duro pra quebrar: uma arma na mão.", "warn");
     unpick(p);
+    // (plan 170 phase 18: the butt through it)
+    p.act = "crime-butt";
+    p.actAt = Date.now();
     brokeIn.add(o.obj);
     // (in it, no key: theirs to wire)
     rec(p.uid).picked.add(o.obj);

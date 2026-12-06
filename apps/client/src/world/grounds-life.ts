@@ -355,6 +355,8 @@ export class GroundsLife {
       ...(act === "fill" ? { crime: "fill", actAt: n.actAt ?? 0 } : {}),
       // (plan 153: a wad held out to whoever's holding them up; the fence counting what he's cleaned)
       ...(act === "wad" || act === "count" ? { crime: act, actAt: n.actAt ?? 0 } : {}),
+      // (plan 170 phase 18: a clerk's hand to the button; frozen with a gun on them)
+      ...(act === "button" || act === "freeze" ? { crime: act } : {}),
       ...(act === "draw" ? { gun: "revolver", mv: packMv("still", false, true), focused: true } : {}),
       // (plan 170 phase 5) a clerk's shotgun: coming up from under the counter (held low), then on whoever's robbing
       ...(act === "shotgun" ? { gun: "shotgun" } : {}),

@@ -1226,6 +1226,82 @@ function jobAct(what: string, k: number): Act | null {
       Object.assign(c, { ny: 0.34 * Math.sin(k * TAU * 2.5) * on, sx: -0.05 * on, nx: 0.05 });
       break;
     }
+    // ── (plan 170 phase 18) the criminal's ──
+    case "crime-search": {
+      // knelt by someone down (the view kneels her): both hands down into their pockets, one then the other, and what's
+      // found brought up to be looked at
+      const t = k * TAU * 3;
+      const up = win(k, 0.78, 1, 0.08);
+      R = { at: [-0.16, 0.34 + 0.08 * Math.sin(t) + 0.42 * up, 0.44 - 0.1 * up], w: on, pole: ELBOW_OUT };
+      L = { at: [0.18, 0.36 - 0.08 * Math.sin(t), 0.4], w: on, pole: ELBOW_OUT };
+      hr = up > 0.3 ? HANDS.grip : HANDS.loose;
+      hl = HANDS.loose;
+      Object.assign(c, { sx: 0.42 * on - 0.18 * up, nx: 0.3 * on, ny: 0.1 * Math.sin(t * 0.5) * on });
+      break;
+    }
+    case "crime-drill": {
+      // knelt at the safe: the drill in the right hand pushed into its door, the left on its back, the body's weight on
+      // it — a shudder in the hands, a look over the shoulder now and then
+      const j = Math.sin(k * TAU * 900) * 0.004;
+      const push = 0.03 * Math.sin(k * TAU * 6);
+      const lookN = win((k * 5) % 1, 0.7, 0.95, 0.08);
+      R = { at: [-0.1, 0.62 + j, 0.42 + push], w: on, pole: ELBOW_OUT };
+      L = { at: [0.02, 0.66 + j, 0.3 + push], w: on, pole: ELBOW_OUT };
+      hl = HANDS.open;
+      Object.assign(c, { sx: 0.3 * on + push, nx: 0.2 * on, ny: 0.7 * lookN * on });
+      break;
+    }
+    case "crime-snip": {
+      // bent in under the bonnet: the left hand holding the loom, the right's snips in to it — felt for, then the cut
+      const cut = win(k, 0.8, 0.94, 0.04);
+      const feel = Math.sin(k * TAU * 2.5) * (1 - cut);
+      R = { at: [-0.1 + 0.05 * feel, 0.98 + 0.03 * feel, 0.52 + 0.04 * cut], w: on, pole: ELBOW_OUT };
+      L = { at: [0.14, 1.0, 0.5], w: on, pole: ELBOW_OUT };
+      hl = HANDS.grip;
+      hr = cut > 0.5 ? HANDS.fist : HANDS.grip;
+      Object.assign(c, { sx: 0.5 * on, nx: 0.25 * on, ny: 0.12 * feel * on });
+      break;
+    }
+    case "crime-plates": {
+      // knelt at the bumper: the plate held flat to it with the left hand, the right turning its screws — one side, the
+      // other; (the view carries her round to the back for the second)
+      const t = k * TAU * 9;
+      const side = (k * 2) % 1 < 0.5 ? -1 : 1;
+      R = { at: [0.14 * side + 0.012 * Math.cos(t), 0.5 + 0.012 * Math.sin(t), 0.46], w: on, pole: ELBOW_OUT };
+      L = { at: [0.2, 0.52, 0.44], w: on, pole: ELBOW_OUT };
+      hl = HANDS.open;
+      Object.assign(c, { sx: 0.34 * on, nx: 0.32 * on });
+      break;
+    }
+    case "crime-mask": {
+      // both hands up to the face, and down it: pulled on (or up and off)
+      const a = smoother(clamp01(k / 0.75));
+      const y = 1.72 - 0.22 * a;
+      R = { at: [-0.09, y, 0.13], w: on, pole: ELBOW_OUT };
+      L = { at: [0.09, y, 0.13], w: on, pole: ELBOW_OUT };
+      hl = HANDS.grip;
+      Object.assign(c, { nx: 0.3 * Math.sin(a * Math.PI) });
+      break;
+    }
+    case "crime-shout": {
+      // the muzzle thrust at them with the shout: the gun hand punched out and back, the chest after it
+      const a = Math.sin(clamp01(k / 0.8) * Math.PI);
+      R = { at: [-0.1, 1.42, 0.5 + 0.2 * a], w: on, pole: ELBOW_DOWN };
+      Object.assign(c, { sx: 0.14 * a, nx: -0.08 * a, dx: 0.1 * a });
+      break;
+    }
+    case "crime-butt": {
+      // the gun's butt through the glass: drawn back by the ear, driven in and down, held a moment
+      const back = win(k, 0, 0.36, 0.12);
+      const hit = smoother(clamp01((k - 0.34) / 0.14));
+      R = {
+        at: [-0.2 + 0.08 * hit, 1.5 - 0.28 * hit, -0.02 * back + 0.56 * hit],
+        w: on,
+        pole: ELBOW_OUT,
+      };
+      Object.assign(c, { sx: -0.08 * back + 0.26 * hit, dy: 0.25 * back - 0.3 * hit, nx: 0.1 * hit });
+      break;
+    }
     default:
       return null;
   }

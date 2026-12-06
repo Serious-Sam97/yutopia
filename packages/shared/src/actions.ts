@@ -200,6 +200,9 @@ export const JOB_ACT_MS: Record<string, number> = {
   "crime-plates": 4000,
   // (plan 170 phase 12) a mask pulled on, or off
   "crime-mask": 1000,
+  // (plan 170 phase 18) the muzzle thrust at them with the shout; a gun's butt through a car's window
+  "crime-shout": 600,
+  "crime-butt": 700,
 };
 export const CONTACT = 0.45;
 // how close you have to be (tiles between the two); a wave carries across a room
