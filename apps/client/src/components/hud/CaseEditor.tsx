@@ -1,6 +1,14 @@
 "use client";
 
-import { CREATURE_KINDS, type CreatureKind, type WrittenCase } from "@yutopia/shared/cases";
+import {
+  CREATURE_KINDS,
+  type CreatureKind,
+  WEAKNESS_NAME,
+  WEAKS_OF,
+  WRITTEN_TRAIL,
+  type WrittenCase,
+  warnWritten,
+} from "@yutopia/shared/cases";
 import { useEffect, useMemo, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { hud, useHud } from "@/world/store";
@@ -12,6 +20,8 @@ import s from "./mind.module.css";
 // what-b, where-a, weak — the generator's order) and what each says, the witness's three answers, the truth. "Here"
 // takes the spot I'm at (God mode's camera's look on the land; on foot, my feet and floor). Kept (case:write), listed
 // (case:written), deleted (case:unwrite). The draft survives the panel shut (Esc, walk to the next spot, open again).
+// (plan 172 phase 14) Also: which of its creature's two weaknesses, a second lair, the trail's stretches past the tape,
+// warnings as it's written, and a kept case test-played by its admin (unpaid, unrecorded).
 
 const CLUE_ROLE: [string, string][] = [
   ["Who was taken (their thing)", "Quem foi levado (algo dele)"],
@@ -68,6 +78,8 @@ export function CaseEditor(_: { objectId: string }) {
     return () => window.removeEventListener("keydown", k);
   }, [w]);
 
+  // (plan 172 phase 14) what's thin in it, as it's written
+  const warns = useMemo(() => warnWritten(d), [d]);
   // the cast NPCs (key → name) for the pickers
   const cast = useMemo(() => {
     const out: { key: string; name: string }[] = [{ key: "vortex", name: "vortex" }];
@@ -172,6 +184,19 @@ export function CaseEditor(_: { objectId: string }) {
                 <div className={s.row}>
                   <button type="button" className={s.btn} style={dk} onClick={() => set(structuredClone(c))}>
                     {pt ? "Editar" : "Edit"}
+                  </button>
+                  {/* (plan 172 phase 14) run it for me alone: unpaid, unrecorded */}
+                  <button
+                    type="button"
+                    className={s.btn}
+                    style={dk}
+                    onClick={() => {
+                      w?.send("case:testplay", { id: c.id });
+                      close();
+                    }}
+                    data-case-ed-test={c.id}
+                  >
+                    {pt ? "Testar" : "Test-play"}
                   </button>
                   <button
                     type="button"
@@ -337,6 +362,82 @@ export function CaseEditor(_: { objectId: string }) {
                   />
                 </label>
               ))}
+              {/* (plan 172 phase 14) what hurts it, where it goes if it wins, its trail past the tape */}
+              <label style={lab}>
+                <span style={cap}>{pt ? "O que a fere" : "What hurts it"}</span>
+                <select
+                  style={inp}
+                  value={d.weak ?? ""}
+                  onChange={(e) => set({ ...d, weak: (e.target.value || undefined) as WrittenCase["weak"] })}
+                  data-case-weak=""
+                >
+                  <option value="">{pt ? "(a da criatura)" : "(the creature's own)"}</option>
+                  {WEAKS_OF[d.creature].map((k) => (
+                    <option key={k} value={k}>
+                      {WEAKNESS_NAME[k][pt ? 1 : 0]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div style={lab}>
+                <span style={cap}>
+                  {pt ? "Segundo covil (o 1º lugar falso)" : "Second lair (the first decoy's place)"}
+                </span>
+                {d.lair2 ? (
+                  <>
+                    {spot(d.lair2, (q) => set({ ...d, lair2: q }))}
+                    <button type="button" className={s.btn} style={dk} onClick={() => set({ ...d, lair2: undefined })}>
+                      {pt ? "Tirar" : "Remove"}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className={s.btn} style={dk} onClick={() => set({ ...d, lair2: here() })}>
+                    {pt ? "Pôr aqui" : "Set it here"}
+                  </button>
+                )}
+              </div>
+              <div style={{ ...lab, gridColumn: "1 / -1" }}>
+                <span style={cap}>
+                  {pt
+                    ? `O rastro além da fita (${(d.trail ?? []).length}/${WRITTEN_TRAIL})`
+                    : `The trail past the tape (${(d.trail ?? []).length}/${WRITTEN_TRAIL})`}
+                </span>
+                <div className={s.row}>
+                  {(d.trail ?? []).map((t, i) => (
+                    <button
+                      // biome-ignore lint/suspicious/noArrayIndexKey: stretches in the order laid
+                      key={i}
+                      type="button"
+                      className={s.chip}
+                      title={pt ? "Tirar este trecho" : "Remove this stretch"}
+                      onClick={() => set({ ...d, trail: (d.trail ?? []).filter((_, j) => j !== i) })}
+                    >
+                      {i + 1}: {Math.round(t.x)}, {Math.round(t.y)} ×
+                    </button>
+                  ))}
+                  {(d.trail ?? []).length < WRITTEN_TRAIL && (
+                    <button
+                      type="button"
+                      className={s.btn}
+                      style={dk}
+                      onClick={() => {
+                        const h = here();
+                        set({ ...d, trail: [...(d.trail ?? []), { x: h.x, y: h.y }] });
+                      }}
+                      data-case-trail-add=""
+                    >
+                      {pt ? "Trecho aqui" : "A stretch here"}
+                    </button>
+                  )}
+                </div>
+              </div>
+              {warns.length > 0 && (
+                <div style={{ ...lab, gridColumn: "1 / -1", color: "#e0a35a" }} data-case-warns="">
+                  {warns.map((x) => (
+                    <div key={x[0]}>⚠ {x[pt ? 1 : 0]}</div>
+                  ))}
+                </div>
+              )}
               <label style={{ ...lab, gridColumn: "1 / -1" }}>
                 <span style={cap}>{pt ? "A verdade (o relatório)" : "The truth (the write-up)"}</span>
                 <textarea

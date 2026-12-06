@@ -70,6 +70,7 @@ import {
   WRITTEN_MAX,
   WRONG_BURN,
   type WrittenCase,
+  warnWritten,
   weakOf,
   writtenCase,
   xpWon,
@@ -1370,6 +1371,8 @@ registerFeature((room: WorldRoom) => {
   /** Pay a case's members for `base` (§ — the owner whole, helpers a share): what the owner was paid comes back */
   const payMembers = async (run: CaseRun, base: number, xp: number, tag: string): Promise<number> => {
     let ownPaid = 0;
+    // (plan 172 phase 14: a test-play pays nothing)
+    if (run.test) return 0;
     await Promise.all(
       members(run).map(async (q) => {
         const own = q.uid === run.by;
@@ -1560,7 +1563,41 @@ registerFeature((room: WorldRoom) => {
         `Caso guardado: ${w.title}${w.on ? " — os clientes vão trazê-lo." : " (desligado)."}`,
       ),
     );
+    // (plan 172 phase 14) what's thin in it, said — it's kept all the same
+    for (const warn of warnWritten(w).slice(0, 4)) say(p, bi(warn[0], warn[1]), "warn");
     sendWritten(p);
+  });
+  // (plan 172 phase 14) test-play: the case as it's written, for the admin alone — unpaid, unrecorded, not counted
+  // as brought (an admin on duty, with no case open)
+  room.on("case:testplay", (client, m) => {
+    const p = ready(client);
+    if (!p?.admin) return;
+    const w = written.find((q) => q.id === String(m?.id ?? ""));
+    if (!w) return;
+    if (!onDuty(p))
+      return say(p, bi("Clock in at the agency to test-play it.", "Bata o ponto na agência para testar."), "warn");
+    const old = runs.get(p.uid);
+    if (old && old.stage !== "won") return say(p, bi("You've a case already.", "Você já tem um caso."), "warn");
+    const def = writtenCase(`test-${++seq}`, w);
+    if (!def)
+      return say(p, bi("It doesn't hold together as written.", "Como está escrito, o caso não se sustenta."), "warn");
+    if (old) close(old);
+    clearOffer(p);
+    const now = Date.now();
+    const run = newRun(def, p.uid, p.name, now);
+    run.test = true;
+    runs.set(p.uid, run);
+    for (const t of def.taken) room.npcMind?.take(t.npc);
+    for (const pe of def.people) if (pe.role === "client") for (const s of pe.says) run.heard.push(s.id);
+    say(
+      p,
+      bi(
+        `Test-play: ${def.title[0]}. Nothing's paid, nothing's kept.`,
+        `Teste: ${def.title[1]}. Nada é pago, nada fica registrado.`,
+      ),
+    );
+    touched(run);
+    sendCase(p, true);
   });
   room.on("case:unwrite", (client, m) => {
     const p = room.state.players.get(client.sessionId);

@@ -60,6 +60,7 @@ import {
   WEAKNESSES,
   WEAKS_OF,
   WRONG_BURN,
+  warnWritten,
   weakOf,
   writtenCase,
   xpWon,
@@ -889,7 +890,6 @@ test("plan 172: nights — each one unsolved it strikes again nearer its lair, w
   const r = rng(5);
   const lair = d.creature.lair;
   const D0 = Math.hypot(lair.x - d.scene.x, lair.y - d.scene.y);
-  const n0 = d.clues.length;
   const unfound = d.clues.filter((c) => !c.trail && !c.planted && !c.explains && c.facts.length);
   run.found.push(unfound[0].id);
   assert.equal(strikeAgain(run, r), "struck");
@@ -935,4 +935,69 @@ test("plan 172: nights — each one unsolved it strikes again nearer its lair, w
   assert.deepEqual(v.missed, []);
   assert.deepEqual(v.plant, plant.name);
   assert.equal(v.called, true);
+});
+
+test("plan 172: the editor's case — its own weakness of the creature's two, a second lair, the trail laid stretch by stretch; what's thin in it said", () => {
+  const at = (x: number, y: number) => ({ x, y, level: 0, z: 0 });
+  const w = parseWritten({
+    id: "ed",
+    title: "The bells",
+    brief: "Someone rings a bell at three.",
+    client: "vortex",
+    clientName: "vortex",
+    taken: "clara",
+    takenName: "Clara",
+    witness: "rui",
+    witnessName: "Rui",
+    creature: "hollow",
+    scene: { x: 0, y: 0, level: 0 },
+    lair: { x: 200, y: 0, level: 0, name: "the mill" },
+    decoys: ["the pond", "the farm"],
+    clues: [at(2, 0), at(4, 0), at(6, 0), at(8, 0), at(3, 3)].map((q) => ({ at: q, text: "" })),
+    says: {},
+    truth: "",
+    weak: WEAKS_OF.hollow[1],
+    lair2: { x: 200, y: 300, level: 0 },
+    trail: [
+      { x: 40, y: 2 },
+      { x: 80, y: -3 },
+      { x: 120, y: 1 },
+    ],
+  });
+  assert.ok(w);
+  assert.deepEqual(warnWritten(w), []);
+  const d = writtenCase("case-1", w);
+  assert.ok(d);
+  assert.equal(weakOf(d), WEAKS_OF.hollow[1]);
+  assert.equal(d.questions.find((q) => q.id === "weak")?.answer, WEAKS_OF.hollow[1]);
+  assert.deepEqual(
+    d.clues.filter((c) => c.trail).map((c) => [c.id, c.trail, c.x]),
+    [
+      ["t1", 1, 40],
+      ["t2", 2, 80],
+      ["t3", 3, 120],
+    ],
+  );
+  assert.equal(d.places?.d1?.y, 300);
+  const run = newRun(d, 1, "A", 0);
+  assert.equal(trailNext(run), null);
+  run.found.push("c4");
+  assert.equal(trailNext(run), "t1");
+  // a weakness that isn't the creature's is dropped; what's thin is said
+  const bad = parseWritten({
+    ...w,
+    weak: WEAKNESSES.find((k) => !WEAKS_OF.hollow.includes(k)),
+    lair: { x: 20, y: 0, level: 0, name: "near" },
+    lair2: undefined,
+    trail: [
+      { x: 40, y: 0 },
+      { x: 30, y: 0 },
+    ],
+  });
+  assert.ok(bad);
+  assert.equal(bad.weak, undefined);
+  const said = warnWritten(bad).map((q) => q[0]);
+  assert.ok(said.some((q) => q.includes("seen from the tape")));
+  assert.ok(said.some((q) => q.includes("No second lair")));
+  assert.ok(said.some((q) => q.includes("doesn't lead on")));
 });

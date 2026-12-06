@@ -535,3 +535,18 @@ phase, with what's still left.
   corner, no ice hole or nest as objects — the kind's sign is a clue card, with no prop of its own); the offer isn't
   a talk at the desk with the client sat down, nor Vortex on the desk's screen — it's the card it was, with the
   three questions on it; the phone's Jobs app shows the offer without them.
+
+### Phase 14 — the editor
+
+- The written case gains: **which weakness** (one of its creature's two — another's is dropped), a **second
+  lair** (the first decoy's place: where it moves when a fight's lost), the **trail** past the tape laid stretch by
+  stretch ("A stretch here", up to eight, picked up in order like a generated one's).
+- **Warnings** as it's written (`warnWritten`, in the panel and said when it's kept): the lair in sight of the
+  tape, a clue outside the ring or on another, a trail that doesn't lead on, no second lair, the second too near.
+- **Test-play**: a kept case run for its admin alone (`case:testplay`; on duty, no case open) — nothing paid,
+  nothing recorded, not counted as brought.
+- **Left:** it's still the form panel with "Here" — no ring drawn in God mode, no gizmo to place clues, no clicks
+  along the ground; the five clues keep their fixed roles (no kinds of evidence ticked against the matrix: a written
+  case isn't a matrix case, and has no plant); one witness with the generator's three claims (not picked claim by
+  claim, no cross with another); no detail side; not a God mode draft published with the rest — kept at once, as
+  before. Test-play wasn't run on the server test.

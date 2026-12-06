@@ -765,6 +765,8 @@ export interface CaseRun {
   /** (plan 172 phase 5) conclusions drawn on the board; the creature caught on a photograph */
   concl?: Concl[];
   shot?: boolean;
+  /** (plan 172 phase 14) an admin's test-play: nothing paid, nothing recorded */
+  test?: boolean;
   /** (plan 172 phase 11) nights gone by unsolved; where it struck again each (the newest last); it's been dark
    *  since the last morning */
   nights?: number;
@@ -2358,8 +2360,63 @@ export interface WrittenCase {
   /** the witness's answers (empty: the generator's) */
   says: { alibi: string; heard: string; lie: string };
   truth: string;
+  /** (plan 172 phase 14) what hurts it — one of its creature's two (none: the creature's own); where it goes if a
+   *  fight's lost (the first decoy's name is that place's); its trail past the tape, stretch by stretch */
+  weak?: Weakness;
+  lair2?: { x: number; y: number; level: number };
+  trail?: { x: number; y: number }[];
 }
 export const WRITTEN_MAX = 40;
+export const WRITTEN_TRAIL = 8;
+/** (plan 172 phase 14) What's wrong or thin in a written case, said before it's kept (none: nothing) */
+export function warnWritten(w: WrittenCase): L[] {
+  const out: L[] = [];
+  const far = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+  const D = far(w.scene, w.lair);
+  if (D < 40)
+    out.push([
+      `The lair is ${Math.round(D)} m from the scene: it'll be seen from the tape.`,
+      `O covil está a ${Math.round(D)} m da cena: dá para ver da fita.`,
+    ]);
+  w.clues.forEach((c, i) => {
+    if (c.at.level === w.scene.level && far(c.at, w.scene) > CASE.sceneR + 6)
+      out.push([`Clue ${i + 1} lies outside the scene's ring.`, `A pista ${i + 1} está fora do círculo da cena.`]);
+    for (let j = 0; j < i; j++)
+      if (far(c.at, w.clues[j].at) < 1 && c.at.level === w.clues[j].at.level)
+        out.push([
+          `Clues ${j + 1} and ${i + 1} lie on each other.`,
+          `As pistas ${j + 1} e ${i + 1} estão uma sobre a outra.`,
+        ]);
+  });
+  if (w.weak && !WEAKS_OF[w.creature].includes(w.weak))
+    out.push([
+      `${WEAKNESS_NAME[w.weak][0]} isn't one of this creature's two.`,
+      `${WEAKNESS_NAME[w.weak][1]} não é uma das duas desta criatura.`,
+    ]);
+  let last = 0;
+  (w.trail ?? []).forEach((t, i) => {
+    const along = far(t, w.scene);
+    if (along <= last || far(t, w.lair) >= far(w.scene, w.lair))
+      out.push([
+        `Trail stretch ${i + 1} doesn't lead on toward the lair.`,
+        `O trecho ${i + 1} do rastro não segue em direção ao covil.`,
+      ]);
+    last = along;
+  });
+  if (w.lair2 && far(w.lair2, w.lair) < 60)
+    out.push(["The second lair is too near the first.", "O segundo covil está perto demais do primeiro."]);
+  if (!w.lair2)
+    out.push([
+      "No second lair: a fight lost, it only mends where it is.",
+      "Sem segundo covil: perdida a luta, ela só se recupera onde está.",
+    ]);
+  if (w.taken && (w.taken === w.witness || w.taken === w.client))
+    out.push([
+      "The taken can't be the witness or the client.",
+      "Quem foi levado não pode ser a testemunha nem o cliente.",
+    ]);
+  return out;
+}
 const cut = (s: unknown, n: number) => (typeof s === "string" ? s.slice(0, n) : "");
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
 /** An admin's case as sent, made safe (null: not a case) */
@@ -2399,6 +2456,16 @@ export function parseWritten(v: unknown): WrittenCase | null {
     }),
     says: { alibi: cut(says.alibi, 300).trim(), heard: cut(says.heard, 300).trim(), lie: cut(says.lie, 300).trim() },
     truth: cut(o.truth, 600).trim(),
+    ...(isWeakness(o.weak) && WEAKS_OF[o.creature].includes(o.weak) ? { weak: o.weak } : {}),
+    ...(o.lair2 && typeof o.lair2 === "object" ? { lair2: pt(o.lair2) } : {}),
+    ...(Array.isArray(o.trail) && o.trail.length
+      ? {
+          trail: o.trail.slice(0, WRITTEN_TRAIL).map((q) => {
+            const a = pt(q);
+            return { x: a.x, y: a.y };
+          }),
+        }
+      : {}),
   };
   if (!w.title || !w.brief || !w.taken || !w.witness || !w.client || !w.lair.name || !w.decoys[0] || !w.decoys[1])
     return null;
@@ -2471,6 +2538,26 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
       [`“${RHYMES[w.creature][0]}”`, `“${RHYMES[w.creature][1]}”`],
       ["weak"],
       "page",
+    ),
+    // (plan 172 phase 14) its trail past the tape, as its author laid it
+    ...(w.trail ?? []).map(
+      (t, i): Clue => ({
+        id: `t${i + 1}`,
+        kind: cr.trail.kind,
+        x: t.x,
+        y: t.y,
+        z: 0,
+        level: 0,
+        tool: "eye",
+        name: cr.trail.name,
+        text:
+          i + 1 === (w.trail ?? []).length
+            ? ["More of it — and here it stops. It's near.", "Mais disso — e aqui acaba. Está perto."]
+            : ["More of it, going on.", "Mais disso, seguindo adiante."],
+        facts: ["where-a"],
+        ...(cr.trail.prop ? { prop: cr.trail.prop } : {}),
+        trail: i + 1,
+      }),
     ),
   ];
   const zoneWay = ZONE_WAY[cr.zone];
@@ -2554,7 +2641,7 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
         id: "weak",
         q: QUESTION_TEXT.weak,
         options: WEAKNESSES.map((k) => ({ id: k, name: WEAKNESS_NAME[k] })),
-        answer: cr.weak,
+        answer: w.weak ?? cr.weak,
       },
       {
         id: "where",
@@ -2575,6 +2662,8 @@ export function writtenCase(id: string, w: WrittenCase): CaseDef | null {
       },
     ],
     creature: { kind: w.creature, lair: { x: w.lair.x, y: w.lair.y, level: w.lair.level, name: lair } },
+    ...(w.weak ? { weak: w.weak } : {}),
+    ...(w.lair2 ? { places: { d1: { ...w.lair2, name: both(w.decoys[0]) } } } : {}),
     taken: [{ npc: w.taken, name: w.takenName || w.taken }],
     truth: w.truth
       ? both(w.truth)

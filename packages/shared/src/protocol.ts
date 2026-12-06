@@ -419,6 +419,8 @@ export interface ClientMessages {
   "case:mine": Record<string, never>;
   "case:write": { case: WrittenCase };
   "case:unwrite": { id: string };
+  /** (plan 172 phase 14) a written case run for its admin alone: nothing paid, nothing recorded */
+  "case:testplay": { id: string };
   "case:written": Record<string, never>;
   // (plan 155) the taken freed at the lair (beside them); the closed case read (its write-up put away); a clue being
   // dusted (others near see the brush — its id)
