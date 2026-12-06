@@ -216,3 +216,17 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
     at; down while wanted both ways; a strike off the ladder and none on it; a false charge). A two-browser spec of
     chase → cuffs → lead → car → booking → cell, localized, on a prod build. Live on the offline world; stills: a
     stop at the window, a strip thrown, the booking, the cell, a roadblock at night.
+
+## Progress
+
+### Phase 0 — what breaks (done 2026-12-06)
+
+- A unit waiting at a building's door keeps the suspect seen (`seenAt`): the stars don't run out with it stood there.
+- A strike returns: the officer got the strike *and* was made a suspect (the branch fell through to `pending`).
+- No booking from a car at the kerb: out of it, walked in, at the desk (the refusal says so).
+- The taser leaves the hands off duty (its cartridges with it) — the uniform's tick.
+- Crimes: `hitrun` (2★: someone on foot knocked down by a car — cars.ts' knock) and the theft of another *player's*
+  car (unlocked, driven off without its keys; an NPC's was plan 146's).
+- Out: `LEAD_GAP`, `isCrime`, `OFFICER_LOOK` (read by nothing).
+- `Npc` has 28 fields of 64: an NPC suspect's state gets a field of its own (phase 4).
+- Tests: law.test.ts 9 green (no stars on a striking officer, the taser gone off duty).

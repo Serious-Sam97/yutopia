@@ -23,11 +23,12 @@ export const CRIMES = {
   /** (plan 147) a hold-up, a robbery */
   holdup: { stars: 3, name: ["Hold-up", "Assalto"] },
   robbery: { stars: 4, name: ["Robbery", "Roubo"] },
+  /** (plan 169 phase 0) someone on foot run down, driven on */
+  hitrun: { stars: 2, name: ["Hit and run", "Atropelamento"] },
   /** a load taken from its runner (plan 145 F8a) */
   stolen: { stars: 1, name: ["Theft", "Furto"] },
 } as const;
 export type CrimeKind = keyof typeof CRIMES;
-export const isCrime = (k: unknown): k is CrimeKind => typeof k === "string" && k in CRIMES;
 export const MAX_STARS = 5;
 
 /** Stars after a crime of `kind` reported on someone with `had`: its own weight, or one more than they had (a crime of
@@ -69,8 +70,7 @@ export const searchAfter = (stars: number) => 90_000 + 30_000 * stars;
 /** cuffing: this near, this long (held) */
 export const CUFF_REACH = 1.8;
 export const CUFF_MS = 2000;
-/** the led walk behind their officer: this far behind, never further than LEAD_LOST (let go) */
-export const LEAD_GAP = 1.1;
+/** the led walk: further from their officer than this, let go */
 export const LEAD_LOST = 12;
 /** (plan 152 F2a) led: the suspect a step ahead of the officer, the officer's hand on their arm (this far before them,
  *  a little to the officer's right), held to a walk */
@@ -277,17 +277,3 @@ export interface LawSaw {
   name: string;
   until: number;
 }
-
-/** The NPC officers' uniform (F3a): a navy shirt and tie, a dark vest, a cap — as a cast look's wire (packLook's). */
-export const OFFICER_LOOK = JSON.stringify({
-  top: "shirttie",
-  topColor: "#1f2c44",
-  outer: "vest",
-  outerColor: "#15181d",
-  bottom: "trousers",
-  bottomColor: "#1a2233",
-  accessory: "cap",
-  accessoryColor: "#1a2233",
-  shoes: "boots",
-  shoesColor: "#111111",
-});

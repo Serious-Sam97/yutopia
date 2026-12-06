@@ -270,6 +270,11 @@ test("the taser: from the locker; a suspect down and stiff; tasing someone with 
   await waitFor(() => (o.law?.darts ?? 2) === 1);
   // the stiffness passes (scaled 5 s is the taser's own — not scaled)
   await waitFor(() => (me(s.room).law & LAW.tased) === 0, 7000);
+  // (plan 169 phase 0: a strike is the badge's answer — no stars on the officer for it)
+  assert.equal(o.law?.stars ?? 0, 0, "the officer isn't made a suspect");
+  // (…and off duty the taser's the station's: out of the hands)
+  o.room.send("jobs:duty", { job: "police", on: false });
+  await waitFor(() => me(o.room).held === "");
 });
 
 test("three strikes in a day: fired for a day, not hired back", async () => {
@@ -284,6 +289,7 @@ test("three strikes in a day: fired for a day, not hired back", async () => {
     await waitFor(() => (o.law?.strikes ?? 0) === i + 1, 3000);
     await sleep(2100);
   }
+  assert.equal(o.law?.stars ?? 0, 0, "strikes, never stars");
   await waitFor(() => o.toasts.some((t) => /Fired from the police/.test(t)));
   await waitFor(() => !String(me(o.room).jobs).includes("police"));
   o.room.send("jobs:hire", { job: "police" });

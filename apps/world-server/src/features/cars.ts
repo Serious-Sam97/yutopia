@@ -514,6 +514,9 @@ registerFeature((room: WorldRoom) => {
       if (!l) return no(client, "gone");
       // (plan 146) one of the town's people's own car driven off: car theft
       if (seat === 0 && room.npcMind?.carOwner(o.id, p.uid)) room.law?.crime("theft", p, { car: l.veh.id });
+      // (plan 169 phase 0: another player's too — left unlocked, driven off without its keys)
+      else if (seat === 0 && Number(def.props?.ownerId) && !mayDrive(def.props, p.uid, Date.now()))
+        room.law?.crime("theft", p, { car: l.veh.id });
     } else {
       const at = { x: l.veh.x, y: l.veh.z };
       // (plan 143: a bus's doors are along its side — reached from its middle as far as its length)
@@ -860,6 +863,9 @@ registerFeature((room: WorldRoom) => {
     } else {
       q.fellAt = now;
       q.fellYaw = Math.atan2(v.vz, v.vx);
+      // (plan 169 phase 0: someone run down is a crime — the driver's, seen as any other)
+      const by = room.state.players.get(client.sessionId);
+      if (by) room.law?.crime("hitrun", by, { car: v.id });
     }
     // (F8a: hurt only in a fight — they or the driver fired, were shot or hurt lately — by how fast)
     const inFight = (s: string) => now - (room.fightAt.get(s) ?? 0) < FIGHT_MS;

@@ -475,6 +475,9 @@ registerFeature((room: WorldRoom) => {
               : ["downed someone with no warrant", "derrubou alguém sem mandado"],
           );
         }
+        // (plan 169 phase 0: the badge answers with a strike, not with stars — it fell through and made the officer
+        // a suspect of their own force)
+        return;
       }
       // (a wanted suspect's attacker — not police — is still a crime; an officer's attacker, worse)
       const k: CrimeKind = victim && onDuty(victim) && (kind === "hurt" || kind === "down") ? "officer" : kind;
@@ -939,19 +942,19 @@ registerFeature((room: WorldRoom) => {
     if (!r?.cuffedBy || booking.has(r.uid)) return;
     const b = STATION.booking;
     const atDesk = me.level === lv(b.level) && Math.hypot(me.x - b.x, me.y - b.z) <= BOOK_REACH;
-    const near =
-      (q.level === me.level && Math.hypot(q.x - me.x, q.y - me.y) <= BOOK_REACH) ||
-      // (brought to the station in a car's back: booked from there)
-      (q.busy.startsWith("ride:") && Math.hypot(q.x - STATION.door.x, q.y - STATION.door.z) <= 30);
-    const outside = me.level === 0 && Math.hypot(me.x - STATION.door.x, me.y - STATION.door.z) <= 30;
-    if (!(atDesk && near) && !(outside && q.busy.startsWith("ride:") && near))
+    // (plan 169 phase 0: no booking from the car at the kerb — out of it, walked in, stood at the desk)
+    const near = q.level === me.level && Math.hypot(q.x - me.x, q.y - me.y) <= BOOK_REACH;
+    if (!(atDesk && near))
       return say(
         client.sessionId,
-        "Book them at the station's desk.",
-        "Fiche a pessoa no balcão da delegacia.",
+        q.busy.startsWith("ride:")
+          ? "Out of the car first: walk them in to the desk."
+          : "Book them at the station's desk.",
+        q.busy.startsWith("ride:")
+          ? "Tire a pessoa do carro: leve-a até o balcão."
+          : "Fiche a pessoa no balcão da delegacia.",
         "warn",
       );
-    if (!atDesk) return book(r, q, me.name, me);
     // (plan 152: the booking act — the suspect stood at the height chart behind the desk's west end, the officer at
     // the camera; the flash; then the cell)
     booking.set(r.uid, { by: me.sid, until: Date.now() + BOOK_ACT_MS * T });
@@ -1423,7 +1426,11 @@ registerFeature((room: WorldRoom) => {
       } else {
         c.pts = [];
         n.yaw = yawByte(p.x - n.x, p.y - n.y, n.yaw);
-        if (r.stars > 0 && !r.cuffedBy) place(r, door.x, door.y, 0, now);
+        // (plan 169 phase 0: a unit at the door knows where they are — the stars don't run out with it stood there)
+        if (r.stars > 0 && !r.cuffedBy) {
+          place(r, door.x, door.y, 0, now);
+          r.seenAt = now;
+        }
       }
       n.held = "taser";
       return;
@@ -1740,6 +1747,13 @@ registerFeature((room: WorldRoom) => {
         const r = recs.get(p.uid);
         if (r?.own) p.avatar = r.own;
         if (r) r.own = "";
+      }
+      // (plan 169 phase 0: what the station issued stays the station's — out of the hands off duty)
+      if (!duty && p.held === "taser") {
+        p.held = "";
+        p.heldAt = 0;
+        const r = recs.get(p.uid);
+        if (r) r.darts = 0;
       }
     }
   };
