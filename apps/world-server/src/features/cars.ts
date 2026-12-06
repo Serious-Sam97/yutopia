@@ -40,6 +40,7 @@ import {
   dropOfRig,
   dropString,
   FIRE,
+  FLASH_MS,
   FLATS,
   finiteState,
   followTrailer,
@@ -59,6 +60,7 @@ import {
   MEND_MS,
   MEND_REACH,
   type Mend,
+  type MyCar,
   mayDrive,
   mayMend,
   mend,
@@ -253,6 +255,60 @@ registerFeature((room: WorldRoom) => {
     }
     room.state.objects.set(id, toSchema({ ...def, props }));
     if (!config.offline) void api.putObject({ ...def, props }).catch((e) => console.warn("[cars] lock", e.message));
+  });
+  // ── (plan 173 phase 10) the phone's Car app: my own cars (never another's) — where, locked, its alarm, its fuel and
+  // damage; flash its lights (a find, from anywhere: `props.flashAt`, every client blinks it and taps its horn) and
+  // silence its alarm, the owner's alone ──
+  const mineOf = (uid: number) => {
+    const all = [...room.state.objects.values()].map(fromSchema);
+    const cars: MyCar[] = [];
+    for (const def of all) {
+      if (def.kind !== "car" || Number(def.props?.ownerId) !== uid) continue;
+      const pr = def.props ?? {};
+      const l = [...live.values()].find((q) => q.veh.obj === def.id);
+      const pose = parkedPose(def);
+      cars.push({
+        id: def.id,
+        plate: String(pr.plate ?? ""),
+        model: String(pr.model ?? ""),
+        x: Math.round((l ? l.veh.x : pose.x) * 10) / 10,
+        y: Math.round((l ? l.veh.z : pose.y) * 10) / 10,
+        locked: !!pr.locked,
+        alarm: Date.now() - (Number(pr.alarmAt) || 0) < ALARM_MS,
+        driven: !!pr.driven,
+        fuel: clamp01(l ? l.veh.fuel : num(pr.fuel, 0.7)),
+        dmg: l ? l.veh.dmg : typeof pr.dmg === "string" ? pr.dmg : "",
+        home: !pr.driven && carAtHome(def, all, MOTORS.yard),
+      });
+    }
+    return cars;
+  };
+  room.on("car:mine", (client) => {
+    const p = room.state.players.get(client.sessionId);
+    if (p) room.send(client, "car:mine", { cars: mineOf(p.uid) });
+  });
+  const myOwnCar = (client: WorldClient, m: { id?: unknown }) => {
+    const p = room.state.players.get(client.sessionId);
+    const o = room.state.objects.get(String(m?.id ?? ""));
+    if (!p || !o || o.kind !== "car") return null;
+    const def = fromSchema(o);
+    return Number(def.props?.ownerId) === p.uid ? def : null;
+  };
+  room.on("car:flash", (client, m) => {
+    const def = myOwnCar(client, m);
+    if (!def) return no(client, "owned");
+    const now = Date.now();
+    if (now - (Number(def.props?.flashAt) || 0) < FLASH_MS) return;
+    room.state.objects.set(def.id, toSchema({ ...def, props: { ...(def.props ?? {}), flashAt: now } }));
+  });
+  room.on("car:hush", (client, m) => {
+    const def = myOwnCar(client, m);
+    if (!def || !def.props?.alarmAt) return;
+    const props = { ...(def.props ?? {}) };
+    delete props.alarmAt;
+    room.state.objects.set(def.id, toSchema({ ...def, props }));
+    const p = room.state.players.get(client.sessionId);
+    if (p) room.send(client, "car:mine", { cars: mineOf(p.uid) });
   });
   /** The water over the ground at (x, z) (the Grounds'; m, 0 none): a car's in it this deep
    *  (docs/plan/66-the-water.md, S5). */

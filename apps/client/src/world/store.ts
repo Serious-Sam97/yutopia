@@ -741,6 +741,8 @@ export interface HudState {
   money: (import("@yutopia/shared/jobs").MoneyNote & { seq: number }) | null;
   /** (plan 144) my jobs: hired or once held (their XP kept), on duty or not */
   jobs: import("@yutopia/shared/jobs").JobState[];
+  /** (plan 173 phase 10) my own cars as the server last told the phone's Car app (null: not asked yet) */
+  myCars: import("@yutopia/shared/car").MyCar[] | null;
   /** (plan 145) Transport: the board and my run as the server last told it, and when that was (performance.now) */
   transport: import("@yutopia/shared/transport").TransportView | null;
   transportAt: number;
@@ -1034,6 +1036,7 @@ const initial: HudState = {
   mySpawn: null,
   money: null,
   jobs: [],
+  myCars: null,
   transport: null,
   transportAt: 0,
   transportDone: null,

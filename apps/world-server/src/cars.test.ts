@@ -948,6 +948,76 @@ test("(plan 93 S9, plan 94 G6) locked by its owner: a stranger's door refused, i
   await waitFor(() => me(b).busy === `ride:car:car:${id}` || me(b).busy.startsWith("ride:"));
 });
 
+test("(plan 173 phase 10) the phone's Car app: my cars alone (where, locked, fuel); flash and hush mine from afar, a stranger refused", async () => {
+  const join = async (uid: number) => {
+    const r = await new Client(`ws://localhost:${PORT}`).joinOrCreate(ROOM_NAME, {
+      sandbox: 16,
+      token: `dev:${uid}:P${uid}:member,builder,admin`,
+    });
+    rooms.push(r);
+    r.onMessage("*", () => {});
+    await waitFor(() => !!r.state.players?.get(r.sessionId));
+    return r;
+  };
+  const a = await join(61);
+  const b = await join(62);
+  const mineA: {
+    cars: { id: string; plate: string; locked: boolean; alarm: boolean; fuel: number; x: number; y: number }[];
+  }[] = [];
+  a.onMessage("car:mine", (m) => mineA.push(m));
+  const mineB: { cars: unknown[] }[] = [];
+  b.onMessage("car:mine", (m) => mineB.push(m));
+  const noB: string[] = [];
+  b.onMessage("car:no", (m: { why: string }) => noB.push(m.why));
+  const bought: string[] = [];
+  a.onMessage("car:bought", (m: { id: string }) => bought.push(m.id));
+  const to = { x: 512, y: -393.5, level: 0 };
+  a.send("teleport", { to });
+  await waitFor(() => Math.hypot(me(a).x - to.x, me(a).y - to.y) < 1);
+  a.send("car:buy", { model: "sedan", colour: 1, plate: "" });
+  await waitFor(() => bought.length === 1 && !!a.state.objects.get(bought[0]));
+  const id = bought[0];
+  // mine: Ana's car alone, where it's parked; Bia has none
+  a.send("car:mine", {});
+  b.send("car:mine", {});
+  await waitFor(() => mineA.length === 1 && mineB.length === 1);
+  assert.equal(mineB[0].cars.length, 0);
+  const c = mineA[0].cars.find((q) => q.id === id);
+  assert.ok(c, "her new car's in her list");
+  const pose = parkedPose({ ...a.state.objects.get(id), props: props(a.state.objects.get(id)) } as never);
+  assert.ok(Math.hypot(c.x - pose.x, c.y - pose.y) < 0.2);
+  assert.equal(c.locked, false);
+  assert.ok(c.fuel > 0 && c.fuel <= 1);
+  // flash it from far off: its flashAt set; a stranger's flash refused
+  a.send("teleport", { to: { x: to.x + 300, y: to.y, level: 0 } });
+  await waitFor(() => Math.abs(me(a).x - (to.x + 300)) < 1);
+  a.send("car:flash", { id });
+  await waitFor(() => Number(props(a.state.objects.get(id)).flashAt) > 0);
+  b.send("car:flash", { id });
+  await waitFor(() => noB.includes("owned"));
+  // its alarm going (a stranger's door at a locked car), hushed by its owner from afar — not by the stranger
+  const near = { x: pose.x - Math.sin(pose.a) * 4, y: pose.y + Math.cos(pose.a) * 4, level: 0 };
+  a.send("teleport", { to: near });
+  await waitFor(() => Math.hypot(me(a).x - near.x, me(a).y - near.y) < 1);
+  a.send("car:lock", { id, on: true });
+  await waitFor(() => props(a.state.objects.get(id)).locked === 1);
+  const side = { x: pose.x + Math.sin(pose.a) * 1.6, y: pose.y - Math.cos(pose.a) * 1.6, level: 0 };
+  b.send("teleport", { to: side });
+  await waitFor(() => Math.hypot(me(b).x - side.x, me(b).y - side.y) < 0.6);
+  b.send("car:enter", { id, seat: 1 });
+  await waitFor(() => Number(props(a.state.objects.get(id)).alarmAt) > 0);
+  b.send("car:hush", { id });
+  await sleep(300);
+  assert.ok(Number(props(a.state.objects.get(id)).alarmAt) > 0, "a stranger can't hush it");
+  a.send("teleport", { to: { x: to.x + 300, y: to.y, level: 0 } });
+  await waitFor(() => Math.abs(me(a).x - (to.x + 300)) < 1);
+  a.send("car:hush", { id });
+  await waitFor(() => !props(a.state.objects.get(id)).alarmAt);
+  await waitFor(() => mineA.length >= 2);
+  assert.equal(mineA.at(-1)?.cars.find((q) => q.id === id)?.alarm, false);
+  assert.equal(mineA.at(-1)?.cars.find((q) => q.id === id)?.locked, true);
+});
+
 /** (plan 94 P4; plan 95 F1a) Bia's round through the driver's side into Ana at the wheel — her window up, or
  *  wound down first. */
 async function windowShot(sandbox: number, uids: [number, number], down: boolean) {

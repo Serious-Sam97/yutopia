@@ -913,6 +913,11 @@ export interface ClientMessages {
   "car:untow": { id: string };
   // (plan 93 S9) my own car (or one lent me today) locked from outside, or unlocked
   "car:lock": { id: string; on: boolean };
+  /** (plan 173 phase 10) the phone's Car app: my cars, please (answered "car:mine"); my own car's lights flashed and
+   *  its horn tapped, from anywhere (to find it); its alarm silenced, from anywhere — the owner's alone */
+  "car:mine": Record<string, never>;
+  "car:flash": { id: string };
+  "car:hush": { id: string };
   /** (plan 94 G4) the ruts my car's front wheels pressed in deep snow or mud lately: [ax, az, bx, bz] each, cm */
   "car:ruts": { segs: number[] };
   /** (plan 94 G4) the ruts of the last minutes, please (once I listen for them) */
@@ -1104,6 +1109,8 @@ export interface ServerMessages {
   "car:coupled": { id: string; on: boolean; x: number; z: number };
   // (plan 93 S9) to a car's owner: its alarm went off — a door tried, its boot, shot, knocked
   "car:alarm": { id: string; why: string; plate: string };
+  // (plan 173 phase 10) my own cars, as the Car app shows them (shared car/own.ts MyCar)
+  "car:mine": { cars: import("./car/own.ts").MyCar[] };
   // the Kart Park: my kart put where the server has it (a grid slot, a spawn, a state it couldn't
   // believe); I was hit (spun out, or smashed in a battle); a coffee or the plough's boost is mine
   "kart:snap": { x: number; y: number; z: number; a: number; still?: boolean };

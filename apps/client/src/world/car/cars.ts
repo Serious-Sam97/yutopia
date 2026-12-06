@@ -27,6 +27,7 @@ import {
   DOOR_GONE,
   damageString,
   doorSlot,
+  FLASH_MS,
   FLATS,
   faceOf,
   GLASS_BITS,
@@ -47,6 +48,7 @@ import {
   MEND_MS,
   MEND_REACH,
   type Mend,
+  type MyCar,
   mayDrive,
   mayMend,
   nextMend,
@@ -1247,6 +1249,8 @@ export class Cars {
             toast(`📱 ${line}`, "warn");
           }
         }),
+        // (plan 173 phase 10) my own cars, for the phone's Car app
+        room.onMessage("car:mine", (m: { cars: MyCar[] }) => hud.set({ myCars: m.cars ?? [] })),
         room.onMessage("car:bought", () => {
           if (hud.get().panel.kind === "motors") hud.set({ panel: { kind: null } });
           toast(t("motorsBought"), "info");
@@ -1873,7 +1877,7 @@ export class Cars {
   }
   /** (plan 93 S9) Locked, unlocked: its indicators flash (twice, once) and it chirps — whoever's near sees and hears
    *  it. Its alarm going (`alarmAt`, 20 s): its lamps flashing, the whoop. */
-  private lockSeen = new Map<string, { locked: boolean; flash: number; n: number; lit?: boolean }>();
+  private lockSeen = new Map<string, { locked: boolean; flash: number; n: number; lit?: boolean; flashAt?: number }>();
   private alarms = new Map<
     string,
     { g: GainNode; o: OscillatorNode; lfo: OscillatorNode; rec?: AudioBufferSourceNode }
@@ -1898,6 +1902,18 @@ export class Cars {
         s.n = locked ? 2 : 1;
         const d = Math.hypot(me.x - p.pose.x, me.y - p.pose.z);
         if (c && c.state === "running" && d < 30) this.chirp(c, s.n, Math.max(0.05, 1 - d / 30));
+      }
+      // (plan 173 phase 10) its owner's phone flashed it: three blinks and a tap of its horn, to find it
+      const fl = Number(pr.flashAt) || 0;
+      if (fl && fl !== s.flashAt) {
+        const fresh = now - fl < FLASH_MS;
+        s.flashAt = fl;
+        if (fresh) {
+          s.flash = this.time;
+          s.n = 3;
+          const d = Math.hypot(me.x - p.pose.x, me.y - p.pose.z);
+          if (c && c.state === "running" && d < 90) this.honkTap(c, Math.max(0.05, 1 - d / 90));
+        }
       }
       const alarmOn = now - (Number(pr.alarmAt) || 0) < ALARM_SHOWN;
       // (a flash: 0.25 s on, 0.2 off, each)
@@ -1975,6 +1991,24 @@ export class Cars {
       }
   }
   /** (plan 93 S9) the lock's chirp: `n` short beeps */
+  /** (plan 173 phase 10) a short tap of the horn: two tones a third apart, a quarter second */
+  private honkTap(c: AudioContext, k: number) {
+    const t0 = c.currentTime;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.09 * k, t0 + 0.015);
+    g.gain.setValueAtTime(0.09 * k, t0 + 0.2);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.26);
+    g.connect(mixer.buses.effects);
+    for (const f of [410, 515]) {
+      const o = c.createOscillator();
+      o.type = "sawtooth";
+      o.frequency.value = f;
+      o.connect(g);
+      o.start(t0);
+      o.stop(t0 + 0.27);
+    }
+  }
   private chirp(c: AudioContext, n: number, k: number) {
     for (let i = 0; i < n; i++) {
       const t0 = c.currentTime + i * 0.16;

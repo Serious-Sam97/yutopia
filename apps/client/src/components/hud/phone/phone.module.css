@@ -3540,3 +3540,40 @@
 .wxScroll > .sub {
   color: rgba(255, 255, 255, 0.78);
 }
+
+/* (plan 173 phase 10) Car: the plate big, the alarm red */
+.carHero {
+  border-radius: 18px;
+  padding: 16px 12px 14px;
+  text-align: center;
+  margin-bottom: 6px;
+}
+.carPlate {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: #f4f1e6;
+  color: #1a1a1a;
+  font:
+    700 calc(18px * var(--ts, 1)) / 1.1 ui-monospace,
+    "SF Mono",
+    Menlo,
+    monospace;
+  letter-spacing: 0.08em;
+  border: 2px solid #1a1a1a;
+  margin-bottom: 8px;
+}
+.carAlarm {
+  margin-top: 8px;
+  color: #ff7a6b;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  animation: carAlarmBlink 0.9s steps(2) infinite;
+}
+@keyframes carAlarmBlink {
+  50% {
+    opacity: 0.45;
+  }
+}

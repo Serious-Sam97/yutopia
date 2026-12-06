@@ -10,6 +10,7 @@ import { useWorld } from "../ctx";
 import { canOpen } from "./apps";
 import s from "./phone.module.css";
 import { CallScreen } from "./screens/call";
+import { CarApp } from "./screens/car";
 import { Gps, GpsHud } from "./screens/gps";
 import { Boot, Home } from "./screens/home";
 import { JobApp } from "./screens/jobs-apps";
@@ -229,6 +230,8 @@ function Route() {
       return <Jobs />;
     case "weather":
       return <WeatherApp />;
+    case "car":
+      return <CarApp />;
     case "dispatch":
     case "mdt":
     case "burner":

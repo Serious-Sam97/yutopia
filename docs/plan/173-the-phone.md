@@ -437,3 +437,14 @@ happens if you get out early or the car is wrecked.
   rain, sleet, snow, storm, fog — each an icon and a sky under the screen; lying snow and a called sky said so. A
   **mark in the status bar** (the look and the air) while it's on the phone. The labels go by São Paulo's hour, by
   the world's when an admin set one. `@yutopia/shared/clock` exported (the phone chunk keeps off the barrel).
+- **Phase 10 (Car) — 2026-12-06.** **Car** is made (no longer SOON). **The server answers for my own cars alone**
+  (`features/cars.ts`): `car:mine` → `car:mine { cars: MyCar[] }` (shared `car/own.ts`: where it is — parked, or
+  the live car's —, plate, model, locked, its alarm going, driven, fuel, damage, at home), asked on opening and every
+  3 s while open (`hud.myCars`); `car:flash` (from anywhere, the owner's alone, once in 2.4 s: `props.flashAt` —
+  every client blinks it three times and taps its horn, heard 90 m) and `car:hush` (its alarm silenced from
+  anywhere, the owner's alone). Server test: mine lists Ana's alone (Bia's empty), flash from 300 m off, a
+  stranger's flash refused ("owned") and hush ignored, the owner's hush from afar. **The app**: each car a chip by
+  its plate; a card with the plate, the model, how far and which way (or "being driven"), at home, the alarm
+  blinking; **Route to it** (Maps' route, its target the car — hidden beside it or while it moves), **Flash the
+  lights**, **Silence the alarm**; its state — locked (Lock / Unlock within the fob's 8 m, else said so), fuel (red
+  under 15 %), and what's wrong (burnt, on fire, the engine, flat tyres, glass, the body % dented) or nothing.

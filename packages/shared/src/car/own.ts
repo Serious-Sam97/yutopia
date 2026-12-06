@@ -57,6 +57,25 @@ export function mayDrive(props: Record<string, unknown> | undefined, uid: number
   return Number(props?.lentTo) === uid && Number(props?.lentDay) === keysDay(now);
 }
 
+/** (plan 173 phase 10) One of my cars as the phone's Car app has it — the server's answer to "car:mine", for my own
+ *  alone: where it is (parked, or the live car's), its plate and model, locked, its alarm going, driven now, its fuel
+ *  (0 … 1), its damage (shared car/damage.ts's string), at home (its bay or the forecourt). */
+export interface MyCar {
+  id: string;
+  plate: string;
+  model: string;
+  x: number;
+  y: number;
+  locked: boolean;
+  alarm: boolean;
+  driven: boolean;
+  fuel: number;
+  dmg: string;
+  home: boolean;
+}
+/** (plan 173 phase 10) how long a "flash the lights" shows on the car (ms), and how often it may be asked */
+export const FLASH_MS = 2400;
+
 let lot: LotLayout | null = null;
 /** Where a car may be repainted (docs/plan/92-the-cars.md F13b, "Repaint"): parked at home — in its owner's
  *  own bay of the lot, or on MOTORS' forecourt (`yard`: grounds' MOTORS.yard, passed in so this stays light). */

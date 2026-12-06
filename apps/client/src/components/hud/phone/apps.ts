@@ -99,7 +99,6 @@ export const APPS: readonly AppDef[] = [
     cat: "tools",
     desc: "store_car_d",
     tint: "linear-gradient(150deg,#ff9a6b,#d4452f 55%,#7a1d14)",
-    soon: true,
   },
   {
     id: "tape",
