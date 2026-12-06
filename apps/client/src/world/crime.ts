@@ -305,14 +305,28 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
   const P = pt();
   // the fence, by the chop shop's door: what's hot, clean
   const hot = hud.get().crime?.hot ?? 0;
-  if (hot > 0 && c.level === 0 && Math.hypot(c.me.x - FENCE_AT.x, c.me.y - FENCE_AT.y) <= FENCE_REACH) {
-    const cut = Math.round(FENCE_CUT * 100);
+  // (plan 170 phase 11: the things too, a price each; his cut by how hot the cash still is; a day's limit)
+  const things = hud.get().crime?.goods?.length ?? 0;
+  if ((hot > 0 || things > 0) && c.level === 0 && Math.hypot(c.me.x - FENCE_AT.x, c.me.y - FENCE_AT.y) <= FENCE_REACH) {
+    const f = hud.get().crime?.fence;
+    const cut = Math.round((f?.cut || FENCE_CUT) * 100);
+    const bits = [
+      hot > 0 ? (P ? `lavar ${fmtMoney(hot)} (${cut}% dele)` : `clean ${fmtMoney(hot)} (his ${cut}%)`) : "",
+      things > 0
+        ? P
+          ? `vender ${things} ${things > 1 ? "coisas" : "coisa"}`
+          : `sell ${things} thing${things > 1 ? "s" : ""}`
+        : "",
+    ].filter(Boolean);
     return {
       objectId: "crime:fence",
       kind: "crime:fence",
-      label: P
-        ? `Lavar ${fmtMoney(hot)} (${FENCE_AT.name} fica com ${cut}%)`
-        : `Clean ${fmtMoney(hot)} (${FENCE_AT.name} keeps ${cut}%)`,
+      label:
+        f && f.left <= 0
+          ? P
+            ? `${FENCE_AT.name}: por hoje chega`
+            : `${FENCE_AT.name}: that's his day done`
+          : `${FENCE_AT.name}: ${bits.join(P ? " e " : " and ")}`,
     };
   }
   const at = { x: c.me.x, y: c.me.y, level: c.level };

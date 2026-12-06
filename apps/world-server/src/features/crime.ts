@@ -27,15 +27,19 @@ import {
   FENCE_REACH,
   faults,
   faultsCond,
+  fenceCut,
+  fenceDay,
   GOODS,
   GOODS_MAX,
   type Good,
+  goodPrice,
   goodsWorth,
   goodWorth,
   HOLDUP_CAP,
   HOT,
   hash01,
   hasPhone,
+  heatOf,
   inChopYard,
   KIND_NAMES,
   lineOf,
@@ -180,6 +184,8 @@ interface Rec {
   track: { obj: string; until: number; pulled: boolean; pulling: number; told: boolean } | null;
   /** (plan 170 phase 10) cars with my cold plates on; fitting a set (the car, done at); Dino's last wave-off */
   cold: Set<string>;
+  /** (plan 170 phase 11) what the fence has taken off them today (§ of hot cash and goods' worth) */
+  fenced: { day: number; n: number } | null;
   plating: { id: string; until: number } | null;
   waved: number;
   snip: { id: string; until: number } | null;
@@ -248,6 +254,7 @@ registerFeature((room: WorldRoom) => {
         wire: null,
         track: null,
         cold: new Set(),
+        fenced: null,
         plating: null,
         waved: 0,
         snip: null,
@@ -437,6 +444,10 @@ registerFeature((room: WorldRoom) => {
           }
         : null,
     cold: [...r.cold],
+    fence: {
+      left: fenceLeft(r, rankOf(room.jobs?.of(r.uid).find((j) => j.job === "criminal")?.xp ?? 0), Date.now()),
+      cut: r.hot >= 1 ? fenceCut((Date.now() - (r.hotAt || Date.now())) / T) : 0,
+    },
     plating: r.plating ? { until: r.plating.until, ms: PLATES.ms * T } : null,
   });
   const takeOf = (uid: number) => {
@@ -450,6 +461,14 @@ registerFeature((room: WorldRoom) => {
     const f = faultsOf(o.obj);
     return f ? Math.round(faultsCond(f) * 100) / 100 : -1;
   };
+  /** (plan 170 phase 11) what the fence will still take off them today */
+  const fenceLeft = (r: Rec, rank: number, now: number) =>
+    Math.max(0, fenceDay(rank) - (r.fenced?.day === day(now) ? r.fenced.n : 0));
+  /** (plan 170 phase 10) an officer on duty in sight of the yard */
+  const lawAbout = (p: Player) =>
+    [...room.state.players.values()].some(
+      (q) => q.sid !== p.sid && room.law?.officer(q) && Math.hypot(q.x - FENCE.x, q.y - FENCE.y) < YARD_WATCH,
+    );
   /** (plan 170 phase 10, F7a) what's wrong with a car, the whole of it: dents, what's off it, glass, lamps, tyres,
    *  the dirt, bullet holes — and how it was got into */
   const faultsOf = (obj: string): Fault[] | null => {
@@ -1231,9 +1250,7 @@ registerFeature((room: WorldRoom) => {
       if (!p || driver !== p.sid) continue;
       // (plan 170 phase 10: not with the law on them, or in sight of the yard — waved off)
       const hot = (room.law?.stars(p.uid) ?? 0) > 0;
-      const watched = [...room.state.players.values()].some(
-        (q) => q.sid !== p.sid && room.law?.officer(q) && Math.hypot(q.x - FENCE.x, q.y - FENCE.y) < YARD_WATCH,
-      );
+      const watched = lawAbout(p);
       if (hot || watched) {
         if (now - r.waved > 8000 * T) {
           r.waved = now;
@@ -1986,31 +2003,79 @@ registerFeature((room: WorldRoom) => {
     const r = p ? recs.get(p.uid) : undefined;
     if (!p || !r || !free(p) || p.level !== 0) return;
     if (Math.hypot(p.x - FENCE.x, p.y - FENCE.y) > FENCE_REACH + 0.6) return;
-    const hot = Math.floor(r.hot);
-    if (hot <= 0) return say(p, "Dino: nothing hot on you, friend.", "Dino: você não tem nada quente, amigo.");
+    if (Math.floor(r.hot) <= 0 && !r.goods.length)
+      return say(p, "Dino: nothing hot on you, friend.", "Dino: você não tem nada quente, amigo.");
     if ((room.law?.stars(p.uid) ?? 0) > 0) {
       npcSay(fence, ["Not with the cops on you.", "Não com a polícia atrás de você."]);
       return say(p, "Dino: lose the police first.", "Dino: despiste a polícia primeiro.", "warn");
     }
+    // (plan 170 phase 11: nor with a badge in sight of the yard)
+    if (lawAbout(p)) {
+      npcSay(fence, ["There's a badge about. Not now.", "Tem polícia por perto. Agora não."]);
+      return say(p, "Dino: not with the law about.", "Dino: não com a polícia por perto.", "warn");
+    }
+    const now = Date.now();
+    const rank = rankNow(p);
+    let left = fenceLeft(r, rank, now);
+    if (left <= 0) {
+      npcSay(fence, ["That's my day done with you.", "Por hoje chega de você."]);
+      return say(
+        p,
+        `Dino: that's all I take off one person in a day (${fmtMoney(fenceDay(rank))}). Tomorrow.`,
+        `Dino: é o que eu pego de uma pessoa por dia (${fmtMoney(fenceDay(rank))}). Amanhã.`,
+        "warn",
+      );
+    }
+    // the things first, each its price (a share of its worth — what's over the day's limit stays in the sack)
+    const sold: Good[] = [];
+    const kept: Good[] = [];
+    let got = 0;
+    for (const g of r.goods) {
+      if (g.n <= left) {
+        left -= g.n;
+        got += goodPrice(g, rank);
+        sold.push(g);
+      } else kept.push(g);
+    }
+    // then the cash, at its heat's cut
+    const hot = Math.min(Math.floor(r.hot), Math.floor(left));
+    const heat = heatOf((now - (r.hotAt || now)) / T);
+    const clean = Math.round(hot * (1 - heat.cut));
+    if (hot <= 0 && !sold.length)
+      return say(p, "Dino: too rich for what's left of my day.", "Dino: caro demais pro que me sobra hoje.", "warn");
+    const was = { hot: r.hot, goods: r.goods };
     r.hot -= hot;
-    const clean = Math.round(hot * (1 - FENCE_CUT));
+    r.goods = kept;
+    const took = hot + sold.reduce((a, g) => a + g.n, 0);
+    r.fenced = { day: day(now), n: (r.fenced?.day === day(now) ? r.fenced.n : 0) + took };
     sync(p.uid, true);
-    const w = await room.money?.change(p.uid, clean, 0, "fence", `${fmtMoney(hot)} hot`);
+    const what = [hot > 0 ? `${fmtMoney(hot)} hot` : "", sold.length ? `${sold.length} things` : ""].filter(Boolean);
+    const w = await room.money?.change(p.uid, clean + got, 0, "fence", what.join(", "));
     if (!w) {
-      r.hot += hot;
+      r.hot = was.hot;
+      r.goods = was.goods;
+      r.fenced.n -= took;
       sync(p.uid, true);
       return say(p, "Dino: not now — come back in a bit.", "Dino: agora não — volte daqui a pouco.", "warn");
     }
+    keep(r);
     sack(p);
-    // (he counts it: the wad in his hands a moment)
+    // (he counts it: the wad in his hands a moment — and says what he thinks of it)
     fence.act = "count";
     countUntil = Date.now() + COUNT_MS;
+    if (hot > 0) npcSay(fence, heat.line);
+    else npcSay(fence, ["I'll find these a home.", "Eu arrumo dono pra isso."]);
+    const things = (pt: boolean) =>
+      sold
+        .map((g) => `${(GOODS[g.kind]?.name ?? [g.kind, g.kind])[pt ? 1 : 0]} ${fmtMoney(goodPrice(g, rank))}`)
+        .join(", ");
+    const pc = Math.round(heat.cut * 100);
     say(
       p,
-      `Dino takes his cut: ${fmtMoney(clean)} clean cash.`,
-      `Dino fica com a parte dele: ${fmtMoney(clean)} limpo.`,
+      `Dino: ${[hot > 0 ? `${fmtMoney(hot)} hot → ${fmtMoney(clean)} clean (his ${pc}%)` : "", sold.length ? things(false) : ""].filter(Boolean).join("; ")}.${kept.length || r.hot >= 1 ? " The rest another day." : ""}`,
+      `Dino: ${[hot > 0 ? `${fmtMoney(hot)} quente → ${fmtMoney(clean)} limpo (${pc}% dele)` : "", sold.length ? things(true) : ""].filter(Boolean).join("; ")}.${kept.length || r.hot >= 1 ? " O resto outro dia." : ""}`,
     );
-    xp(p, Math.max(1, Math.round((hot / 100) * XP.fence)), "the fence");
+    xp(p, Math.max(1, Math.round((took / 100) * XP.fence)), "the fence");
   });
   // (plan 153 phase 6) the burner out: a black candybar in the hand while it's open (its case, back after)
   const cases = new Map<string, string>();

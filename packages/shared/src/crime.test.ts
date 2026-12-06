@@ -12,7 +12,11 @@ import {
   fearRate,
   fearStart,
   fearStep,
+  fenceCut,
+  fenceDay,
+  goodPrice,
   handoverMs,
+  heatOf,
   nerveOf,
   npcWallet,
   orderBase,
@@ -140,4 +144,17 @@ test("(170) what Dino finds: each fault its share off, the worst first; under a 
   assert.ok(orderBase("sedan", false, 4, 500, false) > orderBase("sedan", true, 3, 500, false));
   assert.ok(orderBase("sedan", false, 4, 500, true) > orderBase("sedan", false, 4, 500, false));
   assert.ok(orderBase("sedan", false, 4, 1500, false) > orderBase("sedan", false, 4, 100, false));
+});
+
+test("(170) the fence: his cut by the heat, a thing's price by rank, a day's limit", () => {
+  assert.equal(fenceCut(0), 0.35);
+  assert.equal(fenceCut(9 * 60_000), 0.35);
+  assert.equal(fenceCut(30 * 60_000), 0.25);
+  assert.equal(fenceCut(2 * 3_600_000), 0.15);
+  assert.equal(fenceCut(3 * 24 * 3_600_000), 0.1);
+  assert.ok(heatOf(0).line[0] && heatOf(1e12).line[1]);
+  const watch = { kind: "watch", n: 80, at: 0 };
+  assert.equal(goodPrice(watch, 1), 48);
+  assert.equal(goodPrice(watch, 4), 64);
+  assert.deepEqual([0, 1, 3, 5, 9].map(fenceDay), [400, 400, 1500, 6000, 6000]);
 });

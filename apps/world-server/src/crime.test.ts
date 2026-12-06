@@ -12,8 +12,9 @@ import {
   type CrimeSelf,
   carries,
   FENCE,
-  FENCE_CUT,
   FENCE_ID,
+  fenceCut,
+  fenceDay,
   goodWorth,
   HOT,
   hasPhone,
@@ -353,7 +354,8 @@ test("hired by the contact upstairs in the Bar; a player held up: told, hands up
   await standAt(a, FENCE.x + 0.8, FENCE.y);
   a.room.send("crime:fence", {});
   await waitFor(() => (a.crime?.hot ?? 1) === 0);
-  await waitFor(() => (a.money?.cash ?? 0) === cash0 + Math.round(300 * (1 - FENCE_CUT)));
+  // (plan 170 phase 11: taken just now — still warm, his 35%)
+  await waitFor(() => (a.money?.cash ?? 0) === cash0 + Math.round(300 * (1 - fenceCut(0))));
   b.room.send("law:hands", { up: false });
 });
 
@@ -1092,4 +1094,47 @@ test("(170) orders: paid by the car, no marker till it's looked at; a hot one �
   await waitFor(() => a.crime?.track?.pulled === true, 3000);
   assert.ok(a.toasts.some((t) => t.includes("The tracker's out")));
   r.crime.hotFor = null;
+});
+
+test("(170) the fence: a price a thing, the cash at its heat's cut, a day's limit by rank — and not with the law about", async () => {
+  const a = await person(14961, 14961);
+  const { r } = await schemaOf(a);
+  assert.ok(r.crime && r.law);
+  const store = new Map<number, { hot: number; hotAt: number; goods: { kind: string; n: number; at: number }[] }>();
+  // (hot two hours — a tenth of that here —, a watch and jewellery with it)
+  store.set(14962, {
+    hot: 300,
+    hotAt: Date.now() - 12 * 60_000,
+    goods: [
+      { kind: "watch", n: 80, at: Date.now() },
+      { kind: "jewellery", n: 300, at: Date.now() },
+    ],
+  });
+  r.crime.kept = (uid, k) => store.set(uid, k);
+  r.crime.keptOf = (uid) => store.get(uid) ?? null;
+  const b = await person(14962, 14961);
+  await waitFor(() => b.crime?.hot === 300 && b.crime?.goods?.length === 2, 3000);
+  assert.deepEqual(b.crime?.fence, { left: fenceDay(1), cut: 0.15 });
+  await standAt(b, FENCE.x + 0.8, FENCE.y);
+  // a badge in sight of the yard: not now
+  await standAt(a, FENCE.x + 20, FENCE.y);
+  const qa = (await schemaOf(a)).q;
+  const officer = r.law.officer;
+  r.law.officer = (p: { uid: number }) => p.uid === qa.uid;
+  b.room.send("crime:fence", {});
+  await waitFor(() => b.toasts.some((t) => t.includes("not with the law about")), 3000);
+  r.law.officer = officer;
+  // the things first, each its price (six tenths of its worth at this rank), then what cash the day still takes
+  const cash0 = b.money?.cash ?? 0;
+  b.room.send("crime:fence", {});
+  await waitFor(() => (b.crime?.goods?.length ?? 9) === 0 && b.crime?.hot === 280, 3000);
+  await waitFor(() => (b.money?.cash ?? 0) === cash0 + 48 + 180 + 17, 3000);
+  assert.ok(
+    b.toasts.some((t) => t.includes("watch §48") && t.includes("§20 hot → §17 clean (his 15%)")),
+    b.toasts.at(-1),
+  );
+  assert.equal(b.crime?.fence?.left, 0);
+  b.room.send("crime:fence", {});
+  await waitFor(() => b.toasts.some((t) => t.includes("all I take off one person in a day")), 3000);
+  assert.equal(b.crime?.hot, 280);
 });

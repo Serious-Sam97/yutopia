@@ -3,7 +3,7 @@
 import { fmtMoney, JOBS, rankOf } from "@yutopia/shared/jobs";
 import { type ReactNode, useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
-import { CHOP_YARD, CONTACT_AT, FENCE_AT, FENCE_CUT, orderName, orderWhere } from "@/world/crime-math";
+import { CHOP_YARD, CONTACT_AT, FENCE_AT, orderName, orderWhere } from "@/world/crime-math";
 import { clock } from "@/world/law-math";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
@@ -63,8 +63,8 @@ export function CrimeBurner() {
             </div>
             <div className={s.sub} style={{ whiteSpace: "normal" }}>
               {pt
-                ? `${FENCE_AT.name}, o receptador, lava no desmanche atrás da fazenda (fica com ${Math.round(FENCE_CUT * 100)}%). Preso ou caído, você perde.`
-                : `${FENCE_AT.name}, the fence, cleans it at the chop shop behind the farm (keeps ${Math.round(FENCE_CUT * 100)}%). Caught or down, it's gone.`}
+                ? `${FENCE_AT.name}, o receptador, lava no desmanche atrás da fazenda (fica com 10–35%, pelo quanto ainda está quente; compra relógios, celulares e joias). Preso, vira prova; caído, o saco fica no chão.`
+                : `${FENCE_AT.name}, the fence, cleans it at the chop shop behind the farm (keeps 10–35%, by how hot it still is; he buys watches, phones and jewellery). Caught, it's evidence; down, the sack lies where you fell.`}
             </div>
           </div>
           <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>

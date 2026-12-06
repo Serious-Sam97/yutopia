@@ -561,6 +561,27 @@ export const YARD_WATCH = 70;
 // ── what's hot, and the fence (phase 8) ──────────────────────────────────────
 /** The fence keeps this share of what's cleaned (F4a: flat — and he won't touch it while you have stars). */
 export const FENCE_CUT = 0.15;
+/** (plan 170 phase 11, F8a) …by its heat now: how long since the last of it was taken — 35% within ten minutes, a
+ *  quarter within the hour, 15% within the day, 10% after. */
+export const HEAT: readonly { under: number; cut: number; line: readonly [string, string] }[] = [
+  { under: 10 * 60_000, cut: 0.35, line: ["Still warm, this. Thirty-five.", "Isso ainda tá quente. Trinta e cinco."] },
+  {
+    under: 60 * 60_000,
+    cut: 0.25,
+    line: ["They're still looking for it. A quarter.", "Ainda tão procurando. Um quarto."],
+  },
+  { under: 24 * 3_600_000, cut: FENCE_CUT, line: ["Fifteen. As always.", "Quinze. Como sempre."] },
+  { under: Number.POSITIVE_INFINITY, cut: 0.1, line: ["Cold as the yard. Ten.", "Frio que nem o pátio. Dez."] },
+];
+export const heatOf = (ageMs: number) => HEAT.find((h) => ageMs < h.under) ?? HEAT[HEAT.length - 1];
+export const fenceCut = (ageMs: number): number => heatOf(ageMs).cut;
+/** What he gives for a thing: a share of its worth — a better one from rank 4. */
+export const GOOD_PRICE = { plain: 0.6, better: 0.8, rank: 4 } as const;
+export const goodPrice = (g: Good, rank: number): number =>
+  Math.round(g.n * (rank >= GOOD_PRICE.rank ? GOOD_PRICE.better : GOOD_PRICE.plain));
+/** The most he'll take off one person in a day (§ of hot cash cleaned and goods' worth), by rank. */
+export const FENCE_DAY: readonly number[] = [400, 800, 1500, 3000, 6000];
+export const fenceDay = (rank: number): number => FENCE_DAY[Math.max(0, Math.min(FENCE_DAY.length - 1, rank - 1))];
 /** (plan 153 F5a) A change of clothes at your own wardrobe, no officer seeing you: one star off. */
 export const CHANGE_STARS = 1;
 /** (plan 153 phase 5) The chop shop's delivery: Dino walks round the car (ms), names its %, the car's pulled in (ms), the
@@ -672,6 +693,8 @@ export interface CrimeSelf {
     /** what it comes to */
     pay?: number;
   } | null;
+  /** (plan 170 phase 11) the fence today: what he'll still take off me (§), his cut on my cash as hot as it is now */
+  fence?: { left: number; cut: number };
   /** (plan 170 phase 10) cars with my cold plates on (their objects); fitting them (done at) */
   cold?: string[];
   plating?: { until: number; ms: number } | null;

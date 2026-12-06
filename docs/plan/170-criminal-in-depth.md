@@ -386,3 +386,12 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Left: the shed's inside isn't stripped in stages (the car's pulled in and the door comes down, as plan 153); no
   torch at night; cold plates are "never on the board" — an officer running it close finds nothing either; Dino's
   walk-round has no pointing (18).
+- **Phase 11 — the fence** (F7). Dino's cut is by **how hot the cash still is** (`HEAT`, `heatOf`, `fenceCut`: 35%
+  under ten minutes, 25% under an hour, 15% under a day, 10% after — each with his line), the clock from the last
+  take. **Things have a price each** (`goodPrice`: 60% of their worth; 80% from rank 4), sold before the cash.
+  **A day's limit by rank** (`FENCE_DAY` §400…§6000, `fenceDay`): what doesn't fit waits ("the rest another day").
+  **Not with the law about**: refused with stars on you or an officer near. `CrimeSelf.fence { left, cut }`; the
+  prompt says both (clean §, his %; sell n things) or "that's his day done"; the phone's page says 10–35%.
+  Tests: shared (the cut's four bands, a thing's price by rank, the limit's bounds); world-server (a watch and cash
+  sold at heat's cut, the limit met and the rest kept, refused while wanted).
+  Left: no haggling; the limit's per calendar day of the server, not of the game's.
