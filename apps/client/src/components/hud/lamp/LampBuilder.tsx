@@ -124,6 +124,13 @@ export function LampBuilder() {
                 : `Site pile: ${c.pile ?? 0} planks · ${Math.max(0, c.need - (c.pile ?? 0))} wanted`}
             </div>
           )}
+          {(c.rubble ?? 0) > 0 && (
+            <div className="l-errand-what" data-builder-rubble={c.rubble}>
+              {pt
+                ? `Entulho no lote: ${c.rubble} — tire antes de fechar`
+                : `Rubble on the plot: ${c.rubble} — clear it to close`}
+            </div>
+          )}
           <div className="l-errand-row">
             <span data-builder-done={`${c.done}/${c.of}`}>{contractLine(c, pt)}</span>
             <span className="l-errand-dmg" style={{ color: "#8fd28a" }}>

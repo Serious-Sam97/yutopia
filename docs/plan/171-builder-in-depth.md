@@ -386,3 +386,15 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Tests: world-server's house orders its first planks: the stock down, the pile up, the rest carried.
 - Left: the truck isn't seen (no NPC driver, nothing on Transport's board for a player to take); no pallets, hods,
   crates or a forklift; glass isn't fragile in the hands (nothing carries it).
+
+### Phase 13 — demolition
+
+- **Rubble is the server's**: every piece that comes down leaves rubble on the plot (`rubbleOf` by what it was made
+  of, capped at 60); the contract **closes only on a clean plot** — E on the plot shovels four off a press
+  (`builder:clear`), told on the card.
+- **Salvage**: the good boards and bricks picked out by how gently it came down — the sledge 30%, **the hammer's
+  claw** 60% (wooden pieces only, twice the blows); they go to the yard's stock when the plot's clean, +§1 each on
+  the pay. Planks no longer drop out of a knocked-down piece into the pack.
+- Tests: shared "a wall down…"; world-server's demolition shovels the plot clean before it's done.
+- Left: a piece still comes down whole (not board by board or course by course, no undercut wall falling on you,
+  no shards, no dust); rubble is a number, not piles; no pry bar, barrow or skip, and nothing hauled off.

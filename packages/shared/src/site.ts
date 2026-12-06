@@ -86,3 +86,19 @@ export function inspect(bent: number, nails: number, left: number, need: number,
   const score = 100 - b - w - l;
   return { grade: score >= 90 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : "D", score, bent: b, waste: w, late: l };
 }
+
+// ── demolition (phase 13) ──
+/** What comes down is rubble on the plot (units), shovelled off before the contract closes; the good boards and
+ *  bricks picked out of it by how gently it came down — the sledge's, or the hammer's claw (wood only, twice the
+ *  blows). */
+export const RUBBLE = { shovel: 4, max: 60, everyMs: 700, reach: 16 } as const;
+export const SALVAGE = { sledge: 0.3, claw: 0.6 } as const;
+export const rubbleOf = (bill: { planks: number; bricks: number; glass: number }): number =>
+  Math.max(1, Math.round(bill.planks / 3 + bill.bricks / 6 + bill.glass));
+export const salvageOf = (
+  bill: { planks: number; bricks: number },
+  how: keyof typeof SALVAGE,
+): { planks: number; bricks: number } => ({
+  planks: Math.floor(bill.planks * SALVAGE[how]),
+  bricks: Math.floor(bill.bricks * SALVAGE[how]),
+});

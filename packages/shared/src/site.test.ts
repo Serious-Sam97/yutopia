@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SWING_MS } from "./builder.ts";
-import { blowLands, inspect, nailSpot, stageAt, stageNeed, stagesOf } from "./site.ts";
+import { blowLands, inspect, nailSpot, rubbleOf, salvageOf, stageAt, stageNeed, stagesOf } from "./site.ts";
 
 test("a piece's stages: a ground floor from its footing, a brick wall in courses; the pile drawn stage by stage", () => {
   assert.equal(stagesOf("floor", 0).length, 5);
@@ -35,4 +35,11 @@ test("the inspection: clean work an A; bent nails, waste and a slow job cost gra
   assert.equal(inspect(20, 100, 30, 60, 60_000).grade, "D");
   assert.equal(inspect(0, 10, 0, 60, 10 * 6000 * 3).grade, "B");
   assert.ok(inspect(99, 100, 99, 60, 9e9).score >= 30);
+});
+test("a wall down: rubble by what it was made of; the claw saves twice the sledge's boards", () => {
+  const bill = { planks: 12, bricks: 0, glass: 0 };
+  assert.equal(rubbleOf(bill), 4);
+  assert.equal(rubbleOf({ planks: 0, bricks: 0, glass: 0 }), 1);
+  assert.equal(salvageOf(bill, "sledge").planks, 3);
+  assert.equal(salvageOf(bill, "claw").planks, 7);
 });

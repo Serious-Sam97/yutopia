@@ -145,6 +145,9 @@ import {
   inspect,
   NAIL_REACH,
   nailSpot,
+  RUBBLE,
+  rubbleOf,
+  salvageOf,
   stageAt,
   stageNeed,
   stagesOf,
@@ -472,6 +475,7 @@ registerFeature((room: WorldRoom) => {
       x: lot ? (lot.x0 + lot.x1) / 2 : 0,
       y: lot ? (lot.z0 + lot.z1) / 2 : 0,
       ...(build ? { pile: c.pile ?? 0, need: siteNeed(c.pieces) } : {}),
+      ...(c.kind === "demolish" ? { rubble: c.rubble ?? 0 } : {}),
     };
   };
   const mineOf = (uid: number) => [...contracts.values()].find((c) => c.by === uid) ?? null;
@@ -1347,7 +1351,7 @@ registerFeature((room: WorldRoom) => {
     };
   };
   /** Knock a demolition's piece down: what it is goes, its debris, some planks back where it stood. */
-  const knockPiece = (c: Contract, pieceId: string, p: Player | null): void => {
+  const knockPiece = (c: Contract, pieceId: string, p: Player | null, how: "sledge" | "claw" = "sledge"): void => {
     const piece = c.pieces.find((q) => q.id === pieceId);
     if (!piece) return;
     const lot = lotBy(c.lot);
@@ -1384,8 +1388,12 @@ registerFeature((room: WorldRoom) => {
       for (const o of objects()) if (levels.has(Number(o.props?.level)) && !isOpening(o.kind)) dropThing(o.id);
     }
     piece.done = true;
-    const back = Math.floor(piece.bill.planks * SMASH_BACK);
-    if (back > 0) room.survival?.drop("planks", back, piece.x, piece.y, 0, 0, p?.uid ?? 0);
+    // (plan 171 phase 13: what came down is rubble on the plot — the good boards and bricks picked out of it by how
+    // gently it came; the rest shovelled off before the contract closes)
+    const sv = salvageOf(piece.bill, how);
+    c.salvage = { planks: (c.salvage?.planks ?? 0) + sv.planks, bricks: (c.salvage?.bricks ?? 0) + sv.bricks };
+    c.rubble = Math.min(RUBBLE.max, (c.rubble ?? 0) + rubbleOf(piece.bill));
+    void p;
     debris(bits);
     room.rescue();
     room.rebuildGrid();
@@ -1976,10 +1984,45 @@ registerFeature((room: WorldRoom) => {
     }
   };
 
+  // (plan 171 phase 13: the rubble shovelled off — the contract closes on a clean plot; what was picked out of it
+  // goes to the yard's stock, paid a little)
+  room.on("builder:clear", (client) => {
+    const p = ready(client);
+    if (!p || riding(p)) return;
+    const c = mineOf(p.uid);
+    if (!c || c.kind !== "demolish" || !(c.rubble ?? 0) || !c.pieces.every((x) => x.done)) return;
+    const lot = lotBy(c.lot);
+    if (!lot || Math.hypot(p.x - (lot.x0 + lot.x1) / 2, p.y - (lot.z0 + lot.z1) / 2) > RUBBLE.reach) return;
+    const now = Date.now();
+    const s = selfOf(p.uid);
+    if (now - s.swingAt < RUBBLE.everyMs) return;
+    s.swingAt = now;
+    swung(p);
+    c.rubble = Math.max(0, (c.rubble ?? 0) - RUBBLE.shovel);
+    c.lastAt = now;
+    dirty();
+    if (c.rubble > 0) return sendSelf(p);
+    const sv = c.salvage ?? { planks: 0, bricks: 0 };
+    if (sv.planks || sv.bricks) {
+      stock.planks += sv.planks;
+      stock.bricks += sv.bricks;
+      stockChanged();
+      c.pay += sv.planks + sv.bricks;
+      say(
+        p,
+        `Salvaged for the yard: ${sv.planks} boards, ${sv.bricks} bricks (+§${sv.planks + sv.bricks}).`,
+        `Aproveitado pro pátio: ${sv.planks} tábuas, ${sv.bricks} tijolos (+§${sv.planks + sv.bricks}).`,
+      );
+    }
+    finish(c, p, now);
+  });
+
   // ── the sledgehammer (phase 6, F5a) ──
   room.on("builder:smash", (client, m) => {
     const p = ready(client);
-    if (!p || p.held !== "sledge" || riding(p)) return;
+    // (plan 171 phase 13: a demolition's wooden piece may be taken down with the hammer's claw — slower, gentler)
+    const claw = p?.held === "hammer" && typeof m?.piece === "string";
+    if (!p || (p.held !== "sledge" && !claw) || riding(p)) return;
     const now = Date.now();
     const s = selfOf(p.uid);
     if (now - s.swingAt < SWING_GAP) return;
@@ -1989,7 +2032,7 @@ registerFeature((room: WorldRoom) => {
       const h = smashes.get(key);
       const n = h && now - h.at < SMASH_FORGET ? h.hits + 1 : 1;
       smashes.set(key, { hits: n, at: now });
-      if (n < SMASH_HITS) return false;
+      if (n < SMASH_HITS * (claw ? 2 : 1)) return false;
       smashes.delete(key);
       return true;
     };
@@ -2001,14 +2044,29 @@ registerFeature((room: WorldRoom) => {
       if (!q || !pieceReady(c.pieces, q.id, true))
         return say(p, "Not that one yet: top down.", "Esse ainda não: de cima pra baixo.", "warn");
       if (distToPiece(p, q) > SMASH_REACH + (q.kind === "roof" ? 2.5 : 0)) return;
+      if (claw && (q.bill.bricks > 0 || q.kind === "roof" || q.kind === "furnish"))
+        return say(
+          p,
+          "The claw's for boards — the sledge for this.",
+          "A unha é pra tábua — isso é com a marreta.",
+          "warn",
+        );
       if (!hit(`c:${c.id}:${q.id}`)) return;
-      knockPiece(c, q.id, p);
+      knockPiece(c, q.id, p, claw ? "claw" : "sledge");
       c.lastAt = now;
       if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.smash);
       dirty();
       boardDirty = true;
-      if (c.pieces.every((x) => x.done)) finish(c, p, now);
-      else sendSelf(p);
+      if (c.pieces.every((x) => x.done)) {
+        if ((c.rubble ?? 0) > 0) {
+          say(
+            p,
+            `It's down. Now clear the plot: ${c.rubble} of rubble to shovel off (E on the plot).`,
+            `Está no chão. Agora limpe o lote: ${c.rubble} de entulho pra tirar (E no lote).`,
+          );
+          sendSelf(p);
+        } else finish(c, p, now);
+      } else sendSelf(p);
       return;
     }
     // on a lot I may change: a wall, a door or a window

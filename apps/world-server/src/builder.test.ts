@@ -473,7 +473,7 @@ test("the town's house knocked down on contract with the sledgehammer, top down;
   assert.ok(wall0);
   d.room.send("builder:smash", { piece: wall0.id });
   await waitFor(() => d.toasts.some((t) => /top down/.test(t)));
-  for (let guard = 0; guard < 90 && d.self?.contract; guard++) {
+  for (let guard = 0; guard < 90 && d.self?.contract?.pieces.some((q) => !q.done); guard++) {
     const pieces = d.self.contract.pieces;
     const next = pieces.find((q) => !q.done && pieces.every((x) => x.done || !x.needs.includes(q.id)));
     assert.ok(next, "one ready");
@@ -489,6 +489,14 @@ test("the town's house knocked down on contract with the sledgehammer, top down;
       throw new Error(`${next.id} stood: ${d.toasts.slice(-3).join(" | ")}`);
     });
   }
+  // (plan 171 phase 13: down, but not done — its rubble shovelled off the plot first; what's salvaged to the yard)
+  await waitFor(() => (d.self?.contract?.rubble ?? 0) > 0 && d.self?.contract?.done === d.self?.contract?.of);
+  await standAt(d, (lot.x0 + lot.x1) / 2, lot.z1 + 1);
+  for (let k = 0; k < 30 && d.self?.contract; k++) {
+    d.room.send("builder:clear", {});
+    await sleep(760);
+  }
+  await waitFor(() => d.toasts.some((t) => /Salvaged for the yard/.test(t)));
   assert.equal(d.self?.contract, null, "done");
   const r = await schemaOf(d);
   await waitFor(

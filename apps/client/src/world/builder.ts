@@ -296,6 +296,11 @@ function aimOf(c: BuilderHost, tool: ToolKind): Aim | null {
     };
   }
   if (tool === "hammer") {
+    // (plan 171 phase 13: on a demolition the hammer's claw takes boards down — slower than the sledge, gentler)
+    if (self?.contract?.kind === "demolish") {
+      const d = pieceAt(self.contract, at.x, at.y, at.z, SMASH_REACH, true);
+      return d ? { kind: "smash", piece: d } : null;
+    }
     const p = pieceAt(self?.contract ?? null, at.x, at.y, at.z, HAMMER_REACH, false);
     return p ? { kind: "hammer", piece: p } : null;
   }
@@ -396,7 +401,7 @@ export function builderSwingNow(c: BuilderHost, draw?: number): boolean {
   if (!room || mine(room)?.downAt) return true;
   const aim = aimOf(c, tool);
   // (the hammer: only at a piece — a blow at it a nail; said once a press, the button held tries a swing later)
-  if (tool === "hammer" && aim?.kind !== "hammer") {
+  if (tool === "hammer" && aim?.kind !== "hammer" && aim?.kind !== "smash") {
     if (!aim && now - missAt > 2500)
       lampFeed(
         pt() ? "Nenhuma peça pronta ao alcance do martelo." : "No piece ready within the hammer's reach.",
@@ -596,6 +601,19 @@ export function builderPrompt(c: BuilderHost): Prompt | null {
       label: P ? `Serrar a carga · ${n} toras` : `Saw the load · ${n} logs`,
     };
   }
+  // (plan 171 phase 13: my demolition's down — its rubble shovelled off the plot, a press a shovel)
+  const dem = hud.get().builder?.contract;
+  if (
+    dem?.kind === "demolish" &&
+    (dem.rubble ?? 0) > 0 &&
+    dem.done >= dem.of &&
+    Math.hypot(c.me.x - dem.x, c.me.y - dem.y) < 14
+  )
+    return {
+      objectId: "builder:clear",
+      kind: "builder:clear",
+      label: P ? `Tirar o entulho · resta ${dem.rubble}` : `Shovel the rubble · ${dem.rubble} left`,
+    };
   if (c.level !== 0 && !isToolKind(String(me.held ?? ""))) return null;
   const held = String(me.held ?? "");
   const at = { x: c.me.x, y: c.me.y };
@@ -780,5 +798,6 @@ export function builderAct(c: BuilderHost, kind: string, id: string): boolean {
   else if (kind === "builder:deliver") c.send("builder:deliver", arg ? { car: arg } : {});
   else if (kind === "builder:bundle") c.send("builder:bundle", {});
   else if (kind === "builder:sell") c.send("builder:sell", {});
+  else if (kind === "builder:clear") c.send("builder:clear", {});
   return true;
 }

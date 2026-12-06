@@ -404,6 +404,9 @@ export interface Contract {
   blows?: number;
   /** (plan 171 phase 12) § off its pay: the yard's deliveries, bricks and glass the yard was out of */
   docked?: number;
+  /** (plan 171 phase 13) a demolition's rubble still on the plot; the boards and bricks picked out of it */
+  rubble?: number;
+  salvage?: { planks: number; bricks: number };
 }
 /** The board as sent (`builder:board`): contracts with their pieces' state, my rank's reach. */
 export interface BoardContract {
@@ -429,6 +432,8 @@ export interface BoardContract {
   /** (plan 154 F1a) a build's planks on its site's pile, and those its pieces still want (`siteNeed`) */
   pile?: number;
   need?: number;
+  /** (plan 171 phase 13) a demolition's rubble still to shovel off */
+  rubble?: number;
   /** (plan 154) its lot's and its client's names in Portuguese */
   lotPt?: string;
   forPt?: string;

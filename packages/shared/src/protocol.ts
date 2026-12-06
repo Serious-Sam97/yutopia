@@ -357,6 +357,8 @@ export interface ClientMessages {
   "builder:shout": Record<string, never>;
   /** (plan 171 phase 12) my site's planks ordered from the yard's stock: its truck brings them */
   "builder:order": Record<string, never>;
+  /** (plan 171 phase 13) a shovel of my demolition's rubble off the plot */
+  "builder:clear": Record<string, never>;
   /** (plan 171 phase 3) a swing at a lying trunk: its limbs, then its logs */
   "builder:buck": { cell: string };
   /** (plan 171 phase 4) a log on the ground shoved with the tool in hand: it rolls */
