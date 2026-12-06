@@ -11,6 +11,7 @@ import {
   CASE,
   CASE_KINDS,
   CAUGHT,
+  type CaseDef,
   type CaseRun,
   type CaseWorld,
   CREATURES,

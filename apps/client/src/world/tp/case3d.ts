@@ -145,6 +145,11 @@ export class Case3 {
   // (plan 155) the lair dressed once it's known: by its zone
   private lair: Group | null = null;
   private lairSig = "";
+  // (plan 172, the rest) tape where it struck again; the scene dressed by the case's kind
+  private more: Group | null = null;
+  private moreSig = "";
+  private readonly moreGeos: BufferGeometry[] = [];
+  private readonly woolMat = new MeshStandardMaterial({ color: 0xe9e4d6, roughness: 1 });
   private readonly lairGeos: BufferGeometry[] = [];
   private omenMat: SpriteMaterial | null = null;
 
@@ -208,6 +213,7 @@ export class Case3 {
     this.stepPuffs();
     this.stepOmens(me);
     this.layLair(v);
+    this.layMore(v);
     if (!v || me.level !== 0) return;
     const t = performance.now() / 1000;
     const near = Math.hypot(v.scene.x - me.x, v.scene.y - me.y) < PROP_R + v.scene.r;
@@ -464,6 +470,116 @@ export class Case3 {
     this.root.add(grp);
     this.lair = grp;
   }
+  /** (plan 172, the rest) Tape round each place it struck again (the later nights'), and the first scene dressed by
+   *  the case's kind: an ice hole by the lake, a nest that isn't a bird's, wool on a wire, lamps' glass, prints, what
+   *  was dropped. Made of plain shapes (and the clue props, once they're in). */
+  private layMore(v: CaseView | null) {
+    const sc = v && v.scene.level === 0 ? v.scene : null;
+    const sig =
+      v && sc ? `${v.id}|${v.kind}|${(v.strikes ?? []).map((q) => `${q.x},${q.y}`).join(";")}|${!!this.props}` : "";
+    if (sig === this.moreSig) return;
+    this.moreSig = sig;
+    if (this.more) {
+      this.more.traverse((o) => {
+        if ((o as Mesh).name === "case-tape") (o as Mesh).geometry.dispose();
+      });
+      for (const t of this.more.children)
+        if (t.name === "case-tape") for (const c of t.children) (c as Mesh).geometry.dispose();
+      this.more.removeFromParent();
+      this.more = null;
+    }
+    for (const g of this.moreGeos) g.dispose();
+    this.moreGeos.length = 0;
+    if (!v || !sc) return;
+    const grp = new Group();
+    grp.name = "case-more";
+    for (const q of v.strikes ?? []) {
+      // (the first night's strike may be the scene itself: its tape's up already)
+      if (Math.hypot(q.x - sc.x, q.y - sc.y) < sc.r) continue;
+      const t = this.tapeOf({ x: q.x, y: q.y, r: 7 });
+      grp.add(t);
+    }
+    const A = 2.2;
+    const cx = sc.x + Math.cos(A) * sc.r * 0.55;
+    const cz = sc.y + Math.sin(A) * sc.r * 0.55;
+    const cy = this.ground(cx, cz);
+    const add = (g: BufferGeometry, mat: MeshStandardMaterial, x = cx, y = cy, z = cz) => {
+      this.moreGeos.push(g);
+      const m = new Mesh(g, mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      grp.add(m);
+      return m;
+    };
+    const prop = (name: string, dx: number, dz: number) => {
+      const geo = this.props?.get(name);
+      if (!geo) return;
+      const m = new Mesh(geo, this.propMat);
+      m.position.set(cx + dx, this.ground(cx + dx, cz + dz) + 0.005, cz + dz);
+      m.rotation.y = dx * 2.3 + dz;
+      m.receiveShadow = true;
+      grp.add(m);
+    };
+    if (v.kind === "lake") {
+      const m = add(new CircleGeometry(0.8, 20).rotateX(-Math.PI / 2), this.uvHole(), cx, cy + 0.035, cz);
+      m.castShadow = false;
+      add(new CylinderGeometry(1, 1.1, 0.08, 20, 1, true), this.rimMat(), cx, cy + 0.03, cz);
+      prop("rag", 1.6, 0.4);
+    } else if (v.kind === "nest") {
+      // a nest that isn't a bird's: a ring of sticks, too big, on the ground
+      const sticks: BufferGeometry[] = [];
+      for (let i = 0; i < 26; i++) {
+        const a = (i / 26) * Math.PI * 2;
+        const r = 0.8 + ((i * 7) % 5) * 0.05;
+        sticks.push(
+          new CylinderGeometry(0.02, 0.03, 0.9 + ((i * 3) % 4) * 0.12, 5)
+            .rotateZ(Math.PI / 2 - 0.25 + ((i * 5) % 3) * 0.12)
+            .rotateY(-a + Math.PI / 2 + ((i % 3) - 1) * 0.3)
+            .translate(Math.cos(a) * r, 0.1 + ((i * 11) % 4) * 0.07, Math.sin(a) * r),
+        );
+      }
+      const g = mergeGeometries(sticks, false);
+      for (const x of sticks) x.dispose();
+      add(g, this.postMat);
+      prop("bark", 0.2, 0.1);
+    } else if (v.kind === "herd") {
+      // wool on the wire: a run of fence, tufts caught along it
+      const parts: BufferGeometry[] = [];
+      for (let i = 0; i < 4; i++)
+        parts.push(new CylinderGeometry(0.04, 0.05, 1.1, 6).translate(i * 1.8 - 2.7, 0.55, 0));
+      for (const h of [0.45, 0.8, 1.05]) parts.push(new BoxGeometry(5.4, 0.012, 0.012).translate(0, h, 0));
+      const g = mergeGeometries(parts, false);
+      for (const x of parts) x.dispose();
+      const fence = add(g, this.postMat);
+      fence.rotation.y = 0.6;
+      const tufts: BufferGeometry[] = [];
+      for (let i = 0; i < 6; i++)
+        tufts.push(
+          new BoxGeometry(0.16, 0.1, 0.07).translate(
+            i * 0.8 - 2.1,
+            [0.45, 0.8, 1.05][i % 3] - 0.03,
+            ((i % 2) - 0.5) * 0.04,
+          ),
+        );
+      const tg = mergeGeometries(tufts, false);
+      for (const x of tufts) x.dispose();
+      add(tg, this.woolMat).rotation.y = 0.6;
+    } else if (v.kind === "lights") {
+      for (let i = 0; i < 4; i++) prop("bulb", Math.cos(i * 1.7) * (1 + i * 0.5), Math.sin(i * 1.7) * (1 + i * 0.5));
+    } else if (v.kind === "prints") {
+      const g = new CircleGeometry(1.6, 20).rotateX(-Math.PI / 2);
+      const m = add(g, this.decalMat("dogprints"), cx, cy + 0.03, cz);
+      m.castShadow = false;
+      m.renderOrder = 4;
+    } else if (v.kind === "missing") {
+      prop("rag", 0.3, 0.2);
+      // a lantern dropped, on its side
+      add(new CylinderGeometry(0.09, 0.11, 0.3, 8).rotateZ(Math.PI / 2), this.postMat, cx - 0.5, cy + 0.11, cz + 0.6);
+    }
+    this.root.add(grp);
+    this.more = grp;
+  }
   private holeMat: MeshStandardMaterial | null = null;
   private rimMat_: MeshStandardMaterial | null = null;
   private uvHole(): MeshStandardMaterial {
@@ -656,6 +772,9 @@ export class Case3 {
     letGoProps();
     for (const g of this.lairGeos) g.dispose();
     this.lairGeos.length = 0;
+    for (const g of this.moreGeos) g.dispose();
+    this.moreGeos.length = 0;
+    this.woolMat.dispose();
     this.holeMat?.dispose();
     this.rimMat_?.dispose();
     if (this.tape) {
