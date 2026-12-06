@@ -11,7 +11,7 @@ import {
   warnWritten,
   writtenEvidence,
 } from "@yutopia/shared/cases";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { hud, useHud } from "@/world/store";
 import { useWorld } from "./ctx";
@@ -79,12 +79,42 @@ export function CaseEditor(_: { objectId: string }) {
     const k = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        // (picking on the land: Esc ends the picking, the panel comes back)
+        if (pickRef.current) return setPick(null);
         hud.set({ panel: { kind: null } });
       }
     };
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [w]);
+
+  // (plan 172, what was left) placed with the mouse: the panel steps aside, a click on the land puts the thing there
+  // (`many`: each click another — the trail's stretches — till Esc)
+  type Pt = { x: number; y: number; level: number };
+  const [pick, setPick] = useState<{
+    label: string;
+    put: (cur: WrittenCase, q: Pt) => WrittenCase;
+    many?: boolean;
+  } | null>(null);
+  const pickRef = useRef(pick);
+  pickRef.current = pick;
+  useEffect(() => {
+    if (!pick) return;
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const at = w?.tp?.landUnder(e.clientX, e.clientY);
+      if (!at) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const r = (n: number) => Math.round(n * 10) / 10;
+      const next = pick.put(draft, { x: r(at.x), y: r(at.z), level: 0 });
+      draft = next;
+      setD(next);
+      if (!pick.many) setPick(null);
+    };
+    window.addEventListener("pointerdown", down, true);
+    return () => window.removeEventListener("pointerdown", down, true);
+  }, [pick, w]);
 
   // (plan 172 phase 14) what's thin in it, as it's written
   const warns = useMemo(() => warnWritten(d), [d]);
@@ -141,6 +171,7 @@ export function CaseEditor(_: { objectId: string }) {
   const spot = (
     p: { x: number; y: number; level: number },
     put: (q: { x: number; y: number; level: number }) => void,
+    onLand?: { label: string; put: (cur: WrittenCase, q: Pt) => WrittenCase },
   ) => (
     <span style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
       <code style={{ opacity: 0.8 }}>
@@ -149,8 +180,37 @@ export function CaseEditor(_: { objectId: string }) {
       <button type="button" className={s.btn} style={dk} onClick={() => put(here())}>
         {pt ? "Aqui" : "Here"}
       </button>
+      {onLand && (
+        <button type="button" className={s.btn} style={dk} onClick={() => setPick(onLand)} data-case-pick="">
+          {pt ? "No terreno…" : "On the land…"}
+        </button>
+      )}
     </span>
   );
+
+  if (pick)
+    return (
+      <div
+        style={{
+          position: "fixed",
+          top: 14,
+          left: "50%",
+          transform: "translateX(-50%)",
+          padding: "8px 14px",
+          borderRadius: 8,
+          background: "rgba(24,18,12,.9)",
+          color: "#f1e6d2",
+          fontSize: 13,
+          pointerEvents: "none",
+          zIndex: 50,
+        }}
+        data-case-picking=""
+      >
+        {pt
+          ? `${pick.label}: clique no terreno${pick.many ? " (cada clique, mais um)" : ""} · Esc volta`
+          : `${pick.label}: click the land${pick.many ? " (each click another)" : ""} · Esc goes back`}
+      </div>
+    );
 
   return (
     <div className={s.dim} data-case-editor="">
@@ -262,7 +322,10 @@ export function CaseEditor(_: { objectId: string }) {
               </label>
               <div style={lab}>
                 <span style={cap}>{pt ? "Cena" : "Scene"}</span>
-                {spot(d.scene, (q) => set({ ...d, scene: q }))}
+                {spot(d.scene, (q) => set({ ...d, scene: q }), {
+                  label: pt ? "A cena" : "The scene",
+                  put: (cur, q) => ({ ...cur, scene: q }),
+                })}
               </div>
               <label style={lab}>
                 <span style={cap}>{pt ? "Toca (nome e lugar)" : "Lair (name and spot)"}</span>
@@ -272,7 +335,10 @@ export function CaseEditor(_: { objectId: string }) {
                   maxLength={60}
                   onChange={(e) => set({ ...d, lair: { ...d.lair, name: e.target.value } })}
                 />
-                {spot(d.lair, (q) => set({ ...d, lair: { ...q, name: d.lair.name } }))}
+                {spot(d.lair, (q) => set({ ...d, lair: { ...q, name: d.lair.name } }), {
+                  label: pt ? "O covil" : "The lair",
+                  put: (cur, q) => ({ ...cur, lair: { ...q, name: cur.lair.name } }),
+                })}
               </label>
               <label style={lab}>
                 <span style={cap}>{pt ? "Lugares falsos (2)" : "Decoy places (2)"}</span>
@@ -305,11 +371,21 @@ export function CaseEditor(_: { objectId: string }) {
               >
                 <label style={lab}>
                   <span style={cap}>{CLUE_ROLE[i][pt ? 1 : 0]}</span>
-                  {spot(c.at, (q) => {
-                    const clues = d.clues.slice();
-                    clues[i] = { ...c, at: { ...q, z: c.at.z } };
-                    set({ ...d, clues });
-                  })}
+                  {spot(
+                    c.at,
+                    (q) => {
+                      const clues = d.clues.slice();
+                      clues[i] = { ...c, at: { ...q, z: c.at.z } };
+                      set({ ...d, clues });
+                    },
+                    {
+                      label: CLUE_ROLE[i][pt ? 1 : 0],
+                      put: (cur, q) => ({
+                        ...cur,
+                        clues: cur.clues.map((k, j) => (j === i ? { ...k, at: { ...q, z: k.at.z } } : k)),
+                      }),
+                    },
+                  )}
                   <span style={{ fontSize: 12, display: "flex", gap: 6, alignItems: "center" }}>
                     {pt ? "altura (m)" : "height (m)"}
                     <input
@@ -413,7 +489,10 @@ export function CaseEditor(_: { objectId: string }) {
                 {d.matrix &&
                   (d.plant ? (
                     <>
-                      {spot(d.plant, (q) => set({ ...d, plant: q }))}
+                      {spot(d.plant, (q) => set({ ...d, plant: q }), {
+                        label: pt ? "O vestígio falso" : "The false trace",
+                        put: (cur, q) => ({ ...cur, plant: q }),
+                      })}
                       <button
                         type="button"
                         className={s.btn}
@@ -441,7 +520,10 @@ export function CaseEditor(_: { objectId: string }) {
                 </span>
                 {d.lair2 ? (
                   <>
-                    {spot(d.lair2, (q) => set({ ...d, lair2: q }))}
+                    {spot(d.lair2, (q) => set({ ...d, lair2: q }), {
+                      label: pt ? "O segundo covil" : "The second lair",
+                      put: (cur, q) => ({ ...cur, lair2: q }),
+                    })}
                     <button type="button" className={s.btn} style={dk} onClick={() => set({ ...d, lair2: undefined })}>
                       {pt ? "Tirar" : "Remove"}
                     </button>
@@ -483,6 +565,26 @@ export function CaseEditor(_: { objectId: string }) {
                       data-case-trail-add=""
                     >
                       {pt ? "Trecho aqui" : "A stretch here"}
+                    </button>
+                  )}
+                  {(d.trail ?? []).length < WRITTEN_TRAIL && (
+                    <button
+                      type="button"
+                      className={s.btn}
+                      style={dk}
+                      onClick={() =>
+                        setPick({
+                          label: pt ? "O rastro" : "The trail",
+                          many: true,
+                          put: (cur, q) =>
+                            (cur.trail ?? []).length < WRITTEN_TRAIL
+                              ? { ...cur, trail: [...(cur.trail ?? []), { x: q.x, y: q.y }] }
+                              : cur,
+                        })
+                      }
+                      data-case-trail-pick=""
+                    >
+                      {pt ? "Trechos no terreno…" : "Stretches on the land…"}
                     </button>
                   )}
                 </div>
