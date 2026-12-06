@@ -550,3 +550,21 @@ phase, with what's still left.
   case isn't a matrix case, and has no plant); one witness with the generator's three claims (not picked claim by
   claim, no cross with another); no detail side; not a God mode draft published with the rest — kept at once, as
   before. Test-play wasn't run on the server test.
+
+### Phases 16, 17, 18 — things, sound, motion
+
+- **Sound (17, the part made here):** the crouch before a lunge, a swoop or a grasp has its own tell — a hiss that
+  rises for as long as the crouch lasts (every creature's, the Shadowed's too), apart from a blow's wind-up; the
+  theory committed (a stamp, twice); the cage (its door, a cylinder shut). Synthesised in `case-sound.ts` like the
+  rest of the detective's — nothing fetched.
+- **Not built — 16 (Blender):** the Shadowed's own model and clips; a lunge, grasp, swoop, pull and second phase as
+  clips; clue props redone with a detail side; lamp guts, insect rings, residue decals, print lifts; the meter, the
+  recorder, the lens, floodlamp, fire bottle, verse card as models (the meter and recorder are items with icons,
+  held as the generic kit); the lairs' dressing; the map table and the cage as objects.
+- **Not built — 17 (recordings):** no CC0 recordings were fetched (`sources.json` untouched): creature voices are
+  still the game's own samples pitched; no meter tick, tape hiss with a voice under it, lair drones, wings or water
+  pulled.
+- **Not built — 18 (clips):** none — the crouch at a clue, the glass to the eye, the brush and lift, the thing
+  turned in the hands, the meter held out, the recorder to the ear, reading the verse, cutting the taken free,
+  being dragged or pulled under, the client's sit and tell. The acts exist as waits, prompts and messages. (The
+  creatures' crouch and lunge reuse their strike and lurk clips, slowed.)

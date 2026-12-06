@@ -36,7 +36,7 @@ import {
   WEAK_COLOR,
   WEAK_OF,
 } from "./case-math";
-import { voice } from "./case-sound";
+import { tell, voice } from "./case-sound";
 import type { WorldController } from "./controller";
 import { grounds } from "./grounds-load";
 import { loadLifeGLTF } from "./look/life-assets";
@@ -414,7 +414,8 @@ export class CreatureLife {
   /** A creature's state changed: what it sounds like (and the roar's clip once it's out) */
   private heard(s: Seen, to: CreatureState, now: number) {
     if (to === "emerge") this.sound(s, "emerge");
-    else if (to === "windup" || to === "crouch") this.sound(s, "windup");
+    else if (to === "crouch") this.sound(s, "tell");
+    else if (to === "windup") this.sound(s, "windup");
     else if (to === "recoil" || to === "flinch" || to === "stilled") this.sound(s, "hurt");
     else if (to === "gone") this.sound(s, "die");
     if (s.s === "emerge" && to !== "gone" && s.model) {
@@ -423,9 +424,10 @@ export class CreatureLife {
       if (roar) this.sound(s, "windup");
     }
   }
-  private sound(s: Seen, ev: "near" | "windup" | "hurt" | "die" | "emerge") {
+  private sound(s: Seen, ev: "near" | "windup" | "hurt" | "die" | "emerge" | "tell") {
     const tp = this.ctl.tp;
-    if (!tp || this.ctl.level !== 0 || s.k === "shadowed") return;
+    // (plan 172 phase 17: the crouch's hiss is every creature's — the Shadowed's too)
+    if (!tp || this.ctl.level !== 0 || (s.k === "shadowed" && ev !== "tell")) return;
     if (!this.member(s.c) && ev !== "near") return;
     const cam = tp.camera;
     cam.getWorldPosition(this.camAt);
@@ -435,7 +437,8 @@ export class CreatureLife {
     // (its side: the camera's right · the way to it)
     this.tmp.set(1, 0, 0).applyQuaternion(cam.quaternion);
     const pan = d > 0.01 ? (this.tmp.x * dx + this.tmp.z * dz) / d : 0;
-    voice(s.k, ev, d, pan * 0.85);
+    if (ev === "tell") tell(d, pan * 0.85, s.k === "hollow" ? 800 : s.k === "moth" ? 600 : 700);
+    else voice(s.k, ev, d, pan * 0.85);
   }
 
   private sparkStep(m: Model, weak: string, on: number, dt: number, cy: number, sw: number, sh: number) {

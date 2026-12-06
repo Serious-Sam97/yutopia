@@ -19,7 +19,7 @@ import {
   SENIOR_KIT,
   WAR_ROOM,
 } from "./case-math";
-import { brush, motif, omenSound, ring, sting, uvHum } from "./case-sound";
+import { brush, cage, commit, motif, omenSound, ring, sting, uvHum } from "./case-sound";
 import type { WorldController } from "./controller";
 import { loadGrounds } from "./grounds-load";
 import { hud, lampBig, lampFeed, lampSay } from "./store";
@@ -79,6 +79,8 @@ export function caseMessages(room: Room, c: CaseHost) {
   room.onMessage("case", (m: ServerMessages["case"]) => {
     const was = hud.get().case;
     hud.set({ case: m });
+    // (plan 172 phase 17) the theory committed: the board closed
+    if (was && m && was.id === m.id && was.stage === "open" && m.stage === "found") commit();
     news(was, m);
     // (my case gone: the Mind Place on it shut — the wall's may stay)
     if (!m && hud.get().panel.kind === "mind" && hud.get().panel.objectId !== "wall")
@@ -560,8 +562,10 @@ export function caseAct(c: CaseHost, kind: string, id: string): boolean {
   if (!kind.startsWith("case:")) return false;
   const arg = id.split("|")[1] ?? "";
   if (kind === "case:kit") c.send("case:kit", {});
-  if (kind === "case:arm") c.send("case:arm", {});
-  else if (kind === "case:offer") c.send("case:offer", { accept: true });
+  if (kind === "case:arm") {
+    c.send("case:arm", {});
+    cage();
+  } else if (kind === "case:offer") c.send("case:offer", { accept: true });
   else if (kind === "case:look") look(c, arg);
   else if (kind === "case:free") c.send("case:free", {});
   else if (kind === "case:ask") c.send("case:ask", { id: arg });

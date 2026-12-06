@@ -99,6 +99,76 @@ export function brush(strokes = 3) {
     src.stop(t + 0.3);
   }
 }
+// (plan 172 phase 17, the part made here — no recordings fetched) The crouch before a lunge or a grasp: a hiss that
+// rises (its tell, apart from a blow's wind-up); the theory committed: a stamp; the cage: its door and a cylinder shut.
+/** Its tell: `d` how far (m), `pan` −1 left … 1 right, `ms` how long it crouches */
+export function tell(d: number, pan: number, ms = 700) {
+  const ctx = ctxOf();
+  if (!ctx || d > 40) return;
+  const len = Math.max(0.3, ms / 1000);
+  const t = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noise(ctx, len + 0.1);
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 2.2;
+  bp.frequency.setValueAtTime(900, t);
+  bp.frequency.exponentialRampToValueAtTime(5200, t + len);
+  const g = ctx.createGain();
+  const k = Math.max(0, 1 - d / 40);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.22 * k * k + 0.0001, t + len * 0.9);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.08);
+  const p = ctx.createStereoPanner();
+  p.pan.value = Math.max(-1, Math.min(1, pan));
+  src.connect(bp).connect(g).connect(p).connect(fx());
+  src.start(t);
+  src.stop(t + len + 0.1);
+}
+/** The theory committed: the board closed — a stamp, twice, low */
+export function commit() {
+  tone(
+    [
+      [82, 0],
+      [61, 0.02],
+      [82, 0.34],
+      [55, 0.36],
+    ],
+    0.16,
+    0.5,
+    "triangle",
+  );
+}
+/** The cage: its door drawn, a cylinder swung shut */
+export function cage() {
+  const ctx = ctxOf();
+  if (!ctx) return;
+  const t = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noise(ctx, 0.5);
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.setValueAtTime(700, t);
+  bp.frequency.linearRampToValueAtTime(1500, t + 0.4);
+  bp.Q.value = 6;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(0.09, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+  src.connect(bp).connect(g).connect(fx());
+  src.start(t);
+  src.stop(t + 0.5);
+  tone(
+    [
+      [2400, 0.5],
+      [1700, 0.52],
+      [3100, 0.74],
+    ],
+    0.08,
+    0.07,
+    "square",
+  );
+}
 /** A pin pushed into the corkboard */
 export function pinThud() {
   const ctx = ctxOf();
