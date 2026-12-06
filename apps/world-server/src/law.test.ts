@@ -1257,3 +1257,30 @@ test("(169 phase 13) backup: a priority 3 on every officer's board, a unit sent,
     r.jobs.done = done;
   }
 });
+test("(169 phase 17) the station's people: the sergeant briefs on going on duty; the dispatcher reads a call out; the floor officer at the cell", async () => {
+  const o = await person(14821, 14821);
+  const s = await person(14822, 14821);
+  await onPoliceDuty(o);
+  await waitFor(() => o.toasts.some((t) => /^Sgt\. Duarte: /.test(t)), 5000);
+  const { r, q } = await schemaOf(s);
+  await waitFor(() => !!npc(o.room, "staff:radio") && !!npc(o.room, "staff:floor"), 8000);
+  const b = STATION.booking;
+  await standAt(s, b.x - 1.5, b.z, inside());
+  await standAt(o, b.x, b.z, inside());
+  r.law?.crime("hurt", q);
+  await waitFor(() => (s.law?.stars ?? 0) === 1);
+  // (a call opens: read out at the console)
+  o.room.send("law:backup", {});
+  await waitFor(() => /Officer needs backup/.test(String(npc(o.room, "staff:radio").say)), 5000);
+  assert.ok(Buffer.byteLength(String(npc(o.room, "staff:radio").say)) < 255);
+  s.room.send("law:hands", { up: true });
+  await waitFor(() => (me(s.room).law & LAW.hands) !== 0);
+  o.room.send("law:cuff", { sid: s.room.sessionId });
+  await waitFor(() => !!s.law?.cuffed, 3000);
+  o.room.send("law:book", { sid: s.room.sessionId });
+  await waitFor(() => (s.law?.jail ?? 0) > 0);
+  const first = me(s.room).name.split(" ")[0];
+  await waitFor(() => String(npc(o.room, "staff:floor").say).includes(first), 3000);
+  await waitFor(() => (s.law?.jail ?? 1) === 0, 8000);
+  await waitFor(() => /Out you come|Time's up/.test(String(npc(o.room, "staff:floor").say)), 3000);
+});

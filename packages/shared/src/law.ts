@@ -989,3 +989,61 @@ export function arrestShares(pay: number, helpers: number): { booker: number; ea
   const each = Math.round((pay * ASSIST_SHARE) / helpers);
   return { booker: pay - each * helpers, each };
 }
+
+// ── (plan 169 phase 17) the station's people: what they say, when ──
+/** The sergeant's briefing as someone goes on duty ({calls}, {wanted}, {top}: the most wanted's name and stars),
+ *  by the hour; the dispatcher reading a call out at the console; the floor officer at the cage and at the cell. */
+export const STATION_LINES = {
+  briefNone: [
+    ["Quiet board. Walk your beat, keep your eyes open.", "Quadro calmo. Faça a ronda, olhos abertos."],
+    ["Nothing open. Check the plates, show the car around.", "Nada em aberto. Confira placas, mostre a viatura."],
+  ],
+  brief: [
+    [
+      "{calls} open, {wanted} wanted. {top} is the one to find.",
+      "{calls} em aberto, {wanted} procurados. {top} é a prioridade.",
+    ],
+    [
+      "Board's got {calls} calls, {wanted} wanted. Start with {top}.",
+      "O quadro tem {calls} chamados, {wanted} procurados. Comece por {top}.",
+    ],
+  ],
+  briefNight: [
+    [
+      "Night shift: torch on, {calls} open, {wanted} wanted.",
+      "Turno da noite: lanterna acesa, {calls} em aberto, {wanted} procurados.",
+    ],
+  ],
+  console: [
+    ["All units: {crime} {where}.", "Todas as viaturas: {crime} {where}."],
+    ["Dispatch: {crime} {where}. Who's near?", "Central: {crime} {where}. Quem está perto?"],
+    ["Priority {p}: {crime} {where}.", "Prioridade {p}: {crime} {where}."],
+  ],
+  consoleClosed: [
+    ["{crime} {where}: closed.", "{crime} {where}: encerrado."],
+    ["Clear on {crime} {where}.", "Liberado: {crime} {where}."],
+  ],
+  cage: [
+    ["Shelf {n}. Signed for.", "Prateleira {n}. Assinado."],
+    ["Into the cage, shelf {n}.", "Para a cage, prateleira {n}."],
+  ],
+  cellIn: [
+    ["In you go, {name}.", "Para dentro, {name}."],
+    ["Mind the gate, {name}.", "Cuidado com o portão, {name}."],
+  ],
+  cellOut: [
+    ["Out you come, {name}. Don't come back.", "Pode sair, {name}. Não volte."],
+    ["Time's up, {name}. Your things are at the desk.", "Acabou o tempo, {name}. Suas coisas estão no balcão."],
+  ],
+} as const;
+export type StationLine = keyof typeof STATION_LINES;
+export const stationLine = (
+  k: StationLine,
+  roll: number,
+  v: Record<string, string | number> = {},
+): [string, string] => {
+  const l = STATION_LINES[k];
+  const [en, pt] = l[Math.min(l.length - 1, Math.floor(Math.max(0, roll) * l.length))];
+  const fill = (t: string) => t.replace(/\{(\w+)\}/g, (_, n) => String(v[n] ?? ""));
+  return [fill(en), fill(pt)];
+};

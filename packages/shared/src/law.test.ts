@@ -26,10 +26,12 @@ import {
   rackIssue,
   responsePay,
   SIGHT,
+  STATION_LINES,
   STOP,
   STOP_FACTS,
   STRIP,
   sheetCharges,
+  stationLine,
   stopEnds,
   stopPay,
   tackles,
@@ -212,4 +214,21 @@ test("(169 phase 13) an arrest's pay shared: all of it the booker's alone; 60/40
   assert.deepEqual(arrestShares(100, 2), { booker: 60, each: 20 });
   const s = arrestShares(75, 3);
   assert.equal(s.booker + s.each * 3, 75);
+});
+test("(169 phase 17) the station's lines: every moment said in both tongues, filled, short enough for the wire", () => {
+  for (const k of Object.keys(STATION_LINES) as (keyof typeof STATION_LINES)[])
+    for (let i = 0; i < STATION_LINES[k].length; i++) {
+      const [en, pt] = stationLine(k, i / STATION_LINES[k].length, {
+        calls: 3,
+        wanted: 2,
+        top: "Somebody Withalongname (5★)",
+        crime: "Attacking an officer",
+        where: "by the Community Centre on Long Pine Road",
+        p: 3,
+        n: 24,
+        name: "Somebody",
+      });
+      assert.ok(!/[{}]/.test(en + pt), `${k} ${i} filled`);
+      assert.ok(Buffer.byteLength(en) <= 110 && Buffer.byteLength(pt) <= 118, `${k} ${i}: ${en.length}/${pt.length}`);
+    }
 });

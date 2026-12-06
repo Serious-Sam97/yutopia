@@ -93,10 +93,12 @@ import {
   STATUS,
   STRIKES_A_DAY,
   STRIP,
+  type StationLine,
   type StatusCode,
   searchAfter,
   sheetCharges,
   starsAfter,
+  stationLine,
   TASER,
   tackles,
   UNITS,
@@ -357,6 +359,7 @@ registerFeature((room: WorldRoom) => {
   const shelve = (name: string, what: string) => {
     shelf = (shelf % BOOKING.shelves) + 1;
     evidence.push({ n: shelf, name, what, at: Date.now() });
+    staffSay("staff:floor", "cage", { n: shelf });
     if (evidence.length > BOOKING.list) evidence.splice(0, evidence.length - BOOKING.list);
     return shelf;
   };
@@ -840,7 +843,35 @@ registerFeature((room: WorldRoom) => {
   // scene in its time). The response paid at the close, by how long each took to get there; "gone" pays nothing. ──
   /** who was on scene of a call, and when (ms) — by the call's id */
   const onScene = new Map<string, Map<number, number>>();
+  /** (phase 17) one of the station's people says a line (those by them hear it): the dispatcher, the floor officer,
+   *  the desk sergeant */
+  const staffSay = (
+    id: string,
+    k: StationLine,
+    v: Record<string, string | number> = {},
+    pt?: Record<string, string | number>,
+  ) => {
+    const n = room.state.npcs.get(id);
+    if (!n) return;
+    const roll = Math.random();
+    const en = stationLine(k, roll, v);
+    const p2 = pt ? stationLine(k, roll, pt) : en;
+    n.say = `${en[0].slice(0, 110)}\x1f${p2[1].slice(0, 110)}`;
+    n.sayAt = Date.now();
+  };
+  let consoleAt = 0;
   const tellCall = (call: LawCall, unit = "") => {
+    // (phase 17: the dispatcher reads it out at the console as it opens and as it closes — one every 3 s)
+    if ((call.state === "open" || call.state === "closed") && Date.now() - consoleAt > 3000 * T) {
+      consoleAt = Date.now();
+      const [we, wp] = call.where.split("\x1f");
+      staffSay(
+        "staff:radio",
+        call.state === "open" ? "console" : "consoleClosed",
+        { crime: CRIMES[call.kind].name[0], where: we ?? "", p: call.priority ?? 1 },
+        { crime: CRIMES[call.kind].name[1], where: wp ?? we ?? "", p: call.priority ?? 1 },
+      );
+    }
     for (const o of officers()) {
       const c = clientOf(o.sid);
       if (c) room.send(c, "law:call", call);
@@ -1178,6 +1209,7 @@ registerFeature((room: WorldRoom) => {
     booking.delete(r.uid);
     walking.delete(r.uid);
     putIn(p);
+    staffSay("staff:floor", "cellIn", { name: p.name.split(" ")[0] });
     const c = clientOf(p.sid);
     if (c) room.send(c, "law:mug", {});
     if (officer) {
@@ -1230,6 +1262,7 @@ registerFeature((room: WorldRoom) => {
     pushBoard(true);
   };
   const release = (r: Rec, p: Player | undefined) => {
+    if (p) staffSay("staff:floor", "cellOut", { name: p.name.split(" ")[0] });
     r.jail = 0;
     r.booked = null;
     if (p) {
@@ -3178,6 +3211,21 @@ registerFeature((room: WorldRoom) => {
       const duty = onDuty(p);
       const worn = inUniform(p.avatar);
       if (duty && !worn) {
+        // (phase 17: on duty — the sergeant's briefing: the open calls, the wanted, whom to find first)
+        const open = calls.filter((c) => c.state !== "closed").length;
+        const wanted = [...recs.values()].filter((q) => q.stars > 0 && !q.jail && !!playerOf(q.uid));
+        const top = wanted.sort((m, n) => n.stars - m.stars)[0];
+        const k: StationLine = !open && !wanted.length ? "briefNone" : night() > 0.5 ? "briefNight" : "brief";
+        const v = { calls: open, wanted: wanted.length, top: top ? `${top.name} (${top.stars}★)` : "the board" };
+        const roll = Math.random();
+        const [en] = stationLine(k, roll, v);
+        const [, pt] = stationLine(k, roll, { ...v, top: top ? `${top.name} (${top.stars}★)` : "o quadro" });
+        const sgt = room.state.npcs.get("folk:sergeant");
+        if (sgt) {
+          sgt.say = `${en.slice(0, 110)}\x1f${pt.slice(0, 110)}`;
+          sgt.sayAt = Date.now();
+        }
+        say(p.sid, `Sgt. Duarte: ${en}`, `Sgt. Duarte: ${pt}`);
         const r = rec(p.uid, p.name);
         r.own = p.avatar;
         const u = dutyLook(p.avatar);

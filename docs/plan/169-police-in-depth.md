@@ -520,3 +520,15 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Test: "(169 phase 13)" carries the card and the board's row.
 - Left: the suspect's direction as an arrow while seen; each star blinking out; the ladder's step shown; off duty
   saying why nothing was paid (the desk says on/off duty; a task off duty is silently not the job's).
+
+### Phase 17 — the people
+
+- Shared `STATION_LINES` / `stationLine(k, roll, values)`: the sergeant's briefing (a quiet board, a busy one, the
+  night's), the dispatcher's console (a call opened, by its priority; closed), the floor officer at the cage (the
+  shelf) and at the cell (in, out) — both tongues from one roll, cut to 110 bytes a side for the wire.
+- **Sgt. Duarte** briefs as someone goes on duty (the uniform's tick sees it): the open calls, the wanted, whom to
+  find first — said over his head and to the officer. **Nunes** reads each call out at the console as it opens and
+  as it closes (one every 3 s). **Prado** names the shelf as evidence goes in, sees a prisoner in and out by name.
+- Tests: world-server "(169 phase 17)", shared 12.
+- Left: lines by what just happened beyond these (a strike, a clean arrest, a chase lost); Prado answering when
+  spoken to at the cage; NPC prisoners walked out by him.
