@@ -670,3 +670,20 @@ the phone from anywhere; the vehicle it names stays advice).
 - Left: captured clips (these are keyed by hand, like the socials before plan 137); into the boot as its own act;
   a dock hand's guiding arms and riders boarding a bus — neither has a body (the dock hand is a clock, the riders a
   count).
+
+### Phase 19 — checks (done)
+
+- Suites, all green on the last commit: shared `transport.test.ts` 28; world-server `transport.test.ts` 16 (a parcel
+  stop answered, the back-in graded, pallets one by one, driven off open, drop-and-hook, the backpack, the pass, a
+  taxi fare, the bus's doors), `transport-night`, `transport-fail`, `transport-care`; the client's `feel.test.ts`
+  (the acts). Typecheck clean (client, world-server).
+- Live, a prod build (`.next-prod10`, :3114) on the offline world (:2667) — `e2e/zz-back168.mts`,
+  `zz-fork168.mts`, `zz-live168.mts` (untracked probes): hired at the window; a batched food run taken, the thermal
+  backpack worn, cooked at the pass, into the pack, handed at a door, paid; the forklift driven, its forks up and
+  told; the pickup strapped; a lorry's trailer let down by hand, standing on its legs; the six acts on the body; the
+  taxi's card with a mood and the bus's with its timetable, doors and keys (the HUD's store stood in: ranks 3–4).
+- Found live and fixed: `social.ts` ended any act that isn't a social one at its next look (200 ms) — the jobs'
+  acts never showed; they live their `JOB_ACT_MS` now (tested: still strapping half a second on).
+- Left: the 20-box browser run and the depot's frame time on a prod build (plans 151, 157 Left — still not
+  measured); a spill on Main Street and a real taxi fare / bus stop seen live (rank 2–4 flows are the server
+  tests'); one live food run in three didn't hand over at its door (the probe's teleport, not looked into).

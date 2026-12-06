@@ -1,4 +1,14 @@
-import { ANIM, answerOf, CONTACT, isHeld, isSocial, SOCIAL_MS, SOCIAL_REACH, socialFor } from "@yutopia/shared";
+import {
+  ANIM,
+  answerOf,
+  CONTACT,
+  isHeld,
+  isSocial,
+  JOB_ACT_MS,
+  SOCIAL_MS,
+  SOCIAL_REACH,
+  socialFor,
+} from "@yutopia/shared";
 import { between } from "@yutopia/shared/reach";
 import type { Player } from "../schema.ts";
 import type { WorldRoom } from "../WorldRoom.ts";
@@ -84,7 +94,9 @@ registerFeature((room: WorldRoom) => {
         if (p.focus && p.a === ANIM.walk) p.focus = false;
         if (!p.act) continue;
         const kind = p.act === "take" ? "give" : p.act;
-        if (!isSocial(kind) || now - p.actAt > SOCIAL_MS[kind]) end(p);
+        // (plan 168 phase 18: the jobs' own acts live their length too — they were ended here at the next look)
+        const ms = isSocial(kind) ? SOCIAL_MS[kind] : JOB_ACT_MS[kind];
+        if (ms === undefined || now - p.actAt > ms) end(p);
       }
     },
     leave: (client) => {
