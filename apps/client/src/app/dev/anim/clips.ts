@@ -539,6 +539,19 @@ export function clipList(): Clip[] {
       }),
       { pair: { d: 1.2, act: what === "give" ? "take" : what } },
     );
+  // (plan 172) the detective's acts, alone
+  for (const [what, ms] of [
+    ["case-look", 1600],
+    ["case-dust", 2800],
+    ["case-rhyme", 4200],
+    ["case-free", 6200],
+  ] as [string, number][])
+    every(`detective: ${what}`, "together", ms / 1000 + 1.2, (t) => ({
+      act:
+        t > 0.4 && t < 0.4 + ms / 1000
+          ? { what, t: t - 0.4, len: ms / 1000, with: [0, 1.2] as [number, number] }
+          : null,
+    }));
   for (const e of ["wave", "clap", "laugh", "heart", "question", "fire", "coffee", "tape"])
     every(`emote: ${e}`, "emotes", 4, (t) => ({ emote: t > 0.3 && t < 3.5 ? e : "" }));
   // ── 7: the dark (the mood all the way: the fear)

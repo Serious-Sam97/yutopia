@@ -944,6 +944,8 @@ export class Motion3 {
       if (w > 0 && A) {
         const g = A.together2(what, at / len, CONTACT, m.act.with);
         p = blend(p, g.pose, w);
+        // (plan 172: an act that takes the body down — bent to a clue, crouched at the ropes)
+        if (g.lift) lifted(g.lift, w);
         handed(g.hands, w);
       } else if (w > 0)
         p = what === "wave" ? blend(p, emotePose("wave", at).pose, w) : blend(p, togetherPose(what, at / len), w);

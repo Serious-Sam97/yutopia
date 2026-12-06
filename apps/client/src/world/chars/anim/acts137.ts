@@ -393,12 +393,68 @@ export function busy2(
  *  stance. */
 export function together2(what: string, k: number, contact: number, w: [number, number] = [0, 1.2]): Act {
   const old = K.together2(what, k, contact, w);
+  const cs = CASE[what];
+  if (cs) return caseOver(old, cs, k);
   const id = what === "handshake" ? "handshake2" : what === "give" ? "give" : what === "wave" ? "wave" : null;
   if (!id) return old;
   const c = clip(id);
   if (!c) return old;
   // (the clip's whole length over the act's; the hands still meeting where the two meet)
   return upperOver(old, at(id, k * c.dur), id === "wave" ? 1 : 0.75);
+}
+
+// (plan 172, the limits) the detective's acts on captured bodies: bent to a clue and dusting a print on the bend of
+// 26's pick-up (played down to its lowest, held there breathing, played back up), the verse read out over the proud
+// stand, the ropes cut down in 100STYLE's crouch — the trunk, the head and the hips' drop the capture's; the hands
+// still today's targets (the glass, the brush, the page, the knife: the props' contract)
+type CaseClip = { id: string; w: number; bend?: boolean; secs: number };
+const CASE: Record<string, CaseClip> = {
+  "case-look": { id: "pickbend", w: 0.85, bend: true, secs: 1.6 },
+  "case-dust": { id: "pickbend", w: 0.7, bend: true, secs: 2.8 },
+  "case-rhyme": { id: "idle-proud", w: 1, secs: 4.2 },
+  "case-free": { id: "idle-crouch", w: 0.9, secs: 6.2 },
+};
+/** When a bending clip is lowest (s), found once: its hips' lift's lowest. */
+function lowest(id: string): number {
+  const key = `${id}:low`;
+  const m = marks.get(key);
+  if (m) return m.a;
+  const c = clip(id) as MocapClip;
+  const n = Math.max(2, Math.round(c.dur * 30));
+  let a = 0;
+  let y = Infinity;
+  for (let i = 0; i <= n; i++) {
+    const l = sampleClip(P as MocapPack, c, (i / n) * c.dur).lift[1];
+    if (l < y) {
+      y = l;
+      a = (i / n) * c.dur;
+    }
+  }
+  marks.set(key, { a, b: a, y, x: 0, z: 0 });
+  return a;
+}
+function caseOver(old: Act, cs: CaseClip, k: number): Act {
+  const c = clip(cs.id);
+  if (!c) return old;
+  const t = k * cs.secs;
+  let s: Sampled;
+  // (how far into it: down over its first 0.7 s, up over its last 0.6 — the caller's own ease in and out on top)
+  // (a short one — the look, 1.6 s — goes down and comes up quicker, to be held bent at all)
+  const dn = Math.min(0.7, cs.secs * 0.28);
+  const up = Math.min(0.6, cs.secs * 0.25);
+  const a = smooth(t / dn) * (1 - smooth((t - (cs.secs - up)) / up));
+  if (cs.bend) {
+    const low = lowest(cs.id);
+    s = sampleClip(P as MocapPack, c, Math.max(0, low * a + (a > 0.98 ? 0.06 * Math.sin(t * 2.1) : 0)));
+  } else s = at(cs.id, t) as Sampled;
+  // (the trunk the capture's; the head partly today's — the look at the thing, the look up from the ropes)
+  let pose = mixPose(old.pose, s.pose, cs.w * (cs.bend ? 1 : a), ["hips", "spine", "chest"]);
+  pose = mixPose(pose, s.pose, cs.w * 0.5 * (cs.bend ? 1 : a), ["neck", "head"]);
+  // (the hips down with it: a crouch's whole drop, eased; a bend's as the clip has it)
+  // (stood reading the verse: no drop at all)
+  if (cs.id === "idle-proud") return { ...old, pose };
+  const f = cs.bend ? 1 : a;
+  return { ...old, pose, lift: [s.lift[0] * f * 0.5, s.lift[1] * f, s.lift[2] * f * 0.5] };
 }
 
 /** The emotes (as emote2): wave, clap, laugh, cheer ("fire") and a sip ("coffee") captured; the heart, the question
