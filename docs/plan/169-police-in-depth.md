@@ -470,3 +470,17 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: the beam drawn (a light on the car — `three-shadow-light-no-map` says to do it with care); it follows the
   car's heading, not the camera; the PA's two lines recorded (phase 14); the boot's cones and cartridges (the taser
   reloads anywhere as before); the suspect seen through the cage; a name's record at the terminal (phase 16).
+
+### Phase 13 — radio and backup
+
+- Shared `BACKUP` (one call every 45 s, standing 3 min), `STATUS` (en route, on scene, code 4), `arrestShares`
+  (60% whoever booked, 40% between those who cuffed, led or seated the suspect), `CRIMES.backup` (a call's kind, not
+  a crime: priority 3).
+- `law:backup` (O on duty, or the MDT): a priority 3 call at the officer on every officer's board, the nearest free
+  unit sent (`sendUnit`); closed by the caller's code 4, their going off duty, or its time. `law:status`: the code
+  said on every officer's radio (`law:radio`, kind "status").
+- An arrest's pay: `Rec.helped` (who cuffed, led, seated) — at the booking the others on duty get their share
+  (`assist:<name>`, half the XP each) and a line.
+- Tests: world-server "(169 phase 13)", shared 11.
+- Left: status by its own keys (the MDT's buttons and O for backup only); whoever drove the car in isn't counted
+  unless they seated the suspect; townspeople's arrests aren't shared (one officer's from cuff to desk).

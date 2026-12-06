@@ -42,6 +42,8 @@ export const CRIMES = {
   dui: { stars: 2, name: ["Drunk driving", "Embriaguez ao volante"] },
   nolicence: { stars: 1, name: ["Driving unlicensed", "Dirigir sem habilitação"] },
   lamp: { stars: 1, name: ["Defective lamp", "Farol queimado"] },
+  /** (plan 169 phase 13) not a crime: an officer's call for backup, on the board as the calls are */
+  backup: { stars: 1, name: ["Officer needs backup", "Policial pede apoio"] },
   armed: { stars: 1, name: ["Carrying a weapon", "Porte de arma"] },
 } as const;
 export type CrimeKind = keyof typeof CRIMES;
@@ -325,7 +327,7 @@ export const CALL = {
 } as const;
 /** How urgent: an officer hurt, an armed job or 3★ and over the most; 2★ next; the rest a patrol's. */
 export const callPriority = (kind: CrimeKind, stars: number): 1 | 2 | 3 =>
-  stars >= 3 || kind === "officer" || kind === "holdup" || kind === "robbery" || kind === "down"
+  stars >= 3 || kind === "officer" || kind === "holdup" || kind === "robbery" || kind === "down" || kind === "backup"
     ? 3
     : stars === 2
       ? 2
@@ -951,4 +953,22 @@ export interface LawPlate {
   model: string;
   /** on the board as stolen */
   hot: boolean;
+}
+
+// ── (plan 169 phase 13) radio and backup ──
+/** Backup: one call every so long, standing this long; the status codes said on the air. */
+export const BACKUP = { every: 45_000, life: 180_000 } as const;
+export const STATUS = {
+  enroute: ["{name}: en route.", "{name}: a caminho."],
+  scene: ["{name}: on scene.", "{name}: no local."],
+  code4: ["{name}: code 4 — no further units.", "{name}: código 4 — sem mais viaturas."],
+} as const;
+export type StatusCode = keyof typeof STATUS;
+/** An arrest's pay shared: whoever booked keeps 60%, those who cuffed, led or seated the suspect (not the booker)
+ *  split 40% — nobody else in it, all of it the booker's. */
+export const ASSIST_SHARE = 0.4;
+export function arrestShares(pay: number, helpers: number): { booker: number; each: number } {
+  if (helpers <= 0) return { booker: pay, each: 0 };
+  const each = Math.round((pay * ASSIST_SHARE) / helpers);
+  return { booker: pay - each * helpers, each };
 }

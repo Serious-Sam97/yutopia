@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ARREST,
+  arrestShares,
   CALL,
   CRIMES,
   CUFF_MS,
@@ -204,4 +205,11 @@ test("(169 phase 11) the kit by rank: nothing from the rack for a Cadet, the sid
   const { JOBS } = await import("./jobs.ts");
   for (const j of Object.values(JOBS).filter((q) => q.id === "police"))
     for (const [en, pt] of j.perks) assert.ok(en.length > 3 && pt.length > 3, "no empty perk");
+});
+test("(169 phase 13) an arrest's pay shared: all of it the booker's alone; 60/40 with one more; the 40 split between two", () => {
+  assert.deepEqual(arrestShares(100, 0), { booker: 100, each: 0 });
+  assert.deepEqual(arrestShares(100, 1), { booker: 60, each: 40 });
+  assert.deepEqual(arrestShares(100, 2), { booker: 60, each: 20 });
+  const s = arrestShares(75, 3);
+  assert.equal(s.booker + s.each * 3, 75);
 });

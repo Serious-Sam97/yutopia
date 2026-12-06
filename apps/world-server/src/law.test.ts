@@ -1189,3 +1189,58 @@ test("(169 phase 12) the patrol car: the plate of the car ahead read by itself; 
   o.room.send("law:spot", { on: false });
   await waitFor(() => spots.at(-1) === false);
 });
+test("(169 phase 13) backup: a priority 3 on every officer's board, a unit sent, stood down by code 4; the status on the air; an arrest's pay shared 60/40 with who cuffed", async () => {
+  const o = await person(14811, 14811);
+  const o2 = await person(14812, 14811);
+  const s = await person(14813, 14811);
+  await onPoliceDuty(o);
+  await onPoliceDuty(o2);
+  const { r, q } = await schemaOf(s);
+  const radio: { en: string; kind: string }[] = [];
+  o2.room.onMessage("law:radio", (m: { en: string; kind: string }) => radio.push(m));
+  process.env.YUTOPIA_LAW_COPS = "1";
+  try {
+    o.room.send("law:backup", {});
+    await waitFor(() => !!o2.board?.calls.some((c) => c.kind === "backup" && c.state !== "closed"));
+    const call = o2.board?.calls.find((c) => c.kind === "backup");
+    assert.equal(call?.priority, 3);
+    assert.equal(call?.name, me(o.room).name);
+    await waitFor(() => o.toasts.some((t) => /Backup called/.test(t)));
+    o.room.send("law:backup", {});
+    await waitFor(() => o.toasts.some((t) => /already called/.test(t)));
+    o.room.send("law:status", { code: "enroute" });
+    await waitFor(() => radio.some((m) => m.kind === "status" && /en route/.test(m.en)));
+    o.room.send("law:status", { code: "code4" });
+    await waitFor(() => o2.board?.calls.find((c) => c.id === call?.id)?.state === "closed");
+  } finally {
+    process.env.YUTOPIA_LAW_COPS = "0";
+  }
+  // one cuffs, the other books: 60/40
+  const b = STATION.booking;
+  await standAt(s, b.x - 1.5, b.z, inside());
+  await standAt(o, b.x, b.z, inside());
+  await standAt(o2, b.x, b.z + 0.8, inside());
+  r.law?.crime("hurt", q);
+  await waitFor(() => (s.law?.stars ?? 0) === 1);
+  s.room.send("law:hands", { up: true });
+  await waitFor(() => (me(s.room).law & LAW.hands) !== 0);
+  o.room.send("law:cuff", { sid: s.room.sessionId });
+  await waitFor(() => !!s.law?.cuffed, 3000);
+  const paid: Record<string, number> = {};
+  const done = r.jobs?.done;
+  assert.ok(r.jobs && done);
+  r.jobs.done = async (p, job, base, xp, detail, cash) => {
+    paid[`${p.uid}:${String(detail).split(":")[0]}`] = base;
+    return done.call(r.jobs, p, job, base, xp, detail, cash);
+  };
+  try {
+    o2.room.send("law:book", { sid: s.room.sessionId });
+    await waitFor(() => (s.law?.jail ?? 0) > 0);
+    await waitFor(() => paid["14812:arrest"] !== undefined && paid["14811:assist"] !== undefined);
+    const whole = paid["14812:arrest"] + paid["14811:assist"];
+    assert.equal(paid["14811:assist"], Math.round(whole * 0.4));
+    assert.ok(paid["14812:arrest"] > paid["14811:assist"]);
+  } finally {
+    r.jobs.done = done;
+  }
+});

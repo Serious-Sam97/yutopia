@@ -21,6 +21,8 @@ import { CITY_ARRIVAL, fmtMoney, rankOf } from "@yutopia/shared/jobs";
 import {
   ARMED_CHARGES,
   ARREST,
+  arrestShares,
+  BACKUP,
   BOOK_ACT_MS,
   BOOK_REACH,
   BOOKING,
@@ -87,8 +89,10 @@ import {
   SHOTS_HEARD,
   SHOUT_GIVEUP_MS,
   SHOUT_MS,
+  STATUS,
   STRIKES_A_DAY,
   STRIP,
+  type StatusCode,
   searchAfter,
   sheetCharges,
   starsAfter,
@@ -253,6 +257,8 @@ interface Rec {
   loaded: boolean;
   kept: string;
   priors: number;
+  /** (phase 13) the officers (uids) who cuffed, led or seated them this time: an arrest's pay shared */
+  helped?: number[];
   /** (phase 11) what the rack signed out to them: theirs to hand back */
   issued?: { id: string; n: number; weapon?: boolean }[];
   /** (plan 152) ordered to their knees (hands up); last booked: by whom, for what */
@@ -1179,7 +1185,22 @@ registerFeature((room: WorldRoom) => {
       // (plan 169 phase 6: a clean arrest — no shot into them, no strike of the officer's since they were wanted)
       const clean = !r.unclean && rec(officer.uid).strikeAt < (r.since ?? 0);
       const pay = Math.round(PAY_A_STAR * n * (clean ? 1 + CLEAN_BONUS : 1));
-      if (!again) void room.jobs?.done(officer, "police", pay, XP_A_STAR * n, `arrest:${p.name}`);
+      // (phase 13: shared — 60% whoever booked, 40% between those who cuffed, led or seated them)
+      const others = (r.helped ?? [])
+        .filter((uid) => uid !== officer.uid)
+        .map((uid) => playerOf(uid))
+        .filter((o): o is Player => !!o && onDuty(o));
+      const share = arrestShares(pay, again ? 0 : others.length);
+      if (!again) void room.jobs?.done(officer, "police", share.booker, XP_A_STAR * n, `arrest:${p.name}`);
+      if (!again)
+        for (const o of others) {
+          void room.jobs?.done(o, "police", share.each, Math.round((XP_A_STAR * n) / 2), `assist:${p.name}`);
+          say(
+            o.sid,
+            `${p.name} booked by ${officer.name}: your share of the arrest.`,
+            `${p.name} fichado por ${officer.name}: sua parte da prisão.`,
+          );
+        }
       say(
         officer.sid,
         `${p.name} booked: ${n} ★.${clean && !again ? " A clean arrest: +25%." : ""}${again ? " (Booked by you within the hour: no pay.)" : ""}`,
@@ -1187,6 +1208,7 @@ registerFeature((room: WorldRoom) => {
       );
       r.unclean = false;
     }
+    r.helped = [];
     sync(r.uid, true);
     pushBoard(true);
   };
@@ -1585,7 +1607,15 @@ registerFeature((room: WorldRoom) => {
       if (hit) tackle(o, hit, now);
     }
   };
+  /** (phase 13) an officer had a hand in this arrest */
+  const helped = (r: Rec, sid: string) => {
+    const o = room.state.players.get(sid);
+    if (!o) return;
+    r.helped ??= [];
+    if (!r.helped.includes(o.uid)) r.helped.push(o.uid);
+  };
   const cuffDone = (r: Rec, q: Player, by: string) => {
+    helped(r, by);
     r.cuffedBy = by;
     r.cuffedAt = Date.now();
     r.hands = false;
@@ -1617,6 +1647,7 @@ registerFeature((room: WorldRoom) => {
     const s = suspectFor(client, m?.sid, 3);
     if (!s || !s.r.cuffedBy) return;
     s.r.led = s.r.led === client.sessionId ? "" : client.sessionId;
+    if (s.r.led) helped(s.r, client.sessionId);
     s.r.into = "";
     if (s.r.led) s.r.loose = false;
     // (plan 152 F2a: the officer's hand on their arm while led)
@@ -1626,6 +1657,7 @@ registerFeature((room: WorldRoom) => {
   room.on("law:seat", (client, m) => {
     if (life.take("seat", client, m ?? {})) return;
     const s = suspectFor(client, m?.sid, 6);
+    if (s?.r.cuffedBy) helped(s.r, client.sessionId);
     // (out on the road — a live vehicle — or parked: the car thing itself, its id what car:enter takes)
     const id = String(m?.car ?? "");
     const v = room.state.vehicles.get(id);
@@ -1852,6 +1884,67 @@ registerFeature((room: WorldRoom) => {
       got.length ? "info" : "warn",
     );
   });
+  // ── (phase 13) radio and backup: a call for backup (a priority 3 for every officer, the nearest unit sent), the
+  // status codes on the air ──
+  const onAir = (en: string, pt: string, kind: string) => {
+    for (const c of room.clients as WorldClient[]) {
+      const q = room.state.players.get(c.sessionId);
+      if (q && onDuty(q)) room.send(c, "law:radio", { en, pt, kind });
+    }
+  };
+  const backups = new Map<string, { by: string; until: number }>();
+  const backupAt = new Map<number, number>();
+  room.on("law:backup", (client) => {
+    const me = room.state.players.get(client.sessionId);
+    if (!me || !onDuty(me)) return;
+    const now = Date.now();
+    if (now - (backupAt.get(me.uid) ?? 0) < BACKUP.every * T)
+      return say(client.sessionId, "Backup's already called.", "O apoio já foi chamado.", "warn");
+    backupAt.set(me.uid, now);
+    const call = makeCall({
+      kind: "backup",
+      uid: 0,
+      npc: `backup:${me.sid}`,
+      name: me.name,
+      by: me.name,
+      stars: 3,
+      x: Math.round(me.x),
+      y: Math.round(me.y),
+      level: me.level,
+    } as Parameters<typeof makeCall>[0]);
+    backups.set(call.id, { by: me.sid, until: now + BACKUP.life * T });
+    const sent = hooks.sendUnit?.(me.x, me.y) ?? false;
+    say(
+      client.sessionId,
+      sent ? "Backup called: a unit's on its way." : "Backup called.",
+      sent ? "Apoio chamado: uma viatura a caminho." : "Apoio chamado.",
+    );
+    pushBoard(true);
+  });
+  room.on("law:status", (client, m) => {
+    const me = room.state.players.get(client.sessionId);
+    const code = String(m?.code ?? "") as StatusCode;
+    if (!me || !onDuty(me) || !(code in STATUS)) return;
+    const [en, pt] = STATUS[code];
+    onAir(en.replace("{name}", me.name), pt.replace("{name}", me.name), "status");
+    // (code 4: my own call for backup stood down)
+    if (code === "code4")
+      for (const [id, b] of backups) {
+        if (b.by !== me.sid) continue;
+        const call = calls.find((c) => c.id === id);
+        if (call) closeCall(call, "warned", Date.now());
+        backups.delete(id);
+      }
+  });
+  const backupTick = (now: number) => {
+    for (const [id, b] of backups) {
+      const o = room.state.players.get(b.by);
+      if (now < b.until && o && onDuty(o)) continue;
+      const call = calls.find((c) => c.id === id);
+      if (call) closeCall(call, "gone", now);
+      backups.delete(id);
+    }
+  };
   // (phase 12) the spotlight: a Sergeant's, at a patrol car's wheel — sight down its beam at night as by day
   room.on("law:spot", (client, m) => {
     const p = room.state.players.get(client.sessionId);
@@ -1876,8 +1969,8 @@ registerFeature((room: WorldRoom) => {
     const ok = hooks.sendUnit?.(call.x, call.y, call.uid) ?? false;
     say(
       client.sessionId,
-      ok ? `A unit's on its way ${call.where[0]}.` : "No unit free.",
-      ok ? `Uma viatura a caminho ${call.where[1]}.` : "Nenhuma viatura livre.",
+      ok ? `A unit's on its way ${call.where.split("\x1f")[0]}.` : "No unit free.",
+      ok ? `Uma viatura a caminho ${call.where.split("\x1f")[1] ?? ""}.` : "Nenhuma viatura livre.",
       ok ? "info" : "warn",
     );
   });
@@ -3170,6 +3263,7 @@ registerFeature((room: WorldRoom) => {
       tackleTick(now);
       dragTick(now);
       bookingTick(now);
+      backupTick(now);
       actsTick(now);
       for (const c of cops) {
         if (c.downUntil > now || c.cuffing) continue;

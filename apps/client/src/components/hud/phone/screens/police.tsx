@@ -207,6 +207,39 @@ export function PoliceBoard() {
           ))}
         </div>
       )}
+      {/* (plan 169 phase 13) the radio: backup, and where I stand on the air */}
+      {duty && (
+        <div
+          className={s.atmBtns}
+          style={{ justifyContent: "flex-end", margin: "6px 0", flexWrap: "wrap" }}
+          data-police-radio
+        >
+          <button type="button" className={s.get} onClick={() => w.send("law:backup", {})}>
+            {pt ? "Pedir apoio (O)" : "Call backup (O)"}
+          </button>
+          {(["enroute", "scene", "code4"] as const).map((code) => (
+            <button
+              type="button"
+              key={code}
+              className={cx(s.get, s.later)}
+              data-police-status={code}
+              onClick={() => w.send("law:status", { code })}
+            >
+              {code === "enroute"
+                ? pt
+                  ? "A caminho"
+                  : "En route"
+                : code === "scene"
+                  ? pt
+                    ? "No local"
+                    : "On scene"
+                  : pt
+                    ? "Código 4"
+                    : "Code 4"}
+            </button>
+          ))}
+        </div>
+      )}
       {/* (plan 169 phase 11, F10a) the Chief's orders to the units */}
       {duty && rank >= KIT.orders && (
         <div className={s.atmBtns} style={{ justifyContent: "flex-end", margin: "6px 0" }} data-police-orders>

@@ -286,6 +286,8 @@ export interface ClientMessages {
   "law:book": { sid: string; charges?: string[] };
   "law:sheet": { sid: string };
   "law:rack": Record<string, never>;
+  "law:backup": Record<string, never>;
+  "law:status": { code: string };
   "law:pa": { line: number };
   "law:spot": { on: boolean };
   "law:send": { id: string };

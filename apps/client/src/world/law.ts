@@ -520,9 +520,14 @@ const patrol = { spot: false, paAt: 0 };
 /** At a patrol car's wheel on duty: X the PA ("Pull over"; again within 4 s: "Stop the car, now"), N the spotlight.
  *  True if taken. */
 export function lawPatrolKey(c: Pick<LawHost, "room" | "send">, e: KeyboardEvent): boolean {
-  if ((e.code !== "KeyX" && e.code !== "KeyN") || e.repeat) return false;
+  if ((e.code !== "KeyX" && e.code !== "KeyN" && e.code !== "KeyO") || e.repeat) return false;
   const me = mine(c.room);
   if (!me || !onPolice(me) || !me.busy.startsWith("drive:")) return false;
+  // (phase 13: O calls backup — at any wheel)
+  if (e.code === "KeyO") {
+    c.send("law:backup", {});
+    return true;
+  }
   if (c.room?.state.vehicles?.get(me.busy.slice(6))?.role !== "police") return false;
   if (e.code === "KeyN") c.send("law:spot", { on: !patrol.spot });
   else {
@@ -543,6 +548,13 @@ export function lawKey(c: Pick<LawHost, "room" | "send">, e: KeyboardEvent): boo
       if (w.officer) c.send("law:grip", { sid: w.sid });
       else c.send("law:struggle", {});
     }
+    return true;
+  }
+  // (plan 169 phase 13: O on duty — backup called)
+  if (e.code === "KeyO" && !e.repeat) {
+    const p = mine(c.room);
+    if (!p || !onPolice(p) || p.busy) return false;
+    c.send("law:backup", {});
     return true;
   }
   // (plan 169 phase 8: Z on duty, on foot — the spike strip out of a police car's boot; by mine: taken up)
