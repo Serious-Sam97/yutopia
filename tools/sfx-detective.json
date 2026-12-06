@@ -301,5 +301,106 @@
       }
     ],
     "pick": 1
+  },
+  "groan": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "848984",
+        "user": "Sprust",
+        "title": "trees_creaking_loudl2",
+        "preview": "https://cdn.freesound.org/previews/848/848984_17283169-hq.mp3",
+        "url": "https://freesound.org/people/Sprust/sounds/848984/",
+        "dur": 3.2,
+        "downloads": 82,
+        "note": "\"tree creaking\""
+      },
+      {
+        "id": "848983",
+        "user": "Sprust",
+        "title": "trees_creaking_loudl",
+        "preview": "https://cdn.freesound.org/previews/848/848983_17283169-hq.mp3",
+        "url": "https://freesound.org/people/Sprust/sounds/848983/",
+        "dur": 3.2,
+        "downloads": 126,
+        "note": "\"tree creaking\""
+      }
+    ]
+  },
+  "shriek": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "580775",
+        "user": "jvmyka@gmail.com",
+        "title": "evil fairy screech.wav",
+        "preview": "https://cdn.freesound.org/previews/580/580775_7802703-hq.mp3",
+        "url": "https://freesound.org/people/jvmyka@gmail.com/sounds/580775/",
+        "dur": 2.1,
+        "downloads": 520,
+        "note": "\"creature screech\""
+      },
+      {
+        "id": "565024",
+        "user": "Khrinx",
+        "title": "Monster screech",
+        "preview": "https://cdn.freesound.org/previews/565/565024_1187042-hq.mp3",
+        "url": "https://freesound.org/people/Khrinx/sounds/565024/",
+        "dur": 7.3,
+        "downloads": 2174,
+        "note": "\"creature screech\""
+      }
+    ]
+  },
+  "gurgle": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "726516",
+        "user": "blueskysounds888",
+        "title": "Gurgling_Water_In_Siphon_01",
+        "preview": "https://cdn.freesound.org/previews/726/726516_9414164-hq.mp3",
+        "url": "https://freesound.org/people/blueskysounds888/sounds/726516/",
+        "dur": 1.6,
+        "downloads": 160,
+        "note": "\"monster gurgle\""
+      },
+      {
+        "id": "624471",
+        "user": "ZenithInfinitiveStudios",
+        "title": "turkey.wav",
+        "preview": "https://cdn.freesound.org/previews/624/624471_5968849-hq.mp3",
+        "url": "https://freesound.org/people/ZenithInfinitiveStudios/sounds/624471/",
+        "dur": 0.9,
+        "downloads": 80,
+        "note": "\"monster gurgle\""
+      }
+    ],
+    "pick": 0
+  },
+  "breath": {
+    "kind": "shot",
+    "from": [
+      {
+        "id": "353147",
+        "user": "Tommi3426",
+        "title": "Creepy Breath",
+        "preview": "https://cdn.freesound.org/previews/353/353147_6534628-hq.mp3",
+        "url": "https://freesound.org/people/Tommi3426/sounds/353147/",
+        "dur": 3.3,
+        "downloads": 685,
+        "note": "\"creepy breathing\""
+      },
+      {
+        "id": "426229",
+        "user": "derjuli",
+        "title": "zombie breath",
+        "preview": "https://cdn.freesound.org/previews/426/426229_2573247-hq.mp3",
+        "url": "https://freesound.org/people/derjuli/sounds/426229/",
+        "dur": 9.7,
+        "downloads": 923,
+        "note": "\"creepy breathing\""
+      }
+    ]
   }
 }

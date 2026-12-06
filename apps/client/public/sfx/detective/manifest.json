@@ -138,5 +138,80 @@
         "rope-1.mp3"
       ]
     }
+  ],
+  "groan": [
+    {
+      "id": "848984",
+      "user": "Sprust",
+      "title": "trees_creaking_loudl2",
+      "url": "https://freesound.org/people/Sprust/sounds/848984/",
+      "files": [
+        "groan-a1.mp3"
+      ]
+    },
+    {
+      "id": "848983",
+      "user": "Sprust",
+      "title": "trees_creaking_loudl",
+      "url": "https://freesound.org/people/Sprust/sounds/848983/",
+      "files": [
+        "groan-b1.mp3"
+      ]
+    }
+  ],
+  "shriek": [
+    {
+      "id": "580775",
+      "user": "jvmyka@gmail.com",
+      "title": "evil fairy screech.wav",
+      "url": "https://freesound.org/people/jvmyka@gmail.com/sounds/580775/",
+      "files": [
+        "shriek-a1.mp3"
+      ]
+    },
+    {
+      "id": "565024",
+      "user": "Khrinx",
+      "title": "Monster screech",
+      "url": "https://freesound.org/people/Khrinx/sounds/565024/",
+      "files": [
+        "shriek-b1.mp3"
+      ]
+    }
+  ],
+  "gurgle": [
+    {
+      "id": "726516",
+      "user": "blueskysounds888",
+      "title": "Gurgling_Water_In_Siphon_01",
+      "url": "https://freesound.org/people/blueskysounds888/sounds/726516/",
+      "files": [
+        "gurgle-1.mp3"
+      ]
+    }
+  ],
+  "breath": [
+    {
+      "id": "353147",
+      "user": "Tommi3426",
+      "title": "Creepy Breath",
+      "url": "https://freesound.org/people/Tommi3426/sounds/353147/",
+      "files": [
+        "breath-a1.mp3"
+      ]
+    },
+    {
+      "id": "426229",
+      "user": "derjuli",
+      "title": "zombie breath",
+      "url": "https://freesound.org/people/derjuli/sounds/426229/",
+      "files": [
+        "breath-b1.mp3",
+        "breath-b2.mp3",
+        "breath-b3.mp3",
+        "breath-b4.mp3",
+        "breath-b5.mp3"
+      ]
+    }
   ]
 }

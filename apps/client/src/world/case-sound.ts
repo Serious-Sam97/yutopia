@@ -367,15 +367,48 @@ const VOICE: Record<string, Partial<Record<Event, { name: string[]; rate: number
     emerge: { name: ["water/climb-out-1"], rate: 0.85, gain: 0.6 },
   },
 };
+// (plan 172, what was left) Their own recordings (CC0, public/sfx/detective): the Hollow's wood groaning, the
+// Moth's shriek, the Drowned's throat, the Shadowed's breath — played first, the pitched ones above the stand-ins
+const G = ["detective/groan-a1", "detective/groan-b1"];
+const B = [
+  "detective/breath-b1",
+  "detective/breath-b2",
+  "detective/breath-b3",
+  "detective/breath-b4",
+  "detective/breath-b5",
+];
+const OWN: Record<string, Partial<Record<Event, { name: string[]; rate: number; gain: number }>>> = {
+  hollow: {
+    windup: { name: G, rate: 0.8, gain: 0.6 },
+    die: { name: G, rate: 0.55, gain: 0.65 },
+    emerge: { name: G, rate: 0.65, gain: 0.6 },
+  },
+  moth: {
+    hurt: { name: ["detective/shriek-a1"], rate: 0.8, gain: 0.4 },
+    die: { name: ["detective/shriek-b1"], rate: 0.9, gain: 0.5 },
+  },
+  drowned: {
+    near: { name: ["detective/gurgle-1"], rate: 0.7, gain: 0.4 },
+    die: { name: ["detective/gurgle-1"], rate: 0.5, gain: 0.6 },
+  },
+  shadowed: {
+    near: { name: B, rate: 0.85, gain: 0.4 },
+    windup: { name: ["detective/breath-a1"], rate: 0.9, gain: 0.55 },
+    hurt: { name: B, rate: 1.15, gain: 0.5 },
+    die: { name: ["detective/breath-a1"], rate: 0.6, gain: 0.6 },
+    emerge: { name: ["detective/breath-a1"], rate: 0.75, gain: 0.5 },
+  },
+};
 /** A creature's sound: `d` how far (m), `pan` −1 left … 1 right */
-export function voice(kind: string, ev: Event, d: number, pan: number) {
-  const v = VOICE[kind]?.[ev];
+export function voice(kind: string, ev: Event, d: number, pan: number, stand = false) {
+  const own = stand ? undefined : OWN[kind]?.[ev];
+  const v = own ?? VOICE[kind]?.[ev];
   const ctx = ctxOf();
   if (!v || !ctx || d > 45) return;
   const name = v.name[Math.floor(Math.random() * v.name.length)];
   const k = Math.max(0, 1 - d / 45);
   void sample(ctx, name).then((b) => {
-    if (!b) return;
+    if (!b) return own ? voice(kind, ev, d, pan, true) : undefined;
     const p = ctx.createStereoPanner();
     p.pan.value = Math.max(-1, Math.min(1, pan));
     p.connect(fx());

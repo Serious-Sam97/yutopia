@@ -25,6 +25,12 @@ const SLOTS = {
   under: ["shot", ["underwater bubbles struggle", "drowning", "underwater gurgle", "underwater bubbles"], [0.5, 15], 2],
   whisper: ["shot", ["creepy whisper", "whisper scary", "ghost whisper", "whispering"], [0.5, 12], 2],
   drag: ["shot", ["dragging body", "drag on ground", "dragging heavy sack", "body drag"], [0.5, 12], 2],
+  // their own voices (plan 172, what was left): the Hollow's wood, the Moth's shriek, the Drowned's throat, the
+  // Shadowed's breath
+  groan: ["shot", ["tree creaking", "wood creak groan", "creaking wood", "tree creak"], [0.6, 12], 2],
+  shriek: ["shot", ["creature screech", "monster screech", "insect screech", "bat screech"], [0.3, 8], 2],
+  gurgle: ["shot", ["monster gurgle", "throat gurgle", "zombie gurgle", "gurgle"], [0.4, 8], 2],
+  breath: ["shot", ["creepy breathing", "monster breathing", "raspy breath", "heavy breathing scary"], [0.6, 10], 2],
   // the agency: the theory stamped, the cage's door; the taken's ropes cut
   stamp: ["shot", ["rubber stamp", "stamp paper", "stamping document", "office stamp"], [0.2, 8], 2],
   gate: ["shot", ["metal gate close", "metal cage door", "jail door close", "metal locker door"], [0.4, 10], 2],
