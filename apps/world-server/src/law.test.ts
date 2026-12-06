@@ -489,3 +489,56 @@ test("(152) NPC units by the stars; hands up at 3★+: told, knelt, never tased 
     process.env.YUTOPIA_LAW_COPS = "0";
   }
 });
+
+test("(169 phase 1, F11a) kept: gone while wanted the stars wait; the cell's clock stands still while they're away; read back when they come", async () => {
+  const o = await person(14691, 14691);
+  const s = await person(14692, 14691);
+  const { r, q } = await schemaOf(s);
+  const written: Record<number, any> = {};
+  assert.ok(r.law);
+  r.law.kept = (uid, k) => {
+    written[uid] = k;
+  };
+  await onPoliceDuty(o);
+  const b = STATION.booking;
+  await standAt(s, b.x - 1.5, b.z, inside());
+  await standAt(o, b.x, b.z, inside());
+  r.law.crime("theft", q);
+  await waitFor(() => (s.law?.stars ?? 0) === 2);
+  await waitFor(() => written[14692]?.stars === 2, 3000);
+  assert.deepEqual(written[14692].charges, ["theft"]);
+  // gone, wanted: still wanted past the time the stars would have run out unseen — and back in, wanted
+  await standAt(o, FIELD.x, FIELD.z);
+  rooms.splice(rooms.indexOf(s.room), 1);
+  await s.room.leave();
+  await sleep(4500);
+  assert.equal(r.law.stars(14692), 2, "the stars waited");
+  const s2 = await person(14692, 14691);
+  await waitFor(() => (s2.law?.stars ?? 0) === 2);
+  // booked: into the cell; gone again — its clock stands still (scaled: 2★ = 6 s), then runs out once they're back
+  await standAt(s2, b.x - 1.5, b.z, inside());
+  await standAt(o, b.x, b.z, inside());
+  s2.room.send("law:hands", { up: true });
+  await waitFor(() => (me(s2.room).law & LAW.hands) !== 0);
+  o.room.send("law:cuff", { sid: s2.room.sessionId });
+  await waitFor(() => (me(s2.room).law & LAW.cuffed) !== 0, 6000);
+  o.room.send("law:book", { sid: s2.room.sessionId });
+  await waitFor(() => (s2.law?.jail ?? 0) > 0, 8000);
+  await waitFor(() => (written[14692]?.jailLeft ?? 0) > 0, 3000);
+  assert.equal(written[14692].stars, 0);
+  assert.equal(written[14692].booked?.by, me(o.room).name);
+  const left = written[14692].jailLeft;
+  rooms.splice(rooms.indexOf(s2.room), 1);
+  await s2.room.leave();
+  await sleep(8000);
+  assert.ok(written[14692].jailLeft >= left - 5000, `stood still: ${written[14692].jailLeft} of ${left}`);
+  // (read back: a room that never knew them takes what was kept)
+  r.law.keptOf = (uid) =>
+    uid === 14693 ? { ...written[14692], stars: 3, charges: ["holdup"], jailLeft: 0, booked: null } : null;
+  const t = await person(14693, 14691);
+  await waitFor(() => (t.law?.stars ?? 0) === 3);
+  const s3 = await person(14692, 14691);
+  await waitFor(() => (s3.law?.jail ?? 0) > 0);
+  await waitFor(() => (s3.law?.jail ?? 1) === 0, 12000);
+  await waitFor(() => written[14692]?.jailLeft === 0, 3000);
+});

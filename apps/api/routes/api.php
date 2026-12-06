@@ -10,6 +10,7 @@ use App\Http\Controllers\GamesController;
 use App\Http\Controllers\GroundsController;
 use App\Http\Controllers\InternalController;
 use App\Http\Controllers\InviteController;
+use App\Http\Controllers\LawController;
 use App\Http\Controllers\MoneyController;
 use App\Http\Controllers\NpcBondsController;
 use App\Http\Controllers\NpcsController;
@@ -196,6 +197,11 @@ Route::middleware('internal')->prefix('internal')->group(function () {
     Route::put('/world/loot', [DarkController::class, 'loot']);
     Route::get('/survivors/{userId}', [DarkController::class, 'survivor'])->whereNumber('userId');
     Route::put('/survivors/{userId}', [DarkController::class, 'saveSurvivor'])->whereNumber('userId');
+    // what the law keeps (docs/plan/169-police-in-depth.md, phase 1): someone's state, a booking on the record
+    Route::get('/law/records', [LawController::class, 'records']);
+    Route::post('/law/records', [LawController::class, 'record']);
+    Route::get('/law/{userId}', [LawController::class, 'show'])->whereNumber('userId');
+    Route::put('/law/{userId}', [LawController::class, 'put'])->whereNumber('userId');
     // the jobs' ground (docs/plan/144-the-jobs.md): someone's wallet and jobs, a change of their money, their jobs
     Route::get('/money/{userId}', [MoneyController::class, 'show'])->whereNumber('userId');
     Route::post('/money', [MoneyController::class, 'change']);

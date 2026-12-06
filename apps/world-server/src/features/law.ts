@@ -12,6 +12,7 @@ import {
   CALL_STOPPED,
   CALLERS,
   CIRCLE_SHIFT_MS,
+  CRIMES,
   type CrimeKind,
   CUFF_MAX_MS,
   CUFF_MS,
@@ -32,6 +33,7 @@ import {
   type LawSelf,
   LEAD_LOST,
   lostAfter,
+  MAX_STARS,
   NPC_OFFICERS,
   NPC_OFFICERS_UNDER,
   NPC_WALK_MS,
@@ -63,6 +65,8 @@ import { byteToYaw } from "@yutopia/shared/move";
 import { bi } from "@yutopia/shared/say";
 import { inStrikeCompound } from "@yutopia/shared/strike/land";
 import { dutyLook, inUniform, NPC_OFFICER_LOOK } from "@yutopia/shared/uniform";
+import { api, type LawKept } from "../api.ts";
+import { config } from "../config.ts";
 import { Npc, type Player } from "../schema.ts";
 import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
@@ -110,6 +114,10 @@ export interface LawHooks {
   ease(p: Player, n: number): boolean;
   /** on police duty (the badge's rules ask) */
   officer(p: Player): boolean;
+  /** (plan 169 phase 1; the tests', offline) what's written of someone as it changes; what's read of them when they
+   *  come */
+  kept?: ((uid: number, k: LawKept) => void) | null;
+  keptOf?: ((uid: number) => LawKept | null) | null;
 }
 
 /** One of us the law knows of — by user, so a reconnect keeps it. */
@@ -152,6 +160,11 @@ interface Rec {
   ox: number;
   oy: number;
   shiftAt: number;
+  /** (plan 169 phase 1) kept by the API: read once when they come (`loaded`), what was last written (`kept`); their
+   *  bookings this week (the cell's time by them: phase 10) */
+  loaded: boolean;
+  kept: string;
+  priors: number;
   /** (plan 152) ordered to their knees (hands up); last booked: by whom, for what */
   ordered: boolean;
   booked: { by: string; charges: CrimeKind[]; stars: number } | null;
@@ -266,6 +279,9 @@ registerFeature((room: WorldRoom) => {
         shiftAt: 0,
         ordered: false,
         booked: null,
+        loaded: false,
+        kept: "",
+        priors: 0,
         lx: 0,
         ly: 0,
         pace: 0,
@@ -778,6 +794,12 @@ registerFeature((room: WorldRoom) => {
     r.booked = { by, charges, stars: n };
     records.push({ uid: r.uid, name: r.name, charges, stars: n, by, at: now });
     if (records.length > 60) records.splice(0, records.length - 60);
+    // (plan 169 phase 1: on the record for good — once, by its op; a prior from now on)
+    r.priors++;
+    if (!config.offline)
+      void api
+        .lawRecord({ op: `book:${r.uid}:${now}`, user: r.uid, name: r.name, charges, stars: n, officer: by, at: now })
+        .catch((e: unknown) => console.warn(`[law] ${r.uid}'s record: ${String(e)}`));
     r.stars = 0;
     r.last.clear();
     r.charges = [];
@@ -1597,6 +1619,76 @@ registerFeature((room: WorldRoom) => {
     }
   };
 
+  // ── (plan 169 phase 1, F11a) kept by the API: the stars and what for, the cell's time left, the badge ──
+  let tickAt = 0;
+  // (the station's record as the API has it: the board's, the MDT's — read when the room wakes)
+  if (!config.offline)
+    void api.lawRecords().then(
+      (g) => {
+        const mine = new Set(records.map((q) => `${q.uid}|${q.at}`));
+        records.unshift(
+          ...g.records
+            .filter((q) => !mine.has(`${q.uid}|${q.at}`))
+            .map((q) => ({ ...q, charges: q.charges.filter((c): c is CrimeKind => c in CRIMES) })),
+        );
+        pushBoard(true);
+      },
+      (e: unknown) => console.warn(`[law] the records: ${String(e)}`),
+    );
+  const keptOf = (r: Rec, now: number): LawKept => ({
+    stars: r.stars,
+    charges: [...r.charges],
+    // (unscaled ms, capped as the API takes it; to 5 s: a clock running isn't a change a tick)
+    jailLeft: r.jail ? Math.min(3_600_000, Math.max(1000, Math.ceil((r.jail - now) / T / 5000) * 5000)) : 0,
+    booked: r.jail ? r.booked : null,
+    strikes: r.strikeDay === day(now) ? r.strikes : 0,
+    strikeDay: r.strikeDay,
+    firedTill: r.fired > now ? r.fired : 0,
+  });
+  const keep = (r: Rec, now: number) => {
+    if (!r.loaded) return;
+    const k = keptOf(r, now);
+    const key = JSON.stringify(k);
+    if (key === r.kept) return;
+    r.kept = key;
+    hooks.kept?.(r.uid, k);
+    if (config.offline) return;
+    void api.putLaw(r.uid, k).catch((e: unknown) => console.warn(`[law] ${r.uid}'s state: ${String(e)}`));
+  };
+  /** what the API kept of them, onto their record — once, when they come (nothing in memory wins over it) */
+  const restore = (r: Rec, k: LawKept | null, priors: number, p: Player | undefined) => {
+    const now = Date.now();
+    r.loaded = true;
+    r.priors = Math.max(r.priors, priors);
+    if (k && !r.stars && !r.jail) {
+      r.stars = Math.max(0, Math.min(MAX_STARS, k.stars));
+      r.charges = k.charges.filter((c): c is CrimeKind => c in CRIMES);
+      if (r.stars > 0 && p) {
+        // (back in, wanted: the search starts where they stand, fresh)
+        place(r, p.x, p.y, p.level, now);
+        r.seenAt = now;
+      }
+      if (k.jailLeft > 0) {
+        r.jail = now + k.jailLeft * T;
+        r.booked = k.booked
+          ? {
+              by: k.booked.by,
+              stars: k.booked.stars,
+              charges: k.booked.charges.filter((c): c is CrimeKind => c in CRIMES),
+            }
+          : null;
+        if (p) putIn(p);
+      }
+      if (k.strikeDay === day(now)) {
+        r.strikeDay = k.strikeDay;
+        r.strikes = k.strikes;
+      }
+      if (k.firedTill > now) r.fired = k.firedTill;
+    }
+    r.kept = JSON.stringify(keptOf(r, now));
+    if (p) sync(r.uid, true);
+    pushBoard(true);
+  };
   const lawTick = (now: number) => {
     // the calls being made: done, or stopped (the caller hurt or down, the suspect on them)
     for (const pd of pending) {
@@ -1626,8 +1718,19 @@ registerFeature((room: WorldRoom) => {
 
     const cops0 = officers();
     uniformTick();
+    const gone = tickAt ? now - tickAt : 0;
+    tickAt = now;
     for (const r of recs.values()) {
       const p = playerOf(r.uid);
+      // (plan 169 phase 1, F11a) not in the world: the cell's clock stands still, the stars wait — and what's kept is
+      // written when it changes
+      if (!p) {
+        if (r.jail) r.jail += gone;
+        if (r.stars > 0) r.seenAt += gone;
+        keep(r, now);
+        continue;
+      }
+      keep(r, now);
       // (plan 152) their pace over the last half second (an NPC officer reads it: running?)
       if (p) {
         r.pace = r.lx || r.ly ? Math.hypot(p.x - r.lx, p.y - r.ly) / 0.5 : 0;
@@ -1849,10 +1952,28 @@ registerFeature((room: WorldRoom) => {
       }
     },
     join(client, p) {
-      const r = recs.get(p.uid);
       room.send(client, "law:board", { ...board(), plates: [], records: [] });
+      // (plan 169 phase 1: what the API kept of them, read once a room's life)
+      if (!p.bot && !recs.get(p.uid)?.loaded) {
+        const fresh = rec(p.uid, p.name);
+        if (config.offline) restore(fresh, hooks.keptOf?.(p.uid) ?? null, 0, p);
+        else
+          void api.lawOf(p.uid).then(
+            (g) => restore(fresh, g.state, g.priors, playerOf(p.uid)),
+            (e: unknown) => {
+              console.warn(`[law] ${p.uid}'s state: ${String(e)}`);
+              fresh.loaded = true;
+            },
+          );
+      }
+      const r = recs.get(p.uid);
       if (!r) return;
       r.sent = "";
+      // (back in, wanted: the search starts fresh where they are)
+      if (r.stars > 0 && !r.cuffedBy) {
+        place(r, p.x, p.y, p.level, Date.now());
+        r.seenAt = Date.now();
+      }
       // (back in while in the cell: in it again)
       if (r.jail && Date.now() < r.jail) setTimeout(() => room.state.players.get(client.sessionId) && putIn(p), 1500);
       sync(p.uid, true);

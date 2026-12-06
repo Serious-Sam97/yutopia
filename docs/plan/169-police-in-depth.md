@@ -230,3 +230,17 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Out: `LEAD_GAP`, `isCrime`, `OFFICER_LOOK` (read by nothing).
 - `Npc` has 28 fields of 64: an NPC suspect's state gets a field of its own (phase 4).
 - Tests: law.test.ts 9 green (no stars on a striking officer, the taser gone off duty).
+
+### Phase 1 — kept (done 2026-12-06)
+
+- API: `law_state` (a row a person: stars, charges, the cell's ms left, who booked them, strikes and their day, fired
+  till — no row with nothing on them) and `law_records` (a booking, once by its `op`); `GET/PUT /internal/law/{id}`
+  (with `priors`: their bookings this week), `GET/POST /internal/law/records`. Migrated on the dev database
+  (additive). Pest `LawTest` (in-memory sqlite): kept, a booking once, the priors' week, checked.
+- World: a record is read once when they come (`restore`: nothing in memory wins over what was kept), written when
+  what's kept changes (`keep`, the cell's time to 5 s); the last 60 bookings read when the room wakes; a booking
+  posted as it's made (`book:<uid>:<at>`). Offline (the tests) the same road through `law.kept` / `law.keptOf`.
+- The cell's clock counts only in the world: away, its end slides with the time gone; the stars wait the same way
+  and the search starts fresh where they come back in.
+- `Rec.priors` is there for the cell's time (phase 10).
+- Test: law.test.ts "(169 phase 1, F11a) kept" — 10 green.

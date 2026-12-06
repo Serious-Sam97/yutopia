@@ -222,6 +222,23 @@ export const api = {
     by?: number;
     op?: string;
   }) => call<{ wallet: Wallet; repeat?: boolean }>("POST", "/money", c),
+  // (plan 169 phase 1) what the law keeps: someone's state and their priors this week; a booking on the record, once
+  lawOf: (userId: number) => call<{ state: LawKept | null; priors: number }>("GET", `/law/${userId}`),
+  putLaw: (userId: number, state: LawKept) => call<{ kept: boolean }>("PUT", `/law/${userId}`, state),
+  lawRecord: (r: {
+    op: string;
+    user: number;
+    name: string;
+    charges: string[];
+    stars: number;
+    officer: string;
+    at: number;
+  }) => call<{ kept: boolean; repeat?: boolean }>("POST", "/law/records", r),
+  lawRecords: () =>
+    call<{ records: { uid: number; name: string; charges: string[]; stars: number; by: string; at: number }[] }>(
+      "GET",
+      "/law/records",
+    ),
   putJobs: (userId: number, jobs: JobState[]) => call<{ jobs: JobState[] }>("PUT", `/jobs/${userId}`, { jobs }),
   // the dark: someone's pockets and vitals (null: never been out), saved; the Grounds' loot
   survivor: (userId: number) => call<{ survivor: SurvivorRecord | null }>("GET", `/survivors/${userId}`),
@@ -235,6 +252,18 @@ export const api = {
   // the GPS: someone's phone book (only they see where someone sharing is)
   phoneContacts: (userId: number) => call<{ ids: number[] }>("GET", `/phone/contacts/${userId}`),
 };
+
+/** (plan 169 phase 1) someone's state as the law keeps it: the stars and what for, the cell's time left (ms — counted
+ *  only while they're in the world), who booked them, the badge's strikes (of which day) and fired till */
+export interface LawKept {
+  stars: number;
+  charges: string[];
+  jailLeft: number;
+  booked: { by: string; charges: string[]; stars: number } | null;
+  strikes: number;
+  strikeDay: number;
+  firedTill: number;
+}
 
 // One player's report as the API keeps it (docs/plan/39-the-telemetry.md)
 export interface PerfRow {
