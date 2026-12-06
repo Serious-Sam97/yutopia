@@ -10,6 +10,7 @@ import {
   GRADE_PART_NAME,
   HURT_BY,
   READINGS,
+  readingText,
   type Verdict,
   WEAKNESS_NAME,
   WEAKNESSES,
@@ -126,7 +127,7 @@ export function MindPlace({ objectId }: { objectId: string }) {
     const k = v.concl?.find((q) => q.id === id);
     if (k) {
       const short = (t: string) => (t.length > 26 ? `${t.slice(0, 25)}…` : t);
-      return `${short(pinName(k.a))} + ${short(pinName(k.b))} — ${READINGS[k.r]?.[L] ?? ""}`;
+      return READINGS[k.r] ? readingText(k.r, short(pinName(k.a)), short(pinName(k.b)))[L] : "";
     }
     const c = v.clues.find((q) => q.id === id);
     if (c) return c.name?.[L] ?? "?";

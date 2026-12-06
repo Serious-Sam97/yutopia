@@ -1,7 +1,7 @@
 "use client";
 
 import type { ClientMessages } from "@yutopia/shared";
-import { type CaseView, READINGS } from "@yutopia/shared/cases";
+import { type CaseView, READINGS, readingText } from "@yutopia/shared/cases";
 import { type PointerEvent as RPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import s from "./mind.module.css";
 
@@ -41,6 +41,7 @@ const thud = () => {
   void import("@/world/case-sound").then((m) => m.pinThud());
 };
 
+const cut = (t: string) => (t.length > 26 ? `${t.slice(0, 25)}…` : t);
 export function MindBoard({
   v,
   L,
@@ -356,7 +357,7 @@ export function MindBoard({
                     disabled={!canAct}
                     data-mind-reading={i}
                   >
-                    {r[L]}
+                    {readingText(i, cut(pinName(pair[0])), cut(pinName(pair[1])))[L] || r[L]}
                   </button>
                 ))}
               </>

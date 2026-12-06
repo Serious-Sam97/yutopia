@@ -60,6 +60,7 @@ import {
   SENIOR_KIT,
   type Spot,
   strikeAgain,
+  TOWN_TALK,
   theoryOf,
   theoryRight,
   toolsFor,
@@ -1122,10 +1123,14 @@ registerFeature((room: WorldRoom) => {
         bi(
           q === "what" && run.def.matrix
             ? "Not enough on the board for that yet — it wants a conclusion: two kinds of evidence joined, strung to it."
-            : "Not enough on the board for that yet — link what shows it.",
+            : q === "where" && run.def.matrix
+              ? "Not enough on the board for that yet — it wants the two that point there joined in a conclusion, strung to it."
+              : "Not enough on the board for that yet — link what shows it.",
           q === "what" && run.def.matrix
             ? "Ainda não há o bastante no quadro — pede uma conclusão: dois tipos de evidência unidos, ligados a ela."
-            : "Ainda não há o bastante no quadro — ligue o que mostra isso.",
+            : q === "where" && run.def.matrix
+              ? "Ainda não há o bastante no quadro — pede as duas que apontam para lá unidas numa conclusão, ligada a ela."
+              : "Ainda não há o bastante no quadro — ligue o que mostra isso.",
         ),
         "warn",
       );
@@ -2131,6 +2136,14 @@ registerFeature((room: WorldRoom) => {
             nextOffer.set(run.by, now + CASE.offerEveryMs);
             close(run);
             continue;
+          }
+          // (the rest) the town talks: a few of them, not the case's own, say so where they stand
+          const own = new Set(run.def.people.filter((q) => q.role !== "bystander").map((q) => q.npc));
+          const talk = (room.npcMind?.people() ?? []).filter((q) => !own.has(q.key)).slice(0, 12);
+          for (let i = 0; i < Math.min(3, talk.length); i++) {
+            const who = talk[(hashOf(run.def.id) + i * 5 + (run.nights ?? 0)) % talk.length];
+            const l = TOWN_TALK[(i + (run.nights ?? 0)) % TOWN_TALK.length];
+            room.npcMind?.sayLine(who.key, biOf({ en: l[0], pt: l[1] }));
           }
           const st = run.strikes?.[run.strikes.length - 1];
           const way = st ? bearingOf(st.x - run.def.scene.x, st.y - run.def.scene.y) : null;

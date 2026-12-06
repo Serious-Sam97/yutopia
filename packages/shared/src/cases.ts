@@ -873,6 +873,23 @@ export const READINGS: L[] = [
   ["The one explains the other away — nothing of the creature's.", "Um explica o outro — nada da criatura."],
   ["Nothing to do with each other.", "Nada a ver um com o outro."],
 ];
+/** (the rest) A reading worded from its two cards (their names) */
+export function readingText(r: number, a: string, b: string): L {
+  if (r === 0)
+    return [
+      `“${a}” and “${b}”: one thing's doing — what left the one left the other.`,
+      `“${a}” e “${b}”: obra de uma coisa só — o que deixou um deixou o outro.`,
+    ];
+  if (r === 1)
+    return [
+      `“${b}” explains “${a}” away — nothing of the creature's in it.`,
+      `“${b}” explica “${a}” — nada da criatura nisso.`,
+    ];
+  return [
+    `“${a}” and “${b}” have nothing to do with each other.`,
+    `“${a}” e “${b}” não têm nada a ver um com o outro.`,
+  ];
+}
 export const CONCL_MAX = 12;
 export const conclOf = (run: CaseRun, id: string) => (run.concl ?? []).find((k) => k.id === id) ?? null;
 /** The clues and statements under a card (itself, or a conclusion's — all the way down) */
@@ -1046,6 +1063,8 @@ export function answer(run: CaseRun, qid: QuestionId, option: string): "linked" 
   const matrix = !!run.def.matrix && qid === "what";
   const joined = new Set(links.filter((id) => conclOf(run, id)).flatMap((id) => pinFacts(run, id)));
   if (matrix && evShort(run, joined) > 0) return "linked";
+  // (the rest) "where" too, where it takes two: the two that point there joined — crossed — not loose
+  if (run.def.matrix && qid === "where" && need.length > 1 && !need.every((f) => joined.has(f))) return "linked";
   run.answers[qid] = option;
   const wanted = new Set(NEEDS[qid]);
   const wants = (f: string) => (matrix ? !!evOf(f) : wanted.has(f));
@@ -1209,8 +1228,34 @@ export function strikeAgain(
       ),
     );
   run.strikes = [...(run.strikes ?? []), { x: Math.round(spot.x), y: Math.round(spot.y), night: n }];
+  // (the rest) someone new shaken: one of the town who'd seen nothing — not asked yet — saw it this time, and which
+  // way it went; found on the canvass, as the others were
+  const shaken = d.people.find((p) => p.role === "bystander" && !(run.met ?? []).includes(p.npc));
+  if (shaken && D > 1) {
+    const way = bearingOf(to.x - spot.x, to.y - spot.y);
+    shaken.role = "witness";
+    shaken.says = [
+      {
+        id: `${shaken.npc}:n${n}`,
+        q: ["What did you see last night?", "O que você viu esta noite?"],
+        a: [
+          `Last night — not before, I told you true. Something went by the window, and off to the ${way[0]}. I didn't sleep after.`,
+          `Esta noite — antes não, eu falei a verdade. Uma coisa passou pela janela, e foi para o ${way[1]}. Não dormi mais.`,
+        ],
+        is: "truth",
+        facts: [],
+      },
+    ];
+  }
   return "struck";
 }
+/** (the rest) What the town says the morning after a night of it */
+export const TOWN_TALK: L[] = [
+  ["Again, last night. Did you hear?", "De novo, esta noite. Você ouviu?"],
+  ["Nobody's leaving a lamp off any more.", "Ninguém mais deixa a luz apagada."],
+  ["They say the agency's on it. They said that yesterday.", "Dizem que a agência está cuidando. Disseram isso ontem."],
+  ["I'm keeping the children in.", "Não deixo mais as crianças saírem."],
+];
 /** A run graded: 100 less what each slip cost — A from 85, B 70, C 50, else D */
 export function gradeOf(run: CaseRun, saved = !!run.freed): Grade {
   const verdicts = Object.values(run.judged).filter((j) => !j.right || (j.n ?? 1) > 1).length;

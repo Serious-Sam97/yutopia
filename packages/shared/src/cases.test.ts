@@ -17,6 +17,7 @@ import {
   canvass,
   checkCase,
   clientLast,
+  conclOf,
   conclude,
   creatureShot,
   creatureStep,
@@ -39,6 +40,7 @@ import {
   NEEDS,
   NIGHTS,
   NOTICE,
+  needsOf,
   newRun,
   notices,
   POWDER,
@@ -50,6 +52,7 @@ import {
   QUESTION_IDS,
   RANGE,
   RHYMES,
+  readingText,
   reopen,
   rng,
   type Statement,
@@ -101,6 +104,10 @@ function joinEv(run: CaseRun): string | null {
   assert.ok(one && two);
   const k = conclude(run, one, two, 0);
   assert.ok(k);
+  // (the rest: "where" wants its two joined too)
+  const wa = run.pins.find((id) => pinFacts(run, id).includes("where-a"));
+  const wb = run.pins.find((id) => id !== wa && pinFacts(run, id).includes("where-b"));
+  if (wa && wb) conclude(run, wa, wb, 0);
   return k;
 }
 /** Walk a case to its answers as its detective does; the run at the end */
@@ -409,6 +416,7 @@ test("(plan 155) stretches and the grade: only what it needs linked is clean; sl
   for (const q of d.questions) {
     clean.links[q.id] = clean.pins.filter((id) => {
       if (id === kc) return q.id === "what";
+      if (conclOf(clean, id)) return q.id === "where";
       const c = d.clues.find((x) => x.id === id);
       const s = d.people.flatMap((p) => p.says).find((x) => x.id === id);
       if (c?.planted) return false;
@@ -1061,4 +1069,35 @@ test("plan 172, the rest: the client told it's over — what they say is how it 
   assert.equal(viewOf(run).told, false);
   run.told = true;
   assert.equal(viewOf(run).told, true);
+});
+
+test("plan 172, the rest: a night of it shakes someone new — a bystander not yet asked saw it, and which way; the readings worded from their cards; where wants its two joined", () => {
+  const d = generateCase("sh", 5, "lights", world);
+  assert.ok(d);
+  const run = newRun(d, 1, "A", 0);
+  const by = d.people.filter((p) => p.role === "bystander").map((p) => p.npc);
+  assert.equal(strikeAgain(run, rng(3)), "struck");
+  if (by.length) {
+    const now = d.people.find((p) => by.includes(p.npc) && p.role === "witness");
+    assert.ok(now, "one of them saw it");
+    assert.equal(now.says.length, 1);
+    assert.equal(now.says[0].is, "truth");
+    assert.equal(d.people.filter((p) => by.includes(p.npc) && p.role === "witness").length, 1);
+  }
+  assert.ok(readingText(1, "ash", "the stove")[0].startsWith("“the stove” explains “ash”"));
+  // where: both shown, loose — not enough; joined, it is
+  const w = newRun(generateCase("wh", 9, "missing", world) as CaseDef, 1, "A", 0);
+  for (const c of w.def.clues) w.found.push(c.id);
+  for (const p of w.def.people) for (const s of p.says) w.heard.push(s.id);
+  for (const p of w.def.people) for (const s of p.says) judge(w, s.id, s.is, s.proof);
+  w.pins = [...w.found, ...w.heard];
+  w.links.where = [...w.pins];
+  const q = w.def.questions.find((x) => x.id === "where");
+  assert.ok(q);
+  if (needsOf(w, "where").length > 1) {
+    assert.equal(answer(w, "where", q.answer), "linked");
+    joinEv(w);
+    w.links.where = [...w.pins];
+    assert.equal(answer(w, "where", q.answer), null);
+  }
 });
