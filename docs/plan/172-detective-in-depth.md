@@ -906,3 +906,19 @@ witness with it; prod builds :3114; `e2e/zz-det172i.mts` per creature, `zz-det17
   API (offline saves nothing); the lit claim (fixed after the last build); nothing by ear.
 - **Left:** the acts' feet take a half step under the bend (the hips' shift solved by the legs); hands and fingers
   are shapes, not captures — as every act's here.
+
+## The hands, and the plan closed (ninth, 2026-12-06)
+
+- **The acts' hands turned and shaped** (`acts.ts`, `jobAct`): each of the eight hands given its palm and its
+  fingers' line, its shape from the hand library — the look's hand on the thigh, the brush pinched and the page held
+  flat under it, the verse on an open palm with the notebook shut in the other, a fist on the knife and on the rope.
+- **The kneel floated** — found on the close stills: `kneelPose` (`moves.ts`) was keyed for the old legs, its knee
+  and front foot some 15 cm over the ground on today's. Set by the legs' own lengths and measured on the bones in the
+  world: the back knee 5.5 cm up (its own radius), the front foot flat, the back toes tucked and out of the ground.
+  The law's kneel and the criminal's knelt work stand on it too.
+- Checks: client chars + feel + motion + acts137 + case-math 41 green, `tsc` clean, biome on the two files. Seen
+  live on a prod build in an offline world (close stills, `design/plan172/hands…`).
+- **Left, as they are:** fingers are library shapes, not captures; the acts' half step under the bend; on snow the
+  drawn surface sits a little under the land, a knelt knee reads a finger above it; the not-seen-live of the eighth.
+
+**Plan 172 is closed.**
