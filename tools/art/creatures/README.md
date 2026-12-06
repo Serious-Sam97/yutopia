@@ -28,7 +28,7 @@ view, as with the animals).
 
 `shadowed` (plan 172 phase 16): `person-man-bs.glb` reshaped a little long, 1.9 m, 8.0k tris — a dark body with ashen
 skin and pale ringed eyes; the Hollow's clips plus its own `crouch` and `lunge` (`EXTRA`: clips only some have — the
-Hollow's and the Moth's `crouch`, the Moth's `lunge`). Drawn in the game only with `?shadowed=model` for now.
+Hollow's and the Moth's `crouch`, the Moth's `lunge`). The game's Shadowed since 2026-12-06 (`?shadowed=old`: the dressed person it was).
 
 ## The frame every file shares (the animals')
 

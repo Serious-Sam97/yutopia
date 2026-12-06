@@ -65,9 +65,10 @@ const DELAY = 150;
 const FADE_OUT = 1500;
 const SHADOW = new Color(0x050506);
 /** (plan 172 phase 16) The Shadowed from its own model (public/life/creatures/shadowed.glb: its crouch and lunge its
- *  own clips) instead of a dressed person in the dark — `?shadowed=model`, till the look's chosen */
-const OWN_SHADOWED =
-  typeof location !== "undefined" && new URLSearchParams(location.search).get("shadowed") === "model";
+ *  own clips) — the user's choice, 2026-12-06; `?shadowed=old` for the dressed person in the dark it was */
+const OWN_SHADOWED = !(
+  typeof location !== "undefined" && new URLSearchParams(location.search).get("shadowed") === "old"
+);
 /** Each model's materials by name (the build's): how rough — the Drowned wet —; the moth's eyes lit */
 const ROUGH: Record<string, number> = { hollow: 0.88, drowned: 0.47, moth: 0.9, shadowed: 0.8 };
 const GLOW = new Color(1, 0.6, 0.24);

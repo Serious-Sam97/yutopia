@@ -714,8 +714,8 @@ phase, with what's still left.
   the hands black, the eyes pale and ringed; the Hollow's set of clips at its own pace and its own **crouch**
   (coiled low, arms drawn back) and **lunge** (flat out, arms thrown ahead). A collar and cuffs were tried in
   vertex paint and dropped (a blotch at this mesh's fineness).
-- The client draws it **only with `?shadowed=model`** (`creatures.ts` `OWN_SHADOWED`): without it the Shadowed is
-  still the dressed person in the dark it was — which look stays is the user's call (asked).
+- The client draws it by default (`creatures.ts` `OWN_SHADOWED` — the user's choice, 2026-12-06); `?shadowed=old`
+  gives the dressed person in the dark it was.
 - **Seen live** (`e2e/zz-det172e.mts`, stills in `apps/client/design/plan172/fourth`): the model walking, in its
   crouch and its lunge by day on a test-played case; and the notebook's "In the hand" with a found thing in it,
   dragged round.
