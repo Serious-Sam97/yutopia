@@ -1,5 +1,6 @@
 "use client";
 
+import { NICO_TOPICS, NICO_WORDS } from "@yutopia/shared/crime";
 import { fmtMoney, JOBS, rankOf } from "@yutopia/shared/jobs";
 import { type ReactNode, useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
@@ -23,6 +24,8 @@ export function CrimeBurner() {
   const w = useWorld();
   const board = useHud((h) => h.crimeBoard);
   const self = useHud((h) => h.crime);
+  // (plan 170 phase 14) what Nico's said: at his table (asked), on the burner (a warning)
+  const texts = useHud((h) => h.crimeTexts);
   const job = useHud((h) => h.jobs.find((j) => j.job === "criminal"));
   const [, tick] = useState(0);
   useEffect(() => {
@@ -83,6 +86,24 @@ export function CrimeBurner() {
               : `${board.tips.till ? `Fattest till today: the ${board.tips.till}.` : ""}${board.tips.mark ? ` ${board.tips.mark}${board.tips.markAt ? ` (the ${board.tips.markAt})` : ""} carries a fat wallet.` : ""}`}
           </Bubble>
         )}
+        {texts.map((t) => (
+          <div key={`${t.topic}:${t.at}`} data-crime-text={t.topic}>
+            <Bubble>
+              <span style={t.topic === "warn" ? { color: "#e0705e" } : undefined}>{pt ? t.pt : t.en}</span>
+            </Bubble>
+            {t.way && (
+              <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", margin: "2px 0 8px" }}>
+                {btn(pt ? "Mostrar" : "Show", () => t.way && waypoint(t.way.x, t.way.y, t.way.name))}
+              </div>
+            )}
+          </div>
+        ))}
+        {/* (asked at his table: he answers aloud, and it's kept here) */}
+        <div className={s.atmBtns} style={{ width: "100%", flexWrap: "wrap", margin: "2px 0 8px" }} data-crime-nico>
+          {NICO_TOPICS.map((k) => (
+            <span key={k}>{btn(NICO_WORDS[k][L], () => w.send("crime:nico", { topic: k }), false, `nico-${k}`)}</span>
+          ))}
+        </div>
         {rank < opensAt ? (
           <Bubble>
             {pt

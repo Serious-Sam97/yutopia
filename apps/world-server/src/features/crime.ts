@@ -47,7 +47,10 @@ import {
   MASK_ACT,
   MASKS,
   maskOfCode,
+  NICO,
   NICO_BARKS,
+  NICO_TOPICS,
+  type NicoText,
   NO_TILL,
   npcWallet,
   ORDER_KINDS,
@@ -76,12 +79,13 @@ import {
   TAKE_SLACK,
   TILL_JOBS,
   tillCash,
+  toolsOf,
   wealthOf,
   XP,
   YARD_WATCH,
 } from "@yutopia/shared/crime";
 import { buildingsFor, editsNow, HOME_LOTS } from "@yutopia/shared/grounds";
-import { fmtMoney, rankOf } from "@yutopia/shared/jobs";
+import { fmtMoney, JOBS, rankOf } from "@yutopia/shared/jobs";
 import {
   LOCK,
   type LockFeel,
@@ -160,6 +164,8 @@ export interface CrimeHooks {
   hotFor?: ((objId: string) => boolean) | null;
   /** (plan 170 phase 12) their face covered, and nobody saw them cover it: the law has no name for what they do */
   masked?: (p: Player) => boolean;
+  /** (plan 170 phase 14) the police have their name now: Nico's warning on the burner */
+  named?: (uid: number) => void;
   /** (plan 170 phase 13; the tests') how long a player's hand-over takes, said outright */
   robMs?: number | null;
   /** (phase 12) in Nico's back room, a Boss: the stars fall faster */
@@ -211,6 +217,8 @@ interface Rec {
   plating: { id: string; until: number } | null;
   waved: number;
   snip: { id: string; until: number } | null;
+  /** (phase 14) the last job that paid XP: what, when — what Nico's heard */
+  lastJob: { what: string; at: number } | null;
   /** (phase 12) the face covered (MASKS' code; 0 bare), seen pulling it on; the act on its way (to which, done at) */
   mask: number;
   maskSeen: boolean;
@@ -285,6 +293,7 @@ registerFeature((room: WorldRoom) => {
         plating: null,
         waved: 0,
         snip: null,
+        lastJob: null,
         mask: 0,
         maskSeen: false,
         masking: null,
@@ -420,7 +429,11 @@ registerFeature((room: WorldRoom) => {
   const rankNow = (p: Player) => rankOf(room.jobs?.of(p.uid).find((j) => j.job === "criminal")?.xp ?? 0);
   const free = (p: Player) => !p.downAt && (!p.busy || p.busy === PICK_BUSY) && !room.law?.bound(p.sid);
   const xp = (p: Player, n: number, detail: string) => {
-    if (hired(p) && n > 0) void room.jobs?.done(p, "criminal", 0, n, detail);
+    if (hired(p) && n > 0) {
+      void room.jobs?.done(p, "criminal", 0, n, detail);
+      // (plan 170 phase 14: what Nico hears of it)
+      rec(p.uid).lastJob = { what: detail, at: Date.now() };
+    }
   };
   /** an NPC's line, both languages (under 255 bytes: cast.ts wire) */
   const npcSay = (n: Npc, line: readonly [string, string]) => {
@@ -1266,7 +1279,12 @@ registerFeature((room: WorldRoom) => {
         markAt = buildingOf(q.work)?.name ?? buildingOf(q.home)?.name ?? "";
       }
     }
-    tipsFor = { day: d, tips: { till, mark, markAt } };
+    // (plan 170 phase 14: where each is — the tip's a waypoint)
+    const mid = (b: { x0: number; z0: number; x1: number; z1: number } | undefined) =>
+      b ? { x: Math.round((b.x0 + b.x1) / 2), y: Math.round((b.z0 + b.z1) / 2) } : undefined;
+    const tillB = buildingsFor(editsNow()).find((b) => b.name === till);
+    const markB = buildingsFor(editsNow()).find((b) => b.name === markAt);
+    tipsFor = { day: d, tips: { till, mark, markAt, tillXY: mid(tillB), markXY: mid(markB) } };
     return tipsFor.tips;
   };
   const boardFor = (p: Player): CrimeBoard => ({
@@ -1543,6 +1561,16 @@ registerFeature((room: WorldRoom) => {
     hotOf(uid) {
       const r = recs.get(uid);
       return r ? Math.round(r.hot + (till.of(uid)?.n ?? 0) + goodsWorth(r.goods)) : 0;
+    },
+    named: (uid) => {
+      const p = playerOfUid(uid);
+      if (!p || !hired(p)) return;
+      nicoText(p, {
+        topic: "warn",
+        en: "They've got your name. Stay off the street — and off my stairs.",
+        pt: "Eles têm seu nome. Fique fora da rua — e longe da minha escada.",
+        at: Date.now(),
+      });
     },
     masked: (p) => {
       const r = recs.get(p.uid);
@@ -2111,6 +2139,100 @@ registerFeature((room: WorldRoom) => {
     room.carSeat?.quiet(o.obj);
     wireTell(p, { id: L.id, taps: L.taps, done: true });
     sync(p.uid, true);
+  });
+  // ── (plan 170 phase 14, F9a) Nico talks ──
+  const nicoText = (p: Player, t: NicoText) => {
+    const c = clientOf(p.sid);
+    if (!c) return;
+    room.send(c, "crime:nicosaid", t);
+    room.send(c, "crime:buzz", {});
+  };
+  room.onMessage("crime:nico", (client: WorldClient, m: { topic?: string }) => {
+    const p = room.state.players.get(client.sessionId);
+    const topic = NICO_TOPICS.find((t) => t === m?.topic);
+    if (!p || !topic || !hired(p)) return;
+    const now = Date.now();
+    if (p.level !== contactLevel() || Math.hypot(p.x - CONTACT.x, p.y - CONTACT.y) > NICO.reach)
+      return say(
+        p,
+        "Nico talks at his table, upstairs in the Bar.",
+        "O Nico fala na mesa dele, em cima do Bar.",
+        "warn",
+      );
+    const r = rec(p.uid);
+    const rank = rankNow(p);
+    const stars = room.law?.stars(p.uid) ?? 0;
+    let en = "";
+    let pt = "";
+    let way: NicoText["way"];
+    if (topic === "work") {
+      const heard = r.lastJob && now - r.lastJob.at < 60 * 60_000 ? r.lastJob.what : "";
+      const named = !!room.law?.named?.(p.uid);
+      const open = orders.filter((o) => !o.uid).length;
+      const [hen, hpt] = heard
+        ? named
+          ? [`Heard about ${heard}. Sloppy — they've your name. `, `Soube de ${heard}. Malfeito — eles têm seu nome. `]
+          : stars > 0
+            ? [
+                `Heard about ${heard}. They're looking, but not for a name. `,
+                `Soube de ${heard}. Estão procurando, mas não um nome. `,
+              ]
+            : [`Heard about ${heard}. Clean. `, `Soube de ${heard}. Limpo. `]
+        : ["", ""];
+      if (rank < ORDER_RANK) {
+        en = `${hen}Wallets and tills till you're a ${JOBS.criminal.ranks[ORDER_RANK - 1]?.[0] ?? "Thief"}. Then I've cars for you.`;
+        pt = `${hpt}Carteiras e caixas até virar ${JOBS.criminal.ranks[ORDER_RANK - 1]?.[1] ?? "Ladrão"}. Depois tenho carros pra você.`;
+      } else {
+        en = `${hen}${open ? `${open} on the list — it's on your burner.` : "Nothing on the list now. Later."}`;
+        pt = `${hpt}${open ? `${open} na lista — está no seu celular.` : "Nada na lista agora. Mais tarde."}`;
+      }
+      sendBoard(p);
+    } else if (topic === "tip") {
+      const t = tips();
+      if (t.till) {
+        en = `Fattest till today: the ${t.till}.`;
+        pt = `O caixa mais gordo hoje: ${t.till}.`;
+        if (t.tillXY) way = { ...t.tillXY, name: t.till };
+      }
+      if (t.mark) {
+        en += `${en ? " " : ""}${t.mark}${t.markAt ? ` (the ${t.markAt})` : ""} carries a fat wallet.`;
+        pt += `${pt ? " " : ""}${t.mark}${t.markAt ? ` (${t.markAt})` : ""} anda com a carteira cheia.`;
+        if (!way && t.markXY) way = { ...t.markXY, name: t.mark };
+      }
+      if (!en)
+        [en, pt] = ["Quiet town today. Nothing worth the walk.", "Cidade parada hoje. Nada que valha a caminhada."];
+    } else if (topic === "heat") {
+      const named = !!room.law?.named?.(p.uid);
+      [en, pt] =
+        stars <= 0
+          ? ["Nobody's looking for you.", "Ninguém está te procurando."]
+          : named
+            ? [
+                `${stars} star${stars === 1 ? "" : "s"}, and your name with them. Lose them before you come back.`,
+                `${stars} estrela${stars === 1 ? "" : "s"}, e seu nome junto. Despiste antes de voltar.`,
+              ]
+            : [
+                `${stars} star${stars === 1 ? "" : "s"} — on a description. Other clothes, another car, nobody watching: gone.`,
+                `${stars} estrela${stars === 1 ? "" : "s"} — por descrição. Outra roupa, outro carro, ninguém vendo: some.`,
+              ];
+      if (r.hot >= 1) {
+        const h = heatOf((now - (r.hotAt || now)) / T);
+        en += ` That cash: Dino keeps ${Math.round(h.cut * 100)}% of it now.`;
+        pt += ` Esse dinheiro: o Dino fica com ${Math.round(h.cut * 100)}% agora.`;
+      }
+      if (inBackRoom(p)) {
+        en += " Sit. In here it cools twice as fast.";
+        pt += " Senta. Aqui esfria duas vezes mais rápido.";
+      }
+    } else {
+      const refill = rank >= ORDER_RANK && r.picks < LOCK.picks;
+      if (refill) r.picks = LOCK.picks;
+      en = `${refill ? "A fresh set of picks. " : ""}Yours: ${toolsOf(rank, false).join(", ")}.`;
+      pt = `${refill ? "Um jogo novo de gazuas. " : ""}Seus: ${toolsOf(rank, true).join(", ")}.`;
+      sync(p.uid, true);
+    }
+    npcSay(contact, [en.slice(0, 110), pt.slice(0, 110)]);
+    nicoText(p, { topic, en, pt, at: now, ...(way ? { way } : {}) });
   });
   // (plan 170 phase 12) the mask on or off: a 1 s act — seen pulling it on, it hides nothing
   room.onMessage("crime:mask", (client: WorldClient, m: { kind?: string }) => {

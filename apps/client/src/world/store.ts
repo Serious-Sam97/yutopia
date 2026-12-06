@@ -761,6 +761,8 @@ export interface HudState {
   crimeWire: import("./crime-keys").WireCard | null;
   /** (plan 170 phase 2) pepper spray in my eyes till (Date.now) */
   crimeSpray: number;
+  /** (plan 170 phase 14) Nico's texts as they came (the newest last; the burner's thread) */
+  crimeTexts: import("@yutopia/shared/crime").NicoText[];
   /** (plan 170 phase 13) I'm being robbed: by whom, the hand-over's (or, down, the search's) clock */
   crimeRobbing: { by: string; at: number; until: number; down: boolean } | null;
   // (plan 170 phase 7) what the lock under my pick last told (the server's: never its answer), counted
@@ -1013,6 +1015,7 @@ const initial: HudState = {
   crimeWire: null,
   crimeSpray: 0,
   crimeRobbing: null,
+  crimeTexts: [],
   lockFeel: null,
   builder: null,
   builderBoard: null,

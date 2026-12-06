@@ -7,6 +7,7 @@ import type { WorldController } from "./controller";
 import { wiredNow, wireFelt, wireSeen } from "./crime-keys";
 import {
   CHOP_YARD,
+  CONTACT_AT,
   FENCE_AT,
   FENCE_CUT,
   FENCE_ID,
@@ -113,6 +114,11 @@ export function crimeMessages(room: Room, c: CrimeHost) {
   room.onMessage("crime:spray", (m: ServerMessages["crime:spray"]) => {
     hud.set({ crimeSpray: Date.now() + m.ms });
     lampFeed(pt() ? "Spray de pimenta nos olhos!" : "Pepper spray in your eyes!", "warn");
+  });
+  // (plan 170 phase 14) a text from Nico: kept on the burner's thread; a warning's said on the feed too
+  room.onMessage("crime:nicosaid", (m: ServerMessages["crime:nicosaid"]) => {
+    hud.set({ crimeTexts: [...hud.get().crimeTexts, m].slice(-6) });
+    if (m.topic === "warn") lampFeed(`${CONTACT_AT.name}: ${pt() ? m.pt : m.en}`, "warn", undefined, 6000);
   });
   // (plan 170 phase 13) I'm being robbed: the card's clock — and how it ended
   room.onMessage("crime:robbing", (m: ServerMessages["crime:robbing"]) => {

@@ -18,6 +18,7 @@ import {
   goodWorth,
   HOT,
   hasPhone,
+  type NicoText,
   nerveOf,
   npcWallet,
   orderBase,
@@ -1237,4 +1238,40 @@ test("(170) a player robbed: the hand-over theirs to break (the hands down), tak
   // the first robber again: not their pockets twice
   a.room.send("crime:take", { sid: b.room.sessionId });
   await waitFor(() => a.toasts.some((t) => t.includes("robbed by you already")), 3000);
+});
+
+test("(170) Nico talks at his table: the tools (the picks made whole), the heat — a description, then a name and his warning", async () => {
+  const a = await person(14991, 14991);
+  const { r, q } = await schemaOf(a);
+  assert.ok(r.crime && r.law);
+  const texts: NicoText[] = [];
+  a.room.onMessage("crime:nicosaid", (m: NicoText) => texts.push(m));
+  await hiredAtTheContact(a);
+  a.room.send("crime:nico", { topic: "tools" });
+  await waitFor(() => texts.some((t) => t.topic === "tools"), 3000);
+  assert.ok(texts.at(-1)?.en.includes("a bandana") && !texts.at(-1)?.en.includes("balaclava"), texts.at(-1)?.en);
+  a.room.send("crime:nico", { topic: "heat" });
+  await waitFor(() => texts.some((t) => t.en.includes("Nobody's looking for you")), 3000);
+  a.room.send("crime:nico", { topic: "work" });
+  await waitFor(() => texts.some((t) => t.topic === "work" && t.en.includes("Wallets and tills")), 3000);
+  a.room.send("crime:nico", { topic: "tip" });
+  await waitFor(() => texts.some((t) => t.topic === "tip"), 3000);
+  // covered, unseen: wanted on a description — no warning
+  a.room.send("crime:mask", { kind: "bandana" });
+  await waitFor(() => a.crime?.mask === "bandana" && a.crime?.maskSeen === false, 3000);
+  r.law.filed?.("theft", { uid: q.uid, name: q.name }, { level: q.level, x: q.x, y: q.y }, "someone");
+  await waitFor(() => a.law?.anon === true, 3000);
+  a.room.send("crime:nico", { topic: "heat" });
+  await waitFor(() => texts.some((t) => t.en.includes("on a description")), 3000);
+  assert.ok(!texts.some((t) => t.topic === "warn"));
+  // bare at the next: their name — the burner's warning
+  a.room.send("crime:mask", {});
+  await waitFor(() => a.crime?.mask === "", 3000);
+  r.law.filed?.("holdup", { uid: q.uid, name: q.name }, { level: q.level, x: q.x, y: q.y }, "someone");
+  await waitFor(() => texts.some((t) => t.topic === "warn" && t.en.includes("your name")), 3000);
+  assert.equal(r.law.named?.(q.uid), true);
+  // away from his table: he doesn't talk
+  await standAt(a, FIELD.x, FIELD.z + 80);
+  a.room.send("crime:nico", { topic: "work" });
+  await waitFor(() => a.toasts.some((t) => t.includes("Nico talks at his table")), 3000);
 });

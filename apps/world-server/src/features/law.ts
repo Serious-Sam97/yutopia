@@ -189,6 +189,8 @@ export interface LawHooks {
   downed(p: Player): void;
   woke(p: Player): void;
   stars(uid: number): number;
+  /** (plan 170 phase 14) wanted by their name (false: not wanted, or as an unknown suspect) */
+  named?: (uid: number) => boolean;
   /** (plan 153 F5a) stars off — a change of clothes no officer saw (none seeing them now): false if seen or none */
   ease(p: Player, n: number): boolean;
   /** on police duty (the badge's rules ask) */
@@ -590,11 +592,14 @@ registerFeature((room: WorldRoom) => {
     // (plan 170 phase 12, F5a: the face covered at it — a description, no name; bare at any of it, they're named)
     const who = playerOf(pd.uid);
     const covered = !!who && !!room.crime?.masked?.(who);
+    const wasNamed = r.stars > 0 && !r.anon;
     if (r.stars <= 0) {
       r.since = now;
       r.unclean = false;
       r.anon = covered;
     } else if (!covered) r.anon = false;
+    // (plan 170 phase 14: the police have a name they hadn't — the burner's warning)
+    if (!r.anon && !wasNamed) room.crime?.named?.(pd.uid);
     r.stars = starsAfter(r.stars, pd.kind);
     r.charges = [...r.charges.filter((k) => k !== pd.kind), pd.kind].slice(-6);
     // (the circle where it was done — an officer seeing them moves it; plan 152: never centred on them)
@@ -856,6 +861,10 @@ registerFeature((room: WorldRoom) => {
       clear(r);
     },
     stars: (uid) => recs.get(uid)?.stars ?? 0,
+    named: (uid) => {
+      const r = recs.get(uid);
+      return !!r && r.stars > 0 && !r.anon;
+    },
     ease(p, n) {
       const r = recs.get(p.uid);
       if (!r || r.stars <= 0 || r.cuffedBy || r.jail || Date.now() - r.seenAt < 2500 * T) return false;

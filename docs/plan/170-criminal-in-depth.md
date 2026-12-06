@@ -423,3 +423,16 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Tests: world-server (begun and broken by the hands down — nothing taken, said; let run — §500 of §700, hot; down —
   searched by another, what's left; the first robber refused the pair's half hour). `CrimeHooks.robMs` (the tests').
   Left: a downed player's sack is the Drop it fell as (phase 6), not the search's; no clip for the reach (18).
+- **Phase 14 — Nico and the job** (F9a). **Nico talks** (`crime:nico`, at his table: within 4.5 m, `NICO`): four
+  things to ask (`NICO_TOPICS`, `NICO_WORDS` — chips on the burner's thread, which the counter's modal shows) —
+  **work** (what he heard of the last job that paid — "Clean.", "They're looking, but not for a name.", "Sloppy —
+  they've your name." — and the list's count, or what the rank still waits for), **a tip** (today's till and mark,
+  with a waypoint: `tips().tillXY/markXY`, "Show"), **the heat** (nobody; stars on a description — "other clothes,
+  another car, nobody watching"; stars and a name; how much Dino keeps of the cash now; the back room said),
+  **the tools** (the picks made whole from rank 2; the rank's tools named, `RANK_TOOLS`, `toolsOf`). Said aloud
+  (his bubble) and kept as a text (`crime:nicosaid`, `NicoText`, `hud.crimeTexts`: the last six). **The burner's
+  warning**: the police have a name they hadn't (`LawHooks.named`, `CrimeHooks.named` from the law's report) — a
+  text and a buzz, on the feed in red. Away from his table he doesn't talk (said).
+  Tests: world-server (the tools at rank 1, the heat with nobody looking, work under rank 2, a tip; covered: a
+  description and no warning; bare at the next: the warning; off his table: refused).
+  Left: the lines are fixed, not a tree; a tip's waypoint is the building's middle, not its door.

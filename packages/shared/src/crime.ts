@@ -250,6 +250,41 @@ export const hasPhone = (key: string): boolean => hash01(`has:phone:${key}`) < 0
 /** The phone asked for after the rest: its own hand-over (ms). Someone down searched: kneeling by them this long. */
 export const PHONE_MS = 900;
 export const SEARCH_MS = 3000;
+// ── (plan 170 phase 14, F9a) Nico and the job ───────────────────────────────────
+/** What Nico's asked: work (the list, what he heard of the last job), a tip (today's, its place), the heat (what the
+ *  police have — a name, a description, nothing — and how warm the cash is), the tools (the picks made whole, what
+ *  the rank carries). At his table: within `reach` m of him. */
+export const NICO_TOPICS = ["work", "tip", "heat", "tools"] as const;
+export type NicoTopic = (typeof NICO_TOPICS)[number];
+export const NICO = { reach: 4.5 } as const;
+export const NICO_WORDS: Record<NicoTopic, [string, string]> = {
+  work: ["Any work?", "Tem trabalho?"],
+  tip: ["Heard anything?", "Ouviu alguma coisa?"],
+  heat: ["How hot am I?", "Quão quente estou?"],
+  tools: ["I need tools.", "Preciso de ferramentas."],
+};
+/** The tools of a rank, named (what Nico hands over or vouches for). */
+export const RANK_TOOLS: readonly { rank: number; name: [string, string] }[] = [
+  { rank: 1, name: ["a bandana", "uma bandana"] },
+  { rank: 2, name: ["a set of picks", "um jogo de gazuas"] },
+  { rank: 3, name: ["the slim jim", "a haste"] },
+  { rank: 3, name: ["the snips", "o alicate"] },
+  { rank: 3, name: ["a balaclava", "uma balaclava"] },
+  { rank: 4, name: ["the drill", "a furadeira"] },
+  { rank: 5, name: ["cold plates at Dino's", "placas frias com o Dino"] },
+  { rank: 5, name: ["my back room", "meu quarto dos fundos"] },
+];
+export const toolsOf = (rank: number, pt: boolean): string[] =>
+  RANK_TOOLS.filter((t) => rank >= t.rank).map((t) => t.name[pt ? 1 : 0]);
+/** A text from Nico as the burner keeps it. */
+export interface NicoText {
+  topic: NicoTopic | "warn";
+  en: string;
+  pt: string;
+  at: number;
+  way?: { x: number; y: number; name: string };
+}
+
 /** (plan 170 phase 13, F10a) A player robbed: hands up, the hand-over takes this long — theirs to break (a step
  *  off, `step` m; the hands down: a draw, at their risk); down, they're searched (SEARCH_MS). The §500 cap and the
  *  pair's half hour stay. */
@@ -672,7 +707,14 @@ export interface CrimeBoard {
   ordersAt: number;
   /** (plan 153 phase 6) the contact's tips (rank 1 up): today's fattest till (a building's name), a mark with a fat
    *  wallet (a townsperson's name and where they live or work) */
-  tips?: { till: string; mark: string; markAt: string } | null;
+  tips?: {
+    till: string;
+    mark: string;
+    markAt: string;
+    /** (plan 170 phase 14) where each is: the till's door, the mark's place — a waypoint's */
+    tillXY?: { x: number; y: number };
+    markXY?: { x: number; y: number };
+  } | null;
 }
 /** What the server tells me of my crimes (`crime`). */
 export interface CrimeSelf {
