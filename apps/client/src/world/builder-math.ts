@@ -206,3 +206,7 @@ export function leanSeen(lean: number, look: number): "away" | "toward" | "left"
 
 /** (plan 171 phase 3; shared `BUCK_REACH`'s copy) how near a lying trunk's line a swing is struck */
 export const BUCK_REACH = 2.2;
+
+/** (plan 171 phase 5; shared `MILL`'s copies) the saw's passes a log, the feed past which the blade binds */
+export const MILL_PASSES = 4;
+export const MILL_BIND = 0.88;

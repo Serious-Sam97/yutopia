@@ -190,3 +190,11 @@ test("a tree's lean is shared's; the plumb line reads it from where I look (plan
   assert.equal(M.leanSeen(1 + Math.PI / 2, 1), "right");
   assert.equal(M.leanSeen(1 - Math.PI / 2, 1), "left");
 });
+
+test("the saw's copies are shared's", async () => {
+  const S = await import("@yutopia/shared/mill");
+  const M = await import("./builder-math");
+  assert.equal(M.MILL_PASSES, S.MILL.passes);
+  assert.equal(M.MILL_BIND, S.MILL.bindAt);
+  assert.equal(M.BUCK_REACH, (await import("@yutopia/shared/felling")).BUCK_REACH);
+});

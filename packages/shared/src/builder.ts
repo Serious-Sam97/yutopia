@@ -448,6 +448,8 @@ export interface BuilderSelf {
   /** hammering a piece: which, till when (plan 154 F3a: its blows go on while they come — the nails in, of those it
    *  takes) */
   hammer: { piece: string; until: number; nails?: number; of?: number } | null;
+  /** (plan 171 phase 5) the saw under my hand: the logs left, the pass, the feed, whether it's bound */
+  mill?: import("./mill.ts").MillSeen | null;
 }
 /** (plan 171 phase 1) A tree's notches after a blow (`builder:notch`, to everyone): the trunk (its foot and radius), the
  *  face and the back cut (the side from the trunk, the height, how deep), how the blow landed and whose it was. */

@@ -315,3 +315,21 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left (F2a's Jolt is not done): logs are laid things, not bodies — the roll is worked out, not simulated, and a
   shoved log jumps to its rest; no butt log for two, no log cart, no cant hook (the axe's poll does it), no cribs;
   loose logs aren't saved with the world.
+
+### Phase 5 — the saw
+
+- Shared `mill.ts` (pure, `mill.test.ts`): a log is sawn in four passes under a **feed lever** — held, the feed runs
+  up (1.4 s to full); let go, down. Past 88% for 0.45 s the blade **binds**: the motor stalls, the pass is lost,
+  2.5 s to clear it, and that board comes off scorched. A pass at a good pace (mean feed ≥ 0.5) drops two planks, a
+  slow or scorched one one: **4–8 a log** by the hand on the lever.
+- Server: `builder:saw` dogs my log down and starts the motor (1.2 s); `builder:feed {on}` is the lever; the run is
+  stepped by the server (`sawTick`), told to its sawyer in `BuilderSelf.mill` and to everyone as `builder:mill`;
+  each pass is the cut everyone sees (`builder:sawrun`). More logs brought (in the arms, or a bed's backed up) queue
+  behind the one on the carriage. Walk off (4.5 m) and the motor stops: the planks are yours, the logs not sawn lie
+  by the saw. The timed run and its bar are gone.
+- Client: at the saw the mouse button is the lever; the bar is the feed's gauge with the bind line, the pass, the
+  planks so far.
+- Tests: shared "the saw: a steady hand gets eight…"; world-server's two saw tests feed by hand.
+- Left: one wood (logs don't carry their tree's kind: no birch or dead-wood planks); the log isn't rolled on with a
+  cant hook, dogged with a lever or turned between passes (acts: phase 21); no sawdust, no guard, the blade doesn't
+  hurt; one bench.

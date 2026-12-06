@@ -31,6 +31,7 @@
     "./lock": "./src/lock.ts",
     "./builder": "./src/builder.ts",
     "./felling": "./src/felling.ts",
+    "./mill": "./src/mill.ts",
     "./cases": "./src/cases.ts",
     "./glyphs": "./src/glyphs.ts",
     "./christmas": "./src/christmas.ts",

@@ -1,9 +1,9 @@
 "use client";
 
 import { fmtMoney } from "@yutopia/shared/jobs";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
-import { contractLine } from "@/world/builder-math";
+import { contractLine, MILL_BIND, MILL_PASSES } from "@/world/builder-math";
 import { useHud } from "@/world/store";
 
 // (plan 148) The builder's work on the lamp HUD: my contract's card top left (Transport's errand's look: the plot, the
@@ -31,8 +31,7 @@ export function LampBuilder() {
   const lean = useHud((s) => s.builderLean);
   const [, tick] = useState(0);
   // (when the hammer's act began: the server says only till when)
-  const sawFrom = useRef<{ key: string; at: number }>({ key: "", at: 0 });
-  const busy = !!self && (self.sawUntil > Date.now() || !!self.hammer);
+  const busy = !!self && (!!self.mill || !!self.hammer);
   useEffect(() => {
     if (!busy && !buildHammer) return;
     const id = setInterval(() => tick((n) => n + 1), 100);
@@ -41,7 +40,7 @@ export function LampBuilder() {
   const pt = lang() === "pt";
   const now = Date.now();
   const c = self?.contract ?? null;
-  let bar: { label: string; k: number } | null = null;
+  let bar: { label: string; k: number; red?: number } | null = null;
   if (draw > 0) bar = { label: pt ? "Machado puxado — solte para golpear" : "Axe drawn — let go to strike", k: draw };
   else if (self?.chop && self.chop.of > 0)
     bar = {
@@ -69,15 +68,19 @@ export function LampBuilder() {
       }${self.chop.set ? (pt ? " · linha marcada" : " · line set") : lean ? ` · ${LEAN[lean][pt ? 1 : 0]}` : ""}`,
       k: self.chop.k ?? self.chop.hits / self.chop.of,
     };
-  else if (self && self.sawUntil > now) {
-    // (a run of several logs takes longer than one: the bar from when this run began, as the hammer's)
-    const key = `saw|${self.sawUntil}`;
-    if (sawFrom.current.key !== key) sawFrom.current = { key, at: self.sawFrom ?? now };
-    const from = sawFrom.current.at;
-    const n = self.sawLogs ?? 1;
+  else if (self?.mill) {
+    // (plan 171 phase 5: the saw by hand — the feed's gauge, its red end where the blade binds)
+    const m = self.mill;
     bar = {
-      label: pt ? `Serrando ${n} tora${n === 1 ? "" : "s"}` : `Sawing ${n} log${n === 1 ? "" : "s"}`,
-      k: (now - from) / Math.max(1, self.sawUntil - from),
+      label: m.bound
+        ? pt
+          ? "Travou — limpando a lâmina…"
+          : "Bound — clearing the blade…"
+        : `${pt ? "Serra" : "Saw"} · ${pt ? "passada" : "pass"} ${m.pass + 1}/${MILL_PASSES} · ${m.planks} ${
+            pt ? "tábuas" : "planks"
+          }${m.logs > 1 ? ` · +${m.logs - 1} ${pt ? "toras" : "logs"}` : ""} · ${pt ? "segure o botão: avanço" : "hold the button: feed"}`,
+      k: m.rate,
+      red: MILL_BIND,
     };
   } else if (self?.hammer && (self.hammer.of ?? 0) > 0) {
     const { nails = 0, of = 1 } = self.hammer;
@@ -130,8 +133,26 @@ export function LampBuilder() {
           data-lamp-builder-bar={bar.label}
         >
           <span>{bar.label}</span>
-          <span className="l-errand-bar" style={{ width: 160 }}>
-            <i style={{ width: `${Math.round(Math.max(0, Math.min(1, bar.k)) * 100)}%`, background: "#f3d27a" }} />
+          <span className="l-errand-bar" style={{ width: 160, position: "relative" }}>
+            <i
+              style={{
+                width: `${Math.round(Math.max(0, Math.min(1, bar.k)) * 100)}%`,
+                background: bar.red !== undefined && bar.k > bar.red ? "var(--l-red)" : "#f3d27a",
+                transition: bar.red !== undefined ? "width 0.2s linear" : undefined,
+              }}
+            />
+            {bar.red !== undefined && (
+              <b
+                style={{
+                  position: "absolute",
+                  left: `${Math.round(bar.red * 100)}%`,
+                  top: -2,
+                  bottom: -2,
+                  width: 2,
+                  background: "var(--l-red)",
+                }}
+              />
+            )}
           </span>
         </div>
       )}

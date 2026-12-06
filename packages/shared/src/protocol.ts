@@ -360,6 +360,8 @@ export interface ClientMessages {
   /** (plan 171 phase 4) a log on the ground shoved with the tool in hand: it rolls */
   "builder:roll": { id: string };
   "builder:saw": Record<string, never>;
+  /** (plan 171 phase 5) the saw's feed lever: held, let go */
+  "builder:feed": { on: boolean };
   "builder:millload": { car: string };
   "builder:tools": Record<string, never>;
   "builder:buy": { what: "bricks" | "glass" };
@@ -1264,6 +1266,8 @@ export interface ServerMessages {
   /** (plan 171 phase 3) a lying trunk and how far it's worked (freed = n: gone) */
   "builder:trunk": import("./felling.ts").TrunkSeen;
   "builder:sawrun": SawRun;
+  /** (plan 171 phase 5) the saw as it runs under someone's hand (logs 0: stopped) */
+  "builder:mill": import("./mill.ts").MillSeen;
   "builder:sites": Site[];
   // (plan 149) my case as I know it (null: none); an offer (a client with a case: null, gone); the War Room's wall (to
   // whoever's in it; null: bare); a clue found just now (its moment); the case won (the pay, the truth); my UV; God

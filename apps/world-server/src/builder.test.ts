@@ -301,7 +301,12 @@ test("hired by the foreman, the rack's tools; a tree felled with the axe falls, 
   await waitFor(() => me(a.room).held === "load_log");
   await standAt(a, SAW.x, SAW.y - 0.8);
   a.room.send("builder:saw", {});
-  await waitFor(() => (a.self?.sawUntil ?? 0) > 0);
+  // (plan 171 phase 5: sawn by hand — the lever held and eased, a pass at a time; a steady hand: eight a log)
+  await waitFor(() => !!a.self?.mill);
+  for (let k = 0; k < 60 && a.self?.mill; k++) {
+    a.room.send("builder:feed", { on: (a.self?.mill?.rate ?? 0) < 0.7 });
+    await sleep(120);
+  }
   await waitFor(() => has(a, "planks") >= PLANKS_PER_LOG, 4000);
   assert.equal(me(a.room).held, "");
 });
@@ -558,7 +563,11 @@ test("two on one tree fell it between them; Timber!, and the fall knocks down wh
   a.room.send("dark:pick", { id: log().id });
   await waitFor(() => me(a.room).held === "load_log");
   a.room.send("builder:saw", {});
+  // (plan 171 phase 5: the motor started, the lever held — the pass is the run everyone sees)
+  await waitFor(() => !!a.self?.mill);
+  a.room.send("builder:feed", { on: true });
   await waitFor(() => b.saws.length > 0 && a.saws.length > 0);
+  a.room.send("builder:feed", { on: false });
   assert.equal(b.saws[0].logs, 1);
   assert.ok(b.saws[0].until > b.saws[0].from);
 });

@@ -129,6 +129,7 @@ import {
 } from "@yutopia/shared/grounds";
 import { count, type StackId, takeStack } from "@yutopia/shared/inventory";
 import { rankOf } from "@yutopia/shared/jobs";
+import { MILL, type MillRun, type MillSeen, millStep, newMill } from "@yutopia/shared/mill";
 import { faceByte } from "@yutopia/shared/move";
 import { biOf } from "@yutopia/shared/npc";
 import { bi } from "@yutopia/shared/say";
@@ -260,10 +261,6 @@ interface LyingTrunk {
 interface Self {
   chop: BuilderSelf["chop"];
   chopAt: number;
-  sawUntil: number;
-  sawFrom: number;
-  sawLogs: number;
-  sawN: number;
   /** (F3a) the piece under my hammer: where my first blow at it was struck from */
   nail: { piece: string; contract: string; x: number; y: number } | null;
   swingAt: number;
@@ -308,6 +305,9 @@ registerFeature((room: WorldRoom) => {
   let costsSent = "";
   let sitesSent = "";
   let saw: SawRun | null = null;
+  // (plan 171 phase 5) the saw under someone's hand
+  let mill: { uid: number; run: MillRun; feed: boolean; at: number } | null = null;
+  let millAt = 0;
   let ruiAt = 0;
   let ruiActUntil = 0;
   // (null till first laid: a room's own set laid over whatever the process's Grounds had — a sandbox's in tests)
@@ -334,10 +334,6 @@ registerFeature((room: WorldRoom) => {
       s = {
         chop: null,
         chopAt: 0,
-        sawUntil: 0,
-        sawFrom: 0,
-        sawLogs: 0,
-        sawN: 0,
         nail: null,
         swingAt: 0,
         sent: "",
@@ -441,8 +437,8 @@ registerFeature((room: WorldRoom) => {
     const self: BuilderSelf = {
       contract: c ? { ...boardOf(c), mine: true, pieces: c.pieces } : null,
       chop: s.chop,
-      sawUntil: s.sawUntil,
-      ...(s.sawUntil ? { sawFrom: s.sawFrom, sawLogs: s.sawLogs } : {}),
+      sawUntil: 0,
+      mill: mill?.uid === p.uid ? millSeen() : null,
       hammer:
         s.nail && nailed
           ? {
@@ -1046,25 +1042,58 @@ registerFeature((room: WorldRoom) => {
     if (was === "done") trunks.delete(cell);
   });
 
-  // ── the saw (phase 3; plan 154: one run, seen by everyone) ──
-  const planksFor = (p: Player, logs: number, now: number) => {
-    const s = selfOf(p.uid);
-    const until = now + (SAW_MS * Math.min(3, Math.max(1, logs))) / fast();
-    s.sawFrom = now;
-    s.sawUntil = until;
-    s.sawLogs = logs;
-    s.sawN += logs * PLANKS_PER_LOG;
-    saw = { from: now, until, logs };
-    room.broadcastMsg("builder:sawrun", saw);
-    sendSelf(p);
+  // ── the saw (plan 171 phase 5: by hand — a log dogged down, the motor started, the feed lever held and eased) ──
+  const millSeen = (): MillSeen => ({
+    by: mill ? (playerOf(mill.uid)?.sid ?? "") : "",
+    logs: mill?.run.logs ?? 0,
+    pass: mill?.run.pass ?? 0,
+    k: mill?.run.k ?? 0,
+    rate: mill?.run.rate ?? 0,
+    bound: !!mill && mill.run.bound > Date.now(),
+    planks: mill?.run.planks ?? 0,
+  });
+  const millTell = (now: number) => {
+    millAt = now;
+    room.broadcastMsg("builder:mill", millSeen());
+    const p = mill ? playerOf(mill.uid) : undefined;
+    if (p) sendSelf(p, true);
   };
-  const sawBusy = (p: Player, now: number) => {
-    if (selfOf(p.uid).sawUntil > now) return true;
-    if (saw && saw.until > now) {
-      say(p, "The saw's running — wait for it.", "A serra está trabalhando — espere.", "warn");
-      return true;
+  const millStart = (p: Player, logs: number, now: number) => {
+    mill = { uid: p.uid, run: newMill(logs, now), feed: false, at: now };
+    millTell(now);
+    say(
+      p,
+      "It's dogged down and the motor's running. Hold the feed — ease off before it binds.",
+      "Presa no carro, o motor ligado. Segure o avanço — alivie antes de prender.",
+    );
+  };
+  /** the run's over (done, or its sawyer gone): the planks are theirs, the logs not sawn lie by the saw */
+  const millEnd = (now: number) => {
+    if (!mill) return;
+    const { uid, run } = mill;
+    const p = playerOf(uid);
+    mill = null;
+    saw = null;
+    if (run.logs > 0) room.transport?.lay("log", run.logs, SAW.x - 1.6, SAW.y - 1.2);
+    if (run.planks > 0) {
+      if (p) {
+        give(p, "planks", run.planks);
+        say(
+          p,
+          `${run.planks} planks${run.binds ? ` — ${run.binds} scorched in a bind` : ""}.`,
+          `${run.planks} tábuas${run.binds ? ` — ${run.binds} queimada(s) numa travada` : ""}.`,
+        );
+        if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.saw * Math.ceil(run.planks / PLANKS_PER_LOG));
+      } else room.survival?.drop("planks", run.planks, SAW.x, SAW.y, 0, 0, uid);
     }
-    return false;
+    room.broadcastMsg("builder:mill", millSeen());
+    if (p) sendSelf(p, true);
+    void now;
+  };
+  const sawBusy = (p: Player) => {
+    if (!mill) return false;
+    if (mill.uid !== p.uid) say(p, "The saw's running — wait for it.", "A serra está trabalhando — espere.", "warn");
+    return true;
   };
   room.on("builder:saw", (client) => {
     const p = ready(client);
@@ -1073,9 +1102,20 @@ registerFeature((room: WorldRoom) => {
     if (!near(p, SAW.x, SAW.y, SAW.r + 0.6)) return;
     const h = room.transport?.hands(p);
     if (h?.cargo !== "log") return say(p, "Bring a log to the saw.", "Traga uma tora pra serra.", "warn");
-    if (sawBusy(p, now)) return;
+    // (another log rolled on behind the one I'm sawing)
+    if (mill?.uid === p.uid) {
+      room.transport?.takeHands(p);
+      mill.run.logs += h.n;
+      return millTell(now);
+    }
+    if (sawBusy(p)) return;
     room.transport?.takeHands(p);
-    planksFor(p, h.n, now);
+    millStart(p, h.n, now);
+  });
+  room.on("builder:feed", (client, m) => {
+    const p = ready(client);
+    if (!p || mill?.uid !== p.uid) return;
+    mill.feed = !!m?.on;
   });
   room.on("builder:millload", (client, m) => {
     const p = room.state.players.get(client.sessionId);
@@ -1090,27 +1130,41 @@ registerFeature((room: WorldRoom) => {
     if (!car.may(p)) return say(p, "That's not your load.", "Essa carga não é sua.", "warn");
     if ((room.transport?.aboard(car.key, "log") ?? 0) <= 0)
       return say(p, "No logs in it.", "Não tem toras nele.", "warn");
-    if (sawBusy(p, now)) return;
+    if (mill && mill.uid !== p.uid) return void sawBusy(p);
     const n = room.transport?.takeAboard(car.key, "log") ?? 0;
     if (n <= 0) return;
-    planksFor(p, n, now);
-    say(p, `${n} log${n === 1 ? "" : "s"} through the saw.`, `${n} tora${n === 1 ? "" : "s"} na serra.`);
+    // (rolled off the bed to the saw's side: sawn one after the other, by hand — get out and take the lever)
+    if (mill) mill.run.logs += n;
+    else millStart(p, n, now);
+    say(
+      p,
+      `${n} log${n === 1 ? "" : "s"} at the saw. Take the lever.`,
+      `${n} tora${n === 1 ? "" : "s"} na serra. Pegue a alavanca.`,
+    );
   });
   const sawTick = (now: number) => {
-    for (const [uid, s] of selves) {
-      if (!s.sawN || s.sawUntil > now) continue;
-      const p = playerOf(uid);
-      if (p) {
-        give(p, "planks", s.sawN);
-        say(p, `${s.sawN} planks.`, `${s.sawN} tábuas.`);
-        if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.saw * Math.ceil(s.sawN / PLANKS_PER_LOG));
-      }
-      s.sawN = 0;
-      s.sawUntil = 0;
-      s.sawLogs = 0;
-      if (p) sendSelf(p);
+    if (!mill) return;
+    const dt = Math.min(0.25, (now - mill.at) / 1000);
+    mill.at = now;
+    const p = playerOf(mill.uid);
+    // (its sawyer gone from the lever: the motor's stopped, what's sawn is theirs)
+    if (!p || p.hp <= 0 || (!riding(p) && !near(p, SAW.x, SAW.y, MILL.reach))) return millEnd(now);
+    const feed = mill.feed && !riding(p);
+    const was = mill.run.k;
+    const what = millStep(mill.run, feed, dt, now, fast());
+    if (what === "bind")
+      say(p, "It bound — you fed it too fast. Clearing…", "Travou — avanço rápido demais. Limpando…", "warn");
+    if (what === "done") return millEnd(now);
+    // (a pass begun: the cut seen by everyone, as long as a good pace takes)
+    if (was === 0 && mill.run.k > 0) {
+      saw = { from: now, until: now + (MILL.passS / 0.7) * 1000, logs: 1 };
+      room.broadcastMsg("builder:sawrun", saw);
     }
-    if (saw && saw.until <= now) saw = null;
+    if (what === "bind" && saw) {
+      saw = { from: now, until: now, logs: 1 };
+      room.broadcastMsg("builder:sawrun", saw);
+    }
+    if (what || now - millAt >= 200) millTell(now);
   };
   // (loose loads in vehicles: a car's logs by its key, its bundles of planks as "t:<key>")
   const aboardOf: Record<"log" | "timber", Record<string, number>> = { log: {}, timber: {} };
@@ -2117,11 +2171,14 @@ registerFeature((room: WorldRoom) => {
       watching.delete(client.sessionId);
       greeted.delete(p.uid);
       if (isTool(p.held)) p.held = "";
-      const s = selves.get(p.uid);
-      if (s?.sawN) {
-        // (what was in the saw: theirs at the saw)
-        room.survival?.drop("planks", s.sawN, SAW.x, SAW.y, 0, 0, p.uid);
-        s.sawN = 0;
+      // (what was in the saw: theirs at the saw)
+      if (mill?.uid === p.uid) {
+        const { run } = mill;
+        mill = null;
+        saw = null;
+        if (run.planks > 0) room.survival?.drop("planks", run.planks, SAW.x, SAW.y, 0, 0, p.uid);
+        if (run.logs > 0) room.transport?.lay("log", run.logs, SAW.x - 1.6, SAW.y - 1.2);
+        room.broadcastMsg("builder:mill", millSeen());
       }
       selves.delete(p.uid);
     },

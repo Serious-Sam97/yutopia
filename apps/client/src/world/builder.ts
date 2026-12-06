@@ -436,8 +436,28 @@ export function builderKey(c: BuilderHost, e: KeyboardEvent): boolean {
 }
 
 /** The left button with a tool in my hands: its swing (before the dark's own mousedown — a gun's). */
+/** (plan 171 phase 5) the saw's feed lever under my hand: the button held */
+let feeding = false;
+let feedHooked = false;
 export function builderMouse(c: BuilderHost, e: MouseEvent): boolean {
   if (e.button !== 0) return false;
+  if (hud.get().builder?.mill) {
+    const hh = hud.get();
+    if (hh.build.on || hh.panel.kind || hh.menu || c.cars?.inCar()) return false;
+    feeding = true;
+    c.send("builder:feed", { on: true });
+    if (!feedHooked) {
+      feedHooked = true;
+      const off = () => {
+        if (!feeding) return;
+        feeding = false;
+        host?.send("builder:feed", { on: false });
+      };
+      window.addEventListener("mouseup", (u) => u.button === 0 && off());
+      window.addEventListener("blur", off);
+    }
+    return true;
+  }
   if (!isToolKind(heldOf(c))) return false;
   const h = hud.get();
   if (h.build.on || h.panel.kind || h.menu) return false;
