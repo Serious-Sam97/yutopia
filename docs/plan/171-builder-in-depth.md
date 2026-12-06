@@ -303,3 +303,15 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Tests: shared "a lying trunk…"; world-server: no logs till it's bucked, a log a cut.
 - Left: no brush piles (the limbs just go); the cuts aren't marked along the trunk; no bucksaw; someone who arrives
   after the fall doesn't see the trunk (they can't buck it either: it rots); logs don't roll (phase 4).
+
+### Phase 4 — logs
+
+- A log freed on a slope **rolls** across its length to where the land levels, or to a trunk in its way (shared
+  `rollRest`: starts past a 16% fall, stops under 8%, 14 m at most) — the server's, worked out as it's laid.
+- **Shoved**: with a tool in hand, a swing at a log on the ground rolls it 1.5 m away from me and on down any slope
+  (`builder:roll`; the aim says "Roll the log" when there's no tree or trunk before me).
+- Already there from plans 148/159/168 and kept: a log on the shoulder, thrown down, beds by their measure, straps.
+- Tests: shared "a log on a slope…"; world-server: the shove.
+- Left (F2a's Jolt is not done): logs are laid things, not bodies — the roll is worked out, not simulated, and a
+  shoved log jumps to its rest; no butt log for two, no log cart, no cant hook (the axe's poll does it), no cribs;
+  loose logs aren't saved with the world.

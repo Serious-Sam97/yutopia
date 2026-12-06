@@ -11,6 +11,7 @@ import {
   lineSet,
   newCut,
   newTrunk,
+  rollRest,
   trunkDist,
   workTrunk,
 } from "./felling.ts";
@@ -89,4 +90,15 @@ test("a lying trunk: limbed in three swings, then two a cut — a log each, the 
   // beside it half way along: near; past its top: far
   assert.ok(trunkDist(0, 0, 0, 10, 5, 1) < 1.01);
   assert.ok(trunkDist(0, 0, 0, 10, 14, 0) > 3.9);
+});
+
+test("a log on a slope rolls across its length to where the land levels, or to what's in its way; on the flat it stays", () => {
+  // the land falls to the east (x) till x = 6, then it's flat; the log lies north–south (yaw π/2)
+  const g = (x: number) => (x < 6 ? (6 - x) * 0.3 : 0);
+  const r = rollRest(0, 0, Math.PI / 2, g);
+  assert.ok(r.x >= 6 && r.x <= 7, `at the foot of the slope: ${r.x}`);
+  assert.equal(rollRest(0, 0, Math.PI / 2, () => 0).rolled, 0);
+  // lying along the fall line it doesn't roll
+  assert.equal(rollRest(0, 0, 0, g).rolled, 0);
+  assert.ok(rollRest(0, 0, Math.PI / 2, g, (x) => x > 2.2).x <= 2.2);
 });

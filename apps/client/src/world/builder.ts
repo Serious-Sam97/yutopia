@@ -229,6 +229,7 @@ const trunks = new Map<string, ServerMessages["builder:trunk"]>();
 type Aim =
   | { kind: "chop"; cell: string; x: number; y: number; z: number; label: string; h: number }
   | { kind: "buck"; cell: string; x: number; y: number; z: number; label: string }
+  | { kind: "roll"; id: string; x: number; y: number; z: number }
   | { kind: "hammer"; piece: ContractPiece }
   | { kind: "smash"; piece: ContractPiece }
   | { kind: "wall"; wall: string; level: number; x: number; y: number; z: number }
@@ -265,6 +266,11 @@ function aimOf(c: BuilderHost, tool: ToolKind): Aim | null {
           label:
             k.limbs > 0 ? (P ? "galhos" : "limbs") : P ? `tora ${k.freed + 1}/${k.n}` : `log ${k.freed + 1}/${k.n}`,
         };
+      }
+      // (phase 4: a log on the ground by me — shoved with the axe's poll, it rolls)
+      for (const d of c.room?.state.drops?.values() ?? []) {
+        if (d.item !== "load:log" || Math.hypot(d.x - at.x, d.y - at.y) > 2) continue;
+        return { kind: "roll", id: String(d.id), x: d.x, y: d.y, z: at.z + 0.2 };
       }
       return null;
     }
@@ -402,6 +408,7 @@ export function builderSwingNow(c: BuilderHost, draw?: number): boolean {
   if (!aim) return true;
   // (plan 171 phase 1: the axe lands where the crosshair is on the trunk, as hard as it was drawn)
   if (aim.kind === "buck") c.send("builder:buck", { cell: aim.cell });
+  else if (aim.kind === "roll") c.send("builder:roll", { id: aim.id });
   else if (aim.kind === "chop")
     c.send("builder:chop", { cell: aim.cell, h: aim.h, ...(draw === undefined ? {} : { draw: Math.round(draw) }) });
   else if (aim.kind === "hammer") c.send("builder:hammer", { piece: aim.piece.id });
@@ -674,6 +681,12 @@ export function builderPrompt(c: BuilderHost): Prompt | null {
       objectId: `builder:swing|trunk:${aim.cell}`,
       kind: "builder:swing",
       label: `${P ? "Traçar" : "Buck"} · ${aim.label}`,
+    };
+  if (aim.kind === "roll")
+    return {
+      objectId: `builder:swing|roll:${aim.id}`,
+      kind: "builder:swing",
+      label: P ? "Rolar a tora" : "Roll the log",
     };
   if (aim.kind === "hammer")
     return {

@@ -273,6 +273,26 @@ test("hired by the foreman, the rack's tools; a tree felled with the axe falls, 
   }
   assert.equal(seen[seen.length - 1].freed, tr.n, "bucked through");
   assert.equal(logs().length, tr.n, "a log a cut");
+  // (phase 4: a log shoved with the axe rolls across its length, away from who shoved it — from whichever side no
+  // tree's in its way)
+  {
+    const l0 = logs()[0];
+    const [x0, y0] = [l0.x, l0.y];
+    const yaw = tr.yaw;
+    let side = 0;
+    for (const sd of [1, -1]) {
+      await standAt(a, x0 + Math.sin(yaw) * 1.2 * sd, y0 - Math.cos(yaw) * 1.2 * sd);
+      await sleep(600);
+      a.room.send("builder:roll", { id: l0.id });
+      await sleep(700);
+      if (Math.hypot(l0.x - x0, l0.y - y0) > 0.4) {
+        side = sd;
+        break;
+      }
+    }
+    assert.ok(side, "it rolled");
+    assert.ok(((l0.x - x0) * -Math.sin(yaw) + (l0.y - y0) * Math.cos(yaw)) * side > 0.4, "away from me, across it");
+  }
   const log = logs()[0];
   a.room.send("builder:hold", { tool: null });
   await waitFor(() => me(a.room).held === "");

@@ -108,6 +108,8 @@ import {
   lineSet,
   newCut,
   newTrunk,
+  ROLL,
+  rollRest,
   blow as strike,
   TIMBER_HEARD,
   TRUNK_ROTS,
@@ -980,6 +982,46 @@ registerFeature((room: WorldRoom) => {
       n: t.work.n,
     };
   };
+  // (plan 171 phase 4: a log freed on a slope rolls across its length to where the land levels, or a trunk stops it)
+  const logHit = (x: number, z: number) => {
+    const t = treeAtCell(treeCellKey({ x, z }));
+    return !!t && t.s > SAPLING_MAX && Math.hypot(t.x - x, t.z - z) < treeSize(t).r + 0.3;
+  };
+  const layLog = (x: number, z: number, yaw: number) => {
+    const r = rollRest(x, z, yaw, heightAt, logHit);
+    room.transport?.lay("log", 1, r.x, r.z, yaw);
+  };
+  room.on("builder:roll", (client, m) => {
+    const p = ready(client);
+    if (!p || !isTool(p.held) || p.level !== 0 || riding(p)) return;
+    const now = Date.now();
+    const s = selfOf(p.uid);
+    if (now - s.swingAt < SWING_GAP) return;
+    const d = room.state.drops.get(String(m?.id ?? ""));
+    if (!d || d.item !== "load:log" || d.level !== 0) return;
+    const dist = Math.hypot(d.x - p.x, d.y - p.y);
+    if (dist > ROLL.reach || dist < 0.05) return;
+    s.swingAt = now;
+    swung(p);
+    // (shoved across its length, away from who shoved it; then on down any slope)
+    const deg = Number(/~h(\d+)/.exec(d.id)?.[1] ?? Number.NaN);
+    const yaw = Number.isFinite(deg) ? (deg * Math.PI) / 180 : Math.atan2(d.y - p.y, d.x - p.x) + Math.PI / 2;
+    const ax = -Math.sin(yaw);
+    const az = Math.cos(yaw);
+    const way = ax * (d.x - p.x) + az * (d.y - p.y) >= 0 ? 1 : -1;
+    let x = d.x;
+    let z = d.y;
+    for (let k = 0; k < 3; k++) {
+      const nx = x + ax * way * (ROLL.shove / 3);
+      const nz = z + az * way * (ROLL.shove / 3);
+      if (logHit(nx, nz)) break;
+      x = nx;
+      z = nz;
+    }
+    const r = rollRest(x, z, yaw, heightAt, logHit);
+    d.x = r.x;
+    d.y = r.z;
+  });
   room.on("builder:buck", (client, m) => {
     const p = ready(client);
     if (!p || p.held !== "axe" || p.level !== 0 || riding(p)) return;
@@ -995,7 +1037,7 @@ registerFeature((room: WorldRoom) => {
     const was = workTrunk(t.work);
     if (was === "log" || was === "done") {
       const at = logSpots(t.tree, t.yaw, t.work.n, t.reach)[t.work.freed - 1];
-      if (at) room.transport?.lay("log", 1, at.x, at.z, at.yaw);
+      if (at) layLog(at.x, at.z, at.yaw);
       if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.buck);
     }
     room.broadcastMsg("builder:trunk", trunkSeen(cell));

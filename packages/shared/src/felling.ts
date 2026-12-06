@@ -161,3 +161,39 @@ export interface TrunkSeen {
   freed: number;
   n: number;
 }
+
+// ── (phase 4) logs on the land ──
+/** A log rolls across its length where the land falls more than `starts` (rise over run) and stops where it's under
+ *  `stops`, at something in its way, or after `far` m; a shove with a tool rolls it `shove` m first. */
+export const ROLL = { starts: 0.16, stops: 0.08, far: 14, step: 0.5, shove: 1.5, reach: 2 } as const;
+/** Where a log lying at (x, z) along `yaw` comes to rest: rolled downhill across its length while the land's steep
+ *  enough. `ground`: the land's height; `hit`: whether a point's in its way. */
+export function rollRest(
+  x: number,
+  z: number,
+  yaw: number,
+  ground: (x: number, z: number) => number,
+  hit: (x: number, z: number) => boolean = () => false,
+): { x: number; z: number; rolled: number } {
+  // across its length: the two ways it may roll
+  const ax = -Math.sin(yaw);
+  const az = Math.cos(yaw);
+  let rolled = 0;
+  let going = false;
+  while (rolled < ROLL.far) {
+    const h = ground(x, z);
+    const a = (h - ground(x + ax * ROLL.step, z + az * ROLL.step)) / ROLL.step;
+    const b = (h - ground(x - ax * ROLL.step, z - az * ROLL.step)) / ROLL.step;
+    const fall = Math.max(a, b);
+    if (fall < (going ? ROLL.stops : ROLL.starts)) break;
+    const s = a >= b ? 1 : -1;
+    const nx = x + ax * ROLL.step * s;
+    const nz = z + az * ROLL.step * s;
+    if (hit(nx, nz)) break;
+    x = nx;
+    z = nz;
+    rolled += ROLL.step;
+    going = true;
+  }
+  return { x, z, rolled };
+}
