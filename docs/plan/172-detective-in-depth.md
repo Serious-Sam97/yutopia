@@ -921,4 +921,33 @@ witness with it; prod builds :3114; `e2e/zz-det172i.mts` per creature, `zz-det17
 - **Left, as they are:** fingers are library shapes, not captures; the acts' half step under the bend; on snow the
   drawn surface sits a little under the land, a knelt knee reads a finger above it; the not-seen-live of the eighth.
 
+## What the ninth left, put right (tenth, 2026-12-06)
+
+Measured on the bones in the world (a probe reads each leg bone's height over its own land), not judged from stills.
+
+- **Bent to a clue, she hung in the air** — the look and the dusting took the capture's hips over today's legs: the
+  feet 10 cm off the ground and 28 cm back (the ninth's "half step" was this). Now `caseOver` gives the hips' turn
+  and place and says `pin`; the motion solves her legs again to the feet she stood on — on her own body where the
+  new runtime has her (`mocap.ts` `pinOnModel`, the life legs' own hips), else the rig's (`blendLegs`). The feet
+  move 0–2 mm and stay at their height on the land. The verse leaves the hips and the legs alone.
+- **The kneel on the land** — the pose is a flat floor's: `person3d.ts` sets the knee on the ground under it and
+  solves the front leg for its foot on the ground under that (near, as the standing feet's). Knee 5.7 cm over its
+  own land (its radius), the front ankle 9.7 (flat). From a camera lying on the snow: both on it. The ninth's "a
+  finger above the snow" was the stills' angle.
+- **Hands** — the look's left hand on the knee (it hung inside the thigh), the verse's page held nearly flat (the
+  fingers behind it, the thumb across: it was a claw). Every hand of the four acts shot from its own wrist.
+- **Another claim is a second try** — `judge` took a second claim under the same proof for "same": a wrong claim
+  called with their routine could never be put right. `Judged.claim`; the shared test presses again.
+- **Seen live now:** the routine's lie in a *generated* case (the probe's folk given day shifts; the town
+  canvassed, the account in three claims, a wrong one, then the right one: "Lie · right" and the owning-up); the
+  plant's cause found and joined (c6 + c7, explained away) on a written matrix case; the hatch; the barn's room from
+  inside; the lit claim. The laid list through the API: a Pest test on in-memory sqlite.
+- **By ear, still not** — no one here hears. The 31 recordings measured instead: peaks −1.9 … −4.1 dB, none starts
+  on silence, lengths as their slots want; two meter takes are bursts of three or four ticks.
+- Checks: shared cases 24, world-server detective 2, client chars/feel/motion/acts137/case-math/graph 67, API
+  structure 1 — green; `tsc` clean in the client and the world-server; biome on the touched files.
+- **Left:** fingers are the hand library's shapes (the captures have no fingers); the barn's room is bare; the live
+  cloth's sleeve rumples at the armpit under a raised arm or a deep bend (plan 135's, every act's); the acts' props
+  weren't in the hands on these stills (the probe sets the act alone).
+
 **Plan 172 is closed.**
