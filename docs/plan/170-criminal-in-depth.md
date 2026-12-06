@@ -490,3 +490,18 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   ("watch ×2 · phone", `crime-math` `GOOD_NAMES`, checked against shared); under a criminal's stars "they have your
   name" when it isn't an unknown suspect's. A crime nobody reported: no card, no star — nothing's said.
 
+### Phase 20 — checks
+
+- Green: shared crime/law/jobs 25; client crime-keys, crime-math, things 15; world-server `crime.test.ts` 19 and
+  `law.test.ts` 25 (one at a time). Pest untouched (nothing of the API's changed since phase 4).
+- Seen live (offline world :2667, prod build :3114, `e2e/zz-crime170.mts`): hired at Nico's table and his texts;
+  Dino's corner with the wares on his table; the bandana on (knotted at the back); each act's pose — the search,
+  the drill and the plates knelt with their tool in the hand, the snips bent in, the muzzle thrust, the butt; the
+  held ones' hands up, frozen, hand to the button, on their knees, the wad out.
+- Found live, fixed: at real speed the mask never came on — the act's length (`JOB_ACT_MS`) was its work's, and
+  `features/social.ts` ended it a tick before the crime's own clock did (the tests run at a tenth: unseen). The
+  same race waited in the snips, the plates, the search. Each act now 600 ms longer than its work.
+- Left: not seen live — a whole hold-up, a till, the lock and the wire, a delivery with the shed's door up (its
+  inside), the sack on the ground; face down set by hand on an NPC didn't lie them down (the server's own path is the
+  tests'); the sounds unheard (picked by title); the lockpick e2e not re-run.
+

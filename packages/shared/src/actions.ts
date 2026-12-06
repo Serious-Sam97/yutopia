@@ -190,16 +190,18 @@ export const JOB_ACT_MS: Record<string, number> = {
   pack: 1200,
   look: 1500,
   refuse: 1700,
+  // (the criminal's: each 600 ms longer than its work — features/crime.ts ends the act itself when the work's done,
+  // and at the same length features/social.ts ended it first: live, the mask never came on)
   // (plan 170 phase 4) kneeling by someone down, going through their pockets
-  "crime-search": 3000,
+  "crime-search": 3600,
   // (plan 170 phase 5) the drill on a safe under the counter
-  "crime-drill": 25_000,
+  "crime-drill": 25_600,
   // (plan 170 phase 8) the snips under a bonnet
-  "crime-snip": 3000,
+  "crime-snip": 3600,
   // (plan 170 phase 10) cold plates fitted, front and back
-  "crime-plates": 4000,
+  "crime-plates": 4600,
   // (plan 170 phase 12) a mask pulled on, or off
-  "crime-mask": 1000,
+  "crime-mask": 1600,
   // (plan 170 phase 18) the muzzle thrust at them with the shout; a gun's butt through a car's window
   "crime-shout": 600,
   "crime-butt": 700,
