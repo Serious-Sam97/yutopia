@@ -300,7 +300,9 @@ it('texts Vortex: he answers in character, and keeps what he says in the world',
     $this->actingAs($ana)->postJson('/api/phone/vortex/lines', ['text' => 'stop poking me.'])->assertOk();
     expect(Message::whereNull('user_id')->count())->toBe(2);
     $call = $this->actingAs($ana)->postJson('/api/phone/vortex/call', ['said' => []])->assertOk();
-    expect($call->json('line'))->toBeString()->and($call->json('hangup'))->toBeBool();
+    expect($call->json('line'))->toBeString()->and($call->json('hangup'))->toBeBool()
+        // (plan 173) both languages, "en\x1fpt": the phone says the page's
+        ->and(substr_count($call->json('line'), "\x1f"))->toBe(1);
     $this->actingAs($ana)->postJson('/api/phone/vortex/call', ['said' => ['a', 'b']])->assertOk()->assertJsonPath('hangup', true);
 });
 

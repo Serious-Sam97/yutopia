@@ -330,28 +330,38 @@ class Vortex
     {
         $nick = $this->nick($user);
         $n = count($said);
+        // (plan 173) each line in both languages, "en\x1fpt" (the cast's way): the phone shows and says the page's
         $pools = [
             0 => [
-                ["you CALLED me? nobody calls anymore. unless they're dying. are you dying? don't answer that.", 'shocked'],
-                ["vortex's line. you have reached the void. the void is busy. what.", 'smug'],
-                ["{$nick}. i was eating static. this better be good.", 'judging'],
+                ["you CALLED me? nobody calls anymore. unless they're dying. are you dying? don't answer that.", 'shocked',
+                    'você me LIGOU? ninguém liga mais. só quem tá morrendo. você tá morrendo? não responde.'],
+                ["vortex's line. you have reached the void. the void is busy. what.", 'smug',
+                    'linha do vortex. você ligou pro vazio. o vazio tá ocupado. que foi.'],
+                ["{$nick}. i was eating static. this better be good.", 'judging',
+                    "{$nick}. eu tava comendo estática. é bom que seja importante."],
             ],
             1 => [
-                ['the line is clear. that\'s new. someone must be listening. hi, someone.', 'paranoid'],
-                ['i can hear the room behind you. it\'s judging you too. we agree on things.', 'sideeye'],
-                ["you're on the phone with me instead of working. bold strategy, {$nick}.", 'hungry'],
+                ['the line is clear. that\'s new. someone must be listening. hi, someone.', 'paranoid',
+                    'a linha tá limpa. isso é novo. alguém deve estar ouvindo. oi, alguém.'],
+                ['i can hear the room behind you. it\'s judging you too. we agree on things.', 'sideeye',
+                    'dá pra ouvir a sala atrás de você. ela também te julga. a gente concorda em coisas.'],
+                ["you're on the phone with me instead of working. bold strategy, {$nick}.", 'hungry',
+                    "você tá no telefone comigo em vez de trabalhar. estratégia ousada, {$nick}."],
             ],
             2 => [
-                ['anyway. i have to go haunt a printer.', 'bored'],
-                ["this call is being recorded. on tape. it'll play at your funeral. bye.", 'malicious'],
-                ["ok i'm hanging up. *kkzzt* that was the hang-up sound. it wasn't. this is.", 'dizzy'],
+                ['anyway. i have to go haunt a printer.', 'bored',
+                    'enfim. preciso ir assombrar uma impressora.'],
+                ["this call is being recorded. on tape. it'll play at your funeral. bye.", 'malicious',
+                    'esta ligação está sendo gravada. em fita. vai tocar no seu enterro. tchau.'],
+                ["ok i'm hanging up. *kkzzt* that was the hang-up sound. it wasn't. this is.", 'dizzy',
+                    'tá, vou desligar. *kkzzt* esse foi o som de desligar. não foi. este é.'],
             ],
         ];
         $pool = $pools[min($n, 2)];
         $line = $pool[array_rand($pool)];
         $hangup = $n >= 2 || random_int(1, 6) === 1;
 
-        return ['line' => $this->glitchy($line[0]), 'mood' => $line[1], 'hangup' => $hangup];
+        return ['line' => $this->glitchy($line[0])."\x1f".$this->glitchy($line[2]), 'mood' => $line[1], 'hangup' => $hangup];
     }
 
     // his nickname for you: your first name, in his lowercase

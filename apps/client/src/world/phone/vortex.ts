@@ -1,8 +1,9 @@
 "use client";
 
-import { tr } from "@/lib/i18n";
+import { lang, tr } from "@/lib/i18n";
 import { mixer } from "../audio";
 import { noiseBuffer, ready } from "../foley";
+import { biIn } from "../npc-words";
 import type { Phone } from ".";
 import { phoneApi } from "./data";
 import { LineTone, mine, Ringer, textTone, ui } from "./sounds";
@@ -171,7 +172,18 @@ export class VortexLine {
     this.stopCall?.();
     this.end("declined");
     // he takes it well
-    setTimeout(() => void this.line("you declined me. noted. *kkzzt* filed under 'later'."), 2500);
+    setTimeout(
+      () =>
+        void this.line(
+          inLang(
+            B(
+              "you declined me. noted. *kkzzt* filed under 'later'.",
+              "recusou. anotado. *kkzzt* arquivado em 'depois'.",
+            ),
+          ),
+        ),
+      2500,
+    );
   }
 
   // he talks: a few lines, with pauses, then he hangs up on you
@@ -196,12 +208,19 @@ export class VortexLine {
       try {
         r = await phoneApi.vortexCall(said);
       } catch {
-        r = { line: "the line's bad. *kkzzt* the line's always bad. call me never.", mood: "dizzy", hangup: true };
+        r = {
+          line: B(
+            "the line's bad. *kkzzt* the line's always bad. call me never.",
+            "a linha tá ruim. *kkzzt* a linha sempre tá ruim. me liga nunca.",
+          ),
+          mood: "dizzy",
+          hangup: true,
+        };
       }
       if (!alive || !phone.get().call?.vortex) return;
       said.push(r.line);
       const cur = phone.get().call;
-      if (cur) phone.set({ call: { ...cur, vortex: { line: r.line, mood: r.mood }, level: 0.7 } });
+      if (cur) phone.set({ call: { ...cur, vortex: { line: inLang(r.line), mood: r.mood }, level: 0.7 } });
       await this.say(r.line);
       if (!alive) return;
       const now = phone.get().call;
@@ -216,17 +235,21 @@ export class VortexLine {
     this.end("answered");
   }
 
-  private say(text: string): Promise<void> {
+  // (plan 173) his voice by the page's language: a line that has Portuguese is said in Portuguese, by a Brazilian
+  // voice, when the page is in Portuguese; the rest in English, by an American one — a man's where there is one
+  private async say(line: string): Promise<void> {
     const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+    const pt = lang() === "pt" && line.includes(BI);
+    const text = biIn(line, pt);
     const words = text.replace(/\*[^*]+\*/g, " ").trim();
     if (!synth || !words) return sleep(Math.min(6000, 1200 + text.length * 45));
+    const v = await voiceFor(synth, pt);
     return new Promise((done) => {
       const u = new SpeechSynthesisUtterance(words);
-      u.lang = "en-US";
+      u.lang = pt ? "pt-BR" : "en-US";
       u.pitch = 0.55;
-      u.rate = 0.98;
+      u.rate = pt ? 1.04 : 0.98;
       u.volume = Math.min(1, mixer.voiceLevel() + 0.1);
-      const v = synth.getVoices().find((x) => /en[-_]US/i.test(x.lang) && /male|daniel|fred|alex/i.test(x.name));
       if (v) u.voice = v;
       this.speaking = true;
       const fin = () => {
@@ -248,7 +271,18 @@ export class VortexLine {
     if (kind === "jenny") {
       const tone = new LineTone("busy");
       setTimeout(() => tone.stop(), 2600);
-      setTimeout(() => void this.line("jenny changed her number in 1982. let it go. *kkzzt* i did."), 6000);
+      setTimeout(
+        () =>
+          void this.line(
+            inLang(
+              B(
+                "jenny changed her number in 1982. let it go. *kkzzt* i did.",
+                "a jenny mudou de número em 1982. esquece. *kkzzt* eu esqueci.",
+              ),
+            ),
+          ),
+        6000,
+      );
       return;
     }
     const scripts: Record<string, { who: string; mood: string; lines: string[]; noise: boolean }> = {
@@ -257,8 +291,14 @@ export class VortexLine {
         mood: "empty",
         noise: true,
         lines: [
-          "this is m. vex. if you can hear this, the tape survived.",
-          "the mascot is not what he says he is. *kkzzt* he is exactly what he says he is. that's worse.",
+          B(
+            "this is m. vex. if you can hear this, the tape survived.",
+            "aqui é m. vex. se você está ouvindo isto, a fita sobreviveu.",
+          ),
+          B(
+            "the mascot is not what he says he is. *kkzzt* he is exactly what he says he is. that's worse.",
+            "o mascote não é o que diz ser. *kkzzt* ele é exatamente o que diz ser. isso é pior.",
+          ),
         ],
       },
       static: { who: "???", mood: "dead", noise: true, lines: [] },
@@ -267,8 +307,11 @@ export class VortexLine {
         mood: "sleepy",
         noise: true,
         lines: [
-          "you have. one. new message. from. nineteen eighty nine.",
-          "*click* ...hello? is this thing on? ...never mind.",
+          B(
+            "you have. one. new message. from. nineteen eighty nine.",
+            "você tem. uma. nova mensagem. de. mil novecentos e oitenta e nove.",
+          ),
+          B("*click* ...hello? is this thing on? ...never mind.", "*clique* ...alô? isso tá ligado? ...deixa pra lá."),
         ],
       },
     };
@@ -306,7 +349,7 @@ export class VortexLine {
       for (const l of sc.lines) {
         if (!alive) return;
         const cur = phone.get().call;
-        if (cur?.vortex) phone.set({ call: { ...cur, vortex: { line: l, mood: sc.mood }, level: 0.6 } });
+        if (cur?.vortex) phone.set({ call: { ...cur, vortex: { line: inLang(l), mood: sc.mood }, level: 0.6 } });
         await this.say(l);
         await sleep(900);
       }
@@ -384,4 +427,38 @@ function tapeBed(): (() => void) | null {
       } catch {}
     }, 500);
   };
+}
+
+// (plan 173) his lines in both languages, one string ("en␟pt" — as the cast's and the API's), shown and said in the page's
+const BI = "\u001f";
+const B = (en: string, pt: string) => `${en}${BI}${pt}`;
+const inLang = (line: string) => biIn(line, lang() === "pt");
+
+// the voice for a language: the exact one (pt-BR / en-US), else any of the language — a man's name first (the
+// browser's own, so it varies: macOS's Daniel/Fred/Alex, Felipe/Luciano/Ricardo for Portuguese, Google's own)
+const MAN = /male|daniel|fred|alex|aaron|reed|rocko|eddy|ralph|felipe|luciano|ricardo|antonio/i;
+async function voiceFor(synth: SpeechSynthesis, pt: boolean): Promise<SpeechSynthesisVoice | null> {
+  let all = synth.getVoices();
+  if (!all.length) {
+    // (Chrome fills the list late, once)
+    await new Promise<void>((ok) => {
+      const t = setTimeout(ok, 400);
+      synth.addEventListener(
+        "voiceschanged",
+        () => {
+          clearTimeout(t);
+          ok();
+        },
+        { once: true },
+      );
+    });
+    all = synth.getVoices();
+  }
+  const exact = pt ? /^pt[-_]BR$/i : /^en[-_]US$/i;
+  const loose = pt ? /^pt\b/i : /^en\b/i;
+  const pick = (re: RegExp) => {
+    const of = all.filter((v) => re.test(v.lang));
+    return of.find((v) => MAN.test(v.name)) ?? of[0] ?? null;
+  };
+  return pick(exact) ?? pick(loose);
 }

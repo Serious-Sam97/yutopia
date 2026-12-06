@@ -396,3 +396,9 @@ happens if you get out early or the car is wrecked.
   carry it (the focus rides with it), Enter or Back puts it down, "As it came" undoes it; Home reads it
   (`homeApps(order)`). `settings.volume` and `settings.order` in shared + the API's `clean` (Pest). **Tones heard on
   focus**: resting 0.28 s on a ring or text tone plays it (not the first focus on opening); Enter picks it.
+- **Phase 6.8 (Vortex) — 2026-12-06.** His card and thread were already in the look (dark in both themes since
+  phase 3: checked on the sheets). **His voice by the page's language**: his call lines come in both languages
+  ("en␟pt", the cast's way — the API's `phoneCall`, Pest; the phone's own: the bad line, decline, Jenny, M. Vex, the
+  1989 voicemail); the call shows and says the page's — Portuguese by a pt-BR voice, English by an en-US one, a man's
+  name first where the browser has one, any of the language else (`voiceFor`, waiting for Chrome's late list); his
+  texts after a decline go in the page's language. (Not heard here: the preview browser has no voices.)
