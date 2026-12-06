@@ -4,6 +4,8 @@ import {
   agencyLets,
   allAnswered,
   answer,
+  approachBand,
+  approachSign,
   bearingOf,
   CASE,
   CAUGHT,
@@ -1996,7 +1998,32 @@ registerFeature((room: WorldRoom) => {
       }
     }
   };
+  /** (plan 172 phase 8, the rest) The approach: nearer its lair, its signs thicken — said once a band, going in */
+  const approach = new Map<string, number>();
+  const approachTick = () => {
+    for (const run of runs.values()) {
+      if (run.stage !== "open" && run.stage !== "found") continue;
+      const l = lairOf(run);
+      if (l.level !== 0) continue;
+      for (const q of members(run)) {
+        const band = q.level === 0 ? approachBand(Math.hypot(q.x - l.x, q.y - l.y)) : 0;
+        const was = approach.get(q.sid) ?? 0;
+        if (band === was) continue;
+        approach.set(q.sid, band);
+        if (band < was) continue;
+        const c = room.clients.getById(q.sid) as WorldClient | undefined;
+        if (c)
+          room.send(c, "case:fx", {
+            k: "near",
+            n: band,
+            ev: approachSign(run.def.creature.kind, band),
+            held: band === 3 && run.def.taken.length > 0 && !run.freed,
+          });
+      }
+    }
+  };
   const slowTick = (now: number) => {
+    approachTick();
     // (the fixed spots made with the boot's other work, not on a detective's first case)
     fixed ??= fixedSpots();
     // offers to detectives on duty with none (a won case being read doesn't hold the next one back)

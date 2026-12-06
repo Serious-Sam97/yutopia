@@ -19,7 +19,7 @@ import {
   SENIOR_KIT,
   WAR_ROOM,
 } from "./case-math";
-import { brush, cage, commit, motif, omenSound, ring, sting, tell, uvHum, voice } from "./case-sound";
+import { brush, cage, commit, hiss, motif, omenSound, ring, sting, tell, uvHum, voice } from "./case-sound";
 import type { WorldController } from "./controller";
 import { loadGrounds } from "./grounds-load";
 import { hud, lampBig, lampFeed, lampSay } from "./store";
@@ -142,6 +142,21 @@ export function caseMessages(room: Room, c: CaseHost) {
     else if (m.k === "drag") lampFeed(P ? "Ela te puxou para si" : "It's dragged you in", "warn");
     else if (m.k === "voice") voice(m.kind ?? "hollow", "near", m.d ?? 12, m.pan ?? 0);
     else if (m.k === "twin") brush(2);
+    else if (m.k === "near") {
+      const SIGN: Record<string, [string, string]> = {
+        cold: ["It's colder here than it should be.", "Está mais frio aqui do que devia."],
+        lamps: ["The lamps along here are dead.", "As luzes por aqui estão mortas."],
+        prints: ["Hand marks on what you pass.", "Marcas de mão no que você passa."],
+        residue: ["Something dried on the ground — more of it this way.", "Algo seco no chão — mais para este lado."],
+        voice: ["A voice, almost — when you stand still.", "Quase uma voz — quando você para."],
+        insects: ["No insects. Nothing sings here.", "Nenhum inseto. Nada canta aqui."],
+      };
+      hiss(m.n ?? 1);
+      const s = SIGN[m.ev ?? ""];
+      if (s) lampFeed(s[P ? 1 : 0], "info");
+      if (m.held)
+        lampFeed(P ? "Tem alguém lá dentro — dá para ouvir." : "Someone's in there — you can hear them.", "warn");
+    }
   });
   // (plan 155) others' UV beams; a clue dusted near me; my taken freed
   room.onMessage("case:uvs", (m: ServerMessages["case:uvs"]) => {

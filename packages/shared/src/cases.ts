@@ -3033,6 +3033,16 @@ export const CAUGHT = {
   mash: 6,
   twinAt: 0.5,
 } as const;
+/** (plan 172 phase 8, the rest) The approach: from how far its lair's signs thicken, band by band (1 … 3) */
+export const APPROACH = [60, 40, 20] as const;
+export function approachBand(d: number): number {
+  return d <= APPROACH[2] ? 3 : d <= APPROACH[1] ? 2 : d <= APPROACH[0] ? 1 : 0;
+}
+/** What thickens at a band: one of the creature's own signs (the matrix's), a different one each band */
+export function approachSign(kind: CreatureKind, band: number): Evidence {
+  const evs = EV_OF[kind];
+  return evs[(band - 1) % evs.length];
+}
 /** (plan 172 phase 9) The wrong thing on it (a theory's wrong kit) burns its shroud a third as fast, and doesn't
  *  slow it */
 export const WRONG_BURN = 1 / 3;

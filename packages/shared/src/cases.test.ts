@@ -4,6 +4,8 @@ import {
   agencyLets,
   allAnswered,
   answer,
+  approachBand,
+  approachSign,
   bearingOf,
   bothOf,
   CASE,
@@ -1033,4 +1035,13 @@ test("plan 172, the rest: the moth comes to a light carried and loses a torch pu
   for (let i = 1; i <= 60; i++)
     creatureStep(d, def, lair, [{ id: "p", x: 22, y: 0 }], false, 0.05, 5000 + CAUGHT.hitStopMs + i * 50);
   assert.notDeepEqual({ x: d.x, y: d.y }, at);
+});
+
+test("plan 172, the rest: the approach — three bands in from 60 m, a sign of its own thickening at each", () => {
+  assert.deepEqual([80, 60, 41, 40, 21, 20, 0].map(approachBand), [0, 1, 1, 2, 2, 3, 3]);
+  for (const k of ["shadowed", "hollow", "moth", "drowned"] as const) {
+    const s = [1, 2, 3].map((b) => approachSign(k, b));
+    assert.equal(new Set(s).size, 3, k);
+    for (const e of s) assert.ok(EV_OF[k].includes(e));
+  }
 });

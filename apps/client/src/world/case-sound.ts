@@ -125,6 +125,30 @@ export function tell(d: number, pan: number, ms = 700) {
   src.start(t);
   src.stop(t + len + 0.1);
 }
+/** (plan 172 phase 8, the rest) Nearer its lair: a radio's hiss, thicker each band (1 … 3) */
+export function hiss(band: number) {
+  const ctx = ctxOf();
+  if (!ctx) return;
+  const len = 1.2 + band * 0.5;
+  const t = ctx.currentTime;
+  const src = ctx.createBufferSource();
+  src.buffer = noise(ctx, len + 0.1);
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 0.8;
+  bp.frequency.setValueAtTime(2600, t);
+  bp.frequency.linearRampToValueAtTime(1500 + band * 300, t + len);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(0.03 + band * 0.025, t + 0.25);
+  // (it comes and goes, as a set between stations does)
+  g.gain.setValueAtTime(0.012 + band * 0.01, t + len * 0.45);
+  g.gain.exponentialRampToValueAtTime(0.03 + band * 0.025, t + len * 0.6);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  src.connect(bp).connect(g).connect(fx());
+  src.start(t);
+  src.stop(t + len + 0.1);
+}
 /** The theory committed: the board closed — a stamp, twice, low */
 export function commit() {
   tone(
