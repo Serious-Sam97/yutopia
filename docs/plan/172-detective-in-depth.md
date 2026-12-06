@@ -448,3 +448,23 @@ phase, with what's still left.
 - **Left:** no crossings (water, roads) or casting about to pick a lost trail up again; the witness's second line
   isn't drawn on the table; the table is a notebook tab, not a model with pins in the room; stretches are noticed by
   facing and distance, not by a ray against the land; no sign left in the emptied lair beyond the trail's start.
+
+### Phase 4 — people
+
+- **The canvass.** A generated case's notebook lists the client only. Anyone of the town can be asked about last
+  night (`case:canvass`, beside them): most saw nothing and say so their way (six lines, remembered so nobody's
+  asked twice); the people of the case — the witnesses, and up to three **bystanders** who saw nothing either —
+  come into the notebook when asked. The notebook says where it's still worth asking (a place each, no names).
+  A written case names its own witness, as before.
+- **An alibi crossed.** A third shape of lie (two witnesses): "with X, till late" — X was alone. Its proof is X's
+  statement, not a clue: a lie's proof may be a clue found or something another told you (the notebook offers both).
+- **No right or wrong.** A verdict is a mark: the view carries `right` only once the case is over — or on a lie owned
+  up to (they say so). Any mark may be changed once; the messages say "Marked", a lie that doesn't break them
+  "holds to it". No frown at a wrong one.
+- **Manner's a leaning.** Asked, a liar looks away six times in ten — and two in ten of those who don't lie do too.
+- "Who": the others it might be aren't your witnesses, where the town has people enough.
+- **Left:** alibis aren't checked against the NPC's real routine (the cross is between two statements); accounts
+  aren't claim by claim (a statement is still one question, one answer); no human reasons for a lie beyond the three
+  shapes, no phrase the Hollow's victims repeat; the client isn't talked to again when it's over; a statement
+  marked wrong still shows nothing when linked, which tells; the canvass on the server is covered by the shared
+  tests only (the server test's town is three people, all of the case).

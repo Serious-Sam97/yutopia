@@ -487,6 +487,25 @@ export function casePrompt(c: CaseHost): Prompt | null {
         label: `${p.name} · ${P ? "julgar no caderno" : "judge it in the notebook"}`,
       };
   }
+  // (plan 172 phase 4) the canvass: anyone of the town beside me, not asked yet, while the case is open
+  if (v.stage === "open") {
+    const known = new Set([...v.people.map((p) => p.npc), ...(v.asked ?? [])]);
+    const home = c.homeFloor();
+    let who: string | null = null;
+    room.state.npcs?.forEach((n: { id: string; x: number; y: number; level: number }) => {
+      if (who || !n.id.startsWith("place:")) return;
+      const key = n.id.slice(6);
+      if (known.has(key)) return;
+      const lv = n.level < 0 ? home : n.level;
+      if (lv === c.level && Math.hypot(n.x - at.x, n.y - at.y) <= ASK_REACH - 0.2) who = key;
+    });
+    if (who)
+      return {
+        objectId: `case:canvass|${who}`,
+        kind: "case:canvass",
+        label: P ? "Perguntar sobre ontem à noite" : "Ask about last night",
+      };
+  }
   // (plan 155 F6b) the taken, held at the lair: freed by hand
   if ((v.stage === "found" || v.stage === "won") && !v.freed)
     for (const t of v.taken)
@@ -532,6 +551,7 @@ export function caseAct(c: CaseHost, kind: string, id: string): boolean {
   else if (kind === "case:look") look(c, arg);
   else if (kind === "case:free") c.send("case:free", {});
   else if (kind === "case:ask") c.send("case:ask", { id: arg });
+  else if (kind === "case:canvass") c.send("case:canvass", { npc: arg });
   else if (kind === "case:rhyme") c.send("case:rhyme", {});
   else if (kind === "case:mind") openMind(c, "notebook");
   else if (kind === "case:wall") openMind(c, "wall");

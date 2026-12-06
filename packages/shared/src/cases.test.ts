@@ -10,6 +10,7 @@ import {
   type CaseRun,
   type CaseWorld,
   CREATURES,
+  canvass,
   checkCase,
   creatureShot,
   creatureStep,
@@ -620,4 +621,82 @@ test("plan 172: the trail — stretches past the tape toward the lair, in order,
         for (const c of junior.clues) assert.ok(c.tool !== "uv" && c.tool !== "meter" && c.tool !== "recorder");
     }
   assert.ok(some > 20, `stretches made: ${some}`);
+});
+
+test("plan 172: the people — nobody listed till they're asked; most saw nothing; an alibi crossed by another's word; a verdict unmarked till it's over, changed once; a lie owned up to shows", () => {
+  const town: CaseWorld = {
+    ...world,
+    people: [
+      ...world.people,
+      { npc: "lia", name: "Lia", work: "Diner" },
+      { npc: "beto", name: "Beto", home: sp(380, -470, "Plot 3") },
+      { npc: "nuno", name: "Nuno", work: "Bakery" },
+    ],
+  };
+  let crossed = 0;
+  let by = 0;
+  for (const kind of kindsFor(town))
+    for (let seed = 1; seed <= 40; seed++) {
+      const d = generateCase(`p${seed}`, seed, kind, town);
+      assert.ok(d);
+      const run = newRun(d, 1, "A", 0);
+      // the notebook: the client only
+      assert.deepEqual(
+        viewOf(run).people.map((q) => q.role),
+        ["client"],
+      );
+      const others = d.people.filter((q) => q.role !== "client");
+      by += others.filter((q) => q.role === "bystander").length;
+      // who it might be: not the witnesses (the town has people enough)
+      const who = d.questions.find((q) => q.id === "who");
+      for (const w of others.filter((q) => q.role === "witness"))
+        assert.ok(!who?.options.some((o) => o.id === w.npc), "a witness isn't a 'who'");
+      // someone not of it: nothing, remembered
+      assert.equal(canvass(run, "nobody"), "nothing");
+      assert.deepEqual(viewOf(run).asked, ["nobody"]);
+      for (const o of others) {
+        assert.equal(canvass(run, o.npc), "met");
+        assert.equal(canvass(run, o.npc), "known");
+        const seen = viewOf(run).people.find((q) => q.npc === o.npc);
+        assert.ok(seen);
+        // a bystander's line is heard with it; a witness is still to be asked
+        assert.equal(
+          seen.says.every((x) => !!x.a),
+          o.role === "bystander",
+        );
+      }
+      const lie = others.flatMap((q) => q.says).find((x) => x.is === "lie");
+      assert.ok(lie?.proof);
+      const cross = others.flatMap((q) => q.says).find((x) => x.id === lie.proof);
+      for (const o of others) for (const x of o.says) if (!run.heard.includes(x.id)) run.heard.push(x.id);
+      if (cross) {
+        crossed++;
+        assert.notEqual(cross.id, lie.id);
+        assert.equal(cross.is, "truth");
+      } else run.found.push(lie.proof);
+      // a truth marked a doubt: nothing says so; changed once, then held
+      const truth = others.flatMap((q) => q.says).find((x) => x.is === "truth");
+      assert.ok(truth);
+      const mark = () =>
+        viewOf(run)
+          .people.flatMap((q) => q.says)
+          .find((x) => x.id === truth.id);
+      assert.equal(judge(run, truth.id, "doubt"), false);
+      assert.equal(mark()?.judged?.right, undefined, "unmarked");
+      assert.equal(mark()?.retry, true);
+      assert.equal(judge(run, truth.id, "truth"), true);
+      assert.equal(mark()?.judged?.right, undefined, "still unmarked");
+      assert.equal(mark()?.retry, undefined);
+      assert.equal(judge(run, truth.id, "doubt"), "judged");
+      // the lie with its proof: owned up to, and that shows
+      assert.equal(judge(run, lie.id, "lie", lie.proof), true);
+      const l = viewOf(run)
+        .people.flatMap((q) => q.says)
+        .find((x) => x.id === lie.id);
+      assert.equal(l?.judged?.right, true);
+      assert.ok(l?.confess);
+      assert.equal(l?.retry, undefined);
+    }
+  assert.ok(crossed > 0, "some alibis are crossed by another's word");
+  assert.ok(by > 0, "some saw nothing");
 });

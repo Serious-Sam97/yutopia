@@ -16,6 +16,7 @@ import {
   CREATURES,
   type CreatureBody,
   type CreatureKind,
+  canvass,
   clueOf,
   creatureShot,
   creatureStep,
@@ -26,6 +27,7 @@ import {
   generateCase,
   gradeOf,
   ISSUE,
+  isMet,
   judge,
   KIND_RANK,
   KIT_ITEMS,
@@ -34,6 +36,7 @@ import {
   type L,
   lairOf,
   liftClean,
+  NOTHING,
   newRun,
   notices,
   POWDER,
@@ -294,6 +297,17 @@ registerFeature((room: WorldRoom) => {
         level: w.level,
         ...(usual ? { usual } : {}),
       };
+    }
+    // (plan 172 phase 4) the canvass: where there's still someone worth asking — a place each, no names
+    if (run.stage === "open") {
+      const at: L[] = [];
+      for (const pe of run.def.people) {
+        if (isMet(run, pe)) continue;
+        const lf = room.npcMind?.people().find((q) => q.key === pe.npc);
+        const pl = lf?.work ? placeName(nameOf(lf.work)) : lf?.home ? placeName(nameOf(lf.home)) : null;
+        if (pl && !at.some((q) => q[0] === pl[0])) at.push(pl);
+      }
+      if (at.length) v.canvass = at.sort((a, b) => a[0].localeCompare(b[0]));
     }
     return v;
   };
@@ -839,6 +853,32 @@ registerFeature((room: WorldRoom) => {
     const fy = how === "away" ? w.y - (p.y - w.y) : p.y;
     room.npcMind?.handsUp(key, ACT_MS, fx, fy, how === "talk" ? "chat" : how === "shrug" ? "shrug" : "frown");
   };
+  const hashOf = (t: string) => {
+    let h = 2166136261;
+    for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
+    return h >>> 0;
+  };
+  // (plan 172 phase 4) the canvass: anyone of the town, beside them — most saw nothing and say so; the people of
+  // the case come into the notebook with what they'll be asked
+  room.on("case:canvass", (client, m) => {
+    const p = ready(client);
+    if (!p) return;
+    const run = caseFor(p);
+    const key = String(m?.npc ?? "");
+    if (!run || run.stage !== "open" || key === "vortex" || !room.cast.get(key) || !npcNear(p, key)) return;
+    const r = canvass(run, key);
+    if (r === "known") return;
+    const pe = run.def.people.find((q) => q.npc === key);
+    const line: L =
+      r === "nothing"
+        ? NOTHING[hashOf(key + run.def.id) % NOTHING.length]
+        : pe?.role === "bystander"
+          ? pe.says[0].a
+          : ["Last night… yes. Ask me.", "Ontem à noite… sim. Pergunte."];
+    room.npcMind?.sayLine(key, biOf({ en: line[0], pt: line[1] }));
+    act(key, p, r === "met" && pe?.role !== "bystander" ? "talk" : "shrug");
+    touched(run);
+  });
   room.on("case:ask", (client, m) => {
     const p = ready(client);
     if (!p) return;
@@ -856,7 +896,10 @@ registerFeature((room: WorldRoom) => {
     run.heard.push(st.s.id);
     if (st.pe.npc !== "vortex") {
       room.npcMind?.sayLine(st.pe.npc, biOf({ en: st.s.a[0], pt: st.s.a[1] }));
-      act(st.pe.npc, p, st.s.is === "lie" ? "away" : st.s.is === "doubt" ? "shrug" : "talk");
+      // (plan 172 phase 4) manner's a leaning, not a code: liars look away more often — and so do some who don't
+      const h = hashOf(st.s.id + run.def.id) % 10;
+      const lean = st.s.is === "lie" ? h < 6 : h < 2;
+      act(st.pe.npc, p, lean ? "away" : st.s.is === "doubt" || h === 9 ? "shrug" : "talk");
     }
     touched(run);
   });
@@ -877,7 +920,10 @@ registerFeature((room: WorldRoom) => {
     if (r === "proof")
       return say(
         p,
-        bi("A lie needs proof — pick a clue you've found.", "Uma mentira precisa de prova — escolha uma pista achada."),
+        bi(
+          "A lie needs proof — a clue you've found, or what someone else told you.",
+          "Uma mentira precisa de prova — uma pista achada, ou o que outra pessoa contou.",
+        ),
         "warn",
       );
     if (r === "same")
@@ -897,28 +943,13 @@ registerFeature((room: WorldRoom) => {
         say(p, bi(`${N} looks away, then: “${cf[0]}”`, `${N} desvia o olhar, e então: “${cf[1]}”`));
         if (st.pe.npc !== "vortex") room.npcMind?.sayLine(st.pe.npc, biOf({ en: cf[0], pt: cf[1] }));
         if (near) act(st.pe.npc, p, "talk");
-      } else say(p, bi("It fits.", "Faz sentido."));
+      } else say(p, bi("Marked.", "Anotado."));
     } else {
-      if (near) act(st.pe.npc, p, "frown");
-      if (second)
-        say(
-          p,
-          bi(
-            `${N} won't say another word. Whatever they knew is lost — answer on what you have.`,
-            `${N} não diz mais nada. O que sabia se perdeu — responda com o que você tem.`,
-          ),
-          "warn",
-        );
-      else
-        say(
-          p,
-          bi(
-            `${N} closes up. You can press once more — with something else. (It'll cost on the write-up.)`,
-            `${N} se fecha. Dá para pressionar mais uma vez — com outra coisa. (Vai custar no relatório.)`,
-          ),
-          "warn",
-        );
+      // (plan 172 phase 4: no right or wrong — a lie that doesn't break them is only held to)
+      if (v === "lie") say(p, bi(`${N} holds to it.`, `${N} mantém o que disse.`));
+      else say(p, bi("Marked.", "Anotado."));
     }
+    if (second) say(p, bi("That's your last word on it.", "É a sua última palavra sobre isso."));
     touched(run);
   });
 

@@ -287,7 +287,7 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
     () =>
       !!cv()
         .people.find((q) => q.role === "witness")
-        ?.says.every((s) => s.judged?.right),
+        ?.says.every((s) => s.judged),
   );
   // the board: everything pinned and linked; one wrong answer, then right
   const ids = [

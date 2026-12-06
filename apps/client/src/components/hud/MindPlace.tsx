@@ -253,12 +253,35 @@ export function MindPlace({ objectId }: { objectId: string }) {
             </div>
             <div className={s.col} style={{ flex: 1 }}>
               <div className={s.lane}>{pt ? "Pessoas" : "People"}</div>
+              {/* (plan 172 phase 4) the canvass: nobody's listed till they're asked — where it's worth asking */}
+              {v.stage === "open" && (v.canvass?.length || v.asked?.length) ? (
+                <div className={s.note} data-mind-canvass>
+                  {v.canvass?.length
+                    ? `${pt ? "Vale perguntar por aí — gente de: " : "Worth asking about — people of: "}${v.canvass
+                        .map((c) => c[L])
+                        .join(" · ")}. `
+                    : pt
+                      ? "Ninguém mais por perguntar. "
+                      : "Nobody left to ask. "}
+                  {v.asked?.length ? (pt ? `${v.asked.length} não viram nada.` : `${v.asked.length} saw nothing.`) : ""}
+                </div>
+              ) : null}
               {v.people.map((p) => (
                 <div key={p.npc} className={s.card} data-mind-person={p.npc}>
                   <div className={s.name}>
                     {p.name}{" "}
                     <span className={s.chip}>
-                      {p.role === "client" ? (pt ? "cliente" : "client") : pt ? "testemunha" : "witness"}
+                      {p.role === "client"
+                        ? pt
+                          ? "cliente"
+                          : "client"
+                        : p.role === "bystander"
+                          ? pt
+                            ? "não viu nada"
+                            : "saw nothing"
+                          : pt
+                            ? "testemunha"
+                            : "witness"}
                     </span>
                   </div>
                   {p.at?.usual && (
@@ -303,15 +326,17 @@ export function MindPlace({ objectId }: { objectId: string }) {
                       )}
                       {q.a && q.judged && (
                         <div className={s.row} style={{ marginTop: 4 }}>
-                          <span className={`${s.chip} ${q.judged.right ? s.ok : s.bad}`}>
-                            {verdictName(q.judged.v, pt)} ·{" "}
-                            {q.judged.right ? (pt ? "certo" : "right") : pt ? "errado" : "wrong"}
+                          {/* (plan 172 phase 4) a verdict is a mark, not a result — till it's over */}
+                          <span
+                            className={`${s.chip} ${q.judged.right === undefined ? "" : q.judged.right ? s.ok : s.bad}`}
+                          >
+                            {verdictName(q.judged.v, pt)}
+                            {q.judged.right !== undefined &&
+                              ` · ${q.judged.right ? (pt ? "certo" : "right") : pt ? "errado" : "wrong"}`}
                           </span>
                           {q.retry && (
                             <span style={{ fontSize: 11, opacity: 0.75 }}>
-                              {pt
-                                ? "Pode pressionar mais uma vez (conta como erro):"
-                                : "You can press once more (it counts as a slip):"}
+                              {pt ? "Pode mudar de ideia uma vez:" : "You can change your mind once:"}
                             </span>
                           )}
                         </div>
@@ -360,6 +385,25 @@ export function MindPlace({ objectId }: { objectId: string }) {
                               {c.name?.[L]}
                             </button>
                           ))}
+                          {/* (plan 172 phase 4) or what someone else told you */}
+                          {v.people
+                            .filter((o) => o.npc !== p.npc)
+                            .flatMap((o) => o.says.filter((x) => x.a).map((x) => ({ o, x })))
+                            .map(({ o, x }) => (
+                              <button
+                                key={x.id}
+                                type="button"
+                                className={s.string}
+                                onClick={() => {
+                                  send?.("case:judge", { id: q.id, v: "lie", proof: x.id });
+                                  setProofFor(null);
+                                }}
+                                data-mind-proof={x.id}
+                                title={x.a?.[L]}
+                              >
+                                {o.name}: {x.q[L]}
+                              </button>
+                            ))}
                         </div>
                       )}
                     </div>

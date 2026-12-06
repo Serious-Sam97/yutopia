@@ -657,7 +657,7 @@ export interface Statement {
   q: L;
   a: L;
   is: Verdict;
-  /** a lie: the clue that proves it */
+  /** a lie: what proves it — a clue, or (plan 172 phase 4) another's statement that crosses it */
   proof?: string;
   /** (plan 155) a lie pressed right: what they own up to */
   confess?: L;
@@ -667,7 +667,8 @@ export interface Person {
   /** the cast NPC's key ("vortex": Vortex) */
   npc: string;
   name: string;
-  role: "client" | "witness";
+  /** (plan 172 phase 4) a bystander: asked on the canvass, saw nothing, says so */
+  role: "client" | "witness" | "bystander";
   says: Statement[];
 }
 export interface Question {
@@ -739,6 +740,9 @@ export interface CaseRun {
   photos: string[];
   /** statements heard, judged (right or wrong) */
   heard: string[];
+  /** (plan 172 phase 4) the people of the case met on the canvass; the others of the town asked (nothing) */
+  met?: string[];
+  asked?: string[];
   judged: Record<string, Judged>;
   /** what's pinned on the board (clue and statement ids), and what's linked to each question */
   pins: string[];
@@ -785,6 +789,7 @@ export function newRun(def: CaseDef, by: number, byName: string, now: number): C
     found: [],
     photos: [],
     heard: [],
+    met: [],
     judged: {},
     pins: [],
     links: {},
@@ -795,6 +800,21 @@ export function newRun(def: CaseDef, by: number, byName: string, now: number): C
   };
 }
 
+/** (plan 172 phase 4) Saw nothing, each their way */
+export const NOTHING: L[] = [
+  ["Last night? I was asleep by ten. Sorry.", "Ontem à noite? Às dez eu já dormia. Desculpe."],
+  ["Nothing. And I'd have noticed — I notice things.", "Nada. E eu teria notado — eu noto as coisas."],
+  ["I had the radio on. Didn't hear a thing over it.", "Eu estava com o rádio ligado. Não ouvi nada além dele."],
+  [
+    "No. Should I have? …Don't tell me. I don't want to know.",
+    "Não. Era para ter visto? …Não me conte. Não quero saber.",
+  ],
+  [
+    "I keep my curtains shut after dark. Everyone does, now.",
+    "Fecho as cortinas quando escurece. Todo mundo fecha, agora.",
+  ],
+  ["Wasn't me, wasn't near me, didn't see it.", "Não fui eu, não foi perto de mim, não vi."],
+];
 const statementOf = (def: CaseDef, id: string) => {
   for (const p of def.people) for (const s of p.says) if (s.id === id) return { person: p, s };
   return null;
@@ -826,6 +846,30 @@ export function pinnable(run: CaseRun, id: string): boolean {
 const burned = (j: Judged | undefined) => !!j && !j.right && (j.n ?? 1) >= 2;
 /** May a statement judged wrong be pressed again (once, with something else) */
 export const mayPress = (j: Judged | undefined) => !!j && !j.right && (j.n ?? 1) < 2;
+/** (plan 172 phase 4) Nothing says a verdict was right, so any may be changed once — but a lie owned up to */
+export const canPress = (j: Judged | undefined, s: Statement) =>
+  !!j && (j.n ?? 1) < 2 && !(j.right && j.v === "lie" && !!s.confess);
+/** (plan 172 phase 4) The people of a case aren't listed: they're met on the canvass (a written case names its own;
+ *  a run from before: all of them) */
+export const metAll = (run: CaseRun) => run.met === undefined || run.def.kind === "written";
+export const isMet = (run: CaseRun, pe: Person) =>
+  pe.role === "client" ||
+  metAll(run) ||
+  (run.met ?? []).includes(pe.npc) ||
+  pe.says.some((x) => run.heard.includes(x.id));
+/** Someone of the town asked about last night: "met" — they're of the case, and in the notebook now (a bystander's
+ *  one line heard with it); "known": met already; "nothing": not of it (remembered, so they aren't asked twice) */
+export function canvass(run: CaseRun, npc: string): "met" | "known" | "nothing" {
+  const pe = run.def.people.find((q) => q.npc === npc && q.role !== "client");
+  if (!pe) {
+    if (!(run.asked ?? []).includes(npc)) run.asked = [...(run.asked ?? []).slice(-23), npc];
+    return "nothing";
+  }
+  if (isMet(run, pe)) return "known";
+  run.met = [...(run.met ?? []), npc];
+  if (pe.role === "bystander") for (const x of pe.says) if (!run.heard.includes(x.id)) run.heard.push(x.id);
+  return "met";
+}
 
 /** A statement judged (F3a): right or not — a lie needs its proof (a clue found, given as `proof`). (plan 155 F2a) A
  *  wrong verdict may be pressed again once, with another verdict or another proof ("same": nothing new) — the second
@@ -839,11 +883,12 @@ export function judge(
   const st = statementOf(run.def, id);
   if (!st || !run.heard.includes(id)) return "unheard";
   const was = run.judged[id];
-  if (was && !mayPress(was)) return "judged";
-  if (v === "lie" && (!proof || !run.found.includes(proof))) return "proof";
+  if (was && !canPress(was, st.s)) return "judged";
+  if (v === "lie" && (!proof || proof === id || !(run.found.includes(proof) || run.heard.includes(proof))))
+    return "proof";
   if (was && was.v === v && (v !== "lie" || was.proof === proof)) return "same";
   const right = v === st.s.is && (v !== "lie" || proof === st.s.proof);
-  if (was) run.wrong++;
+  if (was && !was.right) run.wrong++;
   run.judged[id] = { v, right, n: (was?.n ?? 0) + 1, ...(v === "lie" && proof ? { proof } : {}) };
   return right;
 }
@@ -1098,7 +1143,8 @@ export function checkCase(def: CaseDef): string | null {
     for (const s of p.says) {
       if (ids.has(s.id)) return `two of ${s.id}`;
       ids.add(s.id);
-      if (s.is === "lie" && (!s.proof || !clueOf(def, s.proof))) return `lie ${s.id} with no proof`;
+      if (s.is === "lie" && (!s.proof || !(clueOf(def, s.proof) || (s.proof !== s.id && statementOf(def, s.proof)))))
+        return `lie ${s.id} with no proof`;
     }
   const sources = new Set<string>();
   for (const c of def.clues) for (const f of c.facts) sources.add(f);
@@ -1531,7 +1577,9 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     return one;
   };
   // who: something of theirs dropped (eye) — the name's first letters, enough among the three on the board
-  const whoPeople = [takenP, rest[0], rest[1]];
+  // (plan 172 phase 4: the others it might be aren't your witnesses, where the town has more people)
+  const whoPeople =
+    rest.length >= nW + 2 ? [takenP, rest[rest.length - 1], rest[rest.length - 2]] : [takenP, rest[0], rest[1]];
   const item = pick(r, ITEMS);
   const mark = markOf(
     T,
@@ -1650,7 +1698,10 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
   // ── the people (F3a; plan 155: one or two witnesses, the lie in any slot with its own proof) ──
   const liar = pick(r, witnesses);
   const L0 = liar.name;
-  const shapeB = r() < 0.5;
+  // (plan 172 phase 4) a third shape: an alibi that names the other witness — who was alone (the proof is their word)
+  const other = witnesses.find((q) => q !== liar);
+  const shapeC = !!other && r() < 0.4;
+  const shapeB = !shapeC && r() < 0.5;
   let proofId = trail.id;
   if (shapeB) {
     const uvProof = r() < 0.5 && uvOk;
@@ -1740,8 +1791,26 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
           ),
           facts: ["where-b"],
         },
-    ...(shapeB ? [] : [alibi(liar)]),
+    ...(shapeB || shapeC ? [] : [alibi(liar)]),
   ];
+  const ALONE_Q = ln("Who were you with last night?", "Com quem você estava ontem à noite?");
+  if (shapeC && other) {
+    const wk = workName(other);
+    liarSays[1] = {
+      q: ln("Where were you last night?", "Onde você estava ontem à noite?"),
+      a: ln(
+        `With ${other.name}${wk ? `, at ${wk[0]}` : ""} — till late. Ask ${other.name}.`,
+        `Com ${other.name}${wk ? `, ${em(wk[1])}` : ""} — até tarde. Pergunte a ${other.name}.`,
+      ),
+      is: "lie",
+      proof: "?",
+      confess: ln(
+        `…No. I wasn't with ${other.name}. I was out by ${S[0]}, where I shouldn't have been — and I saw it go ${zoneWay[0]}, carrying someone.`,
+        `…Não. Eu não estava com ${other.name}. Estava perto ${de(S[1])}, onde não devia — e vi aquilo ir ${zoneWay[1]}, carregando alguém.`,
+      ),
+      facts: ["where-b"],
+    };
+  }
   let sn = 1;
   const sid = () => `s${++sn}`;
   const clientSays: Statement[] = [
@@ -1767,7 +1836,17 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
       wp === liar
         ? shuffled(r, liarSays)
         : shuffled(r, [
-            alibi(wp),
+            shapeC
+              ? {
+                  q: ALONE_Q,
+                  a: ln(
+                    "Nobody. I shut up early and went home on my own — saw no one all evening.",
+                    "Ninguém. Fechei cedo e fui para casa só — não vi ninguém a noite toda.",
+                  ),
+                  is: "truth" as const,
+                  facts: [],
+                }
+              : alibi(wp),
             r() < 0.5
               ? {
                   q: ln("Did you see anything?", "Você viu alguma coisa?"),
@@ -1794,6 +1873,28 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
                 },
           ]);
     people.push({ npc: wp.npc, name: wp.name, role: "witness", says: says.map((s) => ({ ...s, id: sid() })) });
+  }
+  if (shapeC) {
+    const cross = people.flatMap((q) => q.says).find((x) => x.q === ALONE_Q);
+    for (const q of people) for (const x of q.says) if (x.proof === "?") x.proof = cross?.id ?? trail.id;
+  }
+  // (plan 172 phase 4) the canvass: others of the town who saw nothing, and say so their way
+  for (const bp of rest.slice(nW, nW + 3)) {
+    if (bp.npc === client.npc) continue;
+    people.push({
+      npc: bp.npc,
+      name: bp.name,
+      role: "bystander",
+      says: [
+        {
+          id: sid(),
+          q: ln("Did you see or hear anything last night?", "Você viu ou ouviu alguma coisa ontem à noite?"),
+          a: pick(r, NOTHING),
+          is: "truth",
+          facts: [],
+        },
+      ],
+    });
   }
   // (plan 172 phase 3, F3a) its trail past the tape: stretches 20–40 m apart toward the lair, each picked up with
   // what fits its creature, stopping short of it
@@ -2283,13 +2384,18 @@ export interface CaseView {
       id: string;
       q: L;
       a?: L;
-      judged?: { v: Verdict; right: boolean };
+      /** (plan 172 phase 4) `right`: only once it's over, or a lie owned up to */
+      judged?: { v: Verdict; right?: boolean };
       /** (plan 155 F2a) judged wrong, and may be pressed again once */
       retry?: boolean;
       /** (plan 155) a lie pressed right: what they owned up to */
       confess?: L;
     }[];
   }[];
+  /** (plan 172 phase 4) the canvass: others asked (nothing), and where there's still someone worth asking (the
+   *  server's: a place each, no names) */
+  asked?: string[];
+  canvass?: L[];
   questions: {
     id: QuestionId;
     q: L;
@@ -2364,22 +2470,27 @@ export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = [], tab
         ...((run.partial ?? []).includes(c.id) ? { partial: true } : {}),
         ...(c.trail ? { trail: c.trail } : c.facts.includes("where-a") ? { trail: 0 } : {}),
       })),
-    people: d.people.map((p) => ({
-      npc: p.npc,
-      name: p.name,
-      role: p.role,
-      says: p.says.map((s) => {
-        const j = run.judged[s.id];
-        return {
-          id: s.id,
-          q: s.q,
-          ...(run.heard.includes(s.id) ? { a: s.a } : {}),
-          ...(j ? { judged: { v: j.v, right: j.right } } : {}),
-          ...(mayPress(j) ? { retry: true } : {}),
-          ...(j?.right && s.confess ? { confess: s.confess } : {}),
-        };
-      }),
-    })),
+    // (plan 172 phase 4) only the people met; a verdict isn't marked till it's over — but a lie they owned up to
+    people: d.people
+      .filter((p) => isMet(run, p))
+      .map((p) => ({
+        npc: p.npc,
+        name: p.name,
+        role: p.role,
+        says: p.says.map((s) => {
+          const j = run.judged[s.id];
+          const owned = !!j?.right && j.v === "lie" && !!s.confess;
+          return {
+            id: s.id,
+            q: s.q,
+            ...(run.heard.includes(s.id) ? { a: s.a } : {}),
+            ...(j ? { judged: { v: j.v, ...(won || owned ? { right: j.right } : {}) } } : {}),
+            ...(!won && canPress(j, s) ? { retry: true } : {}),
+            ...(owned ? { confess: s.confess } : {}),
+          };
+        }),
+      })),
+    asked: run.asked ?? [],
     questions: d.questions.map((q) => {
       const n = NEEDS[q.id].filter((f) => lost.has(f)).length;
       return {

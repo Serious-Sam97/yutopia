@@ -396,6 +396,8 @@ export interface ClientMessages {
   "case:look": { clue: string; ms?: number };
   "case:photo": { clues: string[] };
   "case:ask": { id: string };
+  /** (plan 172 phase 4) someone of the town asked about last night (beside them) */
+  "case:canvass": { npc: string };
   "case:judge": { id: string; v: Verdict; proof?: string };
   "case:pin": { id: string; on: boolean };
   "case:link": { q: QuestionId; id: string; on: boolean };
