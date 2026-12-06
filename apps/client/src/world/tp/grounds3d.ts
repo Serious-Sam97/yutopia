@@ -115,7 +115,7 @@ import {
   WebGLRenderTarget,
 } from "three";
 import { hexOf } from "../grounds-look";
-import { lampOut } from "../lamps-out";
+import { lampOut, lampsOutRev } from "../lamps-out";
 import { litMaterial } from "../look/lit";
 import { HIDDEN_LAYER } from "./below-cull";
 import {
@@ -4690,8 +4690,46 @@ export class Grounds3 {
         );
       }
   }
+  // (plan 172) a lamp put out: its head's and its pool's vertices in the merged meshes, blacked while a case has it
+  // out (world/lamps-out.ts) — the head goes dark, the pool adds nothing
+  private lampSpans: { x: number; z: number; head: [number, number]; pool: [number, number] }[] = [];
+  private headMesh: Mesh | null = null;
+  private poolMesh: Mesh | null = null;
+  private lampsRev = -1;
+  private lampsDark() {
+    if (this.lampsRev === lampsOutRev() || !this.lampSpans.length) return;
+    this.lampsRev = lampsOutRev();
+    for (const [mesh, key] of [
+      [this.headMesh, "head"],
+      [this.poolMesh, "pool"],
+    ] as const) {
+      const col = mesh?.geometry.getAttribute("color");
+      if (!mesh || !col) continue;
+      const was = (mesh.userData.lampCol ??= Float32Array.from(col.array as Float32Array)) as Float32Array;
+      const arr = col.array as Float32Array;
+      for (const s of this.lampSpans) {
+        const out = lampOut(s.x, s.z);
+        const [a, b] = s[key];
+        for (let i = a * 3; i < b * 3 && i < arr.length; i++) arr[i] = out ? 0 : was[i];
+      }
+      col.needsUpdate = true;
+    }
+  }
   private lampAt(x: number, z: number, ry: number, kind: LampLight["kind"]) {
     if (!this.near(x, z, 20)) return;
+    const h0 = this.headGeo.pos.length / 3;
+    const p0 = this.pools.pos.length / 3;
+    const cards0 = this.glowCards.length;
+    this.lampAt0(x, z, ry, kind);
+    const at = this.glowCards[cards0] ?? { x, z };
+    this.lampSpans.push({
+      x: at.x,
+      z: at.z,
+      head: [h0, this.headGeo.pos.length / 3],
+      pool: [p0, this.pools.pos.length / 3],
+    });
+  }
+  private lampAt0(x: number, z: number, ry: number, kind: LampLight["kind"]) {
     // (on a street's pavement: stood on it — shared pavedAt, its solid's too; a porch's on its wall)
     const gy = groundAt(x, z) + (kind === "porch" ? 0 : pavedAt(x, z));
     const P = this.lampGeo;
@@ -4786,7 +4824,7 @@ export class Grounds3 {
       1,
       "lamp",
     );
-    if (!this.headGeo.empty) this.add(this.headGeo.build(), head, "none");
+    if (!this.headGeo.empty) this.headMesh = this.add(this.headGeo.build(), head, "none");
     yield;
     // the pools: added light on the ground — over whatever's painted on it (the paddock's paint, a
     // circuit's lines: pulled to the camera by their polygon offset, at a glancing look they came
@@ -4811,6 +4849,8 @@ export class Grounds3 {
     if (!this.pools.empty) {
       const m = this.add(this.pools.build(), pm, "none");
       m.renderOrder = 2;
+      this.poolMesh = m;
+      this.lampsRev = -1;
     }
     // glow cards round the heads (always facing up the camera's way: billboards set by the scene)
     const gm = this.glows(
@@ -4839,6 +4879,7 @@ export class Grounds3 {
    *  docs/plan/64-the-fog.md F4). */
   faceCards(cam: Vector3, halo = 1) {
     if (this.beacon) this.beacon.sprite.scale.setScalar(6 * halo);
+    this.lampsDark();
     if (!this.cards) return;
     const o = new Object3D();
     this.glowCards.forEach((c, i) => {

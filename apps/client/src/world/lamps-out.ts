@@ -14,7 +14,11 @@ export function setLampsOut(next: DarkArea[]): void {
   if (s === sig) return;
   sig = s;
   areas = next;
+  rev++;
 }
+let rev = 0;
+/** Counts each change of the set (a drawer redoes its lamps when it's moved on) */
+export const lampsOutRev = () => rev;
 export function lampOut(x: number, z: number): boolean {
   for (const a of areas) if (Math.hypot(x - a.x, z - a.z) < a.r) return true;
   return false;
