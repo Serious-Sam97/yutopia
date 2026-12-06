@@ -221,6 +221,26 @@ export function PoliceBoard() {
           ))}
         </div>
       )}
+      {/* (plan 169 phase 10) the evidence cage: what was taken at a booking, its shelf */}
+      {duty && (board.evidence ?? []).length > 0 && (
+        <div className={cx(s.glass, s.list)} data-police-evidence>
+          <div className={s.sub} style={{ padding: "8px 10px 0" }}>
+            {pt ? "Provas" : "Evidence"}
+          </div>
+          {[...(board.evidence ?? [])].reverse().map((e) => (
+            <div key={`${e.n}:${e.at}`} className={s.row} style={{ cursor: "default" }} data-police-shelf={e.n}>
+              <div className={s.col}>
+                <div className={s.nm}>
+                  {pt ? "Prateleira" : "Shelf"} {e.n} <small>{e.what}</small>
+                </div>
+                <div className={s.sub}>
+                  {e.name} · {ago(now - e.at, pt)}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </>
   );
 }

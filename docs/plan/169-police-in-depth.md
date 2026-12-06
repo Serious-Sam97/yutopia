@@ -418,3 +418,22 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: units inside buildings and upstairs, the suspect walked to the unit's own car and driven in (still led on
   foot), cover behind the car doors, 5★'s own answer, a unit's car hit or blocked on the way (it drives as the
   town does).
+
+### Phase 10 — the station (F9a; the cell's own acts and the boards on the wall left)
+
+- **The sheet.** E at the desk asks for it (`law:sheet` → `LawSheet`: stars, priors this week, what's true of them,
+  what the search found, the hot cash once searched, the time it comes to); `BookingSheet.tsx` (panel `law-sheet`,
+  the job offer's card): the true charges ticked, the rest of the book under them, 1–9 tick, Enter books, Esc not
+  yet. `law:book { charges }`: shared `sheetCharges` — the true ones ticked stick (none: all of them), a false one
+  is a strike against the officer (and the arrest isn't clean). No `charges` (an NPC unit, a test): all true.
+  Townspeople the same (`life.sheet`, `booked(…, wrong, found)`).
+- **Evidence.** The hot cash counted aloud onto a shelf of the cage (1–24, round), and what a search found on a
+  townsperson (goods, a can, a gun); `LawBoard.evidence` (the last 8, officers alone) on the MDT under the records.
+- **The walk.** After the photo the suspect is in the officer's grip again (`walking`): put in at the gate (1.8 m),
+  or after 10 s anyway; the gate and the clang as before.
+- **Time.** `jailMs(stars, priors)`: 30 s a star + 15 s a prior this week, to 5 min; online only (phase 1).
+- Tests: world-server law 21 green, shared 9.
+- Left: a stolen load back to its owner's board; the photo live on the wanted board and the console's calls on the
+  wall (the furniture is there, undrawn); lying on the bunk, press-ups, the wall phone and bail (off); the desk
+  handing things back (nothing is kept from a player but hot cash); NPC prisoners walked out (they sit their time
+  and are gone); the sheet has not been seen live yet (phase 18).

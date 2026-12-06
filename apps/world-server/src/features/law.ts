@@ -5,12 +5,13 @@ import { nearestLane, pointOn } from "@yutopia/shared/car/lanes";
 import { bearingOf, de, placeName } from "@yutopia/shared/cases";
 import { nightness } from "@yutopia/shared/dark";
 import { BUILDINGS, STATION, wayAt } from "@yutopia/shared/grounds";
-import { CITY_ARRIVAL } from "@yutopia/shared/jobs";
+import { CITY_ARRIVAL, fmtMoney } from "@yutopia/shared/jobs";
 import {
   ARMED_CHARGES,
   ARREST,
   BOOK_ACT_MS,
   BOOK_REACH,
+  BOOKING,
   CALL,
   CALL_MS,
   CALL_STOPPED,
@@ -35,6 +36,7 @@ import {
   DRIFT,
   dispatchLine,
   FIRED_MS,
+  FOUND,
   type ForceOn,
   type Found,
   HANDS_MIN_MS,
@@ -43,8 +45,10 @@ import {
   KNEEL_STARS,
   type LawBoard,
   type LawCall,
+  type LawEvidence,
   type LawRecord,
   type LawSelf,
+  type LawSheet,
   LEAD_LOST,
   LIFE,
   lostAfter,
@@ -71,6 +75,7 @@ import {
   STRIKES_A_DAY,
   STRIP,
   searchAfter,
+  sheetCharges,
   starsAfter,
   TASER,
   tackles,
@@ -310,6 +315,15 @@ registerFeature((room: WorldRoom) => {
   >();
   /** (plan 152) the bookings on record (the MDT's records; the room's memory) */
   const records: LawRecord[] = [];
+  /** (plan 169 phase 10) the evidence cage: what was taken at a booking, a shelf each (round the cage's 24) */
+  const evidence: LawEvidence[] = [];
+  let shelf = 0;
+  const shelve = (name: string, what: string) => {
+    shelf = (shelf % BOOKING.shelves) + 1;
+    evidence.push({ n: shelf, name, what, at: Date.now() });
+    if (evidence.length > BOOKING.list) evidence.splice(0, evidence.length - BOOKING.list);
+    return shelf;
+  };
   const cops: Cop[] = [];
   let seq = 0;
   let boardSent = "";
@@ -466,6 +480,7 @@ registerFeature((room: WorldRoom) => {
       officers: officers().length,
       npcOfficers: cops.length,
       strips: hooks.road?.strips() ?? [],
+      evidence: [...evidence],
     };
   };
   const pushBoard = (force = false) => {
@@ -477,7 +492,7 @@ registerFeature((room: WorldRoom) => {
     boardSent = s;
     boardAt = now;
     // (the plates and the records: officers' alone — the MDT's)
-    const open = { ...b, plates: [], records: [] };
+    const open = { ...b, plates: [], records: [], evidence: [] };
     for (const c of room.clients as WorldClient[]) {
       const q = room.state.players.get(c.sessionId);
       room.send(c, "law:board", q && onDuty(q) ? b : open);
@@ -1061,14 +1076,36 @@ registerFeature((room: WorldRoom) => {
   // (an officer's bookings of one suspect: when — an hour between paid ones)
   const bookedAt = new Map<string, number>();
   const BOOK_AGAIN_MS = 60 * 60_000;
-  const book = (r: Rec, p: Player, by: string, officer?: Player) => {
+  /** what's true of a suspect: what they were seen at, what the search found */
+  const truthOf = (r: Rec): CrimeKind[] => (r.charges.length ? [...r.charges] : (["hurt"] as CrimeKind[]));
+  const book = (r: Rec, p: Player, by: string, officer?: Player, ticked?: CrimeKind[] | null) => {
     const n = Math.max(1, r.stars);
     const now = Date.now();
-    r.jail = now + jailMs(n) * T;
-    // (plan 147: what was on them hot — taken as evidence)
+    // (plan 169 phase 10, F9a: 30 s a star and 15 s a prior this week, to 5 min)
+    r.jail = now + jailMs(n, r.priors) * T;
+    // (plan 147: what was on them hot — taken as evidence; phase 10: counted aloud, onto a shelf of the cage)
+    const cash = room.crime?.hotOf(r.uid) ?? 0;
     room.crime?.lost(r.uid, "caught");
-    // (plan 152: on the record — the BUSTED card's charges and officer, the MDT's records)
-    const charges = r.charges.length ? [...r.charges] : (["hurt"] as CrimeKind[]);
+    if (cash > 0) {
+      const at = shelve(r.name, fmtMoney(cash));
+      if (officer)
+        say(
+          officer.sid,
+          `${fmtMoney(cash)} hot, counted into evidence: shelf ${at}.`,
+          `${fmtMoney(cash)} quente, contado e guardado como prova: prateleira ${at}.`,
+        );
+    }
+    // (plan 152: on the record — the BUSTED card's charges and officer, the MDT's records; phase 10: the charges
+    // the officer ticked that are true — a false one is theirs, a strike)
+    const sheet = sheetCharges(officer ? ticked : null, truthOf(r));
+    const charges = sheet.stick;
+    if (officer && sheet.wrong.length) {
+      rec(officer.uid).strikeAt = now;
+      strike(officer, [
+        `booked ${r.name} on a charge that wasn't true (${CRIMES[sheet.wrong[0]].name[0]})`,
+        `fichou ${r.name} por algo que não era verdade (${CRIMES[sheet.wrong[0]].name[1]})`,
+      ]);
+    }
     r.booked = { by, charges, stars: n };
     records.push({ uid: r.uid, name: r.name, charges, stars: n, by, at: now });
     closeCallsOf(r.uid, "arrest");
@@ -1091,6 +1128,7 @@ registerFeature((room: WorldRoom) => {
     r.tased = 0;
     cuffing.delete(r.uid);
     booking.delete(r.uid);
+    walking.delete(r.uid);
     putIn(p);
     const c = clientOf(p.sid);
     if (c) room.send(c, "law:mug", {});
@@ -1125,7 +1163,11 @@ registerFeature((room: WorldRoom) => {
   };
   /** (plan 152) the booking act at the desk: the suspect by the height chart, the mugshot, then the cell (uid → who,
    *  done at) */
-  const booking = new Map<number, { by: string; until: number }>();
+  const booking = new Map<number, { by: string; until: number; charges?: CrimeKind[] | null }>();
+  /** (plan 169 phase 10, F9a) after the photo, the walk: led by the officer to the cell's gate — there, or after
+   *  BOOKING.walk, the gate and the lock */
+  const walking = new Map<number, { by: string; until: number; charges?: CrimeKind[] | null }>();
+  const GATE = { x: STATION.cell.x1, y: (STATION.cell.z0 + STATION.cell.z1) / 2 };
 
   // ── the suspect's own: hands up (H), a crime seen reported (R) ──
   /** (plan 152) the car someone's at the wheel of, and how fast it's going */
@@ -1162,7 +1204,7 @@ registerFeature((room: WorldRoom) => {
   room.on("law:board", (client) => {
     const q = room.state.players.get(client.sessionId);
     const b = board();
-    room.send(client, "law:board", q && onDuty(q) ? b : { ...b, plates: [], records: [] });
+    room.send(client, "law:board", q && onDuty(q) ? b : { ...b, plates: [], records: [], evidence: [] });
   });
 
   // ── an officer's: the cuffs (held), off; the lead; the car's back; booking ──
@@ -1199,8 +1241,24 @@ registerFeature((room: WorldRoom) => {
       const call = calls.find((c) => c.id === id);
       if (call) closeCall(call, end, Date.now());
     },
-    booked(name, charges, stars, officer, since, shot) {
+    booked(name, charges, stars, officer, since, shot, wrong, found) {
       const now = Date.now();
+      if (wrong?.length) {
+        rec(officer.uid).strikeAt = now;
+        strike(officer, [
+          `booked ${name} on a charge that wasn't true (${CRIMES[wrong[0]].name[0]})`,
+          `fichou ${name} por algo que não era verdade (${CRIMES[wrong[0]].name[1]})`,
+        ]);
+      }
+      // (what the search found on them: into the cage, a shelf)
+      if (found?.length) {
+        const at = shelve(name, found.map((k) => FOUND[k][0]).join(", "));
+        say(
+          officer.sid,
+          `${found.map((k) => FOUND[k][0]).join(", ")} into evidence: shelf ${at}.`,
+          `${found.map((k) => FOUND[k][1]).join(", ")} para as provas: prateleira ${at}.`,
+        );
+      }
       records.push({ uid: 0, name, charges, stars, by: officer.name, at: now });
       if (records.length > 60) records.splice(0, records.length - 60);
       const clean = !shot && rec(officer.uid).strikeAt < since;
@@ -1543,13 +1601,43 @@ registerFeature((room: WorldRoom) => {
     // (their client gets in, a back seat — cars.ts's own checks; the wheel refused them)
     sync(s.q.uid, true);
   });
+  const tickedOf = (m: unknown): CrimeKind[] | null => {
+    const c = (m as { charges?: unknown } | null)?.charges;
+    return Array.isArray(c) ? (c.filter((k) => typeof k === "string" && k in CRIMES) as CrimeKind[]) : null;
+  };
+  // (plan 169 phase 10) the booking sheet, asked at the desk: what's true of them, their priors, the time it comes to
+  room.on("law:sheet", (client, m) => {
+    const me = room.state.players.get(client.sessionId);
+    if (!me || !onDuty(me)) return;
+    const sid = String(m?.sid ?? "");
+    const ours = life.sheet(sid);
+    if (ours) {
+      const out: LawSheet = { sid, ...ours, priors: 0, cash: 0, time: LIFE.cell * ours.stars };
+      return room.send(client, "law:sheet", out);
+    }
+    const q = room.state.players.get(sid);
+    const r = q ? recs.get(q.uid) : undefined;
+    if (!q || !r?.cuffedBy) return;
+    const n = Math.max(1, r.stars);
+    const out: LawSheet = {
+      sid,
+      name: q.name,
+      stars: n,
+      priors: r.priors,
+      charges: truthOf(r),
+      found: r.found ?? [],
+      cash: r.searched ? (room.crime?.hotOf(q.uid) ?? 0) : 0,
+      time: jailMs(n, r.priors),
+    };
+    room.send(client, "law:sheet", out);
+  });
   room.on("law:book", (client, m) => {
     if (life.take("book", client, m ?? {})) return;
     const me = room.state.players.get(client.sessionId);
     const q = room.state.players.get(String(m?.sid ?? ""));
     if (!me || !q || !onDuty(me)) return;
     const r = recs.get(q.uid);
-    if (!r?.cuffedBy || booking.has(r.uid)) return;
+    if (!r?.cuffedBy || booking.has(r.uid) || walking.has(r.uid)) return;
     const b = STATION.booking;
     const atDesk = me.level === lv(b.level) && Math.hypot(me.x - b.x, me.y - b.z) <= BOOK_REACH;
     // (plan 169 phase 0: no booking from the car at the kerb — out of it, walked in, stood at the desk)
@@ -1567,7 +1655,7 @@ registerFeature((room: WorldRoom) => {
       );
     // (plan 152: the booking act — the suspect stood at the height chart behind the desk's west end, the officer at
     // the camera; the flash; then the cell)
-    booking.set(r.uid, { by: me.sid, until: Date.now() + BOOK_ACT_MS * T });
+    booking.set(r.uid, { by: me.sid, until: Date.now() + BOOK_ACT_MS * T, charges: tickedOf(m) });
     r.led = "";
     const c = clientOf(q.sid);
     if (c) room.moveTo(c, q, { level: lv(b.level), x: STATION.x0 + 1.0, y: b.z + 0.4 });
@@ -1630,7 +1718,28 @@ registerFeature((room: WorldRoom) => {
       const r = recs.get(uid);
       const q = playerOf(uid);
       const me = room.state.players.get(k.by);
-      if (r?.cuffedBy && q && me && onDuty(me)) book(r, q, me.name, me);
+      if (!(r?.cuffedBy && q && me && onDuty(me))) continue;
+      // (the photo taken: now the walk — in the officer's grip to the gate)
+      walking.set(uid, { by: k.by, until: now + BOOKING.walk * T, charges: k.charges });
+      r.led = me.sid;
+      r.loose = false;
+      act(me, "law-lead", q.sid, 0);
+      say(me.sid, "Photo taken. Walk them to the cell.", "Foto tirada. Leve a pessoa até a cela.");
+      sync(uid, true);
+    }
+    for (const [uid, k] of walking) {
+      const r = recs.get(uid);
+      const q = playerOf(uid);
+      const me = room.state.players.get(k.by);
+      if (!r?.cuffedBy || !q) {
+        walking.delete(uid);
+        continue;
+      }
+      const there = q.level === lv(STATION.cell.level) && Math.hypot(q.x - GATE.x, q.y - GATE.y) <= BOOKING.gate;
+      if (!there && now < k.until) continue;
+      walking.delete(uid);
+      if (me && onDuty(me)) book(r, q, me.name, me, k.charges);
+      else book(r, q, me?.name ?? "");
     }
   };
   // ── (plan 152) "on your knees": a suspect with their hands up told down ──
@@ -2864,7 +2973,7 @@ registerFeature((room: WorldRoom) => {
       }
     },
     join(client, p) {
-      room.send(client, "law:board", { ...board(), plates: [], records: [] });
+      room.send(client, "law:board", { ...board(), plates: [], records: [], evidence: [] });
       // (plan 169 phase 1: what the API kept of them, read once a room's life)
       if (!p.bot && !recs.get(p.uid)?.loaded) {
         const fresh = rec(p.uid, p.name);

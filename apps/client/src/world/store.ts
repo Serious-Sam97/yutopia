@@ -86,6 +86,7 @@ export type PanelKind =
   | "case-editor" // (plan 149 phase 5) God mode's cases: an admin writes one (positions from where they stand)
   | "atm" // (plan 150 F2a) at a cash machine: its own screen — objectId: the ATM's street key
   | "job-offer" // (plan 156 phase B) at a job's place, not hired: its offer before the hire — objectId: the job's id
+  | "law-sheet" // (plan 169 phase 10) the booking sheet at the station's desk — the suspect's sid
   | "job-desk" // (plan 159 F5a) a job's counter: the offer (not hired), else my job's page and its board — the job's id
   | null;
 
@@ -741,6 +742,8 @@ export interface HudState {
    *  officer's: `sid` whose) — Space */
   /** (plan 169 phase 7) my traffic stop as it stands (an officer's) */
   lawStop: import("@yutopia/shared/law").LawStop | null;
+  /** (plan 169 phase 10) the booking sheet open at the desk (an officer's) */
+  lawSheet: import("@yutopia/shared/law").LawSheet | null;
   lawWindow: { what: "cuff" | "lead"; until: number; sid: string; officer: boolean } | null;
   /** (plan 152: `what` — the cuffs, a drag out of a car, a booking) */
   lawCuffing: {
@@ -995,6 +998,7 @@ const initial: HudState = {
   lawCall: null,
   lawWindow: null,
   lawStop: null,
+  lawSheet: null,
   lawSaw: null,
   lawCuffing: null,
   crime: null,

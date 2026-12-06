@@ -29,6 +29,7 @@ import {
   offenceBy,
   plateFor,
   SEAT_REACH,
+  sheetCharges,
   type Temper,
   temperBy,
   WARNING_REACH,
@@ -46,7 +47,17 @@ export interface LifeDeps {
   call(o: Omit<LawCall, "id" | "at" | "where" | "state" | "takers" | "priority">): LawCall;
   endCall(id: string, end: CallEnd): void;
   /** `since`: wanted from then; `shot`: an officer's bullet in them on the way */
-  booked(name: string, charges: CrimeKind[], stars: number, officer: Player, since: number, shot: boolean): void;
+  booked(
+    name: string,
+    charges: CrimeKind[],
+    stars: number,
+    officer: Player,
+    since: number,
+    shot: boolean,
+    /** (phase 10) charges the officer ticked that weren't true; what the search found */
+    wrong?: CrimeKind[],
+    found?: Found[],
+  ): void;
   act(p: Player, what: string, withSid: string, ms: number): void;
   say(sid: string, en: string, pt: string, tone?: "info" | "warn"): void;
   night(): boolean;
@@ -77,7 +88,8 @@ export interface Suspect {
   led: string;
   into: string;
   vid: string;
-  booking: { by: string; until: number } | null;
+  booking: { by: string; until: number; charges?: CrimeKind[] | null } | null;
+  booking0?: CrimeKind[] | null;
   /** the other one there: a brawl's second, a hold-up's victim (gone when it's over) */
   other: Npc | null;
   shoves: number;
@@ -101,6 +113,8 @@ export interface LawLife {
     m: { sid?: unknown; car?: unknown },
   ): boolean;
   tick(dt: number, now: number): void;
+  /** (phase 10) one of ours on the booking sheet: what's true of them */
+  sheet(id: string): { name: string; stars: number; charges: CrimeKind[]; found: Found[] } | null;
   /** (the timer's; the tests') an offence laid for `officer`, at a spot if given */
   spawn(kind: Offence, officer: Player, at?: { x: number; y: number }): Suspect | null;
   all(): Suspect[];
@@ -358,6 +372,9 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
   };
 
   // ── shot or tased (features/arms.ts, the law's taser): down, and no more fight in them ──
+  /** what's true of one of ours: what they did, and a gun found on them */
+  const truthOf = (s: Suspect): CrimeKind[] =>
+    s.found?.includes("gun") && s.crime !== "holdup" ? [s.crime, "armed"] : [s.crime];
   const shots: WorldRoom["npcShots"][number] = {
     hittable: (id) => {
       const s = all.get(id);
@@ -497,17 +514,13 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
       if (s.booking) {
         if (now < s.booking.until) continue;
         const by = room.state.players.get(s.booking.by);
+        s.booking0 = s.booking.charges ?? null;
         s.booking = null;
         if (!by || !D.onDuty(by)) continue;
         D.act(by, "", "", 0);
-        D.booked(
-          n.name,
-          s.found?.includes("gun") && s.crime !== "holdup" ? [s.crime, "armed"] : [s.crime],
-          s.stars,
-          by,
-          s.bornAt,
-          s.shot,
-        );
+        const sheet = sheetCharges(s.booking0, truthOf(s));
+        s.booking0 = null;
+        D.booked(n.name, sheet.stick, s.stars, by, s.bornAt, s.shot, sheet.wrong, s.found ?? []);
         D.endCall(s.call, "arrest");
         s.state = "cell";
         s.led = "";
@@ -776,7 +789,10 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
       return true;
     }
     s.led = "";
-    s.booking = { by: me.sid, until: now + BOOK_ACT_MS * T };
+    const ticked = Array.isArray((m as { charges?: unknown }).charges)
+      ? ((m as { charges: unknown[] }).charges.filter((k) => typeof k === "string") as CrimeKind[])
+      : null;
+    s.booking = { by: me.sid, until: now + BOOK_ACT_MS * T, charges: ticked };
     Object.assign(n, { x: STATION.x0 + 1.0, y: b.z + 0.4, a: ANIM.idle });
     setAct(n, "cuffed");
     D.act(me, "law-book", s.id, BOOK_ACT_MS * T + 500);
@@ -786,6 +802,10 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
   };
 
   return {
+    sheet(id) {
+      const s = all.get(id);
+      return s ? { name: s.npc.name, stars: s.stars, charges: truthOf(s), found: s.found ?? [] } : null;
+    },
     on: (id) => all.has(String(id ?? "")),
     take,
     tick,

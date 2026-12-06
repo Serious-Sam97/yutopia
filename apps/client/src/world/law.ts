@@ -1,7 +1,6 @@
 import { type ServerMessages, spaceGroundOf } from "@yutopia/shared";
 import {
   ARREST,
-  BOOK_ACT_MS,
   BOOK_REACH,
   CUFF_MS,
   CUFF_REACH,
@@ -136,6 +135,9 @@ export function lawMessages(room: Room, c: LawHost) {
     hud.set({ lawWindow: { what: m.what, until: performance.now() + m.ms, sid: m.sid, officer: m.officer } });
     ratchet(0.8);
   });
+  room.onMessage("law:sheet", (m: ServerMessages["law:sheet"]) =>
+    hud.set({ lawSheet: m, panel: { kind: "law-sheet", objectId: m.sid } }),
+  );
   room.onMessage("law:found", (m: ServerMessages["law:found"]) => {
     const P = pt();
     const list = m.found.map((f) => FOUND[f as Found]?.[P ? 1 : 0] ?? f).join(", ");
@@ -812,13 +814,9 @@ export function lawAct(c: LawHost, kind: string, id: string): boolean {
     c.send("law:seat", { sid, car });
   } else if (kind === "law:book") {
     leading.delete(sid);
-    c.send("law:book", { sid });
-    // (at the desk: the booking act's 3 s — the height chart, the camera)
-    if (c.level === stationLevel()) {
-      const q = c.room?.state.players.get(sid) ?? c.room?.state.npcs?.get(sid);
-      const now = performance.now();
-      hud.set({ lawCuffing: { sid, name: q?.name ?? "", at: now, until: now + BOOK_ACT_MS, what: "book" } });
-    }
+    // (plan 169 phase 10: at the desk the sheet first — the charges ticked on it, then booked from it)
+    if (c.level === stationLevel()) c.send("law:sheet", { sid });
+    else c.send("law:book", { sid });
   }
   return true;
 }

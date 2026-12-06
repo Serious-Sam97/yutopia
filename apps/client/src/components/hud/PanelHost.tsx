@@ -19,6 +19,7 @@ const AtmScreen = dynamic(() => import("./AtmScreen").then((m) => m.AtmScreen), 
 // (plan 156 phase B) a job's offer, at its place before the hire
 const JobOffer = dynamic(() => import("./JobOffer").then((m) => m.JobOffer), { ssr: false });
 const JobDesk = dynamic(() => import("./JobDesk").then((m) => m.JobDesk), { ssr: false });
+const BookingSheet = dynamic(() => import("./BookingSheet").then((m) => m.BookingSheet), { ssr: false });
 const EmoteWheel = dynamic(() => import("./EmoteWheel").then((m) => m.EmoteWheel), { ssr: false });
 // the admins' panel (docs/plan/48-the-admin.md): only ever loaded for an admin
 // (plan 125 phase 6) the new UI's pause menu: its own chunk (the map's drawing)
@@ -40,6 +41,7 @@ export function PanelHost() {
   if (panel.kind === "atm") return <AtmScreen objectId={panel.objectId ?? ""} />;
   if (panel.kind === "job-offer") return <JobOffer objectId={panel.objectId ?? ""} />;
   if (panel.kind === "job-desk") return <JobDesk objectId={panel.objectId ?? ""} />;
+  if (panel.kind === "law-sheet") return <BookingSheet />;
   // (the look screen: WorldView draws it, over the HUD)
   if (panel.kind === "wardrobe") return null;
   if (panel.kind === "emotes") return <EmoteWheel objectId={panel.objectId ?? ""} />;

@@ -158,7 +158,45 @@ export const HANDS_MIN_MS = 1500;
 // ── the cell (F5a) ───────────────────────────────────────────────────────────
 /** 30 s a star in the cell; guns kept; no fine (nothing costs yet: plan 144) */
 export const JAIL_PER_STAR = 30_000;
-export const jailMs = (stars: number) => Math.max(1, stars) * JAIL_PER_STAR;
+/** (plan 169 phase 10, F9a) and 15 s a prior this week, to 5 min in all */
+export const JAIL_PER_PRIOR = 15_000;
+export const JAIL_MAX = 5 * 60_000;
+export const jailMs = (stars: number, priors = 0) =>
+  Math.min(JAIL_MAX, Math.max(1, stars) * JAIL_PER_STAR + Math.max(0, priors) * JAIL_PER_PRIOR);
+/** (plan 169 phase 10, F9a) the booking: after the photo the walk to the cell (this long at most: then they're put
+ *  in anyway), the gate this near; the evidence cage's shelves; the bookings shown on the cage's list */
+export const BOOKING = { walk: 10_000, gate: 1.8, shelves: 24, list: 8 } as const;
+/** The charges an officer ticked against what's true of the suspect (seen, found): the true ones stick — none
+ *  ticked, or no say (null): all of them — and the false ones are the officer's own (a strike). */
+export function sheetCharges(
+  ticked: readonly CrimeKind[] | null | undefined,
+  truth: readonly CrimeKind[],
+): { stick: CrimeKind[]; wrong: CrimeKind[] } {
+  if (!ticked) return { stick: [...truth], wrong: [] };
+  const mine = [...new Set(ticked)].filter((k) => k in CRIMES);
+  const stick = truth.filter((k) => mine.includes(k));
+  return { stick: stick.length ? stick : [...truth], wrong: mine.filter((k) => !truth.includes(k)) };
+}
+/** The booking sheet an officer is shown at the desk: who, their stars and priors, what's true of them, what the
+ *  search found, the hot cash on them */
+export interface LawSheet {
+  sid: string;
+  name: string;
+  stars: number;
+  priors: number;
+  charges: CrimeKind[];
+  found: Found[];
+  cash: number;
+  /** the cell's time it comes to (ms) */
+  time: number;
+}
+/** A thing in the evidence cage: its shelf, whose, what, when */
+export interface LawEvidence {
+  n: number;
+  name: string;
+  what: string;
+  at: number;
+}
 
 // ── the taser (F6a) ──────────────────────────────────────────────────────────
 export const TASER = {
@@ -461,6 +499,8 @@ export interface LawBoard {
   npcOfficers: number;
   /** (plan 169 phase 8) the spike strips laid: where each starts, which way it runs (radians) */
   strips?: LawStrip[];
+  /** (plan 169 phase 10) the evidence cage's last shelves filled (officers alone) */
+  evidence?: LawEvidence[];
 }
 export interface LawStrip {
   id: string;

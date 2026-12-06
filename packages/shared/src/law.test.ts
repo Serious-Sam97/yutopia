@@ -25,6 +25,9 @@ import {
   stopEnds,
   stopPay,
   tackles,
+  jailMs,
+  JAIL_MAX,
+  sheetCharges,
   temperBy,
   UNIT_LINES,
   UNITS,
@@ -167,4 +170,15 @@ test("(169 phase 9) the units' lines: forty and more, each in both tongues, shor
     assert.deepEqual(unitLine(k, 1), UNIT_LINES[k][UNIT_LINES[k].length - 1]);
   }
   assert.ok(UNITS.drive > UNITS.out && UNITS.blockStars > UNITS.gunStars);
+});
+test("(169 phase 10) the cell's time by stars and priors, to five minutes; the sheet: true charges stick, false ones are the officer's", () => {
+  assert.equal(jailMs(1), 30_000);
+  assert.equal(jailMs(2, 3), 60_000 + 45_000);
+  assert.equal(jailMs(5, 40), JAIL_MAX);
+  assert.equal(jailMs(0, -2), 30_000);
+  assert.deepEqual(sheetCharges(null, ["hurt", "shots"]), { stick: ["hurt", "shots"], wrong: [] });
+  assert.deepEqual(sheetCharges(["shots"], ["hurt", "shots"]), { stick: ["shots"], wrong: [] });
+  assert.deepEqual(sheetCharges(["hurt", "robbery", "robbery"], ["hurt"]), { stick: ["hurt"], wrong: ["robbery"] });
+  // (none of the true ones ticked: they can't be held on nothing — all of them)
+  assert.deepEqual(sheetCharges([], ["hurt"]), { stick: ["hurt"], wrong: [] });
 });

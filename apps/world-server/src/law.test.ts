@@ -8,11 +8,13 @@ import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
 import {
   ARREST,
   CALL,
+  jailMs,
   LAW,
   type LawBoard,
   type LawCall,
   type LawSaw,
   type LawSelf,
+  type LawSheet,
   type LawStop,
   lawStars,
   plateFor,
@@ -963,4 +965,73 @@ test("(169 phase 9, F6a) a roadblock at 4★: two of the fleet's cars across the
   } finally {
     q.busy = "";
   }
+});
+test("(169 phase 10, F9a) the booking: the sheet at the desk; a false charge ticked is a strike and doesn't stick; the walk to the cell; time by priors; what was found on a shelf of the cage", async () => {
+  const o = await person(14781, 14781);
+  const s = await person(14782, 14781);
+  await onPoliceDuty(o);
+  const b = STATION.booking;
+  const { r, q } = await schemaOf(s);
+  const sheets: LawSheet[] = [];
+  o.room.onMessage("law:sheet", (m: LawSheet) => sheets.push(m));
+  const arrest = async () => {
+    await standAt(s, b.x - 1.5, b.z, inside());
+    await standAt(o, b.x, b.z, inside());
+    r.law?.crime("hurt", q);
+    await waitFor(() => (s.law?.stars ?? 0) === 1);
+    s.room.send("law:hands", { up: true });
+    await waitFor(() => (me(s.room).law & LAW.hands) !== 0);
+    o.room.send("law:cuff", { sid: s.room.sessionId });
+    await waitFor(() => !!s.law?.cuffed, 3000);
+  };
+  await arrest();
+  o.room.send("law:sheet", { sid: s.room.sessionId });
+  await waitFor(() => sheets.length === 1);
+  assert.deepEqual(sheets[0].charges, ["hurt"]);
+  assert.equal(sheets[0].priors, 0);
+  assert.equal(sheets[0].time, jailMs(1, 0));
+  // a false charge with the true one: a strike, and only the true one on the record
+  o.room.send("law:book", { sid: s.room.sessionId, charges: ["hurt", "robbery"] });
+  // (the photo, then the walk: in the officer's grip, not in the cell yet)
+  await waitFor(() => o.toasts.some((t) => /Walk them to the cell/.test(t)));
+  assert.equal(s.law?.jail ?? 0, 0);
+  assert.equal(s.law?.led, o.room.sessionId);
+  await waitFor(() => (s.law?.jail ?? 0) > 0);
+  await waitFor(() => o.toasts.some((t) => /wasn't true \(Robbery|wasn't true/.test(t)));
+  await waitFor(() => !!o.board?.records.some((x) => x.name === q.name));
+  assert.deepEqual(o.board?.records.filter((x) => x.name === q.name).at(-1)?.charges, ["hurt"]);
+  const first = s.law?.jailLeft ?? 0;
+  assert.ok(first <= 3000 && first > 2000, `first ${first}`);
+  // out, and in again: a prior — 15 s more
+  await waitFor(() => (s.law?.jail ?? 1) === 0, 8000);
+  await arrest();
+  o.room.send("law:sheet", { sid: s.room.sessionId });
+  await waitFor(() => sheets.length === 2);
+  assert.equal(sheets[1].priors, 1);
+  assert.equal(sheets[1].time, jailMs(1, 1));
+  // (walked to the gate: in at once, not waiting the walk out)
+  o.room.send("law:book", { sid: s.room.sessionId });
+  await waitFor(() => o.toasts.filter((t) => /Walk them to the cell/.test(t)).length === 2);
+  const c = STATION.cell;
+  s.room.send("teleport", { to: { x: c.x1 + 0.6, y: (c.z0 + c.z1) / 2, level: inside() } });
+  await waitFor(() => (s.law?.jail ?? 0) > 0, 900);
+  assert.ok((s.law?.jailLeft ?? 0) > 3500, `second ${s.law?.jailLeft}`);
+
+  // a townsperson with goods on them: searched, booked — the goods on a shelf of the cage
+  const oq = (await schemaOf(o)).q;
+  const sus = r.law?.life?.spawn("shoplift", oq, { x: b.x + 1.5, y: b.z });
+  assert.ok(sus);
+  sus.state = "up";
+  Object.assign(sus.npc, { x: b.x + 1.2, y: b.z, level: inside() });
+  await standAt(o, b.x, b.z, inside());
+  o.room.send("law:cuff", { sid: sus.id });
+  await waitFor(() => sus.state === "cuffed", 5000);
+  o.room.send("law:search", { sid: sus.id });
+  await waitFor(() => !!sus.found, 5000);
+  o.room.send("law:sheet", { sid: sus.id });
+  await waitFor(() => sheets.length === 3);
+  assert.deepEqual(sheets[2].found, ["goods"]);
+  o.room.send("law:book", { sid: sus.id, charges: sheets[2].charges });
+  await waitFor(() => !!o.board?.evidence?.some((e) => e.name === sus.npc.name && /stolen goods/.test(e.what)), 5000);
+  assert.ok((o.board?.evidence?.[0].n ?? 0) >= 1);
 });
