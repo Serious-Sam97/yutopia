@@ -18,7 +18,7 @@ import {
   type Weakness,
 } from "@yutopia/shared/cases";
 import { fmtMoney } from "@yutopia/shared/jobs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { caseProgress, GRADE_TINT, stageName } from "@/world/case-math";
 import { hud, useHud } from "@/world/store";
@@ -26,6 +26,42 @@ import { useWorld } from "./ctx";
 import { MindBoard } from "./MindBoard";
 import { MindTable } from "./MindTable";
 import s from "./mind.module.css";
+
+// (plan 172 phase 1, the rest) A found thing in the hand — turned with the mouse, the wheel nearer — or under the
+// glass: a round, close view moved over it (tp/clue-peek.ts, loaded when shown).
+function InHand({ prop, lens }: { prop: string; lens: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    let stop: (() => void) | null = null;
+    let dead = false;
+    void import("@/world/tp/clue-peek").then((m) => {
+      if (!dead) stop = m.peek(cv, prop, lens ? { lens: true } : { hand: true });
+    });
+    return () => {
+      dead = true;
+      stop?.();
+    };
+  }, [prop, lens]);
+  return (
+    <canvas
+      ref={ref}
+      data-mind-hand={lens ? "lens" : "hand"}
+      style={{
+        width: lens ? 190 : 230,
+        height: lens ? 190 : 170,
+        display: "block",
+        margin: "8px auto 2px",
+        cursor: "grab",
+        touchAction: "none",
+        borderRadius: lens ? "50%" : 6,
+        background: lens ? "radial-gradient(circle, #f4efe2 55%, #b9b09a 100%)" : "rgba(0,0,0,0.18)",
+        boxShadow: lens ? "0 0 0 7px #2c2620, 0 0 0 9px #8a7a55, 0 6px 18px rgba(0,0,0,.5)" : "none",
+      }}
+    />
+  );
+}
 
 // (plan 149) The Mind Place (J; AW2's): the room dimmed, my case's board in a walnut frame. Board: the pins (clues found,
 // statements heard) and the four questions — a pin picked, then "link" on a question strings it there; an answer
@@ -48,6 +84,7 @@ export function MindPlace({ objectId }: { objectId: string }) {
   const wall = objectId === "wall";
   const v = wall ? wallCase : mineCase;
   const [tab, setTab] = useState<Tab>(objectId === "notebook" ? "notebook" : "board");
+  const [inHand, setInHand] = useState<{ id: string; lens: boolean } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [proofFor, setProofFor] = useState<string | null>(null);
   const [ruled, setRuled] = useState<Set<Weakness>>(() => new Set());
@@ -252,7 +289,28 @@ export function MindPlace({ objectId }: { objectId: string }) {
                     {c.tool !== "eye" && (
                       <span className={`${s.chip} ${c.tool === "uv" ? s.uv : ""}`}>{toolName(c.tool, pt)}</span>
                     )}
+                    {c.prop && (
+                      <button
+                        type="button"
+                        className={s.btn}
+                        data-mind-hold={c.id}
+                        onClick={() => setInHand((w) => (w?.id === c.id && !w.lens ? null : { id: c.id, lens: false }))}
+                      >
+                        {pt ? "Na mão" : "In the hand"}
+                      </button>
+                    )}
+                    {c.prop && c.tool === "magnifier" && (
+                      <button
+                        type="button"
+                        className={s.btn}
+                        data-mind-lens={c.id}
+                        onClick={() => setInHand((w) => (w?.id === c.id && w.lens ? null : { id: c.id, lens: true }))}
+                      >
+                        {pt ? "Sob a lupa" : "Under the glass"}
+                      </button>
+                    )}
                   </div>
+                  {inHand?.id === c.id && c.prop && <InHand prop={c.prop} lens={inHand.lens} />}
                 </div>
               ))}
               {left > 0 && (
