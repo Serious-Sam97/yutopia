@@ -43,9 +43,6 @@ export const PHONE_STRINGS = {
   bkCash: ["Cash on you", "Dinheiro na mão"],
   bkBank: ["In the bank", "No banco"],
   bkAtm: ["At the ATM", "No caixa eletrônico"],
-  bkWithdraw: ["Take out", "Sacar"],
-  bkDeposit: ["Put in", "Depositar"],
-  bkAll: ["All", "Tudo"],
   bkFindAtm: [
     "Cash in and out at an ATM: by the Market, the Hotel and the Clinic on Main Street.",
     "Saque e depósito num caixa eletrônico: no Mercado, no Hotel e na Clínica da Main Street.",

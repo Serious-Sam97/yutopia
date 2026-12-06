@@ -163,6 +163,8 @@ export default function PhoneOne() {
       });
 
       const world = fakeWorld();
+      // (plan 173) ?atm=1: stood at a cash machine (the Bank's moves are the ATM's)
+      if (q.get("atm")) Object.assign(world, { G: { STREET: [{ key: "atm", kind: "atm", x: 0, z: 0 }] }, level: 0 });
       const ph = new Phone(world as unknown as WorldController);
       world.phone = ph;
       // (plan 173) the phone's keys and moves, for a check to drive (no world here to hand them on)

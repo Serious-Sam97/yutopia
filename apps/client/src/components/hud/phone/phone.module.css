@@ -3072,6 +3072,26 @@
 .atmBtns .get {
   margin-left: 0;
 }
+/* (plan 173) the ATM's other sum, typed on the phone */
+.atmType {
+  margin-top: 10px;
+}
+.atmType input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: 600 calc(18px * var(--ts, 1)) var(--font-body);
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+.atmType input::placeholder {
+  color: var(--mute);
+  font-size: calc(12px * var(--ts, 1));
+  font-weight: 500;
+}
 .amtIn {
   color: #8fd28a;
 }

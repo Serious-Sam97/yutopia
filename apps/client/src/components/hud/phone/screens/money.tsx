@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ATM_MAX,
   detailName,
   fmtMoney,
   hireWhy,
@@ -21,6 +20,7 @@ import { lang, useTr } from "@/lib/i18n";
 import { atmNear, jobPlaceNear } from "@/world/jobs-near";
 import { usePhone } from "@/world/phone/store";
 import { hud, useHud } from "@/world/store";
+import { type AtmBtn, AtmMoves, useAtm } from "../../AtmMoves";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
 import { cx, Head, Ic, Wallpaper, when } from "../ui";
@@ -73,6 +73,18 @@ export function Bank() {
   const [log, setLog] = useState<MoneyLine[] | null>(null);
   const [atmFn] = useState(() => () => (w ? atmNear(w.G, { level: w.level, x: w.me.x, y: w.me.y }) : null));
   const atm = useHere(atmFn);
+  const a = useAtm();
+  // (Back steps back through the ATM's moves first, as the machine's own Back)
+  const inMoves = !!atm && a.step !== "menu" && a.step !== "wait";
+  useEffect(() => {
+    if (!ph || !inMoves) return;
+    return ph.interceptBack(() => {
+      if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+      if (a.step === "done") a.again();
+      else a.key("X");
+      return true;
+    });
+  }, [ph, inMoves, a]);
   const seq = money?.seq ?? 0;
   const pt = lang() === "pt";
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again after each move
@@ -89,14 +101,17 @@ export function Bank() {
   if (!ph || !w) return null;
   const cash = money?.cash ?? 0;
   const bank = money?.bank ?? 0;
-  const atmBtn = (label: string, n: number, off: boolean) => (
+  // (plan 173) the ATM's own moves, in the phone's look
+  const atmBtn: AtmBtn = (label, on, off = false, id) => (
     <button
+      key={id ?? label}
       type="button"
       className={s.get}
       data-nav
+      data-atm-btn={id}
       disabled={off}
       style={off ? { opacity: 0.4 } : undefined}
-      onClick={() => w.send("money:atm", { n })}
+      onClick={on}
     >
       {label}
     </button>
@@ -122,13 +137,38 @@ export function Bank() {
                 <div className={s.sec} style={{ marginTop: 12 }}>
                   {t("bkAtm")}
                 </div>
-                <div className={s.atmBtns} data-atm>
-                  {atmBtn(`${t("bkWithdraw")} ${fmtMoney(100)}`, 100, bank < 100)}
-                  {atmBtn(`${t("bkWithdraw")} ${fmtMoney(500)}`, 500, bank < 500)}
-                  {/* (all, up to an ATM's most at once) */}
-                  {atmBtn(`${t("bkWithdraw")} ${t("bkAll")}`, Math.min(bank, ATM_MAX), bank <= 0)}
-                  {atmBtn(`${t("bkDeposit")} ${t("bkAll")}`, -Math.min(cash, ATM_MAX), cash <= 0)}
-                </div>
+                <AtmMoves
+                  a={a}
+                  btn={atmBtn}
+                  grid={(c) => (
+                    <div className={s.atmBtns} data-atm>
+                      {c}
+                    </div>
+                  )}
+                  typedView={
+                    <div className={s.atmType}>
+                      <input
+                        inputMode="numeric"
+                        placeholder={a.tt("type")}
+                        value={a.typed ? fmtMoney(Number(a.typed)) : ""}
+                        data-nav
+                        data-atm-typed={a.typed}
+                        onChange={(e) => a.setTyped(e.target.value.replace(/\D/g, "").replace(/^0+/, "").slice(0, 6))}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            a.key("E");
+                          }
+                          e.stopPropagation();
+                        }}
+                      />
+                      <div className={s.atmBtns}>
+                        {atmBtn(a.tt(a.step === "type-in" ? "in" : "out"), () => a.key("E"), !a.typed, "enter")}
+                        {atmBtn(a.tt("back"), () => a.key("X"), false, "cancel")}
+                      </div>
+                    </div>
+                  }
+                />
               </>
             ) : (
               <div className={s.sub} style={{ whiteSpace: "normal", marginTop: 10 }}>

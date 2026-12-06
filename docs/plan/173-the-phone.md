@@ -382,3 +382,9 @@ happens if you get out early or the car is wrecked.
   banner stays. **Kept over a reload**: target, way and north-up in `localStorage` (`yutopia.gps`). **Painted only
   when something moved**: a signature (me, the view, the route, the police circle, a tile come — `PlanTiles.ver`)
   — idle, no paint at all (was 33 a second). The dev page exposes `__ph` / `__hud` / `__phone` to drive.
+- **Phase 6.6 (Bank) — 2026-12-06.** **One screen with the ATM**: the machine's moves are `AtmMoves` + `useAtm`
+  (`components/hud/AtmMoves.tsx`: take out 20–500 or another sum, put in all or another, the bank's answer, the
+  notes) — the ATM draws them in its green bezel with its keypad and mouth (as before), the phone's Bank in its own
+  look while I stand at one (the balance is above it; the other sum typed in a field, Enter sends). Back steps back
+  through the moves before leaving the app. The four fixed buttons the Bank had are gone (and their strings).
+  `/dev/phone/one?s=bank&atm=1` stands at a machine.
