@@ -41,6 +41,7 @@ import {
   NOTHING,
   newRun,
   notices,
+  offerAsks,
   POWDER,
   parseWritten,
   paySaved,
@@ -561,8 +562,25 @@ registerFeature((room: WorldRoom) => {
         }),
       );
     const c = clientOf(p);
-    if (c) room.send(c, "case:offer", { id: def.id, title: def.title, brief: def.brief, client: cl, until });
+    if (c)
+      room.send(c, "case:offer", {
+        id: def.id,
+        title: def.title,
+        brief: def.brief,
+        client: cl,
+        until,
+        asks: offerAsks(def),
+      });
   };
+  // (plan 172 phase 12) asked before it's taken: the client says it (and the offer waits a little longer)
+  room.on("case:offer:ask", (client, m) => {
+    const p = ready(client);
+    const o = p ? offers.get(p.uid) : null;
+    if (!p || !o) return;
+    const a = offerAsks(o.def)[Number(m?.n)];
+    if (!a) return;
+    if (o.def.client.npc !== "vortex") room.npcMind?.sayLine(o.def.client.npc, biOf({ en: a.a[0], pt: a.a[1] }));
+  });
   const clearOffer = (p: Player) => {
     if (!offers.delete(p.uid)) return;
     const c = clientOf(p);
@@ -1226,6 +1244,7 @@ registerFeature((room: WorldRoom) => {
         brief: o.def.brief,
         client: o.def.client,
         until: o.until,
+        asks: offerAsks(o.def),
       });
     if (inWarRoom(p)) sendWall(true);
   });

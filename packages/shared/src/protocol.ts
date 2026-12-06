@@ -389,6 +389,8 @@ export interface ClientMessages {
   // answer judged (a lie with its clue); the board's pins, links, answers; my case on the War Room's wall; the rhyme
   // said; the case given up; (admins) God mode's written cases — kept, deleted, listed
   "case:offer": { accept: boolean };
+  /** (plan 172 phase 12) one of the three things asked of the client before it's taken (they say it) */
+  "case:offer:ask": { n: number };
   "case:kit": Record<string, never>;
   "case:hold": { tool: KitItem | null };
   "case:uv": { on: boolean };
@@ -1293,7 +1295,15 @@ export interface ServerMessages {
   // whoever's in it; null: bare); a clue found just now (its moment); the case won (the pay, the truth); my UV; God
   // mode's written cases (admins)
   case: CaseView | null;
-  "case:offer": { id: string; title: L; brief: L; client: { npc: string; name: string }; until: number } | null;
+  "case:offer": {
+    id: string;
+    title: L;
+    brief: L;
+    client: { npc: string; name: string };
+    until: number;
+    /** (plan 172 phase 12) what may be asked first */
+    asks?: { q: L; a: L }[];
+  } | null;
   "case:wall": CaseView | null;
   "case:found": { clue: string; name: L; text: L };
   /** (plan 172 phase 1) something's caught my eye (its place comes with the case) */

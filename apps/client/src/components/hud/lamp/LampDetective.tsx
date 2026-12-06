@@ -55,6 +55,10 @@ export function LampDetective() {
   const top = 30 + (errand ? 220 : 0) + (order ? 220 : 0) + (contract ? 220 : 0);
   const left = offer ? Math.max(0, offer.until - Date.now()) : 0;
   const answer = (accept: boolean) => w?.send("case:offer", { accept });
+  const [asked, setAsked] = useState<number[]>([]);
+  const offerId = offer?.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new offer, nothing asked yet
+  useEffect(() => setAsked([]), [offerId]);
   const found1 = found && v ? v.clues.find((c) => c.id === found.clue) : undefined;
   return (
     <>
@@ -96,6 +100,30 @@ export function LampDetective() {
           </div>
           <div className="l-case-title">{offer.title[L]}</div>
           <div className="l-case-brief">“{offer.brief[L]}”</div>
+          {/* (plan 172 phase 12) three things to ask before it's taken */}
+          {offer.asks?.map((a, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the three questions, fixed
+            <div key={i} style={{ marginTop: 4, fontSize: 13 }} data-case-ask={i}>
+              {asked.includes(i) ? (
+                <>
+                  <div style={{ opacity: 0.7 }}>{a.q[L]}</div>
+                  <div>“{a.a[L]}”</div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="l-case-btn"
+                  style={{ fontSize: 13, padding: "2px 8px" }}
+                  onClick={() => {
+                    setAsked((was) => [...was, i]);
+                    w?.send("case:offer:ask", { n: i });
+                  }}
+                >
+                  {a.q[L]}
+                </button>
+              )}
+            </div>
+          ))}
           <div className="l-case-row">
             <button type="button" className="l-case-btn on" onClick={() => answer(true)} data-case-accept="">
               {pt ? "Aceitar" : "Take it"}

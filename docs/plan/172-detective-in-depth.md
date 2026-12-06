@@ -523,3 +523,15 @@ phase, with what's still left.
   is said by bearing and distance, the clues are there to be noticed; the write-up isn't filed at the desk (it's the
   notebook's tab, as it was); claims called aren't listed apart (each statement shows right or wrong once it's
   over). A timed night wasn't run on the server test (the shared tests walk the three nights).
+
+### Phase 12 — offers and kinds
+
+- **Three things to ask** before a case is taken (`offerAsks`, on the offer's card; the client says each aloud):
+  what's there to see (the kind's own sign), whether anyone's missing, what it pays and how long there is.
+- **A thing of its own** at each kind's scene (`KIND_CLUE`: the way home broken off, a dead lamp, a print cast
+  deep, a nest that isn't a bird's, wool on the wire, a hole at the water's edge) — to be found, answering nothing.
+- (Declined twice, the agency notes it: phase 15's pass.)
+- **Left:** the scenes aren't dressed by kind (no lamps truly out along the street, no herd that won't leave a
+  corner, no ice hole or nest as objects — the kind's sign is a clue card, with no prop of its own); the offer isn't
+  a talk at the desk with the client sat down, nor Vortex on the desk's screen — it's the card it was, with the
+  three questions on it; the phone's Jobs app shows the offer without them.

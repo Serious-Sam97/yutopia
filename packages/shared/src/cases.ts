@@ -1499,6 +1499,78 @@ const near = (r: () => number, s: { x: number; y: number }, d0: number, d1: numb
 };
 const ln = (en: string, pt: string): L => [en, pt];
 
+/** (plan 172 phase 12) What each kind of case has at its scene that no other has */
+export const KIND_CLUE: Record<Kind6, { name: L; text: L }> = {
+  missing: {
+    name: ln("The way home, broken off", "O caminho de casa, interrompido"),
+    text: ln(
+      "Footprints a person's size, an even stride — and then none. No scuffle. They stop mid-step.",
+      "Pegadas do tamanho de uma pessoa, passo regular — e depois nenhuma. Sem luta. Param no meio do passo.",
+    ),
+  },
+  lights: {
+    name: ln("A lamp, dead", "Um poste, apagado"),
+    text: ln(
+      "The lamp's glass is whole, the wire's whole. It simply doesn't light — and the next one down flickers when you stand under it.",
+      "O vidro do poste está inteiro, o fio também. Ele simplesmente não acende — e o seguinte pisca quando você fica debaixo.",
+    ),
+  },
+  prints: {
+    name: ln("A print, cast in the mud", "Uma pegada, moldada na lama"),
+    text: ln(
+      "Pressed deep — deeper than its size should go. Whatever made it weighed more than it looked, or carried something.",
+      "Funda — mais do que o tamanho pede. O que a deixou pesava mais do que parecia, ou carregava algo.",
+    ),
+  },
+  nest: {
+    name: ln("A nest, not a bird's", "Um ninho, que não é de pássaro"),
+    text: ln(
+      "Rags, wire, a shoe lace, hair — woven round and slept in. Still warm at the middle.",
+      "Trapos, arame, um cadarço, cabelo — trançados em roda, e alguém dormiu aqui. Ainda morno no meio.",
+    ),
+  },
+  herd: {
+    name: ln("Wool on the wire", "Lã no arame"),
+    text: ln(
+      "The whole herd pressed into this one corner hard enough to leave wool on the fence. None of them will look the other way.",
+      "O rebanho todo se apertou neste canto com força de deixar lã na cerca. Nenhum olha para o outro lado.",
+    ),
+  },
+  lake: {
+    name: ln("A hole at the water's edge", "Um buraco à beira d'água"),
+    text: ln(
+      "Round, a pace across, the mud pushed up around it — from below. The water in it is still moving.",
+      "Redondo, um passo de largura, a lama empurrada para cima em volta — de baixo. A água nele ainda se mexe.",
+    ),
+  },
+};
+/** (plan 172 phase 12) The three things a detective may ask before taking a case */
+export function offerAsks(def: CaseDef): { q: L; a: L }[] {
+  const T = def.taken.map((t) => t.name).join(", ");
+  const kc = def.kind === "written" ? null : KIND_CLUE[def.kind as Kind6];
+  return [
+    {
+      q: ln("What's there to see?", "O que há para ver?"),
+      a: kc ? kc.text : def.brief,
+    },
+    {
+      q: ln("Is anyone missing?", "Alguém sumiu?"),
+      a: T
+        ? ln(
+            `${T}. Since last night. Nobody's said it aloud yet.`,
+            `${T}. Desde ontem à noite. Ninguém disse em voz alta ainda.`,
+          )
+        : ln("Nobody. Yet.", "Ninguém. Ainda."),
+    },
+    {
+      q: ln("What does it pay — and how long have I got?", "Quanto paga — e quanto tempo eu tenho?"),
+      a: ln(
+        `§${def.pay} done well, more of it for whoever's brought home. Three nights: each one it's out again, and it's worth less. After the third there's no case.`,
+        `§${def.pay} bem feito, e mais por quem voltar para casa. Três noites: a cada uma ela sai de novo, e vale menos. Depois da terceira não há caso.`,
+      ),
+    },
+  ];
+}
 /** The kinds a world can make now (each needs its places) */
 export function kindsFor(w: CaseWorld): CaseKind[] {
   const out: CaseKind[] = [];
@@ -1848,6 +1920,14 @@ export function generateCase(id: string, seed: number, kind: CaseKind, w: CaseWo
     facts: [],
     prop: stray.prop,
   });
+  // (plan 172 phase 12) a thing only this kind of case has at its scene (it answers nothing: it's what was seen)
+  {
+    const r2 = rng((seed ^ 0x51ed27) >>> 0);
+    const kc = KIND_CLUE[k6];
+    let at = near(r2, sceneSpot, 2, 9);
+    for (let i = 0; i < 8 && !open(at.x, at.y); i++) at = near(r2, sceneSpot, 2, 9);
+    add({ kind: "stray", ...at, z: 0, tool: "eye", name: kc.name, text: kc.text, facts: [] });
+  }
   // ── the people (F3a; plan 155: one or two witnesses, the lie in any slot with its own proof) ──
   const liar = pick(r, witnesses);
   const L0 = liar.name;
