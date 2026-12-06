@@ -5,7 +5,7 @@ import { mixer } from "../audio";
 import { noiseBuffer, ready } from "../foley";
 import type { Phone } from ".";
 import { phoneApi } from "./data";
-import { LineTone, Ringer, textTone, ui } from "./sounds";
+import { LineTone, mine, Ringer, textTone, ui } from "./sounds";
 import { type Msg, phone } from "./store";
 
 // Vortex, on the phone (docs/plan/21-cellphone.md § 5–6): always in Contacts,
@@ -374,7 +374,7 @@ function tapeBed(): (() => void) | null {
   const g = ctx.createGain();
   g.gain.value = 0;
   g.gain.setTargetAtTime(0.018, ctx.currentTime, 0.4);
-  s.connect(bp).connect(g).connect(mixer.buses.effects);
+  s.connect(bp).connect(g).connect(mine(ctx));
   s.start();
   return () => {
     g.gain.setTargetAtTime(0, ctx.currentTime, 0.1);

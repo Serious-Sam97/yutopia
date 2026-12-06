@@ -388,3 +388,11 @@ happens if you get out early or the car is wrecked.
   look while I stand at one (the balance is above it; the other sum typed in a field, Enter sends). Back steps back
   through the moves before leaving the app. The four fixed buttons the Bank had are gone (and their strings).
   `/dev/phone/one?s=bank&atm=1` stands at a machine.
+- **Phase 6.7 (Settings) — 2026-12-06.** **Phone size** and **Text size** (Small · Normal · Large) and the **theme**
+  as choices under their label, each one a stop of the arrows. **Volume**: the phone's own sounds (rings, tones,
+  keys, the line, Vortex) through one gain read at each sound (`sounds.ts mine()`), 0–100 in tens — − and + or a
+  click on the bar, heard at the new level; others' phones ringing near me stay as loud as they are (positional).
+  **Do not disturb** named so (was "Sleep mode"). **Home screen**: the apps in my order — Enter picks one up, ↑ ↓
+  carry it (the focus rides with it), Enter or Back puts it down, "As it came" undoes it; Home reads it
+  (`homeApps(order)`). `settings.volume` and `settings.order` in shared + the API's `clean` (Pest). **Tones heard on
+  focus**: resting 0.28 s on a ring or text tone plays it (not the first focus on opening); Enter picks it.

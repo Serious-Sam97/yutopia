@@ -3,6 +3,19 @@
 import type { Ringtone, TextTone } from "@yutopia/shared/phone";
 import { mixer } from "../audio";
 import { noiseBuffer, ready } from "../foley";
+import { phone } from "./store";
+
+// (plan 173) the phone's own volume (Settings): every sound of mine through one gain, read at each sound — not the
+// others' phones ringing near me (positional: as loud as they are)
+let bus: GainNode | null = null;
+export function mine(ctx: BaseAudioContext): AudioNode {
+  if (!bus || bus.context !== ctx) {
+    bus = ctx.createGain();
+    bus.connect(mixer.buses.effects);
+  }
+  bus.gain.value = (phone.get().settings.volume ?? 100) / 100;
+  return bus;
+}
 
 // Every sound the phone makes, played live by small synths (no audio files,
 // like the rest of Yutopia): ten ringtones that loop while a call rings — from
@@ -242,6 +255,8 @@ export class Ringer {
     gain = 1,
     pan = 0,
     vibrate = false,
+    /** mine (my phone's volume), or someone else's near me */
+    own = true,
   ) {
     const ctx = ready();
     if (!ctx) return;
@@ -249,7 +264,7 @@ export class Ringer {
     this.out.gain.value = gain;
     this.pan = ctx.createStereoPanner();
     this.pan.pan.value = pan;
-    this.out.connect(this.pan).connect(mixer.buses.effects);
+    this.out.connect(this.pan).connect(own ? mine(ctx) : mixer.buses.effects);
     const loop = () => {
       if (this.stopped || !this.out) return;
       const t = ctx.currentTime + 0.05;
@@ -320,7 +335,7 @@ export function textTone(tone: TextTone, gain = 1) {
   if (!ctx || gain <= 0.01) return;
   const out = ctx.createGain();
   out.gain.value = gain;
-  out.connect(mixer.buses.effects);
+  out.connect(mine(ctx));
   const t = ctx.currentTime + 0.01;
   switch (tone) {
     case "pop":
@@ -369,7 +384,7 @@ export function ui(kind: Ui, gain = 1) {
   if (!ctx) return;
   const out = ctx.createGain();
   out.gain.value = gain;
-  out.connect(mixer.buses.effects);
+  out.connect(mine(ctx));
   const t = ctx.currentTime + 0.005;
   switch (kind) {
     case "tap":
@@ -437,7 +452,7 @@ export function dtmf(key: string) {
   g.gain.exponentialRampToValueAtTime(0.05, t + 0.005);
   g.gain.setValueAtTime(0.05, t + 0.11);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
-  g.connect(mixer.buses.effects);
+  g.connect(mine(ctx));
   for (const f of [DTMF_ROWS[Math.floor(i / 3)], DTMF_COLS[i % 3]]) {
     const o = ctx.createOscillator();
     o.frequency.value = f;
@@ -456,7 +471,7 @@ export class LineTone {
     if (!ctx) return;
     this.g = ctx.createGain();
     this.g.gain.value = 0;
-    this.g.connect(mixer.buses.effects);
+    this.g.connect(mine(ctx));
     const t = ctx.currentTime;
     if (kind === "static") {
       const s = ctx.createBufferSource();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { type Key, useTr } from "@/lib/i18n";
 import type { AppId } from "@/world/phone/store";
 import { usePhone } from "@/world/phone/store";
@@ -25,7 +25,8 @@ export function Boot() {
   );
 }
 
-const APPS: { id: AppId; icon: IconName | "vortex" }[] = [
+export type HomeApp = { id: AppId; icon: IconName | "vortex" };
+const APPS: HomeApp[] = [
   { id: "phone", icon: "phone" },
   { id: "messages", icon: "messages" },
   { id: "camera", icon: "camera" },
@@ -37,6 +38,15 @@ const APPS: { id: AppId; icon: IconName | "vortex" }[] = [
   { id: "jobs", icon: "briefcase" },
   { id: "settings", icon: "settings" },
 ];
+
+/** (plan 173) Home's apps in my order (Settings → Home screen): the ones I placed, then the rest as they come. */
+export function homeApps(order: readonly string[]): HomeApp[] {
+  const at = (id: string) => {
+    const i = order.indexOf(id);
+    return i < 0 ? order.length + APPS.findIndex((a) => a.id === id) : i;
+  };
+  return [...APPS].sort((a, b) => at(a.id) - at(b.id));
+}
 
 // (plan 173, look A) Home: the Reminders card — what you missed, newest first, Enter goes to it — over a grid of
 // round icons, four across, no labels: the pointed one's name under them (GTA VI's), twelve a page.
@@ -55,8 +65,10 @@ export function Home() {
   const [page, setPage] = useState(0);
   const [pointed, setPointed] = useState<AppId | null>(null);
   const ph = w?.phone;
-  const pages = Math.max(1, Math.ceil(APPS.length / PER_PAGE));
-  const shown = APPS.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
+  const order = usePhone((p) => p.settings.order);
+  const apps = useMemo(() => homeApps(order), [order]);
+  const pages = Math.max(1, Math.ceil(apps.length / PER_PAGE));
+  const shown = apps.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
   // (the pointed app: the one the focus is on — useNav marks it, a frame on)
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again whenever the focus or the page moves
   useEffect(() => {

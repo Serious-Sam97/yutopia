@@ -1,14 +1,15 @@
 "use client";
 
 import { CASE_IDS, CASES, RINGTONES, type Ringtone, TEXT_TONES, WALLPAPERS } from "@yutopia/shared/phone";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type Key, useTr } from "@/lib/i18n";
-import { previewRing, textTone } from "@/world/phone/sounds";
-import { top, usePhone } from "@/world/phone/store";
+import { previewRing, textTone, ui } from "@/world/phone/sounds";
+import { phone, top, usePhone } from "@/world/phone/store";
 import { useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
-import { cx, Head, Ic, type IconName, PFace, Toggle, Wallpaper } from "../ui";
+import { cx, Head, Ic, type IconName, navItems, PFace, Toggle, vortexUrl, Wallpaper } from "../ui";
+import { homeApps } from "./home";
 
 // Settings (wallpaper, sounds, the case, theme, text size, vibrate, sleep
 // mode = Do-not-disturb, about), the Vortex Store (a shell for now: the
@@ -31,6 +32,49 @@ export function Settings() {
       {right}
     </button>
   );
+  // (plan 173) a choice of three in its row: each a stop of the arrows
+  const choice = <V extends string>(
+    icon: IconName,
+    label: string,
+    cur: V,
+    opts: readonly (readonly [V, string])[],
+    pick: (v: V) => void,
+    id: string,
+  ) => (
+    <div className={cx(s.srow, s.choiceRow)} data-choice={id}>
+      <span className={s.si} style={{ background: "#2c2840" }}>
+        <Ic n={icon} />
+      </span>
+      {label}
+      <span className={s.mini}>
+        {opts.map(([v, name]) => (
+          <button
+            key={v}
+            type="button"
+            className={cx(cur === v && s.on)}
+            data-nav
+            data-pick={v}
+            onClick={() => pick(v)}
+          >
+            {name}
+          </button>
+        ))}
+      </span>
+    </div>
+  );
+  const sizes = [
+    ["small", t("phSmall")],
+    ["normal", t("phNormal")],
+    ["large", t("phLarge")],
+  ] as const;
+  const vol = st.volume;
+  const setVol = (v: number) => {
+    const n = Math.max(0, Math.min(100, v));
+    if (n === vol) return;
+    ph.setSettings({ volume: n });
+    // (heard at the new level: the phone's own bus reads it)
+    ui("tick", 1);
+  };
   const chev = (v: string) => (
     <span className={s.sv}>
       {v}
@@ -100,24 +144,56 @@ export function Settings() {
               </span>,
               () => ph.go({ app: "settings", view: "case" }),
             )}
-            {row("text", "#2c2840", t("phTheme"), chev(t(st.theme === "light" ? "phLight" : "phDark")), () =>
-              ph.setSettings({ theme: st.theme === "light" ? "dark" : "light" }),
-            )}
-            {row(
-              "text",
-              "#2c2840",
-              t("phTextSize"),
-              chev(t(st.textSize === "small" ? "phSmall" : st.textSize === "large" ? "phLarge" : "phNormal")),
-              () =>
-                ph.setSettings({
-                  textSize: st.textSize === "small" ? "normal" : st.textSize === "normal" ? "large" : "small",
-                }),
-            )}
+            {/* (plan 173) the volume of the phone's own sounds: − and + in tens, the bar clickable */}
+            <div className={s.srow} data-volume={vol}>
+              <span className={s.si} style={{ background: "linear-gradient(150deg,#41f3d9,#00766e)" }}>
+                <Ic n="music" />
+              </span>
+              {t("phVolume")}
+              <span className={s.volCtl}>
+                <button type="button" data-nav data-vol="-" aria-label="−" onClick={() => setVol(vol - 10)}>
+                  −
+                </button>
+                {/* biome-ignore lint/a11y/noStaticElementInteractions: the − and + are the keys' way; this is the mouse's */}
+                {/* biome-ignore lint/a11y/useKeyWithClickEvents: as above */}
+                <span
+                  className={s.volBar}
+                  data-nav-skip
+                  onClick={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    setVol(Math.round(((e.clientX - r.left) / r.width) * 10) * 10);
+                  }}
+                >
+                  <i style={{ width: `${vol}%` }} />
+                </span>
+                <button type="button" data-nav data-vol="+" aria-label="+" onClick={() => setVol(vol + 10)}>
+                  +
+                </button>
+              </span>
+            </div>
             {row("vibrate", "#2c2840", t("phVibrate"), <Toggle on={st.vibrate} />, () =>
               ph.setSettings({ vibrate: !st.vibrate }),
             )}
             {row("moon", "linear-gradient(150deg,#5a4bd8,#241a6a)", t("phSleep"), <Toggle on={dnd} />, () =>
               w?.setStatus(dnd ? "online" : "dnd"),
+            )}
+          </div>
+          <div className={cx(s.list, s.glass)} style={{ marginTop: 10 }}>
+            {choice("phone", t("phSize"), st.size, sizes, (v) => ph.setSettings({ size: v }), "size")}
+            {choice("text", t("phTextSize"), st.textSize, sizes, (v) => ph.setSettings({ textSize: v }), "text")}
+            {choice(
+              "text",
+              t("phTheme"),
+              st.theme,
+              [
+                ["dark", t("phDark")],
+                ["light", t("phLight")],
+              ] as const,
+              (v) => ph.setSettings({ theme: v }),
+              "theme",
+            )}
+            {row("grid", "linear-gradient(150deg,#ff7ac8,#5a4bd8)", t("phHomeOrder"), chev(""), () =>
+              ph.go({ app: "settings", view: "order" }),
             )}
             {/* the GPS: my contacts see me on their map (off unless I turn it on) */}
             {row(
@@ -233,6 +309,28 @@ export function Sounds() {
   const [playing, setPlaying] = useState<string | null>(null);
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
+  // (plan 173) a tone is heard when the focus rests on it — Enter picks it (the first focus, on opening, is quiet)
+  const sel = usePhone((p) => p.sel);
+  const opened = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again as the focus moves (or the tab)
+  useEffect(() => {
+    if (opened.current) {
+      opened.current = false;
+      return;
+    }
+    const el = document.querySelector<HTMLElement>("[data-screen] [data-nav-on]");
+    const ring = el?.dataset.tone as Ringtone | undefined;
+    const text = el?.dataset.ttone as (typeof TEXT_TONES)[number] | undefined;
+    if (!ring && !text) return;
+    const id = setTimeout(() => {
+      if (ring) play(ring);
+      else if (text) {
+        stop.current?.();
+        textTone(text);
+      }
+    }, 280);
+    return () => clearTimeout(id);
+  }, [sel, tab]);
   if (!ph) return null;
   const cur = forUid !== null ? (st.tones[String(forUid)] ?? null) : st.ringtone;
   const play = (id: Ringtone) => {
@@ -313,6 +411,7 @@ export function Sounds() {
                   type="button"
                   className={s.srow}
                   data-nav
+                  data-ttone={id}
                   onClick={() => {
                     textTone(id);
                     ph.setSettings({ textTone: id });
@@ -330,6 +429,108 @@ export function Sounds() {
                 </button>
               ))}
           </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// (plan 173) Home's order: Enter picks an app up, the arrows carry it, Enter (or Back) puts it down
+export function HomeOrder() {
+  const t = useTr();
+  const w = useWorld();
+  const ph = w?.phone;
+  const order = usePhone((p) => p.settings.order);
+  const wp = usePhone((p) => p.settings.wallpaper);
+  const apps = useMemo(() => homeApps(order), [order]);
+  const [held, setHeld] = useState<string | null>(null);
+  const live = useRef({ held });
+  live.current = { held };
+  useEffect(() => {
+    if (!ph || !held) return;
+    const offs = [
+      ph.navFirst((n) => {
+        if (n === "left" || n === "right") return true;
+        if (n !== "up" && n !== "down") return false;
+        const h = live.current.held;
+        const ids = homeApps(phone.get().settings.order).map((a) => a.id as string);
+        const i = ids.indexOf(h ?? "");
+        const j = i + (n === "up" ? -1 : 1);
+        if (i < 0 || j < 0 || j >= ids.length) return true;
+        [ids[i], ids[j]] = [ids[j], ids[i]];
+        ph.setSettings({ order: ids });
+        ui("tick", 0.4);
+        return true;
+      }),
+      ph.interceptBack(() => {
+        setHeld(null);
+        return true;
+      }),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [ph, held]);
+  // the focus rides with the app carried
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again when the order moved it
+  useLayoutEffect(() => {
+    if (!held) return;
+    const root = document.querySelector<HTMLElement>("[data-screen]");
+    const at = root ? navItems(root).findIndex((x) => x.dataset.order === held) : -1;
+    if (at >= 0 && phone.get().sel !== at) phone.set({ sel: at });
+  }, [apps, held]);
+  if (!ph) return null;
+  return (
+    <>
+      <Wallpaper id={wp} dim />
+      <div className={s.content}>
+        <Head title={t("phHomeOrder")} ph={ph} />
+        <div className={s.scroll} data-home-order>
+          <div className={cx(s.list, s.glass)}>
+            {apps.map((a, i) => (
+              <button
+                key={a.id}
+                type="button"
+                className={cx(s.orderRow, held === a.id && s.held)}
+                data-nav
+                data-order={a.id}
+                data-soft={held === a.id ? t("phPutDown") : t("phPickUp")}
+                onClick={() => {
+                  setHeld(held === a.id ? null : a.id);
+                  ui("tap", 0.4);
+                }}
+              >
+                <span className={cx(s.app4, s[`t_${a.id}`])}>
+                  {a.icon === "vortex" ? (
+                    // biome-ignore lint/performance/noImgElement: inline SVG data URL
+                    <img alt="" src={vortexUrl("smug")} draggable={false} />
+                  ) : (
+                    <Ic n={a.icon} size={15} />
+                  )}
+                </span>
+                {t(`app_${a.id}` as Key)}
+                <em>{held === a.id ? "↑ ↓" : i < 12 ? "" : `${Math.floor(i / 12) + 1}`}</em>
+              </button>
+            ))}
+          </div>
+          <p className={s.sub} style={{ whiteSpace: "normal", margin: "8px 6px", lineHeight: 1.4 }}>
+            {t("phHomeOrderHint")}
+          </p>
+          {order.length > 0 && (
+            <button
+              type="button"
+              className={s.get}
+              style={{ margin: "0 6px" }}
+              data-nav
+              data-order-reset
+              onClick={() => {
+                setHeld(null);
+                ph.setSettings({ order: [] });
+              }}
+            >
+              {t("phOrderReset")}
+            </button>
+          )}
         </div>
       </div>
     </>

@@ -15,7 +15,7 @@ import { GroupInfo, Messages, NewThread, Thread } from "./screens/messages";
 import { Bank, Jobs } from "./screens/money";
 import { AddContact, ContactCard, PhoneApp, VortexCard } from "./screens/people";
 import { Gallery, PhotoView, SendTo, Viewfinder } from "./screens/photos";
-import { About, CasePick, Settings, Sounds, Store, Wallpapers } from "./screens/settings";
+import { About, CasePick, HomeOrder, Settings, Sounds, Store, Wallpapers } from "./screens/settings";
 import { caseVars, cx, Ic, PFace, SoftKeys, StatusBar, secs, useNav, VxFace } from "./ui";
 
 // Vortex Mobile on screen (docs/plan/21-cellphone.md): the phone slides up
@@ -203,6 +203,7 @@ function Route() {
       if (sc.view === "sounds") return <Sounds />;
       if (sc.view === "case") return <CasePick />;
       if (sc.view === "about") return <About />;
+      if (sc.view === "order") return <HomeOrder />;
       return <Settings />;
     case "store":
       return <Store />;

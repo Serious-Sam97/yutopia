@@ -25,6 +25,7 @@ class Phone
         'case' => 'walnut', 'wallpaper' => 'portal', 'lockWallpaper' => 'portal', 'ringtone' => 'citypop',
         'textTone' => 'pop', 'tones' => [], 'theme' => 'dark', 'textSize' => 'normal', 'vibrate' => true,
         'favourites' => [], 'installed' => [], 'shareLocation' => false, 'size' => 'normal', 'notices' => [],
+        'volume' => 100, 'order' => [],
     ];
 
     private const CASES = ['walnut', 'cream', 'rust', 'olive', 'graphite', 'brass', 'vortex'];
@@ -80,9 +81,14 @@ class Phone
             'textSize' => in_array($in['textSize'] ?? null, ['small', 'large'], true) ? $in['textSize'] : 'normal',
             // (plan 173) the phone's size on screen
             'size' => in_array($in['size'] ?? null, ['small', 'large'], true) ? $in['size'] : 'normal',
+            // (plan 173) the phone's own sounds, 0–100 in tens
+            'volume' => is_int($in['volume'] ?? null) || is_float($in['volume'] ?? null)
+                ? (int) max(0, min(100, round($in['volume'] / 10) * 10)) : $d['volume'],
             'vibrate' => is_bool($in['vibrate'] ?? null) ? $in['vibrate'] : $d['vibrate'],
             'favourites' => $ids($in['favourites'] ?? [], 12),
             'installed' => array_slice(array_values(array_filter((array) ($in['installed'] ?? []), fn ($s) => is_string($s) && preg_match('/^[a-z0-9-]{1,32}$/', $s))), 0, 40),
+            // (plan 173) Home's order: app ids
+            'order' => array_slice(array_values(array_unique(array_filter((array) ($in['order'] ?? []), fn ($s) => is_string($s) && preg_match('/^[a-z0-9-]{1,32}$/', $s)))), 0, 40),
             'shareLocation' => ($in['shareLocation'] ?? null) === true,
             'notices' => $this->cleanNotices($in['notices'] ?? []),
         ];

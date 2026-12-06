@@ -348,6 +348,11 @@ export const SHOTS: Shot[] = [
   { id: "sounds", label: "Settings · sounds", stack: [H, { app: "settings" }, { app: "settings", view: "sounds" }] },
   { id: "case", label: "Settings · case", stack: [H, { app: "settings" }, { app: "settings", view: "case" }] },
   { id: "about", label: "Settings · about", stack: [H, { app: "settings" }, { app: "settings", view: "about" }] },
+  {
+    id: "home-order",
+    label: "Settings · Home screen",
+    stack: [H, { app: "settings" }, { app: "settings", view: "order" }],
+  },
   { id: "store", label: "Vortex Store", stack: [H, { app: "store" }] },
   { id: "vortex", label: "Vortex", stack: [H, { app: "vortex" }] },
   { id: "maps", label: "Maps", stack: [H, { app: "maps" }], world: true },

@@ -96,9 +96,13 @@ export interface PhoneSettings {
   textSize: "small" | "normal" | "large";
   /** (plan 173) the phone on screen: 44 · 52 · 62 % of the view's height on foot */
   size: "small" | "normal" | "large";
+  /** (plan 173) the phone's own sounds — rings, tones, keys — 0–100 in tens (not the others' phones near me) */
+  volume: number;
   vibrate: boolean;
   favourites: number[]; // user ids (0: Vortex)
   installed: string[]; // apps from the Store (built-ins aren't listed)
+  /** (plan 173) Home's order, app ids — the ones not in it follow in their own order */
+  order: string[];
   shareLocation: boolean; // the GPS: my contacts see me on their map (off unless I turn it on)
   /** (plan 173) the notices kept for Reminders — a job's order, the car's alarm, a new app; texts and calls are
    *  their threads — the newest last, 30 at most */
@@ -149,9 +153,11 @@ export const DEFAULT_PHONE: PhoneSettings = {
   theme: "dark",
   textSize: "normal",
   size: "normal",
+  volume: 100,
   vibrate: true,
   favourites: [],
   installed: [],
+  order: [],
   shareLocation: false,
   notices: [],
 };
@@ -176,10 +182,20 @@ export function parsePhoneSettings(x: unknown): PhoneSettings {
     theme: o.theme === "light" ? "light" : "dark",
     textSize: o.textSize === "small" || o.textSize === "large" ? o.textSize : "normal",
     size: o.size === "small" || o.size === "large" ? o.size : "normal",
+    volume:
+      typeof o.volume === "number" && Number.isFinite(o.volume)
+        ? Math.max(0, Math.min(100, Math.round(o.volume / 10) * 10))
+        : d.volume,
     vibrate: typeof o.vibrate === "boolean" ? o.vibrate : d.vibrate,
     favourites: ids(o.favourites, 12),
     installed: Array.isArray(o.installed)
       ? o.installed.filter((s): s is string => typeof s === "string" && /^[a-z0-9-]{1,32}$/.test(s)).slice(0, 40)
+      : [],
+    order: Array.isArray(o.order)
+      ? [...new Set(o.order.filter((s): s is string => typeof s === "string" && /^[a-z0-9-]{1,32}$/.test(s)))].slice(
+          0,
+          40,
+        )
       : [],
     shareLocation: o.shareLocation === true,
     notices: parseNotices(o.notices),

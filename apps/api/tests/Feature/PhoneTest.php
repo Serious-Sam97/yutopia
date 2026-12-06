@@ -71,6 +71,17 @@ it('keeps the notices for Reminders, cleaned and the newest 30 (plan 173)', func
         ->and($res->json('settings.size'))->toBe('large');
 });
 
+it('keeps the volume in tens and Home\'s order (plan 173)', function () {
+    [$ana] = phonePeople();
+    $res = $this->actingAs($ana)->putJson('/api/phone', ['settings' => ['volume' => 137, 'order' => ['maps', 'camera', 'maps', 'Bad!', 7]]])->assertOk();
+    expect($res->json('settings.volume'))->toBe(100)
+        ->and($res->json('settings.order'))->toBe(['maps', 'camera']);
+    $res = $this->actingAs($ana)->putJson('/api/phone', ['settings' => ['volume' => 34]])->assertOk();
+    expect($res->json('settings.volume'))->toBe(30);
+    $res = $this->actingAs($ana)->putJson('/api/phone', ['settings' => ['volume' => 'loud']])->assertOk();
+    expect($res->json('settings.volume'))->toBe(100);
+});
+
 it('lets a job\'s person text someone in their own thread, read-only (plan 173)', function () {
     [$ana] = phonePeople();
     internalCall($this, 'POST', '/api/internal/phone/npc-text', ['user_id' => $ana->id, 'who' => 'nico', 'name' => 'Nico', 'body' => 'A red Ken by the diner.', 'pt' => 'Um Ken vermelho perto do diner.', 'app' => 'burner'])->assertOk();

@@ -955,7 +955,7 @@ export class Phone {
           let r = this.ringers.get(sid);
           if (!r || r.tone !== p.tone) {
             r?.stop();
-            r = new Ringer(p.tone as Ringtone, gain, pan);
+            r = new Ringer(p.tone as Ringtone, gain, pan, false, false);
             this.ringers.set(sid, r);
           } else r.set(gain, pan);
         }
