@@ -1876,14 +1876,18 @@ export function lurkPose(t: number, seed = 0): Moved {
   };
   return body(c);
 }
+// (plan 172: on today's legs — plan 59's are 14% longer — the old numbers (the hips 0.22 down, the back thigh near
+// upright) left the knee and the front foot some 15 cm over the ground. By the legs' own lengths, checked on the
+// bones in the world: the hips down till the back knee, its thigh leant 0.4, is on the ground — its shin rising
+// behind it, the toes tucked under; the front thigh just over level, its shin upright, the foot flat under the knee)
 export function kneelPose(): Moved {
   const c: Ch = {
-    up: -0.22,
-    tL: -1.45,
-    kL: 1.55,
-    fL: 0.1,
-    tR: 0.15,
-    kR: 1.9,
+    up: -(HIP_H - THIGH * Math.cos(0.4)),
+    tL: -1.75,
+    kL: 1.75,
+    fL: 0,
+    tR: 0.4,
+    kR: 1.65,
     fR: 1.2,
     sx: 0.35,
     dx: 0.25,

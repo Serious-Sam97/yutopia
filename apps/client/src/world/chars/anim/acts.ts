@@ -1306,27 +1306,38 @@ function jobAct(what: string, k: number): Act | null {
     case "case-look": {
       // bent to what's there: the right hand (the glass, if it's held) out low before the face, the left on the knee
       const a = win(k, 0, 0.9, 0.18);
-      R = { at: [-0.1, 0.92 - 0.1 * a, 0.44], w: on, pole: ELBOW_OUT };
-      L = { at: [0.2, 0.62, 0.2], w: on, pole: ELBOW_OUT };
-      hl = HANDS.open;
+      // (plan 172, the hands: the right a fist round an upright handle — the palm in, the knuckles ahead; the left
+      // laid on the thigh above the knee, palm down, the fingers eased over it)
+      R = { at: [-0.1, 0.92 - 0.1 * a, 0.44], w: on, pole: ELBOW_OUT, palm: [1, 0, 0.1], point: [0, -0.25, 1] };
+      L = { at: [0.2, 0.62, 0.2], w: on, pole: ELBOW_OUT, palm: [0, -1, 0.25], point: [0.1, -0.55, 1] };
+      hl = { fingers: 0.32, index: 0.26, thumb: 0.3 };
       Object.assign(c, { sx: 0.5 * a, nx: 0.22 * a, dy: -0.26 * a, ny: 0.06 * Math.sin(k * TAU * 1.5) * a });
       break;
     }
     case "case-dust": {
       // the brush in the right hand, light strokes across it; the left steadies the kit's jar
       const t = k * TAU * 6;
-      R = { at: [-0.1 + 0.07 * Math.sin(t), 0.98 + 0.02 * Math.cos(t * 2), 0.46], w: on, pole: ELBOW_OUT };
-      L = { at: [0.16, 0.94, 0.36], w: on, pole: ELBOW_DOWN };
+      // (the hands: the brush held as a pen is, over the work — the palm down and a little in, the fingers down to
+      // it, rolling with each stroke; the jar stood in the left's cupped palm, turned up)
+      R = {
+        at: [-0.1 + 0.07 * Math.sin(t), 0.98 + 0.02 * Math.cos(t * 2), 0.46],
+        w: on,
+        pole: ELBOW_OUT,
+        palm: [0.45 + 0.2 * Math.sin(t), -1, 0.1],
+        point: [0.1, -0.7, 1],
+      };
+      L = { at: [0.16, 0.94, 0.36], w: on, pole: ELBOW_DOWN, palm: [-0.25, 1, -0.1], point: [-0.3, 0.1, 1] };
       // (the brush between the thumb and the first finger, the rest curled under; the jar in the palm)
       hr = { fingers: 1.25, index: 0.7, thumb: 0.8 };
-      hl = { fingers: 0.95, index: 0.85, thumb: 0.5 };
+      hl = { fingers: 0.7, index: 0.62, thumb: 0.35 };
       Object.assign(c, { sx: 0.34 * on, nx: 0.24 * on, dy: -0.14 * on });
       break;
     }
     case "case-rhyme": {
       // the verse read out at it: the page up in the left hand, the right palm held out against it, the chin up
       const sway = Math.sin(k * TAU * 2) * 0.02;
-      L = { at: [0.16, 1.34 + sway, 0.34], w: on, pole: ELBOW_DOWN };
+      // (the page's face to her own: the left palm back toward her, its fingers up behind the sheet)
+      L = { at: [0.16, 1.34 + sway, 0.34], w: on, pole: ELBOW_DOWN, palm: [-0.2, 0.25, -1], point: [-0.3, 1, 0.1] };
       R = { at: [-0.22, 1.42, 0.5], w: on, pole: ELBOW_DOWN, palm: [0, 0, 1], point: [0, 1, 0] };
       // (the palm out flat, its fingers a little spread by their own weight; the page pinched at its edge)
       hr = { fingers: 0.12, index: 0.04, thumb: -0.1 };
@@ -1339,9 +1350,18 @@ function jobAct(what: string, k: number): Act | null {
       // then
       const t = k * TAU * 14;
       const lookN = win((k * 4) % 1, 0.72, 0.95, 0.08);
-      R = { at: [-0.08 + 0.05 * Math.sin(t), 0.6, 0.42 + 0.03 * Math.cos(t)], w: on, pole: ELBOW_OUT };
-      L = { at: [0.14, 0.64, 0.4], w: on, pole: ELBOW_OUT };
-      hl = HANDS.grip;
+      // (the hands: the knife in a hammer grip — the palm in, the blade ahead and down, pushed and drawn; the left
+      // a fist over the rope, palm down)
+      R = {
+        at: [-0.08 + 0.05 * Math.sin(t), 0.6, 0.42 + 0.03 * Math.cos(t)],
+        w: on,
+        pole: ELBOW_OUT,
+        palm: [1, -0.25, 0],
+        point: [0.15, -0.45, 1],
+      };
+      L = { at: [0.14, 0.64, 0.4], w: on, pole: ELBOW_OUT, palm: [0, -1, 0.15], point: [-0.35, -0.1, 1] };
+      hr = HANDS.fist;
+      hl = HANDS.fist;
       Object.assign(c, { sx: 0.52 * on, dy: -0.34 * on, nx: 0.28 * on - 0.4 * lookN, ny: 0.3 * lookN });
       break;
     }
