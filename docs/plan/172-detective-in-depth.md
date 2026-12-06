@@ -568,3 +568,24 @@ phase, with what's still left.
   turned in the hands, the meter held out, the recorder to the ear, reading the verse, cutting the taken free,
   being dragged or pulled under, the client's sit and tell. The acts exist as waits, prompts and messages. (The
   creatures' crouch and lunge reuse their strike and lurk clips, slowed.)
+
+### Phase 20 — checks (second pass, 2026-12-06)
+
+- **Suites:** shared `cases.test.ts` 19/19 (new: the people, conclusions, each creature's own way, nights and S, the
+  editor's case), `jobs.test.ts` 5/5; world-server `detective.test.ts` 2/2 (the verse and the freeing on short
+  timers); client `case-math.test.ts` 7/7; `tsc` clean in the client and the world-server; biome on what was touched.
+- **Seen live** (my own offline world :2667 with three town NPCs stood out as the server test does, the prod client
+  rebuilt into `.next-prod10` on :3114; probe `apps/client/e2e/zz-det172b.mts`, runner
+  `apps/world-server/zz-world172.mts`, both untracked) — a written case kept and **test-played**: nothing in the
+  view till noticed, all five clues and the two trail stretches noticed in order and worked; the board with a
+  conclusion, the join by hand (a card, "Join to another…", the other, the three readings); the witness asked in
+  person, truth and doubt left unmarked, the lie owned up to; the theory closed; by night the Hollow out of its
+  lair and walking; its grasp's crouch at 3.9 m and the blow; the verse stilling it 4.25 s after it was begun; the
+  editor's panel with the weakness, second lair, trail chips and Test-play. Stills in `apps/client/design/plan172/`.
+- **Not seen live:** a generated case (the offline world's stood-out NPCs have no home or work: the canvass, the
+  crossed alibi, the matrix "what" on a conclusion, the plant called, the kind's own clue); the offer's three
+  questions; a night passing and the new scene; the map table; the write-up (nothing was killed: no gun in the
+  probe); the Moth's swoop, the Drowned in water, the blink; the creature's photograph; the tell's hiss, the commit
+  and the cage by ear. The six-second freeing beside the living Hollow didn't complete in the probe's twelve
+  seconds — it was on me, as meant; its completion is the server test's (200 ms).
+- No full e2e, no memcheck run over a case's props and creature.
