@@ -14,9 +14,12 @@ import {
   FENCE,
   FENCE_CUT,
   FENCE_ID,
+  goodWorth,
+  hasPhone,
   nerveOf,
   npcWallet,
   SHOUTS,
+  wealthOf,
 } from "@yutopia/shared/crime";
 import { heightAt } from "@yutopia/shared/grounds";
 import { type MoneyNote, payAt } from "@yutopia/shared/jobs";
@@ -200,8 +203,9 @@ async function sendCast(...extra: NpcDef[]) {
   assert.equal(res.status, 200);
 }
 /** A townsperson's key by their nerve (shared crime.ts nerveOf: 0.4–0.6 with no job) and what they carry. */
-const keyWith = (base: string, ok: (nerve: number, carry: string) => boolean) => {
-  for (let i = 0; i < 4000; i++) if (ok(nerveOf(`${base}${i}`), carries(`${base}${i}`))) return `${base}${i}`;
+const keyWith = (base: string, ok: (nerve: number, carry: string, key: string) => boolean) => {
+  for (let i = 0; i < 4000; i++)
+    if (ok(nerveOf(`${base}${i}`), carries(`${base}${i}`), `${base}${i}`)) return `${base}${i}`;
   throw new Error(`no such key: ${base}`);
 };
 /** the gun lowered: no aim */
@@ -250,7 +254,7 @@ test("hired by the contact upstairs in the Bar; a player held up: told, hands up
 test("(170) a hold-up kept up: hands up, told down — on their knees —, the hand-over; the muzzle off, they bolt and call — stars", async () => {
   const a = await person(14711, 14711);
   await hiredAtTheContact(a);
-  const key = keyWith("npc-crime-c", (n, c) => n < 0.46 && !c);
+  const key = keyWith("npc-crime-c", (n, c, k) => n < 0.46 && !c && hasPhone(k));
   const def = parseNpc({ key, name: "Cal", behaviour: { type: "stand", talk: "never" } }) as NpcDef;
   await sendCast(def);
   lay({ rev: 1471, npcs: { add: [{ key, x: FIELD.x + 8, z: FIELD.z, a: 0, level: 0 }] } });
@@ -278,10 +282,11 @@ test("(170) a hold-up kept up: hands up, told down — on their knees —, the h
   const day = Math.floor(Date.now() / 86_400_000);
   await waitFor(() => (a.crime?.hot ?? 0) === npcWallet(key, day));
   await waitFor(() => days.at(-1)?.wallets.includes(key) ?? false, 3000);
-  // (taken once: their wallet's empty today)
-  a.room.send("crime:take", { npc: id });
-  await sleep(300);
-  assert.equal(a.crime?.hot, npcWallet(key, day));
+  // (plan 170 phase 4: plainly dressed — a plain wad; the phone's theirs still, and may be asked for)
+  assert.ok((a.crime?.hot ?? 0) <= 60);
+  assert.equal(a.crime?.victims?.[0]?.taken, true);
+  assert.equal(a.crime?.victims?.[0]?.phone, true);
+  assert.ok(!(a.crime?.goods ?? []).some((g) => g.kind === "phone"));
   // the muzzle off them: the fear drains — they bolt (a real run), and call once clear: the hold-up's three stars
   await sleep(1300);
   await lower(a);
@@ -546,7 +551,7 @@ test("(153) a draw holds fire out of sight; one held up let go early when the ho
   const a = await person(14771, 14771);
   const { r } = await schemaOf(a);
   const dk = keyWith("npc-crime-e", (n, c) => n > 0.53 && c === "revolver");
-  const ck = keyWith("npc-crime-f", (n, c) => n < 0.46 && !c);
+  const ck = keyWith("npc-crime-f", (n, c, k) => n < 0.46 && !c && hasPhone(k));
   await sendCast(
     parseNpc({ key: dk, name: "Ed", behaviour: { type: "stand", talk: "never" } }) as NpcDef,
     parseNpc({ key: ck, name: "Flo", behaviour: { type: "stand", talk: "never" } }) as NpcDef,
@@ -595,8 +600,8 @@ test("(153) a draw holds fire out of sight; one held up let go early when the ho
 test("(170) a clean job: a victim down calls no one; a gun back on one who's phoning stops the call", async () => {
   const a = await person(14911, 14911);
   const { r, q } = await schemaOf(a);
-  const k1 = keyWith("npc-crime-g", (n, c) => n < 0.46 && !c);
-  const k2 = keyWith("npc-crime-h", (n, c) => n < 0.46 && !c);
+  const k1 = keyWith("npc-crime-g", (n, c, k) => n < 0.46 && !c && hasPhone(k));
+  const k2 = keyWith("npc-crime-h", (n, c, k) => n < 0.46 && !c && hasPhone(k));
   await sendCast(
     parseNpc({ key: k1, name: "Gil", behaviour: { type: "stand", talk: "never" } }) as NpcDef,
     parseNpc({ key: k2, name: "Hal", behaviour: { type: "stand", talk: "never" } }) as NpcDef,
@@ -621,6 +626,13 @@ test("(170) a clean job: a victim down calls no one; a gun back on one who's pho
   r.npcShots.find((s) => s.hittable(g))?.hurt(g, 500, q);
   await waitFor(() => r.npcMind?.where(k1)?.down === true, 2000);
   await lower(a);
+  // (plan 170 phase 4: down, they're searched — kneeling by them: the wad, and the phone with it)
+  await standAt(a, npc(a.room, g).x - 1.2, npc(a.room, g).y);
+  a.room.send("crime:search", { npc: g });
+  await waitFor(() => a.crime?.search?.npc === g && me(a.room).act === "crime-search", 2000);
+  await waitFor(() => (a.crime?.hot ?? 0) > 0 && !a.crime?.search, 3000);
+  assert.ok((a.crime?.goods ?? []).some((x) => x.kind === "phone" && x.n === goodWorth("phone", k1)));
+  await waitFor(() => me(a.room).act === "", 1000);
   // one let go, phoning — and the gun on them again: the phone comes down
   await standAt(a, FIELD.x, FIELD.z + 90);
   await aimAt(a, npc(a.room, h).x, npc(a.room, h).y, 900);
@@ -638,6 +650,38 @@ test("(170) a clean job: a victim down calls no one; a gun back on one who's pho
   await sleep(1500);
   assert.equal(lawStars(me(a.room).law), 0, "a hold-up nobody reported never happened");
   lay({ rev: 1492 });
+});
+
+test("(170) the take: what they have by how they look; the phone asked for after — and then no call", async () => {
+  const a = await person(14921, 14921);
+  const key = keyWith("npc-crime-p", (n, c, k) => n < 0.46 && !c && hasPhone(k));
+  // (smartly dressed, a watch on the wrist: a smart wad, and the watch for sure)
+  const look = { top: "shirt", bottom: "trousers", shoes: "loafers", extra: "watch" };
+  await sendCast(parseNpc({ key, name: "Pia", look, behaviour: { type: "stand", talk: "never" } }) as NpcDef);
+  lay({ rev: 1493, npcs: { add: [{ key, x: FIELD.x + 8, z: FIELD.z + 50, a: 0, level: 0 }] } });
+  const id = `place:${key}`;
+  await waitFor(() => !!npc(a.room, id));
+  assert.equal(wealthOf(npc(a.room, id).look), "rich");
+  await standAt(a, npc(a.room, id).x - 1.4, npc(a.room, id).y);
+  await gunOut(a);
+  void aimAt(a, npc(a.room, id).x, npc(a.room, id).y, 6000);
+  await waitFor(() => (a.crime?.held ?? []).includes(id), 3000);
+  a.room.send("crime:take", { npc: id });
+  await waitFor(() => (a.crime?.hot ?? 0) >= 150, 4000);
+  assert.ok((a.crime?.goods ?? []).some((g) => g.kind === "watch" && g.n === goodWorth("watch", key)));
+  // (still mine to ask: the phone)
+  await waitFor(() => (a.crime?.held ?? []).includes(id), 2000);
+  a.room.send("crime:take", { npc: id });
+  await waitFor(() => (a.crime?.goods ?? []).some((g) => g.kind === "phone"), 3000);
+  assert.equal(a.crime?.victims?.[0]?.phone, false);
+  assert.deepEqual(a.crime?.held, []);
+  // the sack carries it all; walked away from, they've no phone to call with
+  assert.equal(me(a.room).held, "sack");
+  await lower(a);
+  await standAt(a, FIELD.x - 20, FIELD.z + 50);
+  await sleep(5500);
+  assert.equal(lawStars(me(a.room).law), 0);
+  lay({ rev: 1494 });
 });
 
 test("(153) the till's bag: nothing holstered; the bag's gone when the robber's downed", async () => {

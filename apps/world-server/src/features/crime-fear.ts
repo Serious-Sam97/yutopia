@@ -13,9 +13,11 @@ import {
   fearStep,
   HANDS_LINES,
   handoverMs,
+  hasPhone,
   LET_GO,
   nerveOf,
   OFF_MS,
+  PHONE_MS,
   PLEAD_LINES,
   SHOUT_EVERY,
   SHOUTS,
@@ -68,8 +70,9 @@ export interface Victim {
   take: number;
   takeMs: number;
   carry: Carry;
-  /** (phase 3–4) their phone was taken: no call */
+  /** (phase 3–4) their phone was taken (or they've none): no call; the hand-over under way is the phone's */
   noPhone: boolean;
+  phoneAsk: boolean;
   /** where it's happening (the report's place) */
   level: number;
   x: number;
@@ -90,6 +93,10 @@ export interface FearDeps {
   sync(uid: number, force?: boolean): void;
   /** the hand-over's done: what they give is the robber's (crime.ts: the wallet, the goods) */
   give(p: Player, v: Victim, now: number, dropped: boolean): void;
+  /** …the phone, asked for after (no call from them now) */
+  givePhone(p: Player, v: Victim, now: number): void;
+  /** whether their phone's gone already today */
+  phoneless(key: string): boolean;
   /** they go for a gun (crime.ts's shots) */
   draw(p: Player, v: Victim, now: number): void;
   /** it's over for them: they bolted, were let go (the robber left), were sprayed at and ran, or are gone */
@@ -182,7 +189,8 @@ export function crimeFear(room: WorldRoom, D: FearDeps): CrimeFear {
         take: 0,
         takeMs: 0,
         carry: carries(h.key, job),
-        noPhone: false,
+        noPhone: !hasPhone(h.key) || D.phoneless(h.key),
+        phoneAsk: false,
         level: h.level,
         x: h.x,
         y: h.y,
@@ -203,8 +211,14 @@ export function crimeFear(room: WorldRoom, D: FearDeps): CrimeFear {
         const p = D.playerOfUid(v.uid);
         v.take = 0;
         if (!p) continue;
-        v.taken = true;
-        D.give(p, v, now, v.stance !== "hands" || v.fear >= 0.9);
+        if (v.phoneAsk) {
+          v.phoneAsk = false;
+          v.noPhone = true;
+          D.givePhone(p, v, now);
+        } else {
+          v.taken = true;
+          D.give(p, v, now, v.stance !== "hands" || v.fear >= 0.9);
+        }
         if (v.stance === "hands") pose(v, p, "hands");
         D.sync(p.uid, true);
       }
@@ -231,6 +245,7 @@ export function crimeFear(room: WorldRoom, D: FearDeps): CrimeFear {
         // (a hand-over walked away from: pulled back)
         if (v.take && (!D.free(p) || s.dist > TAKE_REACH + TAKE_SLACK)) {
           v.take = 0;
+          v.phoneAsk = false;
           if (v.stance === "hands") pose(v, p, "hands");
           D.say(p, `${v.name} pulled it back — stay close.`, `${v.name} puxou de volta — fique perto.`, "warn");
           D.sync(p.uid, true);
@@ -284,8 +299,18 @@ export function crimeFear(room: WorldRoom, D: FearDeps): CrimeFear {
     take(p, id, now) {
       const v = [...victims.values()].find((q) => q.id === id);
       const h = v ? room.npcMind?.held(id) : null;
-      if (!v || !h || v.uid !== p.uid || v.taken || v.take || v.stance === "freeze") return false;
+      if (!v || !h || v.uid !== p.uid || v.take || v.stance === "freeze") return false;
+      if (v.taken && v.noPhone) return false;
       if (h.level !== p.level || Math.hypot(h.x - p.x, h.y - p.y) > TAKE_REACH + 0.4) return false;
+      // (the rest's given: the phone's asked for — its own, shorter hand-over)
+      if (v.taken) {
+        v.phoneAsk = true;
+        v.take = now + PHONE_MS * D.T;
+        v.takeMs = PHONE_MS * D.T;
+        if (v.stance === "hands") pose(v, p, "hands", "wad");
+        D.sync(p.uid, true);
+        return true;
+      }
       // (a hand into a pocket, a wad held out — at the speed of their fear; on their knees or their face it's thrown
       // down before them)
       const ms = v.stance === "hands" ? handoverMs(v.fear, v.nerve) : 500;
@@ -313,7 +338,7 @@ export function crimeFear(room: WorldRoom, D: FearDeps): CrimeFear {
         v.fear = Math.min(1, v.fear + (i === 0 ? FEAR.shout : FEAR.order) * 0.65 ** v.shouts);
         v.shouts++;
         if (i === 1) v.order = Math.min(2, v.order + 1);
-        if (i === 2 && !v.taken && !v.take) api.take(p, v.id, now);
+        if (i === 2 && !v.take) api.take(p, v.id, now);
       }
       return true;
     },

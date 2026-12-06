@@ -193,10 +193,66 @@ export const TAKE_MS = 1200;
 export const TAKE_SLACK = 0.8;
 /** (F3a) the most a hold-up takes — cash on hand only (the bank's safe). */
 export const HOLDUP_CAP = 500;
-/** What a townsperson carries today (§): theirs by day, taken once. */
-export function npcWallet(key: string, day: number): number {
-  return 20 + Math.round(hash01(`wallet:${key}:${day}`) * 140);
+// ── the take (plan 170 phase 4, F8a) ──────────────────────────────────────────
+/** How well-off someone looks — read off their clothes (the look they already have: no new strings). */
+export type Wealth = "plain" | "smart" | "rich";
+const SMART: Record<string, readonly string[]> = {
+  top: ["shirt", "blazer", "turtleneck", "cardigan", "shirttie", "polo"],
+  outer: ["coat", "sportcoat"],
+  bottom: ["trousers", "chinos", "pleated", "suit", "longskirt"],
+  shoes: ["loafers", "chelsea", "flats", "laceboots"],
+  extra: ["watch", "necklace", "earrings", "bracelets", "tie"],
+};
+/** …from their look's JSON (an avatar's layers): each smart thing a point — four, rich; two, smart. */
+export function wealthOf(look: string | Record<string, unknown> | null | undefined): Wealth {
+  let l: Record<string, unknown> = {};
+  try {
+    l = typeof look === "string" ? (JSON.parse(look || "{}") as Record<string, unknown>) : (look ?? {});
+  } catch {}
+  let n = 0;
+  for (const [k, list] of Object.entries(SMART)) if (list.includes(String(l?.[k] ?? ""))) n++;
+  return n >= 4 ? "rich" : n >= 2 ? "smart" : "plain";
 }
+/** The wad, by how they look (§): 10–60 plain, 40–160 smart, 150–400 rich. */
+export const WAD: Record<Wealth, readonly [number, number]> = { plain: [10, 60], smart: [40, 160], rich: [150, 400] };
+/** What a townsperson carries today (§): theirs by day, taken once. */
+export function npcWallet(key: string, day: number, w: Wealth = "plain"): number {
+  const [lo, hi] = WAD[w];
+  return lo + Math.round(hash01(`wallet:${key}:${day}`) * (hi - lo));
+}
+/** The goods a fence prices: what each is worth (§, at his first price), its name. */
+export const GOODS: Record<string, { n: readonly [number, number]; name: readonly [string, string] }> = {
+  watch: { n: [40, 120], name: ["watch", "relógio"] },
+  phone: { n: [30, 80], name: ["phone", "celular"] },
+  jewellery: { n: [80, 300], name: ["jewellery", "joias"] },
+};
+export const goodWorth = (kind: string, key: string): number => {
+  const g = GOODS[kind];
+  return g ? g.n[0] + Math.round(hash01(`good:${kind}:${key}`) * (g.n[1] - g.n[0])) : 0;
+};
+/** What they have on them besides the wad (not the phone): a watch, jewellery — sure if it's worn where you can see
+ *  it (the look's `extra`), else by how well-off they are. */
+export function carried(key: string, w: Wealth, look: string | Record<string, unknown> | null | undefined): string[] {
+  let extra = "";
+  try {
+    const l = typeof look === "string" ? (JSON.parse(look || "{}") as Record<string, unknown>) : (look ?? {});
+    extra = String(l?.extra ?? "");
+  } catch {}
+  const out: string[] = [];
+  const pw = w === "rich" ? 0.8 : w === "smart" ? 0.35 : 0.06;
+  const pj = w === "rich" ? 0.6 : w === "smart" ? 0.15 : 0.02;
+  if (extra === "watch" || hash01(`has:watch:${key}`) < pw) out.push("watch");
+  if (["necklace", "earrings", "bracelets"].includes(extra) || hash01(`has:jewel:${key}`) < pj) out.push("jewellery");
+  return out;
+}
+/** Nearly everyone has a phone — taken, it's goods and there's no call. */
+export const hasPhone = (key: string): boolean => hash01(`has:phone:${key}`) < 0.9;
+/** The phone asked for after the rest: its own hand-over (ms). Someone down searched: kneeling by them this long. */
+export const PHONE_MS = 900;
+export const SEARCH_MS = 3000;
+export const SEARCH_ACT = "crime-search";
+/** What all of it comes to (§). */
+export const goodsWorth = (goods: readonly Good[]): number => goods.reduce((a, g) => a + g.n, 0);
 
 // ── store robbery (phase 3) ──────────────────────────────────────────────────
 /** The NPC jobs at a till or counter that keep cash: a gun on them at work is a robbery. */
@@ -383,7 +439,10 @@ export interface CrimeSelf {
   /** (plan 170 phase 0) the townspeople I hold up now (their ids) who'd hand over: the take's prompt is mine alone */
   held?: string[];
   /** (plan 170 phase 2) everyone with my gun on them: how their body is, how they seem, whether they've given */
-  victims?: { id: string; stance: Stance; mood: FearMood; taken: boolean }[];
+  victims?: { id: string; stance: Stance; mood: FearMood; taken: boolean; phone?: boolean }[];
+  /** (plan 170 phase 4) the goods on me (the fence prices them), a search of someone down under way */
+  goods?: Good[];
+  search?: { npc: string; until: number } | null;
 }
 /** To the one held up (a player): who has a gun on them. */
 export interface CrimeAimed {

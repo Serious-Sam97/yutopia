@@ -278,3 +278,15 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   film it (`film`: the phone up). Tests: let go → the call → stars; a victim put down calls no one and a gun back on
   one who's phoning stops the call — no stars at all.
   Left: the till still has its own alarm (phase 5).
+- **Phase 4 — the take** (2026-12-06, F8a). Shared: `wealthOf` (plain / smart / rich, read off the look's clothes — a
+  point each smart top, outer, bottom, shoes, extra: two is smart, four rich), `WAD` and `npcWallet(key, day,
+  wealth)` (10–60, 40–160, 150–400), `GOODS` (watch 40–120, phone 30–80, jewellery 80–300), `carried` (a watch or
+  jewellery worn in the look is carried for sure; else by wealth), `hasPhone` (nine in ten). Server: `strip` (the wad
+  and the goods into the sack, once a day a person — the kept day), **the phone a second ask** (E again: 0.9 s; then
+  they owe no call, `phoneless` for the day), **someone down searched** (`crime:search`: 3 s kneeling by them —
+  `crime-search` in `JOB_ACT_MS` — everything, the phone with it; a hold-up to whoever sees). `CrimeSelf.goods`,
+  `.search`, `victims[].phone`; the sack's size and what a police search finds count the goods. Client: E reads
+  "Take what they have" then "Take their phone", "Search" by a downed townsperson, the hot cash line counts things.
+  Tests: shared (wealth, wad, carried); world-server (a rich mark's wad and watch, the phone after — no call; a
+  downed victim searched).
+  Left: rich marks aren't placed (no hotel, no cash machine in the Grounds yet): they're whoever dresses so.

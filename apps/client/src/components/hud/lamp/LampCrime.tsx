@@ -36,6 +36,7 @@ export function CrimeCards() {
   const take = useHud((s) => s.crime?.take ?? null);
   const victims = useHud((s) => s.crime?.victims ?? NONE);
   const spray = useHud((s) => s.crimeSpray);
+  const search = useHud((s) => s.crime?.search ?? null);
   const w = useWorld();
   const [far, setFar] = useState(0);
   const [, tick] = useState(0);
@@ -113,6 +114,12 @@ export function CrimeCards() {
           </span>
         </div>
       )}
+      {search && (
+        <div className="l-feed gold l-law-card" data-crime-search={search.npc}>
+          <span className="l-cap">{pt ? "Revistando" : "Searching"}</span>
+          <span>{pt ? "fique junto" : "stay with them"}</span>
+        </div>
+      )}
       {onMe && aimed && (
         <div className="l-feed warn l-law-card" data-crime-aimed={aimed.sid}>
           <span>
@@ -169,7 +176,9 @@ export function CrimeCards() {
 /** what's hot on me: under the money, red, till the fence cleans it */
 export function HotCash() {
   const hot = useHud((s) => s.crime?.hot ?? 0);
-  if (hot <= 0) return null;
+  // (plan 170 phase 4: the goods with it — watches, phones, jewellery: counted, the fence prices them)
+  const goods = useHud((s) => s.crime?.goods?.length ?? 0);
+  if (hot <= 0 && goods <= 0) return null;
   const pt = lang() === "pt";
   return (
     <div
@@ -177,7 +186,17 @@ export function HotCash() {
       data-lamp-hot={hot}
       title={pt ? `${FENCE_AT.name} lava no desmanche` : `${FENCE_AT.name} cleans it at the chop shop`}
     >
-      {fmtMoney(hot)} <small>{pt ? "quente" : "hot"}</small>
+      {hot > 0 && (
+        <>
+          {fmtMoney(hot)} <small>{pt ? "quente" : "hot"}</small>
+        </>
+      )}
+      {goods > 0 && (
+        <small data-lamp-goods={goods}>
+          {hot > 0 ? " · " : ""}
+          {goods} {pt ? (goods === 1 ? "objeto" : "objetos") : goods === 1 ? "thing" : "things"}
+        </small>
+      )}
     </div>
   );
 }

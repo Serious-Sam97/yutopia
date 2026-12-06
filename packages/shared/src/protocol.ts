@@ -325,6 +325,8 @@ export interface ClientMessages {
   "crime:burner": { on: boolean };
   // (plan 170 phase 2) a shouted line at gunpoint (shared crime.ts SHOUTS' index)
   "crime:shout": { line: number };
+  // (plan 170 phase 4) someone down searched (a townsperson's id): 3 s kneeling by them
+  "crime:search": { npc: string };
   // (plan 148) the builder's: a tool from the pack into the hands (null: put away); an axe's swing at a tree (its cell);
   // the log in my hands sawn, or the logs aboard a vehicle stopped by the saw; the tools at the yard's rack; bricks or
   // glass at Hardware; the board asked for, a contract taken or given up; a piece hammered (my build's), a sledge's

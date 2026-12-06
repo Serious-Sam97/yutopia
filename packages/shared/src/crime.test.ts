@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  carried,
   carries,
   FEAR,
   type FearIn,
@@ -10,7 +11,10 @@ import {
   fearStep,
   handoverMs,
   nerveOf,
+  npcWallet,
   stanceFor,
+  WAD,
+  wealthOf,
   wouldBolt,
   wouldDraw,
 } from "./crime.ts";
@@ -68,4 +72,26 @@ test("the hand-over's at the speed of their fear; the muzzle off, the drained bo
   let armed = 0;
   for (let i = 0; i < 500; i++) if (carries(`k${i}`)) armed++;
   assert.ok(armed > 40 && armed < 160, `a few carry: ${armed}/500`);
+});
+
+test("the take: wealth read off the clothes; the wad by it; what's worn is carried", () => {
+  assert.equal(wealthOf(JSON.stringify({ top: "tee", bottom: "jeans", shoes: "sneakers" })), "plain");
+  assert.equal(wealthOf({ top: "shirt", bottom: "chinos", shoes: "sneakers" }), "smart");
+  assert.equal(wealthOf({ top: "blazer", outer: "coat", bottom: "suit", shoes: "loafers", extra: "necklace" }), "rich");
+  assert.equal(wealthOf("not json"), "plain");
+  assert.equal(wealthOf(null), "plain");
+  for (const w of ["plain", "smart", "rich"] as const)
+    for (const k of ["a", "b", "c"]) {
+      const n = npcWallet(k, 20_000, w);
+      assert.ok(n >= WAD[w][0] && n <= WAD[w][1]);
+    }
+  assert.ok(carried("x", "plain", { extra: "watch" }).includes("watch"));
+  assert.ok(carried("x", "plain", { extra: "earrings" }).includes("jewellery"));
+  let rich = 0;
+  let plain = 0;
+  for (let i = 0; i < 300; i++) {
+    rich += carried(`k${i}`, "rich", null).length;
+    plain += carried(`k${i}`, "plain", null).length;
+  }
+  assert.ok(rich > plain * 5, `the rich carry more: ${rich} vs ${plain}`);
 });

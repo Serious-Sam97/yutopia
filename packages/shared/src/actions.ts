@@ -190,6 +190,8 @@ export const JOB_ACT_MS: Record<string, number> = {
   pack: 1200,
   look: 1500,
   refuse: 1700,
+  // (plan 170 phase 4) kneeling by someone down, going through their pockets
+  "crime-search": 3000,
 };
 export const CONTACT = 0.45;
 // how close you have to be (tiles between the two); a wave carries across a room

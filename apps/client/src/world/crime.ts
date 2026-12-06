@@ -11,6 +11,7 @@ import {
   FENCE_ID,
   FENCE_REACH,
   orderName,
+  TAKE_REACH,
   type TakePlayer,
   takeTarget,
 } from "./crime-math";
@@ -255,9 +256,29 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
         : `Clean ${fmtMoney(hot)} (${FENCE_AT.name} keeps ${cut}%)`,
     };
   }
+  const at = { x: c.me.x, y: c.me.y, level: c.level };
+  const now = performance.now();
+  // (plan 170 phase 4) someone down (a townsperson): their pockets gone through — kneeling by them, 3 s
+  if (!me.busy && !hud.get().crime?.search && !String(me.jobs ?? "").includes("police")) {
+    let near: { id: string; name: string } | null = null;
+    let nd = TAKE_REACH;
+    room.state.npcs?.forEach((n, id) => {
+      if (n.act !== "down" || !id.startsWith("place:") || n.level !== at.level) return;
+      if (now - (taken.get(`n:${id}`) ?? -1e9) < TAKEN_MS * 4) return;
+      const d = Math.hypot(n.x - at.x, n.y - at.y);
+      if (d <= nd) [near, nd] = [{ id, name: n.name }, d];
+    });
+    if (near) {
+      const nm = (near as { id: string; name: string }).name.split(" ")[0];
+      return {
+        objectId: `crime:search|${(near as { id: string }).id}`,
+        kind: "crime:search",
+        label: P ? `Revistar · ${nm}` : `Search · ${nm}`,
+      };
+    }
+  }
   // someone held up, a gun on them
   if (!me.gun) return null;
-  const at = { x: c.me.x, y: c.me.y, level: c.level };
   const npcs: { id: string; act: string; level: number; x: number; y: number; name: string }[] = [];
   room.state.npcs?.forEach((n, id) => {
     // (plan 170 phase 0: only those I hold — someone else's hold-up isn't mine to take from)
@@ -270,14 +291,22 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
     lawBits(p.law ?? 0, lb);
     players.push({ sid, level: p.level ?? 0, x: p.x, y: p.y, name: p.name, held: lb.hands || !!p.downAt });
   });
-  const now = performance.now();
-  const t = takeTarget(at, npcs, players, (k) => now - (taken.get(k) ?? -1e9) < TAKEN_MS);
+  // (a townsperson's in `held` while they've something to hand over: no forgetting them a while, as a player is)
+  const t = takeTarget(at, npcs, players, (k) => k.startsWith("p:") && now - (taken.get(k) ?? -1e9) < TAKEN_MS);
   if (!t) return null;
   const name = t.name.split(" ")[0] || (P ? "eles" : "them");
+  // (plan 170 phase 4: the rest given, their phone's left to ask for — no call from them then)
+  const phone = !!t.npc && !!hud.get().crime?.victims?.find((v) => v.id === t.npc)?.taken;
   return {
     objectId: t.npc ? `crime:take|n|${t.npc}` : `crime:take|p|${t.sid}`,
     kind: "crime:take",
-    label: P ? `Pegar o dinheiro · ${name}` : `Take their cash · ${name}`,
+    label: phone
+      ? P
+        ? `Pegar o celular · ${name}`
+        : `Take their phone · ${name}`
+      : P
+        ? `Pegar tudo · ${name}`
+        : `Take what they have · ${name}`,
   };
 }
 
@@ -285,7 +314,11 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
 export function crimeAct(c: CrimeHost, kind: string, id: string): boolean {
   if (!kind.startsWith("crime:")) return false;
   if (kind === "crime:fence") c.send("crime:fence", {});
-  else if (kind === "crime:take") {
+  else if (kind === "crime:search") {
+    const npc = id.slice("crime:search|".length);
+    taken.set(`n:${npc}`, performance.now());
+    c.send("crime:search", { npc });
+  } else if (kind === "crime:take") {
     const [, who = "", key = ""] = id.split("|");
     taken.set(`${who}:${key}`, performance.now());
     c.send("crime:take", who === "n" ? { npc: key } : { sid: key });
