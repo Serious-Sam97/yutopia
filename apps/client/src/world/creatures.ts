@@ -384,7 +384,7 @@ export class CreatureLife {
         const was = m.actions.get(m.playing);
         if (next) {
           next.reset();
-          const once = name !== "idle" && name !== "move" && name !== "stilled";
+          const once = name !== "idle" && name !== "move" && name !== "stilled" && name !== "lunge";
           next.setLoop(once ? LoopOnce : LoopRepeat, once ? 1 : Number.POSITIVE_INFINITY);
           next.clampWhenFinished = once;
           // (the wind-up: its strike played slow from the start, so the swing comes when the server's does)

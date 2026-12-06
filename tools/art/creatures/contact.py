@@ -26,7 +26,10 @@ SHEET = [
     [("strike", 0.0), ("strike", 0.3), ("strike", 0.46), ("strike", 0.62), ("recoil", 0.2)],
     [("die", 0.1), ("die", 0.4), ("die", 0.6), ("die", 0.8), ("die", 1.0)],
 ]
-CLIPS = ["idle", "move", "strike", "recoil", "die"]
+CLIPS = ["idle", "move", "strike", "recoil", "die", "crouch", "lunge"]
+# (--sheet crouch:0.5,crouch:1,lunge:0.5 — one row of the poses asked for)
+if arg("--sheet"):
+    SHEET = [[(q.split(":")[0], float(q.split(":")[1])) for q in arg("--sheet").split(",")]]
 # (--close: one still, close on its top half, front three-quarter — the face, the hands, the paint)
 CLOSE = "--close" in argv
 if CLOSE:

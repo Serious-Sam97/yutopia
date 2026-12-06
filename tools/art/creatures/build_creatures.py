@@ -34,6 +34,8 @@ LIFE = os.path.join(ROOT, "apps/client/public/life")
 OUT = os.path.join(LIFE, "creatures")
 FPS = 24
 CLIPS = ["idle", "move", "strike", "recoil", "die", "stilled", "flinch", "emerge", "roar"]
+# (plan 172 phase 18) clips only some have: the tell before a grasp or a swoop (crouch), the swoop itself (lunge)
+EXTRA = ["crouch", "lunge"]
 
 argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 
@@ -1056,6 +1058,22 @@ def hollow_clips(R):
             pz.rot("ankle" + sd, Y, 18 * flop)
 
     out["die"] = run(R, 52, die, ground=0.72)
+
+    # crouch (0.8 s, plan 172: the grasp's tell): it stoops and both long arms come up and out at you, the fingers
+    # spread — held there; the swipe (strike) follows
+    def crouch(pz, t, i):
+        k = ease(seg(t, 0.0, 0.85))
+        sh = math.sin(i * 2.1) * 0.5 * k
+        hips_at(pz, (0.1 * k * s, 0, -0.07 * k), qax(Y, 12 * k))
+        spine(pz, fwd=6 + 24 * k, side=sh)
+        look(pz, fwd=10 - 26 * k, side=7 * (1 - k), turn=2 * sh)
+        for sd, sg in (("L", 1), ("R", -1)):
+            arm(pz, sd, fwd=6 + 88 * k + 3 * sh * sg, out=4 + 8 * k, elbow=10 + 8 * (1 - k), twist=20 * k,
+                curl=12 - 10 * k, spread=6 + 30 * k)  # fmt: skip
+        plant(pz, "L", x=0.28 * s * k)
+        plant(pz, "R", x=-0.06 * s * k)
+
+    out["crouch"] = run(R, 20, crouch)
     _person_extra(R, out, s, stance=(6, 10, 7))
     return out, {"move_speed": speed, "hit": round(0.46 * 26 / FPS, 2)}
 
@@ -1911,6 +1929,31 @@ def moth_clips(R):
         dangle(pz, 0, 0.5, reach=40 * k)
 
     out["roar"] = run(R, 29, roar)
+
+    # crouch (0.6 s, plan 172: the swoop's tell): it rears — up and back, the wings raised high and still
+    def crouch(pz, t, i):
+        up = ease(seg(t, 0.0, 0.8))
+        tr = math.sin(i * 2.6) * up
+        body(pz, (-0.2 * up, 0, 0.3 * up), pitch=-24 * up, roll=1.5 * tr)
+        flap(pz, math.pi / 2, amp=0, bias=10 + 62 * up + 2 * tr, twist=0)
+        pz.rot("abdomen", Y, 12 * up)
+        pz.rot("head", Y, -10 * up)
+        dangle(pz, 0, 0.4, reach=-20 * up)
+
+    out["crouch"] = run(R, 15, crouch)
+
+    # lunge (the swoop itself, held while it dives along its line): nose down, the wings held up in a V and shivering,
+    # the front legs out to take you
+    def lunge(pz, t, i):
+        w = 2 * math.pi * t
+        body(pz, (0.3, 0, -0.22 + 0.02 * math.sin(w)), pitch=40, roll=2 * math.sin(w))
+        flap(pz, 2 * w, amp=7, bias=34, twist=-26)
+        pz.rot("abdomen", Y, -18)
+        pz.rot("abdomen2", Y, -8)
+        pz.rot("head", Y, 12)
+        dangle(pz, w, 0.3, reach=50)
+
+    out["lunge"] = run(R, 12, lunge, loop=True)
     return out, {"move_speed": 3.2, "hit": round(0.44 * 22 / FPS, 2)}
 
 
@@ -1932,7 +1975,7 @@ def finish(name, mo, bones, info, clips_fn):
         all_rots |= r
     first = None
     lens = {}
-    for clip in CLIPS:
+    for clip in CLIPS + [c for c in EXTRA if c in made]:
         fr = made[clip]
         act = write_action(arm, clip, fr, R.size, all_locs, all_rots)
         lens[clip] = round((len(fr) - 1) / FPS, 3)
@@ -1977,7 +2020,7 @@ def finish(name, mo, bones, info, clips_fn):
         "tris": tris_of(mo),
         "bones": len(arm.data.bones),
         "clips": lens,
-        "loop": ["idle", "move", "stilled"],
+        "loop": ["idle", "move", "stilled"] + (["lunge"] if "lunge" in made else []),
         "size_m": {"length": round(float(P[:, 0].max() - P[:, 0].min()), 3),
                    "width": round(float(P[:, 1].max() - P[:, 1].min()), 3),
                    "height": round(float(P[:, 2].max()), 3)},  # fmt: skip

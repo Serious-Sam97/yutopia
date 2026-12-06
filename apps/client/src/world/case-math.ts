@@ -184,13 +184,27 @@ export function creatureLook(sh: number, member: boolean): { dark: number; shado
 }
 /** Its state by its number on the wire (Creature.s) */
 export const creatureState = (s: number): CreatureState => CREATURE_STATES[s] ?? "lurk";
-export type CreatureClip = "idle" | "move" | "strike" | "recoil" | "die" | "stilled" | "flinch" | "emerge" | "roar";
+export type CreatureClip =
+  | "idle"
+  | "move"
+  | "strike"
+  | "recoil"
+  | "die"
+  | "stilled"
+  | "flinch"
+  | "emerge"
+  | "roar"
+  | "crouch"
+  | "lunge";
 /** The clip a creature's model plays for its state (the models: idle, move, strike, recoil, die; plan 155: stilled,
  *  flinch, emerge, roar — each falls back to an older one where a model hasn't it: clipFallback) */
 export function creatureClip(s: CreatureState, moving: boolean): CreatureClip {
   if (s === "gone") return "die";
-  // (plan 172 phase 9: the lunge has no clip of its own yet — its crouch is the wind-up, slowed; its dash the blow)
-  if (s === "strike" || s === "windup" || s === "crouch" || s === "lunge") return "strike";
+  // (plan 172 phases 9, 18: the tell and the dash have clips of their own where a model has them — the Hollow's
+  // reach, the Moth's rearing and its swoop; else the wind-up, slowed, and the blow)
+  if (s === "crouch") return "crouch";
+  if (s === "lunge") return "lunge";
+  if (s === "strike" || s === "windup") return "strike";
   if (s === "recoil") return "recoil";
   if (s === "flinch") return "flinch";
   if (s === "stilled") return "stilled";
@@ -209,6 +223,8 @@ export const clipFallback: Record<CreatureClip, CreatureClip> = {
   flinch: "recoil",
   emerge: "idle",
   roar: "strike",
+  crouch: "strike",
+  lunge: "strike",
 };
 /** (plan 155) How bright a creature's body stays whatever its shroud (a share of its colours — never pitch black at
  *  night for those on its case), and how strongly its weakness's colour rims it while it burns (0–1) */

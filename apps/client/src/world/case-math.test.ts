@@ -11,6 +11,7 @@ import {
   caseProgress,
   chimeEvery,
   chimeNear,
+  clipFallback,
   clueShown,
   creatureClip,
   creatureLook,
@@ -167,4 +168,11 @@ test("the frame and the progress", () => {
     questions: [{ answered: "a" }, {}],
   };
   assert.equal(caseProgress(v), 0.5);
+});
+
+test("plan 172 phase 18: the tell and the dash have clips of their own, falling back to the blow", () => {
+  assert.equal(creatureClip("crouch", false), "crouch");
+  assert.equal(creatureClip("lunge", true), "lunge");
+  assert.equal(clipFallback.crouch, "strike");
+  assert.equal(clipFallback.lunge, "strike");
 });

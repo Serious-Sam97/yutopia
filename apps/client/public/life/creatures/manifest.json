@@ -2,7 +2,7 @@
  "_note": "tools/art/creatures/build_creatures.py \u2014 nose along +X, feet (the moth's root) on y=0, metres",
  "hollow": {
   "file": "hollow.glb",
-  "bytes": 315140,
+  "bytes": 333512,
   "tris": 8589,
   "bones": 29,
   "clips": {
@@ -14,7 +14,8 @@
    "stilled": 2.0,
    "flinch": 0.75,
    "emerge": 1.583,
-   "roar": 1.208
+   "roar": 1.208,
+   "crouch": 0.833
   },
   "loop": [
    "idle",
@@ -35,7 +36,7 @@
  },
  "moth": {
   "file": "moth.glb",
-  "bytes": 262896,
+  "bytes": 294372,
   "tris": 7492,
   "bones": 27,
   "clips": {
@@ -47,12 +48,15 @@
    "stilled": 2.0,
    "flinch": 0.75,
    "emerge": 1.583,
-   "roar": 1.208
+   "roar": 1.208,
+   "crouch": 0.625,
+   "lunge": 0.5
   },
   "loop": [
    "idle",
    "move",
-   "stilled"
+   "stilled",
+   "lunge"
   ],
   "size_m": {
    "length": 1.207,
