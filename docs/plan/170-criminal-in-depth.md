@@ -243,3 +243,9 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   arrives on duty and `jobs:duty` off is refused. The take's prompt is only for those I hold (`CrimeSelf.held`).
   protocol.ts's comment set right; "locked town doors at night" struck from plan 147. Test: the order's car locked
   before the order's taken, on duty and not to be clocked off.
+- **Phase 1 — kept** (2026-12-06, F11a). API `crime_state` (a person's hot cash, when it was last added to, the goods)
+  and `crime_days` (a day's emptied wallets and tills' cash left; a new day's write drops the old): `CrimeController`,
+  internal routes `/crime/{user}`, `/crime/day/{day}`, Pest (`CrimeTest`); dev DB migrated (additive). World server:
+  read once when someone comes (memory wins), written on the think when changed; the day read when the room wakes or
+  the day turns. Offline and tests go through `CrimeHooks.kept/keptOf/dayKept/dayOf`. The client's "your hot cash is
+  gone (the town restarted)" and its localStorage went.

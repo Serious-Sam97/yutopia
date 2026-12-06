@@ -17,6 +17,8 @@ import {
   CONTACT,
   CONTACT_ID,
   type CrimeBoard,
+  type CrimeDay,
+  type CrimeKept,
   type CrimeOrder,
   type CrimeSelf,
   condition,
@@ -27,6 +29,8 @@ import {
   FENCE_CUT,
   FENCE_ID,
   FENCE_REACH,
+  GOODS_MAX,
+  type Good,
   HANDS_LINES,
   HANDS_MS,
   HOLDUP_CAP,
@@ -65,7 +69,9 @@ import { byteToYaw, faceByte, MV_AIM } from "@yutopia/shared/move";
 import { biOf } from "@yutopia/shared/npc";
 import { bi } from "@yutopia/shared/say";
 import { inStrikeCompound } from "@yutopia/shared/strike/land";
+import { api } from "../api.ts";
 import { wire } from "../cast.ts";
+import { config } from "../config.ts";
 import { Npc, type Player } from "../schema.ts";
 import { fromSchema, seatFacing, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
@@ -103,11 +109,23 @@ export interface CrimeHooks {
   lost(uid: number, why: "caught" | "down"): void;
   /** (plan 169 phase 5) the hot cash on them, the bag's with it (a search finds it) */
   hotOf(uid: number): number;
+  /** (plan 170 phase 1; the tests', offline) what's written of someone as it changes, read when they come; the
+   *  town's day as written, and read when the room wakes */
+  kept?: ((uid: number, k: CrimeKept) => void) | null;
+  keptOf?: ((uid: number) => CrimeKept | null) | null;
+  dayKept?: ((day: number, d: CrimeDay) => void) | null;
+  dayOf?: ((day: number) => CrimeDay | null) | null;
 }
 
 interface Rec {
   uid: number;
   hot: number;
+  /** (plan 170 phase 1) when hot cash was last added to (its heat); the goods taken; read from the API yet; what
+   *  was last written */
+  hotAt: number;
+  goods: Good[];
+  loaded: boolean;
+  kept: string;
   /** the order taken (its id) */
   order: string;
   picked: Set<string>;
@@ -174,6 +192,10 @@ registerFeature((room: WorldRoom) => {
       r = {
         uid,
         hot: 0,
+        hotAt: 0,
+        goods: [],
+        loaded: false,
+        kept: "",
         order: "",
         picked: new Set(),
         wired: new Set(),
@@ -211,6 +233,72 @@ registerFeature((room: WorldRoom) => {
   let orders: Order[] = [];
   let seq = 0;
   let thinkAt = 0;
+
+  // ── (plan 170 phase 1, F11a) kept by the API: someone's hot cash and goods; the day's wallets and tills ──
+  const keptOf = (r: Rec): CrimeKept => ({
+    hot: Math.max(0, Math.round(r.hot + (r.bag?.n ?? 0))),
+    hotAt: Math.round(r.hotAt),
+    goods: r.goods.slice(0, GOODS_MAX).map((g) => ({ kind: g.kind, n: Math.round(g.n), at: Math.round(g.at) })),
+  });
+  const keep = (r: Rec) => {
+    if (!r.loaded) return;
+    const k = keptOf(r);
+    const key = JSON.stringify(k);
+    if (key === r.kept) return;
+    r.kept = key;
+    hooks.kept?.(r.uid, k);
+    if (config.offline) return;
+    void api.putCrime(r.uid, k).catch((e: unknown) => console.warn(`[crime] ${r.uid}'s state: ${String(e)}`));
+  };
+  /** what the API kept of them, onto their record — once, when they come (what's in memory wins: they never left) */
+  const restore = (r: Rec, k: CrimeKept | null) => {
+    r.loaded = true;
+    if (k && !r.hot && !r.goods.length) {
+      r.hot = Math.max(0, Number(k.hot) || 0);
+      r.hotAt = Number(k.hotAt) || 0;
+      r.goods = (k.goods ?? []).filter((g) => g && typeof g.kind === "string").slice(0, GOODS_MAX);
+    }
+    r.kept = JSON.stringify(keptOf(r));
+    const p = playerOfUid(r.uid);
+    if (p) sack(p);
+    sync(r.uid, true);
+  };
+  let dayKept = "";
+  let dayLoaded = -1;
+  const dayNow = (d: number): CrimeDay => ({
+    wallets: [...emptied].filter(([, at]) => at === d).map(([k]) => k),
+    tills: Object.fromEntries([...tills].filter(([, t]) => t.day === d).map(([k, t]) => [k, Math.round(t.left)])),
+  });
+  const takeDay = (d: number, k: CrimeDay | null) => {
+    if (!k) return;
+    for (const key of k.wallets ?? []) if (!emptied.has(key)) emptied.set(key, d);
+    for (const [b, left] of Object.entries(k.tills ?? {}))
+      if (tills.get(b)?.day !== d) tills.set(b, { day: d, left: Math.max(0, Number(left) || 0) });
+  };
+  /** each think: today's read once (a new day: read again — nothing there), what's changed written */
+  const keepDay = () => {
+    const d = day();
+    if (dayLoaded !== d) {
+      dayLoaded = d;
+      dayKept = "";
+      if (config.offline) takeDay(d, hooks.dayOf?.(d) ?? null);
+      else
+        void api.crimeDay(d).then(
+          (k) => takeDay(d, k),
+          (e: unknown) => console.warn(`[crime] the day: ${String(e)}`),
+        );
+      return;
+    }
+    const k = dayNow(d);
+    const key = JSON.stringify(k);
+    if (key === dayKept) return;
+    const first = dayKept === "";
+    dayKept = key;
+    if (first && !k.wallets.length && !Object.keys(k.tills).length) return;
+    hooks.dayKept?.(d, k);
+    if (config.offline) return;
+    void api.putCrimeDay(d, k).catch((e: unknown) => console.warn(`[crime] the day: ${String(e)}`));
+  };
 
   const clientOf = (sid: string) => (room.clients as WorldClient[]).find((c) => c.sessionId === sid);
   const playerOfUid = (uid: number) =>
@@ -558,13 +646,17 @@ registerFeature((room: WorldRoom) => {
     duckAround(b.level, b.x, b.y, b.key);
     if (p && b.n > 0) {
       r.hot += b.n;
+      r.hotAt = now;
       say(
         p,
         `The bag: ${fmtMoney(b.n)} — hot till the fence cleans it.`,
         `A sacola: ${fmtMoney(b.n)} — quente até o receptador lavar.`,
       );
       xp(p, XP.robbery, buildingName(b.building));
-    } else if (b.n > 0) r.hot += b.n;
+    } else if (b.n > 0) {
+      r.hot += b.n;
+      r.hotAt = now;
+    }
     if (p) sack(p);
     sync(r.uid, true);
   };
@@ -634,6 +726,7 @@ registerFeature((room: WorldRoom) => {
       return;
     }
     r.hot += n;
+    r.hotAt = now;
     sack(p);
     sync(p.uid, true);
     say(
@@ -1053,6 +1146,8 @@ registerFeature((room: WorldRoom) => {
       r.bag = null;
       r.take = null;
       r.hot = 0;
+      r.goods = [];
+      keep(r);
       sync(uid, true);
       const p = playerOfUid(uid);
       if (p) sack(p);
@@ -1113,6 +1208,7 @@ registerFeature((room: WorldRoom) => {
     robbedAt.set(pair, Date.now());
     const r = rec(p.uid);
     r.hot += n;
+    r.hotAt = Date.now();
     sack(p);
     sync(p.uid, true);
     say(
@@ -1307,6 +1403,7 @@ registerFeature((room: WorldRoom) => {
       if (now - thinkAt < 500) return;
       thinkAt = now;
       placeContact();
+      keepDay();
       holdsTick(now);
       refill(now);
       deliverTick(now);
@@ -1319,6 +1416,7 @@ registerFeature((room: WorldRoom) => {
           // (knelt at a door walked away from, or the door's car gone: up again)
           if (r.picking && (p.busy !== PICK_BUSY || !myLockedCar(p, r.picking))) unpick(p);
         }
+        keep(r);
         sync(r.uid);
       }
     },
@@ -1327,6 +1425,18 @@ registerFeature((room: WorldRoom) => {
       const r = rec(p.uid);
       r.sent = "";
       r.look = "";
+      // (plan 170 phase 1: what the API kept of them — read once; a restart no longer wipes what's hot)
+      if (!r.loaded) {
+        if (config.offline) restore(r, hooks.keptOf?.(p.uid) ?? null);
+        else
+          void api.crimeOf(p.uid).then(
+            (g) => restore(r, g.state),
+            (e: unknown) => {
+              console.warn(`[crime] ${p.uid}'s state: ${String(e)}`);
+              r.loaded = true;
+            },
+          );
+      }
       sync(p.uid, true);
       sack(p);
       room.send(client, "crime:board", boardFor(p));

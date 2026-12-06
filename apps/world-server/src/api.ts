@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import type { SavedWeather, WorldObjectDef } from "@yutopia/shared";
+import type { CrimeDay, CrimeKept } from "@yutopia/shared/crime";
 import type { GroundsEdits } from "@yutopia/shared/grounds-edits";
 import type { Inventory } from "@yutopia/shared/inventory";
 import type { JobState, Wallet } from "@yutopia/shared/jobs";
@@ -239,6 +240,11 @@ export const api = {
       "GET",
       "/law/records",
     ),
+  // (plan 170 phase 1) what a criminal's work keeps: someone's hot cash and goods; the town's day
+  crimeOf: (userId: number) => call<{ state: CrimeKept | null }>("GET", `/crime/${userId}`),
+  putCrime: (userId: number, state: CrimeKept) => call<{ kept: boolean }>("PUT", `/crime/${userId}`, state),
+  crimeDay: (day: number) => call<CrimeDay>("GET", `/crime/day/${day}`),
+  putCrimeDay: (day: number, d: CrimeDay) => call<{ kept: boolean }>("PUT", `/crime/day/${day}`, d),
   putJobs: (userId: number, jobs: JobState[]) => call<{ jobs: JobState[] }>("PUT", `/jobs/${userId}`, { jobs }),
   // the dark: someone's pockets and vitals (null: never been out), saved; the Grounds' loot
   survivor: (userId: number) => call<{ survivor: SurvivorRecord | null }>("GET", `/survivors/${userId}`),

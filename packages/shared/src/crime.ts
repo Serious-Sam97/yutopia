@@ -284,6 +284,26 @@ export interface CrimeAimed {
   sid: string;
 }
 
+// ── kept (plan 170 phase 1, F11a) ────────────────────────────────────────────
+/** Something taken that isn't cash: what it is, what the fence would give (§), when it was taken (ms). */
+export interface Good {
+  kind: string;
+  n: number;
+  at: number;
+}
+/** What the API keeps of a criminal: hot cash (and when it was last added to — its heat), the goods. */
+export interface CrimeKept {
+  hot: number;
+  hotAt: number;
+  goods: Good[];
+}
+/** The town's day, kept: the wallets emptied (townspeople's keys), each till's cash left (by building). */
+export interface CrimeDay {
+  wallets: string[];
+  tills: Record<string, number>;
+}
+export const GOODS_MAX = 40;
+
 /** A hash of a string to 0–1 (the same everywhere). */
 export function hash01(s: string): number {
   let h = 2166136261;

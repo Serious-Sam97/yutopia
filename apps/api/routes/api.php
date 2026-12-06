@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AnimalTrustController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BiosController;
+use App\Http\Controllers\CrimeController;
 use App\Http\Controllers\DarkController;
 use App\Http\Controllers\E2eController;
 use App\Http\Controllers\GamesController;
@@ -202,6 +203,12 @@ Route::middleware('internal')->prefix('internal')->group(function () {
     Route::post('/law/records', [LawController::class, 'record']);
     Route::get('/law/{userId}', [LawController::class, 'show'])->whereNumber('userId');
     Route::put('/law/{userId}', [LawController::class, 'put'])->whereNumber('userId');
+    // what a criminal's work keeps (docs/plan/170-criminal-in-depth.md, phase 1): someone's hot cash and goods, the
+    // town's day (wallets emptied, tills' cash left)
+    Route::get('/crime/day/{day}', [CrimeController::class, 'day'])->whereNumber('day');
+    Route::put('/crime/day/{day}', [CrimeController::class, 'putDay'])->whereNumber('day');
+    Route::get('/crime/{userId}', [CrimeController::class, 'show'])->whereNumber('userId');
+    Route::put('/crime/{userId}', [CrimeController::class, 'put'])->whereNumber('userId');
     // the jobs' ground (docs/plan/144-the-jobs.md): someone's wallet and jobs, a change of their money, their jobs
     Route::get('/money/{userId}', [MoneyController::class, 'show'])->whereNumber('userId');
     Route::post('/money', [MoneyController::class, 'change']);

@@ -255,9 +255,15 @@ test("a townsperson held up: hands up, their wallet taken, their call once let g
   await aimAt(a, n.x, n.y, 1200);
   await waitFor(() => npc(a.room, id).act === "hands", 2000);
   await standAt(a, n.x - 1.4, n.y);
+  // (plan 170 phase 1: the town's day is kept — the wallet emptied written)
+  const days: { wallets: string[] }[] = [];
+  const room0 = (await schemaOf(a)).r;
+  assert.ok(room0.crime);
+  room0.crime.dayKept = (_d, k) => days.push(k);
   a.room.send("crime:take", { npc: id });
   const day = Math.floor(Date.now() / 86_400_000);
   await waitFor(() => (a.crime?.hot ?? 0) === npcWallet(key, day));
+  await waitFor(() => days.at(-1)?.wallets.includes(key) ?? false, 3000);
   // (taken once: their wallet's empty today)
   a.room.send("crime:take", { npc: id });
   await sleep(300);
@@ -282,6 +288,27 @@ test("a townsperson held up: hands up, their wallet taken, their call once let g
   await waitFor(() => (a.crime?.hot ?? 1) === 0);
   r.law?.woke(q);
   lay({ rev: 1472 });
+});
+
+test("(170) kept: hot cash and goods read when they come, written as they change — gone when caught", async () => {
+  const a = await person(14901, 14901);
+  const { r } = await schemaOf(a);
+  assert.ok(r.crime);
+  const store = new Map<number, { hot: number; hotAt: number; goods: { kind: string; n: number; at: number }[] }>();
+  store.set(14902, {
+    hot: 210,
+    hotAt: Date.now() - 60_000,
+    goods: [{ kind: "watch", n: 80, at: Date.now() - 60_000 }],
+  });
+  r.crime.kept = (uid, k) => store.set(uid, k);
+  r.crime.keptOf = (uid) => store.get(uid) ?? null;
+  const b = await person(14902, 14901);
+  await waitFor(() => b.crime?.hot === 210, 3000);
+  // (the sack in their hand again)
+  await waitFor(() => me(b.room).held === "sack", 3000);
+  const q = (await schemaOf(b)).q;
+  r.crime.lost(q.uid, "caught");
+  await waitFor(() => store.get(14902)?.hot === 0 && store.get(14902)?.goods.length === 0, 3000);
 });
 
 test("one who draws fires back at whoever held them up", async () => {

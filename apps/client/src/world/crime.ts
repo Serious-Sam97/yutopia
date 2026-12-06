@@ -34,25 +34,10 @@ const mine = (room: Room | null | undefined) => (room ? room.state.players.get(r
 
 // ── the server's word ──
 export function crimeMessages(room: Room, c: CrimeHost) {
-  let first = true;
   room.onMessage("crime", (m: ServerMessages["crime"]) => {
     const was = hud.get().crime;
     hud.set({ crime: m });
     wiredNow(m.wired, m.picked);
-    // (plan 153 F6a: hot cash is the room's memory — on joining after a restart, gone: said so once)
-    const uid = mine(room)?.uid ?? 0;
-    if (first && uid) {
-      first = false;
-      const had = keptHot(uid);
-      if (had > 0 && m.hot <= 0)
-        lampFeed(
-          pt()
-            ? `Os ${fmtMoney(had)} quentes que você tinha se perderam (a cidade reiniciou).`
-            : `The ${fmtMoney(had)} hot you had is gone (the town restarted).`,
-          "warn",
-        );
-    }
-    if (uid) keepHot(uid, m.hot);
     // (an order taken or let go — here or by the server's clock: the list asked again, for its spot)
     if ((was?.order ?? "") !== m.order) c.send("crime:board", {});
     news(was, m);
@@ -85,22 +70,6 @@ export function crimeMessages(room: Room, c: CrimeHost) {
     };
     ring();
   });
-}
-
-// (plan 153 F6a) my hot cash kept on this device: told on joining that it's gone, if the town forgot it
-const HOT_KEY = "yutopia:crime-hot:";
-function keptHot(uid: number): number {
-  try {
-    return Number(localStorage.getItem(HOT_KEY + uid)) || 0;
-  } catch {
-    return 0;
-  }
-}
-function keepHot(uid: number, n: number) {
-  try {
-    if (n > 0) localStorage.setItem(HOT_KEY + uid, String(n));
-    else localStorage.removeItem(HOT_KEY + uid);
-  } catch {}
 }
 
 /** What changed of mine, in the feed (the server's own toasts say the sums) — and the robbery's sounds */
