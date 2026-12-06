@@ -15,6 +15,7 @@ import {
   type SawRun,
   type Site,
   SWING_GAP,
+  SWING_MS,
   starterHouse,
   type Timber,
   TOOL_RACK,
@@ -383,6 +384,14 @@ test("a town plot's house on contract: taken off the board, hammered piece by pi
   assert.ok((b.self?.hammer?.of ?? 0) > 1);
   await sleep(200);
   assert.equal((me(b.room).arm - arm0 + 256) % 256, 1, "one swing seen");
+  // (plan 171 phases 7–9: the piece's stage named; a rushed blow bends the nail — none in, the foreman's to count)
+  assert.equal(typeof b.self?.hammer?.stage, "number");
+  assert.ok((b.self?.hammer?.stages ?? 0) >= 1 && !!b.self?.hammer?.what?.[0]);
+  await sleep(SWING_GAP - 140);
+  b.room.send("builder:hammer", { piece: first.id });
+  await waitFor(() => b.self?.hammer?.last === "rushed");
+  assert.equal(b.self?.hammer?.nails, 1);
+  assert.equal(b.self?.hammer?.bent, 1);
   b.room.send("builder:hold", { tool: null });
   await waitFor(() => b.self?.hammer === null, 3000);
   process.env.YUTOPIA_BUILDER_FAST = "10";
@@ -397,7 +406,8 @@ test("a town plot's house on contract: taken off the board, hammered piece by pi
     const up = () => !b.self?.contract || !!b.self.contract.pieces.find((q) => q.id === next.id)?.done;
     for (let k = 0; k < 8 && !up(); k++) {
       b.room.send("builder:hammer", { piece: next.id });
-      await sleep(SWING_GAP + 40);
+      // (plan 171 phase 9: on the beat — a hair past a swing; sooner is rushed and bends the nail)
+      await sleep(SWING_MS + 30);
     }
     await waitFor(up, 3000).catch(() => {
       throw new Error(`${next.id} not up: ${b.toasts.slice(-3).join(" | ")}`);
@@ -405,6 +415,11 @@ test("a town plot's house on contract: taken off the board, hammered piece by pi
   }
   assert.equal(b.self?.contract, null, "done");
   await waitFor(() => (b.money?.bank ?? 0) > bank0);
+  // (phase 11: graded by the foreman — said)
+  assert.ok(
+    b.toasts.some((t) => /inspection: grade [A-D]/.test(t)),
+    "the grade said",
+  );
   const levels = new Set(lotFloors(r.structure, lot.key).map((f) => f.index));
   const walled = new Set(r.structure.walls.filter((w) => levels.has(w.floor)).map((w) => w.floor));
   assert.equal(walled.size, 2, "walls on two storeys");

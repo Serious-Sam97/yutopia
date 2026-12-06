@@ -198,3 +198,15 @@ test("the saw's copies are shared's", async () => {
   assert.equal(M.MILL_BIND, S.MILL.bindAt);
   assert.equal(M.BUCK_REACH, (await import("@yutopia/shared/felling")).BUCK_REACH);
 });
+
+test("the hammer's paces sit round shared's beat: early is rushed, held is plain", async () => {
+  const S = await import("@yutopia/shared/site");
+  const M = await import("./builder-math");
+  const B = await import("@yutopia/shared/builder");
+  assert.equal(M.BEAT.rushed, S.BEAT.rushed);
+  assert.equal(M.BEAT.on, S.BEAT.on);
+  assert.equal(S.blowLands(B.SWING_MS * M.HAMMER_EARLY + 5), "rushed");
+  assert.equal(S.blowLands(B.SWING_MS * M.HAMMER_HELD + 30), "plain");
+  assert.equal(S.blowLands(B.SWING_MS * 1.05), "beat");
+  assert.ok(B.SWING_MS * M.HAMMER_EARLY > B.SWING_GAP, "the server takes it");
+});

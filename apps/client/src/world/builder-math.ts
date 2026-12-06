@@ -210,3 +210,10 @@ export const BUCK_REACH = 2.2;
 /** (plan 171 phase 5; shared `MILL`'s copies) the saw's passes a log, the feed past which the blade binds */
 export const MILL_PASSES = 4;
 export const MILL_BIND = 0.88;
+
+/** (plan 171 phase 9) the hammer's paces, × a swing: a click's taken from `HAMMER_EARLY` (under shared `BEAT.rushed`
+ *  it bends the nail, up to `BEAT.on` it's on the beat); the held button swings every `HAMMER_HELD` (a plain blow). */
+export const HAMMER_EARLY = 0.86;
+export const HAMMER_HELD = 1.28;
+/** (shared `BEAT`'s copy, for the HUD's beat mark) */
+export const BEAT = { rushed: 0.95, on: 1.17 } as const;

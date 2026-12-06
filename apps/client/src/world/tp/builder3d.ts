@@ -149,6 +149,7 @@ export class Builder3 {
     side: FrontSide,
   });
   /** (plan 154) the piece going up under the hammer: warm, more solid as its nails go in */
+  private readonly nailMat = new MeshBasicMaterial({ color: 0xfff1b0, depthTest: false, transparent: true });
   private readonly ghostBuild = new MeshBasicMaterial({
     color: 0xe8c48a,
     transparent: true,
@@ -363,7 +364,7 @@ export class Builder3 {
   contract(c: BuilderSelf["contract"], hammer: BuilderSelf["hammer"] = null) {
     const k = hammer && (hammer.of ?? 0) > 0 ? Math.min(1, (hammer.nails ?? 0) / (hammer.of ?? 1)) : 0;
     const sig = c
-      ? `${c.id}|${c.kind}|${c.pieces.map((p) => (p.done ? 1 : 0)).join("")}|${hammer?.piece ?? ""}:${k.toFixed(2)}`
+      ? `${c.id}|${c.kind}|${c.pieces.map((p) => (p.done ? 1 : 0)).join("")}|${hammer?.piece ?? ""}:${k.toFixed(2)}|${hammer?.spot?.join(",") ?? ""}`
       : "";
     if (sig === this.ghostSig) return;
     this.ghostSig = sig;
@@ -373,6 +374,15 @@ export class Builder3 {
     }
     if (!c) return;
     const demolish = c.kind === "demolish";
+    // (plan 171 phase 9: where the next nail goes on the wall under my hammer — a bright head at working height)
+    const nailed = hammer?.spot ? c.pieces.find((p) => p.id === hammer.piece) : undefined;
+    if (hammer?.spot && nailed) {
+      const nail = new Mesh(new BoxGeometry(0.09, 0.09, 0.09), this.nailMat);
+      nail.position.set(hammer.spot[0], nailed.z - (nailed.h ?? 2.6) / 2 + 1.25, hammer.spot[1]);
+      nail.rotation.set(0.6, 0.8, 0);
+      nail.renderOrder = 6;
+      this.ghosts.add(nail);
+    }
     for (const p of c.pieces) {
       if (p.done) continue;
       const ready = pieceReady(c.pieces, p.id, demolish);

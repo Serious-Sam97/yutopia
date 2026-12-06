@@ -346,3 +346,30 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: planks already in a pack stay planks (a costs-on wall on your own lot still takes them from the pack till
   phase 16; `builder:bundle` ties them); the piles in the yard aren't drawn by their counts; no board by Rui's door
   (the phone has it); the cart.
+
+### Phases 7–9, 11 — stages, material by the stage, the nail, the inspection (one change)
+
+- Shared `site.ts` (pure, `site.test.ts`). **Stages** (`stagesOf`): a ground floor is stakes and string → the trench
+  → the sill → joists → boards; a wall the frame → boards (brick: courses) → the finish; a roof rafters → sheathing
+  → shingles; an opening its frame → hung. A piece's nails run through its stages; the bar names the one it's at
+  (the ghost under the hammer already rises with its nails).
+- **Material by the stage** (phase 8): a piece no longer takes all its planks at its first nail — each stage takes
+  its share off the pile as it's begun (`stageNeed`), the last blow wants the rest; short, it's said of which stage.
+- **The nail** (phase 9): a wall's nails are **walked along it** (`nailSpot`: the next one's place, a bright head
+  on the ghost; a blow from over 2.4 m away isn't taken — "further along the wall"). A blow lands by its **beat**
+  (`blowLands`, × a swing): under 0.95 it's rushed — the nail **bends**, the blow's lost, counted on the contract;
+  to 1.17 it's on the beat — worth two; later, a plain one. The held button keeps a slow safe pace (1.28: plain);
+  clicked, the hammer's taken from 0.86.
+- **The inspection** (phase 11, `inspect`): done, Rui's grade — bent nails (to −30), planks left on the pile (to
+  −20), time over the blueprint's (6 s a nail; to −20): A ≥ 90, B ≥ 75, C ≥ 60, else D; the pay ×1 / 0.9 / 0.75 /
+  0.6, said line by line.
+- Tests: shared 3; world-server's house: the stage told, a rushed blow bends (none in), the grade said.
+- Left: no footing of its own to dig (its stages are the floor's first nails — no spade, no string pulled); a
+  stage's material isn't carried from the pile to the piece (it's drawn off the pile); the mesh isn't clipped by
+  stage (the ghost rises); nails are a place along a wall, not every stud; no crouch/reach/overhead clips; Rui
+  doesn't walk the site (his grade is said); the resident's word doesn't follow the grade.
+
+### Phase 10 — the scaffold and height: NOT BUILT
+
+- Nothing of it: the site's scaffold stays the drawn one of plan 154 (not solid, not climbed, not put up as a
+  stage), no hoist, and the hammer's reach is still measured on the flat. Left whole.

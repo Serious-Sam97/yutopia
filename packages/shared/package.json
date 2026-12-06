@@ -32,6 +32,7 @@
     "./builder": "./src/builder.ts",
     "./felling": "./src/felling.ts",
     "./mill": "./src/mill.ts",
+    "./site": "./src/site.ts",
     "./cases": "./src/cases.ts",
     "./glyphs": "./src/glyphs.ts",
     "./christmas": "./src/christmas.ts",

@@ -363,6 +363,8 @@ export interface ContractPiece {
   mat?: string;
   roofs?: Roof[];
   thing?: string;
+  /** (plan 171 phase 8) the planks it's taken off the pile so far (stage by stage) */
+  got?: number;
 }
 /** Who it's for. */
 export type ContractFor = { npc: string; name: string } | { uid: number; name: string } | { town: true; name: string };
@@ -397,6 +399,9 @@ export interface Contract {
   /** (plan 154 F1a) its site's pile: the planks brought to it (builders', carried or by pickup) — bricks and glass are
    *  on the foreman's tab, there when they're wanted. A piece takes its planks from it as it's hammered. */
   pile?: number;
+  /** (plan 171 phases 9, 11) nails bent on it, the blows that went in; how it was graded */
+  bent?: number;
+  blows?: number;
 }
 /** The board as sent (`builder:board`): contracts with their pieces' state, my rank's reach. */
 export interface BoardContract {
@@ -447,7 +452,20 @@ export interface BuilderSelf {
   sawLogs?: number;
   /** hammering a piece: which, till when (plan 154 F3a: its blows go on while they come — the nails in, of those it
    *  takes) */
-  hammer: { piece: string; until: number; nails?: number; of?: number } | null;
+  hammer: {
+    piece: string;
+    until: number;
+    nails?: number;
+    of?: number;
+    /** (plan 171 phases 7–9) its stage (of how many, named), where the next nail goes (a wall's), how my last blow
+     *  landed, the nails I've bent on this contract */
+    stage?: number;
+    stages?: number;
+    what?: readonly [string, string];
+    spot?: [number, number];
+    last?: import("./site.ts").Blow;
+    bent?: number;
+  } | null;
   /** (plan 171 phase 5) the saw under my hand: the logs left, the pass, the feed, whether it's bound */
   mill?: import("./mill.ts").MillSeen | null;
 }

@@ -136,6 +136,17 @@ import { faceByte } from "@yutopia/shared/move";
 import { biOf } from "@yutopia/shared/npc";
 import { bi } from "@yutopia/shared/say";
 import {
+  type Blow,
+  blowLands,
+  GRADE_PAYS,
+  inspect,
+  NAIL_REACH,
+  nailSpot,
+  stageAt,
+  stageNeed,
+  stagesOf,
+} from "@yutopia/shared/site";
+import {
   applyOps,
   columnsOf,
   NEW_ROOM,
@@ -265,6 +276,9 @@ interface Self {
   chopAt: number;
   /** (F3a) the piece under my hammer: where my first blow at it was struck from */
   nail: { piece: string; contract: string; x: number; y: number } | null;
+  /** (plan 171 phase 9) how my last blow landed; when I was last told the nail's further along */
+  blow: Blow;
+  farAt: number;
   swingAt: number;
   sent: string;
 }
@@ -356,6 +370,8 @@ registerFeature((room: WorldRoom) => {
         chop: null,
         chopAt: 0,
         nail: null,
+        blow: "set",
+        farAt: 0,
         swingAt: 0,
         sent: "",
       };
@@ -467,12 +483,23 @@ registerFeature((room: WorldRoom) => {
       mill: mill?.uid === p.uid ? millSeen() : null,
       hammer:
         s.nail && nailed
-          ? {
-              piece: s.nail.piece,
-              until: s.swingAt + NAIL_IDLE,
-              nails: nailed.hits ?? 0,
-              of: nailsOf(p, nailed),
-            }
+          ? (() => {
+              const of = nailsOf(p, nailed);
+              const names = stagesOf(nailed.kind, nailed.storey, nailed.mat ?? "");
+              const st = stageAt(names.length, nailed.hits ?? 0, of);
+              return {
+                piece: s.nail.piece,
+                until: s.swingAt + NAIL_IDLE,
+                nails: nailed.hits ?? 0,
+                of,
+                stage: st,
+                stages: names.length,
+                what: names[st],
+                ...(nailed.line && of > 2 ? { spot: nailSpot(nailed.line, nailed.hits ?? 0, of) } : {}),
+                last: s.blow,
+                bent: c?.bent ?? 0,
+              };
+            })()
           : null,
     };
     const j = JSON.stringify(self);
@@ -1455,6 +1482,8 @@ registerFeature((room: WorldRoom) => {
     dirty();
     boardDirty = true;
   };
+  /** all the planks a contract's pieces take (done or not) */
+  const siteNeed0 = (c: Contract) => c.pieces.reduce((n, q) => n + q.bill.planks, 0);
   const finish = (c: Contract, p: Player | null, now: number) => {
     contracts.delete(c.id);
     const lot = lotBy(c.lot);
@@ -1466,10 +1495,24 @@ registerFeature((room: WorldRoom) => {
     // (plan 154 phase 7: the town's house built — its owner moves in)
     if (c.kind === "build" && lot && "npc" in c.for) moveIn(c, lot, now);
     if (p) {
+      // (plan 171 phase 11: the foreman's inspection of a build — bent nails, planks left on the pile, the time —
+      // a grade, and the pay by it; a D still pays 60%)
+      const ins =
+        c.kind === "demolish"
+          ? null
+          : inspect(c.bent ?? 0, Math.max(1, c.blows ?? 0), c.pile ?? 0, siteNeed0(c), now - (c.takenAt || now));
+      const k = ins ? GRADE_PAYS[ins.grade] : 1;
+      if (ins)
+        say(
+          p,
+          `Rui's inspection: grade ${ins.grade} (${Math.round(k * 100)}% of the pay) — bent nails −${ins.bent}, waste −${ins.waste}, time −${ins.late}.`,
+          `Vistoria do Rui: nota ${ins.grade} (${Math.round(k * 100)}% do pagamento) — pregos tortos −${ins.bent}, sobra −${ins.waste}, prazo −${ins.late}.`,
+          ins.grade === "A" ? undefined : "warn",
+        );
       if (c.kind === "post") {
-        void room.money?.change(p.uid, 0, c.escrow ?? 0, "pay:builder", c.title[0]);
+        void room.money?.change(p.uid, 0, Math.round((c.escrow ?? 0) * k), "pay:builder", c.title[0]);
         void room.jobs?.done(p, "builder", 0, c.xp);
-      } else void room.jobs?.done(p, "builder", c.pay, c.xp, c.title[0]);
+      } else void room.jobs?.done(p, "builder", Math.round(c.pay * k), c.xp, c.title[0]);
       // (plan 171 phase 0: off duty nothing's paid — said, not left to be found out)
       if (onDuty(p)) say(p, `Contract done: ${c.title[0]}.`, `Contrato concluído: ${c.title[1]}.`);
       else
@@ -1755,29 +1798,57 @@ registerFeature((room: WorldRoom) => {
     if (!q || q.done || !pieceReady(c.pieces, id)) return say(p, "Not that one yet.", "Esse ainda não.", "warn");
     // (a storey's piece is reached from its own floor or the land — the roof's from under it too)
     if (distToPiece(p, q) > hammerReach(q)) return say(p, "Closer.", "Mais perto.", "warn");
-    // (F1a: the piece's planks off its site's pile at its first nail)
-    if (!q.hits) {
-      const need = pieceNeed(q);
-      if ((c.pile ?? 0) < need) {
+    // (plan 171 phases 7–9: it goes up in stages; each stage's planks come off the pile as it's begun — the last blow
+    // wants them all; a wall's nails are walked along it; the blow lands by its beat)
+    const of = nailsOf(p, q);
+    const names = stagesOf(q.kind, q.storey, q.mat ?? "");
+    const how: Blow = s.nail?.piece === id ? blowLands(now - s.swingAt) : "set";
+    const add = how === "rushed" ? 0 : how === "beat" ? 2 : 1;
+    const last = (q.hits ?? 0) + add >= of;
+    const stage = stageAt(names.length, q.hits ?? 0, of);
+    const need = pieceNeed(q);
+    const want = last ? need : stageNeed(need, stage, names.length);
+    const short = want - (q.got ?? 0);
+    if (short > 0) {
+      if ((c.pile ?? 0) < short) {
         s.nail = null;
         sendSelf(p);
         return say(
           p,
-          `The pile's short: this piece takes ${need} planks, ${c.pile ?? 0} there. Bring planks.`,
-          `A pilha está curta: essa peça leva ${need} tábuas, tem ${c.pile ?? 0}. Traga tábuas.`,
+          `The pile's short: ${names[stage][0]} takes ${short} planks, ${c.pile ?? 0} there. Bring planks.`,
+          `A pilha está curta: ${names[stage][1]} leva ${short} tábuas, tem ${c.pile ?? 0}. Traga tábuas.`,
           "warn",
         );
       }
-      c.pile = (c.pile ?? 0) - need;
+      c.pile = (c.pile ?? 0) - short;
+      q.got = want;
+    }
+    if (q.line && of > 2) {
+      const sp = nailSpot(q.line, q.hits ?? 0, of);
+      if (Math.hypot(p.x - sp[0], p.y - sp[1]) > NAIL_REACH) {
+        if (now - s.farAt > 3000) {
+          s.farAt = now;
+          say(p, "The next nail's further along the wall.", "O próximo prego é mais adiante na parede.", "warn");
+        }
+        return;
+      }
     }
     s.swingAt = now;
     swung(p);
     if (!s.nail || s.nail.piece !== id || Math.hypot(p.x - s.nail.x, p.y - s.nail.y) > HAMMER_ROOT)
       s.nail = { piece: id, contract: c.id, x: p.x, y: p.y };
-    q.hits = (q.hits ?? 0) + 1;
+    s.blow = how;
     c.lastAt = now;
+    // (rushed: the nail bends — pulled with the claw, the blow lost, the foreman's to count)
+    if (how === "rushed") {
+      c.bent = (c.bent ?? 0) + 1;
+      dirty();
+      return sendSelf(p);
+    }
+    q.hits = (q.hits ?? 0) + add;
+    c.blows = (c.blows ?? 0) + add;
     dirty();
-    if (q.hits < nailsOf(p, q)) {
+    if (q.hits < of) {
       sendSelf(p);
       return;
     }

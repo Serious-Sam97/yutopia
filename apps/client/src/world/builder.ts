@@ -10,6 +10,8 @@ import {
   backBySaw,
   CUT_H,
   DRAW,
+  HAMMER_EARLY,
+  HAMMER_HELD,
   HAMMER_REACH,
   HARDWARE,
   HARDWARE_SELLS,
@@ -387,7 +389,9 @@ export function builderSwingNow(c: BuilderHost, draw?: number): boolean {
   const tool = heldOf(c);
   if (!isToolKind(tool)) return false;
   const now = performance.now();
-  if (now - swungAt < SWING_MS) return true;
+  // (plan 171 phase 9: the hammer may be swung a hair early — rushed, the nail bends; the held button keeps a slow
+  // safe pace, a click on the beat sinks two)
+  if (now - swungAt < (tool === "hammer" ? SWING_MS * HAMMER_EARLY : SWING_MS)) return true;
   const room = c.room;
   if (!room || mine(room)?.downAt) return true;
   const aim = aimOf(c, tool);
@@ -511,7 +515,8 @@ function holdTick(c: BuilderHost) {
     }
     return;
   }
-  if (performance.now() - swungAt >= SWING_MS + 20) builderSwingNow(c);
+  if (performance.now() - swungAt >= (heldOf(c) === "hammer" ? SWING_MS * HAMMER_HELD : SWING_MS + 20))
+    builderSwingNow(c);
 }
 
 /** (dark/arms.ts quick) A quick slot's tool: into my hands — again, away. True if it was a tool. */

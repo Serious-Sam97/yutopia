@@ -83,8 +83,24 @@ export function LampBuilder() {
       red: MILL_BIND,
     };
   } else if (self?.hammer && (self.hammer.of ?? 0) > 0) {
-    const { nails = 0, of = 1 } = self.hammer;
-    bar = { label: pt ? `Martelando · ${nails}/${of} pregos` : `Hammering · ${nails}/${of} nails`, k: nails / of };
+    const { nails = 0, of = 1, what, stage = 0, stages = 1, last, bent = 0 } = self.hammer;
+    // (plan 171 phases 7–9: the stage it's at, how my last blow landed, the nails bent so far)
+    const how =
+      last === "beat"
+        ? pt
+          ? " · no ritmo!"
+          : " · on the beat!"
+        : last === "rushed"
+          ? pt
+            ? " · entortou — cedo demais"
+            : " · bent — too soon"
+          : "";
+    bar = {
+      label: `${what ? `${what[pt ? 1 : 0]} (${stage + 1}/${stages}) · ` : ""}${nails}/${of} ${pt ? "pregos" : "nails"}${how}${
+        bent ? ` · ${bent} ${pt ? "tortos" : "bent"}` : ""
+      }`,
+      k: nails / of,
+    };
   } else if (buildHammer && buildHammer.until > now)
     bar = {
       label: pt ? "Martelando" : "Hammering",
