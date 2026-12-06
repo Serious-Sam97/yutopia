@@ -852,3 +852,57 @@ Built on the user's "do everything that's still left". Commits 81cd5a35 … (not
 - **Left:** the meter's grip is the tools' two-handed one, low before the body — no one-handed read-out pose; the
   acts' hands and fingers are still code; the crouch at the ropes isn't a kneel (the knees don't reach the ground);
   the bench (`/dev/anim`, "detective: …") shows them only on a dev client.
+
+## Progress — seen live, then the quality below it (eighth, 2026-12-06)
+
+**Seen live** (offline world :2667 restarted per run — a probe that leaves it at night sends the town home, and the
+witness with it; prod builds :3114; `e2e/zz-det172i.mts` per creature, `zz-det172g/h.mts`; stills in
+`apps/client/design/plan172/limits2`, `limits3`):
+
+- **A saved world takes the late pieces** — a world file as one saved before them (`zz-mkworld172.mts`), booted
+  offline on :2668 and joined: `[world] laid tr-map-table … lobby-cage`, both in the state; the same file with the
+  structure's `laid` note and no pieces: nothing laid.
+- **The lairs' walls on the server** — `case:lair:test-2` in the server's physics as the creature comes out, gone
+  when it's gone (the world probe's log), for the barn, the culvert and the cave; the hatch has none.
+- **A real Moth fight puts the lamps out** — a written case with both lairs on Main Street, played to "found", by
+  night, rounds put in it under a flare: under half the server's `dark` comes, the torch goes off, the lamps round it
+  are black (head, glow, pool) beside lit ones further on, and lit again when the dark's cleared.
+- **The other second phases** — the Drowned's flood (and its hold, twice, before it), the Shadowed's twin (two
+  creatures in the state, then one), the Hollow's stare and drag.
+- **The culvert and the cave in the game**, the Drowned before its pipe.
+- **A written matrix case played to the end** (the Drowned's: prints and insects found with the kit and the glass,
+  joined as one thing's doing → "what"; the trail's bearing crossed with the witness's owned-up lie → "where"; the
+  false trace found) — stage "found", the creature out.
+- **The notebook's claims** — on my own copy of an account told in claims: three claims, "Their routine: …" among
+  the proofs.
+- **The acts again** — the look and the dusting bent at the waist, the ropes on a knee; the meter and the recorder
+  each in one hand before the chest.
+
+**Found by looking, fixed:**
+
+- **The taken lay 4–5 m up in the air** at a lair in a hollow (land below zero): the client drew a put-down NPC at
+  `max(ground, z)` and a z of 0 is "not said" — `controller.ts`: z 0 is the land. Any NPC put down on low land had
+  it, till they walked.
+- **The look and the dusting leant back instead of bending** — `caseOver` took the capture's "lowest" by the hips'
+  drop; 26's pick-up bends at the waist, its hips hardly move: found by the spine's pitch now.
+- **The picked claim wasn't lit** in the notebook (the strings' style has no "on").
+
+**The quality below it:**
+
+- **The ropes cut on the knees** — `case-free` joins the view's kneel (`person3d.ts`, with the law's and the
+  criminal's knelt work); no capture under it.
+- **The meter read in one hand** before the chest, its probe ahead (`builder-poses.ts`).
+- **Fingers** — the brush pinched between the thumb and the first finger, the page held by its edge, the palm flat.
+- **A late piece taken away stays away** — `Structure.laid`: offered to a saved world once; a new world has them
+  from the start.
+
+### Checks (eighth)
+
+- shared cases 24, world-server detective 2, client case-math 8 + furniture 19 + acts137 4 — green; `tsc` clean in
+  the client and the world-server; biome on the touched files.
+- **Not seen live:** the routine's lie in a *generated* case (its witnesses come only with canvassing — the probe
+  never reached one; the rule is the shared test's, the screen was seen on a made-up account); the plant's cause
+  found (noticed, not worked: the probe's tools); the hatch and the barn's inside; the late pieces saved through the
+  API (offline saves nothing); the lit claim (fixed after the last build); nothing by ear.
+- **Left:** the acts' feet take a half step under the bend (the hips' shift solved by the legs); hands and fingers
+  are shapes, not captures — as every act's here.
