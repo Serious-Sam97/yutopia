@@ -1322,7 +1322,7 @@ export interface ServerMessages {
   /** (plan 172 phase 9, the rest) what it did to me: dust in my eyes (`ms`), held under (`ms`, `need` presses to
    *  break free), free of it, dragged in, its voice from where it isn't (`pan`, `d` m), a twin that was never there */
   "case:fx": {
-    k: "dust" | "hold" | "free" | "drag" | "voice" | "twin" | "near";
+    k: "dust" | "hold" | "free" | "drag" | "voice" | "twin" | "near" | "stare" | "flood" | "dark";
     /** near: how close to its lair (1: 60 m, 2: 40 m, 3: 20 m), the sign that thickens, someone heard inside */
     n?: number;
     ev?: string;

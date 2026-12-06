@@ -148,7 +148,13 @@ const AIR = 30; // s of air under the water (docs/plan/66-the-water.md, S3)
 const carrySpecs = new Map<number, MoveSpec>();
 const sackSpecs = new Map<number, MoveSpec>();
 let carriedSince = 0;
+let stareSpec: MoveSpec | null = null;
 function carrySpecOf(): MoveSpec | null {
+  // (plan 172 phase 9: the Hollow's stare on me — no sprint while it holds)
+  if (hud.get().caseStare > Date.now()) {
+    stareSpec ??= { ...SPEC, sprint: SPEC.jog };
+    return stareSpec;
+  }
   const kind = hud.get().held?.kind;
   // (plan 170 phase 6) the loot sack: the sprint slower as it fills (to −15% full)
   if (kind === "sack") {

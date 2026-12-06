@@ -155,6 +155,11 @@ export function caseMessages(room: Room, c: CaseHost) {
         stand: () => voice(m.kind ?? "hollow", "near", m.d ?? 12, m.pan ?? 0),
       });
     else if (m.k === "twin") brush(2);
+    else if (m.k === "stare") hud.set({ caseStare: Date.now() + (m.ms ?? 1500) });
+    else if (m.k === "flood") {
+      hud.set({ caseFlood: hud.get().case?.id ?? "" });
+      recorded("under", { gain: 0.35, rate: 0.7 });
+    } else if (m.k === "dark") recorded("bulb", { gain: 0.5 });
     else if (m.k === "near") {
       const SIGN: Record<string, [string, string]> = {
         cold: ["It's colder here than it should be.", "Está mais frio aqui do que devia."],
@@ -297,6 +302,7 @@ function ensure3d(c: CaseHost): void {
       const h = handOf(c);
       c3?.frame(v, h.at, h);
       c3?.draft(hud.get().caseDraft);
+      c3?.flood(!!v && hud.get().caseFlood === v.id ? v : null);
     });
     return c3;
   });

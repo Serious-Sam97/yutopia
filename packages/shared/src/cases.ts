@@ -3103,6 +3103,13 @@ export const CAUGHT = {
   holdR: 3,
   hitStopMs: 120,
   twinMs: 20_000,
+  /** (the second phases) the Hollow's stare: within this far, facing them — no sprint for `stareMs`; the Drowned's
+   *  flood round its lair (m); the Moth takes the light within this far */
+  stareR: 12,
+  stareCone: 0.5,
+  stareMs: 1500,
+  floodR: 9,
+  darkR: 20,
   voiceEveryMs: 9000,
   holdEveryMs: 700,
   holdHurt: 4,

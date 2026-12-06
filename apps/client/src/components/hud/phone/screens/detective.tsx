@@ -1,7 +1,7 @@
 "use client";
 
 import { fmtMoney, JOBS, rankOf } from "@yutopia/shared/jobs";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { lang } from "@/lib/i18n";
 import { caseProgress, stageName } from "@/world/case-math";
 import { hud, useHud } from "@/world/store";
@@ -24,6 +24,10 @@ export function DetectiveBoard() {
   const offer = useHud((h) => h.caseOffer);
   const admin = useHud((h) => h.isAdmin);
   const job = useHud((h) => h.jobs.find((j) => j.job === "detective"));
+  const [asked, setAsked] = useState<number[]>([]);
+  const offerId = offer?.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new offer, nothing asked yet
+  useEffect(() => setAsked([]), [offerId]);
   useEffect(() => {
     w?.send("case:mine", {});
   }, [w]);
@@ -56,6 +60,28 @@ export function DetectiveBoard() {
                 “{offer.brief[L]}”
               </div>
             </div>
+            {/* (plan 172 phase 12, the rest) what may be asked first — here too */}
+            {offer.asks?.map((q, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the three questions, fixed
+              <div key={i} className={s.sub} style={{ whiteSpace: "normal", width: "100%", marginTop: 6 }}>
+                {asked.includes(i) ? (
+                  <>
+                    <div style={{ opacity: 0.7 }}>{q.q[L]}</div>
+                    <div>“{q.a[L]}”</div>
+                  </>
+                ) : (
+                  btn(
+                    q.q[L],
+                    () => {
+                      setAsked((was) => [...was, i]);
+                      w.send("case:offer:ask", { n: i });
+                    },
+                    false,
+                    `ask-${i}`,
+                  )
+                )}
+              </div>
+            ))}
             <div className={s.atmBtns} style={{ width: "100%", justifyContent: "flex-end", marginTop: 6 }}>
               {btn(pt ? "Recusar" : "Turn it down", () => w.send("case:offer", { accept: false }), false, "decline")}
               {btn(pt ? "Aceitar" : "Take it", () => w.send("case:offer", { accept: true }), true, "accept")}

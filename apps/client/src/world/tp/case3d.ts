@@ -1,4 +1,7 @@
-import { CASE, type CaseView, type WrittenCase } from "@yutopia/shared/cases";
+import { CASE, CAUGHT, type CaseView, type WrittenCase } from "@yutopia/shared/cases";
+
+const CASE_FLOOD_R = CAUGHT.floodR;
+
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import {
   AdditiveBlending,
@@ -476,6 +479,40 @@ export class Case3 {
     this.root.add(grp);
     this.lair = grp;
   }
+  /** (plan 172 phase 9, the second phases) The Drowned's lair flooded: dark water over the low ground round it,
+   *  come up over a few seconds */
+  private floodMesh: Mesh | null = null;
+  private floodAt = 0;
+  private floodMat: MeshStandardMaterial | null = null;
+  flood(v: CaseView | null): void {
+    if (this.dead) return;
+    const l = v?.creature.lair && v.creature.lair.level === 0 ? v.creature.lair : null;
+    if (!l) {
+      if (this.floodMesh) {
+        this.floodMesh.removeFromParent();
+        this.floodMesh.geometry.dispose();
+        this.floodMesh = null;
+      }
+      return;
+    }
+    if (!this.floodMesh) {
+      this.floodMat ??= new MeshStandardMaterial({
+        color: 0x16303c,
+        roughness: 0.12,
+        metalness: 0.3,
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+      });
+      this.floodMesh = new Mesh(new CircleGeometry(CASE_FLOOD_R, 40).rotateX(-Math.PI / 2), this.floodMat);
+      this.floodMesh.renderOrder = 5;
+      this.floodAt = performance.now();
+      this.tp.scene.add(this.floodMesh);
+    }
+    const k = Math.min(1, (performance.now() - this.floodAt) / 4000);
+    this.floodMesh.position.set(l.x, this.ground(l.x, l.y) - 0.1 + 0.32 * k, l.y);
+    if (this.floodMat) this.floodMat.opacity = 0.82 * k;
+  }
   /** (plan 172 phase 14, the rest) The editor's case on the land (the land only): the tape's ring where the scene
    *  is, a numbered-by-height marker a clue (yellow, 1 … 5 taller each), the lair and the second (red, violet), the
    *  trail's stretches joined (blue). Seen through things, as God mode's handles are. */
@@ -873,6 +910,11 @@ export class Case3 {
       this.draftGrp = null;
     }
     for (const m of this.draftMats) m.dispose();
+    if (this.floodMesh) {
+      this.floodMesh.removeFromParent();
+      this.floodMesh.geometry.dispose();
+    }
+    this.floodMat?.dispose();
     this.holeMat?.dispose();
     this.rimMat_?.dispose();
     if (this.tape) {

@@ -1,4 +1,5 @@
 import { StateView } from "@colyseus/schema";
+import type { ServerMessages } from "@yutopia/shared";
 import { ANIMALS, isAnimalKind } from "@yutopia/shared/animals/species";
 import {
   agencyLets,
@@ -150,6 +151,10 @@ interface Out {
   twinned?: boolean;
   beamOn?: boolean;
   voiceAt?: number;
+  /** (the second phases) its stare last sent; the Drowned's lair flooded; the Moth's taken the light */
+  stareAt?: number;
+  flooded?: boolean;
+  dimmed?: boolean;
 }
 interface Offer {
   def: CaseDef;
@@ -1839,11 +1844,61 @@ registerFeature((room: WorldRoom) => {
       const def = { ...CREATURES[o.run.def.creature.kind], weak: weakOf(o.run.def) };
       const prey = members(o.run)
         .filter((q) => q.level === 0 && q.hp > 0 && !q.downAt)
-        .map((q) => ({ id: q.sid, x: q.x, y: q.y, lit: !!q.torch }));
+        // (the Moth that's taken the light hunts by sound: a torch off no longer loses it)
+        .map((q) => ({ id: q.sid, x: q.x, y: q.y, lit: o.dimmed ? undefined : !!q.torch }));
       const lure = def.weak === "flare" ? litFlares(o.body.x, o.body.y, CASE.lure, now) : null;
       // (plan 172 phases 8, 9) by night it's out and ranging; the Drowned quick in water, slow out of it
       const night = !(room.state.hour >= 7 && room.state.hour < 18);
-      const wet = !!waterAt(o.body.x, o.body.y);
+      const lr = lairOf(o.run);
+      const wet =
+        !!waterAt(o.body.x, o.body.y) || (!!o.flooded && Math.hypot(o.body.x - lr.x, o.body.y - lr.y) <= CAUGHT.floodR);
+      const half = o.body.hp > 0 && o.body.hp <= def.hp * CAUGHT.twinAt;
+      const tell = (m: ServerMessages["case:fx"], who = members(o.run)) => {
+        for (const q of who) {
+          const c = room.clients.getById(q.sid) as WorldClient | undefined;
+          if (c) room.send(c, "case:fx", m);
+        }
+      };
+      // (the second phases) the Drowned under half floods the low ground of its lair: quick in it, and anyone it
+      // strikes there is held under
+      if (def.kind === "drowned" && half && !o.flooded) {
+        o.flooded = true;
+        tell({ k: "flood" });
+        for (const q of members(o.run))
+          say(
+            q,
+            bi("Water's coming up out of the ground round its lair.", "A água está subindo do chão em volta da toca."),
+            "warn",
+          );
+      }
+      // the Moth under half takes the light out of the place: torches near it go out — and it no longer needs yours
+      if (def.kind === "moth" && half && !o.dimmed) {
+        o.dimmed = true;
+        for (const q of members(o.run)) {
+          if (q.level !== 0 || Math.hypot(q.x - o.body.x, q.y - o.body.y) > CAUGHT.darkR) continue;
+          q.torch = false;
+          tell({ k: "dark" }, [q]);
+          say(
+            q,
+            bi("It's taken the light. It hunts by your sound now.", "Ela levou a luz. Agora caça pelo seu som."),
+            "warn",
+          );
+        }
+      }
+      // the Hollow's stare: facing someone near, their sprint's gone while it holds
+      if (def.kind === "hollow" && o.body.s === "stalk" && now - (o.stareAt ?? 0) >= 1000) {
+        const on = members(o.run).filter((q) => {
+          if (q.level !== 0 || q.hp <= 0) return false;
+          const d = Math.hypot(q.x - o.body.x, q.y - o.body.y);
+          if (d > CAUGHT.stareR) return false;
+          const a = Math.atan2(q.y - o.body.y, q.x - o.body.x) - o.body.yaw;
+          return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) <= CAUGHT.stareCone;
+        });
+        if (on.length) {
+          o.stareAt = now;
+          tell({ k: "stare", ms: CAUGHT.stareMs }, on);
+        }
+      }
       const burn = burning(o, now);
       // (the rest: the beam's line lost before it's bare, and its shroud's back)
       if (def.weak === "beam") {
@@ -1952,7 +2007,12 @@ registerFeature((room: WorldRoom) => {
             if (sc) room.send(sc, "case:fx", { k: "drag" });
           } else if (def.kind === "moth" && o.body.last === "lunge") {
             if (sc) room.send(sc, "case:fx", { k: "dust", ms: CAUGHT.dustMs });
-          } else if (def.kind === "drowned" && !holds.has(hit) && nearWater(struck.x, struck.y)) {
+          } else if (
+            def.kind === "drowned" &&
+            !holds.has(hit) &&
+            (nearWater(struck.x, struck.y) ||
+              (!!o.flooded && Math.hypot(struck.x - lr.x, struck.y - lr.y) <= CAUGHT.floodR))
+          ) {
             holds.set(hit, {
               o,
               x: struck.x,
