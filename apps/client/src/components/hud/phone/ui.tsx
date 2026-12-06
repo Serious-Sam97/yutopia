@@ -174,11 +174,14 @@ export function StatusBar() {
   const wx = usePhone((p) => p.settings.installed.includes("weather"));
   return (
     <div className={s.sb}>
-      <span data-status-clock>{hour === null || !Number.isFinite(hour) ? hhmm(now) : clockOf(hour)}</span>
+      <span className={s.sbL}>
+        <span data-status-clock>{hour === null || !Number.isFinite(hour) ? hhmm(now) : clockOf(hour)}</span>
+        {/* (plan 173 phase 9) the weather's mark, while Weather is on the phone (beside the clock: the right half
+            meets the camera when it's full) */}
+        {wx && <WxMark w={w as never} hour={hour} />}
+      </span>
       <span className={s.sbR}>
         {onCall && <i className={s.sbCall} role="img" aria-label={tr("phOnCall")} />}
-        {/* (plan 173 phase 9) the weather's mark, while Weather is on the phone */}
-        {wx && <WxMark w={w as never} hour={hour} />}
         {dnd && (
           <span className={s.sbDnd} role="img" aria-label={tr("phDnd")}>
             <Ic n="moon" size={11} fill />

@@ -448,3 +448,18 @@ happens if you get out early or the car is wrecked.
   blinking; **Route to it** (Maps' route, its target the car — hidden beside it or while it moves), **Flash the
   lights**, **Silence the alarm**; its state — locked (Lock / Unlock within the fob's 8 m, else said so), fuel (red
   under 15 %), and what's wrong (burnt, on fire, the engine, flat tyres, glass, the body % dented) or nothing.
+- **Phase 11 (checks) — 2026-12-06. PLAN 173 DONE.** **Specs on a prod build** (`.next-prod173` on :3117, GPU
+  flags, world snapshot exported before and imported after — it compares identical): `phone-store` 1 passed,
+  `phone-jobs` 1 passed, `phone.spec` 7 passed + 1 skipped (as at phase 0), `phone-notices` 1 passed;
+  `phone-reach` (dev page) 34/34. Unit: the phone's 9/9 (forecast 5), shared `car/own` + `weather` 23/23, the
+  world-server's car test. Pest `PhoneTest` 17 passed, 1 failed (the known GD photo test, as before); users 4 before
+  and after. **Budgets**: the page 684.7 KB gzip against 681.7 at phase 0 (+3.0 KB over phases 2–10 — the boards'
+  strings, Weather and Car are in lazy chunks); the phone's chunk 23.4 KB; the other OVER lines were over before.
+  **The frame with the phone out** (prod, 1920×1080, default, Low and Medium): away, Home, Maps and Weather all a
+  median of 16.7 ms, p95 ≤ 16.8 — 60 fps, as at phase 0; no page errors. **Stills** of every new screen in
+  `design/phone173/built/` — Home hired at all five, the five job apps (two with More), the Jobs app, Weather, Car,
+  the Store — EN and PT, and dark/light for Weather, Car and Dispatch. Fixed from them: the weather's mark ran into
+  the camera when the right of the status bar was full — it sits beside the clock now; "On duty" was pale green on
+  the light theme — darker there. Reduced motion, Low and the larger text were covered by the phase 0–6 stills and
+  the reach spec. Nothing new animates but the alarm's blink — and reduced motion turned every looping animation of
+  the phone (that blink, the call's pulse, the typing dots, the spinners) into a 0.01 s strobe: they run once now.

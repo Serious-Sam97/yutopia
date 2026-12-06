@@ -328,6 +328,11 @@
   z-index: 19;
   color: #fff;
 }
+.sbL {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
 .sbR {
   display: flex;
   align-items: center;
@@ -430,6 +435,8 @@
   .layer * {
     /* biome-ignore lint/complexity/noImportantStyles: reduced motion beats every animation the phone has */
     animation-duration: 0.01s !important;
+    /* biome-ignore lint/complexity/noImportantStyles: as above (once: a looping blink at 0.01 s would strobe) */
+    animation-iteration-count: 1 !important;
     /* biome-ignore lint/complexity/noImportantStyles: as above */
     transition-duration: 0.01s !important;
   }
@@ -3534,6 +3541,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  font-size: calc(10.5px * var(--ts, 1));
 }
 .wxScroll .sec,
 .wxDay .sub,
@@ -3576,4 +3584,7 @@
   50% {
     opacity: 0.45;
   }
+}
+.light .onDuty {
+  color: #2e7a33;
 }
