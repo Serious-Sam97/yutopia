@@ -12,6 +12,7 @@ import {
   CREATURES,
   canvass,
   checkCase,
+  conclude,
   creatureShot,
   creatureStep,
   EV_OF,
@@ -27,6 +28,7 @@ import {
   lairOf,
   liftClean,
   lostFacts,
+  membersOf,
   NEEDS,
   NOTICE,
   newRun,
@@ -35,6 +37,8 @@ import {
   parseWritten,
   payOf,
   paySaved,
+  pinFacts,
+  plantCalled,
   QUESTION_IDS,
   RHYMES,
   reopen,
@@ -43,6 +47,7 @@ import {
   theoryWrongs,
   toolsFor,
   trailNext,
+  unpin,
   viewOf,
   WEAKNESS_NAME,
   WEAKNESSES,
@@ -72,6 +77,19 @@ const world: CaseWorld = {
   edges: [sp(300, -400, "the yard's edge"), sp(320, -500, "Builders' Row")],
 };
 
+/** (plan 172 phase 5) "what" on a conclusion: two kinds of evidence (true ones) joined; its id */
+function joinEv(run: CaseRun): string | null {
+  const d = run.def;
+  if (!d.matrix) return null;
+  const ev = (id: string) => pinFacts(run, id).find((f) => f.startsWith("ev:"));
+  const evs = run.pins.filter((id) => ev(id) && !d.clues.find((c) => c.id === id)?.planted);
+  const one = evs[0];
+  const two = evs.find((id) => ev(id) !== ev(one)) ?? run.pins.find((id) => id !== one);
+  assert.ok(one && two);
+  const k = conclude(run, one, two, 0);
+  assert.ok(k);
+  return k;
+}
 /** Walk a case to its answers as its detective does; the run at the end */
 function walk(run: CaseRun): CaseRun {
   const d = run.def;
@@ -80,6 +98,7 @@ function walk(run: CaseRun): CaseRun {
   for (const p of d.people)
     for (const s of p.says) assert.equal(judge(run, s.id, s.is, s.proof), true, `${s.id} judged right`);
   run.pins = [...run.found, ...run.heard];
+  joinEv(run);
   for (const q of QUESTION_IDS) run.links[q] = [...run.pins];
   for (const q of d.questions) assert.equal(answer(run, q.id, q.answer), null, `${q.id} answered`);
   return run;
@@ -355,6 +374,7 @@ test("(plan 155) every case stays answerable after a wrong verdict — and even 
         for (const p of d.people) for (const s of p.says) if (s.id !== lie.id) judge(run, s.id, s.is, s.proof);
         if (lostIt) assert.ok(lostFacts(run).has("where-b"), "where-b lost");
         run.pins = [...run.found, ...run.heard];
+        joinEv(run);
         for (const q of QUESTION_IDS) run.links[q] = [...run.pins];
         for (const q of d.questions) assert.equal(answer(run, q.id, q.answer), null, `${kind} ${seed} ${q.id}`);
         assert.ok(allAnswered(run));
@@ -372,8 +392,10 @@ test("(plan 155) stretches and the grade: only what it needs linked is clean; sl
   for (const p of d.people) for (const s of p.says) judge(clean, s.id, s.is, s.proof);
   clean.photos = [...clean.found];
   clean.pins = [...clean.found, ...clean.heard];
+  const kc = joinEv(clean);
   for (const q of d.questions) {
     clean.links[q.id] = clean.pins.filter((id) => {
+      if (id === kc) return q.id === "what";
       const c = d.clues.find((x) => x.id === id);
       const s = d.people.flatMap((p) => p.says).find((x) => x.id === id);
       if (c?.planted) return false;
@@ -531,7 +553,11 @@ test("plan 172: the matrix — two true kinds name the creature, the plant makes
     const run = newRun(d, 1, "A", 0);
     run.found = d.clues.filter((c) => withCause || c.id !== plant.cause).map((c) => c.id);
     run.pins = [...run.found];
+    // (plan 172 phase 5) loose cards don't answer it: a conclusion does
     run.links.what = [...run.found];
+    assert.equal(answer(run, "what", d.creature.kind), "linked", "two loose cards aren't a conclusion");
+    joinEv(run);
+    run.links.what = [...run.pins];
     assert.equal(answer(run, "what", d.creature.kind), null);
     assert.equal(!!run.fooled, !withCause);
     assert.equal(gradeOf(run).parts.find((q) => q.id === "plant")?.n, withCause ? 0 : 1);
@@ -699,4 +725,51 @@ test("plan 172: the people — nobody listed till they're asked; most saw nothin
     }
   assert.ok(crossed > 0, "some alibis are crossed by another's word");
   assert.ok(by > 0, "some saw nothing");
+});
+
+test("plan 172: conclusions — two cards joined and read; one thing's doing shows what both show; the plant explained away by its cause is called; a card off the board takes its conclusions", () => {
+  const d = generateCase("kc", 5, "missing", world);
+  assert.ok(d?.matrix);
+  const plant = d.clues.find((c) => c.planted);
+  assert.ok(plant?.cause);
+  const run = newRun(d, 1, "A", 0);
+  run.found = d.clues.map((c) => c.id);
+  const evs = d.clues.filter((c) => c.ev && !c.planted);
+  assert.ok(evs.length >= 2);
+  assert.equal(conclude(run, evs[0].id, evs[1].id, 0), null, "not pinned");
+  run.pins = [...run.found];
+  assert.equal(conclude(run, evs[0].id, evs[0].id, 0), null);
+  const k = conclude(run, evs[0].id, evs[1].id, 2);
+  assert.equal(k, "k1");
+  assert.ok(run.pins.includes("k1"));
+  assert.deepEqual(pinFacts(run, "k1"), [], "nothing to do with each other: nothing shown");
+  assert.equal(conclude(run, evs[1].id, evs[0].id, 0), "k1", "read again");
+  assert.deepEqual(new Set(pinFacts(run, "k1")), new Set([...evs[0].facts, ...evs[1].facts]));
+  assert.deepEqual(new Set(membersOf(run, "k1")), new Set([evs[0].id, evs[1].id]));
+  // the plant and its cause
+  assert.equal(plantCalled(run), false);
+  const kp = conclude(run, plant.id, plant.cause, 0);
+  assert.equal(kp, "k2");
+  assert.equal(plantCalled(run), false, "read as its doing: not called");
+  conclude(run, plant.id, plant.cause, 1);
+  assert.equal(plantCalled(run), true);
+  assert.deepEqual(pinFacts(run, "k2"), []);
+  // conclusions join on
+  const kk = conclude(run, "k1", "k2", 0);
+  assert.equal(kk, "k3");
+  assert.equal(membersOf(run, "k3").length, 4);
+  // "what" on the conclusion alone
+  run.links.what = ["k1"];
+  assert.equal(answer(run, "what", d.creature.kind), null);
+  assert.equal(!!run.fooled, false);
+  assert.equal(viewOf(run).concl?.length, 3);
+  assert.equal(viewOf(run).called, undefined, "not said till it's over");
+  // a card off: its conclusions and their strings with it
+  unpin(run, evs[0].id);
+  assert.deepEqual(
+    (run.concl ?? []).map((q) => q.id),
+    ["k2"],
+  );
+  assert.ok(!run.pins.includes("k1") && !run.pins.includes("k3"));
+  assert.deepEqual(run.links.what, []);
 });

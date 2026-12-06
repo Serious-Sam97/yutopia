@@ -400,6 +400,9 @@ export interface ClientMessages {
   "case:canvass": { npc: string };
   "case:judge": { id: string; v: Verdict; proof?: string };
   "case:pin": { id: string; on: boolean };
+  /** (plan 172 phase 5) two pinned cards joined into a conclusion, read `r` (READINGS); the creature photographed */
+  "case:conclude": { a: string; b: string; r: number };
+  "case:shot": Record<string, never>;
   "case:link": { q: QuestionId; id: string; on: boolean };
   /** (plan 172 phase 5) the board reopened: the theory off it, at a cost */
   "case:reopen": Record<string, never>;

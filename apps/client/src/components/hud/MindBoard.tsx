@@ -1,7 +1,7 @@
 "use client";
 
 import type { ClientMessages } from "@yutopia/shared";
-import type { CaseView } from "@yutopia/shared/cases";
+import { type CaseView, READINGS } from "@yutopia/shared/cases";
 import { type PointerEvent as RPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import s from "./mind.module.css";
 
@@ -79,6 +79,9 @@ export function MindBoard({
   } | null>(null);
   const [ghost, setGhost] = useState<{ id: string; x: number; y: number } | null>(null);
   const [hotQ, setHotQ] = useState<string | null>(null);
+  // (plan 172 phase 5) joining: the first card picked ("join"), then the pair to be read
+  const [join, setJoin] = useState<string | null>(null);
+  const [pair, setPair] = useState<[string, string] | null>(null);
   const open = v.stage === "open";
 
   useLayoutEffect(() => {
@@ -147,7 +150,14 @@ export function MindBoard({
     if (!d) return;
     const p = local(e);
     if (!d.moved) {
-      if (!d.tray) setSel(sel === d.id ? null : d.id);
+      if (d.tray) return;
+      // (joining: the second card clicked makes the pair)
+      if (join && join !== d.id && v.pins.includes(join)) {
+        setPair([join, d.id]);
+        setJoin(null);
+        return;
+      }
+      setSel(sel === d.id ? null : d.id);
       return;
     }
     if (d.tray) {
@@ -275,12 +285,27 @@ export function MindBoard({
           return (
             <div
               key={id}
-              className={`${s.card} ${s.pin} ${sel === id ? s.sel : ""}`}
+              className={`${s.card} ${s.pin} ${sel === id || join === id ? s.sel : ""}`}
               style={{ left: a.x, top: a.y, width: PIN_W, transform: `rotate(${tilt(id)}deg)` }}
               onPointerDown={(e) => down(e, id, false)}
               data-mind-pin={id}
             >
               <div className={s.pinText}>{pinName(id)}</div>
+              {sel === id && open && v.pins.length > 1 && (
+                <button
+                  type="button"
+                  className={s.btn}
+                  style={{ fontSize: 11, marginTop: 2 }}
+                  onClick={() => {
+                    setJoin(id);
+                    setSel(null);
+                  }}
+                  disabled={!canAct}
+                  data-mind-join={id}
+                >
+                  {pt ? "Unir a outro…" : "Join to another…"}
+                </button>
+              )}
               <button
                 type="button"
                 className={s.unpin}
@@ -302,6 +327,51 @@ export function MindBoard({
             style={{ left: ghost.x, top: ghost.y, width: PIN_W, opacity: 0.8, pointerEvents: "none" }}
           >
             <div className={s.pinText}>{pinName(ghost.id)}</div>
+          </div>
+        )}
+        {(join || pair) && (
+          <div
+            className={`${s.card} ${s.dark}`}
+            style={{ position: "absolute", left: 10, bottom: 34, maxWidth: 420, zIndex: 5 }}
+            data-mind-concl=""
+          >
+            {join && <div>{pt ? "Clique no outro cartão para unir." : "Click the other card to join them."}</div>}
+            {pair && (
+              <>
+                <div style={{ fontSize: 12, opacity: 0.8 }}>
+                  {pinName(pair[0])} + {pinName(pair[1])}
+                </div>
+                {READINGS.map((r, i) => (
+                  <button
+                    // biome-ignore lint/suspicious/noArrayIndexKey: the three readings, fixed
+                    key={i}
+                    type="button"
+                    className={s.btn}
+                    style={{ display: "block", marginTop: 4, textAlign: "left" }}
+                    onClick={() => {
+                      send?.("case:conclude", { a: pair[0], b: pair[1], r: i });
+                      thud();
+                      setPair(null);
+                    }}
+                    disabled={!canAct}
+                    data-mind-reading={i}
+                  >
+                    {r[L]}
+                  </button>
+                ))}
+              </>
+            )}
+            <button
+              type="button"
+              className={s.btn}
+              style={{ marginTop: 6, opacity: 0.7 }}
+              onClick={() => {
+                setJoin(null);
+                setPair(null);
+              }}
+            >
+              {pt ? "Deixar" : "Never mind"}
+            </button>
           </div>
         )}
         <div className={s.boardFoot}>

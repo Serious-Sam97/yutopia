@@ -9,6 +9,7 @@ import {
   EVIDENCE,
   GRADE_PART_NAME,
   HURT_BY,
+  READINGS,
   type Verdict,
   WEAKNESS_NAME,
   WEAKNESSES,
@@ -121,6 +122,12 @@ export function MindPlace({ objectId }: { objectId: string }) {
 
   const heard = (x: Says) => !!x.a;
   const pinName = (id: string): string => {
+    // (plan 172 phase 5) a conclusion: its two cards, as read
+    const k = v.concl?.find((q) => q.id === id);
+    if (k) {
+      const short = (t: string) => (t.length > 26 ? `${t.slice(0, 25)}…` : t);
+      return `${short(pinName(k.a))} + ${short(pinName(k.b))} — ${READINGS[k.r]?.[L] ?? ""}`;
+    }
     const c = v.clues.find((q) => q.id === id);
     if (c) return c.name?.[L] ?? "?";
     for (const p of v.people) {
@@ -617,14 +624,16 @@ export function MindPlace({ objectId }: { objectId: string }) {
                 {v.grade && (
                   <div style={{ marginTop: 10 }} data-mind-breakdown="">
                     {v.grade.parts
-                      .filter((q) => q.n > 0 || q.pts < 0)
+                      .filter((q) => q.n > 0 || q.pts !== 0)
                       .map((q) => (
                         <div key={q.id} className={s.row} style={{ marginTop: 3, justifyContent: "space-between" }}>
                           <span>
                             {GRADE_PART_NAME[q.id][L]}
                             {q.n > 1 ? ` ×${q.n}` : ""}
                           </span>
-                          <span className={`${s.chip} ${q.pts < 0 ? s.bad : ""}`}>{q.pts}</span>
+                          <span className={`${s.chip} ${q.pts < 0 ? s.bad : q.pts > 0 ? s.ok : ""}`}>
+                            {q.pts > 0 ? `+${q.pts}` : q.pts}
+                          </span>
                         </div>
                       ))}
                     <div className={s.row} style={{ marginTop: 6, justifyContent: "space-between" }}>

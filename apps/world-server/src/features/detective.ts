@@ -18,6 +18,7 @@ import {
   type CreatureKind,
   canvass,
   clueOf,
+  conclude,
   creatureShot,
   creatureStep,
   DET_RANK,
@@ -58,6 +59,7 @@ import {
   trailNext,
   trailStretches,
   UV_CELLS_MS,
+  unpin,
   type Verdict,
   viewOf,
   WAR_ROOM,
@@ -143,6 +145,8 @@ const firstOfferMs = () => {
 const SAVE_AFTER = 8000;
 const ASK_REACH = 3.2;
 const PHOTO_REACH = 12;
+/** (plan 172 phase 5) how near the creature for its photograph */
+const SHOT_REACH = 25;
 const VIEW_R = 45;
 const HELPER_PAY = 0.25;
 const HELPER_XP = 0.3;
@@ -812,7 +816,8 @@ registerFeature((room: WorldRoom) => {
     const run = caseFor(p);
     if (!run || !Array.isArray(m?.clues)) return;
     let n = 0;
-    for (const id of m.clues.slice(0, 12)) {
+    // (plan 172 phase 5: one clue a shot)
+    for (const id of m.clues.slice(0, 1)) {
       const c = clueOf(run.def, String(id));
       if (!c || !run.found.includes(c.id) || run.photos.includes(c.id)) continue;
       if (c.level !== p.level || Math.hypot(c.x - p.x, c.y - p.y) > PHOTO_REACH) continue;
@@ -963,10 +968,29 @@ registerFeature((room: WorldRoom) => {
     if (m?.on) {
       if (!pinnable(run, id) || run.pins.includes(id) || run.pins.length >= 30) return;
       run.pins.push(id);
-    } else {
-      run.pins = run.pins.filter((q) => q !== id);
-      for (const q of QUESTION_IDS) run.links[q] = (run.links[q] ?? []).filter((x) => x !== id);
-    }
+    } else unpin(run, id);
+    touched(run);
+  });
+  // (plan 172 phase 5) two cards joined: a conclusion, a card of the board itself
+  room.on("case:conclude", (client, m) => {
+    const p = ready(client);
+    if (!p) return;
+    const run = caseFor(p);
+    if (!run || run.stage === "won") return;
+    if (conclude(run, String(m?.a ?? ""), String(m?.b ?? ""), Number(m?.r)) === null) return;
+    touched(run);
+  });
+  // (plan 172 phase 5) the creature itself on a photograph: near, facing it, while it's out (once a case)
+  room.on("case:shot", (client) => {
+    const p = ready(client);
+    if (!p) return;
+    const run = caseFor(p);
+    const o = run ? outs.get(run.def.id) : null;
+    if (!run || !o || run.shot || o.body.s === "gone" || p.level !== 0) return;
+    const d = Math.hypot(o.body.x - p.x, o.body.y - p.y);
+    if (d > SHOT_REACH) return;
+    run.shot = true;
+    say(p, bi("You have it on film. That's for the write-up.", "Você a tem em filme. Isso vai para o relatório."));
     touched(run);
   });
   room.on("case:link", (client, m) => {
@@ -1052,8 +1076,12 @@ registerFeature((room: WorldRoom) => {
       return say(
         p,
         bi(
-          "Not enough on the board for that yet — link what shows it.",
-          "Ainda não há o bastante no quadro — ligue o que mostra isso.",
+          q === "what" && run.def.matrix
+            ? "Not enough on the board for that yet — it wants a conclusion: two kinds of evidence joined, strung to it."
+            : "Not enough on the board for that yet — link what shows it.",
+          q === "what" && run.def.matrix
+            ? "Ainda não há o bastante no quadro — pede uma conclusão: dois tipos de evidência unidos, ligados a ela."
+            : "Ainda não há o bastante no quadro — ligue o que mostra isso.",
         ),
         "warn",
       );

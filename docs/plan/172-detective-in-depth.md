@@ -468,3 +468,20 @@ phase, with what's still left.
   shapes, no phrase the Hollow's victims repeat; the client isn't talked to again when it's over; a statement
   marked wrong still shows nothing when linked, which tells; the canvass on the server is covered by the shared
   tests only (the server test's town is three people, all of the case).
+
+### Phase 5 (rest) — conclusions, photographs
+
+- **Conclusions.** Two pinned cards joined (`case:conclude`; on the board: a card picked, "Join to another…", the
+  other clicked) and read one of three ways — one thing's doing / the one explains the other away / nothing to do
+  with each other. A conclusion is a card itself (pinned, joined on, strung to a question): read as one thing's
+  doing it shows what its two show, otherwise nothing. A matrix case's **"what" is answered on a conclusion** —
+  two kinds of evidence joined — not on two loose cards. The plant joined to its cause and read as explained away
+  is **called** (the write-up says so once it's over; it can't fool then). A card taken off takes the conclusions
+  drawn on it, and their strings.
+- **Photographs.** One clue a shot: the one nearest the middle of the frame, inside the lens's own width, near. The
+  creature itself in the frame within 24 m, while it's out: `case:shot`, once — the write-up's bonus (+5, the score
+  capped at 100).
+- **Left:** who/weak/where still take loose cards (only "what" wants a conclusion); the readings are the same three
+  for any pair, not worded from the two cards; no map card for places; a photo isn't what's pinned (the card is, its
+  photo a mark on it); "sharp" isn't judged (near and in frame are); the frame is the lens's width by bearing, not a
+  projection of the thing's own height; none of it seen in the browser.

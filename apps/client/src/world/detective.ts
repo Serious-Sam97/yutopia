@@ -357,6 +357,9 @@ function photo(c: CaseHost) {
   // (three: the camera looks down its −z; x, z → the land's x, z)
   const yaw = Math.atan2(-e[10], -e[8]);
   const at = handOf(c).at;
+  // (plan 172 phase 5) in the frame (the lens's own width), near — and one clue a shot: the one nearest its middle
+  const cam = tp.camera as { fov?: number; aspect?: number };
+  const half = Math.min(0.9, Math.atan(Math.tan(((cam.fov ?? 50) * Math.PI) / 180 / 2) * (cam.aspect ?? 1.6)) * 0.9);
   const ids = v.clues
     .filter(
       (q) =>
@@ -364,10 +367,17 @@ function photo(c: CaseHost) {
         !q.photo &&
         q.level === at.level &&
         Math.hypot(q.x - at.x, q.y - at.y) <= PHOTO_REACH - 0.5 &&
-        offFacing(at, yaw, q.x, q.y) < 0.6,
+        offFacing(at, yaw, q.x, q.y) < half,
     )
+    .sort((a, b) => offFacing(at, yaw, a.x, a.y) - offFacing(at, yaw, b.x, b.y))
     .map((q) => q.id);
-  if (ids.length) c.send("case:photo", { clues: ids });
+  if (ids.length) c.send("case:photo", { clues: ids.slice(0, 1) });
+  // the thing itself, in the frame and near: the write-up's bonus
+  if (!v.shot && at.level === 0)
+    c.room?.state.creatures?.forEach((w: { c: string; x: number; y: number; s: number }) => {
+      if (w.c !== v.id || creatureState(w.s) === "gone") return;
+      if (Math.hypot(w.x - at.x, w.y - at.y) <= 24 && offFacing(at, yaw, w.x, w.y) < half) c.send("case:shot", {});
+    });
 }
 
 // ── E's prompts ──

@@ -761,6 +761,9 @@ export interface CaseRun {
   partial?: string[];
   /** (plan 172 phase 2) the planted evidence taken for true (strung to "what", its cause not found) */
   fooled?: boolean;
+  /** (plan 172 phase 5) conclusions drawn on the board; the creature caught on a photograph */
+  concl?: Concl[];
+  shot?: boolean;
   /** (plan 172 phase 7) what the armoury issued, by detective (uid) */
   issued?: Record<number, Issued>;
   /** (plan 155 F1b) links that didn't support the question they were strung to, counted as each was answered */
@@ -821,8 +824,69 @@ const statementOf = (def: CaseDef, id: string) => {
 };
 export const clueOf = (def: CaseDef, id: string) => def.clues.find((c) => c.id === id) ?? null;
 
-/** What a pin shows (a clue found, a statement judged right; else nothing) */
+/** (plan 172 phase 5) A conclusion: two cards joined, read one of three ways — a card itself, joined on and strung
+ *  to a question. Read as one thing's doing it shows what both show; read the other ways, nothing. */
+export interface Concl {
+  id: string;
+  a: string;
+  b: string;
+  r: number;
+}
+export const READINGS: L[] = [
+  ["One thing's doing: what left the one left the other.", "Obra de uma coisa só: o que deixou um deixou o outro."],
+  ["The one explains the other away — nothing of the creature's.", "Um explica o outro — nada da criatura."],
+  ["Nothing to do with each other.", "Nada a ver um com o outro."],
+];
+export const CONCL_MAX = 12;
+export const conclOf = (run: CaseRun, id: string) => (run.concl ?? []).find((k) => k.id === id) ?? null;
+/** The clues and statements under a card (itself, or a conclusion's — all the way down) */
+export function membersOf(run: CaseRun, id: string): string[] {
+  const k = conclOf(run, id);
+  return k ? [...membersOf(run, k.a), ...membersOf(run, k.b)] : [id];
+}
+/** Two pinned cards joined (or the same two read again): the conclusion's id, pinned with them */
+export function conclude(run: CaseRun, a: string, b: string, r: number): string | null {
+  if (a === b || !run.pins.includes(a) || !run.pins.includes(b) || !READINGS[r]) return null;
+  const was = (run.concl ?? []).find((k) => (k.a === a && k.b === b) || (k.a === b && k.b === a));
+  if (was) {
+    was.r = r;
+    return was.id;
+  }
+  if ((run.concl ?? []).length >= CONCL_MAX) return null;
+  const id = `k${Math.max(0, ...(run.concl ?? []).map((k) => Number(k.id.slice(1)))) + 1}`;
+  run.concl = [...(run.concl ?? []), { id, a, b, r }];
+  run.pins.push(id);
+  return id;
+}
+/** A card off the board: its strings with it, and any conclusion drawn on it */
+export function unpin(run: CaseRun, id: string) {
+  const gone = new Set([id]);
+  for (let more = true; more; ) {
+    more = false;
+    for (const k of run.concl ?? [])
+      if (!gone.has(k.id) && (gone.has(k.a) || gone.has(k.b))) {
+        gone.add(k.id);
+        more = true;
+      }
+  }
+  run.pins = run.pins.filter((q) => !gone.has(q));
+  if (run.concl) run.concl = run.concl.filter((k) => !gone.has(k.id));
+  for (const q of QUESTION_IDS) if (run.links[q]) run.links[q] = run.links[q].filter((x) => !gone.has(x));
+}
+/** The plant called: joined to its cause and read as explained away */
+export function plantCalled(run: CaseRun): boolean {
+  const plant = run.def.clues.find((c) => c.planted);
+  if (!plant?.cause) return false;
+  return (run.concl ?? []).some(
+    (k) => k.r === 1 && ((k.a === plant.id && k.b === plant.cause) || (k.b === plant.id && k.a === plant.cause)),
+  );
+}
+
+/** What a pin shows (a clue found, a statement judged right; a conclusion read as one thing's doing: what its two
+ *  show; else nothing) */
 export function pinFacts(run: CaseRun, id: string): string[] {
+  const k = conclOf(run, id);
+  if (k) return k.r === 0 ? [...new Set([...pinFacts(run, k.a), ...pinFacts(run, k.b)])] : [];
   const c = clueOf(run.def, id);
   if (c) return run.found.includes(id) ? c.facts : [];
   const st = statementOf(run.def, id);
@@ -942,8 +1006,10 @@ export function answer(run: CaseRun, qid: QuestionId, option: string): "linked" 
   const have = new Set(links.flatMap((id) => pinFacts(run, id)));
   const need = needsOf(run, qid);
   if (!need.every((f) => have.has(f))) return "linked";
+  // (plan 172 phase 5) "what" is answered on a conclusion: two kinds of evidence joined, not two loose cards
   const matrix = !!run.def.matrix && qid === "what";
-  if (matrix && evShort(run, have) > 0) return "linked";
+  const joined = new Set(links.filter((id) => conclOf(run, id)).flatMap((id) => pinFacts(run, id)));
+  if (matrix && evShort(run, joined) > 0) return "linked";
   run.answers[qid] = option;
   const wanted = new Set(NEEDS[qid]);
   const wants = (f: string) => (matrix ? !!evOf(f) : wanted.has(f));
@@ -951,7 +1017,13 @@ export function answer(run: CaseRun, qid: QuestionId, option: string): "linked" 
   // (phase 2) the planted kind strung to "what" with its cause not found: taken for true — on the write-up
   if (matrix) {
     const plant = run.def.clues.find((c) => c.planted);
-    if (plant && links.includes(plant.id) && !(plant.cause && run.found.includes(plant.cause))) run.fooled = true;
+    if (
+      plant &&
+      links.flatMap((id) => membersOf(run, id)).includes(plant.id) &&
+      !(plant.cause && run.found.includes(plant.cause)) &&
+      !plantCalled(run)
+    )
+      run.fooled = true;
   }
   return null;
 }
@@ -1010,6 +1082,7 @@ export const GRADE_PART_IDS = [
   "lost",
   "plant",
   "lifts",
+  "shot",
 ] as const;
 export type GradePartId = (typeof GRADE_PART_IDS)[number];
 export interface Grade {
@@ -1030,6 +1103,7 @@ export const GRADE_PART_NAME: Record<GradePartId, L> = {
   freed: ["The taken left at its lair", "Quem foi levado deixado no covil"],
   lost: ["Fights lost to it (it moved lair)", "Lutas perdidas para a coisa (mudou de covil)"],
   plant: ["A false trace taken for true", "Um vestígio falso tomado por verdadeiro"],
+  shot: ["The thing itself, on a photograph", "A própria coisa, numa fotografia"],
   lifts: ["Prints lifted badly", "Digitais mal levantadas"],
 };
 /** The multiplier of the solve's and the facing's pay by grade */
@@ -1061,8 +1135,10 @@ export function gradeOf(run: CaseRun, saved = !!run.freed): Grade {
     { id: "photos", n: unphoto, pts: -Math.min(10, 2 * unphoto) },
     { id: "hurt", n: hurt, pts: -Math.min(20, Math.round(hurt / 10)) },
     { id: "freed", n: saved ? 0 : 1, pts: saved ? 0 : -15 },
+    // (plan 172 phase 5) the write-up's bonus: the creature itself on a photograph
+    { id: "shot", n: run.shot ? 1 : 0, pts: run.shot ? 5 : 0 },
   ];
-  const score = Math.max(0, 100 + parts.reduce((s, p) => s + p.pts, 0));
+  const score = Math.min(100, Math.max(0, 100 + parts.reduce((s, p) => s + p.pts, 0)));
   const letter: GradeLetter = score >= 85 ? "A" : score >= 70 ? "B" : score >= 50 ? "C" : "D";
   return { letter, score, parts };
 }
@@ -2392,6 +2468,11 @@ export interface CaseView {
       confess?: L;
     }[];
   }[];
+  /** (plan 172 phase 5) the conclusions drawn (cards of the board: in `pins` too); once it's over, whether the false
+   *  trace was called; the creature photographed */
+  concl?: Concl[];
+  called?: boolean;
+  shot?: boolean;
   /** (plan 172 phase 4) the canvass: others asked (nothing), and where there's still someone worth asking (the
    *  server's: a place each, no names) */
   asked?: string[];
@@ -2504,6 +2585,9 @@ export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = [], tab
       };
     }),
     pins: run.pins,
+    concl: run.concl ?? [],
+    ...(won && d.clues.some((c) => c.planted) ? { called: plantCalled(run) } : {}),
+    ...(run.shot ? { shot: true } : {}),
     creature: {
       kind: won ? d.creature.kind : th.kind,
       lair: won ? d.creature.lair : th.lair,
