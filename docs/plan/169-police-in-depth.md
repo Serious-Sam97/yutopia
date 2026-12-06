@@ -378,3 +378,23 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: the reasons the car reads out by itself (the speed of the car ahead on the dash, a weave, a red light
   run), a drunk's weave, the licence as a card with a face, the ticket's act (phase 15), `costs.fines`; a player
   stopped is only told to pull over and checked (wanted: the drag at the door).
+
+### Phase 8 — stopping a car (done)
+
+- Shared: `PIT` (9 m/s, 1.5 s, once in 4 s), `pits(officer, car)` — the officer's nose (2.2 m ahead of their
+  middle) on the other's rear quarter (behind its middle, off its centre line), going much its way: which side;
+  `STRIP` (4.5 m, from 0.8 m ahead, a boot within 7 m, taken up within 3 m, 10 min), `overStrip(strip, car)` → the
+  wheels on it (FL FR RL RR); `LawBoard.strips`.
+- `features/law-road.ts`. **PIT**: an officer's police car on a fleeing car — a wanted player's, or one of
+  law-life's at a wheel: the player's client gets `law:pit` (the rear let go 1.5 s: the handbrake's lock, no drive,
+  shoved round the struck side — car/cars.ts by `lawKeys.pitUntil`); the townsperson pulls up (`halt`) and bails on
+  foot. **The strip**: Z on duty, on foot (`law:strip`) by a police car (live or parked) — thrown open along the
+  way the officer faces; the same key by it takes it up; one an officer; any car's wheels over it flat (the
+  Vehicle's own `dmg`, plan 94's flats — a police car's too), one of law-life's then pulls up and bails; gone in
+  10 min or with its officer.
+- Client: `tp/law3d.ts` (its own chunk) draws the strips off the board — a dark band with its teeth up.
+- Tests: shared "(169 phase 8)" (the PIT's geometry, the wheels over a strip); law.test.ts "(169 phase 8, F4a)" (a
+  town car driven over one: flat, pulled up, the driver out).
+- Left: the strip isn't a held thing nor by rank (phase 11's kit); the PIT is the handbrake's spin on the hit
+  client, not grip taken off in Jolt; tyres shot as a step of the ladder; NPC units' own strips (phase 9); not
+  seen live.

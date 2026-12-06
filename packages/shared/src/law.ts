@@ -459,6 +459,14 @@ export interface LawBoard {
   /** officers on duty: players, and NPC officers filling in */
   officers: number;
   npcOfficers: number;
+  /** (plan 169 phase 8) the spike strips laid: where each starts, which way it runs (radians) */
+  strips?: LawStrip[];
+}
+export interface LawStrip {
+  id: string;
+  x: number;
+  y: number;
+  a: number;
 }
 /** A crime I saw (a player): R reports it, for REPORT_MS */
 export interface LawSaw {
@@ -688,4 +696,64 @@ export interface LawStop {
   fact?: StopFact;
   x: number;
   y: number;
+}
+
+// ── (plan 169 phase 8, F4a) stopping a car: the PIT, the spike strip ──
+export const PIT = {
+  /** the officer's car this fast (m/s) at least; the hit car's rear grip gone this long (ms); again no sooner (ms) */
+  speed: 9,
+  ms: 1500,
+  every: 4000,
+} as const;
+/** A car on the road, for the law's geometry: its middle, heading (radians: cos, sin on x, z), speed. */
+export interface CarAt2 {
+  x: number;
+  z: number;
+  a: number;
+  v: number;
+}
+/** A PIT: the officer's front quarter (2.2 m ahead of their middle) on the other car's rear quarter — behind its
+ *  middle, off its centre line — going much the same way, fast enough. Which side it was struck on (1 its left, −1
+ *  its right), or 0. */
+export function pits(o: CarAt2, s: CarAt2): -1 | 0 | 1 {
+  if (o.v < PIT.speed || Math.cos(o.a - s.a) < 0.5) return 0;
+  const fx = o.x + Math.cos(o.a) * 2.2 - s.x;
+  const fz = o.z + Math.sin(o.a) * 2.2 - s.z;
+  const along = fx * Math.cos(s.a) + fz * Math.sin(s.a);
+  const side = -fx * Math.sin(s.a) + fz * Math.cos(s.a);
+  if (along > -0.5 || along < -3.2 || Math.abs(side) < 0.45 || Math.abs(side) > 1.7) return 0;
+  return side > 0 ? 1 : -1;
+}
+export const STRIP = {
+  /** thrown open this long (m), from this far ahead of the officer (m); a police car's boot this near (m) */
+  len: 4.5,
+  start: 0.8,
+  boot: 7,
+  /** taken up from this near its middle (m); gone by itself after (ms) */
+  reach: 3,
+  life: 10 * 60_000,
+  /** a wheel this near its line (m) is over it; a car's wheels: half its track, half its base (m) */
+  wheel: 0.4,
+  track: 0.8,
+  base: 1.35,
+} as const;
+/** The wheels of a car over a strip: FL, FR, RL, RR (the damage's order). */
+export function overStrip(st: LawStrip, c: CarAt2): [boolean, boolean, boolean, boolean] {
+  const fx = Math.cos(c.a);
+  const fz = Math.sin(c.a);
+  const dx = Math.cos(st.a);
+  const dz = Math.sin(st.a);
+  const hit = (long: number, lat: number) => {
+    // (left: +lat along the car's left — x, z: (−sin, cos))
+    const wx = c.x + fx * long - fz * lat - st.x;
+    const wz = c.z + fz * long + fx * lat - st.y;
+    const t = wx * dx + wz * dz;
+    return t >= -0.2 && t <= STRIP.len + 0.2 && Math.abs(-wx * dz + wz * dx) <= STRIP.wheel;
+  };
+  return [
+    hit(STRIP.base, STRIP.track),
+    hit(STRIP.base, -STRIP.track),
+    hit(-STRIP.base, STRIP.track),
+    hit(-STRIP.base, -STRIP.track),
+  ];
 }

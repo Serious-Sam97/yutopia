@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ROOM_NAME, spaceGroundOf, spaceStoreyOf } from "@yutopia/shared";
-import { parkedPose } from "@yutopia/shared/car";
+import { FLATS, parkedPose, parseDamage } from "@yutopia/shared/car";
 import { BUILDINGS, heightAt, STATION } from "@yutopia/shared/grounds";
 import { JOBS, type MoneyNote } from "@yutopia/shared/jobs";
 import {
@@ -16,6 +16,7 @@ import {
   type LawStop,
   lawStars,
   plateFor,
+  STRIP,
 } from "@yutopia/shared/law";
 import { MV_AIM, packMv, yawToByte } from "@yutopia/shared/move";
 import { type NpcDef, parseNpc } from "@yutopia/shared/npc";
@@ -853,4 +854,36 @@ test("(169 phase 7, F2a) a car driven off by a townsperson: pulled over, held; t
   assert.equal(s.npc.car, "");
   assert.ok(["up", "run", "fight"].includes(s.state));
   assert.ok(Math.hypot(s.npc.x - v.x, s.npc.y - v.z) < 8);
+});
+test("(169 phase 8, F4a) the spike strip: only from a police car's boot; a car over it has its tyres flat, a townsperson at its wheel pulls up and bails; on the board", async () => {
+  const o = await person(14761, 14761);
+  await onPoliceDuty(o);
+  await standAt(o, FIELD.x, FIELD.z);
+  o.room.send("law:strip", {});
+  await waitFor(() => o.toasts.some((t) => /police car's boot/.test(t)));
+  await standAt(o, STATION.door.x, STATION.door.z + 6);
+  const { r, q } = await schemaOf(o);
+  const life = r.law?.life;
+  const road = r.law?.road;
+  assert.ok(life && road);
+  await waitFor(() => !!r.npcDrivers, 5000);
+  const s = life.spawn("stolencar", q);
+  assert.ok(s);
+  const v = r.state.vehicles.get(s.npc.car);
+  assert.ok(v);
+  // (rolling: then a strip thrown across just ahead of it)
+  // (out of its spot — backing, as often as not — and off forwards)
+  await waitFor(() => v.vx * Math.cos(v.a) + v.vz * Math.sin(v.a) > 1.2, 30_000);
+  const a = v.a;
+  const ahead = 3;
+  road.lay(
+    q,
+    v.x + Math.cos(a) * ahead + Math.sin(a) * (STRIP.len / 2),
+    v.z + Math.sin(a) * ahead - Math.cos(a) * (STRIP.len / 2),
+    a + Math.PI / 2,
+  );
+  await waitFor(() => (o.board?.strips?.length ?? 0) === 1);
+  await waitFor(() => (parseDamage(v.dmg).parts & (FLATS[0] | FLATS[1] | FLATS[2] | FLATS[3])) !== 0, 8000);
+  await waitFor(() => s.state !== "drive", 15_000);
+  assert.equal(s.npc.car, "");
 });

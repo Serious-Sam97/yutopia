@@ -79,7 +79,14 @@ export function lawMessages(room: Room, c: LawHost) {
     hud.set({ law: L, lawAt: performance.now() });
     news(was, L);
   });
-  room.onMessage("law:board", (m: ServerMessages["law:board"]) => hud.set({ lawBoard: m }));
+  room.onMessage("law:board", (m: ServerMessages["law:board"]) => {
+    hud.set({ lawBoard: m });
+    // (plan 169 phase 8: the spike strips laid, drawn — their own chunk, once there's one)
+    if (m.strips?.length || stripsShown) {
+      stripsShown = true;
+      void import("./tp/law3d").then((t) => t.lawStrips(c, m.strips ?? []));
+    }
+  });
   room.onMessage("law:saw", (m: ServerMessages["law:saw"]) =>
     // (its time from now, here: the card's own clock)
     hud.set({ lawSaw: { ...m, until: Date.now() + REPORT_MS - 400 } }),
@@ -147,6 +154,11 @@ export function lawMessages(room: Room, c: LawHost) {
     hud.set({ lawStop: m });
     if (m && m.state === "stopped" && was?.state !== "stopped")
       lampFeed(pt() ? `${m.name} encostou: vá até a janela.` : `${m.name} has pulled over: walk up to the window.`);
+  });
+  room.onMessage("law:pit", (m: ServerMessages["law:pit"]) => {
+    lawKeys.pitUntil = performance.now() + m.ms;
+    lawKeys.pitSide = m.side;
+    lampFeed(pt() ? "Tocaram na sua traseira: o carro rodou!" : "They've tapped your rear: spinning out!", "warn");
   });
   room.onMessage("law:pull", () => {
     const P = pt();
@@ -493,6 +505,13 @@ export function lawKey(c: Pick<LawHost, "room" | "send">, e: KeyboardEvent): boo
     }
     return true;
   }
+  // (plan 169 phase 8: Z on duty, on foot — the spike strip out of a police car's boot; by mine: taken up)
+  if (e.code === "KeyZ" && !e.repeat) {
+    const p = mine(c.room);
+    if (!p || !onPolice(p) || p.busy || p.level !== 0) return false;
+    c.send("law:strip", {});
+    return true;
+  }
   if (e.code !== "KeyR" || e.repeat) return false;
   const me = mine(c.room);
   if (!me) return false;
@@ -603,6 +622,7 @@ function stopPrompt(c: LawHost, me: PlayerOf, P: boolean): Prompt | null {
     label: `${END_LABEL[tap][P ? 1 : 0]} · ${P ? "segure E" : "hold E"}: ${END_LABEL[held][P ? 1 : 0].toLowerCase()}`,
   };
 }
+let stripsShown = false;
 /** (plan 169 phase 5) whom I've searched (asked once each; the server keeps the truth) */
 const searched = new Set<string>();
 /** (plan 169 phase 4) E on an NPC suspect ("sus:<n>", features/law-life.ts): by how they stand (their `act`) — hands

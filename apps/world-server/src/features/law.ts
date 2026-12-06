@@ -89,6 +89,7 @@ import { Npc, type Player } from "../schema.ts";
 import { fromSchema, type WorldClient, type WorldRoom } from "../WorldRoom.ts";
 import { registerFeature } from "./index.ts";
 import { type LawLife, lawLife } from "./law-life.ts";
+import { type LawRoad, lawRoad } from "./law-road.ts";
 import { type LawStops, lawStops } from "./law-stop.ts";
 
 // The law and the police (docs/plan/146-police.md). A crime is something the server itself saw happen — its own hit
@@ -142,6 +143,8 @@ export interface LawHooks {
   life?: LawLife;
   /** (plan 169 phase 7) the traffic stops (features/law-stop.ts) */
   stops?: LawStops;
+  /** (plan 169 phase 8) the PIT, the spike strips (features/law-road.ts) */
+  road?: LawRoad;
   /** (plan 169 phase 5; the tests') an officer's tackle of someone, as the tick lands one */
   tackle?: (officer: Player, to: { sid?: string; npc?: string }) => void;
 }
@@ -448,6 +451,7 @@ registerFeature((room: WorldRoom) => {
       records: records.slice(-30),
       officers: officers().length,
       npcOfficers: cops.length,
+      strips: hooks.road?.strips() ?? [],
     };
   };
   const pushBoard = (force = false) => {
@@ -1231,6 +1235,20 @@ registerFeature((room: WorldRoom) => {
     life,
   });
   hooks.stops = stops;
+  // ── (plan 169 phase 8, F4a) the PIT and the spike strip (features/law-road.ts) ──
+  const road = lawRoad(room, {
+    T,
+    onDuty,
+    officers,
+    say,
+    wanted: (uid) => {
+      const r = recs.get(uid);
+      return !!r && r.stars > 0 && !r.cuffedBy && !r.jail;
+    },
+    life,
+    changed: () => pushBoard(true),
+  });
+  hooks.road = road;
   /** (plan 169 phase 6) a player suspect as force meets them */
   const forceOn = (r: Rec, q: Player): ForceOn => ({
     stars: r.stars,
@@ -2596,6 +2614,7 @@ registerFeature((room: WorldRoom) => {
       cuffTick(now);
       tugTick(now);
       stops.tick(now);
+      road.tick(now);
       searchTick(now);
       tackleTick(now);
       dragTick(now);
@@ -2664,6 +2683,7 @@ registerFeature((room: WorldRoom) => {
     dispose() {
       life.dispose();
       stops.dispose();
+      road.dispose();
       room.law = null;
       if (room.transport) room.transport.onStolen = null;
       for (const c of [...cops]) dropCop(c);

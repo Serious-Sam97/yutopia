@@ -15,10 +15,13 @@ import {
   OFFENCES,
   offenceBy,
   offLadder,
+  overStrip,
+  pits,
   responsePay,
   SIGHT,
   STOP,
   STOP_FACTS,
+  STRIP,
   stopEnds,
   stopPay,
   tackles,
@@ -132,4 +135,19 @@ test("(169 phase 7) the stop: what a tap and a hold do by what the terminal said
   assert.equal(factBy(0.85), "nolicence");
   assert.equal(factBy(0.95), "lamp");
   for (const f of Object.values(STOP_FACTS)) if (f.charge) assert.ok(f.charge in CRIMES);
+});
+test("(169 phase 8) a PIT is a front quarter on a rear quarter at speed; a strip takes the wheels that cross it", () => {
+  const s = { x: 0, z: 0, a: 0, v: 14 };
+  // (the officer behind and to the left: their nose by the suspect's left rear)
+  assert.equal(pits({ x: -4, z: 1, a: 0, v: 15 }, s), 1);
+  assert.equal(pits({ x: -4, z: -1, a: 0, v: 15 }, s), -1);
+  assert.equal(pits({ x: -4, z: 0, a: 0, v: 15 }, s), 0, "square on the bumper: a ram, not a PIT");
+  assert.equal(pits({ x: -4, z: 1, a: 0, v: 6 }, s), 0, "too slow");
+  assert.equal(pits({ x: -1, z: 1, a: 0, v: 15 }, s), 0, "alongside the front");
+  assert.equal(pits({ x: -4, z: 1, a: Math.PI, v: 15 }, s), 0, "head on");
+  // a strip across the road at x = 1.35: the front wheels on it, the rears not yet
+  const st = { id: "s", x: STRIP.base, y: -STRIP.len / 2, a: Math.PI / 2 };
+  assert.deepEqual(overStrip(st, s), [true, true, false, false]);
+  assert.deepEqual(overStrip(st, { ...s, x: 2 * STRIP.base }), [false, false, true, true]);
+  assert.deepEqual(overStrip(st, { ...s, x: 10 }), [false, false, false, false]);
 });

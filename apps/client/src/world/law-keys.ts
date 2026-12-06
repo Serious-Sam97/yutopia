@@ -5,5 +5,8 @@
 export const lawKeys = {
   slow: false,
   police: false,
+  /** (plan 169 phase 8) PIT-ed at the wheel: the rear let go till then (performance.now), struck on that side */
+  pitUntil: 0,
+  pitSide: 0,
   steer: null as ((me: { x: number; y: number }) => { x: number; y: number; run: boolean } | null) | null,
 };

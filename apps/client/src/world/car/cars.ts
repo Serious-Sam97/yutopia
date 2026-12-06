@@ -137,6 +137,7 @@ import { mixer } from "../audio";
 import { poseBike, type RiderNow, riderAct, riderHands, riderPitch, riderRoot } from "../bike/pose";
 import { BikeSound } from "../bike/sound";
 import { hotwire } from "../crime-keys";
+import { lawKeys } from "../law-keys";
 import { litMaterial } from "../look/lit";
 import { biIn, npcLabel } from "../npc-words";
 import { activePad } from "../pads";
@@ -6192,6 +6193,13 @@ export class Cars {
     if (!l) return;
     const pad = activePad();
     const { c, switches } = this.input.read(pad);
+    // (plan 169 phase 8: PIT-ed — the rear let go a moment: the handbrake's lock, no drive, shoved round the way
+    // it was struck)
+    if (performance.now() < lawKeys.pitUntil) {
+      c.hand = 1;
+      c.up = 0;
+      c.steer = Math.max(-1, Math.min(1, c.steer + lawKeys.pitSide * 0.8));
+    }
     // (plan 168 phase 12, F10a) a bus with riders in its doors (a stop's being served): it won't pull away — held on
     // its brake, said once a try
     if (l.kind === "bus" && (c.up > 0.2 || c.down > 0.2)) {

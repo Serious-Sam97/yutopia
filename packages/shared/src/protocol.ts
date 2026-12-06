@@ -290,6 +290,7 @@ export interface ClientMessages {
   "law:board": Record<string, never>;
   "law:take": { id: string };
   "law:order": Record<string, never>;
+  "law:strip": Record<string, never>;
   "law:stop": { vid: string; do: "licence" | "warn" | "ticket" | "out" };
   "law:struggle": Record<string, never>;
   "law:grip": { sid: string };
@@ -1148,6 +1149,8 @@ export interface ServerMessages {
   /** (plan 169 phase 7) my stop as it stands (an officer's; null: none); "PULL OVER" (a driver's) */
   "law:stopped": LawStop | null;
   "law:pull": { name: string };
+  /** (plan 169 phase 8) my car's been PIT-ed: its rear grip gone `ms`, struck on that side */
+  "law:pit": { ms: number; side: number };
   // (plan 152) the dispatcher heard on a police car's radio near me (en, pt); a mugshot's flash (booked); the screen
   // fading while an NPC officer takes me in (ms)
   "law:radio": { en: string; pt: string; kind: string };
