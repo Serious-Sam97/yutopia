@@ -17,7 +17,7 @@ import type { Inventory } from "./inventory.ts";
 import type { Economy, JobId, JobState, MoneyNote } from "./jobs.ts";
 import type { JumpKind } from "./jump.ts";
 import type { KartWire } from "./kart/net.ts";
-import type { LawBoard, LawCall, LawPlate, LawSaw, LawSelf, LawSheet, LawStop } from "./law.ts";
+import type { LawArrest, LawBoard, LawCall, LawPlate, LawSaw, LawSelf, LawSheet, LawStop } from "./law.ts";
 import type { MediaItem } from "./media.ts";
 import type { VerbKind } from "./move/verbs.ts";
 import type { Command, Move, Needs, Species, Toy, Trick } from "./pets.ts";
@@ -1155,6 +1155,7 @@ export interface ServerMessages {
   "law:window": { what: "cuff" | "lead"; ms: number; sid: string; officer: boolean };
   "law:found": { sid: string; name: string; found: string[] };
   "law:sheet": LawSheet;
+  "law:arrest": LawArrest;
   "law:plate": LawPlate | null;
   "law:pa": { x: number; y: number; line: number; sid: string };
   "law:spot": { on: boolean };

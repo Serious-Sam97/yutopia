@@ -1,4 +1,5 @@
 import { type ServerMessages, spaceGroundOf } from "@yutopia/shared";
+import { fmtMoney } from "@yutopia/shared/jobs";
 import {
   ARREST,
   BOOK_REACH,
@@ -80,6 +81,24 @@ export function lawMessages(room: Room, c: LawHost) {
     news(was, L);
   });
   room.onMessage("law:board", (m: ServerMessages["law:board"]) => {
+    // (plan 169 phase 16: an officer told as someone's lost to sight, and as they're seen again)
+    const meP = mine(room);
+    if (meP && onPolice(meP)) {
+      const P = pt();
+      for (const q of m.wanted) {
+        const was = seenWas.get(q.uid);
+        if (was === true && !q.seen && !q.cuffed)
+          lampFeed(
+            P
+              ? `Contato visual perdido: ${q.name}. Última posição no mapa (${q.r} m).`
+              : `Lost visual on ${q.name}. Last seen marked on the map (${q.r} m).`,
+            "warn",
+          );
+        else if (was === false && q.seen) lampFeed(P ? `${q.name} à vista.` : `Visual on ${q.name}.`);
+        seenWas.set(q.uid, q.seen);
+      }
+      for (const uid of [...seenWas.keys()]) if (!m.wanted.some((q) => q.uid === uid)) seenWas.delete(uid);
+    } else seenWas.clear();
     hud.set({ lawBoard: m });
     // (plan 169 phase 8: the spike strips laid, drawn — their own chunk, once there's one)
     if (m.strips?.length || stripsShown) {
@@ -161,6 +180,24 @@ export function lawMessages(room: Room, c: LawHost) {
   room.onMessage("law:spot", (m: ServerMessages["law:spot"]) => {
     patrol.spot = m.on;
     lampFeed(m.on ? (pt() ? "Holofote ligado." : "Spotlight on.") : pt() ? "Holofote desligado." : "Spotlight off.");
+  });
+  // (plan 169 phase 16) the arrest's card: what stuck, the cell's time, clean or not, the pay and its sharing
+  room.onMessage("law:arrest", (m: ServerMessages["law:arrest"]) => {
+    const P = pt();
+    const sec = Math.round(m.time / 1000);
+    const time = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+    lampBig(P ? "FICHADO" : "BOOKED", `${m.name} · ${"★".repeat(m.stars)} · ${P ? "cela" : "cell"} ${time}`);
+    lampFeed(m.charges.map((k) => crimeName(k, P)).join(", "));
+    lampFeed(
+      m.again
+        ? P
+          ? "Fichado por você há menos de uma hora: sem pagamento."
+          : "Booked by you within the hour: no pay."
+        : `${m.clean ? (P ? "Prisão limpa +25% · " : "Clean arrest +25% · ") : ""}${fmtMoney(m.pay)}${
+            m.shared ? (P ? ` (sua parte: dividido com ${m.shared})` : ` (your share: split with ${m.shared})`) : ""
+          }`,
+      m.again ? "warn" : "info",
+    );
   });
   room.onMessage("law:sheet", (m: ServerMessages["law:sheet"]) =>
     hud.set({ lawSheet: m, panel: { kind: "law-sheet", objectId: m.sid } }),
@@ -713,6 +750,8 @@ function stopPrompt(c: LawHost, me: PlayerOf, P: boolean): Prompt | null {
     label: `${END_LABEL[tap][P ? 1 : 0]} · ${P ? "segure E" : "hold E"}: ${END_LABEL[held][P ? 1 : 0].toLowerCase()}`,
   };
 }
+/** (phase 16) who was in sight on the last board (an officer's) */
+const seenWas = new Map<number, boolean>();
 let stripsShown = false;
 let stripsN = 0;
 /** (plan 169 phase 5) whom I've searched (asked once each; the server keeps the truth) */

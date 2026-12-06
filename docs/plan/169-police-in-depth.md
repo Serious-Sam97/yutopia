@@ -508,3 +508,15 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left (the clips themselves — bodies, not hands): the tackle and its fall (the ragdoll's own now), the taser's
   spasm, prone, the cuffing as a pair, the struggle against the grip, into the car, the lean at the window, standing
   at the chart, the gate swung by a hand. None of the four seen live yet (phase 18).
+
+### Phase 16 — what you're told
+
+- **The arrest's card** (`law:arrest` → `LawArrest`, the booking officer's): BOOKED, the name, stars and the cell's
+  time; the charges that stuck; clean +25%, the pay, "your share: split with n", or booked within the hour: no pay.
+- **Sight**: an officer is told as a wanted one is lost to sight ("Lost visual on …: last seen marked", the board's
+  circle) and as they're seen again — from the board's `seen`, one line a change.
+- **The MDT**: a wanted one's row says on foot or in a car (as described when last seen), what for, their priors
+  this week (`Wanted.car/charges/priors`); the records searched by name.
+- Test: "(169 phase 13)" carries the card and the board's row.
+- Left: the suspect's direction as an arrow while seen; each star blinking out; the ladder's step shown; off duty
+  saying why nothing was paid (the desk says on/off duty; a task off duty is silently not the job's).

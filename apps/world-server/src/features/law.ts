@@ -59,6 +59,7 @@ import {
   jailMs,
   KIT,
   KNEEL_STARS,
+  type LawArrest,
   type LawBoard,
   type LawCall,
   type LawEvidence,
@@ -506,6 +507,9 @@ registerFeature((room: WorldRoom) => {
         seen: now - r.seenAt < 2500,
         cuffed: !!r.cuffedBy,
         kneel: kneels(r, p),
+        car: !!r.desc?.car,
+        charges: [...r.charges],
+        priors: r.priors,
       });
     }
     return {
@@ -1207,6 +1211,19 @@ registerFeature((room: WorldRoom) => {
         `${p.name} fichado: ${n} ★.${clean && !again ? " Prisão limpa: +25%." : ""}${again ? " (Fichado por você há menos de uma hora: sem pagamento.)" : ""}`,
       );
       r.unclean = false;
+      // (phase 16: the arrest's card)
+      const oc = clientOf(officer.sid);
+      const card: LawArrest = {
+        name: p.name,
+        charges,
+        stars: n,
+        time: jailMs(n, r.priors - 1),
+        clean,
+        pay: again ? 0 : share.booker,
+        shared: again ? 0 : others.length,
+        again,
+      };
+      if (oc) room.send(oc, "law:arrest", card);
     }
     r.helped = [];
     sync(r.uid, true);

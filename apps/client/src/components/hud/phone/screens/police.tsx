@@ -34,6 +34,7 @@ export function PoliceBoard() {
   const board = useHud((h) => h.lawBoard);
   const duty = useHud((h) => h.jobs.some((j) => j.job === "police" && j.hired && j.onDuty));
   const mine = useHud((h) => h.lawCall);
+  const [find, setFind] = useState("");
   const rank = useHud((h) => rankOf(h.jobs.find((j) => j.job === "police")?.xp ?? 0));
   const [, tick] = useState(0);
   useEffect(() => {
@@ -148,6 +149,15 @@ export function PoliceBoard() {
                     : pt
                       ? `buscas num raio de ${q.r} m`
                       : `searched for within ${q.r} m`}
+                {/* (plan 169 phase 16) as described, what for, their priors — an officer's */}
+                {duty && (
+                  <>
+                    {" · "}
+                    {q.car ? (pt ? "de carro" : "in a car") : pt ? "a pé" : "on foot"}
+                    {q.charges?.length ? ` · ${q.charges.map((k) => crimeName(k, pt)).join(", ")}` : ""}
+                    {q.priors ? ` · ${q.priors} ${pt ? "antecedente(s)" : "prior(s)"}` : ""}
+                  </>
+                )}
               </div>
             </div>
             {duty && !q.cuffed && (
@@ -262,19 +272,40 @@ export function PoliceBoard() {
               {pt ? "Nenhuma ficha." : "No records."}
             </div>
           )}
-          {[...(board.records ?? [])].reverse().map((r) => (
-            <div key={`${r.uid}:${r.at}`} className={s.row} style={{ cursor: "default" }} data-police-record={r.uid}>
-              <div className={s.col}>
-                <div className={s.nm}>
-                  {r.name} <small style={{ color: "#e0b040" }}>{starsText(r.stars, true)}</small>
-                </div>
-                <div className={s.sub} style={{ whiteSpace: "normal" }}>
-                  {r.charges.map((k) => crimeName(k, pt)).join(", ") || (pt ? "sem acusação" : "no charge")} ·{" "}
-                  {pt ? "por" : "by"} {pick(r.by, pt)} · {ago(now - r.at, pt)}
+          {/* (plan 169 phase 16) the records searched by name */}
+          <input
+            style={{
+              margin: "6px 10px",
+              width: "calc(100% - 20px)",
+              padding: "5px 8px",
+              borderRadius: 8,
+              border: "1px solid rgba(255,255,255,.18)",
+              background: "rgba(0,0,0,.25)",
+              color: "inherit",
+              font: "inherit",
+            }}
+            placeholder={pt ? "Buscar por nome" : "Search by name"}
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+            data-police-find
+          />
+          {[...(board.records ?? [])]
+            .reverse()
+            .filter((r) => !find.trim() || r.name.toLowerCase().includes(find.trim().toLowerCase()))
+            .map((r) => (
+              <div key={`${r.uid}:${r.at}`} className={s.row} style={{ cursor: "default" }} data-police-record={r.uid}>
+                <div className={s.col}>
+                  <div className={s.nm}>
+                    {r.name} <small style={{ color: "#e0b040" }}>{starsText(r.stars, true)}</small>
+                  </div>
+                  <div className={s.sub} style={{ whiteSpace: "normal" }}>
+                    {r.charges.map((k) => crimeName(k, pt)).join(", ") || (pt ? "sem acusação" : "no charge")} ·{" "}
+                    {pt ? "por" : "by"} {pick(r.by, pt)} · {ago(now - r.at, pt)}
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            ))}
         </div>
       )}
       {/* (plan 169 phase 10) the evidence cage: what was taken at a booking, its shelf */}

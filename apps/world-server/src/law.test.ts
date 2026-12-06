@@ -11,6 +11,7 @@ import {
   CALL,
   jailMs,
   LAW,
+  type LawArrest,
   type LawBoard,
   type LawCall,
   type LawPlate,
@@ -1234,9 +1235,21 @@ test("(169 phase 13) backup: a priority 3 on every officer's board, a unit sent,
     return done.call(r.jobs, p, job, base, xp, detail, cash);
   };
   try {
+    // (169 phase 16: on the board as described — on foot, what for; the card to whoever books)
+    const w = o2.board?.wanted.find((x) => x.uid === 14813);
+    assert.equal(w?.car, false);
+    assert.deepEqual(w?.charges, ["hurt"]);
+    const cards: LawArrest[] = [];
+    o2.room.onMessage("law:arrest", (m: LawArrest) => cards.push(m));
     o2.room.send("law:book", { sid: s.room.sessionId });
     await waitFor(() => (s.law?.jail ?? 0) > 0);
     await waitFor(() => paid["14812:arrest"] !== undefined && paid["14811:assist"] !== undefined);
+    await waitFor(() => cards.length === 1);
+    assert.deepEqual(cards[0].charges, ["hurt"]);
+    assert.equal(cards[0].shared, 1);
+    assert.equal(cards[0].pay, paid["14812:arrest"]);
+    assert.equal(cards[0].time, jailMs(1, 0));
+    assert.equal(cards[0].again, false);
     const whole = paid["14812:arrest"] + paid["14811:assist"];
     assert.equal(paid["14811:assist"], Math.round(whole * 0.4));
     assert.ok(paid["14812:arrest"] > paid["14811:assist"]);

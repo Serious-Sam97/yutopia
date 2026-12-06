@@ -440,6 +440,23 @@ export interface Wanted {
   cuffed: boolean;
   /** (plan 152) on their knees, the hands on the head (3★+ hands up, or ordered) */
   kneel: boolean;
+  /** (plan 169 phase 16) as described when last seen: in a car or on foot; what they're wanted for; their priors
+   *  this week */
+  car?: boolean;
+  charges?: CrimeKind[];
+  priors?: number;
+}
+/** (plan 169 phase 16) The arrest's card, the booking officer's: what stuck, the cell's time (ms), clean or not, what
+ *  it paid them (§, their share) and how many it was shared with; booked again within the hour: no pay */
+export interface LawArrest {
+  name: string;
+  charges: CrimeKind[];
+  stars: number;
+  time: number;
+  clean: boolean;
+  pay: number;
+  shared: number;
+  again: boolean;
 }
 /** My own law, private: my stars and circle (flashing: out of it, being lost), cuffs, my cell's time */
 export interface LawSelf {
