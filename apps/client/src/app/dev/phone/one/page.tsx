@@ -1,0 +1,212 @@
+"use client";
+
+import { DEFAULT_PHONE } from "@yutopia/shared/phone";
+import { notFound } from "next/navigation";
+import { Component, type ComponentType, type ReactNode, useEffect, useState } from "react";
+import { WorldCtx } from "@/components/hud/ctx";
+import type { WorldController } from "@/world/controller";
+import { hud } from "@/world/store";
+import { CONTACTS, ME, MSGS, NOW, PHOTOS, RECENTS, SHOTS, THREADS } from "../fixtures";
+
+// One screen of the phone's dev sheet (docs/plan/173-the-phone.md phase 0), no world joined:
+//   /dev/phone/one?s=thread&theme=light&text=large
+// The real phone (world/phone) runs over a stand-in for the world controller and the API
+// (../fixtures.ts), so its screens, keys and back work as in the game. The sheet (/dev/phone)
+// frames many of these; this page tells it where the phone is (postMessage).
+
+type Any = Record<string, unknown>;
+
+// anything the screens ask of the world that isn't set below: a harmless stand-in
+function stand(): unknown {
+  const f = () => stand();
+  return new Proxy(f, {
+    get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : k === "then" ? undefined : stand()),
+    apply: () => stand(),
+  });
+}
+
+function fakeWorld(): Any {
+  const base: Any = {
+    session: { user: { id: ME.uid, name: ME.name }, avatar: {} },
+    me: { x: 0, y: 0 },
+    level: "0",
+    room: null,
+    map: null,
+    tp: { mouseLook: { setLook() {}, resumeLook() {} }, pan: () => 0 },
+    phone: null,
+    onFrame: () => () => {},
+    send: (type: string, msg: unknown) => console.info("[dev/phone] send", type, msg),
+    personByUid: () => null,
+    gpsWhere: () => ({ x: 0, z: 0, level: "0" }),
+    viewCanvas: () => null,
+    photoZoom() {},
+    photoTurn() {},
+    photoTilt() {},
+    flashPerson() {},
+    togglePhone() {},
+  };
+  return new Proxy(base, { get: (t, k) => (k in t ? t[k as string] : stand()) });
+}
+
+class Guard extends Component<{ children: ReactNode }, { err: string }> {
+  state = { err: "" };
+  static getDerivedStateFromError(e: unknown) {
+    return { err: String(e) };
+  }
+  render() {
+    return this.state.err ? <pre style={{ color: "#f88", padding: 12 }}>{this.state.err}</pre> : this.props.children;
+  }
+}
+
+export default function PhoneOne() {
+  if (process.env.NODE_ENV === "production") notFound();
+  const [view, setView] = useState<{ Layer: ComponentType; world: Any } | null>(null);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    const shot = SHOTS.find((x) => x.id === (q.get("s") ?? "home")) ?? SHOTS[1];
+    let off: (() => void) | null = null;
+    (async () => {
+      const [{ Phone, phone }, { PhoneLayer }, { phoneApi }] = await Promise.all([
+        import("@/world/phone"),
+        import("@/components/hud/phone/PhoneLayer"),
+        import("@/world/phone/data"),
+      ]);
+      // the API, answered from the fixtures
+      const api = phoneApi as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+      const settings = {
+        ...DEFAULT_PHONE,
+        theme: q.get("theme") === "light" ? "light" : "dark",
+        textSize: q.get("text") ?? "normal",
+        favourites: [2, 3],
+      };
+      const answers: Record<string, (...a: unknown[]) => unknown> = {
+        me: () => ({ settings }),
+        contacts: () => CONTACTS,
+        threads: () => THREADS,
+        messages: (t) => ({ messages: MSGS[Number(t)] ?? [], more: Number(t) === 101 }),
+        photos: () => PHOTOS,
+        calls: () =>
+          RECENTS.map((r) => ({
+            message: { ...(MSGS[101]?.[5] ?? {}), id: r.id, at: r.at, call: r.call, kind: "call" },
+            peers: r.peers,
+          })),
+        lookup: () => ({ person: CONTACTS[1], added: true }),
+      };
+      for (const k of Object.keys(api)) api[k] = async (...a) => (answers[k] ? answers[k](...a) : {});
+
+      hud.set({
+        me: {
+          sid: "me",
+          uid: ME.uid,
+          name: ME.name,
+          avatar: ME.avatar,
+          area: "lobby",
+          areaName: "Lobby",
+          status: "online",
+          mic: false,
+          cam: false,
+          screen: false,
+          speaking: false,
+          bot: false,
+          muted: false,
+          hearing: false,
+          x: 0,
+          y: 0,
+        },
+        worldName: "Yutopia Demo",
+        heardBy: [2],
+        money: { cash: 120, bank: 2450, seq: 1 } as never,
+        jobs: [{ job: "transport", xp: 340, hired: true, onDuty: true }] as never,
+      });
+
+      const world = fakeWorld();
+      const ph = new Phone(world as unknown as WorldController);
+      world.phone = ph;
+      await new Promise((r) => setTimeout(r, 0)); // its own loads (answered above) first
+      phone.set({
+        me: ME,
+        settings: settings as never,
+        settingsLoaded: true,
+        contacts: CONTACTS,
+        contactsAt: Date.now() + 1e9,
+        threads: THREADS,
+        threadsLoaded: true,
+        msgs: MSGS,
+        photos: PHOTOS,
+        photosLoaded: true,
+        recents: RECENTS,
+        booted: true,
+        open: !shot.closed,
+        stack: shot.stack ?? [{ app: "home" }],
+        sel: 0,
+        call: shot.call ?? null,
+        viewing: null,
+        peek:
+          shot.closed === "peek"
+            ? {
+                key: 1,
+                kind: "text",
+                title: "Bia Demo",
+                body: "Liga-me quando puderes",
+                avatar: "{}",
+                thread: 101,
+                at: NOW,
+              }
+            : null,
+      });
+      if (shot.camera) ph.camera.open(shot.camera);
+      setView({ Layer: PhoneLayer, world });
+
+      // tell the sheet where the phone is, once it's drawn and has settled
+      const tell = () => {
+        const el =
+          document.querySelector("[data-phone-open]") ??
+          document.querySelector("[data-phone-peek]") ??
+          document.querySelector("[data-call-pill]");
+        const r = shot.camera || !el ? null : el.getBoundingClientRect();
+        parent.postMessage(
+          { devPhone: shot.id, rect: r ? { x: r.x, y: r.y, w: r.width, h: r.height } : null, theme: q.get("theme") },
+          "*",
+        );
+      };
+      // (again a little later: a frame among many loads slowly)
+      const ts = [400, 1200, 3000].map((ms) => setTimeout(tell, ms));
+      off = () => {
+        for (const t of ts) clearTimeout(t);
+        ph.destroy();
+      };
+    })().catch((e) => setErr(String(e?.stack ?? e)));
+    return () => off?.();
+  }, []);
+
+  if (err) return <pre style={{ color: "#f88", padding: 12 }}>{err}</pre>;
+  if (!view) return null;
+  const { Layer, world } = view;
+  return (
+    <main
+      style={{
+        position: "fixed",
+        inset: 0,
+        background: "radial-gradient(120% 90% at 30% 20%, #4a5a6e, #1d232c 70%)",
+        overflow: "hidden",
+      }}
+      data-dev-phone
+    >
+      {/* (still: nothing moves, so the sheet's shots match — ?anim=1 lets it move) */}
+      {!/[?&]anim=1/.test(location.search) && (
+        <style>
+          {
+            "[data-dev-phone] *, [data-dev-phone] *::before, [data-dev-phone] *::after { animation: none !important; transition: none !important; }"
+          }
+        </style>
+      )}
+      <Guard>
+        <WorldCtx.Provider value={world as unknown as WorldController}>
+          <Layer />
+        </WorldCtx.Provider>
+      </Guard>
+    </main>
+  );
+}

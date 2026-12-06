@@ -392,6 +392,9 @@ class Dark implements DarkHooks {
       if (pk === "case" || pk === "pause") return;
       // (plan 140: the wheel held — its R, Q/E and digits are its own: no reload, draw or use under it)
       if (hud.get().lamp.wheel) return;
+      // (plan 173 phase 0: the phone out — its digits are the keypad's and the camera's poses, not a quick slot drawn)
+      const ph = hud.get().phone;
+      if ((ph.open || ph.camera) && /^Digit\d$/.test(e.code)) return;
       if (lampWanted() && !strikeKeys.playing && /^Digit[1-8]$/.test(e.code)) return;
       // (plan 115: the Strike Park's vote or radio open — its number keys, not the hand's or the quick slots')
       if (strikeKeys.digits && /^Digit[1-6]$/.test(e.code)) return;

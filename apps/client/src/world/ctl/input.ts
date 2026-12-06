@@ -117,7 +117,14 @@ export class Input {
       e.preventDefault();
       return;
     }
-    if (e.code === "Tab" && !hud.get().build.on && !hud.get().panel.kind && !this.c.god?.on) {
+    // (plan 173 phase 0: not under the phone's viewfinder — Tab turns it to the selfie)
+    if (
+      e.code === "Tab" &&
+      !hud.get().build.on &&
+      !hud.get().panel.kind &&
+      !this.c.god?.on &&
+      !hud.get().phone.camera
+    ) {
       e.preventDefault();
       if (!e.repeat) {
         this.tabDown = { at: e.timeStamp, back: e.shiftKey };

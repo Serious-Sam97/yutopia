@@ -1,0 +1,292 @@
+# Plan 173 — the phone, again: between GTA V and GTA VI
+
+Asked 2026-12-06:
+
+> Bora criar um plano para rever e melhorar tanto o celular em si como a usabilidade com ele. Estou pensando em algo
+> entre GTA 5 e GTA 6. Lets plan
+
+The phone is plan 21 (Vortex Mobile, 2026-10-16), built for the iso world with a free pointer. Since then the world
+became 3D with the mouse as the camera (plan 56), the HUD was redone without it (plan 125 F10b: "left as it is"), and
+GPS, the bank and five jobs were put inside it. This plan reviews the object, how it is used, and every app.
+
+Three plans come out of today's decisions: **173 the phone itself** (this one), **174 the social feed**, **175 the
+ride**. 174 and 175 are planned in detail when we get there; what was decided for them today is at the end.
+
+Status: **planned 2026-12-06; forks decided 2026-12-06, one by one** — recommended but four: **F8b** (the Store stays and really
+installs), **F9b** (the feed with following and two tabs), **F10b** (the ride is always driven in the world, no
+skip), **F11c** (desktop only). **F7**, a pick of many: all four new apps (Weather, Car, Ride, Feed).
+
+## Where we are, from the code (audit 2026-12-06)
+
+`L` = `components/hud/phone/PhoneLayer.tsx`, `S/` = `components/hud/phone/screens/`, `UI` = `…/phone/ui.tsx`,
+`CSS` = `…/phone/phone.module.css`, `W/` = `world/phone/`, `IN` = `world/ctl/input.ts`, `SRV` = world-server
+`features/phone.ts`, `API` = `apps/api` `Services/Phone.php` + `PhoneController.php`.
+
+- **Taking it out takes the camera away.** `setOpen(true)` drops mouse look (W/index.ts:87) and gets it back on
+  close (:117). With the phone out WASD walks, but the mouse is a cursor; only a drag turns the view.
+- **A call takes it out for you.** An incoming call opens the phone (W/call.ts:193–196, 496–502) — mid-fight, in a
+  car, in Do-not-disturb — and with it frees the pointer.
+- **The new HUD doesn't know the phone.** The dock (its button, its unread badge) isn't drawn on the desktop
+  (`WorldView.tsx:284`, `!lamp`); nothing on screen says "3 unread" or "ringing" unless the phone is out. The weapon
+  wheel prints a "P Phone" hint and that is all.
+- **No phone in a car.** `P` is the car's rear camera (`car/controls.ts:67`), taken before the phone's (IN:190).
+- **It is small.** 300×620 scaled 0.7 (CSS:41–55) ≈ 210×434 px, body text ≈ 10 px effective. "Text size" changes
+  the root's font size, but the sheet has 89 font sizes in px and none relative: almost nothing moves.
+- **The keyboard is half there.** Arrows, Enter, Backspace, Esc (W/index.ts:176–197) over a flat list of
+  `[data-nav]` (UI:241–285): one column count a screen, so a header button skews every grid; message bubbles
+  (react, reply, retry), the camera's controls, the police board's buttons, the transport fleet's `<select>` have no
+  `data-nav`; the search fields have no way out by key.
+- **Keys leak.** The keypad's digits also reach the weapon keys (S/people.tsx:444 → IN:288–297); the viewfinder's
+  key repeats fall through to the walker (W/camera.ts:127). Every other world key stays live under the phone.
+- **Notices live elsewhere.** A text with the phone out on another app: a tone and a badge, no banner
+  (W/index.ts:529). Do-not-disturb silences the tone but still peeks and still pops calls. Nico's texts are a HUD
+  feed (`world/crime.ts:118`, last six, not kept), the car alarm a toast (`car/cars.ts:1234`), job orders their own
+  toasts. The home badge leaves Vortex out, the HUD's counts him. A missed call clears only by opening its thread.
+- **Jobs is one endless page.** Five boards down one scroll (S/money.tsx:354–363), the police board shown to
+  everyone (:357), ~100 strings inline (`pt ? … : …`) outside the i18n, and the same boards again in `JobDesk.tsx`.
+- **Two waypoints.** The phone's GPS route and `hud.lamp.waypoint` (set by every job button) don't know each other;
+  the GPS target, mode and north-up are lost on a reload.
+- **Apps, one by one**: Messages jumps to the bottom on "Older" (S/messages.tsx:179), no captions, links, search,
+  group members/rename/leave (the API has them, W/data.ts:126); photos can't be reacted to. Calls: a group video
+  shows one face (S/call.tsx:55), the server rings any online user with no check (SRV:250) while a text needs a
+  contact (API). Camera: aim by key steps, the header promises a wheel zoom that isn't wired (W/camera.ts:133).
+  Gallery: no next/previous. Bank repeats the ATM screen. Store is a shell (a local tick). Vortex speaks with the
+  browser's en-US voice.
+- **Look**: the light theme is five variables against 48 hard-coded `#fff`; 19 animations and no reduced-motion
+  rule; five rules declared twice, three unused; 180 inline styles; 15 unused strings.
+- **Plan 21 never built**: the lock glance, the world's clock in the status bar (it shows the machine's), two home
+  pages, the app manifests and Store installs, icon-zoom motion, right-click = back, **Message / Call on a person in
+  the world**, "on a call" on name tags, links, the offline notice, voicemail, `/dev/phone`.
+- **Tests**: Pest 12, world-server 5, e2e `phone.spec` 8 (last touched 11-06 — it looks for `[data-phone-key]` and a
+  torch button, both gone since plans 87 and 125: probably red). Nothing covers Settings, groups, reactions, the
+  keypad, decline / text instead, the Store, Bank, Jobs, the light theme.
+
+## What we take from the games
+
+| | GTA V | GTA VI (out 2026-11-19; from guides, not played) | Ours, between |
+|---|---|---|---|
+| Out / away | ↑; slides up bottom-right; never pauses | ↑; the character takes it out, the camera closes in behind the hand | ↑ (and P on foot); the body takes it out, the camera leans in a little, the screen rises large at the right |
+| The mouse | still the camera; no cursor on the phone | — (console) | still the camera; no cursor |
+| Moving on it | arrows, Enter / LMB, Backspace / RMB, wheel scrolls, one option key | D-pad over round icons, the pointed app's name below | the same keys; round icons; the name below |
+| Home | 3×3, status bar | round grid under a **Reminders** card (what you missed) | Reminders card + grid, real pages |
+| Notices | cards stacked over the minimap | Reminders collects them | both: cards over the minimap, kept in Reminders |
+| A call | the phone rises ringing | take it out to answer; some offer accept / decline | a card rings: ↑ answers, Backspace declines; the phone stays in the pocket |
+| Apps | a browser for the rest | apps only; they arrive with the story | apps only; job apps arrive with the job; a Store for the optional ones |
+| Driving | usable | first person, hides the road (the complaint) | usable, smaller, no camera move |
+| Complaints | calls nobody asked for, slow stepping, long contact lists | hides the view, hard to drive, no keypad | Do-not-disturb that holds, decline always there, type-to-search, hold-to-repeat arrows |
+
+Not verified by the research: any size or timing in either game, GTA VI's grid and back key. Numbers below are ours.
+
+## The idea
+
+**The phone never takes the game away.** It comes out in a third of a second, the mouse keeps looking, WASD keeps
+walking or driving, and it goes away the moment you aim. Everything on it is reached with five keys and the wheel.
+What it has to tell you while it is in the pocket comes as a card over the minimap and waits in Reminders.
+
+### Keys (pointer locked throughout)
+
+| | In the pocket | Out |
+|---|---|---|
+| **↑** | take it out; a call ringing: answer | move |
+| **↓ ← →** | — (arrows no longer walk or steer: WASD does) | move; ↓ from Home's last row puts it away *(tried in phase 2; dropped if it fires by accident)* |
+| **Enter / LMB** | LMB is the world's | select |
+| **Backspace / RMB** | a call ringing: decline | back; at Home: away. RMB held with a gun drawn is aim → away |
+| **R / MMB** | the world's | the screen's option (a bubble's reactions and reply, a contact's menu, the camera's mode) — shown in the soft keys *(the key is fixed in phase 2 against the bindings table)* |
+| **Wheel** | the camera's zoom | scrolls the list; Camera and Maps: zoom |
+| **P** | take it out (on foot; in a car P stays the rear camera) | away |
+| **typing** | — | Enter on a field: every key goes to it; Enter sends; ↑/↓ leaves it. Letters on a list = search |
+| the rest | — | WASD, run, jump, crouch stay the world's. Drawing a weapon, the wheel (Tab), a use (E), build, the pack: away first |
+
+- **Esc** can't be a phone key: with the pointer locked Chrome keeps it (memory: Esc and pointer lock). A lost lock
+  while the phone is out puts it away and the pause menu takes over, as with nothing open.
+- **Soft keys**: one line at the foot of the screen says what Enter, Backspace and the option do *here*.
+- **Focus** is by place, not by index: an arrow goes to the nearest thing in that direction (`UI` `useNav` redone),
+  the arrows repeat when held (after 350 ms, every 70 ms), lists wrap, a screen remembers where you were.
+- **Maps** needs no cursor: the mouse-less GTA pause map — arrows slide the map under a fixed centre mark, the wheel
+  zooms, Enter drops the waypoint on what is under the mark.
+
+### The object on screen
+
+- On foot the body takes the phone out (the acts exist: plan 137) and the camera leans in over the shoulder — a
+  small move (≈ −15 % distance, the character pushed left), eased in 0.3 s, gone when it is put away. Not first
+  person, never in a vehicle, off with reduced motion and with the look-around key.
+- The screen rises at the right as the hand comes up: **52 % of the view's height on foot** (min 460, max 680 px —
+  today's is 434 px at most), **40 % in a vehicle** and lower in the corner, so the road stays in view. A setting:
+  Small (44 %) · Normal · Large (62 %). *(First written as 44 % / min 420, which made it smaller than today's on a
+  900 px window — put right while drawing the mocks, 2026-12-06.)*
+- Type in `rem` of the phone's root so "Text size" works; body text ≥ 13 px effective at 1080p.
+- No boot on the pull-out (the 1.9 s portal plays once, behind the first open, never blocking a key).
+- First person: the same screen; the hands hold the phone as today (`tp/hands1p.ts`).
+- The phone in the hand shows the look's home screen (`chars/props.ts phoneScreen`), in your case's colour.
+
+### Notices
+
+One way in, `notify()` in the phone's chunk, for texts, missed calls, job orders, Nico, the car alarm, a new app:
+
+- **A card over the minimap**: face, name, first line, the app's mark. 5 s, three stacked at most, newest on top;
+  with the phone out, the same card slides down inside its screen.
+- **A call**: a card that stays while it rings (30 s) — `↑ Answer · Backspace Decline` — with the ringtone from your
+  body as today. Answering puts the phone to the ear without opening the screen (↑ again opens it); "text instead"
+  and "remind me" are on the open phone.
+- **Reminders**, the card at the top of Home: unread threads, missed calls, notices not yet seen, newest first;
+  Enter goes to the thing. Read from the API where the thing is stored (threads, calls); the rest kept in the
+  phone's settings JSON (last 30).
+- **On the HUD, always**: a small phone mark by the minimap with the unread count; it shakes while ringing.
+- **Do-not-disturb**: no card, no tone, no ring — the mark's count only. A call goes to missed.
+- **The jobs' people text you**: Nico, Dispatch, the desk sergeant, the foreman, the client become contacts with
+  threads kept by the API (as Vortex's is), so their texts are in Messages after a reload.
+
+## Forks (decided 2026-12-06)
+
+- **F1a** the mouse stays the camera; the phone is keys, wheel and the two buttons (GTA V on a PC).
+- **F2a** between the two: the body takes it out, a small camera lean, a large screen at the right; smaller and
+  still in a vehicle.
+- **F3a** three looks mocked first, one chosen (A Vortex Mobile polished · B clean, round, GTA VI's iFruit ·
+  C plan 125's look F).
+- **F4a** ↑ takes it out everywhere, P too on foot; the arrows stop walking and steering.
+- **F5a** GTA's feed over the minimap, a call as a card (no phone rising), Reminders, DND = the count only.
+- **F6a** one app a job, arriving with the job; Jobs itself short.
+- **F7** new apps: **Weather** and **Car** here; **Feed** → plan 174; **Ride** → plan 175.
+- **F8b** the Store stays and installs for real.
+- **F9b** (plan 174) the feed with following, two tabs, notices, the cast posting.
+- **F10b** (plan 175) the ride is driven in the world, always.
+- **F11c** desktop only.
+- **F12a** 173 the phone, 174 the feed, 175 the ride.
+- **F13a** one stop, at the mocks; then every phase straight through, a commit a phase, stills at the end.
+
+Taken as recommended, not asked: **Phone and Contacts become one app** (Contacts · Recents · Keypad; favourites
+pinned on top) — GTA VI's one way to call, and a place in the grid freed; **no lock screen** (neither game has one:
+the `lock` screen type and the lock wallpaper go, the call card uses the home wallpaper); **the status bar shows
+the world's clock**; **anyone online may still be called** (as today) but a caller who isn't a contact is named
+"Unknown · their name" and DND refuses them; **Vortex stays an app**.
+
+**F11c, as I read it**: narrow / touch screens keep today's shell — the bottom sheet, taps, the free pointer, the
+dock's button — and get no design or test time. The screens are shared code, so fixes inside an app show there
+too; the new look's tokens are scoped to the desktop shell, the new apps and the Store aren't listed there. If "as
+it is today" must mean pixel-for-pixel, the old folder is frozen as a copy instead (≈ 14 k lines kept twice) — say
+so before phase 4.
+
+## Guardrails
+
+- **The page budget**: everything stays in the `yutopia-phone` chunk (lazy); the page keeps only the key handler,
+  the HUD mark and the card. New apps are their own lazy chunks behind their manifest. Limits raised if measured
+  and noted (memory: budgets).
+- **No new `Player` field** (Colyseus' 64, memory): car and weather read what the room already carries; notices go
+  by message. Strings on the wire under 255 bytes.
+- **The server decides** who may be rung, what a job app shows, where my car is. The client never trusts its own
+  list of installed job apps.
+- **Camera capture** stays queued after the frame (memory: WebGL readback hitch).
+- **Tests**: localized specs only, on a prod build (:3107 / :3109), never the whole e2e; other sessions share the
+  dev world — check before a run; Pest against an isolated database, never the dev one; a snapshot before any spec
+  that swaps the world.
+- **Nothing costs** unless an Economy setting says so (the jobs' rule).
+- **PT and EN** for every string, in `i18n-phone.ts`; no inline `pt ? :`.
+- **Reduced motion and Low**: fades, no camera lean.
+
+## The phases
+
+**0 — Ground.** `phone.spec` green again on today's HUD. `/dev/phone`: every screen of every app on one page, both
+themes, three sizes, no world joined (the sheet the mocks and stills come from). Unit tests for the nav
+(`useNav`'s moves over a fixture grid). Measure and note: the chunk's size, the cost of a frame with the phone out
+(Maps draws ~33 fps while open). The key leaks fixed (keypad digits, viewfinder repeats).
+
+**1 — Mocks (the stop).** `design/phone173/`, HTML → PNG, each over a real still of the world at 1920×1080:
+- three looks × four frames: Home with Reminders · a Messages thread · on foot with the camera lean and the phone
+  out · in a car with a call card and two notice cards over the minimap;
+- then, in the look chosen: every app's main screen (Phone, Messages, Camera, Gallery, Maps, Bank, Settings, Store,
+  Weather, Car, Jobs, the five job apps, Vortex), the soft keys, light and dark, the three sizes, the HUD mark.
+Exit: a look chosen, the frames approved.
+
+**2 — The keys.** The pointer stays locked (`setOpen` no longer touches mouse look; the lock's loss puts it away).
+↑ / P / Backspace / RMB / LMB / wheel / option as in the table; the arrows leave `up/down/left/right` on foot and in
+vehicles (bindings, the controls page, the hints). Focus by place, held-arrow repeat, per-screen memory, typing
+mode, letters = search. Every control of every screen reachable: a test walks each `/dev/phone` screen and fails on
+a button no arrow path reaches. What puts it away (a weapon, Tab, E, aim, build, the pack, swimming, a Strike
+match). The soft keys line.
+Exit: every flow of the audit done without a pointer; a spec walks with the phone out and turns the camera.
+
+**3 — The object.** The sizes (52 % / 40 %, the setting), `rem` type, the rise tied to the body's act, the camera
+lean on foot (`tp` camera: one more offset, eased), the vehicle placing, first person, no boot in the way. The
+phone works in a car, on a bike, as a passenger; the driving pose (one hand off the wheel — a new clip if plan
+137's library has none).
+Exit: stills on foot / car / first person, day and night; opening to a usable Home under 350 ms.
+
+**4 — The look.** The chosen look as tokens (one set, dark and light — no colour outside them); round icons, the
+status bar (world clock, signal, DND moon, a dot on a call), Home (Reminders, grid, the pointed app's name, real
+pages), motion (an app grows from its icon, back slides, 150–220 ms; reduced motion fades). The sheet cleaned:
+doubles, dead rules, inline styles into classes. The phone in the hand redrawn to match.
+Exit: `/dev/phone` in both themes against the mocks; contrast checked.
+
+**5 — Notices.** `notify()`, the cards over the minimap, the call card (answer / decline without the phone), the
+HUD mark, Reminders, DND that holds, one badge count everywhere, missed calls cleared when seen. Job texts as
+threads from their people (API: a thread kind for a named NPC sender; migrations; Pest). The car alarm and the
+jobs' orders through `notify()`. "On a call" on players' name tags.
+Exit: world-server tests for ring / decline / DND; a two-browser spec: a text and a call reach someone mid-walk
+without their camera stopping.
+
+**6 — The apps we have, one by one** (each its own commit):
+1. **Phone** (with Contacts): tabs, favourites on top, type-to-search, a contact's card (Text · Call · Video · Go
+   to · Remove with a confirm), the keypad taking its digits, **Message / Call / Add on a person in the world**
+   (the person menu and `PersonCard`).
+2. **Messages**: the "Older" jump; the option key on a bubble (react, reply, retry, copy); reactions on photos;
+   captions; links; a **map pin** as an attachment (Enter sets the route); a group's page (members, rename, leave,
+   mute); search in a thread.
+3. **Calls**: every face in a group video; the same rule for ringing and texting; the pill kept; decline always
+   one key.
+4. **Camera**: the mouse aims (it is the camera now), the wheel zooms, LMB shoots, the option turns to selfie;
+   smile and wink; keys in the soft line. **Gallery**: ← → between photos.
+5. **Maps**: the centre-mark map, type-to-search, **one waypoint** (the jobs' buttons and the wheel's waypoint are
+   the GPS's target), the target kept over a reload, a redraw only when something moved.
+6. **Bank**: one screen shared with the ATM.
+7. **Settings**: size, text size that works, volume, DND, the app order, tones previewed on focus.
+8. **Vortex**: his card and thread in the look; his voice picked by the page's language.
+
+**7 — Apps as manifests, the Store.** `{ id, name, icon, tint, chunk, kind: base | optional | job, badge }`; the
+route and Home read the list; `settings.installed` and the order really used. The Store installs and removes the
+optional ones (Weather, Car, later Feed and Ride), kept in the account; a new app says so with a notice.
+Exit: Pest for the setting; a spec installs, reloads, finds it.
+
+**8 — One app a job.** Dispatch (transport), MDT (police), the burner (criminal — its own shell colours when the
+burner is the phone in hand), Works (builder), Cases (detective): each appears on hiring and goes on quitting,
+granted by the server's job state. Each board cut to its job's main loop first, the rest a level down; all
+strings in the i18n; `JobDesk` shares the same components. Jobs itself: my jobs, on / off duty, openings.
+Exit: a localized spec a job — hired, the app arrives, its main task done by keys.
+
+**9 — Weather.** Now, the next hours, tomorrow, from plan 65's schedule (snow, rain, fog and when it lifts, the
+temperature); the status bar's small mark.
+
+**10 — Car.** My car on the map with a route to it, locked / alarm, its state (damage, fuel, tyres — plans 92–99),
+"flash the lights" to find it. The server answers for my car only.
+
+**11 — Checks.** Unit, world-server and Pest tests of the phases; the localized specs on a prod build; the budgets;
+the frame with the phone out against phase 0's number; reduced motion, Low, contrast, PT/EN; stills of every screen
+(`design/phone173/built/`); PROGRESS and the memory note.
+
+Order: 0 → 1 (stop) → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11.
+
+## Decided today for the next two
+
+**Plan 174 — the feed** (F9b): post a photo or video from the Gallery with a caption and where it was taken (Enter
+sets the route); like, comment, a profile a person; **follow**, two tabs (City · Following); likes and comments
+arrive as notices; the cast's NPCs (plan 120) post now and then; you delete yours, admins anyone's. An optional app
+from the Store. To settle then: moderation and reports, the photo quota, what an NPC posts, the feed's API cost.
+
+**Plan 175 — the ride** (F10b): a destination picked on the map, the fare and the time shown, an NPC driver (plan
+143) comes in a real car, you sit in the back and are driven there — always in the world, no skip; paid from the
+bank (an Economy setting, off by default). To settle then: where a taxi may stop, a ride shared by two, what
+happens if you get out early or the car is wrecked.
+
+## Progress
+
+- 2026-12-06 — planned; forks decided one by one.
+- 2026-12-06 — **phase 0 (ground) done.** Leaks closed: the keypad's digits no longer reach the kinds (lamp UI,
+  `ctl/input.ts`) or the quick slots (old UI: `dark/index.ts`'s capture handler drew slot 2 and ate the "2" —
+  digits are the phone's while it or its camera is up); held camera keys fire once (`phone/camera.ts` ONCE);
+  Tab under the viewfinder is the selfie, not the wheel. Grid moves are one pure function, `phone/nav.ts` (+ test).
+  `/dev/phone` draws all 36 screens from fixtures (`/dev/phone/one?s=…` one at a time). `phone.spec.ts` back to
+  green on a prod build with the Metal flags (7 passed, 1 skipped): the dock mark it waited on is gone since plan
+  125 (phase 5 adds one), and it now proves the keypad leak. Page chunk 681.7 KB (681.6 before), phone chunk
+  marker unchanged.
+- 2026-12-06 — **phase 1 (three looks) mocked:** `design/phone173/` — A Vortex Mobile, B Daylight, C Street, each
+  as Home, a thread, on foot, in a car (`sheet-looks.jpg`). Sizes corrected while mocking: 44 % of the view's
+  height was smaller than today's 434 px — now 52 % (460–680 px), 40 % in a vehicle. Awaiting the look's choice.

@@ -5,6 +5,7 @@ import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useState } 
 import { lang, tr } from "@/lib/i18n";
 import { type VortexMood, vortexSvg } from "@/world/art/vortex/vortexArt";
 import type { Phone } from "@/world/phone";
+import { navStep } from "@/world/phone/nav";
 import type { PhotoRef } from "@/world/phone/store";
 import { phone, usePhone } from "@/world/phone/store";
 import { Face } from "../Face";
@@ -258,8 +259,7 @@ export function useNav(root: RefObject<HTMLDivElement | null>, ph: Phone | null,
         return;
       }
       const cols = Number(el.querySelector<HTMLElement>("[data-cols]")?.dataset.cols ?? 1);
-      const step = n === "up" ? -cols : n === "down" ? cols : n === "left" ? -1 : 1;
-      phone.set({ sel: Math.max(0, Math.min(items.length - 1, cur + step)) });
+      phone.set({ sel: navStep(cur, n, items.length, cols) });
     });
   }, [ph, root]);
   useLayoutEffect(() => {

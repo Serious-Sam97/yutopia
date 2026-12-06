@@ -443,6 +443,10 @@ function Keypad() {
     // typing the digits on the keyboard works too
     const on = (e: KeyboardEvent) => {
       if (/^[0-9*#]$/.test(e.key)) {
+        // (plan 173 phase 0) the keypad's: not the weapon keys' too
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        if (e.repeat) return;
         dtmf(e.key);
         setN((x) => (x + e.key).slice(0, 14));
       } else if (e.key === "Backspace" && n) {
@@ -456,7 +460,9 @@ function Keypad() {
   if (!ph) return null;
   return (
     <>
-      <div className={s.kd}>{n || " "}</div>
+      <div className={s.kd} data-keypad-number>
+        {n || " "}
+      </div>
       <div className={s.kdHint}>{t("phSecret")}</div>
       <div className={s.keys} data-cols="3">
         {KEYS.map(([k, l]) => (

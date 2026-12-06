@@ -20,6 +20,8 @@ import { type CameraState, type PhotoRef, phone } from "./store";
 export const FILTERS = ["none", "film", "vhs", "bw", "polaroid"] as const;
 export const POSES = ["", "peace", "point", "thumbs", "wave", "heart", "laugh", "fire"] as const;
 const EMOTE_POSES = new Set(["wave", "heart", "laugh", "fire"]);
+// the viewfinder's keys that act once, however long they're held
+const ONCE = new Set([" ", "enter", "v", "tab", "c", "f", "t", "1", "2", "3", "4", "5", "6", "7", "8"]);
 
 export class Camera {
   private countTimer: ReturnType<typeof setInterval> | null = null;
@@ -124,7 +126,9 @@ export class Camera {
       this.ph.setOpen(false);
       return true;
     }
-    if (e.repeat) return k === " " || k === "enter";
+    // held: the turn, the tilt and the zoom go on; the rest once — and none of it reaches the world
+    // (plan 173 phase 0: a held key used to fall through to the walker)
+    if (e.repeat && ONCE.has(k)) return true;
     if (k === " " || k === "enter") void this.shoot();
     else if (k === "v") this.setVideo(!phone.get().camera?.video);
     else if (k === "tab" || k === "c") this.setMode(phone.get().camera?.mode === "selfie" ? "photo" : "selfie");

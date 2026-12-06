@@ -1,0 +1,357 @@
+<!doctype html>
+<!-- Plan 173 phase 1 — the phone's three looks (docs/plan/173-the-phone.md F3a):
+     A · Vortex Mobile, polished (today's neon glass, round and larger)
+     B · Daylight (clean and light, GTA VI's iFruit as the reference)
+     C · Street (plan 125's look F: black glass, a gold edge, condensed type, white key caps)
+     phone173.html?look=a|b|c&f=home|thread|foot|car    render: node render.mjs
+     Names, texts and numbers are made up for the pictures. The world stills are the game's (design/ui-life/mock/bg,
+     2026-11-24); the body holding the phone isn't in them. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone 173 mocks</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter+Tight:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700;800&family=Oswald:wght@400;500;600&display=block" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1440px;height:900px;overflow:hidden}
+body{position:relative;background:#111;-webkit-font-smoothing:antialiased;font-family:"Inter Tight",sans-serif;color:#fff}
+.abs{position:absolute}
+svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ── the world behind (foot, car) ─────────────────────────────────────── */
+#world{position:absolute;inset:0;overflow:hidden}
+#world .bg{position:absolute;inset:0;background:center/cover no-repeat;transform-origin:72% 58%}
+body[data-f=foot] #world .bg{transform:scale(1.13)} /* the camera leans in: closer, me pushed left */
+/* look F's HUD, drawn plain (it's the game's, not the phone's) */
+.hud-clock{right:40px;top:26px;font:400 58px/1 "Bebas Neue";letter-spacing:.02em;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+.hud-place{right:40px;bottom:34px;text-align:right;text-shadow:0 2px 8px rgba(0,0,0,.5)}
+.hud-place b{display:block;font:400 64px/.95 "Bebas Neue";letter-spacing:.03em}
+.hud-place i{font:600 13px/1.3 "Inter Tight";letter-spacing:.24em;font-style:normal;opacity:.85}
+.hud-map{left:36px;bottom:40px;width:300px}
+.hud-map .m{width:300px;height:184px;border-radius:5px;overflow:hidden;box-shadow:0 0 0 2px rgba(0,0,0,.5);background:#2a2d33}
+.hud-bars{display:flex;gap:4px;margin-top:6px}
+.hud-bars i{flex:1;height:7px;background:rgba(0,0,0,.55);position:relative}
+.hud-bars i b{position:absolute;left:0;top:0;bottom:0}
+.hud-speed{left:36px;bottom:258px;width:300px;height:96px;background:rgba(0,0,0,.72);border-radius:4px;padding:12px 16px}
+.hud-speed b{font:400 56px/1 "Bebas Neue"}
+.hud-speed small{font:600 13px "Inter Tight";letter-spacing:.1em;margin-left:6px;opacity:.8}
+/* the HUD's phone mark by the minimap (phase 5): the count, shaking while it rings */
+.mark{left:344px;bottom:186px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center}
+.mark em{position:absolute;right:-5px;top:-5px;min-width:18px;height:18px;border-radius:9px;font:800 11px/18px "Inter Tight";text-align:center;font-style:normal;padding:0 4px}
+
+/* ── the phone ────────────────────────────────────────────────────────── */
+.ph{position:absolute;border-radius:var(--rad-case);padding:var(--bezel);background:var(--case-bg);box-shadow:var(--case-sh)}
+.ph::before{content:"";position:absolute;right:-3px;top:22%;width:3px;height:9%;border-radius:0 3px 3px 0;background:var(--case-side)}
+.ph::after{content:"";position:absolute;left:-3px;top:18%;width:3px;height:7%;border-radius:3px 0 0 3px;background:var(--case-side)}
+.scr{position:relative;width:100%;height:100%;border-radius:var(--rad-scr);overflow:hidden;background:var(--wall);display:flex;flex-direction:column;color:var(--txt)}
+.scr::after{content:"";position:absolute;left:50%;top:9px;width:11px;height:11px;margin-left:-5.5px;border-radius:50%;background:#000;box-shadow:0 0 0 1.5px rgba(255,255,255,.06)}
+.sb{display:flex;align-items:center;justify-content:space-between;height:34px;padding:0 20px 0 22px;font:600 13px/1 "Inter";flex:none}
+.sb .r{display:flex;align-items:center;gap:6px}
+.sig{display:flex;gap:2px;align-items:flex-end;height:11px}.sig i{width:3px;background:currentColor;border-radius:1px}
+.bat{width:22px;height:11px;border-radius:3px;border:1.5px solid currentColor;padding:1.5px;position:relative;opacity:.9}.bat b{display:block;height:100%;width:78%;border-radius:1px;background:currentColor}
+.moon{width:12px;height:12px}
+.body{flex:1;display:flex;flex-direction:column;padding:4px 14px 0;min-height:0}
+.soft{flex:none;display:flex;justify-content:center;gap:10px;height:34px;align-items:center;font:600 11px/1 "Inter Tight";color:var(--dim)}
+.soft span{display:flex;align-items:center;gap:4px}
+.kc{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:4px;font:800 11px/1 "Inter Tight";background:var(--kc-bg);color:var(--kc-fg);box-shadow:var(--kc-sh)}
+/* the reminders card */
+.rem{border-radius:var(--rad-card);background:var(--card);padding:10px 12px 6px;backdrop-filter:blur(14px);box-shadow:var(--card-sh)}
+.rem h3{display:flex;justify-content:space-between;align-items:baseline;font:var(--h3-font);letter-spacing:var(--h3-ls);text-transform:var(--h3-tt);color:var(--h3-col);margin-bottom:6px}
+.rem h3 small{font:600 11px "Inter Tight";color:var(--dim);letter-spacing:0;text-transform:none}
+.ri{display:flex;gap:9px;align-items:center;padding:5px 0;border-top:1px solid var(--hair)}
+.ri:first-of-type{border-top:0}
+.ri .f{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;font:800 11px "Inter Tight"}
+.ri .t{min-width:0;flex:1}
+.ri .t b{display:block;font:700 12.5px/1.2 "Inter Tight"}
+.ri .t span{display:block;font:500 12px/1.25 "Inter Tight";color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ri time{font:600 10.5px "Inter Tight";color:var(--mute);align-self:flex-start;margin-top:2px}
+/* the grid: round, no labels; the pointed one's name below (GTA VI) */
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 0;margin-top:13px;justify-items:center}
+.app{position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--ico-bg);color:var(--ico-fg);box-shadow:var(--ico-sh)}
+.app svg.i{width:21px;height:21px}
+.app.sel{box-shadow:var(--sel-ring)}
+.app em{position:absolute;right:-3px;top:-3px;min-width:17px;height:17px;border-radius:9px;font:800 10.5px/17px "Inter Tight";text-align:center;font-style:normal;padding:0 4px;background:var(--badge);color:#fff;box-shadow:0 0 0 2px var(--badge-ring)}
+.appname{margin-top:9px;text-align:center;font:var(--name-font);letter-spacing:var(--name-ls);text-transform:var(--name-tt);color:var(--name-col)}
+.pages{display:flex;justify-content:center;gap:5px;margin-top:6px}.pages i{width:5px;height:5px;border-radius:50%;background:var(--mute);opacity:.6}.pages i.on{width:14px;border-radius:3px;opacity:1;background:var(--txt)}
+/* a thread */
+.th-h{display:flex;align-items:center;gap:9px;padding:2px 0 9px;border-bottom:1px solid var(--hair)}
+.rb{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--btn);color:var(--txt);flex:none}
+.rb svg.i{width:16px;height:16px}
+.th-h{gap:7px}.th-h .rb{width:28px;height:28px}.tf{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;font:800 12px "Inter Tight"}
+.th-h .n{flex:1;min-width:0;white-space:nowrap}.th-h .n b{display:block;font:var(--tn-font);letter-spacing:var(--tn-ls);text-transform:var(--tn-tt);overflow:hidden;text-overflow:ellipsis}.th-h .n span{display:block;font:500 11px "Inter Tight";color:var(--ok);overflow:hidden;text-overflow:ellipsis}
+.msgs{flex:1;display:flex;flex-direction:column;gap:6px;padding:10px 0 6px;overflow:hidden;justify-content:flex-end}
+.day{align-self:center;font:700 10px "Inter Tight";letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin:2px 0}
+.bub{max-width:78%;padding:7px 11px;font:500 13px/1.32 "Inter Tight";border-radius:var(--rad-bub);position:relative}
+.bub.in{align-self:flex-start;background:var(--bin);color:var(--bin-fg);border-bottom-left-radius:5px}
+.bub.out{align-self:flex-end;background:var(--bout);color:var(--bout-fg);border-bottom-right-radius:5px}
+.bub.sel{box-shadow:var(--sel-ring)}
+.bub .rx{position:absolute;right:-6px;bottom:-9px;font-size:11px;background:var(--card-solid);border-radius:9px;padding:1px 5px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.bub.pic{padding:3px;width:150px}
+.bub.pic i{display:block;height:92px;border-radius:calc(var(--rad-bub) - 3px);background:linear-gradient(180deg,#ffb35c,#b0569a 60%,#3b2457);position:relative;overflow:hidden}
+.bub.pic i::after{content:"";position:absolute;left:58%;top:38%;width:30px;height:30px;border-radius:50%;background:#ffe7a8}
+.bub.pic i::before{content:"";position:absolute;left:0;right:0;bottom:0;height:34%;background:#241933;z-index:1}
+.bub.pin{padding:3px;width:160px}
+.bub.pin .mp{height:70px;border-radius:calc(var(--rad-bub) - 3px);background:#d9dee5;position:relative;overflow:hidden}
+.bub.pin .mp svg{position:absolute;inset:0}
+.bub.pin .pl{padding:6px 8px 4px;font:600 12px/1.25 "Inter Tight"}.bub.pin .pl small{display:block;font:500 11px "Inter Tight";opacity:.75}
+.callrow{align-self:center;display:flex;gap:6px;align-items:center;font:600 11px "Inter Tight";color:var(--bad);background:var(--btn);border-radius:12px;padding:5px 10px}
+.typing{align-self:flex-start;display:flex;gap:3px;padding:9px 11px;border-radius:var(--rad-bub);background:var(--bin)}
+.typing i{width:5px;height:5px;border-radius:50%;background:var(--bin-fg);opacity:.5}
+.comp{display:flex;gap:7px;align-items:center;padding:6px 0 2px}
+.comp .in{flex:1;height:32px;border-radius:16px;background:var(--btn);display:flex;align-items:center;padding:0 12px;font:500 12.5px "Inter Tight";color:var(--mute)}
+.comp .snd{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:var(--accent-fg)}
+.comp .snd svg.i{width:16px;height:16px}
+
+/* ── notices: cards over the minimap, a call card (phase 5) ─────────────── */
+.cards{left:36px;bottom:262px;width:300px;display:flex;flex-direction:column-reverse;gap:6px}
+body[data-f=car] .cards{bottom:362px}
+.card{display:flex;gap:10px;align-items:center;padding:9px 12px;background:var(--n-bg);color:var(--n-fg);border-radius:var(--n-rad);box-shadow:var(--n-sh);backdrop-filter:blur(12px);position:relative}
+.card .f{width:34px;height:34px;border-radius:50%;flex:none;display:grid;place-items:center;font:800 13px "Inter Tight"}
+.card .t{flex:1;min-width:0}
+.card .t b{display:block;font:700 13.5px/1.2 "Inter Tight"}
+.card .t b small{font:600 10.5px "Inter Tight";letter-spacing:.12em;text-transform:uppercase;opacity:.65;margin-left:6px}
+.card .t span{display:block;font:500 13px/1.3 "Inter Tight";opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card.call{padding:11px 12px}
+.card.call .acts{display:flex;gap:12px;margin-top:6px;font:600 12px "Inter Tight"}
+.card.call .acts span{display:flex;gap:5px;align-items:center}
+.ring{position:absolute;inset:-3px;border-radius:calc(var(--n-rad) + 3px);border:2px solid var(--accent);opacity:.75}
+
+/* ── the close-ups (home, thread): the phone big over the world, soft ───── */
+#close{position:absolute;inset:0;display:none}
+body[data-f=home] #close,body[data-f=thread] #close{display:block}
+body[data-f=home] #world,body[data-f=thread] #world{filter:blur(16px) brightness(.55);transform:scale(1.06)}
+.cap{left:60px;top:60px;width:520px}
+.cap b{display:block;font:400 64px/.95 "Bebas Neue";letter-spacing:.02em}
+.cap p{margin-top:14px;font:500 17px/1.5 "Inter Tight";opacity:.88}
+.cap ul{margin-top:16px;list-style:none;font:500 15px/1.6 "Inter Tight";opacity:.82}
+.cap ul li::before{content:"— ";opacity:.6}
+.cap .px{margin-top:22px;font:600 12px "Inter Tight";letter-spacing:.14em;text-transform:uppercase;opacity:.55}
+
+/* ════════════════ A · VORTEX MOBILE, polished ════════════════ */
+body[data-look=a]{
+  --rad-case:46px;--bezel:9px;--rad-scr:38px;--rad-card:18px;--rad-bub:16px;
+  --case-bg:linear-gradient(145deg,#7d5438,#5b3a26 40%,#3a2416);--case-side:linear-gradient(90deg,#3a2416,#7d5438);
+  --case-sh:0 0 0 1.5px rgba(0,0,0,.6),inset 0 1.5px 0 rgba(255,255,255,.22),0 30px 70px rgba(0,0,0,.55);
+  --wall:radial-gradient(120% 70% at 20% 0%,#5a1b7a 0%,transparent 60%),radial-gradient(90% 60% at 100% 100%,#0b4b5a 0%,transparent 60%),linear-gradient(180deg,#1a0633,#0a0118);
+  --txt:#f6f2ff;--dim:#c4b9e6;--mute:#8f86b0;--hair:rgba(255,255,255,.12);
+  --card:rgba(255,255,255,.08);--card-solid:#2a1a48;--card-sh:inset 0 0 0 1px rgba(255,255,255,.12);
+  --h3-font:700 11px "Inter Tight";--h3-ls:.14em;--h3-tt:uppercase;--h3-col:#e7dcff;
+  --ico-bg:linear-gradient(145deg,#ff2d95,#7a3bdc);--ico-fg:#fff;--ico-sh:inset 0 1px 0 rgba(255,255,255,.35),0 6px 14px rgba(0,0,0,.35);
+  --sel-ring:0 0 0 3px #0a0118,0 0 0 5px #00e5d0,0 0 18px rgba(0,229,208,.6);
+  --badge:#ff2d95;--badge-ring:#140629;
+  --name-font:700 14px "Inter Tight";--name-ls:.02em;--name-tt:none;--name-col:#fff;
+  --btn:rgba(255,255,255,.09);--ok:#00e5d0;--bad:#ff6b9a;
+  --tn-font:700 14px "Inter Tight";--tn-ls:0;--tn-tt:none;
+  --bin:rgba(255,255,255,.1);--bin-fg:#f6f2ff;--bout:linear-gradient(110deg,#ff2d95,#a23cf0);--bout-fg:#fff;
+  --accent:linear-gradient(110deg,#ff2d95,#a23cf0 50%,#00e5d0);--accent-fg:#fff;
+  --kc-bg:rgba(255,255,255,.14);--kc-fg:#fff;--kc-sh:inset 0 0 0 1px rgba(255,255,255,.2);
+  --n-bg:linear-gradient(110deg,rgba(40,10,70,.88),rgba(16,4,34,.88));--n-fg:#f6f2ff;--n-rad:14px;--n-sh:inset 0 0 0 1px rgba(255,255,255,.14),0 8px 22px rgba(0,0,0,.4);
+}
+body[data-look=a] .app.c-phone{background:linear-gradient(145deg,#14d6b4,#0a8f8a)}
+body[data-look=a] .app.c-msg{background:linear-gradient(145deg,#ff4fa3,#d81b7a)}
+body[data-look=a] .app.c-cam{background:linear-gradient(145deg,#a86bff,#6b2fd6)}
+body[data-look=a] .app.c-gal{background:linear-gradient(145deg,#ffb35c,#ff5f6d)}
+body[data-look=a] .app.c-map{background:linear-gradient(145deg,#3ec5ff,#2a6df0)}
+body[data-look=a] .app.c-wx{background:linear-gradient(145deg,#9fd8ff,#5f8fd8)}
+body[data-look=a] .app.c-car{background:linear-gradient(145deg,#ff8a3d,#d6452b)}
+body[data-look=a] .app.c-bank{background:linear-gradient(145deg,#4fd18b,#1f8f5a)}
+body[data-look=a] .app.c-job{background:linear-gradient(145deg,#ffd25c,#e08a1e)}
+body[data-look=a] .app.c-vx{background:radial-gradient(circle at 50% 50%,#ff9ad0 0%,#ff2d95 30%,#3a0d63 70%)}
+body[data-look=a] .app.c-store{background:conic-gradient(from 200deg,#ff2d95,#ffb35c,#00e5d0,#7a3bdc,#ff2d95)}
+body[data-look=a] .app.c-set{background:linear-gradient(145deg,#4b4f6b,#262a3f)}
+body[data-look=a] .appname{background:linear-gradient(110deg,#ff9ad0,#d7b8ff 50%,#7ff7ea);-webkit-background-clip:text;color:transparent}
+body[data-look=a] .card .f,body[data-look=a] .ri .f,body[data-look=a] .tf{background:linear-gradient(145deg,#ff2d95,#7a3bdc);color:#fff}
+body[data-look=a] .mark{background:linear-gradient(145deg,#ff2d95,#7a3bdc);box-shadow:0 0 0 2px rgba(0,0,0,.45)}
+body[data-look=a] .mark em{background:#00e5d0;color:#06222a}
+
+/* ════════════════ B · DAYLIGHT ════════════════ */
+body[data-look=b]{
+  --rad-case:48px;--bezel:8px;--rad-scr:41px;--rad-card:20px;--rad-bub:18px;
+  --case-bg:linear-gradient(145deg,#f4f1ea,#dcd6cb 45%,#b9b2a6);--case-side:linear-gradient(90deg,#a8a196,#efeae2);
+  --case-sh:0 0 0 1px rgba(0,0,0,.25),inset 0 1.5px 0 rgba(255,255,255,.8),0 30px 70px rgba(0,0,0,.5);
+  --wall:linear-gradient(180deg,rgba(255,255,255,0) 30%,rgba(255,255,255,.25)),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='500' viewBox='0 0 240 500'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%2388b6e8'/%3E%3Cstop offset='.55' stop-color='%23f6c9a7'/%3E%3Cstop offset='1' stop-color='%23fde7d4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='240' height='500' fill='url(%23s)'/%3E%3Cpath d='M0 330 L40 300 L80 322 L130 280 L180 318 L240 290 L240 500 L0 500Z' fill='%23e9eef5'/%3E%3Cpath d='M0 380 L60 350 L120 372 L170 345 L240 368 L240 500 L0 500Z' fill='%23ffffff'/%3E%3Cpath d='M30 380 l10 -34 l10 34z M180 372 l9 -30 l9 30z M200 376 l7 -24 l7 24z' fill='%232f4a3e' opacity='.85'/%3E%3C/svg%3E") center/cover;
+  --txt:#14161a;--dim:#4a4f58;--mute:#7b818c;--hair:rgba(0,0,0,.08);
+  --card:rgba(255,255,255,.72);--card-solid:#fff;--card-sh:0 1px 0 rgba(255,255,255,.6) inset,0 8px 24px rgba(40,50,70,.18);
+  --h3-font:700 12.5px "Inter";--h3-ls:-.01em;--h3-tt:none;--h3-col:#14161a;
+  --ico-bg:#fff;--ico-fg:#fff;--ico-sh:0 4px 12px rgba(40,50,70,.22);
+  --sel-ring:0 0 0 3px #fff,0 0 0 5.5px #1f6feb,0 6px 16px rgba(31,111,235,.4);
+  --badge:#ff3b30;--badge-ring:#fff;
+  --name-font:700 14px "Inter";--name-ls:-.01em;--name-tt:none;--name-col:#14161a;
+  --btn:rgba(255,255,255,.7);--ok:#1a9a4b;--bad:#d93025;
+  --tn-font:700 14px "Inter";--tn-ls:-.01em;--tn-tt:none;
+  --bin:#fff;--bin-fg:#14161a;--bout:#1f6feb;--bout-fg:#fff;
+  --accent:#1f6feb;--accent-fg:#fff;
+  --kc-bg:#14161a;--kc-fg:#fff;--kc-sh:none;
+  --n-bg:rgba(250,250,252,.9);--n-fg:#14161a;--n-rad:16px;--n-sh:0 10px 26px rgba(0,0,0,.32);
+}
+body[data-look=b] .sb{color:#14161a}
+body[data-look=b] .scr.thread{--wall:#eef1f5}
+body[data-look=b] .app.c-phone{background:#34c759}
+body[data-look=b] .app.c-msg{background:#1f6feb}
+body[data-look=b] .app.c-cam{background:#3a3a3c}
+body[data-look=b] .app.c-gal{background:conic-gradient(from 0deg,#ff9500,#ffcc00,#34c759,#5ac8fa,#af52de,#ff2d55,#ff9500)}
+body[data-look=b] .app.c-map{background:#ffffff;color:#ff3b30}
+body[data-look=b] .app.c-wx{background:linear-gradient(180deg,#3a8dff,#69b8ff)}
+body[data-look=b] .app.c-car{background:#ff6a1a}
+body[data-look=b] .app.c-bank{background:#0f8a5f}
+body[data-look=b] .app.c-job{background:#ffb800}
+body[data-look=b] .app.c-vx{background:radial-gradient(circle,#ff7ac2 0,#d61f7d 45%,#2a0a44 80%)}
+body[data-look=b] .app.c-store{background:#5856d6}
+body[data-look=b] .app.c-set{background:#8e8e93}
+body[data-look=b] .card .f,body[data-look=b] .ri .f,body[data-look=b] .tf{background:#dfe6f0;color:#1f3b63}
+body[data-look=b] .rem h3 small{color:#4a4f58}
+body[data-look=b] .mark{background:#fff;color:#14161a;box-shadow:0 4px 12px rgba(0,0,0,.35)}
+body[data-look=b] .mark em{background:#ff3b30;color:#fff}
+
+/* ════════════════ C · STREET (plan 125's look F) ════════════════ */
+body[data-look=c]{
+  --rad-case:40px;--bezel:9px;--rad-scr:32px;--rad-card:4px;--rad-bub:4px;
+  --case-bg:linear-gradient(145deg,#3a3d42,#1f2125 45%,#0f1012);--case-side:linear-gradient(90deg,#0f1012,#4a4d52);
+  --case-sh:0 0 0 1.5px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.18),0 30px 70px rgba(0,0,0,.6);
+  --wall:linear-gradient(180deg,rgba(10,10,12,.35),rgba(10,10,12,.82) 55%,#0b0b0d),url("../../ui-life/mock/bg/dusk.jpg") 40% center/cover;
+  --txt:#f2f2f2;--dim:#c9c9c9;--mute:#8d8d8d;--hair:rgba(255,255,255,.1);
+  --card:rgba(0,0,0,.72);--card-solid:#1b1b1d;--card-sh:inset 3px 0 0 #f2c94c;
+  --h3-font:400 18px/1 "Bebas Neue";--h3-ls:.06em;--h3-tt:uppercase;--h3-col:#f2c94c;
+  --ico-bg:rgba(0,0,0,.6);--ico-fg:#fff;--ico-sh:inset 0 0 0 1.5px rgba(255,255,255,.28);
+  --sel-ring:inset 0 0 0 1.5px rgba(255,255,255,.0),0 0 0 3px #f2c94c;
+  --badge:#d64545;--badge-ring:#0b0b0d;
+  --name-font:400 24px/1 "Bebas Neue";--name-ls:.06em;--name-tt:uppercase;--name-col:#fff;
+  --btn:rgba(255,255,255,.08);--ok:#93d96d;--bad:#ff6b6b;
+  --tn-font:400 21px/1 "Bebas Neue";--tn-ls:.05em;--tn-tt:uppercase;
+  --bin:rgba(255,255,255,.1);--bin-fg:#f2f2f2;--bout:#f2f2f2;--bout-fg:#111;
+  --accent:#f2c94c;--accent-fg:#111;
+  --kc-bg:#f2f2f2;--kc-fg:#111;--kc-sh:none;
+  --n-bg:rgba(0,0,0,.8);--n-fg:#f2f2f2;--n-rad:3px;--n-sh:inset 3px 0 0 #f2c94c;
+}
+body[data-look=c] .scr.thread{--wall:linear-gradient(180deg,#141416,#0b0b0d)}
+body[data-look=c] .app.sel{background:rgba(242,201,76,.16);color:#f2c94c}
+body[data-look=c] .card .f,body[data-look=c] .ri .f,body[data-look=c] .tf{background:#f2f2f2;color:#111}
+body[data-look=c] .bub.out .rx{color:#111}
+body[data-look=c] .mark{background:rgba(0,0,0,.8);box-shadow:inset 0 0 0 1.5px #f2c94c;color:#f2c94c}
+body[data-look=c] .mark em{background:#f2c94c;color:#111}
+body[data-look=c] .day{font:400 14px "Bebas Neue";letter-spacing:.14em}
+</style>
+</head>
+<body>
+<div id="world"><div class="bg"></div><div id="hud"></div></div>
+<div id="close"></div>
+<div id="over"></div>
+<script>
+const q = new URLSearchParams(location.search);
+const look = q.get("look") ?? "a";
+const f = q.get("f") ?? "home";
+document.body.dataset.look = look;
+document.body.dataset.f = f;
+
+const ICON = {
+  phone: '<path d="M6.5 4h3l1.6 4.2-2.1 1.3a10.5 10.5 0 0 0 5.5 5.5l1.3-2.1L20 14.5v3a2 2 0 0 1-2.2 2A15.5 15.5 0 0 1 4.5 6.2 2 2 0 0 1 6.5 4z"/>',
+  msg: '<path d="M4.5 5.5h15v10.5h-9l-4.5 3.5v-3.5h-1.5z"/>',
+  cam: '<path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20v10H4z"/><circle cx="12" cy="13.2" r="3.4"/>',
+  gal: '<rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="9.5" r="1.5"/><path d="M4 16l4.5-4.5 4 4 2.5-2.5L20 18"/>',
+  map: '<path d="M12 20.5s-6-6-6-10.5a6 6 0 0 1 12 0c0 4.5-6 10.5-6 10.5z"/><circle cx="12" cy="10" r="2.2"/>',
+  wx: '<path d="M7.5 15.5a3.8 3.8 0 0 1 .3-7.6 5 5 0 0 1 9.4 1.6 3 3 0 0 1-.4 6z"/><path d="M9 18.5v.1M12 19.5v.1M15 18.5v.1"/>',
+  car: '<path d="M4.5 15.5l1.5-4.6A2 2 0 0 1 7.9 9.5h8.2a2 2 0 0 1 1.9 1.4l1.5 4.6v3h-2.2v-1.5H6.7v1.5H4.5z"/><path d="M7.5 14h.1M16.5 14h.1"/>',
+  bank: '<path d="M3.5 9.5L12 4.5l8.5 5"/><path d="M5.5 10v7M9.8 10v7M14.2 10v7M18.5 10v7M3.5 19.5h17"/>',
+  job: '<path d="M3 7.5h10.5v8.5H3z"/><path d="M13.5 10.5h3.8l2.7 2.8v2.7h-6.5"/><circle cx="7" cy="17" r="1.6"/><circle cx="16.5" cy="17" r="1.6"/>',
+  vx: '<circle cx="12" cy="12" r="7.5"/><path d="M12 7.5a4.5 4.5 0 1 1-4.3 5.8M12 10a2 2 0 1 1-1.9 2.6"/>',
+  store: '<path d="M5.5 8.5h13l-1 11h-11z"/><path d="M9 8.5a3 3 0 0 1 6 0"/>',
+  set: '<path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>',
+  back: '<path d="M14.5 5.5L8 12l6.5 6.5"/>',
+  send: '<path d="M5 12h12M12.5 6.5L18 12l-5.5 5.5"/>',
+  video: '<rect x="3.5" y="7" width="11.5" height="10" rx="2"/><path d="M15 10.5l5.5-3v9l-5.5-3"/>',
+  plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  end: '<path d="M4 13.5c4.6-4 11.4-4 16 0l-1.8 2.3-3-.9-.4-2.2a10 10 0 0 0-5.6 0l-.4 2.2-3 .9z"/>',
+};
+const ic = (n, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24">${ICON[n]}</svg>`;
+const kc = (k) => `<span class="kc">${k}</span>`;
+const moon = `<svg class="moon" viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`;
+
+const sb = (t = "13:52") =>
+  `<div class="sb"><span>${t}</span><span class="r">${moon && ""}<span class="sig"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:11px"></i></span><span style="font:700 10px Inter;letter-spacing:.06em">VTX</span><span class="bat"><b></b></span></span></div>`;
+const soft = (items) => `<div class="soft">${items.map(([k, l]) => `<span>${kc(k)}${l}</span>`).join("")}</div>`;
+
+const APPS = [
+  ["phone", "Phone", "c-phone", 1], ["msg", "Messages", "c-msg", 3], ["cam", "Camera", "c-cam"], ["gal", "Gallery", "c-gal"],
+  ["map", "Maps", "c-map"], ["wx", "Weather", "c-wx"], ["car", "Car", "c-car"], ["bank", "Bank", "c-bank"],
+  ["job", "Dispatch", "c-job", 1], ["vx", "Vortex", "c-vx"], ["store", "Vortex Store", "c-store"], ["set", "Settings", "c-set"],
+];
+
+function home(sel = 1) {
+  const rem = `<div class="rem"><h3>Reminders <small>4 new</small></h3>
+    <div class="ri"><span class="f">B</span><span class="t"><b>Bia Demo</b><span>Liga-me quando puderes</span></span><time>2m</time></div>
+    <div class="ri"><span class="f">C</span><span class="t"><b>Caio Lima</b><span>Missed call</span></span><time>9m</time></div>
+    <div class="ri"><span class="f">${ic("job").replace('class="i"','class="i" style="width:15px;height:15px"')}</span><span class="t"><b>Dispatch</b><span>Load ready · Depot 2, bay 3</span></span><time>14m</time></div>
+  </div>`;
+  const grid = `<div class="grid">${APPS.map(([n, , c, b], i) => `<span class="app ${c}${i === sel ? " sel" : ""}">${ic(n)}${b ? `<em>${b}</em>` : ""}</span>`).join("")}</div>`;
+  return `<div class="scr">${sb()}<div class="body">${rem}${grid}<div class="appname">${APPS[sel][1]}</div><div class="pages"><i class="on"></i><i></i></div><div style="flex:1"></div></div>${soft([["⏎", "Open"], ["⌫", "Away"], ["R", "Options"]])}</div>`;
+}
+
+function thread() {
+  const mp = `<svg viewBox="0 0 160 70" preserveAspectRatio="none"><rect width="160" height="70" fill="#dfe4ea"/><path d="M0 44 L160 30" stroke="#fff" stroke-width="9"/><path d="M58 0 L72 70" stroke="#fff" stroke-width="7"/><path d="M0 44 L160 30" stroke="#f2c94c" stroke-width="2" stroke-dasharray="0"/><circle cx="96" cy="34" r="6" fill="#e5484d"/><circle cx="96" cy="34" r="2.2" fill="#fff"/></svg>`;
+  return `<div class="scr thread">${sb()}<div class="body">
+    <div class="th-h"><span class="rb">${ic("back")}</span><span class="tf">B</span><span class="n"><b>Bia Demo</b><span>Lobby · online</span></span><span class="rb">${ic("phone")}</span></div>
+    <div class="msgs">
+      <div class="bub in">Que pôr do sol 😍<span class="rx">❤️ 1</span></div>
+      <span class="callrow">${ic("phone").replace('class="i"','class="i" style="width:13px;height:13px"')} Missed call · 16:35</span>
+      <div class="bub in pin sel"><div class="mp">${mp}</div><div class="pl">Café do Lago<small>Silver Lake · 1.2 km</small></div></div>
+      <div class="bub in">Encontramo-nos aqui 👆</div>
+      <div class="typing"><i></i><i></i><i></i></div>
+    </div>
+    <div class="comp"><span class="rb">${ic("plus")}</span><span class="in">Message</span><span class="snd">${ic("send")}</span></div>
+  </div>${soft([["⏎", "Route"], ["⌫", "Back"], ["R", "React"]])}</div>`;
+}
+
+function phone(x, y, h, inner) {
+  const w = Math.round(h * 0.5);
+  return `<div class="ph" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${inner}</div>`;
+}
+
+const LOOKS = {
+  a: ["Vortex Mobile", "Today's neon glass, made round and larger: the holographic accent on the pointed app, the brown walnut case people see in your hand."],
+  b: ["Daylight", "Clean and light, after GTA VI's iFruit: frosted white cards over a photo, flat colour circles, black type. A dark mode for night."],
+  c: ["Street", "The HUD's own look F: black glass with a gold edge, condensed capitals, white key caps — the phone reads as part of the game's screen."],
+};
+
+function map() {
+  return `<div class="abs hud-map"><div class="m"><svg viewBox="0 0 300 184" width="300" height="184"><rect width="300" height="184" fill="#2b2f36"/><g fill="#383d46"><rect x="18" y="16" width="70" height="48"/><rect x="112" y="16" width="64" height="48"/><rect x="200" y="16" width="84" height="48"/><rect x="18" y="92" width="70" height="76"/><rect x="200" y="92" width="84" height="76"/><rect x="112" y="92" width="64" height="76"/></g><path d="M0 78h300M100 0v184M188 0v184" stroke="#555b66" stroke-width="12"/><path d="M150 184 V78 H100 V30" stroke="#f2c94c" stroke-width="4" fill="none" stroke-linejoin="round"/><path d="M150 150 l-9 18 9-5 9 5z" fill="#fff"/><circle cx="100" cy="30" r="7" fill="#f2c94c"/></svg></div>
+  <div class="hud-bars"><i><b style="width:92%;background:#4caf50"></b></i><i><b style="width:70%;background:#4ea3e0"></b></i><i><b style="width:55%;background:#f2c94c"></b></i><i><b style="width:80%;background:#e8d27a"></b></i></div></div>`;
+}
+
+const world = document.querySelector("#world .bg");
+const hud = document.querySelector("#hud");
+const over = document.querySelector("#over");
+
+if (f === "home" || f === "thread") {
+  world.style.backgroundImage = "url(../../ui-life/mock/bg/day.jpg)";
+  const [name, line] = LOOKS[look];
+  const H = 760;
+  document.querySelector("#close").innerHTML =
+    `<div class="abs cap"><b>${look.toUpperCase()} · ${name}</b><p>${line}</p>
+      <ul>${f === "home"
+        ? "<li>Reminders on top: what you missed, Enter goes to it</li><li>Round apps, no labels; the pointed one's name below</li><li>The soft keys say what Enter, Backspace and R do here</li><li>Dispatch is the transport job's own app</li>"
+        : "<li>A map pin as an attachment: Enter sets the route</li><li>R on a bubble: react, reply, copy</li><li>Typing shows; a missed call sits in the thread</li>"}</ul>
+      <div class="px">${f === "home" ? "Home" : "Messages · a thread"} · shown at 1.6× — in play it is 52 % of the screen's height</div></div>` +
+    `<div style="position:absolute;left:770px;top:${(900 - H) / 2}px">${phone(0, 0, H, "")}</div>`;
+  // the phone drawn at its real size (468 px) and scaled 1.62×, so the type is what play shows, enlarged
+  const real = 468;
+  const k = H / real;
+  document.querySelector("#close .ph").outerHTML =
+    `<div style="position:absolute;left:0;top:0;width:${real / 2}px;height:${real}px;transform:scale(${k});transform-origin:top left">${phone(0, 0, real, f === "home" ? home(1) : thread())}</div>`;
+} else if (f === "foot") {
+  world.style.backgroundImage = "url(../../ui-life/mock/bg/day.jpg)";
+  hud.innerHTML = `<div class="abs hud-clock">13:52</div>${map()}`; // (the place name gives way to the phone)
+  const h = 468; // 52 % of 900
+  over.innerHTML = phone(1440 - 40 - h / 2, 900 - 128 - h, h, home(1));
+} else if (f === "car") {
+  world.style.backgroundImage = "url(../../ui-life/mock/bg/car.jpg)";
+  hud.innerHTML = `<div class="abs hud-clock">13:52</div><div class="abs hud-speed"><b>54</b><small>KM/H</small></div>${map()}<div class="abs hud-place"><b>ESKER 240 GL</b><i>POLICE · MAIN STREET</i></div>
+    <div class="abs mark">${ic("phone").replace('class="i"','class="i" style="width:18px;height:18px"')}<em>3</em></div>`;
+  over.innerHTML = `<div class="abs cards">
+    <div class="card call"><span class="ring"></span><span class="f">B</span><span class="t"><b>Bia Demo<small>calling</small></b><span class="acts"><span>${kc("↑")}Answer</span><span>${kc("⌫")}Decline</span></span></span></div>
+    <div class="card"><span class="f">${ic("job").replace('class="i"','class="i" style="width:17px;height:17px"')}</span><span class="t"><b>Dispatch<small>2 min</small></b><span>Load ready · Depot 2, bay 3</span></span></div>
+    <div class="card"><span class="f">C</span><span class="t"><b>Caio Lima<small>missed call</small></b><span>Ligou-te às 13:43</span></span></div>
+  </div>`;
+}
+</script>
+</body>
+</html>

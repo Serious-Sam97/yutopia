@@ -35,8 +35,8 @@ test("the phone: out with P, the grid by keyboard, walking with it, others see i
   const space = await useWorld("demo");
   await enter(page, tok, space);
   await page.waitForFunction(() => (window as any).__hud.get().phone.loaded, null, { timeout: 20_000 });
-  // the dock's phone key (the chat's gone)
-  await expect(page.locator("[data-phone-key]")).toBeVisible();
+  // (the chat's gone; the dock and its phone key aren't drawn on the desktop since plan 125 — plan 173 phase 5
+  // puts a mark by the minimap)
   await expect(page.getByRole("complementary", { name: "Chat" })).toHaveCount(0);
 
   await page.keyboard.press("p");
@@ -63,7 +63,7 @@ test("the phone: out with P, the grid by keyboard, walking with it, others see i
   // (Ana's window in front again: Bia's opened over it)
   await page.bringToFront();
   await page.waitForTimeout(500);
-  // (the torch's button comes before the apps: right until Messages is the one)
+  // (right until Messages is the one)
   const selApp = () =>
     page.evaluate(() => {
       const items = [...document.querySelectorAll<HTMLElement>("[data-phone] [data-nav]")].filter(
@@ -77,6 +77,29 @@ test("the phone: out with P, the grid by keyboard, walking with it, others see i
   await expect.poll(async () => (await ph(page)).stack.at(-1).app).toBe("messages");
   await shot(page, "phone-messages");
   await page.keyboard.press("Backspace");
+  await expect.poll(async () => (await ph(page)).stack.at(-1).app).toBe("home");
+
+  // (plan 173 phase 0) the keypad's digits are the keypad's: no weapon kind picked under them
+  await world(page, (w) => {
+    (window as any).__kinds = [];
+    const walker = w.walker;
+    const was = walker.kindKey.bind(walker);
+    walker.kindKey = (n: number) => {
+      (window as any).__kinds.push(n);
+      return was(n);
+    };
+  });
+  await page.evaluate(() =>
+    (window as any).__phone.set({ stack: [{ app: "home" }, { app: "phone", arg: "keypad" }], sel: 0 }),
+  );
+  await expect(page.locator("[data-keypad-number]")).toBeVisible(); // (drawn a frame after the stack is set)
+  await page.keyboard.press("2");
+  await page.keyboard.press("6");
+  await expect(page.locator("[data-keypad-number]")).toContainText("26");
+  expect(await page.evaluate(() => (window as any).__kinds)).toEqual([]);
+  await page.keyboard.press("Backspace"); // a digit off
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace"); // back to Home
   await expect.poll(async () => (await ph(page)).stack.at(-1).app).toBe("home");
 
   // walking with it out: WASD still moves me
