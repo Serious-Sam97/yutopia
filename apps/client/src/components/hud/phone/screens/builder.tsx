@@ -63,7 +63,7 @@ export function BuilderBoard() {
                 ? "sua"
                 : "yours"
               : c.takenBy
-                ? `${pt ? "com" : "taken by"} ${c.takenBy}`
+                ? `${pt ? "com" : "taken by"} ${c.takenBy}${(c.hands ?? 1) > 1 ? ` +${(c.hands ?? 1) - 1}` : ""}`
                 : c.crew
                   ? pt
                     ? "a equipe do pátio está nela"
@@ -108,15 +108,17 @@ export function BuilderBoard() {
                     )}
                   {mine
                     ? btn(pt ? "Desistir" : "Give up", () => w.send("builder:drop", {}), false, "drop")
-                    : !mineId &&
-                      !c.takenBy &&
-                      (job.onDuty ? (
-                        btn(pt ? "Pegar" : "Take", () => w.send("builder:take", { id: c.id }), true, "take")
-                      ) : (
-                        <span className={s.sub} style={{ alignSelf: "center" }}>
-                          {pt ? "em serviço para pegar" : "on duty to take it"}
-                        </span>
-                      ))}
+                    : !mineId && c.takenBy && job.onDuty && (c.hands ?? 1) < 4
+                      ? btn(pt ? "Entrar na obra" : "Join", () => w.send("builder:take", { id: c.id }), false, "join")
+                      : !mineId &&
+                        !c.takenBy &&
+                        (job.onDuty ? (
+                          btn(pt ? "Pegar" : "Take", () => w.send("builder:take", { id: c.id }), true, "take")
+                        ) : (
+                          <span className={s.sub} style={{ alignSelf: "center" }}>
+                            {pt ? "em serviço para pegar" : "on duty to take it"}
+                          </span>
+                        ))}
                 </div>
               </div>
             );

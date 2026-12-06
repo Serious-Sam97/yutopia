@@ -23,6 +23,7 @@ import {
   type Contract,
   CREW_AFTER,
   CREW_EVERY,
+  CREW_MAX,
   contractPay,
   cutState,
   type Debris,
@@ -43,6 +44,7 @@ import {
   hitsFor,
   IDLE_MS,
   isTool,
+  JOIN_REACH,
   logSpots,
   logsOf,
   lotNamePt,
@@ -420,7 +422,7 @@ registerFeature((room: WorldRoom) => {
     const rec: Saved = {
       v: 1,
       cuts: Object.fromEntries(cuts),
-      contracts: [...contracts.values()].map((c) => ({ ...c, by: 0, takenAt: 0, crew: false })),
+      contracts: [...contracts.values()].map((c) => ({ ...c, by: 0, takenAt: 0, crew: false, with: [] })),
       plots: Object.fromEntries(plots),
       seq,
       homes: Object.fromEntries([...residents].map(([k, r]) => [k, { name: r.name, look: r.look, x: r.x, y: r.y }])),
@@ -471,6 +473,7 @@ registerFeature((room: WorldRoom) => {
       of: c.pieces.length,
       mine: false,
       takenBy: c.by ? (by?.name.split(" ")[0] ?? "someone") : "",
+      ...(c.by ? { hands: 1 + (c.with?.length ?? 0) } : {}),
       crew: !!c.crew,
       x: lot ? (lot.x0 + lot.x1) / 2 : 0,
       y: lot ? (lot.z0 + lot.z1) / 2 : 0,
@@ -478,7 +481,17 @@ registerFeature((room: WorldRoom) => {
       ...(c.kind === "demolish" ? { rubble: c.rubble ?? 0 } : {}),
     };
   };
-  const mineOf = (uid: number) => [...contracts.values()].find((c) => c.by === uid) ?? null;
+  // (plan 171 phase 15: a contract's its taker's and whoever joined them on it)
+  const onIt = (c: Contract, uid: number) => c.by === uid || !!c.with?.includes(uid);
+  const mineOf = (uid: number) => [...contracts.values()].find((c) => onIt(c, uid)) ?? null;
+  const tellHands = (c: Contract) => {
+    for (const q of players()) if (onIt(c, q.uid)) sendSelf(q);
+  };
+  /** work counted to who did it (the pay's split by it) */
+  const worked = (c: Contract, p: Player, n: number) => {
+    c.share = c.share ?? {};
+    c.share[p.uid] = (c.share[p.uid] ?? 0) + n;
+  };
   const sendSelf = (p: Player, force = false) => {
     const s = selfOf(p.uid);
     const c = mineOf(p.uid);
@@ -524,8 +537,8 @@ registerFeature((room: WorldRoom) => {
     room.send(cl, "builder:board", {
       rank,
       contracts: [...contracts.values()]
-        .filter((c) => c.by === p.uid || rank >= CONTRACT_RANK[c.kind] || ("uid" in c.for && c.for.uid === p.uid))
-        .map((c) => ({ ...boardOf(c), mine: c.by === p.uid, posted: c.kind === "post" && posterOf(c) === p.uid })),
+        .filter((c) => onIt(c, p.uid) || rank >= CONTRACT_RANK[c.kind] || ("uid" in c.for && c.for.uid === p.uid))
+        .map((c) => ({ ...boardOf(c), mine: onIt(c, p.uid), posted: c.kind === "post" && posterOf(c) === p.uid })),
     });
   };
   const costsOf = () => JSON.stringify({ build: room.economy.costs.build, shops: room.economy.costs.shops.on });
@@ -1528,16 +1541,26 @@ registerFeature((room: WorldRoom) => {
           `§${off} a menos: entregas e o que faltava no pátio.`,
           "warn",
         );
-      if (c.kind === "post") {
-        void room.money?.change(
-          p.uid,
-          0,
-          Math.max(0, Math.round((c.escrow ?? 0) * k) - off),
-          "pay:builder",
-          c.title[0],
-        );
-        void room.jobs?.done(p, "builder", 0, c.xp);
-      } else void room.jobs?.done(p, "builder", Math.max(0, Math.round(c.pay * k) - off), c.xp, c.title[0]);
+      // (phase 15: split by the work each hand on it did — whoever's here and did some)
+      const hands = [c.by, ...(c.with ?? [])]
+        .map((u) => ({ q: u === p.uid ? p : playerOf(u), n: c.share?.[u] ?? 0 }))
+        .filter((h): h is { q: Player; n: number } => !!h.q && (h.n > 0 || h.q === p));
+      if (!hands.some((h) => h.q === p)) hands.push({ q: p, n: c.share?.[p.uid] ?? 0 });
+      const total = hands.reduce((n, h) => n + h.n, 0);
+      for (const h of hands) {
+        const part = hands.length === 1 ? 1 : total > 0 ? h.n / total : 1 / hands.length;
+        if (hands.length > 1)
+          say(
+            h.q,
+            `Your share: ${Math.round(part * 100)}% of the work.`,
+            `Sua parte: ${Math.round(part * 100)}% do trabalho.`,
+          );
+        const sum = Math.max(0, Math.round((c.kind === "post" ? (c.escrow ?? 0) : c.pay) * k) - off);
+        if (c.kind === "post") {
+          void room.money?.change(h.q.uid, 0, Math.round(sum * part), "pay:builder", c.title[0]);
+          void room.jobs?.done(h.q, "builder", 0, Math.round(c.xp * part));
+        } else void room.jobs?.done(h.q, "builder", Math.round(sum * part), Math.round(c.xp * part), c.title[0]);
+      }
       // (plan 171 phase 0: off duty nothing's paid — said, not left to be found out)
       if (onDuty(p)) say(p, `Contract done: ${c.title[0]}.`, `Contrato concluído: ${c.title[1]}.`);
       else
@@ -1557,7 +1580,7 @@ registerFeature((room: WorldRoom) => {
           `Sua casa no ${lot ? plotPt(lot) : c.lot} está pronta.`,
         );
     }
-    for (const q of players()) if (q.uid === c.by) sendSelf(q);
+    tellHands(c);
     boardDirty = true;
     dirty();
   };
@@ -1581,7 +1604,25 @@ registerFeature((room: WorldRoom) => {
     if (mineOf(p.uid))
       return say(p, "Finish the contract you have first.", "Termine o contrato que você já tem.", "warn");
     const c = contracts.get(String(m?.id ?? ""));
-    if (!c || (c.by && c.by !== p.uid)) return say(p, "That one's taken.", "Esse já foi pego.", "warn");
+    if (!c) return say(p, "That one's taken.", "Esse já foi pego.", "warn");
+    // (plan 171 phase 15: taken by another — joined at its plot, to four hands; the pay's split by the work)
+    if (c.by && c.by !== p.uid) {
+      const lot = lotBy(c.lot);
+      if (c.crew) return say(p, "The yard's crew has that one.", "Esse está com a equipe do pátio.", "warn");
+      if (1 + (c.with?.length ?? 0) >= CREW_MAX) return say(p, "That site's full.", "Essa obra está cheia.", "warn");
+      if (!lot || Math.hypot(p.x - (lot.x0 + lot.x1) / 2, p.y - (lot.z0 + lot.z1) / 2) > JOIN_REACH)
+        return say(p, "Join it at its plot.", "Entre nela no lote da obra.", "warn");
+      c.with = [...(c.with ?? []), p.uid];
+      boardDirty = true;
+      tellHands(c);
+      const boss = playerOf(c.by);
+      if (boss) say(boss, `${p.name.split(" ")[0]} joined your site.`, `${p.name.split(" ")[0]} entrou na sua obra.`);
+      return say(
+        p,
+        `Joined: ${c.title[0]}. The pay's split by the work each does.`,
+        `Entrou: ${c.title[1]}. O pagamento é dividido pelo trabalho de cada um.`,
+      );
+    }
     if (rankNow(p) < CONTRACT_RANK[c.kind]) return say(p, "Not at your rank yet.", "Ainda não no seu nível.", "warn");
     if (c.kind === "post" && "uid" in c.for && c.for.uid === p.uid)
       return say(
@@ -1608,12 +1649,18 @@ registerFeature((room: WorldRoom) => {
     const p = room.state.players.get(client.sessionId);
     const c = p ? mineOf(p.uid) : null;
     if (!p || !c) return;
-    c.by = 0;
-    c.takenAt = 0;
+    // (plan 171 phase 15: one who joined leaves it; its taker gone, the next hand has it)
+    if (c.by !== p.uid) c.with = (c.with ?? []).filter((u) => u !== p.uid);
+    else if (c.with?.length) c.by = c.with.shift() as number;
+    else {
+      c.by = 0;
+      c.takenAt = 0;
+    }
     const s = selfOf(p.uid);
     s.nail = null;
     boardDirty = true;
     sendSelf(p);
+    tellHands(c);
   });
   room.on("builder:post", (client, m) => {
     const p = ready(client);
@@ -1689,6 +1736,7 @@ registerFeature((room: WorldRoom) => {
     if (got > n) give(p, "planks", got - n);
     if (n <= 0) return say(p, "The pile's got all it needs.", "A pilha já tem tudo que precisa.");
     c.pile = (c.pile ?? 0) + n;
+    worked(c, p, Math.ceil(n / BUNDLE));
     boardDirty = true;
     dirty();
     const want = Math.max(0, siteNeed(c.pieces) - c.pile);
@@ -1698,7 +1746,7 @@ registerFeature((room: WorldRoom) => {
       `${n} tábuas na pilha${want ? ` — faltam ${want}` : " — é tudo que precisa"}.`,
     );
     if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.saw * Math.max(1, Math.round(n / BUNDLE)));
-    for (const q of players()) if (q.uid === c.by) sendSelf(q);
+    tellHands(c);
   };
   // (plan 171 phase 12: planks ordered from the yard's stock — its own truck brings them to the pile, at a fee)
   const orders: { contract: string; n: number; due: number }[] = [];
@@ -1934,6 +1982,7 @@ registerFeature((room: WorldRoom) => {
     }
     q.hits = (q.hits ?? 0) + add;
     c.blows = (c.blows ?? 0) + add;
+    worked(c, p, add);
     dirty();
     if (q.hits < of) {
       sendSelf(p);
@@ -1968,7 +2017,7 @@ registerFeature((room: WorldRoom) => {
       const off =
         !p ||
         !c ||
-        c.by !== uid ||
+        !onIt(c, uid) ||
         !q ||
         q.done ||
         now - s.swingAt > NAIL_IDLE ||
@@ -1999,6 +2048,7 @@ registerFeature((room: WorldRoom) => {
     s.swingAt = now;
     swung(p);
     c.rubble = Math.max(0, (c.rubble ?? 0) - RUBBLE.shovel);
+    worked(c, p, 1);
     c.lastAt = now;
     dirty();
     if (c.rubble > 0) return sendSelf(p);
@@ -2053,6 +2103,7 @@ registerFeature((room: WorldRoom) => {
         );
       if (!hit(`c:${c.id}:${q.id}`)) return;
       knockPiece(c, q.id, p, claw ? "claw" : "sledge");
+      worked(c, p, 3);
       c.lastAt = now;
       if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.smash);
       dirty();

@@ -398,3 +398,20 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Tests: shared "a wall down…"; world-server's demolition shovels the plot clean before it's done.
 - Left: a piece still comes down whole (not board by board or course by course, no undercut wall falling on you,
   no shards, no dust); rubble is a number, not piles; no pry bar, barrow or skip, and nothing hauled off.
+
+### Phase 15 — many hammers
+
+- A contract's hands are its taker and whoever **joined** them (to four): a builder on duty takes an already-taken
+  contract at its plot (within 30 m; the phone's "Join") and it's theirs too — the same card, ghosts and pile.
+  Every nail, carry to the pile, knocked-down piece and shovel is **counted to who did it** (`Contract.share`); done,
+  the pay and the XP are **split by the count**, each told their share; the grade's the site's. One who joined
+  leaves with "Give up"; the taker gone, the next hand has it.
+- Tests: world-server's house — a second builder joins at the plot, leaves, the first has it still.
+- Left: the split's not tested to the pay; the NPC crew is as plan 154 left it (two of them build a whole contract
+  when nobody's on duty: they don't carry for you, hold a stud, climb, or take orders; no lines).
+
+### Phases 14 and 16 — work to take; your own lot with costs on: NOT BUILT
+
+- Phase 14: Builders' Row is the plots it was, a house still stands as long as before, the library is the two
+  houses; no small jobs, no God-mode "to build" plots.
+- Phase 16: a piece placed in build mode with costs on is paid from the pack and stands at once, as before.

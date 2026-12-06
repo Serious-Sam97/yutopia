@@ -407,7 +407,14 @@ export interface Contract {
   /** (plan 171 phase 13) a demolition's rubble still on the plot; the boards and bricks picked out of it */
   rubble?: number;
   salvage?: { planks: number; bricks: number };
+  /** (plan 171 phase 15) who's joined its taker on it (uids, to `CREW_MAX` with them); each one's work counted (by
+   *  uid: nails, carries, blows) — the pay's split by it */
+  with?: number[];
+  share?: Record<string, number>;
 }
+/** (plan 171 phase 15) A contract's hands at most (its taker and who joined), and how near its plot one joins (m). */
+export const CREW_MAX = 4;
+export const JOIN_REACH = 30;
 /** The board as sent (`builder:board`): contracts with their pieces' state, my rank's reach. */
 export interface BoardContract {
   id: string;
@@ -423,6 +430,8 @@ export interface BoardContract {
   /** taken: by me, by someone (their first name), the crew */
   mine: boolean;
   takenBy: string;
+  /** (plan 171 phase 15) how many are on it (its taker and who joined) */
+  hands?: number;
   crew: boolean;
   /** (a job I posted — mine to take off while nobody's on it) */
   posted?: boolean;

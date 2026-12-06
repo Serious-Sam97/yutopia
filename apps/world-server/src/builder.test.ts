@@ -387,6 +387,18 @@ test("a town plot's house on contract: taken off the board, hammered piece by pi
   b.room.send("builder:deliver", {});
   await waitFor(() => has(b, "planks") === 0 && (b.self?.contract?.pile ?? 0) === need);
   await waitFor(() => b.sites.find((q) => q.id === c.id)?.pile === need);
+  // (plan 171 phase 15: another builder joins the site at its plot — it's theirs too; they leave, it's mine still)
+  {
+    const j = await person(14873, 14802);
+    await hired(j);
+    await standAt(j, (lot.x0 + lot.x1) / 2, lot.z1 + 1);
+    j.room.send("builder:take", { id: c.id });
+    await waitFor(() => j.self?.contract?.id === c.id);
+    assert.ok(j.toasts.some((t) => /Joined/.test(t)));
+    j.room.send("builder:drop", {});
+    await waitFor(() => j.self?.contract === null);
+    assert.equal(b.self?.contract?.id, c.id);
+  }
   // (F3a) a blow a nail: at a swing's pace at most; the hammering cancelled when the hammer's put away
   process.env.YUTOPIA_BUILDER_FAST = "1";
   await standAt(b, at.x, at.y);
