@@ -357,3 +357,10 @@ happens if you get out early or the car is wrecked.
   GPS's one target). **A group's page** (ⓘ in its head): members (Enter: their card), rename (for everyone),
   mute, leave (asks; API's own PATCH/DELETE, now in Pest). **Search in a chat** (🔍 in the head): matches marked,
   Enter the next, Shift+Enter the one before, "2 of 5".
+- **Phase 6.3 (Calls) — 2026-12-06.** **The same rule for ringing as for texting**: the world-server asks the API
+  whom the caller may ring (`/internal/phone/reachable/{uid}?to=` — contacts, a conversation already, a group
+  together; Pest) and rings only them; the rest end "unreachable" unheard (rooms.test swaps `callRules`; the API
+  down: everyone, as asked — no anticheat for now). **Every face in a group video**: a tile each (theirs or their
+  face), mine as the last tile, lit while they speak. **The pill kept** (with its ↑: the mouse is the camera, the
+  phone comes up to hang up). **Decline is always one key**: ringing, Backspace / the right button declines from
+  anything open on the call screen (the soft line says "Decline").

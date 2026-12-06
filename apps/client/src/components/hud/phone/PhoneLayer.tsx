@@ -318,6 +318,8 @@ function CallPill() {
       {other && <PFace avatar={other.avatar} name={other.name} size={30} status="call" />}
       <span>{t("phOnCallWith").replace("{name}", name.split(" ")[0] ?? "")}</span>
       <span className={s.pillT}>{secs(Math.max(0, Math.floor((Date.now() - c.startedAt) / 1000)))}</span>
+      {/* (plan 173: the mouse is the camera — the phone comes up with ↑, hang up there) */}
+      <kbd className={s.pillKey}>↑</kbd>
       <button
         type="button"
         className={s.pillEnd}

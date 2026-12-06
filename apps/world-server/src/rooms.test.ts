@@ -2303,6 +2303,22 @@ test("the phone: calls ring across spaces, answer, the line, hang up; declined, 
   // nobody by that id in Yutopia
   caio.room.send("call:start", { to: [999], video: false });
   await waitFor(() => last(caio, "call:update")?.end === "unreachable");
+  // (plan 173) the same rule as a text: someone Caio couldn't text doesn't ring — unreachable, Ana never hears it
+  const { callRules } = await import("./features/phone.ts");
+  const rule = callRules.reachable;
+  callRules.reachable = async (from, to) => (from === 82 ? to.filter((u) => u !== 80) : to);
+  try {
+    const before = ana.msgs["call:ring"]?.length ?? 0;
+    const ends = caio.msgs["call:update"]?.length ?? 0;
+    caio.room.send("call:start", { to: [80], video: false });
+    await waitFor(
+      () => (caio.msgs["call:update"]?.length ?? 0) > ends && last(caio, "call:update")?.end === "unreachable",
+    );
+    assert.equal(ana.msgs["call:ring"]?.length ?? 0, before, "no ring for someone not reachable by text");
+    assert.equal(me(ana)?.ringing, false);
+  } finally {
+    callRules.reachable = rule;
+  }
   // a photo: the flash, rate-limited
   caio.room.send("phone:shot", {});
   await waitFor(() => (ana.room.state.players.get(caio.room.sessionId)?.shotAt ?? 0) > 0);

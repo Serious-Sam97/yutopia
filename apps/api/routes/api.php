@@ -229,6 +229,8 @@ Route::middleware('internal')->prefix('internal')->group(function () {
     Route::post('/phone/npc-text', [PhoneController::class, 'npcText']);
     // the GPS: who someone's contacts are (only they see where someone sharing is)
     Route::get('/phone/contacts/{userId}', [PhoneController::class, 'contactIds'])->whereNumber('userId');
+    // (plan 173) whom someone may ring: the same rule as a text (contacts, a conversation already, a group together)
+    Route::get('/phone/reachable/{userId}', [PhoneController::class, 'reachableIds'])->whereNumber('userId');
     // pets belong to a person; those out in the world, everyone's (the world-server's start)
     Route::get('/pets-out', [InternalController::class, 'petsOut']);
     Route::prefix('pets/{userId}')->whereNumber('userId')->group(function () {

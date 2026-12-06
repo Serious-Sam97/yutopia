@@ -399,6 +399,23 @@ class PhoneController extends Controller
         return response()->json(['ids' => Contact::where('user_id', $userId)->pluck('contact_id')->map(fn ($id) => (int) $id)->values()]);
     }
 
+    /** (plan 173) of `to`, the ones this person may ring — as a text: contacts, a direct thread, a group they share */
+    public function reachableIds(Request $request, int $userId): JsonResponse
+    {
+        $to = collect(explode(',', (string) $request->query('to', '')))->map(fn ($u) => (int) $u)->filter(fn ($u) => $u > 0)->unique()->take(8);
+        $user = User::find($userId);
+        if (! $user || $to->isEmpty()) {
+            return response()->json(['ids' => []]);
+        }
+        $groups = Thread::where('kind', 'group')
+            ->whereIn('id', ThreadMember::where('user_id', $userId)->whereNull('left_at')->select('thread_id'))->pluck('id');
+        $together = ThreadMember::whereIn('thread_id', $groups)->whereIn('user_id', $to)->whereNull('left_at')
+            ->pluck('user_id')->map(fn ($u) => (int) $u)->all();
+        $ids = $to->filter(fn ($u) => in_array($u, $together, true) || $this->phone->reachable($user, $u))->values();
+
+        return response()->json(['ids' => $ids]);
+    }
+
     public function callLog(Request $request): JsonResponse
     {
         $data = $request->validate([

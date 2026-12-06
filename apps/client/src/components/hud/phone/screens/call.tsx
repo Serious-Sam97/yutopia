@@ -24,6 +24,25 @@ export function CallScreen() {
     const i = setInterval(() => tick((n) => n + 1), 1000);
     return () => clearInterval(i);
   }, []);
+  // (plan 173: decline is always one key) ringing, Backspace — or the right button — declines, whatever's open on it
+  const ringing = c?.phase === "incoming";
+  const vx = !!c?.vortex;
+  useEffect(
+    () =>
+      ph?.interceptBack(() => {
+        if (ringing) {
+          if (vx) ph.vortex.decline();
+          else ph.calls.decline();
+          return true;
+        }
+        if (picking) {
+          setPicking(null);
+          return true;
+        }
+        return false;
+      }),
+    [ph, ringing, vx, picking],
+  );
   if (!ph || !c) return null;
   const calls = ph.calls;
   const peers = c.peers.filter((p) => p.state !== "left" || c.phase === "ended");
@@ -52,7 +71,9 @@ export function CallScreen() {
               ? `${secs(Math.floor((Date.now() - c.startedAt) / 1000))} · ${t("phVortexPicked")}`
               : secs(Math.floor((Date.now() - c.startedAt) / 1000));
 
-  if (showVideo && main) return <VideoCall name={name} uid={main.uid} />;
+  // (plan 173) a group video: every face on it
+  const on = peers.filter((p) => p.state === "in").map((p) => p.uid);
+  if (showVideo && main) return <VideoCall name={name} uids={on.length ? on : [main.uid]} />;
 
   return (
     <>
@@ -299,21 +320,55 @@ function Wave({ level }: { level: number }) {
   );
 }
 
-// a video call: their camera full screen, mine in the corner
-function VideoCall({ name, uid }: { name: string; uid: number }) {
+// a video call: their camera full screen, mine in the corner — (plan 173) two or more: a tile each, lit while they speak
+function VideoCall({ name, uids }: { name: string; uids: number[] }) {
   const t = useTr();
   const w = useWorld();
   const ph = w?.phone;
   const c = usePhone((p) => p.call);
   const [, bump] = useState(0);
   useEffect(() => ph?.calls.onVideos(() => bump((n) => n + 1)), [ph]);
+  const uid = uids[0] ?? 0;
   const theirs = ph?.calls.videoOf(uid) ?? null;
   const myCam = ph?.calls.myCamera() ?? null;
   if (!ph || !c) return null;
+  const many = uids.length > 1;
   return (
-    <div className={s.night} style={{ position: "absolute", inset: 0 }} data-video-call>
-      <VideoSlot el={theirs} className={s.far} />
-      {!theirs && (
+    <div className={s.night} style={{ position: "absolute", inset: 0 }} data-video-call={uids.length}>
+      {many ? (
+        <div className={s.vgrid} data-rows={Math.ceil((uids.length + 1) / 2)}>
+          {uids.map((u) => {
+            const el = ph.calls.videoOf(u);
+            const nm = ph.nameOf(u).split(" ")[0] ?? "";
+            return (
+              <div
+                key={u}
+                className={cx(s.vtile, c.talk?.includes(u) && s.vtalk)}
+                data-video-tile={u}
+                data-talking={c.talk?.includes(u) ? "" : undefined}
+              >
+                {el ? (
+                  <VideoSlot el={el} className={s.vtileV} />
+                ) : (
+                  <PFace avatar={ph.avatarOf(u)} name={nm} size={56} />
+                )}
+                <span className={s.vtileN}>{nm}</span>
+              </div>
+            );
+          })}
+          <div className={s.vtile} data-video-tile="me">
+            {myCam ? (
+              <VideoSlot el={myCam} className={s.vtileV} />
+            ) : (
+              <PFace avatar={ph.avatarOf(ph.ctl.myUid())} name="" size={56} />
+            )}
+            <span className={s.vtileN}>{t("phYou")}</span>
+          </div>
+        </div>
+      ) : (
+        <VideoSlot el={theirs} className={s.far} />
+      )}
+      {!many && !theirs && (
         <div
           className={s.far}
           style={{
@@ -334,13 +389,15 @@ function VideoCall({ name, uid }: { name: string; uid: number }) {
           {t("phVideo").toLowerCase()} · {secs(Math.floor((Date.now() - c.startedAt) / 1000))}
         </div>
       </div>
-      <div className={s.pip}>
-        {myCam ? (
-          <VideoSlot el={myCam} className={s.pipVideo} />
-        ) : (
-          <PFace avatar={ph.avatarOf(ph.ctl.myUid())} name="" size={64} />
-        )}
-      </div>
+      {!many && (
+        <div className={s.pip}>
+          {myCam ? (
+            <VideoSlot el={myCam} className={s.pipVideo} />
+          ) : (
+            <PFace avatar={ph.avatarOf(ph.ctl.myUid())} name="" size={64} />
+          )}
+        </div>
+      )}
       <div className={s.vbar}>
         <button
           type="button"

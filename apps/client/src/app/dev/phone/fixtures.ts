@@ -324,6 +324,12 @@ export const SHOTS: Shot[] = [
     call: call({ peers: [peer(2), peer(4)], talk: [4] }),
   },
   { id: "video", label: "Call · video", stack: [H, { app: "call" }], call: call({ video: true, camOn: true }) },
+  {
+    id: "group-video",
+    label: "Call · group video",
+    stack: [H, { app: "call" }],
+    call: call({ video: true, camOn: true, peers: [peer(2), peer(3), peer(4)], talk: [3] }),
+  },
   { id: "gallery", label: "Gallery", stack: [H, { app: "gallery" }] },
   {
     id: "photo",

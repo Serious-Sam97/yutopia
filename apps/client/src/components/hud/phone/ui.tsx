@@ -406,6 +406,8 @@ export function growFrom(icon: HTMLElement) {
 // The soft keys (plan 173): one line at the foot of the screen — what Enter, Backspace and the option do here.
 export function SoftKeys({ home }: { home: boolean }) {
   const soft = usePhone((p) => p.soft);
+  // (plan 173: decline is always one key — a ringing call's Back declines it)
+  const ringing = usePhone((p) => p.call?.phase === "incoming" && p.stack.at(-1)?.app === "call");
   return (
     <div className={s.soft} data-soft-keys data-nav-skip>
       {soft.enter && (
@@ -416,7 +418,7 @@ export function SoftKeys({ home }: { home: boolean }) {
       )}
       <span>
         <kbd>⌫</kbd>
-        {tr(home ? "phSoftAway" : "phBack")}
+        {tr(ringing ? "phDecline" : home ? "phSoftAway" : "phBack")}
       </span>
       {soft.opt && (
         <span>

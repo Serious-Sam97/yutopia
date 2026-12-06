@@ -247,7 +247,7 @@ registerFeature((room: WorldRoom) => {
     p.shotAt = now;
   });
 
-  room.on("call:start", (client, m) => {
+  room.on("call:start", async (client, m) => {
     const p = me(client);
     if (!p || p.bot || callOf.has(p.uid)) return;
     const to = [...new Set((Array.isArray(m?.to) ? m.to : []).map(Number))]
@@ -268,10 +268,15 @@ registerFeature((room: WorldRoom) => {
     };
     calls.set(c.id, c);
     callOf.set(p.uid, c.id);
+    // (plan 173) the same rule as a text: only whom I could text rings (my contacts, someone I've talked with, a group
+    // we're in) — the API says; down, everyone as asked (no anticheat for now)
+    const ok = await callRules.reachable(p.uid, to).catch(() => to);
+    if (c.ended || callOf.get(p.uid) !== c.id) return;
+    const may = to.filter((u) => ok.includes(u));
     // (plan 173) do-not-disturb holds: their phone doesn't ring — the call is in their Recents as missed, and on their
     // phone's mark as a count, nothing more
-    const quiet = to.filter((u) => hub.has(u) && !callOf.has(u) && playerOf(u)?.p.status === "dnd");
-    const reachable = to.filter((u) => hub.has(u) && !callOf.has(u) && !quiet.includes(u));
+    const quiet = may.filter((u) => hub.has(u) && !callOf.has(u) && playerOf(u)?.p.status === "dnd");
+    const reachable = may.filter((u) => hub.has(u) && !callOf.has(u) && !quiet.includes(u));
     for (const u of reachable) ring(c, u);
     if (!reachable.length && quiet.length) {
       // (members that never rang: the log takes them as not answered — a missed call each)
@@ -283,7 +288,7 @@ registerFeature((room: WorldRoom) => {
     }
     if (!reachable.length) {
       // a one-to-one call: say why it didn't ring
-      const busy = to.some((u) => hub.has(u));
+      const busy = may.some((u) => hub.has(u));
       for (const u of to) c.members.set(u, { uid: u, name: "", avatar: "", space: "", state: "left" });
       return end(c, busy ? "busy" : "unreachable");
     }
@@ -383,3 +388,8 @@ registerFeature((room: WorldRoom) => {
 
 // for tests
 export const phoneHub = { hub, calls, callOf, dropMs: CALL_DROP_MS };
+/** (plan 173) whom someone may ring (tests swap it; offline: everyone) */
+export const callRules = {
+  reachable: async (from: number, to: number[]): Promise<number[]> =>
+    config.offline ? to : (await api.phoneReachable(from, to)).ids.map(Number),
+};

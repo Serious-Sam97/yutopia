@@ -209,6 +209,21 @@ it('sends a place on the map, cleaned, and renames and leaves a group (plan 173)
     expect(collect($this->actingAs($bia)->getJson('/api/phone/threads')->json('threads'))->pluck('id'))->not->toContain($g['id']);
 });
 
+it('rings only whom a text could reach: contacts, a conversation, a group together (plan 173)', function () {
+    [$ana, $bia, $caio, $stranger] = phonePeople();
+    $other = User::factory()->create();
+    $ask = fn (User $u, array $to) => internalCall($this, 'GET', "/api/internal/phone/reachable/{$u->id}?to=".implode(',', $to))->json('ids');
+    // Ana has Bia and Caio; the stranger's no one to her
+    expect($ask($ana, [$bia->id, $caio->id, $stranger->id]))->toBe([$bia->id, $caio->id]);
+    // Caio hasn't Ana in his book, but they've talked — he can ring her back; and not the stranger
+    $this->actingAs($ana)->postJson('/api/phone/threads', ['members' => [$caio->id]])->assertOk();
+    expect($ask($caio, [$ana->id, $stranger->id]))->toBe([$ana->id]);
+    // a group together: Bia can ring Caio (not in her book), not someone outside it
+    $this->actingAs($ana)->postJson('/api/phone/threads', ['members' => [$bia->id, $caio->id], 'name' => 'Crew'])->assertOk();
+    expect($ask($bia, [$caio->id, $other->id]))->toBe([$caio->id]);
+    expect($ask($bia, []))->toBe([]);
+});
+
 it('makes groups and logs calls from the world-server', function () {
     [$ana, $bia, $caio] = phonePeople();
     $g = $this->actingAs($ana)->postJson('/api/phone/threads', ['members' => [$bia->id, $caio->id], 'name' => 'Board walls crew'])->json('thread');

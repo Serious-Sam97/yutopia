@@ -260,6 +260,9 @@ export const api = {
   perfReports: (reports: PerfRow[]) => call<{ saved: number }>("POST", "/perf-reports", { reports }),
   // the GPS: someone's phone book (only they see where someone sharing is)
   phoneContacts: (userId: number) => call<{ ids: number[] }>("GET", `/phone/contacts/${userId}`),
+  /** (plan 173) of these, whom someone may ring — a text's rule (contacts, a conversation, a group together) */
+  phoneReachable: (userId: number, to: number[]) =>
+    call<{ ids: number[] }>("GET", `/phone/reachable/${userId}?to=${to.join(",")}`),
 };
 
 /** (plan 169 phase 1) someone's state as the law keeps it: the stars and what for, the cell's time left (ms — counted

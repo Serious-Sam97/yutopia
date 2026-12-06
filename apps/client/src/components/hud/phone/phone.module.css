@@ -1710,6 +1710,51 @@
   color: var(--cya);
   font-variant-numeric: tabular-nums;
 }
+.pillKey {
+  font: 600 calc(11px * var(--ts, 1)) var(--font-body);
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.85);
+}
+/* (plan 173) a group video: a tile each, lit while they speak */
+.vgrid {
+  position: absolute;
+  inset: 92px 8px 104px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 1fr;
+  gap: 6px;
+}
+.vtile {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(80% 70% at 50% 40%, #5a2b7a, #1a0a2c);
+  transition: box-shadow 0.15s;
+}
+.vtileV,
+.vtileV video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vtileN {
+  position: absolute;
+  left: 8px;
+  bottom: 6px;
+  z-index: 1;
+  font: 600 calc(11.5px * var(--ts, 1)) var(--font-body);
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.vtalk {
+  box-shadow: inset 0 0 0 2px var(--cya);
+}
 .pillEnd {
   width: 28px;
   height: 28px;
