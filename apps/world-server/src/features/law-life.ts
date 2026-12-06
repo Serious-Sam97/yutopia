@@ -204,6 +204,8 @@ export function lawLife(room: WorldRoom, D: LifeDeps): LawLife {
   const atWheel = (kind: Offence, officer: Player): Suspect | null => {
     const drivers = room.npcDrivers;
     const cars = (room.carSeat?.orderable() ?? [])
+      // (a townsperson's own car: not the town's plough, a bus, a lorry, a tractor)
+      .filter((c) => !/plough|plow|bus|truck|lorry|tractor|fork|snowmobile|kart|bike/.test(`${c.model} ${c.id}`))
       .map((c) => ({ c, d: Math.hypot(c.x - officer.x, c.y - officer.y) }))
       .filter((q) => q.d > 40 && q.d < 320)
       .sort((a, b) => a.d - b.d);

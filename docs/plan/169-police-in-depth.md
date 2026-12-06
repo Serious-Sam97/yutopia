@@ -532,3 +532,22 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Tests: world-server "(169 phase 17)", shared 12.
 - Left: lines by what just happened beyond these (a strike, a clean arrest, a chase lost); Prado answering when
   spoken to at the cage; NPC prisoners walked out by him.
+
+### Phase 18 — checks (PLAN 169 BUILT; the two-browser spec left)
+
+- **Tests**: world-server law.test.ts 25 green (every phase's own: the calls' life, the townspeople's offences, the
+  arrest played, the ladder, the stop, the PIT and the strip, driving units and the roadblock, the booking and the
+  cell's time, the kit by rank, the patrol car, backup and the shares, the station's people); shared law.test.ts 12;
+  crime 9, cars 23, schema, words, whys green (whys had a red of plan 168's own: `load` had no name — named).
+  `drivers.test.ts` "timeout a stop" red before and after (a bus stop's).
+- **Live** (the prod build on :3114, my offline world on :2667, `e2e/zz-police169.mts`; `law:lay` — an admin's, on
+  duty: an offence, a stop, a strip, a roadblock laid to look at): on duty and the sergeant's word; a townsperson
+  hands up, cuffed, frisked, the booking sheet (stolen goods found, Shoplifting ticked, the rest of the book under
+  it), the photo, in the cell and Prado's line, the shelf on the board; a drunk driver pulled over, "Licence,
+  please" at the window, the terminal's word and the prompt for the ticket; a strip across a lane; a roadblock at
+  night.
+- **Found live and fixed**: a wheel offence took the town's plough (now a townsperson's car only); a roadblock stood
+  across one lane (now both, the strip across the road's middle); "Dispatch: : code 4" with no unit to name.
+- Left for the user's own pass: two players against each other (chase → cuffs → lead → car → desk → cell: each
+  step has its test, the whole run in two browsers has not been driven); the sounds by ear; the four poses seen in
+  motion; everything each phase's "Left" lists.

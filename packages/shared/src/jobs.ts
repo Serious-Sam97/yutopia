@@ -290,6 +290,7 @@ export const WHYS: Record<string, readonly [string, string]> = {
   clinic: ["The clinic", "A clínica"],
   robbed: ["Held up", "Assaltado"],
   fence: ["The fence", "O receptador"],
+  load: ["A load not delivered", "Carga não entregue"],
   build: ["Building", "Construção"],
   "build:back": ["Building, refund", "Construção, reembolso"],
   "builder:post": ["Contract posted", "Contrato publicado"],

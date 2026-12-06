@@ -413,8 +413,9 @@ export function callLine(call: LawCall, unit: string, seed: number): [string, st
   const list =
     st === "closed" ? CALL_END[call.end ?? "gone"] : st === "open" ? CALL_OPEN[call.priority ?? 1] : CALL_STATE[st];
   const [en, pt] = list[Math.min(list.length - 1, Math.floor(Math.max(0, Math.min(0.999, seed)) * list.length))];
-  const fill = (t: string) =>
-    t
+  // (nobody to name — a call no unit had taken: the line without its "{unit}: ")
+  const fill = (t0: string) =>
+    (unit.trim() ? t0 : t0.replace("{unit}: ", "").replace("{unit}", "a unit"))
       .replace("{crimept}", cpt.toLowerCase())
       .replace("{crime}", cen.toLowerCase())
       .replace("{wherept}", wpt)

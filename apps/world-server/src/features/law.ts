@@ -73,9 +73,11 @@ import {
   NPC_OFFICERS,
   NPC_OFFICERS_UNDER,
   NPC_WALK_MS,
+  OFFENCES,
   OFFICER_RUN,
   OFFICER_SEES,
   OFFICER_WALK,
+  type Offence,
   offLadder,
   PAY_A_STAR,
   packLaw,
@@ -1935,6 +1937,36 @@ registerFeature((room: WorldRoom) => {
       got.length ? "info" : "warn",
     );
   });
+  // ── (phase 18) an admin's, on duty: an offence laid by them to look at — a townsperson at something (`up`: hands
+  // up already), a driver pulled over at once ("stop"), a strip at their feet ("strip"), a roadblock ("block") ──
+  room.on("law:lay", (client, m) => {
+    const p = room.state.players.get(client.sessionId);
+    if (!p?.admin || !onDuty(p)) return;
+    const kind = String(m?.kind ?? "");
+    if (kind === "block") return void hooks.blockAt?.(p.x, p.y);
+    if (kind === "strip") {
+      const a = byteToYaw(p.yaw);
+      return void road.lay(
+        p,
+        p.x + Math.cos(a) * 2 - Math.sin(a) * (STRIP.len / 2),
+        p.y + Math.sin(a) * 2 + Math.cos(a) * (STRIP.len / 2),
+        a - Math.PI / 2,
+      );
+    }
+    if (kind === "stop") {
+      const s = life.spawn("drunk", p);
+      const v = s ? room.state.vehicles.get(s.npc.car) : undefined;
+      if (v) stops.begin(p, v);
+      return;
+    }
+    if (!(kind in OFFENCES)) return;
+    const s = life.spawn(kind as Offence, p, { x: p.x + 1.4, y: p.y });
+    if (s && m?.up) {
+      s.state = "up";
+      Object.assign(s.npc, { x: p.x + 1.4, y: p.y, level: p.level });
+      s.npc.act = "hands";
+    }
+  });
   // ── (phase 13) radio and backup: a call for backup (a priority 3 for every officer, the nearest unit sent), the
   // status codes on the air ──
   const onAir = (en: string, pt: string, kind: string) => {
@@ -2559,14 +2591,16 @@ registerFeature((room: WorldRoom) => {
     const sz = Math.cos(pt.a);
     const two = cars.slice(0, 2);
     two.forEach((car, i) => {
-      const k = i ? 2.6 : -2.6;
+      // (across the whole road, not the lane alone: the lane's own half and the oncoming one — (−sin a, cos a) is
+      // the kerb's side here, so the other lane is the other way)
+      const k = i ? -4.1 : 0.5;
       room.carSeat?.place(car.id, pt.x + sx * k, pt.z + sz * k, pt.a + Math.PI / 2);
     });
     blocks.push({ cars: two.map((q) => q.id), until: now + UNITS.blockLife * T });
     // (the strip 14 m before them, across the whole road)
     const bx = pt.x - Math.cos(pt.a) * 14;
     const bz = pt.z - Math.sin(pt.a) * 14;
-    hooks.road?.lay(null, bx - sx * (STRIP.len / 2), bz - sz * (STRIP.len / 2), pt.a + Math.PI / 2);
+    hooks.road?.lay(null, bx - sx * (1.75 + STRIP.len / 2), bz - sz * (1.75 + STRIP.len / 2), pt.a + Math.PI / 2);
     return true;
   };
   // (plan 169 phase 11, F10a) the Chief's: a roadblock where they stand; every unit home, the blocks with them
