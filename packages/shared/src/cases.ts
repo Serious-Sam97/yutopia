@@ -279,6 +279,33 @@ export const CLUE_REACH: Record<ClueTool, number> = {
   recorder: 3,
 };
 
+// ── the search (plan 172 phase 1, F3a): nothing's shown for being near — the server notices for the eye ───────────
+/** A thing not yet found catches the eye within (m) in light (day, or the torch on) or without, this far off the way
+ *  they face (rad); what only a tool reads (the meter, the recorder) within `held` of the tool held; faint: half. */
+export const NOTICE = { lit: 6, dark: 3, cone: 0.6, held: 5, uvCone: 0.55 } as const;
+/** The powder (the print kit): shaken on for `ms` — too little shows nothing clean, too much clogs it: a clean lift
+ *  between; else a partial one (a weaker card) */
+export const POWDER = { min: 900, max: 1900, cap: 2800 } as const;
+export const liftClean = (ms: number) => ms >= POWDER.min && ms <= POWDER.max;
+/** The UV's cells (ms of light; spares at the agency's reception) */
+export const UV_CELLS_MS = 10 * 60_000;
+/** Does `who` notice clue `c` now (the server's, a few times a second)? `yaw`: the way they face (rad) */
+export function notices(
+  c: Pick<Clue, "x" | "y" | "level" | "tool" | "faint">,
+  who: { x: number; y: number; level: number; yaw: number },
+  s: { lit: boolean; uv: boolean; held: string },
+): boolean {
+  if (c.level !== who.level) return false;
+  const d = Math.hypot(c.x - who.x, c.y - who.y);
+  const k = c.faint ? 0.5 : 1;
+  const a = Math.atan2(c.y - who.y, c.x - who.x);
+  const off = Math.abs(Math.atan2(Math.sin(a - who.yaw), Math.cos(a - who.yaw)));
+  if (c.tool === "uv") return s.uv && d <= CLUE_REACH.uv * 1.3 * k && off <= NOTICE.uvCone;
+  if (c.tool === "meter" || c.tool === "recorder") return s.held === c.tool && d <= NOTICE.held * k;
+  // (right on top of it, it's seen whichever way they face)
+  return d <= (s.lit ? NOTICE.lit : NOTICE.dark) * k && (off <= NOTICE.cone || d < 0.9);
+}
+
 // ── the matrix (plan 172 phase 2, F1a) ──────────────────────────────────────────────────────────────────────────
 /** Six kinds of evidence, each read by its tool, each left by exactly two creatures — two true kinds name one. */
 export const EVIDENCE = ["cold", "lamps", "prints", "residue", "voice", "insects"] as const;
@@ -658,6 +685,10 @@ export interface CaseRun {
   /** (plan 172 phase 10) fights lost to it; the lair it moved to after the first */
   losses?: number;
   lair2?: Place;
+  /** (plan 172 phase 1) what's caught their eye, not yet worked (ids) — nothing else unfound is in the view; print
+   *  lifts that came up partial (a weaker card) */
+  noticed?: string[];
+  partial?: string[];
   /** (plan 172 phase 2) the planted evidence taken for true (strung to "what", its cause not found) */
   fooled?: boolean;
   /** (plan 172 phase 7) what the armoury issued, by detective (uid) */
@@ -858,7 +889,17 @@ export function toolsFor(
 
 // ── the write-up's grade (plan 155 phase 7) ──────────────────────────────────────────────────────────────────────
 export type GradeLetter = "A" | "B" | "C" | "D";
-export const GRADE_PART_IDS = ["wrong", "verdicts", "stretch", "photos", "hurt", "freed", "lost", "plant"] as const;
+export const GRADE_PART_IDS = [
+  "wrong",
+  "verdicts",
+  "stretch",
+  "photos",
+  "hurt",
+  "freed",
+  "lost",
+  "plant",
+  "lifts",
+] as const;
 export type GradePartId = (typeof GRADE_PART_IDS)[number];
 export interface Grade {
   letter: GradeLetter;
@@ -878,6 +919,7 @@ export const GRADE_PART_NAME: Record<GradePartId, L> = {
   freed: ["The taken left at its lair", "Quem foi levado deixado no covil"],
   lost: ["Fights lost to it (it moved lair)", "Lutas perdidas para a coisa (mudou de covil)"],
   plant: ["A false trace taken for true", "Um vestígio falso tomado por verdadeiro"],
+  lifts: ["Prints lifted badly", "Digitais mal levantadas"],
 };
 /** The multiplier of the solve's and the facing's pay by grade */
 export const GRADE_PAY: Record<GradeLetter, number> = { A: 1, B: 0.85, C: 0.7, D: 0.55 };
@@ -893,6 +935,8 @@ export function gradeOf(run: CaseRun, saved = !!run.freed): Grade {
       n: run.wrong + (run.reopened ?? 0) + theoryWrongs(run).length,
       pts: -12 * (run.wrong + (run.reopened ?? 0) + theoryWrongs(run).length),
     },
+    // (plan 172 phase 1) prints lifted badly
+    { id: "lifts", n: (run.partial ?? []).length, pts: -3 * (run.partial ?? []).length },
     // (plan 172 phase 2) the planted evidence taken for true
     { id: "plant", n: run.fooled ? 1 : 0, pts: run.fooled ? -8 : 0 },
     // (plan 172 phase 10) a fight lost to it
@@ -2145,6 +2189,8 @@ export interface CaseView {
     /** (plan 172 phase 2) the evidence it is (found); faint: noticed from half as far */
     ev?: Evidence;
     faint?: boolean;
+    /** (plan 172 phase 1) a print lifted badly: a weaker card */
+    partial?: boolean;
   })[];
   people: {
     npc: string;
@@ -2197,6 +2243,8 @@ export interface CaseView {
   matrix?: boolean;
   /** (plan 172 phase 2) the creatures' files this detective has read at the agency's shelf (the matrix's rows) */
   profiles: CreatureKind[];
+  /** (plan 172 phase 1) how many clues there were — only on the write-up */
+  cluesAll?: number;
 }
 export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = []): CaseView {
   const d = run.def;
@@ -2213,20 +2261,24 @@ export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = []): Ca
     brief: d.brief,
     client: d.client,
     scene: d.scene,
-    clues: d.clues.map((c) => ({
-      id: c.id,
-      kind: c.kind,
-      x: c.x,
-      y: c.y,
-      z: c.z,
-      level: c.level,
-      tool: c.tool,
-      ...(c.prop ? { prop: c.prop } : {}),
-      found: found.has(c.id),
-      photo: run.photos.includes(c.id),
-      ...(found.has(c.id) ? { name: c.name, text: c.text, ...(c.ev ? { ev: c.ev } : {}) } : {}),
-      ...(c.faint ? { faint: true } : {}),
-    })),
+    // (plan 172 phase 1: an unfound thing's place is the server's till it's caught the eye)
+    clues: d.clues
+      .filter((c) => found.has(c.id) || (run.noticed ?? []).includes(c.id))
+      .map((c) => ({
+        id: c.id,
+        kind: c.kind,
+        x: c.x,
+        y: c.y,
+        z: c.z,
+        level: c.level,
+        tool: c.tool,
+        ...(c.prop ? { prop: c.prop } : {}),
+        found: found.has(c.id),
+        photo: run.photos.includes(c.id),
+        ...(found.has(c.id) ? { name: c.name, text: c.text, ...(c.ev ? { ev: c.ev } : {}) } : {}),
+        ...(c.faint ? { faint: true } : {}),
+        ...((run.partial ?? []).includes(c.id) ? { partial: true } : {}),
+      })),
     people: d.people.map((p) => ({
       npc: p.npc,
       name: p.name,
@@ -2279,6 +2331,7 @@ export function viewOf(run: CaseRun, profiles: readonly CreatureKind[] = []): Ca
     pay: d.pay,
     armed: Object.keys(run.issued ?? {}).map(Number),
     profiles: [...profiles],
+    ...(won ? { cluesAll: d.clues.length } : {}),
   };
 }
 

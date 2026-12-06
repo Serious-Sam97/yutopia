@@ -414,3 +414,22 @@ phase, with what's still left.
   in the hand (`person3d.ts` is another session's — phase 16) and are "hold, E" like the glass; the shelf is a
   button in the notebook that works anywhere in the HQ, not a thing in a room; the old lore texts still mention
   each creature's old marks.
+
+### Phase 1 — the search
+
+- **The server keeps the clues.** `viewOf` sends only what's found or *noticed* (`run.noticed`); how many there are
+  is said only on the write-up (`cluesAll`). `noticeTick` (every 300 ms, server): shared `notices()` — the eye
+  within 6 m in light (day, or the torch on), 3 m without, within 0.6 rad of the way they face (underfoot: any
+  way); a UV thing only in the UV's beam; the meter's and the recorder's within 5 m of the tool held (the needle
+  falls whichever way you face); a faint one from half as far. `case:notice` → a soft stroke, no icon. `case:look`
+  refuses a clue that hasn't been noticed (an id tried blind is nothing).
+- **The powder** is a measure: E shakes it on (a stroke every 450 ms, heard), E again lifts — 0.9–1.9 s is a clean
+  lift (`POWDER`, `liftClean`); less or more is a **partial lift**: a weaker card (said on it) and −3 on the
+  write-up ("lifts"). Left 2.8 s it lifts itself, clogged.
+- **UV cells**: ten minutes of light a set (`UV_CELLS_MS`), flat → the UV goes off and says so; fresh ones with the
+  kit at the reception.
+- The notebook no longer counts what's left to find.
+- **Left:** the glass as a view (a zoom, a focus pulled), the brush stroked with the mouse along the ridges, the
+  thing held and turned with the mouse, the crouch clip, the head turning to what's noticed; the meter's needle and
+  the recorder's tape scrubbed (both are "hold it, E"); tents and tape as objects everyone sees; noticing is by the
+  body's facing, not the camera's ray (no occlusion: a thing behind a wall in the cone is noticed).

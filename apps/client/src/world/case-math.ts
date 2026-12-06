@@ -150,14 +150,10 @@ export function clueShown(c: ClueAt, me: Me, hand: Hand): "marker" | "glint" | "
     return hand.torch && hand.uv && d <= CLUE_REACH.uv * 1.3 && offFacing(me, hand.yaw, c.x, c.y) <= UV_CONE * 1.2
       ? "uv"
       : null;
-  // (plan 172 phases 1, 19: no shimmer for being near — it's noticed: looked toward, close, closer in the dark)
-  return d <= (hand.torch ? NOTICE.lit : NOTICE.dark) && offFacing(me, hand.yaw, c.x, c.y) <= NOTICE.cone
-    ? "glint"
-    : null;
+  // (plan 172 phase 1: an unfound thing in my case's view IS one that's caught my eye — the server's noticing; it
+  // glints till it's worked)
+  return d <= 14 ? "glint" : null;
 }
-/** (plan 172) A thing not yet found catches the eye: within (m) with a light on it or without, and this far off the
- *  way I look (rad) */
-export const NOTICE = { lit: 6, dark: 3, cone: 0.6 } as const;
 
 /** The scene's tape: posts round it (its middle, its reach), every ~`gap` m, at least 8. */
 export function tapeRing(scene: { x: number; y: number; r: number }, gap = 4): { x: number; y: number }[] {

@@ -220,7 +220,7 @@ export function MindPlace({ objectId }: { objectId: string }) {
           <div className={s.body}>
             <div className={s.col} style={{ flex: 1 }}>
               <div className={s.lane}>
-                {pt ? "Pistas" : "Clues"} · {found.length}/{v.clues.length}
+                {pt ? "Pistas" : "Clues"} · {found.length}
               </div>
               {found.map((c) => (
                 <div key={c.id} className={s.card} data-mind-clue={c.id}>
@@ -241,8 +241,8 @@ export function MindPlace({ objectId }: { objectId: string }) {
               {left > 0 && (
                 <div className={`${s.card} ${s.dark}`}>
                   {pt
-                    ? `${left} ainda por achar. Perto de uma, um sino toca — mais rápido quanto mais perto.`
-                    : `${left} still to find. Near one, a chime rings — quicker the nearer.`}
+                    ? `${left} vista(s), ainda por examinar. O resto, se houver, é procurar: olhe em volta, de perto, com luz — e com o que cada coisa pede.`
+                    : `${left} noticed, not yet worked. The rest, if there's any, is looking: about you, close, in light — and with what each thing wants.`}
                 </div>
               )}
             </div>
@@ -589,7 +589,7 @@ export function MindPlace({ objectId }: { objectId: string }) {
                 <div className={s.row}>
                   <span className={`${s.chip} ${s.ok}`}>{fmtMoney(v.paid ?? v.pay)}</span>
                   <span className={s.chip}>
-                    {found.length}/{v.clues.length} {pt ? "pistas" : "clues"}
+                    {found.length}/{v.cluesAll ?? v.clues.length} {pt ? "pistas" : "clues"}
                   </span>
                   {v.taken.length > 0 && (
                     <span className={`${s.chip} ${v.freed ? s.ok : s.bad}`}>

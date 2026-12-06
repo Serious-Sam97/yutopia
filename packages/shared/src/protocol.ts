@@ -392,7 +392,8 @@ export interface ClientMessages {
   "case:kit": Record<string, never>;
   "case:hold": { tool: KitItem | null };
   "case:uv": { on: boolean };
-  "case:look": { clue: string };
+  /** (`ms`, plan 172 phase 1: how long the powder was shaken on — the print kit's lift) */
+  "case:look": { clue: string; ms?: number };
   "case:photo": { clues: string[] };
   "case:ask": { id: string };
   "case:judge": { id: string; v: Verdict; proof?: string };
@@ -1290,6 +1291,8 @@ export interface ServerMessages {
   "case:offer": { id: string; title: L; brief: L; client: { npc: string; name: string }; until: number } | null;
   "case:wall": CaseView | null;
   "case:found": { clue: string; name: L; text: L };
+  /** (plan 172 phase 1) something's caught my eye (its place comes with the case) */
+  "case:notice": { clue: string };
   "case:won": { pay: number; truth: L; saved: string[]; held?: string[]; grade?: Grade };
   "case:uv": { on: boolean };
   // (plan 155) whose torches are on UV (sessions — each sees the others' violet beams); a clue dusted near me (its

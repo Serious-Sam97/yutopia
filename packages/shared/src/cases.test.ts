@@ -23,9 +23,13 @@ import {
   judge,
   kindsFor,
   lairOf,
+  liftClean,
   lostFacts,
   NEEDS,
+  NOTICE,
   newRun,
+  notices,
+  POWDER,
   parseWritten,
   payOf,
   paySaved,
@@ -538,4 +542,39 @@ test("plan 172: the matrix — two true kinds name the creature, the plant makes
   run.pins = [one.id];
   run.links.what = [one.id];
   assert.equal(answer(run, "what", d.creature.kind), "linked");
+});
+
+test("plan 172: the search — an unfound thing isn't in the view till it's noticed; noticed by the eye in light, close and faced; the UV's, the meter's by their tool; the faint from half as far; the powder's measure", () => {
+  const d = generateCase("se", 9, "missing", world);
+  assert.ok(d);
+  const run = newRun(d, 1, "A", 0);
+  assert.equal(viewOf(run).clues.length, 0);
+  run.noticed = [d.clues[0].id];
+  const v = viewOf(run);
+  assert.deepEqual(
+    v.clues.map((c) => [c.id, c.found]),
+    [[d.clues[0].id, false]],
+  );
+  assert.equal(v.clues[0].name, undefined, "noticed: where it is, not what it says");
+  assert.equal(v.cluesAll, undefined, "how many there are isn't said");
+  const who = { x: 0, y: 0, level: 0, yaw: 0 };
+  const bare = { lit: true, uv: false, held: "" };
+  const c = (x: number, y: number, tool: "eye" | "uv" | "meter", faint = false) => ({ x, y, level: 0, tool, faint });
+  assert.equal(notices(c(4, 0, "eye"), who, bare), true);
+  assert.equal(notices(c(4, 0, "eye"), who, { ...bare, lit: false }), false, "too far in the dark");
+  assert.equal(notices(c(2, 0, "eye"), who, { ...bare, lit: false }), true);
+  assert.equal(notices(c(-4, 0, "eye"), who, bare), false, "behind");
+  assert.equal(notices(c(0.5, 0.3, "eye"), { ...who, yaw: Math.PI }, bare), true, "underfoot");
+  assert.equal(notices(c(4, 0, "eye", true), who, bare), false, "the faint one: from half as far");
+  assert.equal(notices(c(NOTICE.lit / 2 - 0.2, 0, "eye", true), who, bare), true);
+  assert.equal(notices(c(4, 0, "uv"), who, bare), false);
+  assert.equal(notices(c(4, 0, "uv"), who, { ...bare, uv: true }), true);
+  assert.equal(notices(c(4, 0, "meter"), who, bare), false);
+  assert.equal(notices(c(-4, 0, "meter"), who, { ...bare, held: "meter" }), true, "the needle falls whichever way");
+  assert.equal(notices(c(4, 0, "eye"), { ...who, level: 2 }, bare), false);
+  assert.equal(liftClean(POWDER.min - 1), false);
+  assert.equal(liftClean((POWDER.min + POWDER.max) / 2), true);
+  assert.equal(liftClean(POWDER.max + 1), false);
+  run.partial = ["c2"];
+  assert.equal(gradeOf(run).parts.find((q) => q.id === "lifts")?.pts, -3);
 });

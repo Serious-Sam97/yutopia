@@ -33,7 +33,10 @@ import {
   kindsFor,
   type L,
   lairOf,
+  liftClean,
   newRun,
+  notices,
+  POWDER,
   parseWritten,
   paySaved,
   payWon,
@@ -48,6 +51,7 @@ import {
   theoryOf,
   theoryRight,
   toolsFor,
+  UV_CELLS_MS,
   type Verdict,
   viewOf,
   WAR_ROOM,
@@ -178,6 +182,7 @@ registerFeature((room: WorldRoom) => {
   const offers = new Map<number, Offer>();
   const nextOffer = new Map<number, number>();
   const declined = new Map<number, number>();
+  let noticeAt = 0;
   const read = new Map<number, CreatureKind[]>();
   const outs = new Map<string, Out>(); // by case id
   const uv = new Set<string>(); // sessions with the torch's UV on
@@ -593,7 +598,16 @@ registerFeature((room: WorldRoom) => {
     // (plan 172 phase 15: the meter and the recorder from Senior)
     const senior = rankNow(p) >= gate(DET_RANK.senior);
     const lack = KIT_ITEMS.filter((t) => count(inv, t) < 1 && (senior || !SENIOR_KIT.includes(t)));
-    if (!lack.length) return say(p, bi("You've the whole kit.", "Você já tem o kit todo."));
+    // (plan 172 phase 1: fresh cells for the UV with it)
+    const flat = (cells.get(p.uid) ?? UV_CELLS_MS) < UV_CELLS_MS * 0.5;
+    cells.delete(p.uid);
+    if (!lack.length)
+      return say(
+        p,
+        flat
+          ? bi("Fresh cells for the UV.", "Células novas para o UV.")
+          : bi("You've the whole kit.", "Você já tem o kit todo."),
+      );
     for (const t of lack) {
       const got = room.survival?.gift(p.sid, [{ id: t, n: 1 }]) ?? [];
       if (!got.some((g) => g.id === t && g.n > 0)) room.survival?.drop(t, 1, p.x, p.y, p.level, 0, p.uid);
@@ -628,6 +642,15 @@ registerFeature((room: WorldRoom) => {
     const p = ready(client);
     if (!p) return;
     // (plan 172 phase 15: the UV's an Investigator's)
+    if (m?.on && (cells.get(p.uid) ?? UV_CELLS_MS) <= 0)
+      return say(
+        p,
+        bi(
+          "The UV's cells are flat. Spares at the agency's reception.",
+          "As células do UV acabaram. Há reservas na recepção da agência.",
+        ),
+        "warn",
+      );
     if (m?.on && rankNow(p) < gate(DET_RANK.uv))
       return say(
         p,
@@ -654,6 +677,8 @@ registerFeature((room: WorldRoom) => {
     const run = caseFor(p);
     const c = run ? clueOf(run.def, String(m?.clue ?? "")) : null;
     if (!run || !c || run.found.includes(c.id) || p.level !== c.level) return;
+    // (plan 172 phase 1: only what's caught the eye can be worked — an id tried blind is nothing)
+    if (!(run.noticed ?? []).includes(c.id)) return;
     const d = Math.hypot(p.x - c.x, p.y - c.y);
     if (d > CLUE_REACH[c.tool] + 0.4) return;
     // (plan 172 phase 19: what it's like, never the tool for it)
@@ -678,10 +703,71 @@ registerFeature((room: WorldRoom) => {
         ),
         "warn",
       );
+    // (plan 172 phase 1) the powder: too little or too much — a partial lift, a weaker card
+    const ms = Number(m?.ms);
+    const partial = c.tool === "printkit" && Number.isFinite(ms) && !liftClean(ms);
+    if (partial) (run.partial ??= []).push(c.id);
     run.found.push(c.id);
-    room.send(client, "case:found", { clue: c.id, name: c.name, text: c.text });
+    room.send(client, "case:found", {
+      clue: c.id,
+      name: c.name,
+      text: partial
+        ? [
+            `A partial lift — ${ms < POWDER.min ? "too little powder" : "the powder's clogged it"}. ${c.text[0]}`,
+            `Um levantamento parcial — ${ms < POWDER.min ? "pó de menos" : "o pó empastou"}. ${c.text[1]}`,
+          ]
+        : c.text,
+    });
     touched(run);
   });
+  /** (plan 172 phase 1, F3a) The search: a few times a second, what each detective on a case has caught sight of —
+   *  by their place, the way they face, the light, the UV and what they hold. The client's never told where an
+   *  unfound thing is before this. */
+  const noticeTick = () => {
+    const day = room.state.hour >= 7 && room.state.hour < 18;
+    for (const run of new Set(runs.values())) {
+      if (run.stage === "won" || run.stage === "lapsed") continue;
+      const left = run.def.clues.filter((c) => !run.found.includes(c.id) && !(run.noticed ?? []).includes(c.id));
+      if (!left.length) continue;
+      let any = false;
+      for (const q of members(run)) {
+        if (q.downAt || q.busy.startsWith("drive:") || q.busy.startsWith("ride:")) continue;
+        const who = { x: q.x, y: q.y, level: q.level, yaw: byteToYaw(q.yaw) };
+        const st = { lit: day || q.torch, uv: q.torch && uv.has(q.sid), held: q.held };
+        for (const c of left) {
+          if ((run.noticed ?? []).includes(c.id) || !notices(c, who, st)) continue;
+          (run.noticed ??= []).push(c.id);
+          any = true;
+          const cc = clientOf(q);
+          if (cc) room.send(cc, "case:notice", { clue: c.id });
+        }
+      }
+      if (any) touched(run);
+    }
+  };
+  /** (phase 1) the UV's cells: ten minutes of light a set — spares with the kit, at the reception */
+  const cells = new Map<number, number>();
+  const cellsTick = (dtMs: number) => {
+    for (const sid of [...uv]) {
+      const q = room.state.players.get(sid);
+      if (!q?.torch) continue;
+      const left = (cells.get(q.uid) ?? UV_CELLS_MS) - dtMs;
+      cells.set(q.uid, left);
+      if (left > 0) continue;
+      uv.delete(sid);
+      const cc = clientOf(q);
+      if (cc) room.send(cc, "case:uv", { on: false });
+      sendUvs();
+      say(
+        q,
+        bi(
+          "The UV's cells are flat. Spares at the agency's reception.",
+          "As células do UV acabaram. Há reservas na recepção da agência.",
+        ),
+        "warn",
+      );
+    }
+  };
   // (plan 155) the powder's puff, seen by whoever's near the one dusting
   room.on("case:dust", (client, m) => {
     const p = ready(client);
@@ -1686,6 +1772,11 @@ registerFeature((room: WorldRoom) => {
       if (now - viewsAt >= 500) {
         viewsAt = now;
         if (outs.size) viewsTick();
+      }
+      if (now - noticeAt >= 300) {
+        if (uv.size && noticeAt) cellsTick(now - noticeAt);
+        noticeAt = now;
+        if (runs.size) noticeTick();
       }
       if (now - slowAt >= 1000) {
         emptyTick();

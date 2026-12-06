@@ -104,6 +104,8 @@ export function caseMessages(room: Room, c: CaseHost) {
       if (hud.get().caseFound?.at === at) hud.set({ caseFound: null });
     }, 9000);
   });
+  // (plan 172 phase 1) something's caught my eye: a soft stroke — no icon, no word
+  room.onMessage("case:notice", () => brush(1));
   room.onMessage("case:won", (m: ServerMessages["case:won"]) => {
     const at = Date.now();
     hud.set({ caseWon: { ...m, at } });
@@ -538,7 +540,23 @@ export function caseAct(c: CaseHost, kind: string, id: string): boolean {
 
 // ── (plan 155) dusting: the kit's brush on it a moment (the powder, the strokes — others near see the puff), then
 // looked at ──
-let dusting: { id: string; until: number } | null = null;
+// (plan 172 phase 1) The powder's a measure: E shakes it on (a stroke heard every 450 ms), E again lifts — two to
+// four strokes is a clean lift (shared POWDER); fewer shows nothing whole, more clogs it; left too long it lifts
+// itself, clogged.
+let dusting: {
+  id: string;
+  at: number;
+  tick: ReturnType<typeof setInterval>;
+  cap: ReturnType<typeof setTimeout>;
+} | null = null;
+function lift(c: CaseHost) {
+  if (!dusting) return;
+  const { id, at, tick, cap } = dusting;
+  clearInterval(tick);
+  clearTimeout(cap);
+  dusting = null;
+  c.send("case:look", { clue: id, ms: Math.round(performance.now() - at) });
+}
 function look(c: CaseHost, id: string) {
   const v = workingCase(c);
   const q = v?.clues.find((x) => x.id === id);
@@ -547,19 +565,25 @@ function look(c: CaseHost, id: string) {
     c.send("case:look", { clue: id });
     return;
   }
-  const now = performance.now();
-  if (dusting && now < dusting.until) return;
-  dusting = { id, until: now + DUST_MS };
+  if (dusting) {
+    if (dusting.id === id) lift(c);
+    return;
+  }
   c.send("case:dust", { clue: id });
   c3?.dust(q.x, q.y, q.z);
-  brush(3);
-  lampFeed(pt() ? "Passando o pó…" : "Dusting…", "info");
-  setTimeout(() => {
-    if (dusting?.id === id) dusting = null;
-    c.send("case:look", { clue: id });
-  }, DUST_MS);
+  brush(1);
+  lampFeed(pt() ? "Pó… (E de novo para levantar a digital)" : "Powder… (E again to lift the print)", "info");
+  dusting = {
+    id,
+    at: performance.now(),
+    tick: setInterval(() => {
+      brush(1);
+      c3?.dust(q.x, q.y, q.z);
+    }, 450),
+    cap: setTimeout(() => lift(c), POWDER_CAP),
+  };
 }
-const DUST_MS = 1300;
+const POWDER_CAP = 2800;
 
 /** (plan 155) The waypoint to a person of my case (their last place the server sent), or back to the case's own */
 export function caseWaypoint(to: { x: number; y: number; name: string } | null) {

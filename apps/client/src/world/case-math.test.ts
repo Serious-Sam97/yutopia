@@ -110,11 +110,9 @@ test("looking: the right thing in hand, the UV lit and faced", () => {
   });
   // drawn: found — a marker; near — a glint; UV — only in its beam
   assert.equal(clueShown(clue("a", 2, 0, "eye", true), me, bare), "marker");
-  // (plan 172: noticed — looked toward and close; not for being near, and nearer still without a light)
-  assert.equal(clueShown(clue("a", 2, 0, "eye"), me, bare), "glint");
-  assert.equal(clueShown(clue("a", 4, 0, "eye"), me, bare), null, "too far in the dark");
-  assert.equal(clueShown(clue("a", 4, 0, "eye"), me, { ...bare, torch: true }), "glint");
-  assert.equal(clueShown(clue("a", -2, 0, "eye"), me, bare), null, "behind me");
+  // (plan 172 phase 1: what's in the view unfound has caught my eye — the server's noticing; it glints)
+  assert.equal(clueShown(clue("a", 4, 0, "eye"), me, bare), "glint");
+  assert.equal(clueShown(clue("a", -2, 0, "eye"), me, bare), "glint");
   assert.equal(clueShown(clue("a", 20, 0, "eye"), me, bare), null);
   assert.equal(clueShown(uv, me, bare), null);
   assert.equal(clueShown(uv, me, { held: "", torch: true, uv: true, yaw: 0 }), "uv");

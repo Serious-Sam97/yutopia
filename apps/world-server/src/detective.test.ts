@@ -230,12 +230,30 @@ test("a God-mode case: brought, taken, its clues, its witness, the board, its cr
   await waitFor(() => has(a, "magnifier") > 0 && has(a, "printkit") > 0);
   // the clues: each with its own
   const cv = () => a.case as CaseView;
-  for (const cl of cv().clues) {
-    await standAt(a, cl.x - 0.6, cl.y, 0);
+  // (plan 172 phase 1) nothing unfound is in the view till it's caught the eye: the server's own list walked, each
+  // stood by — the UV's only once the UV's on it
+  assert.ok(cv().clues.length < 5, "no clue's place sent before it's noticed");
+  let blind = false;
+  const defClues = (r.cases?.runs() ?? []).find((q) => q.by === 14902)?.def.clues ?? [];
+  assert.ok(defClues.length >= 5);
+  for (const dc of defClues) {
+    await standAt(a, dc.x - 0.6, dc.y, 0);
+    // (a thing tried blind, by its id, before the eye's had it: nothing)
+    if (!blind && !cv().clues.some((q) => q.id === dc.id)) {
+      blind = true;
+      await standAt(a, dc.x + 9, dc.y, 0);
+      a.room.send("case:look", { clue: dc.id });
+      await sleep(500);
+      assert.ok(!cv().clues.some((q) => q.id === dc.id) && !a.found.includes(dc.id), "not to be had blind");
+      await standAt(a, dc.x - 0.6, dc.y, 0);
+    }
+    await waitFor(() => cv().clues.some((q) => q.id === dc.id), 4000, `${dc.id} noticed`);
+    const cl = cv().clues.find((q) => q.id === dc.id);
+    assert.ok(cl);
     const hold = cl.tool === "magnifier" || cl.tool === "printkit" ? cl.tool : null;
     if (hold) {
       a.room.send("case:look", { clue: cl.id });
-      await waitFor(() => a.toasts.some((t) => /magnifier|fingerprint/.test(t)), 3000, `${cl.id} wants its tool`);
+      await waitFor(() => a.toasts.some((t) => /Too fine|Smooth/.test(t)), 3000, `${cl.id} wants its tool`);
       a.room.send("case:hold", { tool: hold });
       await waitFor(() => me(a.room).held === hold);
     }
