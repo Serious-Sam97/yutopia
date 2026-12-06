@@ -352,6 +352,9 @@ export interface ClientMessages {
   "builder:hold": { tool: Tool | null };
   /** (plan 171 phase 1: where on the trunk — m above its foot — and how long the swing was drawn, ms) */
   "builder:chop": { cell: string; h?: number; draw?: number };
+  /** (plan 171 phase 2) "Timber!": the tree under my axe is about to go — its line shown, those near told, the town's
+   *  people clear of it */
+  "builder:shout": Record<string, never>;
   "builder:saw": Record<string, never>;
   "builder:millload": { car: string };
   "builder:tools": Record<string, never>;
@@ -1252,6 +1255,8 @@ export interface ServerMessages {
   // (plan 154) "Timber!" and its line; the saw's run (everyone's); the building sites (fence, scaffold, pile)
   "builder:timber": Timber;
   "builder:notch": import("./builder.ts").NotchSeen;
+  /** (plan 171 phase 2) a hung tree brought the rest of the way down: its cell */
+  "builder:lain": { cell: string };
   "builder:sawrun": SawRun;
   "builder:sites": Site[];
   // (plan 149) my case as I know it (null: none); an offer (a client with a case: null, gone); the War Room's wall (to

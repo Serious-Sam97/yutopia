@@ -14,6 +14,8 @@ import {
   HARDWARE_SELLS,
   isToolKind,
   LOG_KINDS,
+  leanOf,
+  leanSeen,
   PILE_CAR,
   PILE_REACH,
   pieceAt,
@@ -84,6 +86,9 @@ export function builderMessages(room: Room, c: BuilderHost) {
   // (plan 171 phase 1) a tree's notches, as they're cut
   room.onMessage("builder:notch", (m: ServerMessages["builder:notch"]) => {
     b3?.notch(m);
+  });
+  room.onMessage("builder:lain", (m: ServerMessages["builder:lain"]) => {
+    b3?.lain(m.cell);
   });
   room.onMessage("builder:timber", (m: ServerMessages["builder:timber"]) => {
     void ensure3d(c).then((b) => b?.timber(m));
@@ -385,6 +390,13 @@ function aimPoint(a: Aim): { x: number; y: number; z: number } {
   return { x: a.x, y: a.y, z: a.z };
 }
 
+/** (plan 171 phase 2) G with the axe in my hands and a tree under it: "Timber!" */
+export function builderKey(c: BuilderHost, e: KeyboardEvent): boolean {
+  if (e.code !== "KeyG" || e.repeat || heldOf(c) !== "axe" || !hud.get().builder?.chop) return false;
+  c.send("builder:shout", {});
+  return true;
+}
+
 /** The left button with a tool in my hands: its swing (before the dark's own mousedown — a gun's). */
 export function builderMouse(c: BuilderHost, e: MouseEvent): boolean {
   if (e.button !== 0) return false;
@@ -460,6 +472,15 @@ let b3Lang = false;
 export function builderTick(c: BuilderHost) {
   const self = hud.get().builder;
   const held = heldOf(c);
+  // (plan 171 phase 2: the plumb line — which way the tree under my axe leans, from where I look at it; nothing once
+  // my cuts have set its line)
+  let lean: ReturnType<typeof hud.get>["builderLean"] = "";
+  if (held === "axe" && self?.chop && !self.chop.set) {
+    const [ci, cj] = self.chop.cell.split(",").map(Number);
+    const look = lookYaw(c);
+    if (look !== null) lean = leanSeen(leanOf(ci, cj), look);
+  }
+  if (hud.get().builderLean !== lean) hud.set({ builderLean: lean });
   const near = c.level === 0 && Math.hypot(c.me.x - SAW.x, c.me.y - SAW.y) < 160;
   if (c.tp && (near || self?.contract || isToolKind(held))) void ensure3d(c);
   // (the signs' words in the game's language)

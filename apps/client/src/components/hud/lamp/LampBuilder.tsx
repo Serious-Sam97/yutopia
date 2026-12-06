@@ -13,6 +13,13 @@ import { useHud } from "@/world/store";
 // (plan 154) The card says the site's pile (planks on it of those its pieces want); the hammer's bar is its nails (a
 // blow each, the left button held); the saw's bar its run (each log), in Portuguese too.
 
+const LEAN = {
+  away: ["leans away from you", "pende pra longe de você"],
+  toward: ["leans toward you!", "pende pra cima de você!"],
+  left: ["leans left", "pende pra esquerda"],
+  right: ["leans right", "pende pra direita"],
+} as const;
+
 export function LampBuilder() {
   const self = useHud((s) => s.builder);
   const buildHammer = useHud((s) => s.buildHammer);
@@ -20,6 +27,8 @@ export function LampBuilder() {
   const order = useHud((s) => !!s.crime?.order);
   // (plan 171 phase 1) the axe drawn back: its meter — let go at the top for the hardest blow
   const draw = useHud((s) => s.builderDraw);
+  // (phase 2) the plumb line: which way it leans from where I look
+  const lean = useHud((s) => s.builderLean);
   const [, tick] = useState(0);
   // (when the hammer's act began: the server says only till when)
   const sawFrom = useRef<{ key: string; at: number }>({ key: "", at: 0 });
@@ -57,7 +66,7 @@ export function LampBuilder() {
                       : "in the notch"
             }`
           : ""
-      }${self.chop.set ? (pt ? " · linha marcada" : " · line set") : ""}`,
+      }${self.chop.set ? (pt ? " · linha marcada" : " · line set") : lean ? ` · ${LEAN[lean][pt ? 1 : 0]}` : ""}`,
       k: self.chop.k ?? self.chop.hits / self.chop.of,
     };
   else if (self && self.sawUntil > now) {

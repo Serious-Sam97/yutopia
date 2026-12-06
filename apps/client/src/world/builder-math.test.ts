@@ -175,3 +175,18 @@ test("the axe's draw and reach up the trunk are shared's (plan 171 phase 1)", as
   assert.deepEqual({ ...M.DRAW }, { ...F.DRAW });
   assert.deepEqual({ ...M.CUT_H }, { ...F.CUT_H });
 });
+
+test("a tree's lean is shared's; the plumb line reads it from where I look (plan 171 phase 2)", async () => {
+  const F = await import("@yutopia/shared/felling");
+  const M = await import("./builder-math");
+  for (const [a, b] of [
+    [3, 7],
+    [-12, 40],
+    [101, -9],
+  ])
+    assert.equal(M.leanOf(a, b), F.leanOf(a, b));
+  assert.equal(M.leanSeen(1, 1.2), "away");
+  assert.equal(M.leanSeen(1 + Math.PI, 1), "toward");
+  assert.equal(M.leanSeen(1 + Math.PI / 2, 1), "right");
+  assert.equal(M.leanSeen(1 - Math.PI / 2, 1), "left");
+});

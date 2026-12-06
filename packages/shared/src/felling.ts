@@ -40,6 +40,14 @@ export interface Cut {
   clean: number;
   at: number;
 }
+/** (phase 2) The way a tree leans — its own, by its cell (rad): where it goes when the cuts don't set its line. */
+export const leanOf = (ci: number, cj: number): number => ((((ci * 73856093) ^ (cj * 19349663)) >>> 0) % 6283) / 1000;
+/** (phase 2) A tree stopped by another's crown before this share of its height hangs up in it — to be cut again. */
+export const HUNG_UNDER = 0.6;
+/** The blows that bring a hung tree the rest of the way down; a barber chair's kick (hp); "Timber!" heard this far. */
+export const HUNG_BLOWS = 3;
+export const BARBER_HURT = 25;
+export const TIMBER_HEARD = 40;
 export const newCut = (): Cut => ({ face: null, back: null, clean: 0, at: 0 });
 export const cutDepth = (c: Cut): number => (c.face?.k ?? 0) + (c.back?.k ?? 0);
 const turn = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));

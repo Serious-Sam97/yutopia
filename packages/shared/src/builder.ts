@@ -476,6 +476,8 @@ export interface TreeFall {
   at: number;
   /** (plan 154 F2a) how far along its line it reaches before something stops it (m: its height if nothing) */
   reach?: number;
+  /** (plan 171 phase 2) hung up in another's crown: it leans there till it's cut again (`builder:lain`) */
+  hung?: boolean;
 }
 /** (plan 154) "Timber!" (`builder:timber`, to everyone): a tree about to go — its foot, the way it'll fall, how far
  *  (the warning line on the ground till it's down). */

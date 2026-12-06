@@ -774,6 +774,8 @@ export interface HudState {
   builder: import("@yutopia/shared/builder").BuilderSelf | null;
   /** (plan 171 phase 1) the axe drawn back: 0 not, 1 a full draw */
   builderDraw: number;
+  /** (plan 171 phase 2) the plumb line: which way the tree under my axe leans, as I look at it ("": none) */
+  builderLean: "" | "away" | "toward" | "left" | "right";
   builderBoard: { contracts: import("@yutopia/shared/builder").BoardContract[]; rank: number } | null;
   builderCosts: {
     build: import("@yutopia/shared/jobs").Economy["costs"]["build"];
@@ -1021,6 +1023,7 @@ const initial: HudState = {
   lockFeel: null,
   builder: null,
   builderDraw: 0,
+  builderLean: "",
   builderBoard: null,
   builderCosts: null,
   builderAboard: {},

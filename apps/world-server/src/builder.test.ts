@@ -207,6 +207,34 @@ test("(171) a face cut, then a back cut opposite: down at the hinge, along the f
   assert.ok(Math.cos(a.falls[0].yaw) < -0.95, "along the face: to the west, away from the back cut's feller");
 });
 
+test('(171) "Timber!" shows its line when called; a back cut with next to no face barber-chairs — the feller\'s hurt', async () => {
+  const a = await person(14872, 14872);
+  await hired(a);
+  const t = woodsTrees(4)[3];
+  const cell = treeCellKey(t);
+  // biome-ignore lint/suspicious/noExplicitAny: the line as sent
+  const lines: any[] = [];
+  // biome-ignore lint/suspicious/noExplicitAny: the line as sent
+  a.room.onMessage("builder:timber", (m: any) => lines.push(m));
+  a.room.send("builder:hold", { tool: "axe" });
+  await waitFor(() => me(a.room).held === "axe");
+  // a tap for a face (next to nothing), from the west
+  await standAt(a, t.x - 1.4, t.z);
+  a.room.send("builder:chop", { cell, h: 0.7, draw: 50 });
+  await sleep(600);
+  a.room.send("builder:shout", {});
+  await waitFor(() => lines.some((l) => l.cell === cell));
+  // the back cut, all the way
+  await standAt(a, t.x + 1.4, t.z);
+  const hp = me(a.room).hp;
+  for (let k = 0; k < 40 && !a.falls.length; k++) {
+    a.room.send("builder:chop", { cell, h: 0.7 });
+    await sleep(560);
+  }
+  assert.equal(a.falls[0]?.cell, cell, "it fell");
+  await waitFor(() => me(a.room).hp < hp);
+});
+
 test("hired by the foreman, the rack's tools; a tree felled with the axe falls, its stump laid, its logs to the saw", async () => {
   const a = await person(14801, 14801);
   assert.ok(a.room.state.npcs?.get(FOREMAN_ID), "the foreman at the yard");

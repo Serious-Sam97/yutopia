@@ -194,3 +194,12 @@ export function hardHatLook<T extends object>(sid: string, jobs: string | undefi
 export const DRAW = { min: 400, max: 900 } as const;
 /** Where on a trunk a blow may land (m above its foot). */
 export const CUT_H = { min: 0.25, max: 1.5 } as const;
+/** (plan 171 phase 2) shared felling.ts leanOf: the way a tree leans, by its cell (rad) */
+export const leanOf = (ci: number, cj: number): number => ((((ci * 73856093) ^ (cj * 19349663)) >>> 0) % 6283) / 1000;
+/** The plumb line's word: a lean (rad) as seen by one looking along `look` (rad) — away, toward them, to a side. */
+export function leanSeen(lean: number, look: number): "away" | "toward" | "left" | "right" {
+  const d = Math.atan2(Math.sin(lean - look), Math.cos(lean - look));
+  if (Math.abs(d) < Math.PI / 4) return "away";
+  if (Math.abs(d) > (3 * Math.PI) / 4) return "toward";
+  return d > 0 ? "right" : "left";
+}

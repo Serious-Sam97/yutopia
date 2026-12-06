@@ -95,14 +95,20 @@ import {
 } from "@yutopia/shared/builder";
 import {
   BACK_COUNTS,
+  BARBER_HURT,
+  barberChair,
   type Cut,
   cutDepth,
   drawPower,
   fallLine,
   HINGE_AT,
+  HUNG_BLOWS,
+  HUNG_UNDER,
+  leanOf,
   lineSet,
   newCut,
   blow as strike,
+  TIMBER_HEARD,
 } from "@yutopia/shared/felling";
 import {
   BUILDINGS,
@@ -216,6 +222,11 @@ interface Fall {
   by: number;
   hurt: boolean;
   reach: number;
+  /** (plan 171 phase 2) hung in another's crown: it waits there, cut at again (the blows so far) */
+  hung?: boolean;
+  blows?: number;
+  /** "Timber!" was called for it: the town's people got clear */
+  called?: boolean;
 }
 /** a tree under the axe: how far felled (0–1: each swing its share by the swinger's rank), since, its way down */
 interface Chop {
@@ -223,6 +234,8 @@ interface Chop {
   at: number;
   yaw: number | null;
   timber: boolean;
+  /** (plan 171 phase 2) "Timber!" called by its feller */
+  called?: boolean;
   /** (plan 171 phase 1) where it's been cut: the face, the back, the run of clean blows */
   cut: Cut;
 }
@@ -256,9 +269,6 @@ interface Saved {
   /** (plan 154) who lives in each town house built */
   homes?: Record<string, { name: string; look: string; x: number; y: number }>;
 }
-
-/** (plan 171 phase 1) the way a tree leans — its own, by its cell (rad) */
-const leanOf = (ci: number, cj: number): number => ((((ci * 73856093) ^ (cj * 19349663)) >>> 0) % 6283) / 1000;
 
 registerFeature((room: WorldRoom) => {
   const cuts = new Map<string, number>(); // cell → when felled
@@ -722,6 +732,22 @@ registerFeature((room: WorldRoom) => {
       .map(Number);
     if (!Number.isInteger(ci) || !Number.isInteger(cj)) return;
     const cell = `${ci},${cj}`;
+    // (plan 171 phase 2: a hung tree cut at again — a few blows and it comes the rest of the way down)
+    const hung = falls.find((f) => f.cell === cell && f.hung);
+    if (hung) {
+      if (Math.hypot(p.x - hung.tree.x, p.y - hung.tree.z) > TOOL_REACH + treeSize(hung.tree).r + 0.4) return;
+      s.swingAt = now;
+      swung(p);
+      hung.blows = (hung.blows ?? 0) + 1;
+      if (hung.blows >= HUNG_BLOWS) {
+        hung.hung = false;
+        hung.at = now - FALL_MS;
+        hung.hurt = false;
+        room.broadcastMsg("builder:lain", { cell });
+        say(p, "It's down.", "Caiu.");
+      }
+      return;
+    }
     if (falls.some((f) => f.cell === cell)) return;
     const t = treeAtCell(cell);
     if (!t) return;
@@ -803,7 +829,7 @@ registerFeature((room: WorldRoom) => {
     s.chopAt = now;
     if (done) {
       chops.delete(cell);
-      fell(p, cell, t, now, ch.yaw ?? fallLine(ch.cut, leanOf(ci, cj), Math.random() * 2 - 1).yaw);
+      fell(p, cell, t, now, ch.yaw ?? fallLine(ch.cut, leanOf(ci, cj), Math.random() * 2 - 1).yaw, ch);
     }
     sendSelf(p);
     // (whoever else is at this tree: their bar moves on too)
@@ -814,15 +840,54 @@ registerFeature((room: WorldRoom) => {
         if (q) sendSelf(q);
       }
   });
-  const fell = (p: Player, cell: string, t: Tree, now: number, way: number | null) => {
+  /** (plan 171 phase 2) "Timber!": the tree under their axe — its line for everyone, said to those who can hear */
+  room.on("builder:shout", (client) => {
+    const p = ready(client);
+    const s = p ? selfOf(p.uid) : null;
+    const cell = s?.chop?.cell;
+    const ch = cell ? chops.get(cell) : null;
+    const t = cell ? treeAtCell(cell) : null;
+    if (!p || !cell || !ch || !t || ch.called) return;
+    const [ci, cj] = cell.split(",").map(Number);
+    ch.called = true;
+    ch.timber = true;
+    ch.yaw = fallLine(ch.cut, leanOf(ci, cj), Math.random() * 2 - 1).yaw;
+    const tm: Timber = { cell, x: t.x, z: t.z, yaw: ch.yaw, len: fallReach(t, ch.yaw, inTheWay(cell)), at: Date.now() };
+    room.broadcastMsg("builder:timber", tm);
+    for (const q of players())
+      if (q.level === 0 && Math.hypot(q.x - t.x, q.y - t.z) < TIMBER_HEARD)
+        say(q, `${p.name}: Timber!`, `${p.name}: Madeira!`, "warn");
+  });
+  const fell = (p: Player, cell: string, t: Tree, now: number, way: number | null, ch?: Chop) => {
     const yaw = way ?? fallYaw(t, p.x, p.y, (Math.random() - 0.5) * 0.5);
     cuts.set(cell, now);
     layCuts(now);
     if (t.s > SAPLING_MAX) {
-      const reach = fallReach(t, yaw, inTheWay(cell));
-      const f: TreeFall = { cell, x: t.x, z: t.z, y: t.y, kind: t.kind, s: t.s, ry: t.ry, yaw, at: now, reach };
+      const way2 = inTheWay(cell);
+      const reach = fallReach(t, yaw, way2);
+      // (plan 171 phase 2: stopped short by another's crown — not a wall — it hangs up there)
+      const { h } = treeSize(t);
+      const sx = t.x + Math.cos(yaw) * (reach + 0.2);
+      const sz = t.z + Math.sin(yaw) * (reach + 0.2);
+      const stopper = treeAtCell(treeCellKey({ x: sx, z: sz }));
+      const hung = reach < h * HUNG_UNDER && !!stopper && stopper.s > SAPLING_MAX;
+      const f: TreeFall = { cell, x: t.x, z: t.z, y: t.y, kind: t.kind, s: t.s, ry: t.ry, yaw, at: now, reach, hung };
       room.broadcastMsg("builder:fall", f);
-      falls.push({ cell, tree: t, yaw, at: now, by: p.uid, hurt: false, reach });
+      falls.push({ cell, tree: t, yaw, at: now, by: p.uid, hurt: false, reach, hung, called: !!ch?.called });
+      if (hung)
+        say(p, "It's hung up in another tree — cut at it again.", "Enganchou em outra árvore — corte de novo.", "warn");
+      // (a back cut with next to no face: it splits up the trunk and the butt kicks back at its feller)
+      if (ch && barberChair(ch.cut) && !(p.admin && hasPower(p.powers, "unhurt"))) {
+        room.survival?.hurt(p.sid, BARBER_HURT);
+        p.fellAt = now;
+        p.fellYaw = Math.atan2(p.y - t.z, p.x - t.x);
+        say(
+          p,
+          "It barber-chaired — no face cut: the butt kicked back at you.",
+          "Rachou pra cima — sem a boca: o pé da árvore coiceou em você.",
+          "warn",
+        );
+      }
     }
     if (onDuty(p)) void room.jobs?.done(p, "builder", 0, XP.fell);
   };
@@ -842,7 +907,32 @@ registerFeature((room: WorldRoom) => {
           q.fellYaw = f.yaw;
           say(q, "A falling tree hit you!", "Uma árvore caiu em cima de você!", "warn");
         }
+        // (plan 171 phase 2: and the town's people under it — unless "Timber!" was called: they got clear —, an animal
+        // on its line, a parked car's alarm)
+        const by = playerOf(f.by);
+        if (by && !f.called)
+          for (const n of room.state.npcs.values()) {
+            if (n.level !== 0 || !underFallTo(f.tree, f.yaw, n.x, n.y, f.reach)) continue;
+            const hit = room.npcShots.find((h) => h.hittable(n.id));
+            if (!hit) continue;
+            hit.hurt(n.id, FALL_HURT, by);
+            say(by, `Your tree came down on ${n.name}.`, `Sua árvore caiu em cima de ${n.name}.`, "warn");
+          }
+        if (by)
+          room.animals?.shoot(
+            { x: f.tree.x, y: f.tree.z, z: 0.5, yaw: f.yaw, pitch: 0 },
+            f.reach,
+            () => 100,
+            by.sid,
+            now,
+          );
+        for (const o of room.state.objects.values()) {
+          if (!o.kind.startsWith("car") || !underFallTo(f.tree, f.yaw, o.x, o.y, f.reach)) continue;
+          room.carSeat?.alarm(o.id);
+          if (by) say(by, "Your tree came down on a car.", "Sua árvore caiu em cima de um carro.", "warn");
+        }
       }
+      if (f.hung) continue;
       if (now - f.at >= FALL_MS + LIE_MS) {
         falls.splice(i, 1);
         const n = logsOf(f.tree);

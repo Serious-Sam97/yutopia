@@ -277,3 +277,17 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Left: the crown itself doesn't shudder (the trees are the land's instances); a glance doesn't jar the hands (no
   clip yet: phase 21); the notch is a wedge of pale wood, not cut into the model.
 
+
+### Phase 2 — the fall
+
+- A tree's lean is its own (`leanOf`, by its cell); the bar says it in words while the axe is out ("leans east").
+  With the line set by the cuts it goes where the face says; with next to no face (`BARBER_FACE`) a back cut
+  **barber-chairs**: it goes the wrong way and its feller takes `BARBER_HURT` and is knocked down.
+- **Hung up**: a fall stopped by another tree under 60% of its height stays leaning (`TreeFall.hung`); three more
+  blows at it bring it down (`builder:lain`), and only then are there logs.
+- **Timber!** on G with the axe out (`builder:shout`): the line shown to everyone, the shout in the chat of whoever's
+  within 40 m; a fall that was called hurts no NPC under it. Uncalled: NPCs under the line are hurt, animals under
+  it killed, a parked car's alarm goes.
+- Tests: world-server "(171) Timber! shows its line when called; a back cut with next to no face barber-chairs".
+- Left: the fall isn't a Jolt body (a drawn swing along its line); a car under it only sounds its alarm (no dent);
+  no pulling a hung tree with a truck; the plumb is words on the bar, not a held thing.

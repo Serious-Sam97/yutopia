@@ -83,6 +83,8 @@ interface Fall {
   thud: boolean;
   whoosh: boolean;
   cell: string;
+  /** (plan 171 phase 2) hung up in another's crown: leant there till `lain` */
+  hung?: boolean;
 }
 interface Chip {
   m: Mesh;
@@ -113,6 +115,9 @@ const SOUNDS = {
   planks: ["steps/wood-1.mp3", "steps/wood-3.mp3", "steps/wood-5.mp3"],
 } as const;
 type Sound = keyof typeof SOUNDS | "creak" | "whoosh";
+
+/** (plan 171 phase 2) a hung tree's clock held here (ms into its fall: down, not yet lying long) */
+const HUNG_HOLD = 2300;
 
 export class Builder3 {
   readonly root = new Group();
@@ -729,6 +734,17 @@ export class Builder3 {
     this.notches.delete(cell);
   }
 
+  /** (plan 171 phase 2) a hung tree brought the rest of the way down: it lies, and is limbed as any */
+  lain(cell: string) {
+    const f = this.falls.find((x) => x.cell === cell && x.hung);
+    if (!f) return;
+    f.hung = false;
+    f.rest = Math.PI / 2;
+    f.thud = false;
+    f.at = performance.now() - HUNG_HOLD;
+    this.sound("crack", f.pivot.position.x, f.pivot.position.z);
+  }
+
   // ── a felled tree ──
   fall(f: TreeFall) {
     this.dropNotch(f.cell);
@@ -755,6 +771,7 @@ export class Builder3 {
       thud: false,
       whoosh: false,
       cell: f.cell,
+      hung: !!f.hung,
     });
     // (its line: gone once it's down)
     const tm = this.timbers.get(f.cell);
@@ -955,7 +972,8 @@ export class Builder3 {
     // the falls
     for (let i = this.falls.length - 1; i >= 0; i--) {
       const f = this.falls[i];
-      const ms = now - f.at;
+      // (hung: it stays leant where it stopped — no lying, no limbing — till it's cut again)
+      const ms = f.hung ? Math.min(now - f.at, HUNG_HOLD) : now - f.at;
       const look = fallLook(ms, f.rest);
       f.pivot.quaternion.setFromAxisAngle(f.axis, look.angle);
       // (its crown's shake: a twist across its fall)
