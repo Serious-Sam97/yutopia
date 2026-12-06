@@ -1957,6 +1957,107 @@ def moth_clips(R):
     return out, {"move_speed": 3.2, "hit": round(0.44 * 22 / FPS, 2)}
 
 
+# ================================================================ the Shadowed (plan 172 phase 16)
+SHADOWED_SHAPE = {
+    "spine": (1.06, 0.94, 0.9), "chest": (1.02, 1.0, 0.92), "neck": (1.25, 0.85, 0.85), "head": (1.04, 0.94, 0.96),
+    "shoulder": (1.1, 0.86, 0.86), "elbow": (1.22, 0.8, 0.8), "wrist": (1.2, 0.86, 0.82),
+    "thumb": (1.3, 0.85, 0.85), "index": (1.5, 0.8, 0.8), "fingers": (1.55, 0.8, 0.8), "ring": (1.5, 0.8, 0.8),
+    "little": (1.4, 0.8, 0.8), "thigh": (1.04, 0.9, 0.9), "knee": (1.06, 0.86, 0.86),
+}  # fmt: skip
+
+
+def build_shadowed():
+    """One of the office's people with the dark worn over them: a man a little long in the arm and the neck, the dark on him
+    like a coat from the neck down (charcoal — vertex paint is too coarse for a collar or a cuff: tried, a blotch),
+    the skin ashen, the hands black to the wrist as if dipped, the
+    eyes pale holes, the mouth a smear."""
+    body, J0, W = load_person("man")
+    par, tail = person_bones(J0)
+    V, H, T, follow = reshape(coords(body), J0, W, par, tail, SHADOWED_SHAPE)
+    marks0 = {k: follow("head", J0[k]) for k in ("eyeL", "eyeR")}
+    V, H, T, g, s = place_person(V, H, T, 1.9)
+    eyes = [g(marks0["eyeL"]), g(marks0["eyeR"])]
+    set_coords(body, V)
+    idx = {n: j for j, n in enumerate(KEEP)}
+    P = V.copy()
+    Nn = normals(body)
+    head_w = W[:, idx["head"]]
+    ec = (eyes[0] + eyes[1]) / 2
+    for c in eyes:
+        d = np.linalg.norm(P - c, axis=1)
+        P -= Nn * (0.014 * sstep(0.04, 0.012, d) * (head_w > 0.5))[:, None]
+    # (the suit: the cloth stands a little off the body — shoulders squared, the trousers' break at the ankle)
+    cloth = np.clip(W[:, idx["chest"]] + W[:, idx["spine"]] + W[:, idx["shoulderL"]] + W[:, idx["shoulderR"]], 0, 1)
+    P += Nn * (0.012 * cloth)[:, None]
+    set_coords(body, P)
+    write_groups(body, KEEP, W)
+    mat = material("shadowed", 0.8)
+    body.data.materials.append(mat)
+    body.data.shade_smooth()
+    decimate(body, 8200)
+    P = coords(body)
+    Wd = read_groups(body, KEEP)
+    hw = Wd[:, idx["head"]]
+    rnd = np.array([nz(p, 5.0) for p in P])
+    C = blend("#1b1d24", "#24262e", rnd * 0.5 + 0.5)  # the suit
+    # (the trousers a shade off the jacket; the shoes black)
+    legs_w = sum(Wd[:, idx[n + sd]] for n in ("thigh", "knee") for sd in "LR")
+    C = blend(C, "#16171b", np.clip(legs_w, 0, 1) * 0.8)
+    feet = sum(Wd[:, idx[n + sd]] for n in ("ankle", "toe") for sd in "LR")
+    C = blend(C, "#08080a", np.clip(feet * 1.4, 0, 1))
+    zn = float(H["neck"][2])
+    # (the skin: ashen, darker in the hollows; the hands black to the wrist)
+    skin = np.clip(hw + Wd[:, idx["neck"]] * (P[:, 2] > zn + 0.02), 0, 1)
+    C = blend(C, blend("#5d5b5e", "#3a393c", rnd * 0.5 + 0.5), skin)
+    hands = sum(Wd[:, idx[f + sd]] for f in FINGERS for sd in "LR") + Wd[:, idx["wristL"]] + Wd[:, idx["wristR"]]
+    C = blend(C, "#060607", np.clip(hands * 1.3, 0, 1))
+    # (hair: a dark cap; the eyes pale, ringed black; the mouth a smear)
+    C = blend(C, "#0c0b0c", hw * sstep(float(ec[2]) + 0.05, float(ec[2]) + 0.09, P[:, 2]) * (P[:, 0] < float(ec[0]) + 0.01))
+    eyed = np.min([np.linalg.norm(P - c, axis=1) for c in eyes], axis=0)
+    C = blend(C, "#050505", sstep(0.04, 0.022, eyed) * (hw > 0.5))
+    C = blend(C, "#d8d4c4", sstep(0.016, 0.009, eyed) * (hw > 0.5))
+    mz = float(ec[2]) - 0.075
+    C = blend(C, "#070606", sstep(0.035, 0.02, np.abs(P[:, 1])) * sstep(0.016, 0.006, np.abs(P[:, 2] - mz))
+              * (P[:, 0] > float(ec[0]) - 0.04) * (hw > 0.5))  # fmt: skip
+    paint_corners(body, C)
+    finish_weights(body)
+    bones = [(n, par[n], H[n], T[n]) for n in KEEP]
+    return body, bones, {"height_body": 1.9}
+
+
+def shadowed_clips(R):
+    """The Hollow Man's set (a man's rig too) at its own pace, and its own tell and dash: the crouch — coiled low,
+    the arms drawn back, the head up at you — and the lunge, held while it goes: flat out, the arms thrown ahead."""
+    out, meta = hollow_clips(R)
+    s = R.size / 2.5
+
+    def crouch(pz, t, i):
+        k = ease(seg(t, 0.0, 0.8))
+        sh = math.sin(i * 2.4) * 0.6 * k
+        hips_at(pz, (-0.06 * k * s, 0, -0.3 * k * s), qax(Y, 20 * k))
+        spine(pz, fwd=6 + 30 * k, side=sh)
+        look(pz, fwd=10 - 42 * k, side=7 * (1 - k))
+        for sd, sg in (("L", 1), ("R", -1)):
+            arm(pz, sd, fwd=6 - 46 * k, out=4 + 14 * k, elbow=10 + 50 * k, curl=12 + 30 * k, spread=6 + 20 * k)
+        plant(pz, "L", x=0.16 * s * k)
+        plant(pz, "R", x=-0.2 * s * k)
+
+    out["crouch"] = run(R, 17, crouch)
+
+    def lunge(pz, t, i):
+        w = 2 * math.pi * t
+        hips_at(pz, (0.2 * s, 0, -0.2 * s + 0.015 * math.sin(w)), qax(Y, 42))
+        spine(pz, fwd=6 + 26, side=1.5 * math.sin(w))
+        look(pz, fwd=10 - 50)
+        for sd, sg in (("L", 1), ("R", -1)):
+            arm(pz, sd, fwd=6 + 100 + 4 * math.sin(w + sg), out=4 + 10, elbow=10, curl=12 - 10, spread=6 + 30)
+        plant(pz, "L", x=0.34 * s, z=0.05 * s)
+        plant(pz, "R", x=-0.5 * s, z=0.18 * s, pitch=40)
+
+    out["lunge"] = run(R, 12, lunge, loop=True)
+    return out, {**meta, "move_speed": 2.2}
+
+
 # ================================================================ assemble, animate, export
 def finish(name, mo, bones, info, clips_fn):
     mo.name = name
@@ -2036,6 +2137,7 @@ BUILDS = {
     "hollow": (build_hollow, hollow_clips),
     "moth": (build_moth, moth_clips),
     "drowned": (build_drowned, drowned_clips),
+    "shadowed": (build_shadowed, shadowed_clips),
 }
 
 

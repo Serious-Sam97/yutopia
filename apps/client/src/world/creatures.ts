@@ -64,8 +64,12 @@ type Host = Pick<WorldController, "room" | "tp" | "onFrame" | "level">;
 const DELAY = 150;
 const FADE_OUT = 1500;
 const SHADOW = new Color(0x050506);
+/** (plan 172 phase 16) The Shadowed from its own model (public/life/creatures/shadowed.glb: its crouch and lunge its
+ *  own clips) instead of a dressed person in the dark — `?shadowed=model`, till the look's chosen */
+const OWN_SHADOWED =
+  typeof location !== "undefined" && new URLSearchParams(location.search).get("shadowed") === "model";
 /** Each model's materials by name (the build's): how rough — the Drowned wet —; the moth's eyes lit */
-const ROUGH: Record<string, number> = { hollow: 0.88, drowned: 0.47, moth: 0.9 };
+const ROUGH: Record<string, number> = { hollow: 0.88, drowned: 0.47, moth: 0.9, shadowed: 0.8 };
 const GLOW = new Color(1, 0.6, 0.24);
 /** `move` as made: m/s at rate 1 (public/life/creatures/manifest.json move_speed) */
 const MOVE_SPEED: Record<string, number> = { hollow: 2.2, moth: 3.2, drowned: 2.0 };
@@ -300,7 +304,7 @@ export class CreatureLife {
         s.x = x;
         s.y = y;
       }
-      if (s.k === "shadowed") continue;
+      if (s.k === "shadowed" && !OWN_SHADOWED) continue;
       if (!onLand) continue;
       this.drawOne(s, now, dt);
     }
@@ -610,7 +614,7 @@ export class CreatureLife {
     if (this.ctl.level !== 0) return out;
     const now = performance.now();
     for (const s of this.seen.values()) {
-      if (s.k !== "shadowed") continue;
+      if (s.k !== "shadowed" || OWN_SHADOWED) continue;
       const look = creatureLook(s.sh, this.member(s.c));
       const fade = s.gone !== null ? Math.max(0, 1 - (now - s.gone) / FADE_OUT) : Math.min(1, (now - s.born) / 500);
       const moving = s.speed > 0.3 && s.s !== "strike";

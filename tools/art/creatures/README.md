@@ -26,6 +26,10 @@ Check the `[creatures] wrote …` line (and the file's time) before you look at 
 Gzipped they're smaller still. About a third of each file is glTF JSON (meshopt gives every accessor its own buffer
 view, as with the animals).
 
+`shadowed` (plan 172 phase 16): `person-man-bs.glb` reshaped a little long, 1.9 m, 8.0k tris — a dark body with ashen
+skin and pale ringed eyes; the Hollow's clips plus its own `crouch` and `lunge` (`EXTRA`: clips only some have — the
+Hollow's and the Moth's `crouch`, the Moth's `lunge`). Drawn in the game only with `?shadowed=model` for now.
+
 ## The frame every file shares (the animals')
 
 - **Metres, true size.** Nothing needs scaling.

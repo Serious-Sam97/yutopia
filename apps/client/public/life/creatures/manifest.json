@@ -104,5 +104,41 @@
   "move_speed": 2.0,
   "hit": 0.54,
   "height_body": 1.7
+ },
+ "shadowed": {
+  "file": "shadowed.glb",
+  "bytes": 341516,
+  "tris": 8036,
+  "bones": 29,
+  "clips": {
+   "idle": 3.0,
+   "move": 1.0,
+   "strike": 1.083,
+   "recoil": 0.583,
+   "die": 2.167,
+   "stilled": 2.0,
+   "flinch": 0.75,
+   "emerge": 1.583,
+   "roar": 1.208,
+   "crouch": 0.708,
+   "lunge": 0.5
+  },
+  "loop": [
+   "idle",
+   "move",
+   "stilled",
+   "lunge"
+  ],
+  "size_m": {
+   "length": 0.359,
+   "width": 0.583,
+   "height": 1.901
+  },
+  "materials": [
+   "shadowed"
+  ],
+  "move_speed": 2.2,
+  "hit": 0.5,
+  "height_body": 1.9
  }
 }

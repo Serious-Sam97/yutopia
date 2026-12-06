@@ -706,3 +706,18 @@ phase, with what's still left.
   new clips in the game (the one still of the grasp's tell is by night, too dark to read — the clips were looked at
   on Blender's contact sheets); nothing by ear.
 - No full e2e, no memcheck over a case's props and creature.
+
+### Phase 16 (part) — the Shadowed's own model (fourth, 2026-12-06)
+
+- `build_creatures.py` `build_shadowed` / `shadowed_clips` → `public/life/creatures/shadowed.glb` (8.0k tris,
+  334 KB): a man a little long in the arm and neck, the dark on him like a coat from the neck down, the skin ashen,
+  the hands black, the eyes pale and ringed; the Hollow's set of clips at its own pace and its own **crouch**
+  (coiled low, arms drawn back) and **lunge** (flat out, arms thrown ahead). A collar and cuffs were tried in
+  vertex paint and dropped (a blotch at this mesh's fineness).
+- The client draws it **only with `?shadowed=model`** (`creatures.ts` `OWN_SHADOWED`): without it the Shadowed is
+  still the dressed person in the dark it was — which look stays is the user's call (asked).
+- **Seen live** (`e2e/zz-det172e.mts`, stills in `apps/client/design/plan172/fourth`): the model walking, in its
+  crouch and its lunge by day on a test-played case; and the notebook's "In the hand" with a found thing in it,
+  dragged round.
+- **Left:** no clothes on it (a dark body, not an office worker's suit); no voice of its own; the twin, with the
+  model on, is the model too (unchecked live); the other phase-16 models as before.
