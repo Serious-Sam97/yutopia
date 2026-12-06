@@ -1,5 +1,5 @@
 import type { ServerMessages } from "@yutopia/shared";
-import { type CrimeSelf, SEEN, SHOUTS } from "@yutopia/shared/crime";
+import { type CrimeSelf, PLATES, SEEN, SHOUTS } from "@yutopia/shared/crime";
 import { fmtMoney, rankOf } from "@yutopia/shared/jobs";
 import { WIRE } from "@yutopia/shared/lock";
 import { lang } from "@/lib/i18n";
@@ -348,6 +348,22 @@ export function crimePrompt(c: CrimeHost): Prompt | null {
         label: P ? "Cortar o alarme (alicate)" : "Cut the alarm (snips)",
       };
   }
+  // (plan 170 phase 10) cold plates (the Boss's): on my order's car where it's parked, before the drive
+  const cold = hud.get().crime?.cold ?? [];
+  if (mineCar?.seen && rank >= PLATES.rank && !me.busy && !me.act && !cold.includes(mineCar.obj)) {
+    const car = carOf(c, mineCar.obj);
+    if (
+      car &&
+      !car.mine &&
+      room.state.objects.has(mineCar.obj) &&
+      Math.hypot(c.me.x - car.x, c.me.y - car.y) <= PLATES.reach - 0.5
+    )
+      return {
+        objectId: `crime:plates|${mineCar.obj}`,
+        kind: "crime:plates",
+        label: P ? "Pôr placas frias" : "Fit cold plates",
+      };
+  }
   // someone held up, a gun on them
   if (!me.gun) return null;
   const npcs: { id: string; act: string; level: number; x: number; y: number; name: string }[] = [];
@@ -386,6 +402,7 @@ export function crimeAct(c: CrimeHost, kind: string, id: string): boolean {
   if (!kind.startsWith("crime:")) return false;
   if (kind === "crime:fence") c.send("crime:fence", {});
   else if (kind === "crime:snip") c.send("crime:snip", { id: id.slice("crime:snip|".length) });
+  else if (kind === "crime:plates") c.send("crime:plates", { id: id.slice("crime:plates|".length) });
   else if (kind === "crime:search") {
     const npc = id.slice("crime:search|".length);
     taken.set(`n:${npc}`, performance.now());

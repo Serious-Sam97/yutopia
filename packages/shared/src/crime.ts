@@ -456,7 +456,107 @@ export function condition(d: { zones: readonly number[]; wreck: number; fire: nu
   return Math.max(0, Math.min(1, 1 - dents * 1.6 - off * 0.08 - (d.fire === 1 ? 0.3 : 0)));
 }
 /** What an order pays at a condition: under a third, nothing (the contact won't take a wreck). */
-export const orderPay = (base: number, cond: number): number => (cond < 0.33 ? 0 : Math.round(base * cond));
+export const orderPay = (base: number, cond: number, kind = ""): number =>
+  cond < 0.33 ? (SCRAP[kind] ?? 0) : Math.round(base * cond);
+/** (plan 170 phase 10, F7a) Under a third it's scrap: paid by its weight, whatever the order said. */
+export const SCRAP: Record<string, number> = { hatch: 40, sedan: 50, estate: 55, pickup: 60, van: 70, offroad: 80 };
+/** What Dino finds wrong with a car, walking round it: each fault its share off the price and his word for it. */
+export interface Fault {
+  key: string;
+  off: number;
+  line: readonly [string, string];
+}
+const ZONE_LINES: readonly (readonly [string, string])[] = [
+  ["the front's pushed in", "a frente tá amassada"],
+  ["the back's stove in", "a traseira tá afundada"],
+  ["the left side's creased", "a lateral esquerda tá riscada"],
+  ["the right side's creased", "a lateral direita tá riscada"],
+  ["the roof's dented", "o teto tá amassado"],
+];
+/** the parts' bits read here (shared car/damage.ts PART, WRECK — copied: this file doesn't carry the car's) */
+const P = {
+  lamps: 16 | 32 | 64 | 128,
+  screenCrack: 256,
+  screenGone: 1 << 17,
+  rearCrack: 1 << 18,
+  rearGone: 1 << 19,
+  sideCrack: (1 << 20) | (1 << 21) | (1 << 22) | (1 << 23),
+  sideGone: (1 << 24) | (1 << 25) | (1 << 26) | (1 << 27) | 1024 | 2048,
+  flats: 4096 | 8192 | 16384 | 32768,
+  engine: 65536,
+  mirrors: 4 | 8,
+  bumper: 1 | 2,
+} as const;
+const bits = (n: number) => {
+  let c = 0;
+  for (let b = n >>> 0; b; b &= b - 1) c++;
+  return c;
+};
+export function faults(
+  d: { zones: readonly number[]; parts?: number; wreck: number; fire: number },
+  o: { grime?: number; holes?: number; window?: boolean } = {},
+): Fault[] {
+  const out: Fault[] = [];
+  const add = (key: string, off: number, en: string, pt: string) => {
+    if (off > 0.004) out.push({ key, off: Math.round(off * 1000) / 1000, line: [en, pt] });
+  };
+  if (d.fire >= 2) return [{ key: "fire", off: 1, line: ["it's burnt out", "tá queimado"] }];
+  if (d.fire === 1) add("smoke", 0.3, "the engine's smoking", "o motor tá fumando");
+  d.zones.forEach((z, i) => {
+    if (z > 0.04)
+      add(
+        `zone${i}`,
+        (z * 1.6) / Math.max(1, d.zones.length),
+        ZONE_LINES[i]?.[0] ?? "a dent",
+        ZONE_LINES[i]?.[1] ?? "um amassado",
+      );
+  });
+  const off = bits(d.wreck);
+  if (off)
+    add(
+      "wreck",
+      off * 0.08,
+      off > 1 ? `${off} pieces hanging off or gone` : "a piece hanging off",
+      off > 1 ? `${off} peças penduradas ou faltando` : "uma peça pendurada",
+    );
+  const p = d.parts ?? 0;
+  if (p & P.engine) add("engine", 0.25, "the engine's dead", "o motor morreu");
+  const screen = p & P.screenGone ? 0.06 : p & P.screenCrack ? 0.03 : 0;
+  add(
+    "screen",
+    screen,
+    p & P.screenGone ? "the screen's gone" : "the screen's cracked",
+    p & P.screenGone ? "o para-brisa já era" : "o para-brisa tá trincado",
+  );
+  const glass =
+    bits(p & P.sideGone) * 0.04 + bits(p & P.sideCrack) * 0.015 + (p & P.rearGone ? 0.05 : p & P.rearCrack ? 0.02 : 0);
+  add("glass", glass, "glass out", "vidro quebrado");
+  if (o.window) add("window", 0.15, "you came in through the window", "você entrou pelo vidro");
+  add(
+    "lamps",
+    bits(p & P.lamps) * 0.03,
+    bits(p & P.lamps) > 1 ? "lamps out" : "a lamp's out",
+    bits(p & P.lamps) > 1 ? "faróis quebrados" : "um farol quebrado",
+  );
+  add(
+    "tyres",
+    bits(p & P.flats) * 0.04,
+    bits(p & P.flats) > 1 ? "tyres flat" : "a tyre's flat",
+    bits(p & P.flats) > 1 ? "pneus furados" : "um pneu furado",
+  );
+  add("trim", bits(p & P.mirrors) * 0.015 + (p & P.bumper ? 0.03 : 0), "trim knocked off", "acabamento arrancado");
+  add("holes", Math.min(0.15, (o.holes ?? 0) * 0.02), "bullet holes", "furos de bala");
+  if ((o.grime ?? 0) > 0.6) add("dirt", 0.03, "it's filthy", "tá imundo");
+  return out.sort((a, b) => b.off - a.off);
+}
+/** A car's condition from what's wrong with it (0–1). */
+export const faultsCond = (f: readonly Fault[]): number =>
+  Math.max(0, Math.min(1, 1 - f.reduce((a, x) => a + x.off, 0)));
+/** (plan 170 phase 10) Cold plates (rank 5): fitted front and back before the drive — this long — and the car's
+ *  never on the board. Dino has the law in sight within this far of the yard. */
+export const PLATES = { rank: 5, ms: 4000, reach: 4.5 } as const;
+export const PLATES_ACT = "crime-plates";
+export const YARD_WATCH = 70;
 
 // ── what's hot, and the fence (phase 8) ──────────────────────────────────────
 /** The fence keeps this share of what's cleaned (F4a: flat — and he won't touch it while you have stars). */
@@ -465,7 +565,7 @@ export const FENCE_CUT = 0.15;
 export const CHANGE_STARS = 1;
 /** (plan 153 phase 5) The chop shop's delivery: Dino walks round the car (ms), names its %, the car's pulled in (ms), the
  *  roll-up shut after (ms). */
-export const DELIVER = { look: 3000, pull: 2400, shut: 1600 } as const;
+export const DELIVER = { look: 3000, fault: 1500, faults: 5, pull: 2400, shut: 1600 } as const;
 /** Inside the shed: where a delivered car's pulled to (x, z on the land; heading). */
 export const CHOP_INSIDE = { x: CHOP_SHOP.door.x, z: CHOP_SHOP.door.z + 6, a: Math.PI / 2 } as const;
 /** XP: a hold-up, a robbery, cleaned at the fence (a share of each §100). */
@@ -564,7 +664,17 @@ export interface CrimeSelf {
   /** (plan 153 phase 5) my order's car's condition now (0–1; -1: not known — parked, not looked at) */
   cond?: number;
   /** (plan 153 phase 5) a delivery under way: its stage ("look" Dino walks round, "pull" in it goes) and the % named */
-  deliver?: { stage: "look" | "pull"; pct: number } | null;
+  deliver?: {
+    stage: "look" | "pull";
+    pct: number;
+    /** (plan 170 phase 10) what Dino's named so far: his word, the § off */
+    faults?: { line: readonly [string, string]; n: number }[];
+    /** what it comes to */
+    pay?: number;
+  } | null;
+  /** (plan 170 phase 10) cars with my cold plates on (their objects); fitting them (done at) */
+  cold?: string[];
+  plating?: { until: number; ms: number } | null;
   /** cars I may open (picked) / start (hotwired): object or vehicle ids */
   picked: string[];
   wired: string[];

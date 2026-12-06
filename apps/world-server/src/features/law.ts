@@ -166,6 +166,8 @@ export interface LawHooks {
     caller: { key: string; name: string },
     ms: number,
   ) => boolean;
+  /** (plan 170 phase 10) whether a car (its vehicle's id) is on the board as stolen */
+  stolen?: (id: string) => boolean;
   /** (plan 170 phase 6) something for the evidence cage (a sack picked up off the ground): its shelf */
   evidence?: (name: string, what: string) => number;
   /** (plan 170) a report filed at once (a silent alarm's): `by` is who's named as its caller */
@@ -679,7 +681,8 @@ registerFeature((room: WorldRoom) => {
       // (a car taken: its plate on the board — reported or not, its owner knows; F1a)
       if (o.car && (kind === "jack" || kind === "theft")) {
         const v = room.state.vehicles.get(o.car);
-        if (v)
+        // (plan 170 phase 10: cold plates on it — nothing for the board)
+        if (v && !room.crime?.cold(String(v.obj || o.car)))
           plates.set(o.car, {
             id: o.car,
             // (plan 152: the plate on it — its own, or the one made from its car's id, as it's drawn)
@@ -852,6 +855,7 @@ registerFeature((room: WorldRoom) => {
     },
     officer: onDuty,
     evidence: (name, what) => shelve(name, what),
+    stolen: (id) => plates.has(id),
   };
   room.law = hooks;
   // (plan 145 F8a) a load taken from its runner: theft — seen as any crime

@@ -327,6 +327,8 @@ export interface ClientMessages {
   // (plan 170 phase 9) my order's car looked at (it's marked from now); a hot car's tracker pulled from under the seat
   "crime:seen": { id: string };
   "crime:track": Record<string, never>;
+  // (plan 170 phase 10) cold plates fitted on my order's car (rank 5)
+  "crime:plates": { id: string };
   "crime:fence": Record<string, never>;
   // (plan 153) the lockpick out at a car's door (knelt there; the break-in's from now), out of picks (its alarm) or given
   // up; the burner out or put away (a black candybar in the hand)

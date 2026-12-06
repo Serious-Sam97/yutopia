@@ -3,8 +3,11 @@ import { test } from "node:test";
 import {
   carried,
   carries,
+  condition,
   FEAR,
   type FearIn,
+  faults,
+  faultsCond,
   fearMood,
   fearRate,
   fearStart,
@@ -12,6 +15,9 @@ import {
   handoverMs,
   nerveOf,
   npcWallet,
+  orderBase,
+  orderPay,
+  SCRAP,
   stanceFor,
   WAD,
   wealthOf,
@@ -94,4 +100,44 @@ test("the take: wealth read off the clothes; the wad by it; what's worn is carri
     plain += carried(`k${i}`, "plain", null).length;
   }
   assert.ok(rich > plain * 5, `the rich carry more: ${rich} vs ${plain}`);
+});
+
+test("(170) what Dino finds: each fault its share off, the worst first; under a third it's scrap, by weight", () => {
+  assert.deepEqual(faults({ zones: [0, 0, 0, 0, 0], parts: 0, wreck: 0, fire: 0 }), []);
+  assert.equal(faultsCond([]), 1);
+  // the front pushed in, a lamp out, the screen gone, two tyres flat, in through the window, filthy, shot at
+  const f = faults(
+    { zones: [0.5, 0, 0, 0, 0], parts: 16 | (1 << 17) | 4096 | 8192, wreck: 16, fire: 0 },
+    { grime: 0.8, holes: 3, window: true },
+  );
+  const by = Object.fromEntries(f.map((x) => [x.key, x.off]));
+  assert.deepEqual(by, {
+    zone0: 0.16,
+    window: 0.15,
+    wreck: 0.08,
+    tyres: 0.08,
+    screen: 0.06,
+    holes: 0.06,
+    lamps: 0.03,
+    dirt: 0.03,
+  });
+  assert.deepEqual(
+    f.map((x) => x.off),
+    [...f.map((x) => x.off)].sort((a, b) => b - a),
+  );
+  assert.ok(Math.abs(faultsCond(f) - 0.35) < 1e-9);
+  assert.ok(f.every((x) => x.line[0] && x.line[1]));
+  // (dents alone: as the old condition had them)
+  const dents = { zones: [0.3, 0.1, 0, 0.2, 0], wreck: 0, fire: 0 };
+  assert.ok(Math.abs(faultsCond(faults(dents)) - condition(dents)) < 0.01);
+  assert.equal(faultsCond(faults({ zones: [0, 0, 0, 0, 0], wreck: 0, fire: 2 })), 0);
+  assert.equal(orderPay(400, 0.81, "sedan"), 324);
+  assert.equal(orderPay(400, 0.3, "sedan"), SCRAP.sedan);
+  assert.equal(orderPay(400, 0.3, "van"), 70);
+  // an order's whole pay: by the car — in §200–900, more for a new one, a hot one, a far one
+  assert.ok(orderBase("hatch", true, 3, 0, false) >= 200);
+  assert.ok(orderBase("offroad", false, 6, 2000, true) <= 900);
+  assert.ok(orderBase("sedan", false, 4, 500, false) > orderBase("sedan", true, 3, 500, false));
+  assert.ok(orderBase("sedan", false, 4, 500, true) > orderBase("sedan", false, 4, 500, false));
+  assert.ok(orderBase("sedan", false, 4, 1500, false) > orderBase("sedan", false, 4, 100, false));
 });

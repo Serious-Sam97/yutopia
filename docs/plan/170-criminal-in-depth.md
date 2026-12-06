@@ -371,3 +371,18 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Left: the owner's a figure of the plan's own (not one of the town's people: no fear of phase 2, no wallet to
   take, never in the car); the tracker's told once; tips have no waypoint yet (14); "looked at" is the car on screen
   within 30 m, not the eye's line.
+- **Phase 10 — the chop shop** (2026-12-06, F7a). **Condition reads the whole car** (`faults(damage, {grime, holes,
+  window})` → each fault its share off and Dino's word for it; `faultsCond`): each dented side, what hangs off or is
+  gone, the engine dead or smoking, the screen cracked or gone, other glass, **in through the window** (15%), lamps,
+  flat tyres, trim, bullet holes, the dirt. **Dino won't have it** with stars on you or an officer within 70 m of the
+  yard: waved off, said, the order kept. **He walks round** and stops at each of the five worst (`DELIVER.fault`):
+  a line and its § off ("the front's pushed in — §51 off"), on the card too as he names them, then the price said
+  ("§259. I'll take it."). **Under a third it's scrap**: paid by weight (`SCRAP`, §40–80), a third of the XP.
+  **Cold plates** (rank 5, `crime:plates`): 4 s at the parked car (`crime-plates`) — the theft never puts its plate on
+  the board (`CrimeHooks.cold`, read where the law lists a taken car). `LawHooks.stolen`.
+  Tests: shared (faults by kind and their order, scrap, `orderBase`'s bounds); world-server (waved off while wanted,
+  the front and a lamp named with their §, paid by what's left; cold plates refused under rank 5, fitted, the car not
+  on the board).
+  Left: the shed's inside isn't stripped in stages (the car's pulled in and the door comes down, as plan 153); no
+  torch at night; cold plates are "never on the board" — an officer running it close finds nothing either; Dino's
+  walk-round has no pointing (18).

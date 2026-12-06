@@ -311,6 +311,20 @@ export function LampCrime() {
                   ? `${o.seen ? "É aquele" : "Ache o carro"} · ${orderWhere(o, true)}`
                   : `${o.seen ? "That's the one" : "Find the car"} · ${orderWhere(o, false)}`}
           </div>
+          {deliver?.faults?.length ? (
+            <div className="l-errand-what" data-crime-faults={deliver.faults.length} style={{ opacity: 0.9 }}>
+              {deliver.faults.map((f) => (
+                <div key={f.line[0]}>
+                  {f.line[pt ? 1 : 0]} — <span style={{ color: "#e0705e" }}>−{fmtMoney(f.n)}</span>
+                </div>
+              ))}
+              {deliver.pay !== undefined && (
+                <div style={{ color: "#8fd28a" }}>
+                  {pt ? "Dino paga" : "Dino pays"} {fmtMoney(deliver.pay)}
+                </div>
+              )}
+            </div>
+          ) : null}
           {track && !track.pulled && (
             <div
               className="l-errand-what"
@@ -341,7 +355,11 @@ export function LampCrime() {
             )}
             <span className="l-errand-dmg" style={{ color: "#8fd28a" }}>
               {cond >= 0
-                ? `${pt ? "paga" : "pays"} ${fmtMoney(cond < 0.33 ? 0 : Math.round(o.pay * cond))}`
+                ? cond < 0.33
+                  ? pt
+                    ? "sucata: só o peso"
+                    : "scrap: its weight only"
+                  : `${pt ? "paga" : "pays"} ${fmtMoney(Math.round(o.pay * cond))}`
                 : `${pt ? "até" : "up to"} ${fmtMoney(o.pay)}`}
             </span>
           </div>

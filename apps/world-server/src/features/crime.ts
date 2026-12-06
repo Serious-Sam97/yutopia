@@ -17,14 +17,16 @@ import {
   type CrimeOrder,
   type CrimeSelf,
   carried,
-  condition,
   DELIVER,
   DINO_BARKS,
   DRAW,
+  type Fault,
   FENCE,
   FENCE_CUT,
   FENCE_ID,
   FENCE_REACH,
+  faults,
+  faultsCond,
   GOODS,
   GOODS_MAX,
   type Good,
@@ -52,6 +54,8 @@ import {
   orderPay,
   PICK,
   PICK_BUSY,
+  PLATES,
+  PLATES_ACT,
   RUN_CALL,
   SACK,
   SEARCH_ACT,
@@ -65,6 +69,7 @@ import {
   tillCash,
   wealthOf,
   XP,
+  YARD_WATCH,
 } from "@yutopia/shared/crime";
 import { buildingsFor, editsNow, HOME_LOTS } from "@yutopia/shared/grounds";
 import { fmtMoney, rankOf } from "@yutopia/shared/jobs";
@@ -122,6 +127,8 @@ export interface CrimeHooks {
   lock(objId: string, p: Player): "" | "pick" | "shut";
   /** (plan 170 phase 0) a car on the contact's list (taken or not): driven off, it's a theft */
   listed(objId: string): boolean;
+  /** (plan 170 phase 10) a car with cold plates on (its object): never on the police's board */
+  cold(objId: string): boolean;
   /** (plan 170 phase 7) a locked car shot at: a listed one's window's gone — in at once, worth less */
   shotCar(objId: string): void;
   /** (plan 170 phase 2) a shot fired by someone: those they hold up near hear it */
@@ -171,6 +178,10 @@ interface Rec {
   wire: { id: string; zero: number; coughs: readonly number[]; taps: number; flood: number } | null;
   /** (plan 170 phase 9) a hot car driven off: its tracker — the police told at `until` unless it's pulled */
   track: { obj: string; until: number; pulled: boolean; pulling: number; told: boolean } | null;
+  /** (plan 170 phase 10) cars with my cold plates on; fitting a set (the car, done at); Dino's last wave-off */
+  cold: Set<string>;
+  plating: { id: string; until: number } | null;
+  waved: number;
   snip: { id: string; until: number } | null;
   /** (plan 153) a delivery at the chop shop */
   deliver: Deliver | null;
@@ -190,6 +201,11 @@ interface Deliver {
   /** where the car stood (Dino's walk round it) */
   x: number;
   y: number;
+  /** (plan 170 phase 10) what's wrong with it, the worst first (those he'll stop at), how many he's named, the
+   *  order's whole pay */
+  faults: Fault[];
+  said: number;
+  pay: number;
 }
 interface Order {
   id: string;
@@ -231,6 +247,9 @@ registerFeature((room: WorldRoom) => {
         slim: null,
         wire: null,
         track: null,
+        cold: new Set(),
+        plating: null,
+        waved: 0,
         snip: null,
         deliver: null,
         sent: "",
@@ -406,7 +425,19 @@ registerFeature((room: WorldRoom) => {
       .filter((v) => v.stance !== "freeze" && !v.take && (!v.taken || !v.noPhone))
       .map((v) => v.id),
     cond: condOf(r),
-    deliver: r.deliver && r.deliver.stage !== "shut" ? { stage: r.deliver.stage, pct: r.deliver.pct } : null,
+    deliver:
+      r.deliver && r.deliver.stage !== "shut"
+        ? {
+            stage: r.deliver.stage,
+            pct: r.deliver.pct,
+            faults: r.deliver.faults
+              .slice(0, r.deliver.said)
+              .map((f) => ({ line: f.line, n: Math.round(r.deliver ? r.deliver.pay * f.off : 0) })),
+            pay: r.deliver.stage === "pull" ? r.deliver.base : undefined,
+          }
+        : null,
+    cold: [...r.cold],
+    plating: r.plating ? { until: r.plating.until, ms: PLATES.ms * T } : null,
   });
   const takeOf = (uid: number) => {
     const v = fear.mine(uid).find((q) => q.take);
@@ -416,13 +447,25 @@ registerFeature((room: WorldRoom) => {
   const condOf = (r: Rec): number => {
     const o = r.order ? orders.find((q) => q.id === r.order) : undefined;
     if (!o) return -1;
-    const v = vehicleOf(o.obj);
-    const k = brokeIn.has(o.obj) ? 1 - LOCK.window : 1;
-    if (v) return Math.round(condition(parseDamage(v.dmg)) * k * 100) / 100;
-    const ob = room.state.objects.get(o.obj);
-    if (!ob) return -1;
-    const dmg = fromSchema(ob).props?.dmg;
-    return Math.round(condition(parseDamage(typeof dmg === "string" ? dmg : "")) * k * 100) / 100;
+    const f = faultsOf(o.obj);
+    return f ? Math.round(faultsCond(f) * 100) / 100 : -1;
+  };
+  /** (plan 170 phase 10, F7a) what's wrong with a car, the whole of it: dents, what's off it, glass, lamps, tyres,
+   *  the dirt, bullet holes — and how it was got into */
+  const faultsOf = (obj: string): Fault[] | null => {
+    const v = vehicleOf(obj);
+    const window = brokeIn.has(obj);
+    if (v)
+      return faults(parseDamage(v.dmg), { grime: v.grime, holes: v.holes ? v.holes.split(";").length : 0, window });
+    const ob = room.state.objects.get(obj);
+    if (!ob) return null;
+    const pr = fromSchema(ob).props ?? {};
+    const holes = typeof pr.holes === "string" && pr.holes ? pr.holes.split(";").length : 0;
+    return faults(parseDamage(typeof pr.dmg === "string" ? pr.dmg : ""), {
+      grime: Number(pr.grime) || 0,
+      holes,
+      window,
+    });
   };
   const sync = (uid: number, force = false) => {
     const r = recs.get(uid);
@@ -1186,15 +1229,44 @@ registerFeature((room: WorldRoom) => {
       const p = playerOfUid(o.uid);
       const driver = v.seats.split("|")[0];
       if (!p || driver !== p.sid) continue;
-      const cond = condition(parseDamage(v.dmg)) * (brokeIn.has(o.obj) ? 1 - LOCK.window : 1);
+      // (plan 170 phase 10: not with the law on them, or in sight of the yard — waved off)
+      const hot = (room.law?.stars(p.uid) ?? 0) > 0;
+      const watched = [...room.state.players.values()].some(
+        (q) => q.sid !== p.sid && room.law?.officer(q) && Math.hypot(q.x - FENCE.x, q.y - FENCE.y) < YARD_WATCH,
+      );
+      if (hot || watched) {
+        if (now - r.waved > 8000 * T) {
+          r.waved = now;
+          npcSay(
+            fence,
+            hot
+              ? ["Not with them on you. Go!", "Não com eles atrás de você. Vai!"]
+              : ["There's a badge about. Not now.", "Tem polícia por perto. Agora não."],
+          );
+          say(
+            p,
+            hot ? "Dino waves you off: lose the police first." : "Dino waves you off: the law's in sight of the yard.",
+            hot
+              ? "O Dino manda você embora: despiste a polícia primeiro."
+              : "O Dino manda você embora: tem polícia à vista do pátio.",
+            "warn",
+          );
+        }
+        continue;
+      }
+      const all = faultsOf(o.obj) ?? [];
+      const cond = faultsCond(all);
       r.deliver = {
+        faults: all.slice(0, DELIVER.faults),
+        said: 0,
+        pay: o.pay,
         order: o.id,
         obj: o.obj,
         vid: v.id,
         stage: "look",
         at: now,
         pct: Math.round(cond * 100),
-        base: orderPay(o.pay, cond),
+        base: orderPay(o.pay, cond, o.kind),
         kind: o.kind,
         x: v.x,
         y: v.z,
@@ -1212,8 +1284,16 @@ registerFeature((room: WorldRoom) => {
       const p = playerOfUid(r.uid);
       const t = now - d.at;
       if (d.stage === "look") {
-        // (once round the car, a few metres off it, looking at it)
-        const k = Math.min(1, t / (DELIVER.look * T));
+        // (once round the car, a few metres off it, looking at it — a stop at each thing wrong with it, his word
+        // and what it takes off)
+        const n = d.faults.length;
+        const k = Math.min(1, t / ((DELIVER.look + n * DELIVER.fault) * T));
+        if (d.said < n && k >= (d.said + 1) / (n + 1)) {
+          const f = d.faults[d.said++];
+          const cut = fmtMoney(Math.round(d.pay * f.off));
+          npcSay(fence, [`${f.line[0]} — ${cut} off`, `${f.line[1]} — menos ${cut}`]);
+          sync(r.uid, true);
+        }
         const a = -Math.PI / 2 + k * Math.PI * 2;
         fence.x = d.x + Math.cos(a) * 3.2;
         fence.y = d.y + Math.sin(a) * 3.2;
@@ -1223,9 +1303,9 @@ registerFeature((room: WorldRoom) => {
         // (his word on it: the %)
         npcSay(
           fence,
-          d.base > 0
-            ? [`${d.pct}%. I'll take it.`, `${d.pct}%. Eu fico com ele.`]
-            : [`${d.pct}%? That's scrap.`, `${d.pct}%? Isso é sucata.`],
+          d.pct >= 33
+            ? [`${fmtMoney(d.base)}. I'll take it.`, `${fmtMoney(d.base)}. Eu fico com ele.`]
+            : [`That's scrap. ${fmtMoney(d.base)} for the weight.`, `Isso é sucata. ${fmtMoney(d.base)} pelo peso.`],
         );
         d.stage = "pull";
         d.at = now;
@@ -1265,6 +1345,7 @@ registerFeature((room: WorldRoom) => {
     r.wired.delete(d.vid);
     if (!p) return;
     const [en, pt] = kindName(d.kind);
+    r.cold.delete(d.obj);
     if (d.base <= 0) {
       say(
         p,
@@ -1273,6 +1354,18 @@ registerFeature((room: WorldRoom) => {
         "warn",
       );
       xp(p, Math.round(ORDER_XP / 3), "a wreck");
+    } else if (d.pct < 33) {
+      // (scrap: by its weight, whatever the order said — a third of the XP)
+      void room.jobs
+        ?.done(p, "criminal", d.base, Math.round(ORDER_XP / 3), `${en}, scrap`, true)
+        .then((paidN) =>
+          say(
+            p,
+            `Scrap: the ${en} at ${d.pct}% — ${fmtMoney(paidN)} for its weight.`,
+            `Sucata: ${pt} a ${d.pct}% — ${fmtMoney(paidN)} pelo peso.`,
+            "warn",
+          ),
+        );
     } else {
       // (an order's pay is clean cash — the contact's, not hot: plan 144 F2, crimes pay cash)
       void room.jobs
@@ -1358,6 +1451,7 @@ registerFeature((room: WorldRoom) => {
       return !!p && !!p.gun && aims.get(p.sid)?.target === `n:place:${key}`;
     },
     listed: (objId) => orders.some((q) => q.obj === objId && q.uid >= 0),
+    cold: (objId) => [...recs.values()].some((r) => r.cold.has(objId)),
     shotCar(objId) {
       // (a shot through a listed car's glass: it's open, and worth less)
       if (orders.some((q) => q.obj === objId && q.uid >= 0)) brokeIn.add(objId);
@@ -1611,6 +1705,7 @@ registerFeature((room: WorldRoom) => {
       o.until = 0;
       o.seen = false;
       forget(r, o.obj);
+      r.cold.delete(o.obj);
     }
     r.order = "";
     r.track = null;
@@ -1630,6 +1725,24 @@ registerFeature((room: WorldRoom) => {
     o.x = Math.round(at.x);
     o.y = Math.round(at.y);
     sendBoard(p);
+  });
+  // (plan 170 phase 10) cold plates (rank 5): fitted on my order's car where it's parked, front and back — 4 s; a car
+  // with them on is never on the police's board
+  room.onMessage("crime:plates", (client: WorldClient, m: { id?: string }) => {
+    const p = room.state.players.get(client.sessionId);
+    if (!p || !free(p) || p.busy || p.act) return;
+    const o = orders.find((q) => q.obj === m?.id && q.uid === p.uid);
+    const ob = o ? room.state.objects.get(o.obj) : undefined;
+    if (!o || !ob || p.level !== 0) return;
+    const r = rec(p.uid);
+    if (r.cold.has(o.obj) || r.plating) return;
+    if (rankNow(p) < PLATES.rank) return say(p, "Cold plates are the Boss's.", "Placas frias são do Chefe.", "warn");
+    const pose = parkedPose(fromSchema(ob));
+    if (Math.hypot(pose.x - p.x, pose.y - p.y) > PLATES.reach) return;
+    r.plating = { id: o.obj, until: Date.now() + PLATES.ms * T };
+    p.act = PLATES_ACT;
+    p.actAt = Date.now();
+    sync(p.uid, true);
   });
   // (plan 170 phase 9) the tracker pulled from under the seat: at its wheel, stopped — 2 s
   room.onMessage("crime:track", (client: WorldClient) => {
@@ -1967,6 +2080,15 @@ registerFeature((room: WorldRoom) => {
           // (knelt at a door walked away from, or the door's car gone: up again)
           if (r.picking && (p.busy !== PICK_BUSY || !myLockedCar(p, r.picking))) unpick(p);
           trackTick(r, p, now);
+          if (r.plating && (p.act !== PLATES_ACT || now >= r.plating.until)) {
+            if (p.act === PLATES_ACT && now >= r.plating.until) {
+              r.cold.add(r.plating.id);
+              say(p, "Cold plates on, front and back.", "Placas frias no lugar, na frente e atrás.");
+            }
+            if (p.act === PLATES_ACT) p.act = "";
+            r.plating = null;
+            sync(r.uid, true);
+          }
           // (the snips through the horn's wire)
           if (r.snip && (p.act !== SNIP_ACT || now >= r.snip.until)) {
             if (p.act === SNIP_ACT && now >= r.snip.until) {

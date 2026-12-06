@@ -196,6 +196,8 @@ export const JOB_ACT_MS: Record<string, number> = {
   "crime-drill": 25_000,
   // (plan 170 phase 8) the snips under a bonnet
   "crime-snip": 3000,
+  // (plan 170 phase 10) cold plates fitted, front and back
+  "crime-plates": 4000,
 };
 export const CONTACT = 0.45;
 // how close you have to be (tiles between the two); a wave carries across a room

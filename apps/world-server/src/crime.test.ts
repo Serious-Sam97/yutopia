@@ -609,12 +609,25 @@ test("a car to order (rank 2): locked till picked, hotwired, delivered to the ch
   v.z = (CHOP_SHOP.yard.z0 + CHOP_SHOP.yard.z1) / 2;
   v.vx = 0;
   v.vz = 0;
-  v.dmg = "";
-  await waitFor(() => a.crime?.order === "", 4000);
+  // (plan 170 phase 10) taken: its plate's on the board; with the law on me Dino waves it off
+  assert.equal(r.law?.stolen?.(vid), true);
+  r.law?.filed?.("theft", { uid: q.uid, name: q.name }, { level: 0, x: v.x, y: v.z }, "someone");
+  await waitFor(() => lawStars(me(a.room).law) > 0, 3000);
+  await waitFor(() => a.toasts.some((t) => t.includes("Dino waves you off")), 3000);
+  const del = () => (a.crime as CrimeSelf | null)?.deliver ?? null;
+  assert.ok(a.crime?.order === o.id && del() === null);
+  // (clear of them: he walks round it — the front pushed in, a lamp out: each named, each its § off)
+  v.dmg = "0.5,0,0,0,0|16";
+  await waitFor(() => r.law?.ease(q, 5) === true, 3000);
+  await waitFor(() => (del()?.faults?.length ?? 0) === 2, 4000);
+  const named = del()?.faults ?? [];
+  assert.ok(named[0].line[0].includes("front") && named[0].n === Math.round(o.pay * 0.16));
+  assert.ok(named[1].line[0].includes("lamp") && named[1].n === Math.round(o.pay * 0.03));
+  await waitFor(() => a.crime?.order === "", 5000);
   // (plan 153 phase 5: Dino looked it over, then it was pulled into the shed)
   assert.deepEqual(a.stages, ["look", "pull"]);
   await waitFor(() => (a.money?.cash ?? 0) > cash0, 3000);
-  assert.equal((a.money?.cash ?? 0) - cash0, payAt(o.pay, 2));
+  assert.equal((a.money?.cash ?? 0) - cash0, payAt(Math.round(o.pay * 0.81), 2));
   assert.equal(a.money?.why, "pay:criminal");
   // chopped: out of it, the car back home and made new
   await waitFor(() => !me(a.room).busy.startsWith("drive:"), 3000);
@@ -1061,10 +1074,19 @@ test("(170) orders: paid by the car, no marker till it's looked at; a hot one �
   await aim.catch(() => {});
   assert.equal(a.toasts.filter((t) => t.includes("saw you")).length, seenBefore, "no call with the gun on them");
   await lower(a);
+  // (plan 170 phase 10) cold plates: the Boss's — four seconds at the car (a tenth here), and it's never on the board
+  a.room.send("crime:plates", { id: o2.obj });
+  await waitFor(() => a.toasts.some((t) => t.includes("Cold plates are the Boss's")), 2000);
+  await r.jobs?.done(q, "criminal", 0, RANK_XP[4]);
+  a.room.send("crime:plates", { id: o2.obj });
+  await waitFor(() => me(a.room).act === "crime-plates" && !!a.crime?.plating, 2000);
+  await waitFor(() => (a.crime?.cold ?? []).includes(o2.obj) && me(a.room).act === "", 3000);
+  assert.equal(r.crime.cold(o2.obj), true);
   a.room.send("car:enter", { id: o2.obj, seat: 0 });
   const vid = `car:${o2.obj}`;
   await waitFor(() => me(a.room).busy === `drive:${vid}`, 4000);
   await waitFor(() => !!a.crime?.track && !a.crime.track.pulled, 3000);
+  assert.equal(r.law.stolen?.(vid), false, "cold plates: not on the board");
   assert.ok(a.toasts.some((t) => t.includes("it's tracked")));
   a.room.send("crime:track", {});
   await waitFor(() => a.crime?.track?.pulled === true, 3000);
