@@ -721,3 +721,45 @@ phase, with what's still left.
   dragged round.
 - **Left:** no clothes on it (a dark body, not an office worker's suit); no voice of its own; the twin, with the
   model on, is the model too (unchecked live); the other phase-16 models as before.
+
+## Progress — what was left (fifth, 2026-12-06)
+
+### Phase 9 — the second phases (5f6debe3)
+
+- Each creature turns once, hurt past half (`CAUGHT` `stareR`/`stareCone`/`stareMs`, `floodR`, `darkR`; `case:fx`
+  `stare`, `flood`, `dark`): the **Drowned floods its lair** (dark water come up over the low ground round it —
+  `case3d.ts` `flood`), the **Lantern Moth takes the light** (the lamps near it gone from its reckoning, and it hunts
+  by sound) and the **Hollow's stare stops a sprint** (looked at inside its cone, the walker's sprint is its jog for
+  1.5 s — `walker.ts` `carrySpecOf`).
+- The offer's three questions are in the phone's detective screen too.
+
+### Phase 16 (part) — the lair as a place (140cf385)
+
+- `tools/art/clues/build_clues.py`: four pieces in `clues.glb` (now 321 KB, 18.4k tris) — the nest's **hatch** (a
+  curb, a lid thrown back), the Hollow's **cave mouth**, the Moth's **shut barn doors** (one off its latch, a dead
+  lamp over them), the Drowned's **culvert** (a headwall, the pipe, black water standing in it).
+- `case3d.ts` `DENS` / `layLair`: the creature's piece stood a little beyond the lair's spot from the scene, facing
+  back at whoever comes, over the dressing plan 155 laid.
+
+### Phase 17 (the rest) — their own voices (f6a4cf31)
+
+- Four more slots through the same tools (`groan`, `shriek`, `gurgle`, `breath` — CC0, Freesound, credited in
+  `public/sfx/CREDITS.md`): the Hollow's wood groaning (wind-up, death, coming out), the Moth's shriek (hurt, death),
+  the Drowned's throat (near, death) and — it had none — the **Shadowed's breath** (every event). `case-sound.ts`
+  `OWN` plays them first; the pitched game recordings stay as stand-ins when a file's missing.
+
+### Checks (fifth)
+
+- shared 23, client case-math 8, world-server detective 2 green; `tsc` clean in the client and the world-server;
+  biome on the touched files. No test of the second phases' rules on the server beyond what those suites hold.
+- **Seen live** (offline world :2667, prod build :3114, `e2e/zz-det172f.mts`, stills in
+  `apps/client/design/plan172/fifth`): the Hollow's cave at a lair found by playing a written case through, the
+  creature out in front of it; the barn, the culvert and the hatch on the same spot — those three shown on the
+  client's own copy of the case (the probe's sweep doesn't solve the other kinds' cases).
+- **Not seen live:** the flood, the dark, the stare; the phone's offer questions; nothing by ear — the new voices
+  were taken by their titles and lengths, like the first twelve.
+- **Left:** the lair pieces have no collision and no inside (the barn is its doors and frame standing alone, the
+  culvert a headwall with no bank behind it); a lair to walk into; the cage, the map table and the kit as models;
+  the detective's own clips; lamps truly put out round the Moth (the view's, another's work in hand); the alibi
+  against the real routine, claims one by one; a gizmo in the editor; the matrix and the plant in written cases;
+  the offer as a talk at the desk; everything in the earlier passes' "not seen live".
