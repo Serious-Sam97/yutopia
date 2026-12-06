@@ -446,7 +446,14 @@ export function MindPlace({ objectId }: { objectId: string }) {
                             <button
                               key={c[0]}
                               type="button"
-                              className={`${s.string} ${claim === i ? s.gold : ""}`}
+                              className={s.string}
+                              // (the one picked: lit — the strings' own look has no "on")
+                              style={
+                                claim === i
+                                  ? { background: "#f1d48a", color: "#2a1c10", boxShadow: "0 0 0 2px #2a1c10" }
+                                  : { opacity: 0.8 }
+                              }
+                              aria-pressed={claim === i}
                               onClick={() => setClaim(i)}
                               data-mind-claim={i}
                             >
