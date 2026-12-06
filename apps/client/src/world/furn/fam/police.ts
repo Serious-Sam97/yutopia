@@ -21,6 +21,8 @@ export const LOOKS: Record<string, readonly string[]> = {
   flag_pair: ["Town and police"],
   dispatch_console: ["Radios and screens"],
   wanted_board: ["Cork, wanted posters"],
+  agency_cage: ["Wire cage, the night's gear"],
+  map_table: ["The town under glass"],
 };
 
 const C = {
@@ -252,7 +254,84 @@ function wantedBoard(m: Model, o: Look) {
     });
 }
 
+/** (plan 172) The agency's cage: a wire cage to the ceiling's height, its gate ajar on a chain — inside, a shelf of
+ *  flares, a floodlamp, the torches charging, a coil of rope; a brass plate on the gate */
+function agencyCage(m: Model) {
+  // the frame and the back
+  m.add(box([1.9, 2.1, 0.03]), P.steel, { at: [1, 1.05, 0.1] });
+  for (const x of [0.07, 1.93]) m.add(box([0.05, 2.1, 0.66]), P.steel, { at: [x, 1.05, 0.43] });
+  for (const y of [0.03, 2.07]) m.add(box([1.9, 0.05, 0.66]), P.steel, { at: [1, y, 0.43] });
+  m.add(box([0.05, 2.1, 0.05]), P.steel, { at: [1.0, 1.05, 0.74] });
+  // the mesh: the fixed half, and the gate swung a little out
+  m.add(box([0.9, 2.0, 0.008]), C.mesh, { at: [0.53, 1.05, 0.75], glass: 0.5 });
+  m.add(box([0.86, 2.0, 0.008]), C.mesh, { at: [1.5, 1.05, 0.82], rot: [0, -0.18, 0], glass: 0.5 });
+  for (const y of [0.08, 1.05, 2.02])
+    m.add(box([0.88, 0.03, 0.03]), P.steel, { at: [1.5, y, 0.82], rot: [0, -0.18, 0] });
+  m.add(box([0.12, 0.07, 0.01]), P.brass, { at: [1.3, 1.5, 0.8], rot: [0, -0.18, 0] });
+  m.add(box([0.05, 0.07, 0.03]), P.brass, { at: [1.08, 1.05, 0.78] });
+  // the shelves and what's on them
+  for (const y of [0.7, 1.35]) m.add(box([1.8, 0.03, 0.5]), P.steelLight, { at: [1, y, 0.4] });
+  for (let i = 0; i < 5; i++) m.add(cyl(0.018, 0.018, 0.26, 8), C.red, { at: [0.3 + i * 0.09, 0.72, 0.4] });
+  m.add(box([0.3, 0.26, 0.2]), 0xd9b23a, { at: [1.4, 0.85, 0.4] });
+  m.add(cyl(0.11, 0.11, 0.03, 14), C.screen, { at: [1.4, 0.87, 0.51], rot: [Math.PI / 2, 0, 0] });
+  for (let i = 0; i < 3; i++) m.add(cyl(0.022, 0.03, 0.2, 8), P.plastic, { at: [0.35 + i * 0.16, 1.37, 0.4] });
+  m.add(cyl(0.16, 0.16, 0.1, 14), P.cream, { at: [1.45, 1.42, 0.4] });
+  m.add(box([0.5, 0.3, 0.36]), P.walnutDark, { at: [0.5, 0.2, 0.4] });
+  m.add(box([0.4, 0.4, 0.34]), P.cream, { at: [1.4, 0.24, 0.4] });
+}
+
+/** (plan 172) The map table: an oak table, the town's map under glass (the roads, the lake, the wood), pins and a
+ *  red thread between them, a brass lamp on its arm, a ruler and a pencil */
+function mapTable(m: Model) {
+  for (const [x, z] of [
+    [0.2, 0.2],
+    [1.8, 0.2],
+    [0.2, 0.8],
+    [1.8, 0.8],
+  ])
+    m.add(box([0.07, 0.74, 0.07]), P.walnutDark, { at: [x, 0.37, z] });
+  m.add(box([1.8, 0.05, 0.8], 0.01), P.walnut, { at: [1, 0.765, 0.5] });
+  m.add(box([1.8, 0.06, 0.04]), P.walnutDark, { at: [1, 0.7, 0.14] });
+  m.add(box([1.8, 0.06, 0.04]), P.walnutDark, { at: [1, 0.7, 0.86] });
+  // the map: paper, the wood and the lake, the roads
+  m.add(box([1.6, 0.004, 0.66]), P.paper, { at: [1, 0.793, 0.5] });
+  m.add(box([0.5, 0.002, 0.3]), 0x6f8f5a, { at: [0.52, 0.796, 0.36] });
+  m.add(box([0.3, 0.002, 0.2]), 0x7fa9c4, { at: [1.5, 0.796, 0.62], rot: [0, 0.3, 0] });
+  m.add(box([1.5, 0.002, 0.02]), P.ink, { at: [1, 0.797, 0.52] });
+  m.add(box([0.02, 0.002, 0.6]), P.ink, { at: [0.95, 0.797, 0.5] });
+  m.add(box([0.6, 0.002, 0.015]), P.ink, { at: [1.3, 0.797, 0.34], rot: [0, 0.5, 0] });
+  m.add(box([1.64, 0.006, 0.7]), P.glass, { at: [1, 0.802, 0.5], glass: 0.25 });
+  // the pins, the thread
+  const pins: [number, number][] = [
+    [0.5, 0.35],
+    [0.95, 0.52],
+    [1.35, 0.4],
+    [1.5, 0.62],
+  ];
+  for (const [x, z] of pins) {
+    m.add(cyl(0.003, 0.003, 0.03, 5), P.steelLight, { at: [x, 0.805, z] });
+    m.add(ball(0.012, 6), C.red, { at: [x, 0.838, z] });
+  }
+  for (let i = 0; i + 1 < pins.length; i++) {
+    const [ax, az] = pins[i];
+    const [bx, bz] = pins[i + 1];
+    m.add(box([Math.hypot(bx - ax, bz - az), 0.003, 0.004]), C.red, {
+      at: [(ax + bx) / 2, 0.832, (az + bz) / 2],
+      rot: [0, -Math.atan2(bz - az, bx - ax), 0],
+    });
+  }
+  // the lamp, the ruler, the pencil
+  m.add(cyl(0.07, 0.08, 0.02, 12), P.brass, { at: [0.25, 0.8, 0.22] });
+  m.add(cyl(0.008, 0.008, 0.36, 6), P.brass, { at: [0.25, 0.8, 0.22] });
+  m.add(box([0.2, 0.012, 0.012]), P.brass, { at: [0.34, 1.16, 0.26], rot: [0, -0.4, 0] });
+  m.add(cyl(0.02, 0.07, 0.07, 12), 0x2f5d48, { at: [0.44, 1.13, 0.3] });
+  m.add(box([0.4, 0.004, 0.03]), P.oak, { at: [1.4, 0.808, 0.8], rot: [0, 0.15, 0] });
+  m.add(rod(0.004, 0.004, 0.16, "x", 6), 0xd9b23a, { at: [0.7, 0.81, 0.78] });
+}
+
 export const DRAW: Record<string, (m: Model, o: Look) => void> = {
+  agency_cage: agencyCage,
+  map_table: mapTable,
   cell_bars: cellBars,
   cell_gate_bars: cellGateBars,
   cell_bunk: cellBunk,

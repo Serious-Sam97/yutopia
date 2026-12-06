@@ -79,6 +79,8 @@ for (const px of [3, 7, 11, 15]) {
 add("standup-ring", "standup_mat", 21, 14);
 add("tr-shelf", "tape_shelf", 20, 9);
 add("tr-coffee", "coffee_machine", 22, 9);
+// (plan 172, what was left: the map table the detectives stand at)
+add("tr-map-table", "map_table", 23, 5);
 for (const [i, [x, y]] of [
   [1, 4],
   [27, 9],
@@ -133,6 +135,8 @@ add("hall-plant", "plant", 46, 12);
 // ── Lobby ────────────────────────────────────────────────────────────────────
 add("lobby-reception", "reception", 4, 24);
 add("lobby-notice", "notice_board", 2, 21);
+// (plan 172, what was left: the agency's cage — the night's gear behind the reception)
+add("lobby-cage", "agency_cage", 6, 21);
 add("lobby-poster", "poster", 10, 21, 0, { art: "yondra" });
 add("lobby-sofa", "sofa", 2, 33);
 add("lobby-table", "coffee_table", 2, 31);

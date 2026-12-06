@@ -25,6 +25,9 @@ export const CATALOG = {
   // (its screens glow — no light of their own: plan 152's guardrail)
   dispatch_console: { label: "Dispatch console", w: 2, h: 1, solid: true, buildable: true },
   wanted_board: { label: "Wanted board", w: 2, h: 1, solid: true, buildable: true },
+  // (plan 172, what was left) the detective agency's own: the cage its gear's kept in, the Tracking Room's map table
+  agency_cage: { label: "Agency cage", w: 2, h: 1, solid: true, buildable: true },
+  map_table: { label: "Map table", w: 2, h: 1, solid: true, buildable: true },
 } satisfies Record<string, CatalogEntry>;
 
 /** The bars' line: along the footprint's middle (+v its front either way), the walls' to the walls' */
@@ -50,6 +53,8 @@ export const SHAPES = {
   flag_pair: one(cyl(0.5, 0.5, 0.24, 0, 2.35)),
   dispatch_console: one(box(0.05, 0.1, 1.95, 0.86, 0, 1.3)),
   wanted_board: one(box(0.1, 0.1, 1.9, 0.56, 0, 1.95)),
+  agency_cage: one(box(0.05, 0.08, 1.95, 0.8, 0, 2.1)),
+  map_table: one(box(0.1, 0.1, 1.9, 0.9, 0, 0.82)),
 } satisfies Record<string, KindShape>;
 
 export const SEATS: Record<string, SeatSpec> = {
