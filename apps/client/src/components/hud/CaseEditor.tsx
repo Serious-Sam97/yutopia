@@ -81,6 +81,7 @@ export function CaseEditor(_: { objectId: string }) {
         e.preventDefault();
         // (picking on the land: Esc ends the picking, the panel comes back)
         if (pickRef.current) return setPick(null);
+        if (dragRef.current) return setDrag(false);
         hud.set({ panel: { kind: null } });
       }
     };
@@ -115,6 +116,112 @@ export function CaseEditor(_: { objectId: string }) {
     window.addEventListener("pointerdown", down, true);
     return () => window.removeEventListener("pointerdown", down, true);
   }, [pick, w]);
+
+  // (plan 172, the limits) dragged on the land: the panel steps aside and every point the draft has drawn is a
+  // handle — the nearest within reach is taken at the press, follows the pointer over the land, stays at the release
+  const [drag, setDrag] = useState(false);
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+  const [held, setHeld] = useState("");
+  useEffect(() => {
+    if (!drag) return;
+    const r = (n: number) => Math.round(n * 10) / 10;
+    type H = { name: string; x: number; y: number; put: (cur: WrittenCase, x: number, y: number) => WrittenCase };
+    const handles = (c: WrittenCase): H[] => {
+      const out: H[] = [
+        { name: "scene", x: c.scene.x, y: c.scene.y, put: (k, x, y) => ({ ...k, scene: { ...k.scene, x, y } }) },
+        { name: "lair", x: c.lair.x, y: c.lair.y, put: (k, x, y) => ({ ...k, lair: { ...k.lair, x, y } }) },
+      ];
+      if (c.lair2)
+        out.push({
+          name: "lair2",
+          x: c.lair2.x,
+          y: c.lair2.y,
+          put: (k, x, y) => (k.lair2 ? { ...k, lair2: { ...k.lair2, x, y } } : k),
+        });
+      if (c.plant)
+        out.push({
+          name: "plant",
+          x: c.plant.x,
+          y: c.plant.y,
+          put: (k, x, y) => (k.plant ? { ...k, plant: { ...k.plant, x, y } } : k),
+        });
+      c.clues.forEach((q, i) => {
+        out.push({
+          name: `clue ${i + 1}`,
+          x: q.at.x,
+          y: q.at.y,
+          put: (k, x, y) => ({ ...k, clues: k.clues.map((o, j) => (j === i ? { ...o, at: { ...o.at, x, y } } : o)) }),
+        });
+      });
+      (c.trail ?? []).forEach((q, i) => {
+        out.push({
+          name: `trail ${i + 1}`,
+          x: q.x,
+          y: q.y,
+          put: (k, x, y) => ({ ...k, trail: (k.trail ?? []).map((o, j) => (j === i ? { x, y } : o)) }),
+        });
+      });
+      return out;
+    };
+    let got: H | null = null;
+    let raf = 0;
+    let last: { x: number; y: number } | null = null;
+    const move = () => {
+      raf = 0;
+      if (!got || !last) return;
+      const at = w?.tp?.landUnder(last.x, last.y);
+      if (!at) return;
+      draft = got.put(draft, r(at.x), r(at.z));
+      setD(draft);
+    };
+    const down = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      const at = w?.tp?.landUnder(e.clientX, e.clientY);
+      if (!at) return;
+      // the reach grows with how far it's seen from (God mode's camera, far up)
+      const reach = Math.max(2.5, (w?.tp?.god?.dist ?? 12) / 14);
+      let best: H | null = null;
+      let bd = reach;
+      for (const h of handles(draft)) {
+        const dd = Math.hypot(h.x - at.x, h.y - at.z);
+        if (dd < bd) {
+          bd = dd;
+          best = h;
+        }
+      }
+      if (!best) return;
+      e.preventDefault();
+      e.stopPropagation();
+      got = best;
+      setHeld(best.name);
+    };
+    const mv = (e: PointerEvent) => {
+      if (!got) return;
+      e.preventDefault();
+      e.stopPropagation();
+      last = { x: e.clientX, y: e.clientY };
+      if (!raf) raf = requestAnimationFrame(move);
+    };
+    const up = (e: PointerEvent) => {
+      if (!got) return;
+      e.preventDefault();
+      e.stopPropagation();
+      last = { x: e.clientX, y: e.clientY };
+      move();
+      got = null;
+      setHeld("");
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointermove", mv, true);
+    window.addEventListener("pointerup", up, true);
+    return () => {
+      if (raf) cancelAnimationFrame(raf);
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointermove", mv, true);
+      window.removeEventListener("pointerup", up, true);
+    };
+  }, [drag, w]);
 
   // (plan 172 phase 14) what's thin in it, as it's written
   const warns = useMemo(() => warnWritten(d), [d]);
@@ -188,6 +295,29 @@ export function CaseEditor(_: { objectId: string }) {
     </span>
   );
 
+  if (drag)
+    return (
+      <div
+        style={{
+          position: "fixed",
+          top: 14,
+          left: "50%",
+          transform: "translateX(-50%)",
+          padding: "8px 14px",
+          borderRadius: 8,
+          background: "rgba(24,18,12,.9)",
+          color: "#f1e6d2",
+          fontSize: 13,
+          pointerEvents: "none",
+          zIndex: 50,
+        }}
+        data-case-dragging={held}
+      >
+        {pt
+          ? `Arraste um marco no terreno${held ? ` — ${held}` : ""} · Esc volta`
+          : `Drag a marker on the land${held ? ` — ${held}` : ""} · Esc goes back`}
+      </div>
+    );
   if (pick)
     return (
       <div
@@ -221,6 +351,9 @@ export function CaseEditor(_: { objectId: string }) {
             <div className={s.title}>{d.id ? `${d.title || "…"} (${d.id})` : pt ? "Um caso novo" : "A new case"}</div>
           </div>
           <div className={s.tabs}>
+            <button type="button" className={s.tab} onClick={() => setDrag(true)} data-case-drag="">
+              {pt ? "Arrastar no terreno…" : "Drag on the land…"}
+            </button>
             <button type="button" className={s.tab} onClick={() => set(blank())}>
               {pt ? "Novo" : "New"}
             </button>
