@@ -23,13 +23,17 @@ import {
   npcWallet,
   orderBase,
   orderPay,
+  RANK_TOOLS,
   SCRAP,
+  sackSlow,
   stanceFor,
+  toolsOf,
   WAD,
   wealthOf,
   wouldBolt,
   wouldDraw,
 } from "./crime.ts";
+import { JOBS } from "./jobs.ts";
 import { dispatchLine, suspectName, UNKNOWN_SUSPECT } from "./law.ts";
 
 // (plan 170) The criminal's sums: fear against nerve.
@@ -173,4 +177,17 @@ test("(170) the mask: its kinds by rank; an unknown suspect's name said in each 
   const [en, pt] = dispatchLine("robbery", "by the Bar\x1fperto do Bar", 2, UNKNOWN_SUSPECT);
   assert.ok(en.includes("Suspect an unknown suspect") && !en.includes("\x1f"), en);
   assert.ok(pt.includes("Suspeito um suspeito desconhecido") && !pt.includes("\x1f"), pt);
+});
+
+test("(170) the ranks: each named for what it brings, a perk each — and the tools a rank carries", () => {
+  assert.deepEqual(
+    JOBS.criminal.ranks.map((r) => r[0]),
+    ["Lookout", "Thief", "Wheelman", "Safecracker", "Boss"],
+  );
+  for (const p of JOBS.criminal.perks) assert.ok(p[0] && p[1], "no perk left unsaid");
+  assert.deepEqual(toolsOf(1, false), ["a bandana"]);
+  assert.equal(toolsOf(3, false).length, 5);
+  assert.equal(toolsOf(5, true).length, RANK_TOOLS.length);
+  assert.equal(sackSlow(1500, 3), 0.85);
+  assert.equal(sackSlow(1500, 4), 0.925);
 });

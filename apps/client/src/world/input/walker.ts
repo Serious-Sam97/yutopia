@@ -1,4 +1,5 @@
 import { inArea, isCarryHeld, type JumpKind, type Point } from "@yutopia/shared";
+import { rankOf } from "@yutopia/shared/jobs";
 import {
   type Body,
   type FlowLook,
@@ -151,7 +152,9 @@ function carrySpecOf(): MoveSpec | null {
   const kind = hud.get().held?.kind;
   // (plan 170 phase 6) the loot sack: the sprint slower as it fills (to −15% full)
   if (kind === "sack") {
-    const k = Math.round(sackSlow(hud.get().held?.at ?? 0) * 40) / 40;
+    // (plan 170 phase 15: a Safecracker's bigger sack, half the drag)
+    const rk = rankOf(hud.get().jobs.find((j) => j.job === "criminal" && j.hired)?.xp ?? 0);
+    const k = Math.round(sackSlow(hud.get().held?.at ?? 0, rk) * 80) / 80;
     if (k >= 1) return null;
     let s = sackSpecs.get(k);
     if (!s) sackSpecs.set(k, (s = { ...SPEC, sprint: SPEC.sprint * k }));

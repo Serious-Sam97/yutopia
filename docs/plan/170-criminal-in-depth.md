@@ -436,3 +436,9 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   Tests: world-server (the tools at rank 1, the heat with nobody looking, work under rank 2, a tip; covered: a
   description and no warning; bare at the next: the warning; off his table: refused).
   Left: the lines are fixed, not a tree; a tip's waypoint is the building's middle, not its door.
+- **Phase 15 — ranks** (F12a). Named for what each brings: **Lookout** (hold-ups, tills, the sack, a bandana),
+  **Thief** (a set of picks, cars to order), **Wheelman** (the slim jim, the snips, hot orders, the balaclava),
+  **Safecracker** (the drill and the safe, a bigger sack, Dino's better price), **Boss** (cold plates, Nico's back
+  room) — `JOBS.criminal.ranks/perks`, no `""` left. **The bigger sack**: from rank 4 the same § slows the sprint
+  half as much (`SACK.bigRank/big`, `sackSlow(n, rank)`; the walker reads my rank).
+  Tests: shared (the five names, a perk each, `toolsOf` by rank, the sack's drag at 3 and 4); client (its mirror).

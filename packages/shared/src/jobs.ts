@@ -128,18 +128,22 @@ export const JOBS: Record<JobId, JobDef> = {
       name: ["contact, upstairs in the Bar", "contato, no andar de cima do Bar"],
     },
     ranks: [
-      ["Small-timer", "Pé de chinelo"],
-      ["Hustler", "Malandro"],
-      ["Crook", "Bandido"],
+      // (plan 170 phase 15, F12a: named for what each brings — tools and ways in)
+      ["Lookout", "Olheiro"],
+      ["Thief", "Ladrão"],
+      ["Wheelman", "Piloto de fuga"],
+      ["Safecracker", "Arrombador"],
       ["Boss", "Chefão"],
-      ["Kingpin", "Poderoso chefão"],
     ],
     perks: [
-      ["Hold-ups and tills", "Assaltos e caixas"],
-      ["Cars to order", "Carros sob encomenda"],
-      ["", ""],
-      ["", ""],
-      ["", ""],
+      ["Hold-ups, tills, the sack, a bandana", "Assaltos, caixas, o saco, uma bandana"],
+      ["A set of picks, cars to order", "Um jogo de gazuas, carros sob encomenda"],
+      ["The slim jim, the snips, hot orders, the balaclava", "A haste, o alicate, encomendas quentes, a balaclava"],
+      [
+        "The drill and the safe, a bigger sack, Dino's better price",
+        "A furadeira e o cofre, um saco maior, o preço melhor do Dino",
+      ],
+      ["Cold plates, Nico's back room", "Placas frias, o quarto dos fundos do Nico"],
     ],
   },
   builder: {

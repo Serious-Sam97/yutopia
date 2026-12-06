@@ -113,7 +113,9 @@ test("(153) the sack grows with what's in it, and the order's place is named in 
   assert.ok(sackFill(100) > 0 && sackFill(100) < sackFill(600));
   assert.equal(sackFill(5000), 1);
   for (const n of [0, 40, 300, 1499, 9000]) assert.equal(sackFill(n), C.sackFill(n));
-  for (const n of [0, 40, 300, 1499, 9000]) assert.equal(sackSlow(n), C.sackSlow(n));
+  for (const n of [0, 40, 300, 1499, 9000])
+    for (const rk of [1, 3, 4, 5]) assert.equal(sackSlow(n, rk), C.sackSlow(n, rk));
+  assert.equal(sackSlow(5000, 4), 0.925);
   assert.equal(sackSlow(5000), 0.85);
   assert.equal(orderWhere({ where: "Market", x: 1, y: 2 }, false), "near the Market");
   assert.equal(orderWhere({ where: "Market", x: 1, y: 2 }, true), "perto de Market");
