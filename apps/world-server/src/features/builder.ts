@@ -25,7 +25,9 @@ import {
   CREW_EVERY,
   CREW_MAX,
   contractPay,
+  cutStage,
   cutState,
+  DAY_MS,
   type Debris,
   demolishPieces,
   editBill,
@@ -50,6 +52,7 @@ import {
   lotNamePt,
   MATERIAL_NAME,
   MATERIALS,
+  MILL_RANK,
   NO_BILL,
   nailsFor,
   ORDER_FEE,
@@ -58,6 +61,7 @@ import {
   PILE_REACH,
   type PieceWork,
   PLANKS_PER_LOG,
+  PLANT_DAYS,
   payFor,
   pieceNeed,
   pieceReady,
@@ -129,6 +133,7 @@ import {
   BUILDINGS,
   HOME_LOTS,
   heightAt,
+  TREE_CELL,
   type Tree,
   type TreeCut,
   treeAtCell,
@@ -198,6 +203,8 @@ export interface BuilderHooks {
 /** (tests: YUTOPIA_BUILDER_DAYS speeds the stumps' days by that) */
 const dayScale = () => Number(process.env.YUTOPIA_BUILDER_DAYS) || 1;
 /** (tests: YUTOPIA_BUILDER_FAST divides the saw's time and a piece's nails) */
+/** (plan 171 phase 18; tests: YUTOPIA_BUILDER_RANKS=off — every gate open) a rank's gate */
+const gate = (rank: number) => (process.env.YUTOPIA_BUILDER_RANKS === "off" ? 1 : rank);
 const fast = () => Number(process.env.YUTOPIA_BUILDER_FAST) || 1;
 /** (tests: YUTOPIA_BUILDER_STANDS_MS — how long a town house stands before it's to come down) */
 const standsMs = () => {
@@ -317,6 +324,7 @@ registerFeature((room: WorldRoom) => {
   const contracts = new Map<string, Contract>();
   const plots = new Map<string, number>(); // a town plot's house built at (ms)
   const falls: Fall[] = [];
+  const planted = new Set<string>(); // (plan 171 phase 17) stumps set with a sapling (forgotten with their cut)
   const trunks = new Map<string, LyingTrunk>(); // (plan 171 phase 3) a felled tree lying, till it's bucked
   const chops = new Map<string, Chop>(); // a tree's swings so far (plan 154: the tree's, not the swinger's)
   const selves = new Map<number, Self>();
@@ -537,7 +545,7 @@ registerFeature((room: WorldRoom) => {
     room.send(cl, "builder:board", {
       rank,
       contracts: [...contracts.values()]
-        .filter((c) => onIt(c, p.uid) || rank >= CONTRACT_RANK[c.kind] || ("uid" in c.for && c.for.uid === p.uid))
+        .filter((c) => onIt(c, p.uid) || rank >= gate(CONTRACT_RANK[c.kind]) || ("uid" in c.for && c.for.uid === p.uid))
         .map((c) => ({ ...boardOf(c), mine: onIt(c, p.uid), posted: c.kind === "post" && posterOf(c) === p.uid })),
     });
   };
@@ -1093,6 +1101,29 @@ registerFeature((room: WorldRoom) => {
     d.x = r.x;
     d.y = r.z;
   });
+  // (plan 171 phase 17: a sapling from the yard set in a stump — it grows two days sooner; once a stump)
+  room.on("builder:plant", (client, m) => {
+    const p = ready(client);
+    if (!p || p.level !== 0 || riding(p)) return;
+    if (!onDuty(p))
+      return say(p, "Saplings are the yard's: go on duty first.", "As mudas são do pátio: entre em serviço.", "warn");
+    const [ci, cj] = String(m?.cell ?? "")
+      .split(",")
+      .map(Number);
+    if (!Number.isInteger(ci) || !Number.isInteger(cj)) return;
+    const cell = `${ci},${cj}`;
+    const at = cuts.get(cell);
+    const now = Date.now();
+    if (at === undefined || cutStage(at, now, dayScale()) !== "stump") return;
+    if (Math.hypot(p.x - (ci + 0.5) * TREE_CELL, p.y - (cj + 0.5) * TREE_CELL) > TREE_CELL + 2) return;
+    if (planted.has(cell)) return say(p, "That one's planted already.", "Essa já foi plantada.");
+    planted.add(cell);
+    cuts.set(cell, at - (PLANT_DAYS * DAY_MS) / dayScale());
+    layCuts(now);
+    dirty();
+    void room.jobs?.done(p, "builder", 0, XP.buck);
+    say(p, "Planted: it'll be a tree two days sooner.", "Plantada: vira árvore dois dias antes.");
+  });
   room.on("builder:buck", (client, m) => {
     const p = ready(client);
     if (!p || p.held !== "axe" || p.level !== 0 || riding(p)) return;
@@ -1179,6 +1210,13 @@ registerFeature((room: WorldRoom) => {
     if (!near(p, SAW.x, SAW.y, SAW.r + 0.6)) return;
     const h = room.transport?.hands(p);
     if (h?.cargo !== "log") return say(p, "Bring a log to the saw.", "Traga uma tora pra serra.", "warn");
+    if (isBuilder(p) && rankNow(p) < gate(MILL_RANK))
+      return say(
+        p,
+        "The saw's a Carpenter's (rank 2) — sell your logs to the yard till then.",
+        "A serra é do Carpinteiro (nível 2) — venda as toras ao pátio até lá.",
+        "warn",
+      );
     // (another log rolled on behind the one I'm sawing)
     if (mill?.uid === p.uid) {
       room.transport?.takeHands(p);
@@ -1623,7 +1661,13 @@ registerFeature((room: WorldRoom) => {
         `Entrou: ${c.title[1]}. O pagamento é dividido pelo trabalho de cada um.`,
       );
     }
-    if (rankNow(p) < CONTRACT_RANK[c.kind]) return say(p, "Not at your rank yet.", "Ainda não no seu nível.", "warn");
+    if (rankNow(p) < gate(CONTRACT_RANK[c.kind]))
+      return say(
+        p,
+        c.kind === "demolish" ? "Demolitions are a Mason's (rank 3)." : "Not at your rank yet.",
+        c.kind === "demolish" ? "Demolição é com Pedreiro (nível 3)." : "Ainda não no seu nível.",
+        "warn",
+      );
     if (c.kind === "post" && "uid" in c.for && c.for.uid === p.uid)
       return say(
         p,
@@ -1766,7 +1810,8 @@ registerFeature((room: WorldRoom) => {
     const now = Date.now();
     stock.planks -= n;
     stockChanged();
-    const fee = Math.ceil(n / BUNDLE) * ORDER_FEE;
+    // (phase 18: a Contractor's deliveries are free)
+    const fee = rankNow(p) >= 5 ? 0 : Math.ceil(n / BUNDLE) * ORDER_FEE;
     c.docked = (c.docked ?? 0) + fee;
     orders.push({ contract: c.id, n, due: now + orderMs() });
     say(

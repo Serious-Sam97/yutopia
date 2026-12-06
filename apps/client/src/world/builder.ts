@@ -228,6 +228,8 @@ function otherBlow(sid: string, held: string) {
 
 /** What a swing of the tool in my hands is at now: a tree (the axe), my contract's piece (the hammer, the sledge's
  *  demolition), a wall or a door/window of a lot I may edit (the sledge), or null. */
+/** (plan 171 phase 17) the stumps I've set a sapling in this visit (the prompt's gone from them) */
+const plantedHere = new Set<string>();
 /** (plan 171 phase 3) the trunks lying about, as the server tells them */
 const trunks = new Map<string, ServerMessages["builder:trunk"]>();
 type Aim =
@@ -614,6 +616,26 @@ export function builderPrompt(c: BuilderHost): Prompt | null {
       kind: "builder:clear",
       label: P ? `Tirar o entulho · resta ${dem.rubble}` : `Shovel the rubble · ${dem.rubble} left`,
     };
+  // (plan 171 phase 17: on duty, empty-handed by a stump — a sapling from the yard set in it)
+  if (c.level === 0 && !me.held && c.G && hud.get().jobs.some((j) => j.job === "builder" && j.onDuty)) {
+    const G = c.G;
+    const cx = Math.floor(c.me.x / G.CHUNK);
+    const cz = Math.floor(c.me.y / G.CHUNK);
+    for (let dz = -1; dz <= 1; dz++)
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!G.hasChunk(cx + dx, cz + dz)) continue;
+        for (const st of G.stumpsIn(cx + dx, cz + dz)) {
+          if (Math.hypot(st.x - c.me.x, st.z - c.me.y) > 1.8) continue;
+          const cell = G.treeCellKey(st);
+          if (plantedHere.has(cell)) continue;
+          return {
+            objectId: `builder:plant|${cell}`,
+            kind: "builder:plant",
+            label: P ? "Plantar uma muda no toco" : "Plant a sapling in the stump",
+          };
+        }
+      }
+  }
   if (c.level !== 0 && !isToolKind(String(me.held ?? ""))) return null;
   const held = String(me.held ?? "");
   const at = { x: c.me.x, y: c.me.y };
@@ -799,5 +821,9 @@ export function builderAct(c: BuilderHost, kind: string, id: string): boolean {
   else if (kind === "builder:bundle") c.send("builder:bundle", {});
   else if (kind === "builder:sell") c.send("builder:sell", {});
   else if (kind === "builder:clear") c.send("builder:clear", {});
+  else if (kind === "builder:plant") {
+    plantedHere.add(arg);
+    c.send("builder:plant", { cell: arg });
+  }
   return true;
 }

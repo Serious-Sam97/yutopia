@@ -415,3 +415,17 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
 - Phase 14: Builders' Row is the plots it was, a house still stands as long as before, the library is the two
   houses; no small jobs, no God-mode "to build" plots.
 - Phase 16: a piece placed in build mode with costs on is paid from the pack and stands at once, as before.
+
+### Phases 17–18 — the woods; ranks
+
+- **Regrowth over six days** (`REGROW_DAYS`): a stump two days, then a sapling growing through four. **Planting**:
+  on duty, empty-handed by a stump, E sets a sapling from the yard in it (`builder:plant`) — two days sooner (a
+  fresh stump's a sapling at once), once a stump, a little XP. (Who may fell where: phase 0's `treeProtected`.)
+- **Ranks** (F10a): Labourer / Carpenter / Mason / Master / Contractor (Servente / Carpinteiro / Pedreiro / Mestre /
+  Empreiteiro). **Speed with rank is gone** (`CHOP_RANK` flat, a builder's hammer the same at every rank). What
+  they open: the saw and the hammer's claw from Carpenter (a Labourer sells logs to the yard), demolitions from
+  Mason, residents' posted jobs from Master, the yard's deliveries free to a Contractor. Each perk's line its own.
+- Tests: shared regrowth and rank lines; world-server plants a stump (tests run with `YUTOPIA_BUILDER_RANKS=off`).
+- Left: no marked stands (blaze, sign), no stand closed when cut bare, no board of stands; young-tree stage is the
+  sapling grown, not its own look; stumps aren't grubbed; a Contractor can't hold two sites; the big blueprints
+  don't exist (phase 14); the rank gates themselves aren't tested (the tests switch them off).

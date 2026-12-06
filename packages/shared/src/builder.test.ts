@@ -5,30 +5,30 @@ import {
   cutStage,
   cutState,
   DAY_MS,
+  demolishPieces,
+  editBill,
   fallReach,
   fallRest,
   forNamePt,
-  lotNamePt,
-  nailsFor,
-  payWhyPt,
-  pieceNeed,
-  siteNeed,
-  siteTab,
-  treeSize,
-  twoStoreyHouse,
-  underFallTo,
-  demolishPieces,
-  editBill,
   hammerMs,
   hitsFor,
   logsOf,
+  lotNamePt,
   NO_BILL,
+  nailsFor,
   payFor,
+  payWhyPt,
+  pieceNeed,
   pieceReady,
   planPieces,
   refundFor,
+  siteNeed,
+  siteTab,
   starterHouse,
+  treeSize,
+  twoStoreyHouse,
   underFall,
+  underFallTo,
   wallBill,
 } from "./builder.ts";
 import {
@@ -92,18 +92,19 @@ test("a tree cut is a stump where it stood, a sapling small, and gone again: the
   assert.ok(CHUNK > 0);
 });
 
-test("a stump for two days, a sapling the third, then the tree (F6a)", () => {
+test("a stump for two days, a sapling growing to the sixth, then the tree (plan 171 phase 17)", () => {
   assert.equal(cutStage(0, DAY_MS), "stump");
   assert.equal(cutStage(0, 2 * DAY_MS + 1), "sapling");
-  assert.equal(cutStage(0, 3 * DAY_MS + 1), null);
-  assert.equal(cutStage(0, DAY_MS, 3), null, "the days sped up (tests)");
+  assert.equal(cutStage(0, 5 * DAY_MS), "sapling");
+  assert.equal(cutStage(0, 6 * DAY_MS + 1), null);
+  assert.equal(cutStage(0, DAY_MS, 6.1), null, "the days sped up (tests)");
 });
 
 test("a tree's swings by its size and the feller's rank; logs; its fall line", () => {
   const pine = { x: 0, z: 0, y: 0, kind: "pine" as const, s: 1.2, ry: 0 };
   const birch = { ...pine, kind: "birch" as const, s: 0.8 };
   assert.ok(hitsFor(pine) > hitsFor(birch));
-  assert.ok(hitsFor(pine, 5) < hitsFor(pine, 1));
+  assert.equal(hitsFor(pine, 5), hitsFor(pine, 1), "no quicker by rank (plan 171 phase 18)");
   assert.ok(logsOf(pine) >= 3);
   assert.equal(logsOf({ ...pine, s: 0.2 }), 0, "a sapling: no logs");
   assert.ok(underFall(pine, 0, 5, 0), "ahead along its line");
@@ -219,8 +220,8 @@ test("(plan 154) a cut's step: a stump fresh then weathering, a sapling growing;
   assert.equal(cutState(0, DAY_MS * 0.6), "stump:1");
   assert.equal(cutState(0, DAY_MS * 1.9), "stump:3");
   assert.equal(cutState(0, DAY_MS * 2.1), "sapling");
-  assert.equal(cutState(0, DAY_MS * 2.8), "sapling:3");
-  assert.equal(cutState(0, DAY_MS * 3.1), null);
+  assert.equal(cutState(0, DAY_MS * 5.8), "sapling:3");
+  assert.equal(cutState(0, DAY_MS * 6.1), null);
   const cx = Math.floor(300 / CHUNK);
   const cz = Math.floor(-340 / CHUNK);
   const t = treesIn(cx, cz).find((q) => q.s > 0.8);
@@ -260,7 +261,8 @@ test("(plan 154 F1a, F3a) a piece's nails and planks off its site's pile; bricks
   assert.equal(pieceNeed(wall), 4);
   assert.equal(pieceNeed({ kind: "furnish", bill: { planks: 10, bricks: 0, glass: 0 } }), 0);
   assert.ok(nailsFor(wall.bill) >= 2);
-  assert.ok(nailsFor(wall.bill, 5) < nailsFor(wall.bill), "quicker by rank");
+  assert.ok(nailsFor(wall.bill, 5) <= nailsFor(wall.bill), "a builder's no slower");
+  assert.equal(nailsFor(wall.bill, 5), nailsFor(wall.bill, 1), "no quicker by rank");
   const pieces = [
     { ...wall, done: false },
     { kind: "opening" as const, bill: { planks: 2, bricks: 0, glass: 4 }, done: false },

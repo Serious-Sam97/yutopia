@@ -2688,7 +2688,7 @@ export interface Tree {
   s: number; // scale
   ry: number;
 }
-const TREE_CELL = 3.2;
+export const TREE_CELL = 3.2;
 /** Which spruce a pine is (docs/plan/50-the-volume.md: the drawing's, its trunk's — one choice, the
  *  same everywhere: an integer hash of where it stands): mostly the usual three (0–2), now and then
  *  a young one (3), a tall thin one (4), an old broad one (5). */

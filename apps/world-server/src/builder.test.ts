@@ -46,6 +46,8 @@ process.env.YUTOPIA_BUILDER_STANDS_MS = "0";
 process.env.YUTOPIA_BUILDER_HOUSE = "two";
 process.env.YUTOPIA_BUILDER_CREW_MS = "1";
 process.env.YUTOPIA_BUILDER_ORDER_MS = "400";
+// (plan 171 phase 18: the ranks' gates open — these people are all rank 1)
+process.env.YUTOPIA_BUILDER_RANKS = "off";
 
 const PORT = 33900 + Math.floor(Math.random() * 100); // (its own hundred)
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
@@ -277,6 +279,14 @@ test("hired by the foreman, the rack's tools; a tree felled with the axe falls, 
   }
   assert.equal(seen[seen.length - 1].freed, tr.n, "bucked through");
   assert.equal(logs().length, tr.n, "a log a cut");
+  // (plan 171 phase 17: its stump planted with a sapling from the yard)
+  await standAt(a, t.x + 1, t.z);
+  a.room.send("builder:plant", { cell });
+  await waitFor(() => a.toasts.some((x) => /Planted/.test(x))).catch(() => {
+    throw new Error(`not planted: ${a.toasts.slice(-3).join(" | ")}`);
+  });
+  // (two days sooner: the fresh stump's a sapling at once)
+  await waitFor(() => String(a.cuts?.[cell] ?? "").startsWith("sapling"));
   // (phase 4: a log shoved with the axe rolls across its length, away from who shoved it — from whichever side no
   // tree's in its way)
   {

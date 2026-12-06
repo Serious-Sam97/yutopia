@@ -74,7 +74,8 @@ export function hitsFor(t: Tree, rank = 0): number {
   return Math.max(2, Math.round(base / (CHOP_RANK[Math.max(0, Math.min(4, rank - 1))] ?? 1)));
 }
 /** By rank (1–5): a swing's worth. */
-export const CHOP_RANK = [1, 1.15, 1.3, 1.45, 1.6] as const;
+// (plan 171 phase 18, F10a: speed with rank is gone — the hand on the axe does it)
+export const CHOP_RANK = [1, 1, 1, 1, 1] as const;
 /** The logs a felled tree's limbed into (a sapling: none). */
 export function logsOf(t: Tree): number {
   if (t.s <= SAPLING_MAX) return 0;
@@ -153,7 +154,11 @@ export function underFallTo(t: Tree, yaw: number, px: number, pz: number, reach:
 export const DAY_MS = 86_400_000;
 /** A stump this long, then a sapling till REGROW_DAYS, then the tree again. */
 export const STUMP_DAYS = 2;
-export const REGROW_DAYS = 3;
+export const REGROW_DAYS = 6;
+/** (plan 171 phase 17) A stump planted with a sapling from the yard grows this many days sooner. */
+export const PLANT_DAYS = 2;
+/** (plan 171 phase 18) The ranks' gates: the saw (and the hammer's claw) from Carpenter. */
+export const MILL_RANK = 2;
 /** What's where a tree was felled at `at`, `now` (null: grown again). `scale` speeds the days (tests). */
 export function cutStage(at: number, now: number, scale = 1): TreeCut | null {
   const days = ((now - at) * scale) / DAY_MS;
@@ -311,7 +316,8 @@ export function refundFor(c: BuildCosts, bill: Bill, builder: boolean): { give: 
 /** A piece's hammering (ms): 1–3 s by its size (its bill's units), a builder's quicker by rank. */
 export function hammerMs(bill: Bill, rank = 0): number {
   const base = 1000 + Math.min(2000, billTotal(bill) * 110);
-  const k = rank > 0 ? 0.8 - 0.07 * (Math.min(5, rank) - 1) : 1;
+  // (plan 171 phase 18: a builder's quicker than anyone, at any rank the same)
+  const k = rank > 0 ? 0.8 : 1;
   return Math.round(base * k);
 }
 /** The hammer reaches a piece within this (m: a wall's line, a floor's or roof's edge, an opening's middle). */
@@ -584,7 +590,8 @@ export const PAY = { piece: 12, demolish: 8, base: 150 } as const;
 export const contractPay = (kind: ContractKind, pieces: number): number =>
   PAY.base + pieces * (kind === "demolish" ? PAY.demolish : PAY.piece);
 /** The rank a contract's open at: a demolition from 1, a town house from 1, a posted job from 2. */
-export const CONTRACT_RANK: Record<ContractKind, number> = { build: 1, demolish: 1, post: 2 };
+// (plan 171 phase 18: demolitions from Mason, residents' posted jobs from Master)
+export const CONTRACT_RANK: Record<ContractKind, number> = { build: 1, demolish: 3, post: 4 };
 
 // ── the site's pile (plan 154 F1a: what wood's for with costs off) ────────────
 /** A piece takes this share of its bill's planks from its site's pile (rounded up): a starter house ~40 planks — a

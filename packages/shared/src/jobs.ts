@@ -156,16 +156,17 @@ export const JOBS: Record<JobId, JobDef> = {
     ranks: [
       ["Labourer", "Servente"],
       ["Carpenter", "Carpinteiro"],
-      ["Builder", "Pedreiro"],
-      ["Foreman", "Mestre de obras"],
-      ["Master builder", "Construtor-mestre"],
+      ["Mason", "Pedreiro"],
+      ["Master", "Mestre"],
+      ["Contractor", "Empreiteiro"],
     ],
+    // (plan 171 phase 18, F10a: what each rank opens — none of them a quicker hand)
     perks: [
-      ["Build and demolish contracts", "Contratos de obra e demolição"],
-      ["Take posted jobs · fell trees faster", "Pegar obras publicadas · derrubar árvores mais rápido"],
-      ["Fell trees faster", "Derrubar árvores mais rápido"],
-      ["Fell trees faster", "Derrubar árvores mais rápido"],
-      ["Fell trees fastest", "Derrubar árvores no máximo"],
+      ["The axe and the hammer · the town's builds", "O machado e o martelo · as obras da cidade"],
+      ["The saw · the hammer's claw", "A serra · a unha do martelo"],
+      ["The sledge's contracts: demolitions", "Os contratos da marreta: demolições"],
+      ["Residents' posted jobs", "Obras publicadas por moradores"],
+      ["The yard's deliveries free", "Entregas do pátio de graça"],
     ],
   },
   detective: {
