@@ -362,6 +362,8 @@ export class GroundsLife {
       ...(act === "law-aim" ? { mv: packMv("still", false, true), focused: true } : {}),
       // (plan 170 phase 2) held up and told down: on their face (the crawl's pose, still)
       ...(act === "prone" ? { down: "down" as const } : {}),
+      // (plan 170 phase 3) a bystander filming it: the phone up before them
+      ...(act === "film" ? { phone: "photo", phoneCase: "walnut" } : {}),
     };
   }
   private folkLooks = new Map<string, ReturnType<typeof parseAvatar>>();

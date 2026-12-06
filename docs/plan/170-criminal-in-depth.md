@@ -268,3 +268,13 @@ Status: **planned 2026-12-05; forks decided 2026-12-05, one by one — all recom
   wall; let go when the robber walks off).
   Left: others near have no fear of their own yet (the law's callers stand in: phase 3); a shout has no voice (17),
   no pose (18); the head's reading is the look's pitch, untested.
+- **Phase 3 — the report** (2026-12-06, F2a). A hold-up no longer carries the victim's unstoppable alarm. What's left:
+  whoever saw it (the law's callers and officers' eyes, as before) and the victim's own call — owed once they're free
+  (`owed` in crime.ts: one who bolted calls when clear of the robber; one let go, 20–40 s after), made through
+  `LawHooks.call` (a pending of its own with them as its caller — so each victim is their own crime — stopped as any
+  caller is: the suspect within 3 m, the caller down, or now **a gun on them** — `CrimeHooks.holding`). Someone down
+  owes nothing; `Victim.noPhone` (phase 4's taken phone) owes nothing. `LawHooks.filed` files at once (the silent
+  alarm, phase 5). Others near who see the gun come out and aren't phoning: half run (25 m), some get down, a few
+  film it (`film`: the phone up). Tests: let go → the call → stars; a victim put down calls no one and a gun back on
+  one who's phoning stops the call — no stars at all.
+  Left: the till still has its own alarm (phase 5).

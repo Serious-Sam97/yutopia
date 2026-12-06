@@ -37,6 +37,8 @@ process.env.YUTOPIA_INTERNAL_SECRET = "test";
 // (the law's and the crimes' clocks a tenth: hands up 2 s, a bag at most 4 s; no NPC officers)
 process.env.YUTOPIA_LAW_SCALE = "0.1";
 process.env.YUTOPIA_LAW_COPS = "0";
+// (plan 170: fear's own clock — a third, so a stance can be seen before the next)
+process.env.YUTOPIA_FEAR_SCALE = "0.3";
 
 const PORT = 33800 + Math.floor(Math.random() * 100); // (its own hundred)
 let server: { gracefullyShutdown: (exit?: boolean) => Promise<void> };
@@ -583,7 +585,59 @@ test("(153) a draw holds fire out of sight; one held up let go early when the ho
   await standAt(a, FIELD.x - 20, FIELD.z + 90);
   await waitFor(() => !["hands", "law-kneel", "prone"].includes(npc(a.room, cid).act), 1500);
   assert.equal(r.npcMind?.held(cid)?.mode, "flee");
+  // (plan 170 phase 3: let go, they call once the robber's had time to be gone — 20–40 s, a tenth here)
+  assert.equal(lawStars(me(a.room).law), 0, "nobody's called yet");
+  await waitFor(() => npc(a.room, cid).act === "phone", 6000);
+  await waitFor(() => lawStars(me(a.room).law) >= 3, 3000);
   lay({ rev: 1478 });
+});
+
+test("(170) a clean job: a victim down calls no one; a gun back on one who's phoning stops the call", async () => {
+  const a = await person(14911, 14911);
+  const { r, q } = await schemaOf(a);
+  const k1 = keyWith("npc-crime-g", (n, c) => n < 0.46 && !c);
+  const k2 = keyWith("npc-crime-h", (n, c) => n < 0.46 && !c);
+  await sendCast(
+    parseNpc({ key: k1, name: "Gil", behaviour: { type: "stand", talk: "never" } }) as NpcDef,
+    parseNpc({ key: k2, name: "Hal", behaviour: { type: "stand", talk: "never" } }) as NpcDef,
+  );
+  lay({
+    rev: 1491,
+    npcs: {
+      add: [
+        { key: k1, x: FIELD.x + 8, z: FIELD.z, a: 0, level: 0 },
+        { key: k2, x: FIELD.x + 8, z: FIELD.z + 90, a: 0, level: 0 },
+      ],
+    },
+  });
+  const g = `place:${k1}`;
+  const h = `place:${k2}`;
+  await waitFor(() => !!npc(a.room, g) && !!npc(a.room, h));
+  await gunOut(a);
+  // one held up, then put down: nobody's left to call
+  await standAt(a, FIELD.x, FIELD.z);
+  await aimAt(a, npc(a.room, g).x, npc(a.room, g).y, 900);
+  await waitFor(() => ["hands", "law-kneel", "prone"].includes(npc(a.room, g).act), 2000);
+  r.npcShots.find((s) => s.hittable(g))?.hurt(g, 500, q);
+  await waitFor(() => r.npcMind?.where(k1)?.down === true, 2000);
+  await lower(a);
+  // one let go, phoning — and the gun on them again: the phone comes down
+  await standAt(a, FIELD.x, FIELD.z + 90);
+  await aimAt(a, npc(a.room, h).x, npc(a.room, h).y, 900);
+  await waitFor(() => ["hands", "law-kneel", "prone"].includes(npc(a.room, h).act), 2000);
+  await lower(a);
+  await standAt(a, FIELD.x - 14, FIELD.z + 90);
+  await waitFor(() => r.npcMind?.held(h)?.mode === "flee", 2000);
+  // (they hurry off a way; beside them again — the gun down — before their time to call's up)
+  await sleep(1300);
+  await standAt(a, npc(a.room, h).x - 6, npc(a.room, h).y);
+  await waitFor(() => npc(a.room, h).act === "phone", 7000);
+  const at = npc(a.room, h);
+  void aimAt(a, at.x, at.y, 1500);
+  await waitFor(() => npc(a.room, h).act !== "phone", 1500);
+  await sleep(1500);
+  assert.equal(lawStars(me(a.room).law), 0, "a hold-up nobody reported never happened");
+  lay({ rev: 1492 });
 });
 
 test("(153) the till's bag: nothing holstered; the bag's gone when the robber's downed", async () => {

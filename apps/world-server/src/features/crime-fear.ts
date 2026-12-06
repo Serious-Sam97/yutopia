@@ -68,6 +68,8 @@ export interface Victim {
   take: number;
   takeMs: number;
   carry: Carry;
+  /** (phase 3–4) their phone was taken: no call */
+  noPhone: boolean;
   /** where it's happening (the report's place) */
   level: number;
   x: number;
@@ -122,7 +124,7 @@ export function crimeFear(room: WorldRoom, D: FearDeps): CrimeFear {
   const shoutAt = new Map<string, number>();
   const blind = new Map<string, number>();
   /** fear's own clock: the law's scale makes a test's second ten */
-  const K = 1 / D.T;
+  const K = 1 / (Number(process.env.YUTOPIA_FEAR_SCALE) || D.T);
 
   const inOf = (p: Player, v: Victim, at: { level: number; x: number; y: number }, aimed: boolean): FearIn => {
     const dist = Math.hypot(at.x - p.x, at.y - p.y);
@@ -180,6 +182,7 @@ export function crimeFear(room: WorldRoom, D: FearDeps): CrimeFear {
         take: 0,
         takeMs: 0,
         carry: carries(h.key, job),
+        noPhone: false,
         level: h.level,
         x: h.x,
         y: h.y,

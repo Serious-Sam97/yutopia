@@ -45,6 +45,9 @@ export const BIG_GUNS: readonly string[] = ["shotgun", "ak", "sniper", "daybreak
 export const LET_GO = { far: 12, away: 3000 } as const;
 /** One who draws: shots at the one who held them up, then they run. */
 export const DRAW = { shots: 3, every: 900, first: 600, hit: 0.45, dmg: 14, reach: 25 } as const;
+/** (plan 170 phase 3, F2a) A victim's own call: one who bolted, once clear (ms on); one let go, 20–40 s after — time
+ *  to be gone. */
+export const OWN_CALL = { bolt: 1200, min: 20_000, max: 40_000 } as const;
 /** (plan 153 phase 0) A runner's call: once out of the robber's sight (or this far), the phone at the ear this long. */
 export const RUN_CALL = { far: 30, ms: 5000 } as const;
 

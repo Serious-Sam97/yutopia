@@ -155,6 +155,22 @@ export interface LawHooks {
       alarm?: { name: string; ms: number };
     },
   ): void;
+  /** (plan 170 phase 3, F2a) a victim's or a witness's own call, starting now: the phone at their ear `ms`, stopped
+   *  as any caller's is (the suspect on them, down — or a gun on them again); false: they can't phone now */
+  call?: (
+    kind: CrimeKind,
+    who: { uid: number; name: string },
+    at: { level: number; x: number; y: number },
+    caller: { key: string; name: string },
+    ms: number,
+  ) => boolean;
+  /** (plan 170) a report filed at once (a silent alarm's): `by` is who's named as its caller */
+  filed?: (
+    kind: CrimeKind,
+    who: { uid: number; name: string },
+    at: { level: number; x: number; y: number },
+    by: string,
+  ) => void;
   /** hands up, cuffed, tased or in a cell: no shots, no taking things in hand */
   bound(sid: string): boolean;
   /** cuffed or in a cell: no wheel */
@@ -1612,6 +1628,44 @@ registerFeature((room: WorldRoom) => {
     } else if (to.npc) life.tackled(to.npc, ARREST.tackleStiff * TA);
   };
   hooks.tackle = (officer, to) => tackle(officer, to, Date.now());
+  // (plan 170 phase 3) a call of its own — the victim's once they're clear, a customer's from outside the door
+  const ownPending = (
+    kind: CrimeKind,
+    who: { uid: number; name: string },
+    at: { level: number; x: number; y: number },
+  ) => {
+    const now = Date.now();
+    const pd: Pending = {
+      id: `c${(++seq).toString(36)}`,
+      kind,
+      uid: who.uid,
+      name: who.name,
+      level: at.level,
+      x: at.x,
+      y: at.y,
+      at: now,
+      callers: [],
+      saw: new Set(),
+      until: now + REPORT_MS * T,
+      done: false,
+    };
+    return pd;
+  };
+  hooks.call = (kind, who, at, caller, ms) => {
+    if (recs.get(who.uid)?.jail) return false;
+    if (!room.npcMind?.phone(caller.key, ms * T, true)) return false;
+    const pd = ownPending(kind, who, at);
+    pd.callers.push({ key: caller.key, name: caller.name, until: pd.at + ms * T });
+    pd.until = pd.at + ms * T + 500;
+    pending.push(pd);
+    return true;
+  };
+  hooks.filed = (kind, who, at, by) => {
+    if (recs.get(who.uid)?.jail) return;
+    const pd = ownPending(kind, who, at);
+    pending.push(pd);
+    report(pd, by);
+  };
   const tackleTick = (now: number) => {
     for (const [sid, t] of upAt) {
       if (now < t) continue;
@@ -3102,7 +3156,9 @@ registerFeature((room: WorldRoom) => {
         const stopped =
           !w ||
           w.down ||
-          (suspect && suspect.level === w.level && Math.hypot(suspect.x - w.x, suspect.y - w.y) < CALL_STOPPED);
+          (suspect && suspect.level === w.level && Math.hypot(suspect.x - w.x, suspect.y - w.y) < CALL_STOPPED) ||
+          // (plan 170 phase 3: a gun on them — the phone comes down)
+          !!room.crime?.holding(pd.uid, c.key);
         if (stopped) {
           room.npcMind?.phoneOff(c.key);
           pd.callers.splice(pd.callers.indexOf(c), 1);

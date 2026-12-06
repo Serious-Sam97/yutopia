@@ -44,6 +44,7 @@ import {
   ORDER_RANK,
   ORDER_XP,
   ORDERS,
+  OWN_CALL,
   orderPay,
   PICK,
   PICK_BUSY,
@@ -99,6 +100,8 @@ export interface CrimeHooks {
   listed(objId: string): boolean;
   /** (plan 170 phase 2) a shot fired by someone: those they hold up near hear it */
   shot(p: Player): void;
+  /** (plan 170 phase 3) whether `uid` has their gun on this townsperson now (a call stopped) */
+  holding(uid: number, key: string): boolean;
   /** what's hot on them gone: caught (booked), or down */
   lost(uid: number, why: "caught" | "down"): void;
   /** (plan 169 phase 5) the hot cash on them, the bag's with it (a search finds it) */
@@ -208,8 +211,23 @@ registerFeature((room: WorldRoom) => {
   const tills = new Map<string, { day: number; left: number }>();
   /** townspeople who drew: their shots to come, till when */
   const draws = new Map<string, { id: string; sid: string; next: number; left: number; until: number }>();
-  /** (plan 153 phase 0) townspeople who ran from a gun: a call once they're out of the robber's sight */
-  const runners = new Map<string, { id: string; sid: string; name: string; since: number; call: boolean }>();
+  /** (plan 170 phase 3) the calls owed: a townsperson held up and now free — theirs once clear (`bolt`: out of the
+   *  robber's sight; let go: `wait` on) */
+  const owed = new Map<
+    string,
+    {
+      id: string;
+      name: string;
+      uid: number;
+      who: string;
+      since: number;
+      wait: number;
+      bolt: boolean;
+      level: number;
+      x: number;
+      y: number;
+    }
+  >();
   /** a player told someone has a gun on them (their sid → when) */
   const told = new Map<string, number>();
   /** (plan 153 phase 6) the plan's NPCs' last bark, Dino's count till */
@@ -520,8 +538,7 @@ registerFeature((room: WorldRoom) => {
   /** A townsperson at gunpoint, AIM_MS on: by temper — or a robbery, at their till. */
   const npcAimed = (p: Player, id: string, now: number) => {
     const h = room.npcMind?.held(id);
-    if (!h || h.mode === "flee" || h.mode === "down" || holds.has(h.key) || draws.has(h.key) || runners.has(h.key))
-      return;
+    if (!h || h.mode === "flee" || h.mode === "down" || holds.has(h.key) || draws.has(h.key)) return;
     if (fear.has(h.key)) return;
     const till = tillOf(h);
     if (till) {
@@ -529,13 +546,27 @@ registerFeature((room: WorldRoom) => {
       return;
     }
     // (plan 170 phase 2: fear's theirs from here — features/crime-fear.ts; seen by whoever's near)
-    if (fear.aimed(p, h, now)) room.law?.crime("holdup", p, { npc: id });
+    // (phase 3, F2a: no alarm of the victim's own any more — whoever saw it may call, and they once they're clear)
+    if (!fear.aimed(p, h, now)) return;
+    room.law?.crime("holdup", p, { npc: id });
+    bystanders(p, h.level, h.x, h.y, id);
   };
-  /** A townsperson off from a gun: away, and a call once they're out of the robber's sight (plan 153 phase 0). */
-  const run = (p: Player, key: string, id: string, name: string, call = true) => {
-    room.npcMind?.runFrom(key, p.x, p.y);
-    runners.set(key, { id, sid: p.sid, name, since: Date.now(), call });
+  /** (plan 170 phase 3) the others near who see a gun come out — those not already phoning: most run, some get
+   *  down where they are, a few film it */
+  const bystanders = (p: Player, level: number, x: number, y: number, but: string) => {
+    for (const n of room.npcMind?.lookers(level, x, y, 12) ?? []) {
+      if (n.id === but || fear.has(n.key)) continue;
+      const h = room.npcMind?.held(n.id);
+      if (!h || h.act === "phone" || h.mode === "duck" || h.mode === "flee" || h.mode === "down") continue;
+      if (!seen(level, npcEye(level, n.x, n.y), eyeOf(p))) continue;
+      const k = hash01(`by:${n.key}:${day()}`);
+      if (k < 0.5) room.npcMind?.runFrom(n.key, p.x, p.y, 25, 20_000);
+      else if (k < 0.8) room.npcMind?.duck(n.key, 8000);
+      else room.npcMind?.gesture?.(n.key, "film", 6000);
+    }
   };
+  /** A townsperson off from a gun: away. */
+  const run = (p: Player, key: string) => room.npcMind?.runFrom(key, p.x, p.y);
   /** A player with a gun on them: told (again every few seconds while it's on them). */
   const playerAimed = (p: Player, q: Player, now: number) => {
     if (now - (told.get(q.sid) ?? 0) < 4000) return;
@@ -700,12 +731,27 @@ registerFeature((room: WorldRoom) => {
       room.npcMind?.draw(v.key, ms * 2, p.x, p.y);
       draws.set(v.key, { id: v.id, sid: p.sid, next: now + DRAW.first, left: DRAW.shots, until: now + ms * 2 });
     },
-    // (bolted or let go: their own call once they're clear of the robber — phase 3 makes it stoppable)
-    released: (v, why, p) => {
+    // (plan 170 phase 3, F2a: bolted or let go — their own call, once they're clear and the robber's had time to be
+    // gone: stoppable, and never made by someone down or whose phone was taken)
+    released: (v, why, p, now) => {
       if (why === "gone" || why === "draw" || !p || !v.heldEver) return;
-      // (let go — the robber walked off: they hurry away)
       if (why === "left") room.npcMind?.runFrom(v.key, p.x, p.y);
-      runners.set(v.key, { id: v.id, sid: p.sid, name: v.name, since: Date.now(), call: true });
+      if (v.noPhone) return;
+      owed.set(v.key, {
+        id: v.id,
+        name: v.name,
+        uid: p.uid,
+        who: p.name,
+        since: now,
+        wait:
+          (why === "bolt"
+            ? OWN_CALL.bolt
+            : OWN_CALL.min + hash01(`call:${v.key}:${now}`) * (OWN_CALL.max - OWN_CALL.min)) * T,
+        bolt: why === "bolt",
+        level: v.level,
+        x: v.x,
+        y: v.y,
+      });
     },
   });
 
@@ -719,7 +765,7 @@ registerFeature((room: WorldRoom) => {
       if (!q || !n || !h || d.left <= 0 || now > d.until) {
         draws.delete(key);
         room.npcMind?.letGo(key);
-        if (q && h) run(q, key, d.id, h.name, false);
+        if (q && h) run(q, key);
         continue;
       }
       // (out of their sight — round a corner, behind a wall: no shot, they hold the aim)
@@ -766,22 +812,26 @@ registerFeature((room: WorldRoom) => {
       }
       // (plan 170 phase 2: only the tills' bags are holds now — bagTick has them; the held-up are fear's)
     }
-    for (const [key, r] of runners) {
-      const p = room.state.players.get(r.sid);
-      const at = room.npcMind?.held(r.id);
-      if (!at || at.mode === "down" || now - r.since > 60_000) {
-        runners.delete(key);
+    // (plan 170 phase 3) the calls owed: a victim clear of the robber phones — unless they're down, or held again
+    for (const [key, o] of owed) {
+      const at = room.npcMind?.where(key);
+      if (!at || at.down || now - o.since > 5 * 60_000 * T) {
+        owed.delete(key);
         continue;
       }
-      const away =
+      if (fear.has(key)) continue;
+      if (now - o.since < o.wait) continue;
+      const p = playerOfUid(o.uid);
+      // (one who bolted calls once out of the robber's sight, or far enough; one let go, when their time's up)
+      const clear =
         !p ||
         p.level !== at.level ||
         Math.hypot(p.x - at.x, p.y - at.y) > RUN_CALL.far ||
         !seen(at.level, npcEye(at.level, at.x, at.y), eyeOf(p));
-      if (!away || now - r.since < 1200) continue;
-      runners.delete(key);
-      if (room.npcMind?.phone(key, RUN_CALL.ms * T, true) && p && r.call)
-        room.law?.crime("holdup", p, { npc: r.id, alarm: { name: r.name, ms: RUN_CALL.ms } });
+      if (o.bolt && !clear) continue;
+      // (they can't just now — mid-step, at something: again next think)
+      if (room.law?.call?.("holdup", { uid: o.uid, name: o.who }, o, { key, name: o.name }, RUN_CALL.ms))
+        owed.delete(key);
     }
   };
 
@@ -1079,6 +1129,10 @@ registerFeature((room: WorldRoom) => {
       return recs.get(p.uid)?.picked.has(objId) ? "" : "pick";
     },
     shot: (p) => fear.shot(p),
+    holding: (uid, key) => {
+      const p = playerOfUid(uid);
+      return !!p && !!p.gun && aims.get(p.sid)?.target === `n:place:${key}`;
+    },
     listed: (objId) => orders.some((q) => q.obj === objId && q.uid >= 0),
     hotOf(uid) {
       const r = recs.get(uid);
