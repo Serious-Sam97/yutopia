@@ -281,6 +281,7 @@ function ensure3d(c: CaseHost): void {
       const v = workingCase(c);
       const h = handOf(c);
       c3?.frame(v, h.at, h);
+      c3?.draft(hud.get().caseDraft);
     });
     return c3;
   });
@@ -298,8 +299,10 @@ export function caseTick(c: TickHost) {
   const h = hud.get();
   const v = workingCase(c);
   // (the scene's pictures: while I've a case — or the wall's — out here)
-  if (v && c.tp) ensure3d(c);
-  else if (c3 && (!v || !c.tp)) drop3d();
+  // (… or a case being written, drawn where it'll be)
+  const want = !!v || !!h.caseDraft;
+  if (want && c.tp) ensure3d(c);
+  else if (c3 && (!want || !c.tp)) drop3d();
   // (the creatures: once any are sent me)
   const room = c.room;
   const n = room?.state.creatures?.size ?? 0;

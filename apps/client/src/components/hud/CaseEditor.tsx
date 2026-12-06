@@ -66,6 +66,12 @@ export function CaseEditor(_: { objectId: string }) {
     setD(next);
   };
 
+  // (plan 172 phase 14, the rest) drawn on the land while it's being written: the tape's ring, a marker a clue,
+  // the lairs, the trail
+  useEffect(() => {
+    hud.set({ caseDraft: d });
+  }, [d]);
+  useEffect(() => () => hud.set({ caseDraft: null }), []);
   useEffect(() => {
     w?.send("case:written", {});
     const k = (e: KeyboardEvent) => {

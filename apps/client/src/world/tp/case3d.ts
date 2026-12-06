@@ -1,4 +1,4 @@
-import type { CaseView } from "@yutopia/shared/cases";
+import { CASE, type CaseView, type WrittenCase } from "@yutopia/shared/cases";
 import type * as GroundsModule from "@yutopia/shared/grounds";
 import {
   AdditiveBlending,
@@ -145,6 +145,12 @@ export class Case3 {
   // (plan 155) the lair dressed once it's known: by its zone
   private lair: Group | null = null;
   private lairSig = "";
+  // (plan 172 phase 14, the rest) a case being written, drawn where it'll be
+  private draftGrp: Group | null = null;
+  private draftSig = "";
+  private readonly draftMats = [0xf2c31b, 0xd2452f, 0x7a4fd0, 0x3fa7d6].map(
+    (color) => new MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthTest: false }),
+  );
   // (plan 172, the rest) tape where it struck again; the scene dressed by the case's kind
   private more: Group | null = null;
   private moreSig = "";
@@ -470,6 +476,92 @@ export class Case3 {
     this.root.add(grp);
     this.lair = grp;
   }
+  /** (plan 172 phase 14, the rest) The editor's case on the land (the land only): the tape's ring where the scene
+   *  is, a numbered-by-height marker a clue (yellow, 1 … 5 taller each), the lair and the second (red, violet), the
+   *  trail's stretches joined (blue). Seen through things, as God mode's handles are. */
+  draft(w: WrittenCase | null): void {
+    if (this.dead) return;
+    const sig = w
+      ? JSON.stringify([w.scene, w.lair.x, w.lair.y, w.lair.level, w.lair2, w.trail, w.clues.map((c) => c.at)])
+      : "";
+    if (sig === this.draftSig) return;
+    this.draftSig = sig;
+    if (this.draftGrp) {
+      this.draftGrp.traverse((o) => (o as Mesh).geometry?.dispose());
+      this.draftGrp.removeFromParent();
+      this.draftGrp = null;
+    }
+    if (!w) return;
+    const grp = new Group();
+    grp.name = "case-draft";
+    grp.renderOrder = 20;
+    const post = (x: number, z: number, h: number, r: number, mat: number) => {
+      const m = new Mesh(new CylinderGeometry(r, r, h, 8).translate(0, h / 2, 0), this.draftMats[mat]);
+      m.position.set(x, this.ground(x, z), z);
+      m.renderOrder = 20;
+      grp.add(m);
+    };
+    const ring = (x: number, z: number, r: number, mat: number) => {
+      const parts: BufferGeometry[] = [];
+      const n = Math.max(16, Math.round(r * 4));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const b = ((i + 1) / n) * Math.PI * 2;
+        const ax = x + Math.cos(a) * r;
+        const az = z + Math.sin(a) * r;
+        const bx = x + Math.cos(b) * r;
+        const bz = z + Math.sin(b) * r;
+        parts.push(
+          new BoxGeometry(Math.hypot(bx - ax, bz - az) + 0.02, 0.06, 0.06)
+            .rotateY(-Math.atan2(bz - az, bx - ax))
+            .translate((ax + bx) / 2, (this.ground(ax, az) + this.ground(bx, bz)) / 2 + 0.12, (az + bz) / 2),
+        );
+      }
+      const g = mergeGeometries(parts, false);
+      for (const q of parts) q.dispose();
+      const m = new Mesh(g, this.draftMats[mat]);
+      m.renderOrder = 20;
+      grp.add(m);
+    };
+    const line = (a: { x: number; y: number }, b: { x: number; y: number }, mat: number) => {
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 0.5) return;
+      const ya = this.ground(a.x, a.y) + 0.25;
+      const yb = this.ground(b.x, b.y) + 0.25;
+      const m = new Mesh(
+        new BoxGeometry(len, 0.05, 0.05)
+          .rotateZ(Math.atan2(yb - ya, len))
+          .rotateY(-Math.atan2(b.y - a.y, b.x - a.x))
+          .translate((a.x + b.x) / 2, (ya + yb) / 2, (a.y + b.y) / 2),
+        this.draftMats[mat],
+      );
+      m.renderOrder = 20;
+      grp.add(m);
+    };
+    const set = (q: { x: number; y: number; level: number } | undefined) =>
+      !!q && q.level === 0 && (q.x !== 0 || q.y !== 0);
+    if (set(w.scene)) ring(w.scene.x, w.scene.y, CASE.sceneR, 0);
+    w.clues.forEach((c, i) => {
+      if (set(c.at)) post(c.at.x, c.at.y, 0.8 + i * 0.3, 0.07, 0);
+    });
+    if (set(w.lair)) {
+      ring(w.lair.x, w.lair.y, 3, 1);
+      post(w.lair.x, w.lair.y, 3, 0.1, 1);
+    }
+    if (w.lair2 && set(w.lair2)) {
+      ring(w.lair2.x, w.lair2.y, 3, 2);
+      post(w.lair2.x, w.lair2.y, 3, 0.1, 2);
+    }
+    let from: { x: number; y: number } | null = set(w.scene) ? w.scene : null;
+    for (const t of w.trail ?? []) {
+      post(t.x, t.y, 0.6, 0.06, 3);
+      if (from) line(from, t, 3);
+      from = t;
+    }
+    if (from && w.trail?.length && set(w.lair)) line(from, w.lair, 3);
+    this.tp.scene.add(grp);
+    this.draftGrp = grp;
+  }
   /** (plan 172, the rest) Tape round each place it struck again (the later nights'), and the first scene dressed by
    *  the case's kind: an ice hole by the lake, a nest that isn't a bird's, wool on a wire, lamps' glass, prints, what
    *  was dropped. Made of plain shapes (and the clue props, once they're in). */
@@ -775,6 +867,12 @@ export class Case3 {
     for (const g of this.moreGeos) g.dispose();
     this.moreGeos.length = 0;
     this.woolMat.dispose();
+    if (this.draftGrp) {
+      this.draftGrp.traverse((o) => (o as Mesh).geometry?.dispose());
+      this.draftGrp.removeFromParent();
+      this.draftGrp = null;
+    }
+    for (const m of this.draftMats) m.dispose();
     this.holeMat?.dispose();
     this.rimMat_?.dispose();
     if (this.tape) {

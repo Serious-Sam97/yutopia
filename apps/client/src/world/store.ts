@@ -797,6 +797,8 @@ export interface HudState {
   caseUv: boolean;
   /** (plan 172 phase 9, the rest) the moth's dust in my eyes till; held under by the Drowned */
   caseDust: number;
+  /** (plan 172 phase 14, the rest) the case being written in the editor: drawn on the land while it's open */
+  caseDraft: import("@yutopia/shared/cases").WrittenCase | null;
   caseHold: { until: number; need: number; n: number } | null;
   caseWritten: import("@yutopia/shared/cases").WrittenCase[] | null;
   pickArrival: boolean; // choosing it on the map: the next floor click sets it
@@ -1042,6 +1044,7 @@ const initial: HudState = {
   caseWon: null,
   caseUv: false,
   caseDust: 0,
+  caseDraft: null,
   caseHold: null,
   caseWritten: null,
   pickArrival: false,
