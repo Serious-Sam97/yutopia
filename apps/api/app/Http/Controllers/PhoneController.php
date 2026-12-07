@@ -133,7 +133,7 @@ class PhoneController extends Controller
             'photo_id' => ['nullable', 'integer'],
             'reply_to' => ['nullable', 'integer'],
             // (plan 173) a place on the map: where I am, its area's name — Enter on it sets the route
-            'pin' => ['nullable', 'array'],
+            'pin' => ['nullable', 'array', 'required_array_keys:x,z'],
             'pin.x' => ['required_with:pin', 'numeric', 'between:-100000,100000'],
             'pin.z' => ['required_with:pin', 'numeric', 'between:-100000,100000'],
             'pin.name' => ['nullable', 'string', 'max:60'],

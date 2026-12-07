@@ -39,8 +39,11 @@ export class Gps {
     const saved = readSaved();
     if (saved) this.set({ mode: saved.mode, northUp: saved.northUp });
     const wp = hud.get().lamp.waypoint;
-    if (!wp && saved?.target) hud.set((h) => ({ lamp: { ...h.lamp, waypoint: wpOf(saved.target as GpsTarget) } }));
-    this.fromWaypoint();
+    // (one saved before the HUD's were left out: not brought back)
+    // (mine, under its own key: the HUD's waypoint follows it)
+    if (!wp && saved?.target && !adopted(saved.target as GpsTarget))
+      this.go(saved.target as GpsTarget, saved.mode, true);
+    else this.fromWaypoint();
     this.off = hud.subscribe(() => this.fromWaypoint());
   }
 
@@ -51,11 +54,12 @@ export class Gps {
     this.guide = null;
   }
 
-  private set(patch: Partial<GpsView>) {
+  private set(patch: Partial<GpsView>, arrivedAt = false) {
     const was = phone.get().gps;
     phone.set((s) => ({ gps: { ...s.gps, ...patch } }));
     const now = phone.get().gps;
-    if (now.target !== was.target) this.toWaypoint(now.target);
+    // (arrived at a waypoint the HUD gave: mine ends, the HUD's stays — a job keeps its marker till it's done)
+    if (now.target !== was.target && !(arrivedAt && was.target && adopted(was.target))) this.toWaypoint(now.target);
     if (now.target !== was.target || now.mode !== was.mode || now.northUp !== was.northUp) save(now);
   }
   // mine → the HUD's (unless it says the same already)
@@ -135,7 +139,7 @@ export class Gps {
     const g = phone.get().gps;
     if (g.arrived && now - g.arrived > 4000) {
       this.set({ arrived: 0 });
-      if (g.target && !g.route) this.set({ target: null });
+      if (g.target && !g.route) this.set({ target: null }, adopted(g.target));
     }
     if (!g.target) return;
     // a friend moves: the route follows them (now and then)
@@ -161,7 +165,7 @@ export class Gps {
     }
     const end = r.pts[r.pts.length - 1];
     if (Math.hypot(me[0] - end[0], me[1] - end[1]) < THERE[g.mode]) {
-      this.set({ arrived: now, route: null, target: null, rerouting: false });
+      this.set({ arrived: now, route: null, target: null, rerouting: false }, true);
       ui("connect", 0.7);
       return;
     }
@@ -254,8 +258,11 @@ function readSaved(): Saved | null {
 function save(g: GpsView) {
   try {
     // (a friend's place moves: kept as where they were — a reload goes there)
-    const t = g.target ? { key: g.target.key, name: g.target.name, p: g.target.p } : null;
+    // (a waypoint the HUD gave — a job's, the pause map's — is its owner's to keep or drop: only mine are kept)
+    const t = g.target && !adopted(g.target) ? { key: g.target.key, name: g.target.name, p: g.target.p } : null;
     localStorage.setItem(SAVE_KEY, JSON.stringify({ target: t, mode: g.mode, northUp: g.northUp }));
   } catch {}
 }
+/** a target taken from the HUD's waypoint (a job's button, the pause map, the wheel), not set on the phone */
+const adopted = (t: GpsTarget) => t.key.startsWith("wp:");
 const wpOf = (t: GpsTarget) => ({ x: Math.round(t.p[0] * 10) / 10, y: Math.round(t.p[1] * 10) / 10, name: t.name });

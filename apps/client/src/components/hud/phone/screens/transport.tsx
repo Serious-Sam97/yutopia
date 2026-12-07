@@ -150,6 +150,7 @@ export function TransportBoard({ part = "all" }: { part?: BoardPart }) {
                           data-nav
                           disabled={!!why(l)}
                           title={why(l) || undefined}
+                          data-load-take={l.id}
                           onClick={() => w.send("transport:take", { id: l.id })}
                         >
                           {jt("jaTake")}

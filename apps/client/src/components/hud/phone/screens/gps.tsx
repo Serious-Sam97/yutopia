@@ -673,8 +673,9 @@ export function Gps() {
   // (plan 173) the map as GTA's: its view held here — arrows pan it, Enter marks its middle, the wheel zooms
   const view = useRef<View>({ cx: 0, cz: 0, zoom: 2.2, rot: 0 });
   const browse = !gps.target && !picked && !searching;
-  const live = useRef({ browse, places, cars, friends: gps.friends, follow });
-  live.current = { browse, places, cars, friends: gps.friends, follow };
+  const list = !!picked || searching;
+  const live = useRef({ browse, list, places, cars, friends: gps.friends, follow });
+  live.current = { browse, list, places, cars, friends: gps.friends, follow };
   useEffect(() => {
     if (!ph) return;
     const offs = [
@@ -692,6 +693,8 @@ export function Gps() {
         return true;
       }),
       ph.wheelTo((dy) => {
+        // (the map's zoom while it's the map; a search's results or a place's card: the wheel steps through them)
+        if (live.current.list) return false;
         if (Math.abs(dy) < 1) return true;
         const v = view.current;
         v.zoom = Math.max(0.4, Math.min(8, v.zoom * (dy < 0 ? 1.15 : 1 / 1.15)));

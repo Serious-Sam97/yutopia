@@ -109,7 +109,7 @@ function ContactList() {
           </>
         )}
         {!contacts.length && !q && <p className={s.empty}>{t("phNoContacts")}</p>}
-        {q && nobody && <p className={s.empty}>{t("phNobody")}</p>}
+        {q && nobody && <p className={s.empty}>{t("phNoMatch")}</p>}
         {(fav.length > 0 || here.length > 0) && (rest.length > 0 || vortex) && (
           <div className={s.sec}>{t("phElsewhere")}</div>
         )}

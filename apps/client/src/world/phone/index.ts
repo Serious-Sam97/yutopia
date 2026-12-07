@@ -88,7 +88,8 @@ export class Phone {
       }),
     );
     this.jobsSeen = hud.get().jobs;
-    this.hiredAt = this.jobsSeen.length ? new Set(this.jobsSeen.filter((j) => j.hired).map((j) => j.job)) : null;
+    // (what I held when the phone came: the server's word — an empty list too —, or not known yet: the first list is it)
+    this.hiredAt = hud.get().jobsIn ? new Set(this.jobsSeen.filter((j) => j.hired).map((j) => j.job)) : null;
     this.offs.push(ctl.onFrame(() => this.frame()));
     void this.loadSettings();
     void this.loadThreads();
@@ -241,17 +242,19 @@ export class Phone {
     this.go({ app });
   }
   // something on the screen that Back closes first (a chat's photo tray)
-  private backFirst: (() => boolean) | null = null;
+  // (a stack: the chat's bubble bar and its photo tray at once — the newest asked first, each let go on its own)
+  private backFirst: (() => boolean)[] = [];
   interceptBack(f: () => boolean) {
-    this.backFirst = f;
+    this.backFirst.push(f);
     return () => {
-      if (this.backFirst === f) this.backFirst = null;
+      const i = this.backFirst.lastIndexOf(f);
+      if (i >= 0) this.backFirst.splice(i, 1);
     };
   }
   back() {
     const p = phone.get();
     if (p.camera) return this.camera.close();
-    if (this.backFirst?.()) return;
+    for (let i = this.backFirst.length - 1; i >= 0; i--) if (this.backFirst[i]()) return;
     if (p.stack.length <= 1 || top(p).app === "boot") return this.setOpen(false);
     if (top(p).app === "call" && p.call && p.call.phase !== "ended") {
       // the call goes on behind; back to where I was
@@ -538,8 +541,9 @@ export class Phone {
       const t = await phoneApi.open(members, name);
       phone.set((s) => ({ threads: sortThreads([t, ...s.threads.filter((x) => x.id !== t.id)]) }));
       this.openThread(t.id);
-    } catch {
-      this.note(tr("phOffline"));
+    } catch (e) {
+      // (the API's rule: only whom I could text — a stranger is added first; not "no connection")
+      this.note(tr((e as { status?: number })?.status === 422 ? "phAddFirst" : "phOffline"));
     }
   }
   openThread(id: number) {

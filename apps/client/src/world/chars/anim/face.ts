@@ -217,7 +217,8 @@ export class Face {
       S.smile = Math.max(S.smile, i.expr === "smile" ? 1 : 0.8);
       S.squint = Math.max(S.squint, 0.25);
       S.frown = 0;
-      if (i.expr === "wink") S.wink = 1;
+      // (the wink is blink's one side: over a blink the two add up — the winking lid shut, never past it)
+      if (i.expr === "wink") S.wink = 1 - clamp(S.blink, 0, 1);
     }
     this.out.eyes = [clamp(this.eye[0] / 0.6, -1, 1), clamp(this.eye[1] / 0.4, -1, 1)];
     return this.out;

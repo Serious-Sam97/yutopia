@@ -25,6 +25,7 @@ export const PHONE_STRINGS = {
   phSoon: ["SOON", "EM BREVE"],
   phNotYet: ["Coming soon", "Em breve"],
   phOffline: ["No connection right now.", "Sem conexão agora."],
+  phAddFirst: ["Add them to your contacts first.", "Adicione aos seus contatos primeiro."],
   phRetry: ["Try again", "Tentar de novo"],
   phLoading: ["Loading…", "Carregando…"],
   // apps
@@ -199,6 +200,7 @@ export const PHONE_STRINGS = {
   phAdd: ["Add", "Adicionar"],
   phAdded: ["In your contacts", "Nos seus contatos"],
   phNobody: ["Nobody with that ID.", "Ninguém com esse ID."],
+  phNoMatch: ["Nobody by that name.", "Ninguém com esse nome."],
   phRemoveContact: ["Remove contact", "Remover contato"],
   phRemoveSure: ["Press again to remove", "Aperte de novo para remover"],
   phNoContacts: [
@@ -460,6 +462,12 @@ export const PHONE_STRINGS = {
   carm_snowcat: ["Snowcat", "Snowcat"],
   carm_tractor: ["Tractor", "Trator"],
   carm_ploughtruck: ["Plough truck", "Limpa-neve"],
+  carm_toboggan: ["Toboggan", "Trenó"],
+  carm_bike_town: ["Town bike", "Bicicleta urbana"],
+  carm_bike_bmx: ["BMX", "BMX"],
+  carm_bike_mtb: ["Mountain bike", "Mountain bike"],
+  carm_bike_road: ["Road bike", "Bicicleta de estrada"],
+  carm_scooter: ["Scooter", "Scooter"],
   // (plan 173 phase 9) Weather
   wx_clear: ["Clear", "Céu limpo"],
   wx_cloudy: ["Cloudy", "Nublado"],
@@ -480,6 +488,7 @@ export const PHONE_STRINGS = {
   wxWetHours: ["coming down {n} h", "{n} h de precipitação"],
   wxDry: ["dry", "seco"],
   wxLying: ["Snow on the ground: {n}%", "Neve no chão: {n}%"],
+  wxFogLifts: ["The fog lifts by {t}", "A neblina se dissipa até {t}"],
   wxCalled: ["Called by an admin till {t}", "Definido por um admin até {t}"],
   wxHeavy: ["heavy", "forte"],
   wxLight: ["light", "fraca"],

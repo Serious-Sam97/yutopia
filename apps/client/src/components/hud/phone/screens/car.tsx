@@ -143,7 +143,8 @@ function CarCard({
               "route",
               true,
             )}
-          {btn(t("carFlash"), () => send("car:flash", { id: car.id }), "flash")}
+          {/* (parked: on the move its lights are its driver's) */}
+          {!car.driven && btn(t("carFlash"), () => send("car:flash", { id: car.id }), "flash")}
           {car.alarm && btn(t("carHush"), () => send("car:hush", { id: car.id }), "hush")}
         </div>
       </div>

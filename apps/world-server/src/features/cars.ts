@@ -260,17 +260,22 @@ registerFeature((room: WorldRoom) => {
   // damage; flash its lights (a find, from anywhere: `props.flashAt`, every client blinks it and taps its horn) and
   // silence its alarm, the owner's alone ──
   const mineOf = (uid: number) => {
-    const all = [...room.state.objects.values()].map(fromSchema);
+    // (the cars read first; every object parsed only when there's one of mine to see home or not)
+    let all: ReturnType<typeof fromSchema>[] | null = null;
     const cars: MyCar[] = [];
-    for (const def of all) {
-      if (def.kind !== "car" || Number(def.props?.ownerId) !== uid) continue;
+    for (const o of room.state.objects.values()) {
+      if (o.kind !== "car") continue;
+      const def = fromSchema(o);
+      if (Number(def.props?.ownerId) !== uid) continue;
+      all ??= [...room.state.objects.values()].map(fromSchema);
       const pr = def.props ?? {};
       const l = [...live.values()].find((q) => q.veh.obj === def.id);
       const pose = parkedPose(def);
       cars.push({
         id: def.id,
         plate: String(pr.plate ?? ""),
-        model: String(pr.model ?? ""),
+        // (a sedan's not written down when bought: it's the default)
+        model: String(pr.model || "sedan"),
         x: Math.round((l ? l.veh.x : pose.x) * 10) / 10,
         y: Math.round((l ? l.veh.z : pose.y) * 10) / 10,
         locked: !!pr.locked,
@@ -283,9 +288,14 @@ registerFeature((room: WorldRoom) => {
     }
     return cars;
   };
+  // (asked every 3 s while the app's open: more than twice a second is ignored — a flood can't stall the tick)
+  const mineAsked = new Map<string, number>();
   room.on("car:mine", (client) => {
     const p = room.state.players.get(client.sessionId);
-    if (p) room.send(client, "car:mine", { cars: mineOf(p.uid) });
+    const now = Date.now();
+    if (!p || now - (mineAsked.get(client.sessionId) ?? 0) < 500) return;
+    mineAsked.set(client.sessionId, now);
+    room.send(client, "car:mine", { cars: mineOf(p.uid) });
   });
   const myOwnCar = (client: WorldClient, m: { id?: unknown }) => {
     const p = room.state.players.get(client.sessionId);
@@ -2839,6 +2849,7 @@ registerFeature((room: WorldRoom) => {
       leaveSeat(client.sessionId, false);
       // (plan 97 L4: when they were last knocked, kept only while they're here)
       knockedAt.delete(client.sessionId);
+      mineAsked.delete(client.sessionId);
     },
 
     levelChange(client, p, from, to) {

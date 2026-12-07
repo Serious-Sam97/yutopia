@@ -127,6 +127,7 @@ import { FrameCap } from "./frame-cap";
 import type { GameRoom } from "./games/room";
 import type { GodController } from "./god/controller";
 import { layEdits, loadGrounds, wantEdits } from "./grounds-load";
+import { jobPlaceOf } from "./jobs-near";
 import { jobSound } from "./jobs-sound";
 import { loadJumps } from "./jumps-load";
 import { lawMessages, lawTick } from "./law";
@@ -967,7 +968,7 @@ export class WorldController {
       // (plan 150) the counter's lines, and a sound for money in
       moneyCame(m);
     });
-    room.onMessage("jobs", (m: ServerMessages["jobs"]) => hud.set({ jobs: m.jobs }));
+    room.onMessage("jobs", (m: ServerMessages["jobs"]) => hud.set({ jobs: m.jobs, jobsIn: true }));
     room.onMessage("jobs:xp", (m: ServerMessages["jobs:xp"]) => xpCame(m));
     room.onMessage("jobs:hired", () => jobSound("hired"));
     room.onMessage("jobs:rank", (m: ServerMessages["jobs:rank"]) => {
@@ -1356,6 +1357,10 @@ export class WorldController {
       return this.phone;
     });
     return this.phoneLoading;
+  }
+  /** (plan 173, e2e) where a job hires, as this world lays it (a town building's floor known here, not in a test) */
+  jobPlace(job: import("@yutopia/shared/jobs").JobId) {
+    return jobPlaceOf(this.map, job);
   }
   async togglePhone(open = !hud.get().phone.open) {
     (await this.ensurePhone())?.setOpen(open);

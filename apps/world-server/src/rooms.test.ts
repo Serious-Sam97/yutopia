@@ -2316,6 +2316,19 @@ test("the phone: calls ring across spaces, answer, the line, hang up; declined, 
     );
     assert.equal(ana.msgs["call:ring"]?.length ?? 0, before, "no ring for someone not reachable by text");
     assert.equal(me(ana)?.ringing, false);
+    // (the double check) refused, she isn't a member of it: the call's log would make the thread that lets her ring
+    const ended = last(caio, "call:update") as { members: { uid: number }[] };
+    assert.ok(!ended.members.some((m) => m.uid === 80), "a refused callee isn't logged");
+    // nor added to a call past the rule: Caio rings Bia, then adds Ana — she never rings
+    const ringsB = bia.msgs["call:ring"]?.length ?? 0;
+    caio.room.send("call:start", { to: [81], video: false });
+    await waitFor(() => (bia.msgs["call:ring"]?.length ?? 0) > ringsB);
+    const cid = (last(bia, "call:ring") as { id: string }).id;
+    caio.room.send("call:add", { id: cid, uid: 80 });
+    await sleep(400);
+    assert.equal(ana.msgs["call:ring"]?.length ?? 0, before, "not added past the rule");
+    caio.room.send("call:end", { id: cid });
+    await waitFor(() => me(bia)?.ringing === false);
   } finally {
     callRules.reachable = rule;
   }

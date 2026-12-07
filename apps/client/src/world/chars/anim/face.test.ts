@@ -96,7 +96,8 @@ test("a face for the photo (plan 173): a smile held, a wink shut through every b
   const sm = run(f, 3, { expr: "smile" });
   assert.ok(sm.every((x) => x.s.smile >= 1 && x.s.wink === 0));
   const wk = run(f, 6, { expr: "wink" });
-  assert.ok(wk.every((x) => x.s.wink === 1 && x.s.smile >= 0.8));
+  // (the winking side is blink + wink: shut through every blink, never pushed past shut)
+  assert.ok(wk.every((x) => Math.abs(x.s.wink + x.s.blink - 1) < 1e-9 && x.s.smile >= 0.8));
   assert.ok(blinks(wk) > 0, "both eyes still blink over it");
   const off = run(f, 1, {}).at(-1) as { s: Record<string, number> };
   assert.equal(off.s.wink, 0);

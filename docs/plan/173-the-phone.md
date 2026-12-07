@@ -463,3 +463,30 @@ happens if you get out early or the car is wrecked.
   the light theme — darker there. Reduced motion, Low and the larger text were covered by the phase 0–6 stills and
   the reach spec. Nothing new animates but the alarm's blink — and reduced motion turned every looping animation of
   the phone (that blink, the call's pulse, the typing dots, the spinners) into a 0.01 s strobe: they run once now.
+- **Double check — 2026-12-06** (the user's "double check"; two reviewers read phases 6–11 cold, each finding checked
+  against the code before it was fixed). **The plan's own words**: phase 8's exit asked for "a spec a job … its main
+  task done by keys" — there was one (Cases) and More was clicked: `phone-jobs.spec` is now five tests, each hired at
+  its place, the app arriving with its notice, opened, its main task done by the arrows and Enter (a load, a call, an
+  order, a contract, a case — an empty board at that hour is a pass with a note), More and Back by keys, quit; Ana's
+  jobs, duty and place put back after (an afterAll). Phase 9's "fog and when it lifts": Weather says "The fog lifts by
+  10:30" (shared `fogGone`, tested). **Fixed**: a refused callee was logged on the call — and that log made the thread
+  that let them ring next time; `call:add` skipped the reach rule (both: world-server test). Arriving at a waypoint a
+  job gave cleared it for good, and a reload brought back a finished job's (the GPS keeps only targets set on the
+  phone; the HUD's own stay theirs). Text on a stranger said "No connection" (now "Add them to your contacts first").
+  A wink over a blink pushed that lid twice shut (the wink is 1 − blink now). The wheel in Maps only zoomed (it steps
+  through the search and a place's card). Back lost the chat's own handling after the photo tray (one slot → a
+  stack). `pin: []` was a 500 (Pest). A name search with nobody said "Nobody with that ID". **The forecast**: a storm
+  never showed (6–14 min bursts inside each hour, sampled at :00) — each hour now reads its storm at its height, an
+  admin's storm and fog calls and the world's hour, fog thinned by the storm as `fogTick` does; tomorrow's look follows
+  its wet hours (tested over two months / ninety days). **The Car app**: a sedan had no name (its props leave the
+  default out) and bikes, the scooter and the toboggan had raw ids; Flash only blinked if the two clocks agreed within
+  2.4 s (a change seen is new now) and was offered while driven; `car:mine` parsed every object per ask, unthrottled
+  (cars first, twice a second at most). A brand-new player's first hire had no notice (`hud.jobsIn`: an empty list
+  said is a baseline). Left as they were (not plan 173's): shared `car.test` "the cars that live away from the lot"
+  (dock-fork-lake-boathouse not level) and three wall-drawing tests in `rooms.test` time out.
+  **The specs found two more** on the prod build: Weather crashed whenever the fog had been sent off (`fogTo` is
+  "clear" then — every e2e spec sends it; none now, tested), and the spec read a town building's floor in Node, where
+  the spaces aren't laid (`__yutopia.jobPlace(job)` reads it in the page). Then: `phone-store` 1 passed,
+  `phone-jobs` 5 passed, `phone.spec` 7 passed + 1 skipped, `phone-notices` 1 passed; unit (client 18, forecast 9),
+  Pest PhoneTest 17 + the known GD one, world-server phone 3/3 and the car test. Page 684.8 KB gzip (+0.1), the
+  phone's chunk 23.7 KB. The world snapshot put back after, an export after compared identical.

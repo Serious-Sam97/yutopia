@@ -3,7 +3,17 @@
 import { spHour } from "@yutopia/shared/clock";
 import { useEffect, useState } from "react";
 import { type Key, useTr } from "@/lib/i18n";
-import { deg, night, nowOf, type WorldWx, type WxLook, wxHours, wxIcon, wxTomorrow } from "@/world/phone/forecast";
+import {
+  deg,
+  fogLifts,
+  night,
+  nowOf,
+  type WorldWx,
+  type WxLook,
+  wxHours,
+  wxIcon,
+  wxTomorrow,
+} from "@/world/phone/forecast";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
 import { clockOf, cx, Head, Ic } from "../ui";
@@ -39,11 +49,20 @@ export function WeatherApp() {
   const hour = typeof wl?.worldHour === "function" ? wl.worldHour() : spHour(ms);
   const call = st?.weather?.to ? { to: st.weather.to, until: st.weather.until } : undefined;
   const now = nowOf(wl, ms);
-  const hours = wxHours(ms, 8, call);
-  const tom = wxTomorrow(ms);
   // (an hour an admin set: the labels go by the world's hour, the hours after it)
   const set = !!st?.hourBy;
   const hourAt = (at: number) => (set ? (hour + (at - ms) / HOUR + 24) % 24 : spHour(at));
+  // (the hours as the world will have them: the admin's storm and fog calls in them, the world's hour for the fog)
+  const hours = wxHours(ms, 8, {
+    call,
+    stormTo: st?.stormTo,
+    stormUntil: st?.stormUntil,
+    fogTo: st?.fogTo,
+    fogUntil: st?.fogUntil,
+    hourOf: (at) => hourAt(at),
+  });
+  const tom = wxTomorrow(ms);
+  const lifts = fogLifts(ms, hour);
   const name = (look: WxLook, h: number) => (look === "clear" && night(h) ? t("wxClearNight") : t(`wx_${look}` as Key));
   const [a, b] = SKY[now.look];
   const fall =
@@ -75,6 +94,12 @@ export function WeatherApp() {
           {now.snow > 0.05 && (
             <div className={s.sub} style={{ textAlign: "center", marginBottom: 6 }} data-wx-lying>
               {t("wxLying").replace("{n}", String(Math.round(now.snow * 100)))}
+            </div>
+          )}
+          {/* (today's morning fog: when it's gone — not while an admin's fog call holds it) */}
+          {!((st?.fogUntil ?? 0) > ms && st?.fogTo) && now.fog > 0.05 && lifts !== null && (
+            <div className={s.sub} style={{ textAlign: "center", marginBottom: 6 }} data-wx-lifts={lifts}>
+              {t("wxFogLifts").replace("{t}", clockOf(lifts))}
             </div>
           )}
           {call && (call.until ?? 0) > ms && (

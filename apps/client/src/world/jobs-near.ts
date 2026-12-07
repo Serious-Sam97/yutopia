@@ -39,3 +39,10 @@ export function jobPlaceNear(
     }
   return null;
 }
+
+/** (plan 173, e2e) Where a job hires — its first place (Transport: the first depot as laid), on its floor — or null. */
+export function jobPlaceOf(map: { floor?: number; home?: number } | null, job: JobId, depots = depotsNow): Here | null {
+  if (!map) return null;
+  const pl = jobPlacesOf(job, depots)[0];
+  return pl ? { x: pl.x, y: pl.y, level: jobLevel(pl, homeOf(map)) } : null;
+}

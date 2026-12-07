@@ -84,6 +84,9 @@ export function fogCurve(kind: FogKind, hour: number): number {
   return Math.min(s((hour - 4) / 2), s((b - hour) / (b - a)));
 }
 
+/** The hour a `kind` of fog is all gone by (the Weather app says so). */
+export const fogGone = (kind: FogKind): number => FOG[kind].off[1];
+
 /** How far a `kind` of fog has lifted at `hour`, 0 … 1: none while it forms and holds, all of it
  *  by the time it's gone — burning off, its floor rises, the ground clearing first and the tree
  *  tops and the HQ's roof last (docs/plan/64-the-fog.md, F1). */

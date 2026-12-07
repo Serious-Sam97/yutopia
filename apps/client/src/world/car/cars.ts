@@ -27,7 +27,6 @@ import {
   DOOR_GONE,
   damageString,
   doorSlot,
-  FLASH_MS,
   FLATS,
   faceOf,
   GLASS_BITS,
@@ -1894,7 +1893,8 @@ export class Cars {
       const locked = !!pr.locked;
       let s = this.lockSeen.get(id);
       if (!s) {
-        s = { locked, flash: -9, n: 0 };
+        // (a flash from before I saw it isn't one: only a change from here on blinks it)
+        s = { locked, flash: -9, n: 0, flashAt: Number(pr.flashAt) || 0 };
         this.lockSeen.set(id, s);
       } else if (s.locked !== locked) {
         s.locked = locked;
@@ -1906,14 +1906,12 @@ export class Cars {
       // (plan 173 phase 10) its owner's phone flashed it: three blinks and a tap of its horn, to find it
       const fl = Number(pr.flashAt) || 0;
       if (fl && fl !== s.flashAt) {
-        const fresh = now - fl < FLASH_MS;
+        // (a change seen here: new, whatever the two clocks say — not judged by the server's timestamp)
         s.flashAt = fl;
-        if (fresh) {
-          s.flash = this.time;
-          s.n = 3;
-          const d = Math.hypot(me.x - p.pose.x, me.y - p.pose.z);
-          if (c && c.state === "running" && d < 90) this.honkTap(c, Math.max(0.05, 1 - d / 90));
-        }
+        s.flash = this.time;
+        s.n = 3;
+        const d = Math.hypot(me.x - p.pose.x, me.y - p.pose.z);
+        if (c && c.state === "running" && d < 90) this.honkTap(c, Math.max(0.05, 1 - d / 90));
       }
       const alarmOn = now - (Number(pr.alarmAt) || 0) < ALARM_SHOWN;
       // (a flash: 0.25 s on, 0.2 off, each)

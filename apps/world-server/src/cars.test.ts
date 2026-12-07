@@ -962,7 +962,16 @@ test("(plan 173 phase 10) the phone's Car app: my cars alone (where, locked, fue
   const a = await join(61);
   const b = await join(62);
   const mineA: {
-    cars: { id: string; plate: string; locked: boolean; alarm: boolean; fuel: number; x: number; y: number }[];
+    cars: {
+      id: string;
+      model: string;
+      plate: string;
+      locked: boolean;
+      alarm: boolean;
+      fuel: number;
+      x: number;
+      y: number;
+    }[];
   }[] = [];
   a.onMessage("car:mine", (m) => mineA.push(m));
   const mineB: { cars: unknown[] }[] = [];
@@ -984,6 +993,7 @@ test("(plan 173 phase 10) the phone's Car app: my cars alone (where, locked, fue
   assert.equal(mineB[0].cars.length, 0);
   const c = mineA[0].cars.find((q) => q.id === id);
   assert.ok(c, "her new car's in her list");
+  assert.equal(c.model, "sedan", "a sedan's named one (its props leave the default out)");
   const pose = parkedPose({ ...a.state.objects.get(id), props: props(a.state.objects.get(id)) } as never);
   assert.ok(Math.hypot(c.x - pose.x, c.y - pose.y) < 0.2);
   assert.equal(c.locked, false);

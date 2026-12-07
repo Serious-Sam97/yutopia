@@ -222,6 +222,8 @@ it('sends a place on the map, cleaned, and renames and leaves a group (plan 173)
     expect(pushed($bia->id, 'message'))->toHaveCount(1);
     $this->actingAs($ana)->postJson("/api/phone/threads/{$t['id']}/messages", ['pin' => ['x' => 1e9, 'z' => 0]])->assertStatus(422);
     $this->actingAs($ana)->postJson("/api/phone/threads/{$t['id']}/messages", ['pin' => ['name' => 'nowhere']])->assertStatus(422);
+    // (the double check) an empty pin is a 422, not a 500
+    $this->actingAs($ana)->postJson("/api/phone/threads/{$t['id']}/messages", ['pin' => []])->assertStatus(422);
     // a group: renamed for everyone in it, left by one
     $g = $this->actingAs($ana)->postJson('/api/phone/threads', ['members' => [$bia->id, $caio->id], 'name' => 'Crew'])->json('thread');
     $this->actingAs($ana)->patchJson("/api/phone/threads/{$g['id']}", ['name' => 'The crew'])->assertJsonPath('thread.name', 'The crew');

@@ -289,7 +289,8 @@ registerFeature((room: WorldRoom) => {
     if (!reachable.length) {
       // a one-to-one call: say why it didn't ring
       const busy = may.some((u) => hub.has(u));
-      for (const u of to) c.members.set(u, { uid: u, name: "", avatar: "", space: "", state: "left" });
+      // (only whom the rule let ring is logged: a refused stranger's log would make the thread that lets them ring)
+      for (const u of may) c.members.set(u, { uid: u, name: "", avatar: "", space: "", state: "left" });
       return end(c, busy ? "busy" : "unreachable");
     }
     update(c, "ringing");
@@ -327,12 +328,25 @@ registerFeature((room: WorldRoom) => {
     const c = calls.get(String(m?.id ?? ""));
     if (p && c) leave(c, p.uid, "left");
   });
-  room.on("call:add", (client, m) => {
+  room.on("call:add", async (client, m) => {
     const p = me(client);
     const c = calls.get(String(m?.id ?? ""));
     const uid = Number(m?.uid);
-    if (!p || !c || c.members.get(p.uid)?.state !== "in" || !Number.isInteger(uid)) return;
-    if (c.members.size >= CALL_MAX || c.members.get(uid)?.state === "in" || callOf.has(uid) || !hub.has(uid)) return;
+    const can = () =>
+      !!p &&
+      !!c &&
+      !c.ended &&
+      c.members.get(p.uid)?.state === "in" &&
+      Number.isInteger(uid) &&
+      uid > 0 &&
+      c.members.size < CALL_MAX &&
+      c.members.get(uid)?.state !== "in" &&
+      !callOf.has(uid) &&
+      hub.has(uid);
+    if (!can() || !p || !c) return;
+    // (plan 173) added to a call by the same rule as ringing: only whom I could text
+    const ok = await callRules.reachable(p.uid, [uid]).catch(() => [uid]);
+    if (!ok.includes(uid) || !can()) return;
     ring(c, uid);
     update(c, c.startedAt ? "live" : "ringing");
   });
