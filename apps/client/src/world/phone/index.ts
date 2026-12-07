@@ -26,14 +26,14 @@ import { liveOf, phoneApi } from "./data";
 import { Gps } from "./gps";
 import { Ringer, textTone, ui } from "./sounds";
 import { type AppId, type Msg, type MsgPin, type PhotoRef, phone, type Screen, type Thread, top } from "./store";
-import { VortexLine } from "./vortex";
+import { TapeLines } from "./tapes";
 
 const jobAppOf = (job: string) => APPS.find((a) => a.job === job);
 
 // The phone's chunk (docs/plan/21-cellphone.md): Vortex Mobile. It loads soon
 // after arriving — texts and calls reach it in the pocket — and holds the
 // phone's state (phone/store.ts), the line to the API (texts, photos,
-// settings), calls (call.ts), the camera (camera.ts), Vortex (vortex.ts), and
+// settings), calls (call.ts), the camera (camera.ts), the keypad's tapes (tapes.ts), and
 // everything the world hears of phones: other people's ringtones near you.
 export const PHONE_CHUNK = "yutopia-phone";
 addStrings(PHONE_STRINGS, PHONE_CHUNK);
@@ -60,7 +60,7 @@ const WHEEL_MS = 70;
 export class Phone {
   readonly calls: Calls;
   readonly camera: Camera;
-  readonly vortex: VortexLine;
+  readonly tapes: TapeLines;
   readonly gps: Gps;
   private ringers = new Map<string, Ringer>(); // other people's phones ringing near me
   private shots = new Map<string, number>(); // sid → the last flash seen
@@ -76,7 +76,7 @@ export class Phone {
     phone.set({ me: { uid: s?.user.id ?? 0, name: s?.user.name ?? "", avatar: JSON.stringify(s?.avatar ?? {}) } });
     this.calls = new Calls(this);
     this.camera = new Camera(this);
-    this.vortex = new VortexLine(this);
+    this.tapes = new TapeLines(this);
     this.gps = new Gps(this);
     // the HUD's summary of it (the dock's key, the badge)
     this.offs.push(
@@ -138,16 +138,14 @@ export class Phone {
     const c = ringing ? p.call : null;
     const first = c?.peers.find((x) => x.uid === c.from) ?? c?.peers[0];
     const caller =
-      c && first && !c.vortex
+      c && first
         ? {
             name: first.name || this.nameOf(first.uid),
             avatar: first.avatar || this.avatarOf(first.uid),
             video: c.video,
             group: Math.max(0, c.peers.length - 1),
           }
-        : c?.vortex
-          ? { name: "Vortex", avatar: "{}", video: false, group: 0 }
-          : null;
+        : null;
     const same =
       h.open === p.open &&
       h.badge === badge &&
@@ -170,14 +168,14 @@ export class Phone {
   }
 
   // ── out of the pocket and back ───────────────────────────────────────────
-  setOpen(open: boolean) {
+  setOpen(open: boolean, keepLook = false) {
     const p = phone.get();
     if (p.open === open) return;
     if (open) {
-      // (plan 173 F1a: the mouse stays the camera — the pointer locked, the phone by keys and the buttons. A touch
-      // screen, or no fine pointer, keeps the old way: the pointer shown while it's out)
-      if (!finePointer()) this.ctl.tp?.mouseLook.setLook(false);
-      this.lockedOut = !!document.pointerLockElement;
+      // (2026-12-07, the user's: the pointer shown while it's out — clicked like a phone's screen; the keys and a pad
+      // still drive it. Not when it opens straight to the viewfinder: there the mouse is the camera's — keepLook)
+      if (keepLook) this.lockedOut = !!document.pointerLockElement;
+      else this.freePointer();
       void this.loadContacts();
       // an incoming call or a peeked text opens straight to it
       const peek = p.peek;
@@ -217,7 +215,7 @@ export class Phone {
     const c = p.call;
     let s: PhoneState = "";
     if (p.camera) s = p.camera.mode === "selfie" ? "selfie" : "photo";
-    else if (c && c.phase === "live" && !c.vortex)
+    else if (c && c.phase === "live" && !c.tape)
       s = c.camOn || c.video ? "video" : !p.open ? (c.ear ? "call" : "bud") : c.speaker ? "text" : "call";
     else if (c && c.phase === "live") s = p.open ? "call" : "bud";
     else if (p.open) s = "text";
@@ -362,6 +360,11 @@ export class Phone {
     if (phone.get().open) this.lockedOut = true;
   }
   private lockedOut = false;
+  /** the pointer let go for the screen (out, or back from the viewfinder): not a let-go that puts it away */
+  freePointer() {
+    this.lockedOut = false;
+    this.ctl.tp?.mouseLook.setLook(false);
+  }
 
   // a list's search field (Contacts, Maps): the letters typed on the list
   private typeFn: ((c: string) => void) | null = null;
@@ -383,7 +386,10 @@ export class Phone {
   nav(n: Nav) {
     if (this.navFirstFn?.(n)) return;
     if (n === "back" && this.navs.size === 0) return this.back();
-    for (const f of this.navs) f(n);
+    // (a copy: Enter's click renders the next screen synchronously — React flushes a discrete event's effects — and
+    // its useNav joins the set mid-loop, where a live Set would hand it the same Enter: Home → Messages → the first
+    // thread, a picker opened and its first option taken at once)
+    for (const f of [...this.navs]) f(n);
   }
   onNav(f: (n: Nav) => void) {
     this.navs.add(f);
@@ -453,12 +459,12 @@ export class Phone {
     return phone.get().contacts.find((c) => c.uid === uid) ?? null;
   }
   nameOf(uid: number | null): string {
-    if (uid === null || uid === 0) return "Vortex";
+    if (uid === null || uid === 0) return "…";
     if (uid === phone.get().me.uid) return tr("phYou");
     return this.contact(uid)?.name ?? this.ctl.personByUid(uid)?.name ?? this.known(uid)?.name ?? "…";
   }
   avatarOf(uid: number | null): string {
-    if (uid === null || uid === 0) return "vortex";
+    if (uid === null || uid === 0) return "{}";
     if (uid === phone.get().me.uid) return phone.get().me.avatar;
     return this.ctl.personByUid(uid)?.avatar ?? this.contact(uid)?.avatar ?? this.known(uid)?.avatar ?? "{}";
   }
@@ -511,7 +517,6 @@ export class Phone {
     return phone.get().threads.find((t) => t.id === id) ?? null;
   }
   threadName(t: Thread): string {
-    if (t.kind === "vortex") return "Vortex";
     // (plan 173) a job's person: their name in my language (a client is named as they are)
     if (t.kind === "npc" && isJobPerson(t.npc)) {
       const n = JOB_PEOPLE[t.npc].name;
@@ -536,7 +541,6 @@ export class Phone {
   }
   // a thread with these people (made if new), then open it
   async openThreadWith(members: number[], name?: string) {
-    if (members.length === 1 && members[0] === 0) return this.openThread(await this.vortexThread());
     try {
       const t = await phoneApi.open(members, name);
       phone.set((s) => ({ threads: sortThreads([t, ...s.threads.filter((x) => x.id !== t.id)]) }));
@@ -554,19 +558,10 @@ export class Phone {
     if (!p.open) this.setOpen(true);
     void this.loadMessages(id);
   }
-  async vortexThread(): Promise<number> {
-    const t = phone.get().threads.find((x) => x.kind === "vortex");
-    if (t) return t.id;
-    const v = await phoneApi.open([0]);
-    phone.set((s) => ({ threads: sortThreads([v, ...s.threads.filter((x) => x.id !== v.id)]) }));
-    return v.id;
-  }
 
   async send(thread: number, body: string, opts: { photoId?: number; replyTo?: number | null; pin?: MsgPin } = {}) {
     const text = body.trim();
     if (!text && !opts.photoId && !opts.pin) return;
-    const t = this.thread(thread);
-    if (t?.kind === "vortex") return this.vortex.text(thread, text);
     const local: Msg = {
       id: this.nextLocal--,
       thread,
@@ -634,7 +629,7 @@ export class Phone {
   }
   typing(thread: number) {
     const now = Date.now();
-    if (now - (this.typingSent.get(thread) ?? 0) < 3000 || this.thread(thread)?.kind === "vortex") return;
+    if (now - (this.typingSent.get(thread) ?? 0) < 3000) return;
     this.typingSent.set(thread, now);
     phoneApi.typing(thread).catch(() => {});
   }
@@ -724,16 +719,13 @@ export class Phone {
         thread: m.thread,
       });
     }
-    const title =
-      t && t.kind !== "direct" && t.kind !== "vortex"
-        ? `${this.nameOf(m.from)} · ${this.threadName(t)}`
-        : this.nameOf(m.from);
+    const title = t && t.kind !== "direct" ? `${this.nameOf(m.from)} · ${this.threadName(t)}` : this.nameOf(m.from);
     this.notify({
-      kind: m.from === null ? "vortex" : missed ? "missed" : "text",
+      kind: missed ? "missed" : "text",
       title,
       body,
       avatar: this.avatarOf(m.from),
-      mark: m.from === null ? "vortex" : missed ? "phone" : "messages",
+      mark: missed ? "phone" : "messages",
       thread: m.thread,
     });
   }
@@ -762,7 +754,7 @@ export class Phone {
     if (this.sleeping()) return;
     if (!n.silent) textTone(phone.get().settings.textTone, 0.9);
     const p = phone.get();
-    const avatar = n.avatar === "vortex" ? undefined : n.avatar;
+    const avatar = n.avatar;
     if (p.open) {
       phone.set({
         banner: {
@@ -902,7 +894,7 @@ export class Phone {
   }
   // the keypad's secret numbers (shared SECRET_NUMBERS): the lore
   secretNumber(kind: string) {
-    this.vortex.secret(kind);
+    this.tapes.secret(kind);
   }
 
   // ── photos ───────────────────────────────────────────────────────────────
@@ -958,11 +950,6 @@ export class Phone {
   markSent(id: number) {
     phone.set((s) => ({ photos: s.photos.map((p) => (p.id === id ? { ...p, sent: true } : p)) }));
     phoneApi.markSent(id).catch(() => {});
-  }
-
-  // Vortex said something to me in the world: it lands in his thread too
-  vortexLine(text: string) {
-    void this.vortex.line(text);
   }
 
   // ── the world: other phones ringing near me, photo flashes ───────────────
@@ -1023,9 +1010,6 @@ export class Phone {
   }
 }
 
-const finePointer = () =>
-  typeof window !== "undefined" && !!window.matchMedia?.("(pointer: fine)").matches && !("ontouchstart" in window);
-
 function sortThreads(ts: Thread[]): Thread[] {
   const byId = new Map<number, Thread>();
   for (const t of ts) if (!byId.has(t.id)) byId.set(t.id, t);
@@ -1043,6 +1027,6 @@ function mergeMsgs(list: Msg[]): Msg[] {
 }
 
 /** (plan 173) a notice's kind as the old shell's peek knows it */
-function peekKind(k: Notice["kind"]): "text" | "missed" | "vortex" | "info" {
-  return k === "text" || k === "missed" || k === "vortex" ? k : "info";
+function peekKind(k: Notice["kind"]): "text" | "missed" | "info" {
+  return k === "text" || k === "missed" ? k : "info";
 }

@@ -19,7 +19,6 @@ export type AppId =
   | "settings"
   | "store"
   | "maps"
-  | "vortex"
   // (plan 144) the money and the jobs
   | "bank"
   | "jobs"
@@ -90,7 +89,7 @@ export interface Msg {
 
 export interface Thread {
   id: number;
-  kind: "direct" | "group" | "everyone" | "vortex" | "npc";
+  kind: "direct" | "group" | "everyone" | "npc";
   name: string; // groups and everyone's; a direct one is named after the other person
   members: number[]; // user ids (not me)
   unread: number;
@@ -103,7 +102,7 @@ export interface Thread {
 }
 
 export interface CallView {
-  id: string; // the world-server's call id ("" until it answers; "vortex" for him)
+  id: string; // the world-server's call id ("" until it answers; "tape" for a keypad secret number's line)
   phase: "dialing" | "incoming" | "ringing" | "live" | "ended";
   outgoing: boolean;
   video: boolean;
@@ -116,7 +115,7 @@ export interface CallView {
   camOn: boolean;
   level: number; // the far voice's level (the waveform), 0..1
   talk?: number[]; // who's speaking right now (a call of three or more lights them up)
-  vortex?: { line: string; mood: string }; // a call with Vortex: what he's saying
+  tape?: { line: string }; // a keypad secret number's old line (world/phone/tapes.ts): what it's saying
   /** (plan 173) answered from the card with the phone away: at the ear, no screen */
   ear?: boolean;
 }
@@ -144,10 +143,10 @@ export interface Recent {
 
 export interface Peek {
   key: number;
-  kind: "text" | "missed" | "vortex" | "info";
+  kind: "text" | "missed" | "info";
   title: string;
   body: string;
-  avatar: string; // a face (seed) or "vortex"
+  avatar: string; // a face (seed)
   thread?: number;
   at: number;
 }
@@ -176,7 +175,6 @@ export interface PhoneState {
   /** (plan 173) a notice while it's out: a banner slides down inside its screen */
   banner: (Omit<Peek, "kind"> & { kind: string }) | null;
   camera: CameraState | null;
-  vortexTyping: boolean; // he's writing back
   note: string; // a short line at the bottom of the phone ("Saved", "Couldn't send"…)
   gps: GpsView;
   /** (plan 173) the soft keys' line: what Enter and the option do on what's pointed at ("" — nothing) */
@@ -229,7 +227,6 @@ const initial: PhoneState = {
   peek: null,
   banner: null,
   camera: null,
-  vortexTyping: false,
   note: "",
   soft: { enter: "", opt: "" },
   bootAt: 0,
@@ -247,14 +244,18 @@ const initial: PhoneState = {
   },
 };
 
-let state: PhoneState = initial;
-const subs = new Set<() => void>();
+// (one store for the page's life: a hot reload of this file in dev re-ran it and made a second — the Phone made
+// before kept writing the old one, the screens read the new, and Enter on Home opened nothing, 2026-12-07)
+const g = globalThis as { __phoneStore?: { state: PhoneState; subs: Set<() => void> } };
+if (!g.__phoneStore) g.__phoneStore = { state: initial, subs: new Set() };
+const box = g.__phoneStore;
+const subs = box.subs;
 
 export const phone = {
-  get: () => state,
+  get: () => box.state,
   set(patch: Partial<PhoneState> | ((s: PhoneState) => Partial<PhoneState>)) {
-    const p = typeof patch === "function" ? patch(state) : patch;
-    state = { ...state, ...p };
+    const p = typeof patch === "function" ? patch(box.state) : patch;
+    box.state = { ...box.state, ...p };
     for (const s of subs) s();
   },
   subscribe(cb: () => void) {
@@ -264,7 +265,7 @@ export const phone = {
     };
   },
   reset() {
-    state = initial;
+    box.state = initial;
     for (const s of subs) s();
   },
 };
@@ -273,9 +274,9 @@ export function usePhone<T>(sel: (s: PhoneState) => T): T {
   const cache = useRef<{ s: PhoneState | null; v: T }>({ s: null, v: undefined as T });
   const get = () => {
     const c = cache.current;
-    if (c.s !== state) {
-      c.s = state;
-      c.v = sel(state);
+    if (c.s !== box.state) {
+      c.s = box.state;
+      c.v = sel(box.state);
     }
     return c.v;
   };

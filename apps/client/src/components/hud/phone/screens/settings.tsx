@@ -9,7 +9,7 @@ import { hud, useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import { APPS, type AppDef, homeApps, onPhone } from "../apps";
 import s from "../phone.module.css";
-import { cx, Head, Ic, type IconName, navItems, PFace, Toggle, vortexUrl, Wallpaper } from "../ui";
+import { cx, Head, Ic, type IconName, navItems, PFace, Toggle, Wallpaper } from "../ui";
 
 // Settings (wallpaper, sounds, the case, theme, text size, vibrate, sleep
 // mode = Do-not-disturb, about), the Vortex Store (a shell for now: the
@@ -503,12 +503,7 @@ export function HomeOrder() {
                 }}
               >
                 <span className={cx(s.app4, s[`t_${a.id}`])} style={a.tint ? { background: a.tint } : undefined}>
-                  {a.icon === "vortex" ? (
-                    // biome-ignore lint/performance/noImgElement: inline SVG data URL
-                    <img alt="" src={vortexUrl("smug")} draggable={false} />
-                  ) : (
-                    <Ic n={a.icon} size={15} />
-                  )}
+                  <Ic n={a.icon} size={15} />
                 </span>
                 {t(a.name)}
                 <em>{held === a.id ? "↑ ↓" : i < 12 ? "" : `${Math.floor(i / 12) + 1}`}</em>
@@ -643,7 +638,7 @@ export function Store() {
   };
   const tile = (a: AppDef) => (
     <span className={cx(s.tile, s[`t_${a.id}`])} style={a.tint ? { background: a.tint } : undefined}>
-      <Ic n={a.icon === "vortex" ? "store" : a.icon} />
+      <Ic n={a.icon} />
     </span>
   );
   const row = (a: AppDef, right: React.ReactNode) => (

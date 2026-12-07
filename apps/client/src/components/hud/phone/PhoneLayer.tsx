@@ -16,11 +16,11 @@ import { Boot, Home } from "./screens/home";
 import { JobApp } from "./screens/jobs-apps";
 import { GroupInfo, Messages, NewThread, Thread } from "./screens/messages";
 import { Bank, Jobs } from "./screens/money";
-import { AddContact, ContactCard, PhoneApp, VortexCard } from "./screens/people";
+import { AddContact, ContactCard, PhoneApp } from "./screens/people";
 import { Gallery, PhotoView, SendTo, Viewfinder } from "./screens/photos";
 import { About, CasePick, HomeOrder, Settings, Sounds, Store, Wallpapers } from "./screens/settings";
 import { WeatherApp } from "./screens/weather";
-import { caseVars, cx, Ic, PFace, SoftKeys, StatusBar, secs, useNav, VxFace } from "./ui";
+import { caseVars, cx, Ic, PFace, SoftKeys, StatusBar, secs, useNav } from "./ui";
 
 // Vortex Mobile on screen (docs/plan/21-cellphone.md): the phone slides up
 // bottom-right while you keep walking (P, or the dock's phone key), peeks up
@@ -222,8 +222,6 @@ function Route() {
       return <Store />;
     case "maps":
       return <Gps />;
-    case "vortex":
-      return <VortexCard />;
     case "bank":
       return <Bank />;
     case "jobs":
@@ -261,9 +259,7 @@ function InBanner() {
         if (b.thread !== undefined) void ph.openThread(b.thread);
       }}
     >
-      {b.avatar === "vortex" ? (
-        <VxFace size={30} />
-      ) : b.avatar ? (
+      {b.avatar ? (
         <PFace avatar={b.avatar} name={b.title} size={30} />
       ) : (
         <Ic n={b.kind === "job" ? "briefcase" : b.kind === "car" ? "bell" : "info"} size={20} />
@@ -298,7 +294,7 @@ function Peek() {
           <WallpaperLite id={wp} />
           <StatusBar />
           <div className={s.banner}>
-            {p.avatar === "vortex" ? <VxFace size={34} /> : <PFace avatar={p.avatar} name={p.title} size={34} />}
+            <PFace avatar={p.avatar} name={p.title} size={34} />
             <div style={{ minWidth: 0, textAlign: "left" }}>
               <div className={s.nm}>{p.title}</div>
               <div className={s.sub} style={{ color: "#e7e0ff" }}>

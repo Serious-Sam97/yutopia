@@ -377,19 +377,6 @@ test("the phone's screens (shots)", async ({ page }) => {
   await go({ app: "settings", view: "case" }, "case");
   await go({ app: "store" }, "store");
   await go({ app: "maps" }, "maps");
-  await go({ app: "vortex" }, "vortex");
-  // a text to Vortex, and his answer
-  await page.evaluate(() => (window as any).__yutopia.phone.openThreadWith([0]));
-  await page.waitForTimeout(800);
-  await page.locator("[data-composer]").fill("who are you?");
-  await page.keyboard.press("Enter");
-  await page.waitForTimeout(4500);
-  await page.locator("[data-phone-open]").screenshot({ path: `${SHOTS}/screen-vortex-thread.png` });
-  // calling him
-  await page.evaluate(() => (window as any).__yutopia.phone.calls.start([0]));
-  await page.waitForTimeout(9000);
-  await page.locator("[data-phone-open]").screenshot({ path: `${SHOTS}/screen-vortex-call.png` });
-  await page.evaluate(() => (window as any).__yutopia.phone.calls.hangup());
 });
 
 test("contacts are the people you add by id; a photo sent to you opens; a video call holds up", async ({

@@ -4,6 +4,7 @@ use App\Http\Middleware\VerifyInternalSignature;
 use App\Models\Contact;
 use App\Models\Message;
 use App\Models\Photo;
+use App\Models\Thread;
 use App\Models\User;
 use Illuminate\Http\Client\Request as Sent;
 use Illuminate\Http\UploadedFile;
@@ -302,19 +303,14 @@ it('keeps photos: upload, list, a signed file that expires, quota, delete remove
     Storage::disk('local')->assertMissing($path);
 });
 
-it('texts Vortex: he answers in character, and keeps what he says in the world', function () {
+it('has no Vortex: no thread with him, his routes gone, and the old threads cleared by the migration', function () {
     [$ana] = phonePeople();
-    $r = $this->actingAs($ana)->postJson('/api/phone/vortex', ['text' => 'who are you?'])->assertOk();
-    expect($r->json('message.user_id'))->toBe($ana->id)
-        ->and($r->json('reply.user_id'))->toBeNull()
-        ->and(strlen($r->json('reply.body')))->toBeGreaterThan(3);
-    $this->actingAs($ana)->postJson('/api/phone/vortex/lines', ['text' => 'stop poking me.'])->assertOk();
-    expect(Message::whereNull('user_id')->count())->toBe(2);
-    $call = $this->actingAs($ana)->postJson('/api/phone/vortex/call', ['said' => []])->assertOk();
-    expect($call->json('line'))->toBeString()->and($call->json('hangup'))->toBeBool()
-        // (plan 173) both languages, "en\x1fpt": the phone says the page's
-        ->and(substr_count($call->json('line'), "\x1f"))->toBe(1);
-    $this->actingAs($ana)->postJson('/api/phone/vortex/call', ['said' => ['a', 'b']])->assertOk()->assertJsonPath('hangup', true);
+    $this->actingAs($ana)->postJson('/api/phone/threads', ['members' => [0]])->assertStatus(422);
+    $this->actingAs($ana)->postJson('/api/phone/vortex', ['text' => 'who are you?'])->assertNotFound();
+    $t = Thread::create(['kind' => 'vortex', 'direct_key' => 'vortex:'.$ana->id, 'created_by' => $ana->id]);
+    Message::create(['thread_id' => $t->id, 'user_id' => null, 'kind' => 'text', 'body' => 'hi']);
+    (require database_path('migrations/2026_12_06_000003_vortex_off_the_phone.php'))->up();
+    expect(Thread::where('kind', 'vortex')->count())->toBe(0)->and(Message::where('thread_id', $t->id)->count())->toBe(0);
 });
 
 it('keeps the GPS sharing setting (off by default) and tells the world-server whose contacts are whose', function () {

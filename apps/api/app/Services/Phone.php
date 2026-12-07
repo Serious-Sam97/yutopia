@@ -16,8 +16,7 @@ use Illuminate\Support\Facades\DB;
 | Yutopia's phone, the API's half (docs/plan/21-cellphone.md): the settings
 | someone keeps, their phone book (with where people are right now), threads and
 | texts, and the live pushes (through the world-server, see Push). The world's
-| own thread, "everyone", holds every account. Vortex is a contact too (his
-| thread is yours alone; his lines are curated, in Vortex).
+| own thread, "everyone", holds every account. (Vortex left the phone 2026-12-06.)
 */
 class Phone
 {
@@ -190,17 +189,9 @@ class Phone
         });
     }
 
-    public function vortex(User $user): Thread
-    {
-        $t = Thread::firstOrCreate(['direct_key' => 'vortex:'.$user->id], ['kind' => 'vortex', 'created_by' => $user->id]);
-        ThreadMember::firstOrCreate(['thread_id' => $t->id, 'user_id' => $user->id]);
-
-        return $t;
-    }
-
     /**
      * (plan 173) a job's person texting someone — Nico, Dispatch, the desk sergeant, the foreman, the client — their
-     * own thread, named, kept like Vortex's: in Messages after a reload. Read-only (no one answers there).
+     * own thread, named, kept: in Messages after a reload. Read-only (no one answers there).
      */
     public function npc(User $user, string $who, string $name): Thread
     {
@@ -274,7 +265,6 @@ class Phone
         $name = match ($t->kind) {
             'everyone' => $t->name ?: config('yutopia.world_name'),
             'group' => $t->name ?: User::whereIn('id', array_slice($members, 0, 3))->pluck('name')->map(fn ($n) => strtok((string) $n, ' '))->implode(', '),
-            'vortex' => 'Vortex',
             'npc' => (string) $t->name,
             default => '',
         };

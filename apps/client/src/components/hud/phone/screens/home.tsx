@@ -8,7 +8,7 @@ import { useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import { appDef, homeApps } from "../apps";
 import s from "../phone.module.css";
-import { cx, growFrom, Ic, NpcFace, PFace, vortexUrl, Wallpaper, when } from "../ui";
+import { cx, growFrom, Ic, NpcFace, PFace, Wallpaper, when } from "../ui";
 
 // The boot (once a session, over the screen) and the home screen: Reminders, the round grid, the badges.
 
@@ -35,8 +35,7 @@ export function Home() {
   const t = useTr();
   const w = useWorld();
   const wp = usePhone((p) => p.settings.wallpaper);
-  const unread = usePhone((p) => p.threads.reduce((n, x) => n + (x.muted || x.kind === "vortex" ? 0 : x.unread), 0));
-  const vortexUnread = usePhone((p) => p.threads.find((x) => x.kind === "vortex")?.unread ?? 0);
+  const unread = usePhone((p) => p.threads.reduce((n, x) => n + (x.muted ? 0 : x.unread), 0));
   const missed = usePhone(
     (p) => p.threads.filter((x) => x.unread > 0 && x.last?.kind === "call" && x.last.from !== p.me.uid).length,
   );
@@ -72,7 +71,7 @@ export function Home() {
     });
   }, [ph, page, pages, shown.length]);
   if (!ph) return null;
-  const badge = { unread, missed, vortex: vortexUnread };
+  const badge = { unread, missed };
   return (
     <>
       <Wallpaper id={wp} />
@@ -95,12 +94,7 @@ export function Home() {
                 else ph.open(a.id as AppId);
               }}
             >
-              {a.icon === "vortex" ? (
-                // biome-ignore lint/performance/noImgElement: inline SVG data URL
-                <img alt="" src={vortexUrl("smug")} draggable={false} />
-              ) : (
-                <Ic n={a.icon} size={24} />
-              )}
+              <Ic n={a.icon} size={24} />
               {a.badge && badge[a.badge] > 0 && <em className={s.badge4}>{badge[a.badge]}</em>}
             </button>
           ))}

@@ -13,12 +13,12 @@ export interface AppDef {
   id: AppId | SoonId;
   /** its name (the i18n key: app_<id>) */
   name: Key;
-  icon: IconName | "vortex";
+  icon: IconName;
   kind: AppKind;
   /** the tile's paint where it has no class of its own (`t_<id>` in the sheet) */
   tint?: string;
   /** what Home's badge counts on it */
-  badge?: "unread" | "missed" | "vortex";
+  badge?: "unread" | "missed";
   /** the Store's: a shelf, a line saying what it does, and not there yet (listed, not installable) */
   cat?: "tools" | "games" | "music" | "weird";
   desc?: Key;
@@ -34,7 +34,6 @@ export const APPS: readonly AppDef[] = [
   { id: "messages", name: "app_messages", icon: "messages", kind: "base", badge: "unread" },
   { id: "camera", name: "app_camera", icon: "camera", kind: "base" },
   { id: "gallery", name: "app_gallery", icon: "gallery", kind: "base" },
-  { id: "vortex", name: "app_vortex", icon: "vortex", kind: "base", badge: "vortex" },
   { id: "store", name: "app_store", icon: "store", kind: "base" },
   { id: "maps", name: "app_maps", icon: "maps", kind: "base" },
   { id: "bank", name: "app_bank", icon: "bank", kind: "base" },

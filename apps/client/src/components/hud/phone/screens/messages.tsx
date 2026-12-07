@@ -10,7 +10,7 @@ import { usePhone } from "@/world/phone/store";
 import { useHud } from "@/world/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
-import { cx, dayLabel, Head, hhmm, Ic, NpcFace, PFace, secs, Thumb, Toggle, VxFace, Wallpaper, when } from "../ui";
+import { cx, dayLabel, Head, hhmm, Ic, NpcFace, PFace, secs, Thumb, Toggle, Wallpaper, when } from "../ui";
 
 // Messages: threads (1:1, groups, the space's #thread, Vortex), a thread with
 // its bubbles, and starting a new one. The API keeps them (world/phone/data.ts).
@@ -44,7 +44,6 @@ function lastLine(th: ThreadT, me: number, nameOf: (u: number | null) => string,
 export function ThreadIcon({ th, size = 38 }: { th: ThreadT; size?: number }) {
   const w = useWorld();
   const ph = w?.phone;
-  if (th.kind === "vortex") return <VxFace size={size} mood="sideeye" />;
   if (th.kind === "npc") return <NpcFace who={th.npc} size={size} />;
   if (th.kind === "everyone")
     return (
@@ -163,7 +162,6 @@ export function Thread({ id }: { id: number }) {
   const more = usePhone((p) => p.more[id] ?? false);
   const me = usePhone((p) => p.me.uid);
   const typing = usePhone((p) => p.typing[id]);
-  const vxTyping = usePhone((p) => p.vortexTyping);
   const wp = usePhone((p) => p.settings.wallpaper);
   const people = useHud((h) => h.people);
   const contacts = usePhone((p) => p.contacts);
@@ -219,24 +217,21 @@ export function Thread({ id }: { id: number }) {
 
   const byId = useMemo(() => new Map((msgs ?? []).map((m) => [m.id, m])), [msgs]);
   if (!ph || !th) return null;
-  const vortex = th.kind === "vortex";
   // (plan 173) a job's person: read-only — no one answers there
   const npc = th.kind === "npc";
   const other = th.kind === "direct" ? th.members[0] : null;
   const contact = other ? (contacts.find((c) => c.uid === other) ?? null) : null;
   const stranger = th.kind === "direct" && !!other && !contact;
   const inRoom = other ? people.find((p) => p.uid === other) : null;
-  const where = vortex
-    ? t("phVortexWhere")
-    : npc
-      ? t("phNpcWhere")
-      : th.kind === "direct"
-        ? stranger
-          ? t("phNotContact")
-          : contact?.online
-            ? contact.area || "Yutopia"
-            : t("phOfflineNow")
-        : t("phMembers").replace("{n}", String(th.members.length + 1));
+  const where = npc
+    ? t("phNpcWhere")
+    : th.kind === "direct"
+      ? stranger
+        ? t("phNotContact")
+        : contact?.online
+          ? contact.area || "Yutopia"
+          : t("phOfflineNow")
+      : t("phMembers").replace("{n}", String(th.members.length + 1));
   const lastMine = [...(msgs ?? [])].reverse().find((m) => m.from === me && m.id > 0);
   const readBy = lastMine
     ? Object.entries(th.readAt).filter(([u, upto]) => Number(u) !== me && upto >= lastMine.id).length
@@ -296,7 +291,7 @@ export function Thread({ id }: { id: number }) {
               <Ic n="addPerson" size={15} w={2.1} />
             </button>
           )}
-          {(th.kind === "direct" || vortex) && (
+          {th.kind === "direct" && (
             <button
               type="button"
               className={s.round}
@@ -479,7 +474,7 @@ export function Thread({ id }: { id: number }) {
                       <div
                         className={cx(
                           s.bub,
-                          vortex && !mine ? s.vx : mine ? s.out : s.in,
+                          mine ? s.out : s.in,
                           m.pending && s.pending,
                           m.failed && s.failed,
                           q && found.some((f) => f.id === m.id) && s.match,
@@ -540,8 +535,7 @@ export function Thread({ id }: { id: number }) {
                         style={{ alignSelf: mine ? "flex-end" : "flex-start" }}
                         data-msg-bar={m.id}
                       >
-                        {!vortex &&
-                          !npc &&
+                        {!npc &&
                           !m.failed &&
                           EMOTES.map((e) => (
                             <button
@@ -557,7 +551,7 @@ export function Thread({ id }: { id: number }) {
                               <img alt="" src={emoteUrl(e)} />
                             </button>
                           ))}
-                        {!vortex && !npc && !m.failed && (
+                        {!npc && !m.failed && (
                           <button
                             type="button"
                             aria-label={t("phReply")}
@@ -618,7 +612,7 @@ export function Thread({ id }: { id: number }) {
               {hhmm(lastMine.at)} <span className={s.tick}>{readBy ? "✓✓" : "✓"}</span> {readBy ? t("phRead") : ""}
             </div>
           )}
-          {((typing && typing.until > now) || (vortex && vxTyping)) && (
+          {typing && typing.until > now && (
             <div className={s.typing} title={t("phTyping")}>
               <i />
               <i />
@@ -643,7 +637,7 @@ export function Thread({ id }: { id: number }) {
             </button>
           </div>
         )}
-        {tray && !vortex && (
+        {tray && (
           <PhotoTray
             thread={id}
             caption={text}
@@ -667,23 +661,19 @@ export function Thread({ id }: { id: number }) {
             send();
           }}
         >
-          {!vortex && (
-            <button
-              type="button"
-              className={s.round}
-              data-nav
-              data-photo-add
-              aria-label={t("phAddPhoto")}
-              aria-expanded={tray}
-              onClick={() => setTray((o) => !o)}
-            >
-              <span
-                style={{ display: "grid", transition: "transform .15s", transform: tray ? "rotate(45deg)" : "none" }}
-              >
-                <Ic n="plus" size={16} />
-              </span>
-            </button>
-          )}
+          <button
+            type="button"
+            className={s.round}
+            data-nav
+            data-photo-add
+            aria-label={t("phAddPhoto")}
+            aria-expanded={tray}
+            onClick={() => setTray((o) => !o)}
+          >
+            <span style={{ display: "grid", transition: "transform .15s", transform: tray ? "rotate(45deg)" : "none" }}>
+              <Ic n="plus" size={16} />
+            </span>
+          </button>
           <input
             ref={input}
             value={text}
@@ -985,15 +975,6 @@ export function NewThread({ group }: { group: boolean }) {
         </label>
         <div className={s.scroll}>
           <div className={cx(s.list, s.glass)}>
-            {!group && (
-              <button type="button" className={s.row} data-nav onClick={() => void ph.openThreadWith([0])}>
-                <VxFace size={34} />
-                <div className={s.col}>
-                  <div className={s.nm}>Vortex</div>
-                  <div className={s.sub}>{t("phVortexWhere")}</div>
-                </div>
-              </button>
-            )}
             {list.map((c) => {
               const on = picked.includes(c.uid);
               return (

@@ -265,7 +265,7 @@ export function SendTo({ id }: { id: number | string }) {
   const t = useTr();
   const w = useWorld();
   const ph = w?.phone;
-  const threads = usePhone((p) => p.threads.filter((x) => x.kind !== "vortex"));
+  const threads = usePhone((p) => p.threads);
   const photos = usePhone((p) => p.photos.filter((x) => x.id > 0));
   const wp = usePhone((p) => p.settings.wallpaper);
   const arg = String(id);

@@ -126,7 +126,7 @@ Route::middleware('auth:sanctum')->group(function () {
 });
 
 // the phone (docs/plan/21-cellphone.md): settings, contacts, threads, texts,
-// photos, Vortex; photo files are signed URLs (an <img src> has no token)
+// photos; photo files are signed URLs (an <img src> has no token)
 Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('phone')->group(function () {
     Route::get('/', [PhoneController::class, 'show']);
     Route::put('/', [PhoneController::class, 'update'])->middleware('throttle:60,1,phone');
@@ -149,9 +149,6 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->prefix('phone')->group(func
     Route::patch('/photos/{photoId}', [PhoneController::class, 'editPhoto'])->whereNumber('photoId');
     Route::post('/photos/{photoId}/keep', [PhoneController::class, 'keep'])->whereNumber('photoId')->middleware('throttle:30,1,keep');
     Route::delete('/photos/{photoId}', [PhoneController::class, 'deletePhoto'])->whereNumber('photoId');
-    Route::post('/vortex', [PhoneController::class, 'vortexText'])->middleware('throttle:20,1,vortex');
-    Route::post('/vortex/lines', [PhoneController::class, 'vortexLine'])->middleware('throttle:30,1,vortex-lines');
-    Route::post('/vortex/call', [PhoneController::class, 'vortexCall'])->middleware('throttle:30,1,vortex-call');
 });
 Route::get('/photos/{photo}', [PhoneController::class, 'photoFile'])
     ->whereNumber('photo')->name('photo')->middleware('signed:relative');

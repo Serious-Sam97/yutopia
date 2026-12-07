@@ -9,7 +9,6 @@ use App\Models\Thread;
 use App\Models\ThreadMember;
 use App\Models\User;
 use App\Services\Phone;
-use App\Services\Vortex;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -17,7 +16,7 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 // Yutopia's phone (docs/plan/21-cellphone.md): settings, contacts, threads and
-// texts (live through the world-server, see Push), the camera's photos, Vortex,
+// texts (live through the world-server, see Push), the camera's photos,
 // and the calls the world-server logs.
 class PhoneController extends Controller
 {
@@ -76,7 +75,7 @@ class PhoneController extends Controller
         return response()->json(['threads' => $this->phone->threads($request->user())]);
     }
 
-    // a thread with these people (a direct one is reused; [0] is Vortex)
+    // a thread with these people (a direct one is reused)
     public function open(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -85,20 +84,15 @@ class PhoneController extends Controller
             'members.*' => ['integer', 'min:0'],
             'name' => ['nullable', 'string', 'max:60'],
         ]);
-        $ids = array_values(array_unique(array_diff($data['members'], [$user->id])));
-        if ($ids === [0]) {
-            $t = $this->phone->vortex($user);
-        } else {
-            $ids = array_values(array_filter($ids, fn ($u) => $u > 0));
-            abort_if($ids === [], 422, 'Nobody to talk to.');
+        $ids = array_values(array_filter(array_unique(array_diff($data['members'], [$user->id])), fn ($u) => $u > 0));
+        abort_if($ids === [], 422, 'Nobody to talk to.');
+        foreach ($ids as $uid) {
+            abort_unless($this->phone->reachable($user, $uid), 422, 'Add them to your contacts first.');
+        }
+        $t = count($ids) === 1 ? $this->phone->direct($user, $ids[0]) : $this->phone->group($user, $ids, $data['name'] ?? null);
+        if ($t->kind === 'group' && $t->wasRecentlyCreated) {
             foreach ($ids as $uid) {
-                abort_unless($this->phone->reachable($user, $uid), 422, 'Add them to your contacts first.');
-            }
-            $t = count($ids) === 1 ? $this->phone->direct($user, $ids[0]) : $this->phone->group($user, $ids, $data['name'] ?? null);
-            if ($t->kind === 'group' && $t->wasRecentlyCreated) {
-                foreach ($ids as $uid) {
-                    $this->phone->push($uid, ['type' => 'thread', 'thread' => $this->phone->shapeThread($t, $uid)]);
-                }
+                $this->phone->push($uid, ['type' => 'thread', 'thread' => $this->phone->shapeThread($t, $uid)]);
             }
         }
 
@@ -125,7 +119,6 @@ class PhoneController extends Controller
     {
         $user = $request->user();
         $t = $this->visible($threadId, $user);
-        abort_if($t->kind === 'vortex', 422, 'Text Vortex through /vortex.');
         // (plan 173) the jobs' people text you; nobody reads what's sent back
         abort_if($t->kind === 'npc', 422, 'No one answers there.');
         $data = $request->validate([
@@ -355,39 +348,6 @@ class PhoneController extends Controller
         abort_unless($disk->exists($p->path), 404);
 
         return $disk->response($p->path, null, ['Content-Type' => $p->mime ?: 'image/jpeg', 'Cache-Control' => 'private, max-age=604800', 'Accept-Ranges' => 'bytes']);
-    }
-
-    // ── Vortex ──────────────────────────────────────────────────────────────
-    public function vortexText(Request $request, Vortex $vortex): JsonResponse
-    {
-        $user = $request->user();
-        $text = trim((string) $request->validate(['text' => ['required', 'string', 'max:'.Message::MAX_TEXT]])['text']);
-        $t = $this->phone->vortex($user);
-        $mine = $this->phone->post($t, $user->id, ['body' => $text]);
-        [$line] = $vortex->phoneReply($user, $text);
-        $reply = Message::create(['thread_id' => $t->id, 'user_id' => null, 'kind' => 'text', 'body' => $line]);
-        $t->forceFill(['last_message_at' => now()])->save();
-
-        return response()->json(['message' => $this->phone->shapeMessage($mine), 'reply' => $this->phone->shapeMessage($reply)]);
-    }
-
-    // something he said to me in the world, kept in his thread
-    public function vortexLine(Request $request): JsonResponse
-    {
-        $user = $request->user();
-        $text = (string) $request->validate(['text' => ['required', 'string', 'max:400']])['text'];
-        $t = $this->phone->vortex($user);
-        $m = Message::create(['thread_id' => $t->id, 'user_id' => null, 'kind' => 'text', 'body' => $text]);
-        $t->forceFill(['last_message_at' => now()])->save();
-
-        return response()->json(['message' => $this->phone->shapeMessage($m)]);
-    }
-
-    public function vortexCall(Request $request, Vortex $vortex): JsonResponse
-    {
-        $said = $request->validate(['said' => ['present', 'array', 'max:8'], 'said.*' => ['string', 'max:400']])['said'];
-
-        return response()->json($vortex->phoneCall($request->user(), $said));
     }
 
     // ── from the world-server (signed): a call that ended ───────────────────

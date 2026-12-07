@@ -9,6 +9,9 @@ playwright-report
 .DS_Store
 docker/livekit.keys.yaml
 .next-prod
+# every other build dir (.next-prod2, .next-prod173, .next-prof…): Tailwind scans what git doesn't ignore,
+# and 4 GB of built JS ran its PostCSS worker out of memory — :3100 answered 500 (2026-12-06)
+.next-*/
 docker/prod/.env
 docker/prod/livekit.keys.yaml
 .next-docker

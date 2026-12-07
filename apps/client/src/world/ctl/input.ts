@@ -400,6 +400,9 @@ export class Input {
   };
   /** (plan 173 F1a) the pointer locked with the phone out: the buttons and the wheel are the phone's */
   onPhoneMouse = (e: MouseEvent) => {
+    // (only the real mouse: Enter's own click on what's pointed at, and R's contextmenu, are the page's — taken here
+    // with the pointer locked, Enter opened nothing and R did nothing, 2026-12-07)
+    if (!e.isTrusted) return;
     const h = hud.get();
     if (!this.c.phone || h.panel.kind || !document.pointerLockElement) return;
     // (plan 173) the camera up: the mouse is its — LMB shoots, the wheel zooms, its button turns it round, RMB back

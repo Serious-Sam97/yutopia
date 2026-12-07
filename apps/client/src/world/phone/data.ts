@@ -178,22 +178,6 @@ export const phoneApi = {
     if (!res.ok) throw new Error(`upload ${res.status}`);
     return photoOf(((await res.json()) as { photo: PhotoIn }).photo);
   },
-  // Vortex: a text to him (his answer comes back in the thread), a line he said
-  // to me in the world (kept in his thread), and a call's line
-  vortexText: (text: string) =>
-    api<{ message: MsgIn; reply: MsgIn | null }>(`${P}/vortex`, {
-      method: "POST",
-      body: JSON.stringify({ text }),
-    }).then((r) => ({ message: msgOf(r.message), reply: r.reply ? msgOf(r.reply) : null })),
-  vortexLine: (text: string) =>
-    api<{ message: MsgIn }>(`${P}/vortex/lines`, { method: "POST", body: JSON.stringify({ text }) }).then((r) =>
-      msgOf(r.message),
-    ),
-  vortexCall: (said: string[]) =>
-    api<{ line: string; mood: string; hangup: boolean }>(`${P}/vortex/call`, {
-      method: "POST",
-      body: JSON.stringify({ said }),
-    }),
 };
 
 // What the API pushes (through the world-server), already in the phone's shapes.

@@ -242,9 +242,7 @@ export interface CallInfo {
 // Secret numbers on the keypad (the lore): what each one rings.
 export const SECRET_NUMBERS: Record<string, string> = {
   "1989": "vex", // M. Vex's old line
-  "0800": "vortex", // straight to Vortex
   "555": "static", // nobody, just static
-  "8675309": "jenny",
   "4242": "tape", // a voicemail on an old tape
 };
 

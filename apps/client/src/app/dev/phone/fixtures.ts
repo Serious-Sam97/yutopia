@@ -142,16 +142,6 @@ export const MSGS: Record<number, Msg[]> = {
       reactions: { clap: [3, 4] },
     }),
   ],
-  103: [
-    msg({ id: 31, thread: 103, from: null, body: "you walk like a cursor that learned to feel", at: NOW - 30 * MIN }),
-    msg({
-      id: 32,
-      thread: 103,
-      from: null,
-      body: "call me. or don't. I'm in the walls either way",
-      at: NOW - 29 * MIN,
-    }),
-  ],
   104: [msg({ id: 41, thread: 104, from: 4, body: "Bom dia, cidade ☕", at: NOW - 5 * 60 * MIN })],
   // (plan 173) a job's person: Nico's offers, read-only
   105: [
@@ -174,17 +164,6 @@ export const THREADS: Thread[] = [
     muted: false,
     readAt: { "2": 5 },
     who: WHO,
-  },
-  {
-    id: 103,
-    kind: "vortex",
-    name: "Vortex",
-    members: [],
-    unread: 2,
-    last: last(103),
-    muted: false,
-    readAt: {},
-    who: {},
   },
   {
     id: 105,
@@ -284,11 +263,6 @@ export const SHOTS: Shot[] = [
     ],
   },
   {
-    id: "vortex-thread",
-    label: "Messages · Vortex",
-    stack: [H, { app: "messages" }, { app: "messages", view: "thread", arg: "103" }],
-  },
-  {
     id: "npc-thread",
     label: "Messages · Nico (a job's person)",
     stack: [H, { app: "messages" }, { app: "messages", view: "thread", arg: "105" }],
@@ -354,7 +328,6 @@ export const SHOTS: Shot[] = [
     stack: [H, { app: "settings" }, { app: "settings", view: "order" }],
   },
   { id: "store", label: "Vortex Store", stack: [H, { app: "store" }] },
-  { id: "vortex", label: "Vortex", stack: [H, { app: "vortex" }] },
   { id: "maps", label: "Maps", stack: [H, { app: "maps" }], world: true },
   { id: "bank", label: "Bank", stack: [H, { app: "bank" }], world: true },
   { id: "jobs", label: "Jobs", stack: [H, { app: "jobs" }], world: true },

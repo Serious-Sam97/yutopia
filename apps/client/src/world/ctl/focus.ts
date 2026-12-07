@@ -111,7 +111,7 @@ export class Focus {
       h.build.on ||
       h.pickArrival ||
       h.side !== null ||
-      h.phone.open ||
+      (h.phone.open && !h.phone.camera) ||
       h.kartUi ||
       !!this.c.god?.on
     );

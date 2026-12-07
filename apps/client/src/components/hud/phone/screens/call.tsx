@@ -5,7 +5,7 @@ import { type Key, useTr } from "@/lib/i18n";
 import { usePhone } from "@/world/phone/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
-import { cx, Ic, PFace, secs, VxFace } from "../ui";
+import { cx, Ic, PFace, secs } from "../ui";
 
 // A call: coming in (answer, decline, a text instead, remind me), going out
 // (calling…, ringing…), on the line (mute, speaker, add someone, the camera,
@@ -26,13 +26,11 @@ export function CallScreen() {
   }, []);
   // (plan 173: decline is always one key) ringing, Backspace — or the right button — declines, whatever's open on it
   const ringing = c?.phase === "incoming";
-  const vx = !!c?.vortex;
   useEffect(
     () =>
       ph?.interceptBack(() => {
         if (ringing) {
-          if (vx) ph.vortex.decline();
-          else ph.calls.decline();
+          ph.calls.decline();
           return true;
         }
         if (picking) {
@@ -41,35 +39,29 @@ export function CallScreen() {
         }
         return false;
       }),
-    [ph, ringing, vx, picking],
+    [ph, ringing, picking],
   );
   if (!ph || !c) return null;
   const calls = ph.calls;
   const peers = c.peers.filter((p) => p.state !== "left" || c.phase === "ended");
-  const main = c.vortex ? null : (peers.find((p) => p.uid === c.from) ?? peers[0]);
-  const name = c.vortex
-    ? (c.peers[0]?.name || "Vortex").toUpperCase()
+  const main = c.tape ? null : (peers.find((p) => p.uid === c.from) ?? peers[0]);
+  const name = c.tape
+    ? (c.peers[0]?.name ?? "").toUpperCase()
     : peers.length > 1
       ? peers.map((p) => p.name.split(" ")[0]).join(", ")
       : (main?.name ?? "");
   const live = c.phase === "live";
-  const showVideo = live && !c.vortex && (c.video || c.camOn);
+  const showVideo = live && !c.tape && (c.video || c.camOn);
   const status =
     c.phase === "incoming"
       ? t(c.video ? "phIncomingVideo" : "phIncomingCall")
       : c.phase === "dialing"
-        ? c.vortex
-          ? t("phVortexCalling")
-          : t("phCalling")
+        ? t("phCalling")
         : c.phase === "ringing"
-          ? c.vortex
-            ? t("phVortexCalling")
-            : t("phRinging")
+          ? t("phRinging")
           : c.phase === "ended"
             ? t(`phEnd_${c.end ?? "answered"}` as Key)
-            : c.vortex
-              ? `${secs(Math.floor((Date.now() - c.startedAt) / 1000))} · ${t("phVortexPicked")}`
-              : secs(Math.floor((Date.now() - c.startedAt) / 1000));
+            : secs(Math.floor((Date.now() - c.startedAt) / 1000));
 
   // (plan 173) a group video: every face on it
   const on = peers.filter((p) => p.state === "in").map((p) => p.uid);
@@ -80,7 +72,7 @@ export function CallScreen() {
       <div
         className={s.callBg}
         style={
-          c.vortex
+          c.tape
             ? {
                 background:
                   "radial-gradient(70% 45% at 50% 34%,rgba(0,229,208,.25),transparent 70%),linear-gradient(180deg,#14002b,#05000c)",
@@ -89,9 +81,7 @@ export function CallScreen() {
         }
       />
       <div className={s.call} data-call-phase={c.phase}>
-        <div className={s.callK}>
-          {c.phase === "incoming" ? status : c.vortex ? "Vortex Mobile" : c.video ? t("phVideo") : t("phCall")}
-        </div>
+        <div className={s.callK}>{c.phase === "incoming" ? status : c.video ? t("phVideo") : t("phCall")}</div>
         <div className={s.halo} style={{ width: 128, height: 128 }}>
           {(c.phase === "incoming" || c.phase === "ringing" || c.phase === "dialing") && (
             <>
@@ -100,20 +90,23 @@ export function CallScreen() {
               <i />
             </>
           )}
-          {c.vortex ? (
-            <VxFace size={128} mood={(c.vortex.mood as never) || "smug"} />
+          {c.tape ? (
+            // (an old line: no one's face — the keypad's tape, a voice)
+            <span className={s.cbtn} style={{ width: 128, height: 128 }}>
+              <Ic n="keypad" size={52} />
+            </span>
           ) : (
             <PFace avatar={main?.avatar ?? "{}"} name={name} size={128} />
           )}
         </div>
-        <div className={cx(s.callNm, c.vortex && s.holoText)} style={c.vortex ? { letterSpacing: ".2em" } : undefined}>
+        <div className={cx(s.callNm, c.tape && s.holoText)} style={c.tape ? { letterSpacing: ".2em" } : undefined}>
           {name}
         </div>
         <div className={s.callWh} style={live ? { color: "var(--cya)" } : undefined} data-call-status>
           {c.phase === "incoming" ? (main?.space ?? "") : status}
         </div>
         {/* a call of three or more: everyone on it, lit while they speak */}
-        {!c.vortex && peers.length > 1 && (
+        {!c.tape && peers.length > 1 && (
           <div className={s.callPeople} data-call-people>
             {peers.map((p) => (
               <span
@@ -129,12 +122,12 @@ export function CallScreen() {
           </div>
         )}
         {live && <Wave level={c.level} />}
-        {c.vortex?.line && live && <div className={s.subt}>“{c.vortex.line}”</div>}
+        {c.tape?.line && live && <div className={s.subt}>“{c.tape.line}”</div>}
 
         {c.phase === "incoming" && !picking && (
           <>
             <div className={s.quick}>
-              {!c.vortex && (
+              {!c.tape && (
                 <button type="button" onClick={() => setPicking("text")} data-nav>
                   <b>
                     <Ic n="chat" size={19} />
@@ -142,7 +135,7 @@ export function CallScreen() {
                   {t("phTextInstead")}
                 </button>
               )}
-              {!c.vortex && (
+              {!c.tape && (
                 <button
                   type="button"
                   data-nav
@@ -159,25 +152,13 @@ export function CallScreen() {
               )}
             </div>
             <div className={s.btns}>
-              <button
-                type="button"
-                className={s.cbtnWrap}
-                onClick={() => (c.vortex ? ph.vortex.decline() : calls.decline())}
-                data-nav
-                data-call-decline
-              >
+              <button type="button" className={s.cbtnWrap} onClick={() => calls.decline()} data-nav data-call-decline>
                 <span className={cx(s.cbtn, s.red)} style={{ width: 66, height: 66 }}>
                   <Ic n="end" size={32} fill />
                 </span>
                 {t("phDecline")}
               </button>
-              <button
-                type="button"
-                className={s.cbtnWrap}
-                onClick={() => (c.vortex ? ph.vortex.answer() : calls.answer())}
-                data-nav
-                data-call-answer
-              >
+              <button type="button" className={s.cbtnWrap} onClick={() => calls.answer()} data-nav data-call-answer>
                 <span className={cx(s.cbtn, s.green)} style={{ width: 66, height: 66 }}>
                   <Ic n={c.video ? "video" : "phone"} size={28} />
                 </span>
@@ -230,14 +211,7 @@ export function CallScreen() {
                 </span>
                 {t("phSpeaker")}
               </button>
-              {c.vortex ? (
-                <button type="button" className={s.cbtnWrap} onClick={() => void ph.openThreadWith([0])} data-nav>
-                  <span className={s.cbtn}>
-                    <Ic n="chat" size={22} />
-                  </span>
-                  {t("phText")}
-                </button>
-              ) : (
+              {!c.tape && (
                 <button
                   type="button"
                   className={s.cbtnWrap}
@@ -251,7 +225,7 @@ export function CallScreen() {
                   {t("phCamOn")}
                 </button>
               )}
-              {!c.vortex && live && (
+              {!c.tape && live && (
                 <button type="button" className={s.cbtnWrap} onClick={() => setPicking("add")} data-nav>
                   <span className={s.cbtn}>
                     <Ic n="addPerson" size={22} />

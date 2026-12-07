@@ -54,7 +54,7 @@ export class Camera {
 
   open(mode: CameraState["mode"] = "photo") {
     const p = phone.get();
-    if (!p.open) this.ph.setOpen(true);
+    if (!p.open) this.ph.setOpen(true, true);
     phone.set({
       camera: {
         mode,
@@ -80,6 +80,8 @@ export class Camera {
     this.ph.ctl.photoMode(mode);
     this.ph.pose();
     ui("open", 0.6);
+    // (the viewfinder: the mouse looks and shoots — locked again, from the phone's free pointer)
+    this.ph.ctl.tp?.mouseLook.resumeLook();
   }
 
   close() {
@@ -92,6 +94,8 @@ export class Camera {
     phone.set({ camera: null });
     hud.set((s) => ({ phone: { ...s.phone, camera: false } }));
     this.ph.pose();
+    // (back to the phone's screen: the pointer shown again — put away, setOpen gives the mouse back to the world)
+    if (phone.get().open) this.ph.freePointer();
   }
 
   setMode(mode: CameraState["mode"]) {

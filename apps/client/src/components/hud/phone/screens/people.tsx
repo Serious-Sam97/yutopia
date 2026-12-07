@@ -8,19 +8,18 @@ import type { Contact } from "@/world/phone/store";
 import { usePhone } from "@/world/phone/store";
 import { useWorld } from "../../ctx";
 import s from "../phone.module.css";
-import { cx, Head, Ic, PFace, secs, VxFace, Wallpaper, when } from "../ui";
+import { cx, Head, Ic, PFace, secs, Wallpaper, when } from "../ui";
 
 // The Phone app (plan 173 phase 6: Contacts · Recents · Keypad — the people you added by their user id, favourites
-// on top, and where each of them is right now), adding someone, one person's card, and Vortex's card.
+// on top, and where each of them is right now), adding someone, and one person's card.
 
 function whereOf(c: Contact, t: ReturnType<typeof useTr>): string {
-  if (c.uid === 0) return t("phVortexWhere");
   if (!c.online) return t("phOfflineNow");
   return c.area || "Yutopia";
 }
 
-// (plan 173 phase 6) the Phone app's first tab: favourites pinned on top, then who's in this space, then the rest
-// and Vortex. Letters typed on it search (Phone.typeTo); the option key on a row calls them.
+// (plan 173 phase 6) the Phone app's first tab: favourites pinned on top, then who's in this space, then the rest.
+// Letters typed on it search (Phone.typeTo); the option key on a row calls them.
 function ContactList() {
   const t = useTr();
   const w = useWorld();
@@ -46,8 +45,7 @@ function ContactList() {
   const fav = favs.map((u) => contacts.find((c) => c.uid === u)).filter((c): c is Contact => !!c && match(c));
   const isFav = (c: Contact) => favs.includes(c.uid);
   const here = contacts.filter((c) => c.here && c.online && !isFav(c) && match(c));
-  const rest = contacts.filter((c) => !(c.here && c.online) && c.uid !== 0 && !isFav(c) && match(c));
-  const vortex = !q || "vortex".includes(q.toLowerCase());
+  const rest = contacts.filter((c) => !(c.here && c.online) && !isFav(c) && match(c));
   const row = (c: Contact) => (
     <button
       key={c.uid}
@@ -79,7 +77,7 @@ function ContactList() {
       )}
     </button>
   );
-  const nobody = !fav.length && !here.length && !rest.length && !vortex;
+  const nobody = !fav.length && !here.length && !rest.length;
   return (
     <>
       <label className={s.srch}>
@@ -110,23 +108,8 @@ function ContactList() {
         )}
         {!contacts.length && !q && <p className={s.empty}>{t("phNoContacts")}</p>}
         {q && nobody && <p className={s.empty}>{t("phNoMatch")}</p>}
-        {(fav.length > 0 || here.length > 0) && (rest.length > 0 || vortex) && (
-          <div className={s.sec}>{t("phElsewhere")}</div>
-        )}
-        {(rest.length > 0 || vortex) && (
-          <div className={cx(s.list, s.glass)}>
-            {rest.map(row)}
-            {vortex && (
-              <button type="button" className={s.row} data-nav onClick={() => ph.open("vortex")}>
-                <VxFace size={34} />
-                <div className={s.col}>
-                  <div className={s.nm}>Vortex</div>
-                  <div className={s.sub}>{t("phVortexWhere")}</div>
-                </div>
-              </button>
-            )}
-          </div>
-        )}
+        {(fav.length > 0 || here.length > 0) && rest.length > 0 && <div className={s.sec}>{t("phElsewhere")}</div>}
+        {rest.length > 0 && <div className={cx(s.list, s.glass)}>{rest.map(row)}</div>}
       </div>
     </>
   );
@@ -537,48 +520,6 @@ function Keypad() {
         >
           <Ic n="phone" size={24} />
         </button>
-      </div>
-    </>
-  );
-}
-
-// ── Vortex's card ──────────────────────────────────────────────────────────
-export function VortexCard() {
-  const t = useTr();
-  const w = useWorld();
-  const ph = w?.phone;
-  const wp = usePhone((p) => p.settings.wallpaper);
-  if (!ph) return null;
-  return (
-    <>
-      <Wallpaper id="vortex" />
-      <div className={cx(s.content, s.night)}>
-        <Head title="" ph={ph} />
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: 4 }}>
-          <VxFace size={128} mood="malicious" />
-          <div className={cx(s.callNm, s.holoText)} style={{ letterSpacing: ".2em", marginTop: 8 }}>
-            VORTEX
-          </div>
-          <div className={s.sub}>{t("phVortexWhere")}</div>
-          <p className={s.empty} style={{ padding: "10px 18px 0" }}>
-            {t("phVortexAbout")}
-          </p>
-        </div>
-        <div style={{ display: "flex", justifyContent: "center", gap: 18, marginTop: "auto", marginBottom: 30 }}>
-          <button type="button" className={s.cbtnWrap} data-nav onClick={() => void ph.openThreadWith([0])}>
-            <span className={s.cbtn}>
-              <Ic n="messages" size={24} />
-            </span>
-            {t("phText")}
-          </button>
-          <button type="button" className={s.cbtnWrap} data-nav onClick={() => ph.calls.start([0])}>
-            <span className={cx(s.cbtn, s.green)} style={{ animation: "none" }}>
-              <Ic n="phone" size={24} />
-            </span>
-            {t("phCall")}
-          </button>
-        </div>
-        <span data-wp={wp} hidden />
       </div>
     </>
   );

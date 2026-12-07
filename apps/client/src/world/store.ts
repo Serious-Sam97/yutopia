@@ -55,7 +55,7 @@ export interface PhoneHud {
 /** (plan 173) one notice — a text, a missed call, a job's order, the car's alarm, a new app — from the phone's notify() */
 export interface Notice {
   id: number;
-  kind: "text" | "missed" | "vortex" | "job" | "car" | "app" | "info";
+  kind: "text" | "missed" | "job" | "car" | "app" | "info";
   title: string;
   body: string;
   /** a person's look (Face) — none: the app's mark instead */

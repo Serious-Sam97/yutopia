@@ -72,7 +72,6 @@ export class Calls {
   // ── from me ──────────────────────────────────────────────────────────────
   start(uids: number[], video = false) {
     if (phone.get().call) return;
-    if (uids.length === 1 && uids[0] === 0) return this.ph.vortex.call();
     const ctl = this.ph.ctl;
     // (asleep is fine: a call has its own line, and the world's wakes for it)
     if (hudOffline() || (!ctl.media.room && !ctl.media.asleep())) return this.ph.note(tr("phNoLine"), 3500);
@@ -106,7 +105,6 @@ export class Calls {
   answer() {
     const c = phone.get().call;
     if (!c || c.phase !== "incoming") return;
-    if (c.vortex) return this.ph.vortex.answer();
     this.stopSounds();
     void mixer.resume();
     this.ph.ctl.send("call:answer", { id: c.id });
@@ -118,7 +116,6 @@ export class Calls {
   decline(text?: string) {
     const c = phone.get().call;
     if (!c || c.phase !== "incoming") return;
-    if (c.vortex) return this.ph.vortex.decline();
     this.stopSounds();
     this.ph.ctl.send("call:decline", { id: c.id });
     if (text)
@@ -132,7 +129,7 @@ export class Calls {
   hangup() {
     const c = phone.get().call;
     if (!c) return;
-    if (c.vortex) return this.ph.vortex.hangup();
+    if (c.tape) return this.ph.tapes.hangup();
     if (c.id) this.ph.ctl.send("call:end", { id: c.id });
     this.ended(c.phase === "live" ? "answered" : "cancelled");
   }
@@ -163,7 +160,7 @@ export class Calls {
 
   async toggleCam() {
     const c = phone.get().call;
-    if (!c || c.vortex) return;
+    if (!c || c.tape) return;
     const camOn = !c.camOn;
     this.set({ camOn });
     if (c.id) this.ph.ctl.send("call:video", { id: c.id, on: camOn });
@@ -510,7 +507,7 @@ export class Calls {
   // every frame: the far voice's level (the waveform)
   frame() {
     const c = phone.get().call;
-    if (!c || c.phase !== "live" || c.vortex) return;
+    if (!c || c.phase !== "live" || c.tape) return;
     let lvl = 0;
     const talk: number[] = [];
     for (const [uid, ch] of this.chains) {

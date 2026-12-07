@@ -37,7 +37,6 @@ export const PHONE_STRINGS = {
   app_settings: ["Settings", "Ajustes"],
   app_store: ["Vortex Store", "Vortex Store"],
   app_maps: ["GPS", "GPS"],
-  app_vortex: ["Vortex", "Vortex"],
   app_bank: ["Bank", "Banco"],
   app_jobs: ["Jobs", "Empregos"],
   app_weather: ["Weather", "Clima"],
@@ -125,7 +124,6 @@ export const PHONE_STRINGS = {
   phElsewhere: ["Elsewhere", "Em outro lugar"],
   phOfflineNow: ["Not in Yutopia", "Fora do Yutopia"],
   phOnCallNow: ["On a call", "Em uma ligação"],
-  phVortexWhere: ["Somewhere in the walls", "Em algum lugar nas paredes"],
   // (plan 173) the jobs' people, notices, Reminders
   phNpcWhere: ["Work", "Trabalho"],
   phNpcNoReply: ["They text you; no one reads replies here.", "Eles te mandam mensagem; ninguém lê respostas aqui."],
@@ -360,10 +358,6 @@ export const PHONE_STRINGS = {
   store_horoscope: ["Vortex Horoscope", "Horóscopo do Vortex"],
   store_horoscope_d: ["He reads your future. It's bad.", "Ele lê seu futuro. É ruim."],
   // vortex
-  phVortexAbout: ["He wrote this OS. He'd like you to know.", "Ele escreveu este sistema. Ele quer que você saiba."],
-  phVortexPicked: ["he picked up. unfortunately.", "ele atendeu. infelizmente."],
-  phVortexCalling: ["calling Vortex…", "ligando para o Vortex…"],
-  phVortexNoAnswer: ["He let it ring. On purpose.", "Ele deixou tocar. De propósito."],
   // the GPS (docs/plan/37-the-gps.md)
   gpsSearch: ["Search places", "Buscar lugares"],
   gpsPlaces: ["Places", "Lugares"],

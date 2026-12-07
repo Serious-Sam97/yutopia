@@ -1034,8 +1034,6 @@ export class WorldController {
     room.onMessage("gps:friends", (m: ServerMessages["gps:friends"]) => this.phone?.gps.onFriends(m));
     room.onMessage("vortex:say", (m: ServerMessages["vortex:say"]) => {
       this.say("npc:vortex", m.text, 7000);
-      // his personal lines also land in his thread on the phone
-      void this.ensurePhone().then((ph) => ph?.vortexLine(m.text));
       for (const f of this.vortexListeners) f(m.text);
     });
     room.onMessage("wb:scene", (m: ServerMessages["wb:scene"]) => {
